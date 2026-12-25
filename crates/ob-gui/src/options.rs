@@ -1,24 +1,19 @@
-/// What the environment asks of this run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Options {
-    /// Quit once the first frame is presented.
     pub(crate) exit_after_first_frame: bool,
-    /// Print the time to the first frame on stderr.
     pub(crate) report_first_frame: bool,
-    /// Hold the window open this many seconds after it settles, then print its render counts on stderr and quit.
+    /// Holds the window open this long after it settles, then prints the render counts on stderr and quits.
     pub(crate) idle_seconds: Option<u64>,
-    /// Reload the `OB_GUI_THEME` file when it is saved. Off by default: it keeps a thread that looks at the file, which a
-    /// window used for work has no need of.
+    /// Off by default: it keeps a thread looking at the file, which a window used for work does not need.
     pub(crate) watch_theme: bool,
 }
 
-/// A flag is on when it is set to anything but nothing or `0`.
+/// Set to anything but empty or `0`.
 fn is_on(value: Option<String>) -> bool {
     value.is_some_and(|text| !text.is_empty() && text != "0")
 }
 
 impl Options {
-    /// Reads the flags through `value`, so tests need no real environment.
     pub(crate) fn from_lookup(value: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             exit_after_first_frame: is_on(value("OB_GUI_EXIT")),

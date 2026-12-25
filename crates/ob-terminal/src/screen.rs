@@ -1,5 +1,3 @@
-//! The emulator: bytes in, [`Snapshot`] and [`Notice`]s out.
-
 use std::fmt;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -22,17 +20,14 @@ use crate::selection::{
 };
 use crate::snapshot::{Cursor, CursorShape, Intensity, Paint, Run, Snapshot, Style};
 
-/// Scrollback lines kept unless the caller says otherwise.
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
-/// The most lines one scroll request moves, so a huge delta cannot overflow the emulator's offset arithmetic.
+/// Per scroll request, so a huge delta cannot overflow the emulator's offset arithmetic.
 const MAX_SCROLL_LINES: i32 = 65_535;
-/// Notices kept for a pane nobody polls; the oldest go first.
+/// When nobody polls, the oldest go first.
 const MAX_PENDING_NOTICES: usize = 1024;
 
-/// Tunables of a [`Screen`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScreenConfig {
-    /// Lines of history kept above the viewport.
     pub scrollback_lines: usize,
 }
 
@@ -44,39 +39,29 @@ impl Default for ScreenConfig {
     }
 }
 
-/// Something the terminal asks of the host that is not in the grid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
-    /// The program set the window title.
     Title(String),
-    /// The program asked for the default title back.
     ResetTitle,
-    /// The bell rang.
     Bell,
-    /// Bytes to write back to the program, such as the answer to a device attributes query.
+    /// Write back to the program, such as the answer to a device attributes query.
     Reply(Vec<u8>),
-    /// The program asked the host to copy text (OSC 52). Only copying is honoured; a program cannot read the
-    /// clipboard.
+    /// OSC 52. Only copying is honoured; a program cannot read the clipboard.
     Clipboard {
-        /// Which clipboard.
         target: ClipboardTarget,
-        /// What to copy.
         text: String,
     },
-    /// The program asked for a colour of the theme (OSC 4, 10, 11 or 12); answer with [`ColorQuery::reply`].
+    /// OSC 4, 10, 11 or 12; answer with [`ColorQuery::reply`].
     ColorRequest(ColorQuery),
 }
 
-/// Which clipboard a copy request names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipboardTarget {
-    /// The system clipboard.
     Clipboard,
-    /// The primary selection, where the platform has one.
+    /// Where the platform has one.
     Primary,
 }
 
-/// A program's question about a theme colour, with the way to answer it.
 #[derive(Clone)]
 pub struct ColorQuery {
     index: usize,
@@ -84,14 +69,12 @@ pub struct ColorQuery {
 }
 
 impl ColorQuery {
-    /// The palette slot asked about: 0 to 255 for the palette, 256 the foreground, 257 the background and 258 the
-    /// cursor.
+    /// 0 to 255 the palette, 256 the foreground, 257 the background, 258 the cursor.
     #[must_use]
     pub const fn index(&self) -> usize {
         self.index
     }
 
-    /// The bytes that answer the question with this colour.
     #[must_use]
     pub fn reply(&self, red: u8, green: u8, blue: u8) -> Vec<u8> {
         (self.format)(Rgb {
@@ -120,7 +103,6 @@ impl PartialEq for ColorQuery {
 
 impl Eq for ColorQuery {}
 
-/// Forwards the emulator's events to the [`Screen`] that owns the receiver.
 struct Sink(Sender<Event>);
 
 impl EventListener for Sink {
@@ -157,7 +139,6 @@ impl Dimensions for GridSize {
     }
 }
 
-/// A terminal screen fed with the bytes a program prints.
 pub struct Screen {
     term: Term<Sink>,
     parser: Processor,
@@ -178,7 +159,7 @@ impl fmt::Debug for Screen {
 }
 
 impl Screen {
-    /// A blank screen of `columns` by `rows` cells; a zero size is raised to one.
+    /// A zero size is raised to one.
     #[must_use]
     pub fn new(columns: usize, rows: usize, config: ScreenConfig) -> Self {
         let size = GridSize::new(columns, rows);
@@ -198,7 +179,6 @@ impl Screen {
         }
     }
 
-    /// Runs output bytes through the emulator.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut self.term, bytes);
         self.collect_notices();
@@ -217,14 +197,14 @@ impl Screen {
         }
     }
 
-    /// When the held synchronized update (mode 2026) must be applied even if its end never came; none when nothing is
-    /// held. Call [`Screen::flush_sync_due`] once it has passed.
+    /// When to apply a held synchronized update (mode 2026) even if its end never came; none when nothing is held.
+    /// Call [`Screen::flush_sync_due`] once it has passed.
     #[must_use]
     pub fn sync_deadline(&self) -> Option<Instant> {
         self.parser.sync_timeout().sync_timeout()
     }
 
-    /// Applies a held synchronized update once `now` is at or past its deadline; true when it did.
+    /// True when it applied one.
     pub fn flush_sync_due(&mut self, now: Instant) -> bool {
         let due = self.sync_deadline().is_some_and(|deadline| deadline <= now);
         if due {
@@ -234,7 +214,7 @@ impl Screen {
         due
     }
 
-    /// Changes the size, reflowing the content; a zero size is raised to one.
+    /// Reflows the content; a zero size is raised to one.
     pub fn resize(&mut self, columns: usize, rows: usize) {
         let size = GridSize::new(columns, rows);
         self.columns = size.columns;
@@ -242,18 +222,17 @@ impl Screen {
         self.term.resize(size);
     }
 
-    /// Everything the terminal asked of the host since the last call, oldest first.
+    /// Since the last call, oldest first.
     pub fn take_notices(&mut self) -> Vec<Notice> {
         std::mem::take(&mut self.notices)
     }
 
-    /// The modes input encoding reads: cursor keys, paste, focus, mouse and the kitty keyboard flags.
     #[must_use]
     pub fn input_modes(&self) -> InputModes {
         InputModes::from_term(*self.term.mode())
     }
 
-    /// Starts a selection at a viewport cell; the host moves it with [`Screen::update_selection`].
+    /// Move it with [`Screen::update_selection`].
     pub fn begin_selection(&mut self, kind: SelectionKind, point: CellPoint, side: CellSide) {
         let kind = match kind {
             SelectionKind::Simple => SelectionType::Simple,
@@ -265,7 +244,7 @@ impl Screen {
         self.term.selection = Some(Selection::new(kind, grid_point, side_of(side)));
     }
 
-    /// Moves the end of the selection to a viewport cell. Nothing happens without a selection.
+    /// Nothing happens without a selection.
     pub fn update_selection(&mut self, point: CellPoint, side: CellSide) {
         let grid_point = self.grid_point(point);
         if let Some(selection) = self.term.selection.as_mut() {
@@ -273,13 +252,11 @@ impl Screen {
         }
     }
 
-    /// Drops the selection.
     pub const fn clear_selection(&mut self) {
         self.term.selection = None;
     }
 
-    /// The selected text, or none when nothing is selected. Rows join with line feeds, a wrapped line does not
-    /// break, and trailing blanks are trimmed.
+    /// Rows join with line feeds, a wrapped line does not break, and trailing blanks are trimmed.
     #[must_use]
     pub fn selected_text(&self) -> Option<String> {
         self.term
@@ -287,7 +264,7 @@ impl Screen {
             .filter(|text| !text.is_empty())
     }
 
-    /// Scrolls the viewport through the history. Output that arrives while scrolled back does not move it.
+    /// Output that arrives while scrolled back does not move the viewport.
     pub fn scroll(&mut self, by: ScrollBy) {
         self.term.scroll_display(match by {
             ScrollBy::Lines(lines) => {
@@ -300,7 +277,6 @@ impl Screen {
         });
     }
 
-    /// Where the viewport sits in the history.
     #[must_use]
     pub fn scrollback(&self) -> Scrollback {
         Scrollback {
@@ -341,7 +317,6 @@ impl Screen {
         )
     }
 
-    /// The visible grid.
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let content = self.term.renderable_content();
@@ -411,7 +386,7 @@ const fn target_of(kind: ClipboardType) -> ClipboardTarget {
     }
 }
 
-/// The viewport row of a grid line, or none when it lies outside the viewport.
+/// None outside the viewport.
 fn viewport_row(line: i32, display_offset: usize) -> Option<usize> {
     let offset = i32::try_from(display_offset).ok()?;
     usize::try_from(line.checked_add(offset)?).ok()
@@ -464,7 +439,7 @@ fn push_cell(row: &mut Vec<Run>, column: usize, cell: &Cell) {
     });
 }
 
-/// Drops the blanks at the end of a row that paint nothing, so an empty row has no runs.
+/// So an empty row has no runs.
 fn trim_blank_tail(row: &mut Vec<Run>) {
     while let Some(last) = row
         .last_mut()

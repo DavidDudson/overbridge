@@ -3749,7 +3749,8 @@
       "home": "/home/u"
     },
     "expect": {
-      "verdict": "allow"
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the mcp__x__listing_things tool is not allowed here. All work happens in a workspace. Start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`). If there is no item yet, use `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`)."
     }
   },
   {

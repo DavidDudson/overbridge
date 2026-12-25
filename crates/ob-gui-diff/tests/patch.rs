@@ -1,5 +1,3 @@
-//! `hunk_patch` against real git: a hunk is staged, unstaged and reverted alone in a throwaway repository.
-
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
@@ -36,7 +34,7 @@ fn git(dir: &Path, words: &[&str], stdin: &str) -> Res<String> {
 
 const LINES: usize = 20;
 
-/// A repository with a committed 20-line file whose line 2 and line 19 are then changed: two hunks.
+/// Committed 20-line file with lines 2 and 19 then changed: two hunks.
 fn repo() -> Res<TempDir> {
     let dir = TempDir::new()?;
     let path = dir.path();

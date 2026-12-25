@@ -1,4 +1,4 @@
-//! Which changes between two sidebar reads are worth a notice. Pure: the controller owns the [`States`].
+//! Which sidebar changes are worth a notice. The controller owns the [`States`].
 
 use std::collections::{HashMap, HashSet};
 
@@ -6,9 +6,9 @@ use ob_gui_api::{Notice, NoticeKind};
 use ob_proto::gui::{Sidebar, SidebarRow};
 use ob_state::{Block, Group};
 
-/// The headlines of CI queued or running: the agent is parked on checks, whatever group that sorts into.
+/// CI queued or running: the agent is parked on checks, whatever group that sorts into.
 const ON_CI: [&str; 2] = ["wait.ci", "run.ci"];
-/// The headline of a workspace whose PR can be merged; its group is shared with a local review to read.
+/// A mergeable PR's headline; its group is shared with a local review to read.
 const MERGEABLE: &str = "ready.mergeable";
 const GO_THERE: &str = "Go there";
 
@@ -30,7 +30,7 @@ enum State {
     Frozen,
 }
 
-/// None for a row that does not say: no group, or one this build does not know.
+/// None for a row with no group, or one this build does not know.
 fn state_of(row: &SidebarRow) -> Option<State> {
     let group = row.group.as_deref().and_then(Group::from_key)?;
     let headline = row.state.as_ref().map(|card| card.headline.key.as_str());
@@ -68,7 +68,6 @@ fn title_of(row: &SidebarRow) -> String {
     row.title.clone().unwrap_or_else(|| row.ws.clone())
 }
 
-/// The pending kinds that put a workspace in `group`.
 fn kinds_of(group: Group) -> &'static [&'static str] {
     if group == Group::CommentProposals {
         &["comment-approval"]
@@ -87,7 +86,7 @@ fn kinds_of(group: Group) -> &'static [&'static str] {
     }
 }
 
-/// What the longest waiting item of `group` says, else the headline in words.
+/// What the group's longest waiting item says, else the headline in words.
 fn ask_of(row: &SidebarRow, group: Group) -> String {
     let Some(card) = &row.state else {
         return title_of(row);
@@ -117,21 +116,21 @@ fn change(from: State, to: State, row: &SidebarRow) -> Option<Change> {
     }
 }
 
-/// The last state each workspace was seen in. A read that says nothing of one keeps what it had, so a partial read
-/// after a server restart posts nothing that had not changed.
+/// A read that says nothing of a workspace keeps its last state, so a partial read after a server restart posts nothing
+/// unchanged.
 #[derive(Debug, Default)]
 pub(crate) struct States(HashMap<String, State>);
 
 impl States {
-    /// Takes in a read and returns what changed since the one before. A workspace seen for the first time posts nothing.
+    /// A workspace seen for the first time posts nothing.
     pub(crate) fn take_in(&mut self, sidebar: &Sidebar) -> Vec<Change> {
         let listed: HashSet<&str> = sidebar
             .workspaces
             .iter()
             .map(|row| row.ws.as_str())
             .collect();
-        // A removed workspace must not leave a notice behind, nor its state to one later made under its name. What waits
-        // on the user is kept, so a partial read cannot post it again.
+        // A removed workspace must not leave a notice, or its state to a later one of the same name. What waits on the user is kept,
+        // so a partial read cannot post it again.
         let mut changes = Vec::new();
         self.0.retain(|ws, state| {
             if listed.contains(ws.as_str()) {
@@ -167,7 +166,6 @@ mod tests {
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 
-    /// The fixture's first row as workspace `a`, item `#1`, in `group` with `headline`.
     fn read(rows: &[(&str, &str)]) -> Result<Sidebar, serde_json::Error> {
         let mut body: Value = serde_json::from_str(SIDEBAR)?;
         let row = body["workspaces"][0].clone();

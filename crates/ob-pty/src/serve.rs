@@ -1,11 +1,11 @@
-//! The wire of `ptyd`: one request per unix-socket connection, so a GUI that dies takes nothing with it.
+//! The PTY host's wire: one request per unix-socket connection, so a GUI that dies takes nothing with it.
 //!
 //! A request is one line of JSON (`{"op": "spawn" | "list" | "attach" | "input" | "resize" | "signal" | "reap" | "reapworkspace", ...}`) and the
 //! reply is one line (`{"ok": true, ...}` or `{"error": "..."}`). After the reply to `attach` the connection carries frames,
 //! `tag (1 byte) | length (u32 big endian) | payload`: the replay and then live output (tag 0), then the exit (tag 1,
 //! `{"code", "signal"}`) and the end of the stream.
 //!
-//! `input` carries `text` (a JSON string) and `bytes` (an array of 0 to 255), written in that order; a terminal's own
+//! `input` carries `text` (a JSON string) and `bytes` (an array of 0 to 255), written in that order; a terminal's
 //! reports, such as an X10 mouse event, are not always valid UTF-8, so a client sends those as `bytes`.
 use std::collections::BTreeMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
@@ -23,7 +23,7 @@ use crate::session::Event;
 use crate::spec::{Size, Spawn};
 
 pub use ob_frame::{TAG_EXIT, TAG_OUTPUT};
-/// The longest request line: a spawn spec or one paste of keystrokes.
+/// Fits a spawn spec or one paste of keystrokes.
 const REQUEST_MAX: u64 = 1 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -33,7 +33,7 @@ enum SignalName {
     Kill,
 }
 
-/// What an attached client may do: a viewer only watches, the controller also drives the child (input and size).
+/// The controller also drives the child (input and size).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Mode {
@@ -111,7 +111,7 @@ fn exit_json(info: &crate::backend::ExitInfo) -> Value {
     json!({ "code": info.code, "signal": info.signal })
 }
 
-/// Answer every request but `attach`, which streams.
+/// `attach` streams instead.
 fn answer(host: &Host, request: Request) -> Value {
     match request {
         Request::Spawn {
@@ -175,7 +175,6 @@ fn answer(host: &Host, request: Request) -> Value {
     }
 }
 
-/// Send the replay, then live output, then the exit, until the client goes or the session ends.
 fn stream_attach(host: &Host, who: &Viewer, stream: &mut UnixStream) -> io::Result<()> {
     let session = match host.get(&who.id) {
         Ok(session) => session,
@@ -197,7 +196,6 @@ fn stream_attach(host: &Host, who: &Viewer, stream: &mut UnixStream) -> io::Resu
     result
 }
 
-/// Who attaches, and how.
 struct Viewer {
     id: String,
     client: String,
@@ -224,11 +222,10 @@ fn stream_events(session: &crate::session::Session, stream: &mut UnixStream) -> 
     Ok(())
 }
 
-/// Serve one connection: read its request, answer it, and for `attach` keep streaming until it ends.
+/// `attach` keeps streaming until it ends.
 ///
 /// # Errors
-///
-/// Returns `Err` when the connection cannot be read or written; a client that leaves mid-stream returns `Err`, which the caller discards.
+/// The connection cannot be read or written; a client that leaves mid-stream is an `Err` the caller discards.
 pub fn connection(host: &Host, mut stream: UnixStream) -> io::Result<()> {
     let mut line = String::new();
     BufReader::new(stream.try_clone()?.take(REQUEST_MAX)).read_line(&mut line)?;

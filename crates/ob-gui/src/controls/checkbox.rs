@@ -1,5 +1,4 @@
-//! `Checkbox`: turns a setting on or off where the change applies on confirm, as in a dialog. A setting that applies at
-//! once takes a [`super::switch::Switch`].
+//! For a setting that applies on confirm, as in a dialog; one that applies at once takes a [`super::switch::Switch`].
 
 use gpui::{
     App, ElementId, InteractiveElement as _, IntoElement, RenderOnce, SharedString, Styled as _,
@@ -48,7 +47,7 @@ impl Checkbox {
         self
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self

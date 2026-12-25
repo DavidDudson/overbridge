@@ -1,4 +1,4 @@
-//! A terminal pane: a `ptyd` session read on its own thread, shown by a [`TerminalView`].
+//! A host session read on its own thread, shown by a [`TerminalView`].
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -23,18 +23,15 @@ use crate::palette::Palette;
 use crate::route::{Action, Command, route};
 use crate::view::{TerminalConfig, TerminalEvent, TerminalView};
 
-/// FNV-1a: a hash that does not change between runs or toolchains, so a session id stays the same.
+/// FNV-1a: stable across runs and toolchains, so a session id stays the same.
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
-/// Which program a pane hosts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaneKind {
-    /// The user's shell.
     Shell,
-    /// The workspace's agent (the real claude TUI).
     Claude,
-    /// The editor opened on a file from the diff view.
+    /// Opened on a file from the diff view.
     Editor,
 }
 
@@ -48,9 +45,8 @@ impl PaneKind {
     }
 }
 
-/// The host's session id of a workspace's pane, so a restarted GUI attaches to the program it left running.
-///
-/// The agent is the workspace's own `agent-<ws>` session (`ob_pty::agent_id`), the one the tmux pane attaches to as well.
+/// Stable, so a restarted GUI reattaches. The agent is the `agent-<ws>` session (`ob_pty::agent_id`) the tmux pane
+/// attaches to as well.
 #[must_use]
 pub fn session_id(workspace: &str, kind: PaneKind) -> String {
     match kind {
@@ -59,8 +55,7 @@ pub fn session_id(workspace: &str, kind: PaneKind) -> String {
     }
 }
 
-/// The `ptyd` session id of an editor on `file`: one session per file, so opening another file starts another editor
-/// and opening the same file again returns to the one still running.
+/// One session per file: opening a file again returns to its running editor.
 #[must_use]
 pub fn editor_session_id(workspace: &str, file: &Path) -> String {
     let hash = file
@@ -73,7 +68,6 @@ pub fn editor_session_id(workspace: &str, file: &Path) -> String {
     format!("gui-{workspace}-editor-{hash:016x}")
 }
 
-/// The request that starts the user's shell in `cwd`.
 #[must_use]
 pub fn shell_request(shell: &str, cwd: PathBuf, columns: u16, rows: u16) -> SpawnRequest {
     SpawnRequest {
@@ -89,22 +83,16 @@ pub fn shell_request(shell: &str, cwd: PathBuf, columns: u16, rows: u16) -> Spaw
     }
 }
 
-/// Tunables of a pane. Every field has a default.
 #[derive(Debug, Clone)]
 pub struct PaneConfig {
-    /// How the view looks.
     pub view: TerminalConfig,
-    /// The screen's emulator settings.
     pub screen: ScreenConfig,
-    /// The daemon connection's settings.
     pub client: ClientConfig,
-    /// How long the reader thread waits for output before it looks for commands: the longest a scroll or a
-    /// selection waits to be applied. Keys are written by their own thread and never wait for it.
+    /// The longest a scroll or selection waits to be applied; keys have their own writer thread.
     pub poll_interval: Duration,
-    /// The same wait while the pane is hidden: the reader still drains the socket, but wakes less often, and no frame
-    /// reaches the window until the pane is shown again.
+    /// The same while hidden: the socket is still drained, less often, and no frame reaches the window.
     pub hidden_poll_interval: Duration,
-    /// The most bytes of a program's clipboard write (OSC 52) that reach the system clipboard; a longer one is dropped.
+    /// In bytes; a longer OSC 52 clipboard write is dropped.
     pub clipboard_limit: usize,
 }
 
@@ -121,7 +109,6 @@ impl Default for PaneConfig {
     }
 }
 
-/// What the reader thread tells the UI.
 enum Update {
     Frame {
         snapshot: Snapshot,
@@ -132,7 +119,6 @@ enum Update {
     Failed(String),
 }
 
-/// What the UI asks of the reader thread.
 enum Job {
     Do(Command),
     Copy(mpsc::Sender<Option<String>>),
@@ -168,12 +154,12 @@ fn frame(screen: &Screen) -> Update {
     }
 }
 
-/// Sends to the UI; false once the pane is gone.
+/// False once the pane is gone.
 fn deliver(updates: &Sender<Update>, update: Update) -> bool {
     updates.send_blocking(update).is_ok()
 }
 
-/// One round of the reader: the daemon's output, then the UI's jobs. False when the thread should end.
+/// False when the thread should end.
 fn round(
     session: &mut Session,
     jobs: &mpsc::Receiver<Job>,
@@ -215,13 +201,12 @@ fn round(
         }
     }
     *dirty |= changed;
-    // A hidden pane keeps its screen current and sends nothing: the window neither redraws nor wakes for it, and the
-    // newest screen goes out in the first round after it is shown.
+    // a hidden pane keeps its screen current but sends nothing, so the window never wakes; the newest screen goes
+    // out once it is shown
     if !*dirty || !visible {
         return true;
     }
-    // A frame the UI has not taken yet is not waited for: the reader keeps draining the socket, or the daemon
-    // drops a client that reads too slowly. The next round sends the newer screen.
+    // never wait for the UI: the daemon drops a client that reads too slowly. The next round sends the newer screen.
     match updates.try_send(frame(session.screen())) {
         Ok(()) => {
             *dirty = false;
@@ -232,7 +217,7 @@ fn round(
     }
 }
 
-/// The reader thread: it owns the session and its screen, and ends with the session or when the pane is dropped.
+/// Ends with the session or when the pane is dropped.
 fn read_loop(
     mut session: Session,
     jobs: &mpsc::Receiver<Job>,
@@ -249,22 +234,21 @@ fn read_loop(
     }
 }
 
-/// How long the reader waits for output, by whether the pane is on screen.
 struct Waits {
     visible: Arc<AtomicBool>,
     shown: Duration,
     hidden: Duration,
 }
 
-/// The writer thread: keys never wait for the reader, and the UI never waits for the socket. A write the daemon
-/// refuses (the program exited, a slow socket) loses that input and nothing else; the reader reports the exit.
+/// Keys never wait for the reader, nor the UI for the socket. A refused write (program exited, slow socket)
+/// loses only that input; the reader reports the exit.
 fn write_loop(client: &PtydClient, id: &str, bytes: &mpsc::Receiver<Vec<u8>>) {
     for chunk in bytes {
         client.input(id, &chunk).unwrap_or_default();
     }
 }
 
-/// Shared state the pane and its receive loop both touch, on the UI thread.
+/// UI thread only.
 #[derive(Clone)]
 struct Shared {
     default_title: Rc<str>,
@@ -291,7 +275,6 @@ fn handle_notice(notice: Notice, ui: &Ui, cx: &AsyncApp) {
     }
 }
 
-/// What the receive loop on the UI thread works with.
 struct Ui {
     clipboard_limit: usize,
     view: WeakEntity<TerminalView>,
@@ -300,7 +283,7 @@ struct Ui {
     writer: mpsc::Sender<Vec<u8>>,
 }
 
-/// Applies one update on the UI thread. False when the loop should end.
+/// False when the loop should end.
 fn on_update(update: Update, ui: &Ui, cx: &mut AsyncApp) -> bool {
     match update {
         Update::Frame { snapshot, modes } => {
@@ -328,7 +311,6 @@ fn on_update(update: Update, ui: &Ui, cx: &mut AsyncApp) -> bool {
     }
 }
 
-/// Sends what an event asks for to the writer thread or the reader thread.
 fn dispatch(
     event: &TerminalEvent,
     modes: InputModes,
@@ -343,7 +325,6 @@ fn dispatch(
     }
 }
 
-/// A terminal pane on the shell's [`Pane`] trait.
 pub struct TerminalPane {
     view: Entity<TerminalView>,
     shared: Shared,
@@ -363,8 +344,7 @@ impl std::fmt::Debug for TerminalPane {
 }
 
 impl TerminalPane {
-    /// Attaches to session `id` (see [`session_id`] and [`editor_session_id`]), starting it from `request` when it
-    /// is not running.
+    /// Attaches to `id` (see [`session_id`] and [`editor_session_id`]), starting it from `request` when not running.
     ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached or refuses.
@@ -380,7 +360,7 @@ impl TerminalPane {
         Ok(Self::mount(client, session, (id, kind), config, cx))
     }
 
-    /// Attaches to the running session `id` and never starts it: the daemon owns the program.
+    /// Never starts it: the daemon owns the program.
     ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached, refuses, or runs no session `id`.
@@ -454,24 +434,22 @@ impl TerminalPane {
         }
     }
 
-    /// The view's focus handle, for the shell to focus the pane.
     #[must_use]
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.view.read(cx).focus_handle().clone()
     }
 
-    /// Tells the pane whether it is on screen. A hidden pane draws nothing and does not wake the window.
+    /// A hidden pane draws nothing and does not wake the window.
     pub fn set_visible(&self, visible: bool) {
         self.visible.store(visible, Ordering::Relaxed);
     }
 
-    /// Pastes text, bracketed when the program asked for it.
+    /// Bracketed when the program asked for it.
     pub fn paste(&self, text: &str) {
         let bytes = encode_paste(text, self.shared.modes.get());
         self.writer.send(bytes).unwrap_or_default();
     }
 
-    /// The selected text, if any.
     #[must_use]
     pub fn selected_text(&self) -> Option<String> {
         let (reply, answer) = mpsc::channel();
@@ -482,20 +460,19 @@ impl TerminalPane {
             .flatten()
     }
 
-    /// Scrolls the history.
     pub fn scroll(&self, by: ScrollBy) {
         self.jobs
             .send(Job::Do(Command::Scroll(by)))
             .unwrap_or_default();
     }
 
-    /// Whether the program ended. The shell closes an editor pane then and refreshes the view it was opened from.
+    /// The shell then closes an editor pane and refreshes the view it was opened from.
     #[must_use]
     pub fn has_exited(&self) -> bool {
         self.shared.exited.get()
     }
 
-    /// Why the pane ended, once it has: an exit or a broken connection.
+    /// An exit or a broken connection.
     #[must_use]
     pub fn status(&self) -> Option<String> {
         self.shared.status.borrow().clone()

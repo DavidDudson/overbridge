@@ -1,7 +1,4 @@
-//! The list panes of the orchestration tabs: tickets and pull requests.
-//!
-//! Each holds the last model that read well and a cursor over its rows, and builds [`ViewLine`]s for the shell to draw. The shell
-//! calls `refresh` when a `changed` frame names the view.
+//! The ticket and PR list panes of the orchestration tabs.
 
 use std::collections::BTreeSet;
 
@@ -19,7 +16,6 @@ use crate::worklist::{
     ticket_rows,
 };
 
-/// A cursor key's move in rows, when the key is one.
 fn delta(name: &str) -> Option<isize> {
     match name {
         "down" | "j" => Some(1),
@@ -34,7 +30,7 @@ const fn selected_at(mut line: ViewLine, on: bool) -> ViewLine {
     line
 }
 
-/// The tickets of every repo, ranked by the server.
+/// Ranked by the server.
 #[derive(Debug, Default)]
 pub struct WorklistPane {
     slot: Slot<Worklist>,
@@ -47,13 +43,13 @@ pub struct WorklistPane {
 }
 
 impl WorklistPane {
-    /// An empty pane; nothing shows until the first [`refresh`](Self::refresh).
+    /// Empty until the first [`refresh`](Self::refresh).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Reads the tickets again, keeping the cursor on its ticket. Returns whether anything to draw changed.
+    /// Keeps the cursor on its ticket. Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let kept = self.selected_key();
         let changed = self.slot.refresh(fetch, &ViewKey::Worklist);
@@ -125,7 +121,7 @@ impl WorklistPane {
         std::mem::replace(&mut self.wants_filter, false)
     }
 
-    /// The lines: a ticket each, then what could not be read.
+    /// A ticket each, then what could not be read.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let mut out: Vec<ViewLine> = self
@@ -222,7 +218,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
     }
 }
 
-/// Your pull requests and the ones asked of you, grouped by what to do about each.
+/// Grouped by what to do about each.
 #[derive(Debug, Default)]
 pub struct PrsPane {
     mine: Slot<Prs>,
@@ -232,13 +228,13 @@ pub struct PrsPane {
 }
 
 impl PrsPane {
-    /// An empty pane; nothing shows until the first [`refresh`](Self::refresh).
+    /// Empty until the first [`refresh`](Self::refresh).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Reads the list of `kind` again. Returns whether anything to draw changed.
+    /// Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch, kind: PrKind) -> bool {
         let slot = match kind {
             PrKind::Prs => &mut self.mine,
@@ -251,7 +247,7 @@ impl PrsPane {
         changed
     }
 
-    /// The web address of PR `number` of `repo`, once a list naming it has been read.
+    /// None until a list naming the PR has been read.
     #[must_use]
     pub fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
         [&self.mine, &self.asked]
@@ -274,7 +270,6 @@ impl PrsPane {
         self.shown().model().map_or(0, |list| list.rows.len())
     }
 
-    /// The lines: which list shows, then each stage with its PRs.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let (mine, asked) = if self.reviews {

@@ -1,7 +1,5 @@
-//! The native backend over `portable-pty`.
-//!
-//! `portable-pty` opens the terminal and starts the child in its own session (`setsid`), so the
-//! child's pid is also its process group and one signal reaches a dev-shell wrapper and the agent under it.
+//! `portable-pty` starts the child in its own session (`setsid`): its pid is its process group, so one signal
+//! reaches a dev-shell wrapper and the agent under it.
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use rustix::process::{Pid, Signal as Sig, kill_process_group};
@@ -42,7 +40,7 @@ impl Control for Native {
             Signal::Term => Sig::TERM,
             Signal::Kill => Sig::KILL,
         };
-        // a group that is already gone is the outcome the caller wanted
+        // a group already gone is what the caller wanted
         match kill_process_group(group, sig) {
             Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
             Err(err) => Err(Failure::Io(err.into())),
@@ -50,7 +48,7 @@ impl Control for Native {
     }
 }
 
-/// `portable-pty` reports `strsignal` text ("Terminated"); the supervisor policy and the TS side use `SIGTERM`.
+/// `portable-pty` reports `strsignal` text ("Terminated"); the supervisor policy uses `SIGTERM`.
 fn signal_name(text: &str) -> String {
     match text {
         "Hangup" => "SIGHUP",
@@ -100,7 +98,7 @@ impl Backend for NativePty {
             cmd.arg(arg);
         }
         cmd.cwd(&spec.cwd);
-        // the host may hold its parent session's markers; the spec's own env follows and wins
+        // the host may hold its parent session's markers; the spec's env follows and wins
         for (name, _value) in std::env::vars_os() {
             if name.to_str().is_some_and(ob_spawn::is_session_marker) {
                 cmd.env_remove(name);
@@ -110,7 +108,7 @@ impl Backend for NativePty {
             cmd.env(key, value);
         }
         let child = pair.slave.spawn_command(cmd).map_err(|err| fail(&err))?;
-        // the child holds the only slave end the host needs: with ours closed, the master reads EOF when it exits
+        // with our slave end closed, the master reads EOF when the child exits
         drop(pair.slave);
         let reader = pair.master.try_clone_reader().map_err(|err| fail(&err))?;
         let writer = pair.master.take_writer().map_err(|err| fail(&err))?;

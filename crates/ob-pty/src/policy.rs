@@ -1,31 +1,27 @@
-//! When the supervisor starts the agent again.
-
 use std::time::Duration;
 
-/// An agent that exits sooner than this counts as a quick exit.
 pub const QUICK_EXIT: Duration = Duration::from_secs(5);
 const QUICK_EXITS_BEFORE_BACKOFF: u32 = 3;
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
-/// How long a launch that failed to start (no process) waits before the next try.
+/// Wait after a launch that started no process.
 pub const SPAWN_RETRY: Duration = Duration::from_secs(2);
 
-/// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL.
+/// SIGTERM to SIGKILL wait on relaunch.
 pub const RELAUNCH_KILL: Duration = Duration::from_secs(10);
 
-/// Signals that mean the tab or the session went away, so the loop stops instead of restarting.
+/// The tab or session went away: stop instead of restarting.
 pub const STOP_SIGNALS: [&str; 3] = ["SIGHUP", "SIGTERM", "SIGKILL"];
 
 pub const CONTINUE_FLAG: &str = "--continue";
 
-/// The streak of quick exits so far and the pause before the next start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RestartPlan {
     pub streak: u32,
     pub delay: Duration,
 }
 
-/// After an agent ran `elapsed`, following `streak` quick exits in a row: the new streak and the wait (1 s, 2 s, 4 s, up to 30 s once three in a row).
+/// No wait until three quick exits in a row, then 1 s, 2 s, 4 s, up to 30 s.
 #[must_use]
 pub fn restart_after(elapsed: Duration, streak: u32) -> RestartPlan {
     let next = if elapsed < QUICK_EXIT {
@@ -48,12 +44,11 @@ pub fn restart_after(elapsed: Duration, streak: u32) -> RestartPlan {
     }
 }
 
-/// What the supervisor knows when its agent exits with no relaunch request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExitFacts {
     pub elapsed: Duration,
     pub streak: u32,
-    /// The user ended the session on purpose (`/exit`): the workspace is going away, so it stays closed.
+    /// The user ended the session (`/exit`): the workspace is going away, so it stays closed.
     pub ended_for_good: bool,
     pub signal: Option<String>,
 }
@@ -68,7 +63,7 @@ pub enum AfterExit {
     },
 }
 
-/// An agent that exits on its own resumes (`--continue`), backing off when it keeps exiting quickly; a second quick exit starts fresh.
+/// Resumes (`--continue`), backing off on quick exits; a second quick exit starts fresh.
 #[must_use]
 pub fn after_agent_exit(facts: &ExitFacts) -> AfterExit {
     if facts.ended_for_good
@@ -92,7 +87,7 @@ pub fn after_agent_exit(facts: &ExitFacts) -> AfterExit {
     }
 }
 
-/// `args` without the resume flag: only the ones before the `--` that starts the prompt are flags.
+/// Only the args before the `--` that starts the prompt are flags.
 #[must_use]
 pub fn without_continue(args: &[String]) -> Vec<String> {
     let split = args
@@ -109,10 +104,8 @@ pub fn without_continue(args: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The argv for the next start.
-///
-/// `--continue` fails at once when there is no conversation, so without one it is
-/// dropped and the agent starts fresh; a restart after a failed first launch repeats that launch's own arguments.
+/// `--continue` fails at once with no conversation, so it is then dropped; a restart after a failed first
+/// launch repeats that launch's arguments.
 #[must_use]
 pub fn launch_args(args: &[String], can_resume: bool, first_args: &[String]) -> Vec<String> {
     if can_resume || !args.iter().any(|arg| arg == CONTINUE_FLAG) {

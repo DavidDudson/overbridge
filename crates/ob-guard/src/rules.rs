@@ -10,14 +10,20 @@ use crate::tools::PROPOSE_CALL;
 /// `git`, optionally followed by global options like `-C dir` or `--no-pager`.
 macro_rules! git {
     () => {
-        r"\bgit(?:\s+(?:-[cC]\s+\S+|--?[\w.-]+(?:=\S+)?))*\s+"
+        r#"\bgit(?:\s+(?:-[cC]\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|--?[\w.-]+(?:=\S+)?))*\s+"#
     };
 }
 
 /// Command position: start of line, or after a separator, subshell or backtick; optional path prefix.
 macro_rules! cmd {
     () => {
-        r"(?:^|[;&|(\x60\n])\s*(?:\S*/)?"
+        r"(?:^|[;&|(\x60\n])\s*(?:(?:env|command|nohup|setsid|exec|time)\s+(?:(?:-\S+|\w+=\S*)\s+)*|\w+=\S*\s+)*(?:\S*/)?"
+    };
+}
+
+macro_rules! gh_repo {
+    () => {
+        r"(?:(?:-R|--repo)(?:\s+|=)?\S+\s+)*"
     };
 }
 
@@ -51,7 +57,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
             concat!(git!(), r"checkout\b(?![^;&|\n]*\s--(?:ours|theirs)\b)", end!()).to_owned(),
             "branch changes go through `overbridge checkout <repo> <branch|#pr>`. To discard file changes use `git restore <path>` or `git checkout -- <path>`".to_owned(),
         ),
-        (r"\bgh\s+pr\s+checkout\b".to_owned(), "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace".to_owned()),
+        (concat!(r"\bgh\s+", gh_repo!(), r"pr\s+", gh_repo!(), r"checkout\b").to_owned(), "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace".to_owned()),
         (
             // a poll: a loop keyword in command position, a `do` and a `sleep`, then a gh read or run
             concat!(cmd!(), r"(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b").to_owned(),

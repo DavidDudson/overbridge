@@ -9,6 +9,7 @@ use ob_guard::gh_nudge::Nudge;
 use ob_guard::{Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 use ob_proto::hook;
 use ob_testkit::{fixture, read_json};
+use rstest::rstest;
 use serde_json::Value;
 
 fn strings(value: Option<&Value>) -> Vec<String> {
@@ -192,4 +193,45 @@ fn replays_the_typescript_verdicts() {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+fn refused(command: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    let input: hook::Input = serde_json::from_value(serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": "/w/ws1/app",
+        "tool_name": "Bash",
+        "tool_input": { "command": command }
+    }))?;
+    let ctx = serde_json::json!({ "root": "/w", "ws": "ws1", "home": "/home/u" });
+    let dir = tempfile::tempdir()?;
+
+    Ok(matches!(
+        check(&input, &ctx_of(&ctx, dir.path())),
+        Verdict::Block(_)
+    ))
+}
+
+#[rstest]
+#[case::comment_quote("ls # it's\ncat /w/ws2/x\n# '", true)]
+#[case::quoted_redirect("ls > \"sub dir/../../../ws2/x\"", true)]
+#[case::quoted_redirect_inside("ls > \"sub dir/x\"", false)]
+#[case::pushd("pushd .. && cat ../x", true)]
+#[case::redirected_cd("cd .. >/dev/null 2>&1 && cat ../x", true)]
+#[case::subshell_cd("(cd .. && cat ../x)", true)]
+#[case::subshell_cd_restores("(cd /tmp) && cat ../x", false)]
+#[case::attached_value("grep -f../../ws2/list x", true)]
+#[case::attached_root("grep -f/w/ws2/list x", true)]
+#[case::attached_delimiter("cut -d/ -f1 x", false)]
+#[case::attached_climbing("grep -fapp/../../../ws2/list x", true)]
+#[case::continued_comment("ls \\\n# it's\ncat /w/ws2/x\n# '", true)]
+#[case::parameter_hash("true ${x:- #\"\\\n\"}; cat /w/ws2/x #\"", true)]
+#[case::cd_substitution("cd $(pwd)/../.. && cat ws2/x", true)]
+#[case::quoted_git_dir("git -C \"a b\" switch main", true)]
+#[case::gh_repo_flag("gh -R o/r pr checkout 5", true)]
+#[case::gh_repo_after_group("gh pr -R o/r checkout 5", true)]
+#[case::env_wrapper("env overbridge rm ws2", true)]
+#[case::env_assignment("env X=1 nohup overbridge rm ws2", true)]
+#[case::comment_is_no_command("ls # see git log", false)]
+fn audit_gaps(#[case] command: &str, #[case] block: bool) {
+    assert_eq!(refused(command).unwrap(), block, "{command}");
 }

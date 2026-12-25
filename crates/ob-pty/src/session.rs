@@ -1,4 +1,4 @@
-//! One hosted terminal: output goes to a scrollback and to every attached client; clients come and go, the child stays.
+//! One hosted terminal: clients come and go, the child stays.
 
 use std::io::{Read, Write};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
@@ -12,9 +12,9 @@ use crate::modes::Modes;
 use crate::scrollback::Scrollback;
 use crate::spec::{Size, Spawn};
 
-/// Chunks an attached client may lag behind before it is dropped (it reattaches and replays the scrollback).
+/// Chunks a client may lag before it is dropped; it reattaches and replays the scrollback.
 const CLIENT_QUEUE: usize = 256;
-/// How long a reaped child's last output may take to drain before the exit is reported anyway.
+/// How long a reaped child's last output may drain before the exit is reported anyway.
 const OUTPUT_GRACE: Duration = Duration::from_millis(250);
 const READ_CHUNK: usize = 16 * 1024;
 
@@ -24,7 +24,7 @@ pub enum Event {
     Exit(ExitInfo),
 }
 
-/// What an attach returns: the screen so far (with the terminal modes restored once the ring has wrapped), then everything after it, with nothing missed in between.
+/// The replay (terminal modes restored once the ring has wrapped), then every later event, nothing missed between.
 #[derive(Debug)]
 pub struct Attachment {
     pub replay: Vec<u8>,
@@ -36,13 +36,12 @@ struct Inner {
     modes: Modes,
     clients: Vec<SyncSender<Event>>,
     exit: Option<ExitInfo>,
-    /// The one client whose input and size count; the empty id is a client that names none (the HTTP routes).
+    /// The only client whose input and size count; the empty id is a client that names none (the HTTP routes).
     controller: Option<(String, u64)>,
     /// Counts claims, so a stream that ended after its client claimed again cannot release the newer claim.
     claims: u64,
 }
 
-/// A running or ended terminal session.
 pub struct Session {
     pid: Option<u32>,
     inner: Mutex<Inner>,
@@ -65,10 +64,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Session {
-    /// Start `spec` and begin pumping its output.
-    ///
     /// # Errors
-    ///
     /// [`Failure`] when the backend cannot start the child.
     pub fn start(
         backend: &dyn Backend,
@@ -79,10 +75,9 @@ impl Session {
         Self::run(backend.spawn(spec, size)?, scrollback_cap)
     }
 
-    /// As [`Session::start`], for session `id`: the backend may keep its terminal under that name.
+    /// The backend may keep the terminal under `id`.
     ///
     /// # Errors
-    ///
     /// [`Failure`] when the backend cannot start the child.
     pub fn start_named(
         backend: &dyn Backend,
@@ -94,10 +89,9 @@ impl Session {
         Self::run(backend.spawn_named(id, spec, size)?, scrollback_cap)
     }
 
-    /// Host a terminal that is already running (a holder found again after a restart) and begin pumping its output.
+    /// For a terminal already running (a holder found again after a restart).
     ///
     /// # Errors
-    ///
     /// [`Failure`] when a thread cannot be started.
     pub fn run(spawned: Spawned, scrollback_cap: usize) -> Result<Arc<Self>, Failure> {
         let session = Arc::new(Self {
@@ -133,7 +127,7 @@ impl Session {
         self.pid
     }
 
-    /// How it ended, or none while it runs.
+    /// None while it runs.
     #[must_use]
     pub fn exit(&self) -> Option<ExitInfo> {
         lock(&self.inner).exit.clone()
@@ -146,7 +140,7 @@ impl Session {
 
     fn pump(&self, mut reader: Box<dyn Read + Send>, done: &Sender<()>) {
         let mut buf = vec![0_u8; READ_CHUNK];
-        // an error on the master is how Linux reports the last slave closing: it ends the stream like EOF does
+        // Linux reports the last slave closing as an error on the master: it ends the stream like EOF
         while let Ok(len) = reader.read(&mut buf) {
             let Some(chunk) = buf.get(..len).filter(|slice| !slice.is_empty()) else {
                 break;
@@ -164,32 +158,32 @@ impl Session {
         done.send(()).unwrap_or(());
     }
 
-    /// Record the exit as soon as the child is reaped, after giving the pump a moment to drain what it wrote last. A
-    /// descendant that keeps the terminal open must not keep the session "running" or stop the supervisor restarting it.
+    /// A descendant that keeps the terminal open must not keep the session "running" or stop the supervisor
+    /// restarting it, so the pump gets only a moment to drain.
     fn reap(&self, waiter: Box<dyn Waiter>, drained: &Receiver<()>) {
         let info = waiter.wait();
         drained.recv_timeout(OUTPUT_GRACE).unwrap_or(());
         let mut inner = lock(&self.inner);
         inner.exit = Some(info.clone());
         for client in inner.clients.drain(..) {
-            // a client that is full or gone misses the exit; it learns it from `exit()` on reattach
+            // a full or gone client misses the exit; it learns it from `exit()` on reattach
             drop(client.try_send(Event::Exit(info.clone())));
         }
     }
 
-    /// End every client's event stream. The session and its child stay.
+    /// The session and its child stay.
     pub fn detach_clients(&self) {
         lock(&self.inner).clients.clear();
     }
 
-    /// Join the session: the scrollback now and the live events after it. An ended session replays and then yields its exit.
+    /// An ended session replays and then yields its exit.
     #[must_use]
     pub fn attach(&self) -> Attachment {
         let (tx, events) = sync_channel(CLIENT_QUEUE);
         let mut inner = lock(&self.inner);
         let mut replay = inner.scrollback.snapshot();
         if inner.scrollback.dropped() > 0 {
-            // the ring wrapped: the sequences that set the terminal modes may be gone, so say where they stand now
+            // wrapped ring: the sequences that set the modes may be gone, so restate them
             replay.extend(inner.modes.restore());
         }
 
@@ -203,12 +197,10 @@ impl Session {
         Attachment { replay, events }
     }
 
-    /// Make `client` the controller: the only one whose input and size reach the child. Claiming what it already holds is a
-    /// refreshed; another client's hold is refused unless `take`, which is the explicit way to take control over. The token it
-    /// returns is what [`Session::release`] needs.
+    /// Only the controller's input and size reach the child. Claiming again refreshes; another client's hold is
+    /// refused unless `take`. [`Session::release`] needs the returned token.
     ///
     /// # Errors
-    ///
     /// [`Failure::Controlled`] when another client holds control and `take` is false.
     pub fn claim(&self, client: &str, take: bool) -> Result<u64, Failure> {
         let mut inner = lock(&self.inner);
@@ -226,7 +218,7 @@ impl Session {
         Ok(token)
     }
 
-    /// Give control up, when `client` still holds the claim `token` named; the next claim or unowned write takes it.
+    /// Only when `client` still holds the claim `token` named.
     pub fn release(&self, client: &str, token: u64) {
         let mut inner = lock(&self.inner);
         if inner
@@ -238,7 +230,6 @@ impl Session {
         }
     }
 
-    /// Who holds control, none while nobody does.
     #[must_use]
     pub fn controller(&self) -> Option<String> {
         lock(&self.inner)
@@ -247,7 +238,7 @@ impl Session {
             .map(|(client, _)| client.clone())
     }
 
-    /// Whether `client` may drive the child: always while nobody holds control, else only the holder.
+    /// Anyone while nobody holds control, else only the holder.
     fn allowed(&self, client: &str) -> Result<(), Failure> {
         match lock(&self.inner).controller.as_ref() {
             Some((holder, _)) if holder != client => Err(Failure::Controlled(holder.clone())),
@@ -255,20 +246,17 @@ impl Session {
         }
     }
 
-    /// Send keystrokes to the child as a client that names none.
+    /// As a client that names none.
     ///
     /// # Errors
-    ///
     /// As [`Session::write_as`].
     pub fn write(&self, data: &[u8]) -> Result<(), Failure> {
         self.write_as("", data)
     }
 
-    /// Send keystrokes to the child as `client`. A terminal's replies to the child's queries are input, so with two clients
-    /// attached only the controller's reply arrives.
+    /// A terminal's replies to the child's queries are input, so with two clients only the controller's arrives.
     ///
     /// # Errors
-    ///
     /// [`Failure::Controlled`] when another client holds control; [`Failure::Ended`] when the child has exited;
     /// [`Failure::Io`] when the write or flush fails.
     pub fn write_as(&self, client: &str, data: &[u8]) -> Result<(), Failure> {
@@ -284,19 +272,17 @@ impl Session {
         Ok(())
     }
 
-    /// Resize the terminal as a client that names none.
+    /// As a client that names none.
     ///
     /// # Errors
-    ///
     /// As [`Session::resize_as`].
     pub fn resize(&self, size: Size) -> Result<(), Failure> {
         self.resize_as("", size)
     }
 
-    /// Resize the terminal as `client`; attaching never does, so a viewer never changes what the controller sees.
+    /// Attaching never resizes, so a viewer never changes what the controller sees.
     ///
     /// # Errors
-    ///
     /// [`Failure::Controlled`] when another client holds control; [`Failure`] when the terminal rejects the size.
     pub fn resize_as(&self, client: &str, size: Size) -> Result<(), Failure> {
         self.allowed(client)?;
@@ -304,10 +290,7 @@ impl Session {
         lock(&self.control).resize(size)
     }
 
-    /// Signal the child and its session.
-    ///
     /// # Errors
-    ///
     /// [`Failure::Ended`] when the child has exited; otherwise the error from delivering the signal.
     pub fn signal(&self, signal: Signal) -> Result<(), Failure> {
         if !self.running() {
@@ -317,7 +300,7 @@ impl Session {
         lock(&self.control).signal(signal)
     }
 
-    /// Bytes the scrollback has pushed out, for diagnostics.
+    /// For diagnostics.
     #[must_use]
     pub fn scrollback_dropped(&self) -> u64 {
         lock(&self.inner).scrollback.dropped()

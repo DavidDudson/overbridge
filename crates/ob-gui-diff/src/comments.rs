@@ -1,17 +1,14 @@
-//! Review comments anchored to diff lines. A comment keeps the line's path, side, number and text, so a re-parse of a
-//! changed diff finds it again by text when the number moved, and reports it outdated when the text is gone.
+//! A comment keeps the line's path, side, number and text: a re-parsed diff finds it by text when the number moved, and reports it outdated when the text is gone.
 
 use ob_diff::{DiffLine, FileDiff, LineKind};
 use ob_diffview::HunkId;
 
-/// Which file of the diff a line number counts in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Old,
     New,
 }
 
-/// A comment on one line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
     pub path: String,
@@ -21,7 +18,6 @@ pub struct Comment {
     pub body: String,
 }
 
-/// The comments of a review.
 #[derive(Debug, Clone, Default)]
 pub struct Comments {
     items: Vec<Comment>,
@@ -35,7 +31,7 @@ const fn side_of(kind: LineKind) -> Side {
 }
 
 impl Comments {
-    /// Comments the line `line` of hunk `id`. False when the line is not there or the body is blank.
+    /// False when the line is not there or the body is blank.
     pub fn add(&mut self, files: &[FileDiff], id: HunkId, line: usize, body: &str) -> bool {
         if body.trim().is_empty() {
             return false;
@@ -60,7 +56,6 @@ impl Comments {
         true
     }
 
-    /// Removes the comment at `index`.
     pub fn remove(&mut self, index: usize) -> bool {
         if index < self.items.len() {
             self.items.remove(index);
@@ -74,14 +69,14 @@ impl Comments {
         &self.items
     }
 
-    /// Where each comment is in `files`, in comment order; `None` for an outdated one.
+    /// In comment order; `None` for an outdated one.
     #[must_use]
     pub fn locate_all(&self, files: &[FileDiff]) -> Vec<Option<(HunkId, usize)>> {
         self.items.iter().map(|item| locate(files, item)).collect()
     }
 }
 
-/// The line a comment is on: the line of its file and side with the same text, nearest to the old number.
+/// Same file, side and text, nearest the old number.
 #[must_use]
 pub fn locate(files: &[FileDiff], comment: &Comment) -> Option<(HunkId, usize)> {
     let same_line =
@@ -128,7 +123,7 @@ mod tests {
  three
 ";
 
-    /// The same change after ten lines were added above it.
+    /// Ten lines added above.
     const SHIFTED: &str = "diff --git a/a.rs b/a.rs
 --- a/a.rs
 +++ b/a.rs

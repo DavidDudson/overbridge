@@ -1,4 +1,4 @@
-//! What to run: the server builds it, the host only runs it.
+//! Built by the server; the host only runs it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
 
-/// The agent's argv, its extra environment and its working directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spawn {
     pub argv: Vec<String>,
@@ -17,10 +16,7 @@ pub struct Spawn {
 }
 
 impl Spawn {
-    /// The program to run.
-    ///
     /// # Errors
-    ///
     /// [`Failure::EmptyArgv`] when `argv` is empty.
     pub fn program(&self) -> Result<&str, Failure> {
         self.argv
@@ -30,7 +26,6 @@ impl Spawn {
     }
 }
 
-/// Terminal size in cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Size {
     pub rows: u16,

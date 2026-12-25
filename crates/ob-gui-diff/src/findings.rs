@@ -1,18 +1,14 @@
-//! The review findings held for a diff: which file and line each sits on, and how many a file has.
-
 use ob_action::{HeldMark, Tier};
 use ob_diff::FileDiff;
 
-/// The held findings of a diff.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Findings {
     items: Vec<HeldMark>,
-    /// The repo of each file of the diff, in file order.
     repos: Vec<String>,
 }
 
 impl Findings {
-    /// The findings with control characters taken out of their text, which a reviewer wrote.
+    /// Control characters are stripped: a reviewer wrote the text.
     #[must_use]
     pub fn new(items: Vec<HeldMark>) -> Self {
         let clean = |text: &str| text.replace(char::is_control, " ");
@@ -29,7 +25,7 @@ impl Findings {
         }
     }
 
-    /// Says which repo each file of the diff is from, so a finding marks only the files of its own.
+    /// A finding then marks only files of its own repo.
     #[must_use]
     pub fn in_repos(self, repos: Vec<String>) -> Self {
         Self { repos, ..self }
@@ -40,13 +36,12 @@ impl Findings {
         self.items.get(index)
     }
 
-    /// Whether `item` is on the file numbered `file`, at `path`.
     fn on(&self, item: &HeldMark, file: usize, path: &str) -> bool {
         item.file == path
             && (item.repo.is_empty() || self.repos.get(file).is_none_or(|repo| *repo == item.repo))
     }
 
-    /// The findings of each file of `files`, in file order, each by line.
+    /// Per file in file order, each by line.
     #[must_use]
     pub fn notes(&self, files: &[FileDiff]) -> Vec<Vec<usize>> {
         files
@@ -56,7 +51,7 @@ impl Findings {
             .collect()
     }
 
-    /// The findings on no file of `files`, by file and line.
+    /// On no file of `files`, by file and line.
     #[must_use]
     pub fn loose(&self, files: &[FileDiff]) -> Vec<usize> {
         self.sorted(|item| {
@@ -79,7 +74,7 @@ impl Findings {
         found.into_iter().map(|(_, _, index)| index).collect()
     }
 
-    /// How many findings of the file will be sent, and how many were toggled off.
+    /// To be sent, and toggled off.
     #[must_use]
     pub fn counts(&self, file: usize, path: &str) -> (usize, usize) {
         let mine = || self.items.iter().filter(|item| self.on(item, file, path));
@@ -87,8 +82,7 @@ impl Findings {
         (kept, mine().count().saturating_sub(kept))
     }
 
-    /// The finding that marks line `line` of the new file: one that will be sent before one toggled off, then the one
-    /// that matters most. A stale finding marks no line.
+    /// In the new file. A finding to be sent beats one toggled off, then the one that matters most. A stale finding marks no line.
     #[must_use]
     pub fn on_line(&self, file: usize, path: &str, line: usize) -> Option<&HeldMark> {
         self.items

@@ -1,11 +1,7 @@
-//! The views a pane can read and the `changed` keys that name them.
-
-/// Which PR list: yours, or the ones asked of you.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PrKind {
-    /// `prs`: your PRs.
     Prs,
-    /// `reviews`: PRs waiting on your review.
+    /// PRs waiting on your review.
     Reviews,
 }
 
@@ -26,37 +22,26 @@ impl PrKind {
     }
 }
 
-/// One view the server serves, with the workspace it is about when it has one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ViewKey {
-    /// `sidebar`.
     Sidebar,
-    /// `agent/<ws>`.
     Agent(String),
-    /// `top/<ws>`.
     Top(String),
-    /// `worklist`.
     Worklist,
-    /// `prs/<kind>`.
     Prs(PrKind),
-    /// `stats`.
     Stats,
-    /// `turns/<ws>`.
     Turns(String),
-    /// `requests`.
     Requests,
-    /// `proposals`.
     Proposals,
-    /// `review`.
     Review,
-    /// `held/<ws>`: the held findings of a review workspace.
+    /// Held findings of a review workspace.
     Held(String),
-    /// `diff/<ws>`: the diff of a workspace's repo folders.
+    /// Diff of the workspace's repo folders.
     Diff(String),
 }
 
-/// A workspace name that is one path segment of letters, digits, `.`, `_` and `-`, so it cannot reach another view
-/// or change what the path means (`?`, `#`, `%`, a space).
+/// Only one path segment of letters, digits, `.`, `_` and `-`, so a name cannot reach another view or change what the path
+/// means (`?`, `#`, `%`, a space).
 pub(crate) fn workspace(name: &str) -> Option<String> {
     let plain = !name.is_empty()
         && name != "."
@@ -68,13 +53,11 @@ pub(crate) fn workspace(name: &str) -> Option<String> {
     plain.then(|| name.to_owned())
 }
 
-/// `text` without what could redraw or reorder a line: control characters, line and paragraph separators, and the
-/// invisible format characters that flip direction or hide text.
+/// Drops control characters, line and paragraph separators, and invisible format characters that flip direction or hide text.
 pub(crate) fn plain(text: &str) -> String {
     text.chars().filter(|ch| !is_hidden(*ch)).collect()
 }
 
-/// Whether `ch` is a control character or an invisible format character.
 pub(crate) const fn is_hidden(ch: char) -> bool {
     ch.is_control()
         || matches!(
@@ -88,10 +71,7 @@ pub(crate) const fn is_hidden(ch: char) -> bool {
 }
 
 impl ViewKey {
-    /// The view an `event: changed` key asks to read again; none for a key this build does not know.
-    ///
-    /// The server names the PR lists `prlist:<kind>` and `prs:<kind>` and the stats `perf` and `stats`, for the
-    /// same view, so the two spellings give equal keys.
+    /// None for a key this build does not know. `prlist:<kind>` and `prs:<kind>` name one view, as do `perf` and `stats`.
     #[must_use]
     pub fn from_changed(key: &str) -> Option<Self> {
         let (head, arg) = match key.split_once(':') {
@@ -116,7 +96,6 @@ impl ViewKey {
         }
     }
 
-    /// The path of `GET` that serves this view.
     #[must_use]
     pub fn path(&self) -> String {
         match self {

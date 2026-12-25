@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-/// An opaque colour, 8 bits a channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Rgb(u32);
 
@@ -11,7 +10,7 @@ const MASK: u32 = 0x00ff_ffff;
 const HEX_DIGITS: usize = 6;
 
 impl Rgb {
-    /// From `0xRRGGBB`; bits above the 24th are dropped.
+    /// From `0xRRGGBB`; higher bits are dropped.
     #[must_use]
     pub const fn from_hex(hex: u32) -> Self {
         Self(hex & MASK)
@@ -23,7 +22,7 @@ impl Rgb {
         self.0
     }
 
-    /// Reads `#rrggbb` (the `#` is optional, any letter case).
+    /// Reads `#rrggbb`; `#` is optional, any letter case.
     ///
     /// # Errors
     /// [`ThemeError::BadColor`] when `text` is not six hex digits.
@@ -45,7 +44,7 @@ impl Rgb {
         u8::try_from(self.0.checked_shr(shift).unwrap_or(0) & 0xff).unwrap_or(0)
     }
 
-    /// WCAG relative luminance, 0 (black) to 1 (white).
+    /// WCAG, 0 (black) to 1 (white).
     fn luminance(self) -> f64 {
         let linear = |channel: u8| {
             let unit = f64::from(channel) / 255.0;
@@ -61,7 +60,7 @@ impl Rgb {
         0.0722_f64.mul_add(blue, 0.2126_f64.mul_add(red, 0.7152 * green))
     }
 
-    /// WCAG contrast ratio against `other`, 1 (identical) to 21 (black on white).
+    /// WCAG, 1 (identical) to 21 (black on white).
     #[must_use]
     pub fn contrast(self, other: Self) -> f64 {
         let (first, second) = (self.luminance(), other.luminance());
@@ -69,12 +68,9 @@ impl Rgb {
     }
 }
 
-/// Why a theme change was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThemeError {
-    /// Not a colour of the form `#rrggbb`.
     BadColor(String),
-    /// Not the name of a [`Token`].
     UnknownToken(String),
 }
 
@@ -89,84 +85,67 @@ impl fmt::Display for ThemeError {
 
 impl std::error::Error for ThemeError {}
 
-/// A named colour slot. Panes ask the theme for a token, never for a literal colour.
+/// Panes ask the theme for a token, never a literal colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Token {
     /// Every background: panes, sidebar, bars, popups.
     Deck,
-    /// The ground under the pointer, and nowhere else.
+    /// Only the ground under the pointer.
     Hull,
-    /// Lines between panes, rows and sections. Decorative.
+    /// Decorative lines between panes, rows and sections.
     Line,
     /// Outlines of buttons, fields and popups.
     Edge,
-    /// Default text.
     Ink,
     /// Titles, values and labels on fills.
     InkBright,
     /// Ids, times, metadata and removed lines.
     InkMuted,
-    /// The fill of the one default action.
+    /// Fill of the one default action.
     Primary,
-    /// The label on that fill.
+    /// Label on the `Primary` fill.
     PrimaryInk,
-    /// The selected row.
     Selected,
-    /// The focus ring, the active edge and links.
+    /// Focus ring, active edge and links.
     Focus,
-    /// The mark of where typing goes: the prompt and the caret.
+    /// Where typing goes: prompt and caret.
     Signal,
     /// Needs a decision from you.
     StatusAttention,
-    /// Broken: CI, conflict, stuck. Also lines removed.
+    /// CI, conflict, stuck. Also removed lines.
     StatusFailed,
     /// A stage in progress.
     StatusRunning,
-    /// A stage finished, and lines added.
+    /// A stage finished, and added lines.
     StatusDone,
     /// Ready to merge.
     StageMergeable,
-    /// Merged.
     StageMerged,
     /// Behind script lines that reach outside the worktree.
     AttentionGround,
     /// Behind an error message.
     FailedGround,
-    /// An added line's background.
+    /// Added line background.
     DiffAdded,
-    /// The changed words of an added line.
+    /// Changed words of an added line.
     DiffChanged,
-    /// Keywords in a diff or file.
     SyntaxKeyword,
-    /// String literals.
     SyntaxString,
-    /// Number literals.
     SyntaxNumber,
-    /// Comments.
     SyntaxComment,
-    /// Function names.
     SyntaxFunction,
-    /// Type names.
     SyntaxType,
-    /// Constants and enum members.
     SyntaxConstant,
-    /// Attributes and annotations.
     SyntaxAttribute,
-    /// Terminal default text.
     TerminalForeground,
-    /// Terminal default background.
     TerminalBackground,
-    /// The terminal cursor.
     TerminalCursor,
-    /// Selected terminal text.
     TerminalSelection,
-    /// One of the 16 ANSI colours, 0 to 15 (0 to 7 normal, 8 to 15 bright).
+    /// ANSI colour 0 to 15: 0 to 7 normal, 8 to 15 bright.
     Ansi(u8),
 }
 
-/// The ANSI colours a terminal pane maps.
 const ANSI_COUNT: u8 = 16;
-/// The named tokens and the ANSI colours.
 const TOKEN_COUNT: usize = 50;
 
 const NAMED: [(Token, &str); 34] = [
@@ -207,7 +186,7 @@ const NAMED: [(Token, &str); 34] = [
 ];
 
 impl Token {
-    /// Every token, the 16 ANSI colours last.
+    /// The 16 ANSI colours last.
     pub fn all() -> impl Iterator<Item = Self> {
         NAMED
             .iter()
@@ -227,21 +206,19 @@ impl Token {
             .map_or_else(String::new, |(_, name)| (*name).to_owned())
     }
 
-    /// The token a theme file's `name` stands for.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
         Self::all().find(|token| token.name() == name)
     }
 }
 
-/// The colour of every [`Token`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Theme {
     colors: BTreeMap<Token, Rgb>,
     shadow: Shadow,
 }
 
-/// The shadow under a floating surface, as the design states it in CSS; nothing that rests on a pane casts one.
+/// As the design states it in CSS; nothing that rests on a pane casts one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shadow {
     pub color: Rgb,
@@ -251,7 +228,6 @@ pub struct Shadow {
     pub spread: u16,
 }
 
-/// A soft drop under the surface, in `color` at `alpha`.
 const fn drop_shadow(color: u32, alpha: u8) -> Shadow {
     Shadow {
         color: Rgb::from_hex(color),
@@ -262,7 +238,7 @@ const fn drop_shadow(color: u32, alpha: u8) -> Shadow {
     }
 }
 
-/// High contrast draws a 1px white ring in place of a drop.
+/// High contrast draws a 1px white ring, not a drop.
 const RING: Shadow = Shadow {
     color: Rgb::from_hex(0x00ff_ffff),
     alpha: 0xff,
@@ -271,8 +247,7 @@ const RING: Shadow = Shadow {
     spread: 1,
 };
 
-/// Darcula, in the order of [`Token::all`]: the design artboard's greys, blues and statuses, syntax and ANSI from the `JetBrains`
-/// scheme. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
+/// In [`Token::all`] order: artboard greys, blues and statuses; `JetBrains` syntax and ANSI. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
 const DARCULA: [u32; TOKEN_COUNT] = [
     0x002b_2b2b, // deck
     0x003c_3f41, // hull
@@ -326,8 +301,7 @@ const DARCULA: [u32; TOKEN_COUNT] = [
     0x00ff_ffff, // ansi_15 bright white
 ];
 
-/// Daylight, in the order of [`Token::all`]: the artboard's values, with syntax, terminal, ANSI and changed-word colours chosen
-/// to clear the contrast floors, which the artboard does not give.
+/// In [`Token::all`] order; syntax, terminal, ANSI and changed-word colours are not from the artboard and clear the contrast floors.
 const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x00f5_f2e9, // deck
     0x00e6_e0cf, // hull
@@ -381,7 +355,7 @@ const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x0012_171c, // ansi_15 bright white
 ];
 
-/// High contrast, in the order of [`Token::all`]: the artboard's values, with the rest chosen as for [`DAYLIGHT`].
+/// In [`Token::all`] order; values the artboard lacks are chosen as for [`DAYLIGHT`].
 const CONTRAST: [u32; TOKEN_COUNT] = [
     0x0000_0000, // deck
     0x0026_2626, // hull
@@ -435,7 +409,6 @@ const CONTRAST: [u32; TOKEN_COUNT] = [
     0x00ff_ffff, // ansi_15 bright white
 ];
 
-/// A theme that ships with the window.
 struct Builtin {
     name: &'static str,
     title: &'static str,
@@ -443,7 +416,7 @@ struct Builtin {
     shadow: Shadow,
 }
 
-/// Every built-in theme, the default first.
+/// The default first.
 const BUILTINS: [Builtin; 3] = [
     Builtin {
         name: "darcula",
@@ -478,13 +451,11 @@ impl Builtin {
 }
 
 impl Theme {
-    /// The built-in Darcula theme.
     #[must_use]
     pub fn darcula() -> Self {
         BUILTINS[0].theme()
     }
 
-    /// The built-in theme called `name`.
     #[must_use]
     pub fn builtin(name: &str) -> Option<Self> {
         BUILTINS
@@ -493,36 +464,35 @@ impl Theme {
             .map(Builtin::theme)
     }
 
-    /// The name and the title of every built-in theme, the default first.
+    /// Name and title, the default first.
     pub fn builtins() -> impl Iterator<Item = (&'static str, &'static str)> {
         BUILTINS.iter().map(|builtin| (builtin.name, builtin.title))
     }
 
-    /// Whether this theme draws dark text on a light ground.
+    /// Dark text on a light ground.
     #[must_use]
     pub fn is_light(&self) -> bool {
         self.color(Token::Deck).luminance() > self.color(Token::Ink).luminance()
     }
 
-    /// The colour of `token`.
     #[must_use]
     pub fn color(&self, token: Token) -> Rgb {
         self.colors.get(&token).copied().unwrap_or(Rgb::from_hex(0))
     }
 
-    /// The veil behind a dialog and its opacity: near black in every theme.
+    /// Veil behind a dialog, with opacity: near black in every theme.
     #[must_use]
     pub const fn scrim(&self) -> (Rgb, u8) {
         (Rgb::from_hex(0x001e_1f20), 0xc0)
     }
 
-    /// The shadow of a menu, dialog, tooltip or notice.
+    /// Of a menu, dialog, tooltip or notice.
     #[must_use]
     pub const fn shadow(&self) -> Shadow {
         self.shadow
     }
 
-    /// Replaces the colour of the token a theme file calls `name`.
+    /// By its theme-file name.
     ///
     /// # Errors
     /// [`ThemeError::UnknownToken`] for a name that is no token, [`ThemeError::BadColor`] for a `colour` that is not `#rrggbb`.
@@ -534,8 +504,7 @@ impl Theme {
         Ok(())
     }
 
-    /// The pairs of text and surface a theme has to keep readable. ANSI black (0) and bright black (8) are meant to be dark and
-    /// are left out.
+    /// ANSI black (0) and bright black (8) are meant to be dark and are left out.
     #[must_use]
     pub fn contrast_checks() -> Vec<ContrastCheck> {
         let check = |what, text, surface, floor| ContrastCheck {
@@ -615,26 +584,18 @@ impl Theme {
         checks
     }
 
-    /// The contrast ratio of `check`'s text on its surface in this theme.
     #[must_use]
     pub fn ratio(&self, check: &ContrastCheck) -> f64 {
         self.color(check.text).contrast(self.color(check.surface))
     }
 }
 
-/// A text colour that has to stay readable on the surface it is drawn on.
-///
-/// The floor is 4.5:1 for text, statuses, diffs and terminal text and 3:1 for outlines, the prompt mark, syntax and ANSI colours.
-/// The gallery lists these and a test holds the built-in theme to them.
+/// Floors: 4.5:1 for text, statuses, diffs and terminal text; 3:1 for outlines, the prompt mark, syntax and ANSI colours.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ContrastCheck {
-    /// What is drawn.
     pub what: &'static str,
-    /// The text colour.
     pub text: Token,
-    /// The surface under it.
     pub surface: Token,
-    /// The least contrast ratio it may have.
     pub floor: f64,
 }
 

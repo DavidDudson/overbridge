@@ -1,17 +1,16 @@
 //! Terminal modes a replay must restore.
 //!
-//! The scrollback is a byte ring, so once it wraps, the sequences that switched on bracketed paste, mouse reporting or
-//! the kitty keyboard protocol are gone and a reattaching client would start in the wrong mode. [`Modes`] watches the
-//! output for those switches and writes the current state back as a short tail after the replay. It parses nothing
-//! else: a parsed screen stays a per-client concern, held only for the terminal that is visible.
+//! Once the scrollback ring wraps, the switches for bracketed paste, mouse reporting and the kitty keyboard protocol
+//! are gone. [`Modes`] tracks them and writes the state back after the replay. It parses nothing else:
+//! a parsed screen is per client, for the visible terminal only.
 
-/// DEC private modes that change what a terminal sends or how a client must read input.
+/// DEC private modes that change what a terminal sends or how input is read.
 const TRACKED: [u16; 11] = [1, 25, 1000, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 2004];
-/// Cursor visibility is the one tracked mode that starts on.
+/// The only tracked mode that starts on.
 const CURSOR_VISIBLE: u16 = 25;
-/// Entries the kitty keyboard stack keeps; the protocol asks terminals to bound it.
+/// The kitty protocol asks terminals to bound the stack.
 const KITTY_DEPTH: usize = 32;
-/// Longest parameter list read; anything longer is not one of ours.
+/// Longer parameter lists are not ours.
 const PARAM_CAP: usize = 96;
 const ESC: u8 = 0x1b;
 const CAN: u8 = 0x18;
@@ -25,16 +24,15 @@ enum Stage {
         prefix: Option<u8>,
         params: Vec<u8>,
     },
-    /// A sequence this tracker does not read: skipped up to its final byte.
+    /// Not read: skipped to its final byte.
     Skip,
 }
 
-/// What the output has switched on so far.
 #[derive(Debug, Clone)]
 pub struct Modes {
     stage: Stage,
     active: Vec<u16>,
-    /// Kitty keyboard flags: the base entry, then one per push.
+    /// Flags: the base entry, then one per push.
     kitty: Vec<u32>,
 }
 
@@ -60,7 +58,7 @@ fn numbers(params: &[u8]) -> Vec<Option<u32>> {
 }
 
 impl Modes {
-    /// Read a chunk of output. A sequence split across chunks is finished by the next call.
+    /// A sequence split across chunks is finished by the next call.
     pub fn feed(&mut self, bytes: &[u8]) {
         let mut rest = bytes;
         while let Some((byte, tail)) = self.next_interesting(rest).and_then(<[u8]>::split_first) {
@@ -69,7 +67,7 @@ impl Modes {
         }
     }
 
-    /// In the ground state, skip to the next escape: plain output is most of the stream.
+    /// Plain output is most of the stream: in the ground state, skip to the next escape.
     fn next_interesting<'bytes>(&self, rest: &'bytes [u8]) -> Option<&'bytes [u8]> {
         if self.stage != Stage::Ground {
             return Some(rest);
@@ -168,12 +166,11 @@ impl Modes {
         }
     }
 
-    /// The bytes that put a terminal that replayed the (possibly wrapped) ring into the state the output left it in.
     #[must_use]
     pub fn restore(&self) -> Vec<u8> {
         let mut out = Vec::new();
         if self.stage != Stage::Ground {
-            // the ring ends inside a sequence: cancel it, or the first escape below would garble it on the client
+            // cancel a sequence the ring cut off, or it garbles the first escape below on the client
             out.push(CAN);
         }
         for mode in TRACKED {

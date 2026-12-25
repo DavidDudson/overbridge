@@ -1,9 +1,6 @@
-//! Entry point of the GUI shell. A window with the shell's title and nothing else yet; the panes mount on the
-//! `ob-gui-api` layout in later changes.
-//!
-//! Environment: `OB_GUI_EXIT` quits after the first presented frame and `OB_GUI_BENCH` prints the time to that
-//! frame on stderr, which is how startup is measured. `OB_GUI_IDLE_SECONDS` holds the window open that
-//! long once it has settled and then prints how many renders it did meanwhile and the p95 of its frame build time (`frame_stats`).
+//! `OB_GUI_EXIT` quits after the first presented frame. `OB_GUI_BENCH` prints the time to that frame on stderr, which is how
+//! startup is measured. `OB_GUI_IDLE_SECONDS` holds the window open that long once it has settled, then prints the renders it
+//! did meanwhile and the p95 of its frame build time (`frame_stats`).
 
 mod actions;
 mod agent_attach;
@@ -93,10 +90,9 @@ use worker::Settings;
 
 const WINDOW_WIDTH: f32 = 1280.0;
 const WINDOW_HEIGHT: f32 = 800.0;
-/// How often the theme watch looks at the file.
 const THEME_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// The window's key state: an empty list and the window's own palette commands. The server fills the list and the buttons in.
+/// The server fills in the list and buttons.
 fn controller(stubbed: bool) -> Controller {
     let mut commands = vec![
         Command {
@@ -121,7 +117,6 @@ fn controller(stubbed: bool) -> Controller {
     Controller::new(Workspaces::new(Vec::new()), commands, window_available).with_leader(leader)
 }
 
-/// Print how long listing the palette's entries takes.
 fn report_palette_open(controller: &Controller) {
     let (commands, buttons) = controller.commands();
     let started = Instant::now();
@@ -144,7 +139,7 @@ fn report_palette_open(controller: &Controller) {
     writeln!(std::io::stderr(), "palette_open_ms={elapsed:.3}").unwrap_or_default();
 }
 
-/// Sends the theme of a saved file to the window; false once the window is gone. A bad file is reported and ignored.
+/// False once the window is gone. A bad file is reported and ignored.
 fn forward_theme(
     watch: &mut theme_file::Watch,
     sender: &async_channel::Sender<ob_gui_api::Theme>,
@@ -164,12 +159,11 @@ fn forward_theme(
     }
 }
 
-/// Looks at the theme file on a thread of its own and sends each good save to the window. A bad save is written to stderr and
-/// dropped, so the theme in use stays whole.
+/// A bad save goes to stderr and is dropped, so the theme in use stays whole.
 fn watch_theme(mut watch: theme_file::Watch) -> async_channel::Receiver<ob_gui_api::Theme> {
     let (sender, receiver) = async_channel::unbounded();
     std::thread::spawn(move || {
-        // Nothing is ever sent on this channel: its timeout is the wait between looks, and the loop ends with the window.
+        // Nothing is ever sent: the timeout is the wait between looks, and the loop ends with the window.
         let (_held, idle) = std::sync::mpsc::channel::<()>();
         while !sender.is_closed() {
             let _timed_out = idle.recv_timeout(THEME_POLL);

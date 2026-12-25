@@ -1,5 +1,3 @@
-//! Input encoding: the bytes a program reads for keys, mouse, paste and focus, in each mode that changes them.
-
 use ob_terminal::{
     InputModes, Key, KeyEvent, KeyKind, KittyFlags, Modifiers, MouseButton, MouseEncoding,
     MouseEvent, MouseKind, MouseTracking, Screen, ScreenConfig, Wheel, WheelDirection,

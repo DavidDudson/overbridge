@@ -1,5 +1,3 @@
-//! The mode tracker: what a reattaching client is told after the scrollback ring has wrapped.
-
 use ob_pty::Modes;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -32,7 +30,7 @@ fn nothing_seen_restores_the_defaults() {
 #[case::full_reset(&[b"\x1b[?2004h\x1b[>7u\x1bc".as_slice()], "", "")]
 fn private_modes(#[case] chunks: &[&[u8]], #[case] from: &str, #[case] to: &str) {
     let mut expected = DEFAULT.to_owned();
-    // each case names the stretch of the defaults it changes; the same stretch may span several modes
+    // each case names the stretch of the defaults it changes; one stretch may span several modes
     if !from.is_empty() {
         expected = expected.replacen(from, to, 1);
     }

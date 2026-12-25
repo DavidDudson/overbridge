@@ -1,69 +1,50 @@
-//! One finished tool call as a card, and an edit card's patch.
-
 use ob_diff::{Hunk, LineKind, parse_diff};
 use ob_gui_api::Token;
 use ob_gui_views::{Span, ViewLine};
 use serde_json::Value;
 
-/// The tools whose response carries a patch.
 const EDIT_TOOLS: [&str; 3] = ["Edit", "Write", "MultiEdit"];
 
-/// The input fields that say what a tool call acted on, best first.
+/// Best first.
 const SUMMARY_KEYS: [&str; 5] = ["file_path", "path", "pattern", "command", "url"];
 
-/// One tool call, as the agent hook reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolCall {
-    /// The call's id.
     pub id: String,
-    /// The tool's name.
     pub name: String,
-    /// The tool's input.
     pub input: Value,
-    /// The tool's response; `None` while the call runs.
+    /// `None` while the call runs.
     pub response: Option<Value>,
-    /// Whether the call failed.
     pub failed: bool,
 }
 
-/// How far a call got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    /// No response yet.
     Running,
-    /// Answered.
     Done,
-    /// Answered with a failure.
     Failed,
 }
 
-/// The change an edit call made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edit {
-    /// Absolute path of the edited file.
+    /// Absolute.
     pub path: String,
-    /// The path shown: relative to the workspace when inside it.
+    /// Relative to the workspace when inside it.
     pub shown: String,
-    /// The hunks of this call alone.
+    /// Of this call alone.
     pub hunks: Vec<Hunk>,
-    /// Added lines.
     pub added: usize,
-    /// Deleted lines.
     pub deleted: usize,
 }
 
-/// A tool call as the chat shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
-    /// The call's id.
     pub id: String,
-    /// The tool's name.
     pub tool: String,
-    /// What the call acted on: its first line, without control characters.
+    /// First line only, without control characters.
     pub summary: String,
-    /// How far the call got.
     pub state: State,
-    /// The patch, for an edit that changed something.
+    /// For an edit that changed something.
     pub edit: Option<Edit>,
 }
 
@@ -75,7 +56,7 @@ fn count(value: &Value, key: &str) -> Option<u64> {
     value.get(key)?.as_u64()
 }
 
-/// The lines of one `structuredPatch` hunk under its header; `None` when it is not well formed.
+/// `None` when not well formed.
 fn hunk_text(hunk: &Value) -> Option<Vec<String>> {
     let lines = hunk.get("lines")?.as_array()?;
     let header = format!(
@@ -107,7 +88,7 @@ fn created_text(content: Option<&str>) -> Vec<String> {
     out
 }
 
-/// The unified diff of one edit call under `rel`; `None` when there is nothing to show.
+/// `None` when there is nothing to show.
 fn patch_text(rel: &str, created: bool, response: &Value) -> Option<String> {
     let hunks = response
         .get("structuredPatch")
@@ -134,7 +115,7 @@ fn patch_text(rel: &str, created: bool, response: &Value) -> Option<String> {
     Some(out.join("\n"))
 }
 
-/// `path` relative to `root` when inside it, else without its leading slashes.
+/// Outside `root`, leading slashes are stripped.
 fn shown_path(root: &str, path: &str) -> String {
     let inside = path
         .strip_prefix(root.trim_end_matches('/'))
@@ -189,7 +170,7 @@ pub(crate) fn summary_of(input: &Value) -> String {
         .collect()
 }
 
-/// The card of `call`; `root` is the workspace folder, so paths inside it show relative.
+/// `root` is the workspace folder.
 #[must_use]
 pub fn card(call: &ToolCall, root: &str) -> Card {
     let state = match (&call.response, call.failed) {
@@ -219,7 +200,6 @@ const fn marker(card: &Card, open: bool) -> &'static str {
     }
 }
 
-/// The header line of a card.
 pub(crate) fn header_line(card: &Card, open: bool) -> ViewLine {
     let mut spans = vec![
         Span::new(marker(card, open), Token::InkMuted),
@@ -245,12 +225,10 @@ pub(crate) fn header_line(card: &Card, open: bool) -> ViewLine {
     }
 }
 
-/// The header line of one hunk.
 pub(crate) fn hunk_header_line(hunk: &Hunk) -> ViewLine {
     ViewLine::plain(format!("    {}", hunk.header), Token::InkBright)
 }
 
-/// The lines of one hunk's body, each with its diff sign.
 pub(crate) fn hunk_body_lines(hunk: &Hunk) -> Vec<ViewLine> {
     hunk.lines
         .iter()
@@ -266,7 +244,7 @@ pub(crate) fn hunk_body_lines(hunk: &Hunk) -> Vec<ViewLine> {
         .collect()
 }
 
-/// The card as lines: its header, and for an open edit each hunk's header and body.
+/// An open edit adds each hunk's header and body.
 #[must_use]
 pub fn card_lines(card: &Card, open: bool) -> Vec<ViewLine> {
     let mut out = vec![header_line(card, open)];

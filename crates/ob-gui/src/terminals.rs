@@ -1,4 +1,4 @@
-//! The terminal panes of the window: one `ptyd` session per opened workspace, started on first use.
+//! One session on obd's PTY host per opened workspace, started on first use.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -19,13 +19,12 @@ use crate::daemon::Daemon;
 const COLUMNS: u16 = 80;
 const ROWS: u16 = 24;
 
-/// What a workspace's pane is: a live terminal, or why there is none.
 enum Slot {
     Live(Box<TerminalPane>),
     Failed(String),
 }
 
-/// The root `ptyd` and the workspaces live under: `OVERBRIDGE_ROOT`, else `~/workspaces`.
+/// `OVERBRIDGE_ROOT`, else `~/workspaces`.
 pub(crate) fn root_from(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
     lookup("OVERBRIDGE_ROOT")
         .filter(|root| !root.is_empty())
@@ -35,13 +34,11 @@ pub(crate) fn root_from(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
         )
 }
 
-/// The daemon's socket under `root`.
 fn socket(root: &Path) -> PathBuf {
     root.join(".overbridge").join("session.sock")
 }
 
-/// The line that opens agent session `session` in the real `claude` TUI; none for an id with anything but letters, digits,
-/// `-` and `_`, which a shell must never see.
+/// None for an id with anything but letters, digits, `-` and `_`, which a shell must never see.
 fn resume_command(ws: &str, session: &str) -> Option<String> {
     let plain = !session.is_empty()
         && session
@@ -50,14 +47,13 @@ fn resume_command(ws: &str, session: &str) -> Option<String> {
     plain.then(|| format!("ob agent-exec {ws} -- claude --resume {session}"))
 }
 
-/// The resume line from the workspace's `origin.json`; none when the file names no session or a bad one.
+/// From the workspace's `origin.json`; none when the file names no session or a bad one.
 fn resume_line(ws: &str, origin: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(origin).ok()?;
 
     resume_command(ws, value.get("session")?.as_str()?)
 }
 
-/// The program a pane of `kind` runs.
 fn argv(kind: PaneKind) -> Vec<String> {
     match kind {
         PaneKind::Claude | PaneKind::Editor => vec!["claude".to_owned()],
@@ -65,7 +61,7 @@ fn argv(kind: PaneKind) -> Vec<String> {
     }
 }
 
-/// Splits `path[:line]` into the file and the line; a suffix that is not a number belongs to the file name.
+/// A suffix that is not a number belongs to the file name.
 pub(crate) fn split_target(text: &str) -> (PathBuf, Option<u32>) {
     text.rsplit_once(':')
         .and_then(|(file, line)| Some((file, line.parse().ok()?)))
@@ -75,12 +71,11 @@ pub(crate) fn split_target(text: &str) -> (PathBuf, Option<u32>) {
         )
 }
 
-/// Whether a program called `name` sits in a folder of `path`.
 fn on_path(name: &str, path: &str) -> bool {
     std::env::split_paths(path).any(|folder| folder.join(name).is_file())
 }
 
-/// The request that starts a pane of `kind` in the workspace folder `cwd`.
+/// `cwd` is the workspace folder.
 fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
     SpawnRequest {
         argv: argv(kind),
@@ -99,11 +94,11 @@ pub(crate) struct Terminals {
     client: PtydClient,
     root: PathBuf,
     slots: BTreeMap<String, Slot>,
-    /// The server to ask for each workspace's agent session; none while agent panes start their own `claude`.
+    /// None while agent panes start their own `claude`.
     agents: Option<Daemon>,
-    /// The agent's own session id per workspace, as the server last said.
+    /// The agent's own id, as the server last said.
     resumes: BTreeMap<String, String>,
-    /// The theme a pane opened from now on draws with.
+    /// For panes opened from now on.
     theme: Theme,
 }
 
@@ -119,18 +114,17 @@ impl Terminals {
         }
     }
 
-    /// Panes opened from now on draw with `theme`; an open one keeps its colours.
+    /// Open panes keep their colours.
     pub(crate) fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
     }
 
-    /// From now on an agent pane attaches to the session the server owns (`daemon`), or starts its own `claude` again with none.
+    /// With a `daemon`, agent panes attach to the session the server owns; with none, they start their own `claude`.
     pub(crate) fn attach_agents(&mut self, daemon: Option<Daemon>) {
         self.agents = daemon;
     }
 
-    /// Attach to the `workspace` pane of `kind`, starting a shell or editor when it is not running (the agent is only attached); the failure stays as the
-    /// pane's message, so the window says why instead of staying blank.
+    /// Starts a shell or editor that is not running; the agent is only attached. A failure stays as the pane's message.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
         if kind == PaneKind::Claude
@@ -147,8 +141,8 @@ impl Terminals {
         self.start(id, kind, &request(kind, cwd), cx);
     }
 
-    /// Attaches to the agent session `id` the hosted launch owns and never starts one: a session made here would carry none of the
-    /// workspace's launch arguments, environment or supervisor. While there is none the pane says so, and the next call tries again.
+    /// Never starts a session: one made here would carry none of the workspace's launch arguments, environment or supervisor.
+    /// While there is none the pane says so, and the next call tries again.
     fn attach_hosted(&mut self, id: &str, cx: &mut App) {
         if matches!(self.slots.get(id), Some(Slot::Live(_))) {
             return;
@@ -166,7 +160,7 @@ impl Terminals {
         self.slots.insert(id.to_owned(), slot);
     }
 
-    /// Shows the server's agent session of `workspace` in the slot `slot`: asks the server to ensure it, then attaches. Nothing is spawned here.
+    /// Asks the server to ensure the session, then attaches. Nothing is spawned here.
     fn attach_agent(&mut self, daemon: &Daemon, (workspace, slot): (&str, String), cx: &mut App) {
         if self.slots.contains_key(&slot) {
             return;
@@ -190,8 +184,7 @@ impl Terminals {
         self.slots.insert(slot, made);
     }
 
-    /// Open `file` at `line` in an editor pane of `workspace` and return its session id. One editor runs per
-    /// file: asking again for the same file returns the editor still running.
+    /// Returns the session id. One editor runs per file: asking again for the same file returns the one still running.
     pub(crate) fn open_editor(
         &mut self,
         workspace: &str,
@@ -238,7 +231,7 @@ impl Terminals {
         self.slots.insert(id, slot);
     }
 
-    /// Whether the session `id` has ended or never started: an editor pane closes then.
+    /// Ended or never started: an editor pane closes then.
     pub(crate) fn is_over(&self, id: &str) -> bool {
         match self.slots.get(id) {
             Some(Slot::Live(pane)) => pane.has_exited(),
@@ -246,7 +239,7 @@ impl Terminals {
         }
     }
 
-    /// The message of a pane that failed to start, removing it so the tab keeps its own pane.
+    /// Removes the failed pane so the tab keeps its own.
     pub(crate) fn take_failure(&mut self, id: &str) -> Option<String> {
         match self.slots.remove(id)? {
             Slot::Failed(message) => Some(message),
@@ -257,13 +250,12 @@ impl Terminals {
         }
     }
 
-    /// Forget the session `id`, so asking for it again starts it anew.
+    /// Asking for it again starts it anew.
     pub(crate) fn close(&mut self, id: &str) {
         self.slots.remove(id);
     }
 
-    /// Type the resume line for the workspace's agent session into its shell pane, without Enter, so the user sees it
-    /// first. Says why when there is no shell pane or no session on record.
+    /// Without Enter, so the user sees it first. Says why when there is no shell pane or no session on record.
     pub(crate) fn resume_in_shell(&self, workspace: &str) -> Result<(), String> {
         let Some(Slot::Live(pane)) = self.slots.get(&session_id(workspace, PaneKind::Shell)) else {
             return Err("no shell pane".to_owned());
@@ -287,7 +279,6 @@ impl Terminals {
         Ok(())
     }
 
-    /// The focus handle of the pane, when it is live.
     pub(crate) fn focus_handle(&self, id: &str, cx: &App) -> Option<FocusHandle> {
         match self.slots.get(id)? {
             Slot::Live(pane) => Some(pane.focus_handle(cx)),
@@ -295,8 +286,7 @@ impl Terminals {
         }
     }
 
-    /// The pane's view, or the reason it has none. The pane returned is the one on screen: every other pane is told it
-    /// is hidden, so it stops sending frames to the window.
+    /// Tells every other pane it is hidden, so it stops sending frames to the window.
     pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
         for (other, slot) in &self.slots {
             if let Slot::Live(pane) = slot {
@@ -311,7 +301,7 @@ impl Terminals {
     }
 }
 
-/// The pane settings in the code style and the colours of `theme`, with the bundled monospace face, which resolves with no fontconfig.
+/// The bundled monospace face resolves with no fontconfig.
 pub(crate) fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
     let mut config = PaneConfig::default();
     config.view.font_family = crate::fonts::MONO.into();

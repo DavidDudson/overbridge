@@ -1,5 +1,3 @@
-//! A client with a starter brings the host up on demand: it starts it once when the socket is dead, then connects.
-
 use std::error::Error;
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixListener;
@@ -15,7 +13,7 @@ fn socket(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("obt-start-{}-{name}.sock", std::process::id()))
 }
 
-/// The host the starter launches: bound before this returns, answering one `list` with a running session.
+/// Bound before this returns; answers one `list` with a running session.
 fn host_comes_up(sock: &Path) -> io::Result<()> {
     let listener = UnixListener::bind(sock)?;
     thread::spawn(move || -> io::Result<()> {

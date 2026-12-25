@@ -1,4 +1,4 @@
-//! `KeyHint`: the shortcut of an action, as the keymap names it, so a rebound key shows correctly.
+//! Names the key as the keymap does, so a rebound key shows correctly.
 
 use gpui::{
     App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
@@ -10,7 +10,6 @@ use ob_gui_api::{Action, Theme, Token};
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 
-/// The word on the hint for a key the table spells otherwise.
 fn word(key: &str) -> &str {
     match key {
         " " => "space",
@@ -26,7 +25,7 @@ pub(crate) struct KeyHint {
 }
 
 impl KeyHint {
-    /// `key` as the keymap writes it, such as `shift-x`.
+    /// As the keymap writes it, such as `shift-x`.
     pub(crate) fn new(key: &str, theme: &Theme) -> Self {
         Self {
             key: SharedString::from(word(key).to_owned()),

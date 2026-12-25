@@ -1,4 +1,4 @@
-//! What a key press does to the window's state: pure, so the bindings are tested without a window.
+//! Pure, so bindings are tested without a window.
 
 use std::time::{Duration, Instant};
 
@@ -16,42 +16,35 @@ use crate::changes::{Change, States};
 use crate::sidebar::{self, Arrangement, Decorations, ListSort};
 use crate::workspace_list::{self, ListState, Shown};
 
-/// What the window must do after a key press.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Outcome {
-    /// Redraw or nothing: the state already changed.
+    /// The state already changed.
     Idle,
     Opened,
     Quit,
     Remove(String),
-    /// A top-panel button was chosen; its `<repo>/<id>` key.
+    /// Its `<repo>/<id>` key.
     Press(String),
-    /// An orchestration tab was chosen, by its name.
     Tab(String),
-    /// The browser took the diff pane's slot or gave it back; the shell carries it out.
+    /// The browser took the diff pane's slot or gave it back.
     Slot(SlotAction),
-    /// An action for obd to carry out; the shell posts it.
     Act(ActionCall),
-    /// A line to show the user, such as a prompt for the next key.
     Notice(String),
-    /// A web address the shell opens in the browser.
     Link(String),
-    /// Open an editor on this workspace's folder.
     Editor(String),
-    /// Open the pull request of this workspace in the browser.
     PullRequest(String),
     More,
 }
 
 pub(crate) const OPEN_PALETTE: &str = "ctrl-k";
 
-/// The list's keys that walk the tabs visited, whether each goes forward, and what the shortcuts sheet says it does.
+/// Keys that walk the visited tabs: key, whether it goes forward, shortcuts sheet text.
 pub(crate) const HISTORY_KEYS: [(&str, bool, &str); 2] = [
     ("h", false, "Back through the tabs visited"),
     ("l", true, "Forward through the tabs visited"),
 ];
 
-/// The chord that arms a top panel button press: `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
+/// From `[keys] leader`, as `OB_GUI_LEADER` names it (`ctrl-space`, `alt-x`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Leader {
     modifier: Modifiers,
@@ -59,7 +52,7 @@ pub(crate) struct Leader {
 }
 
 impl Leader {
-    /// The chord as the keymap writes it, such as `ctrl-space`.
+    /// As the keymap writes it, such as `ctrl-space`.
     pub(crate) fn name(&self) -> String {
         let modifier = if self.modifier == Modifiers::CTRL {
             "ctrl"
@@ -70,7 +63,7 @@ impl Leader {
         format!("{modifier}-{}", self.key)
     }
 
-    /// The chord `text` names; none for `off`, an empty value or anything else that is not a modifier and a key.
+    /// None for `off`, an empty value or anything else that is not a modifier and a key.
     pub(crate) fn parse(text: &str) -> Option<Self> {
         let (modifier, key) = text.trim().split_once('-')?;
         let modifier = match modifier {
@@ -90,24 +83,21 @@ impl Leader {
     }
 }
 
-/// What the sidebar shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Column {
     List,
     Rail,
 }
 
-/// The palette's command that collapses or expands the sidebar.
 pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
 
-/// The key after the leader that collapses or expands the sidebar, ahead of the top panel buttons.
+/// After the leader, toggles the sidebar; takes precedence over the top panel buttons.
 pub(crate) const TOGGLE_SIDEBAR_KEY: &str = "s";
 
 pub(crate) const MORE_COMMAND: &str = "window:more";
 
 pub(crate) const MORE_KEY: &str = ".";
-
-/// Whether the last key moved the cursor, so the card under it shows its hover card.
+/// A moved cursor shows the hover card of its card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Peek {
     Off,
@@ -124,50 +114,46 @@ impl Peek {
     }
 }
 
-/// How many work items the empty screen offers, each on its number key.
+/// Each is offered on its number key.
 const SUGGESTED: usize = 3;
 
-/// A second `d` this long after the first still kills, as in the tmux sidebar.
+/// A second `d` within this of the first kills.
 const KILL_ARM: Duration = Duration::from_secs(5);
 
 pub(crate) struct Controller {
     workspaces: Workspaces,
-    /// The cards as the server last told them.
     latest: Vec<Card>,
-    /// What each workspace was last seen in, so a notice tells only a change.
+    /// So a notice tells only a change.
     states: States,
-    /// The card under the pointer as it was when the pointer came, so it keeps its place until the pointer leaves.
+    /// The hovered card as it was on entry, so it keeps its place until the pointer leaves.
     held: Option<Card>,
     peek: Peek,
-    /// What the decorators said of the held card when it was held.
     held_decor: Option<RowDecor>,
     arrangement: Arrangement,
     decorations: Decorations,
     compact: bool,
     commands: Vec<Command>,
-    /// The focused workspace's top-panel buttons, as the server last told them.
     buttons: Vec<Command>,
     slot: DiffSlot,
-    /// The workspace whose kill the last key armed, and when; any other key disarms it.
+    /// Any other key disarms it.
     armed_kill: Option<(String, Instant)>,
     /// Times the kill's second press.
     clock: fn() -> Instant,
-    /// The text of the open new-workspace prompt, `<repo> <id>`; none when it is closed.
+    /// `<repo> <id>`; none when closed.
     prompt: Option<String>,
     leader: Option<Leader>,
-    /// Whether the leader chord was pressed and the next key picks a button.
     awaiting_button: bool,
     column: Column,
-    /// The agents the server is still attaching to; none once it has them all.
+    /// None once the server has attached every agent.
     restore: Option<Restore>,
-    /// The top items of the work list that are ready to start.
+    /// The work list's top items ready to start.
     suggested: Vec<WorkRow>,
-    /// Whether the workspace list has the keyboard: a key a pane leaves reaches `press` too.
+    /// A key that a pane leaves reaches `press` too, so this says whether the list has the keyboard.
     list_keyboard: bool,
 }
 
 impl Controller {
-    /// `window_available` is whether a compositor adapter can place the browser's window over the slot.
+    /// `window_available`: a compositor adapter can place the browser's window over the slot.
     pub(crate) fn new(
         workspaces: Workspaces,
         commands: Vec<Command>,
@@ -198,7 +184,7 @@ impl Controller {
         }
     }
 
-    /// Sets the leader chord; none leaves the buttons to the palette.
+    /// None leaves the buttons to the palette.
     pub(crate) fn with_leader(mut self, leader: Option<Leader>) -> Self {
         self.leader = leader;
         self
@@ -212,17 +198,15 @@ impl Controller {
         matches!(self.column, Column::Rail)
     }
 
-    /// Whether the leader chord was pressed and its button key is still to come.
     pub(crate) const fn awaiting_button(&self) -> bool {
         self.awaiting_button
     }
 
-    /// Collapses the sidebar to its rail, or expands it.
     pub(crate) fn toggle_sidebar(&mut self) {
         self.release();
-        // a click can toggle between the leader chord and its button key
+        // A click can toggle between the leader chord and its button key.
         self.awaiting_button = false;
-        // the rail has no place for the prompt, which would go on taking every key
+        // The rail has no place for the prompt, which would go on taking every key.
         self.prompt = None;
         self.peek = Peek::Off;
         self.column = match self.column {
@@ -231,10 +215,9 @@ impl Controller {
         };
     }
 
-    /// The leader chord and the button key after it, which must reach the controller before a terminal pane sees the keys.
-    /// None when `key` is not part of a chord and goes on to the pane that has focus.
+    /// Must reach the controller before a terminal pane sees the keys. None when `key` is not part of a chord.
     pub(crate) fn leader_press(&mut self, key: &Key) -> Option<Outcome> {
-        // every key passes here before `press`, so the kill key must stay armed
+        // Every key passes here before `press`, so the kill key must stay armed.
         if self.awaiting_button || resolve(&WORKSPACE_LIST, &key_name(key)) != Some(Action::Delete)
         {
             self.armed_kill = None;
@@ -272,7 +255,7 @@ impl Controller {
         None
     }
 
-    /// Says whether the workspace list has the keyboard; the history keys do nothing while it does not.
+    /// History keys do nothing while the list lacks the keyboard.
     pub(crate) const fn set_list_keyboard(&mut self, has: bool) {
         self.list_keyboard = has;
     }
@@ -285,7 +268,6 @@ impl Controller {
         &self.arrangement
     }
 
-    /// Whether the cards draw on one row each.
     pub(crate) const fn compact(&self) -> bool {
         self.compact
     }
@@ -308,7 +290,7 @@ impl Controller {
         )
     }
 
-    /// Returns to the default sort or the state blocks when the decorator behind the one shown gives nothing any more.
+    /// Falls back to the default sort or the state blocks when the shown decorator gives nothing any more.
     fn drop_unoffered(&mut self) {
         if matches!(&self.arrangement.sort, ListSort::Decor(id) if !self.decorations.sorts().contains(id))
         {
@@ -330,7 +312,7 @@ impl Controller {
         self.workspaces.regroup(cards, grouped);
     }
 
-    /// The group view after the one shown: each decorator that gave a group, then the state blocks again.
+    /// Each decorator that gave a group, then the state blocks again.
     fn cycle_grouping(&mut self) {
         let ids = self.decorations.groups();
         let at = self.arrangement.grouping.as_ref().map_or(0, |id| {
@@ -352,7 +334,7 @@ impl Controller {
         }
     }
 
-    /// The pointer came onto the card of `ws` (`over`) or left it. Returns whether the window has to be drawn again.
+    /// Returns whether to redraw.
     pub(crate) fn hover(&mut self, ws: &str, over: bool) -> bool {
         let holding = self.held.as_ref().is_some_and(|held| held.ws == ws);
         if over == holding {
@@ -376,13 +358,12 @@ impl Controller {
         true
     }
 
-    /// The list lost the keyboard: its cursor shows no hover card until it moves again.
+    /// The cursor shows no hover card until it moves again.
     pub(crate) const fn stop_peeking(&mut self) {
         self.peek = Peek::Off;
     }
 
-    /// The workspace whose hover card shows: the one under the pointer, else the one the cursor was just moved to while
-    /// the list has the `keyboard`.
+    /// The hovered card, else the one the cursor just moved to while the list has the `keyboard`.
     pub(crate) fn peek(&self, keyboard: bool) -> Option<&str> {
         self.held
             .as_ref()
@@ -394,15 +375,13 @@ impl Controller {
             .map(|card| card.ws.as_str())
     }
 
-    /// Opens or folds `block`, as a click on its head does.
     pub(crate) fn toggle_block(&mut self, block: &str) {
         self.release();
         self.workspaces.toggle_block(block);
     }
 
-    /// Takes in a `GET /view/sidebar` body: the list is replaced and tabs of workspaces that are gone close. A body that is not
-    /// a sidebar leaves the list as it was and says why. Returns whether any card or server fact changed, and what changed since the last
-    /// body as notices.
+    /// A body that is not a sidebar leaves the list as it was and says why. Tabs of gone workspaces close. Returns whether any
+    /// card or server fact changed, and the notices since the last body.
     pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(bool, Vec<Change>), String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
         let server = sidebar::server_facts(&sidebar);
@@ -434,8 +413,7 @@ impl Controller {
         &self.suggested
     }
 
-    /// Takes in a `GET /view/worklist` body. Returns whether the suggested items changed; a body that is not a work list
-    /// leaves them as they were.
+    /// A body that is not a work list changes nothing.
     pub(crate) fn apply_worklist(&mut self, body: &str) -> bool {
         let Ok(list) = serde_json::from_str::<Worklist>(body) else {
             return false;
@@ -452,7 +430,7 @@ impl Controller {
         changed
     }
 
-    /// The start a number key asks for while the suggestions are on screen; none for any other key or state.
+    /// Only while the suggestions are on screen.
     pub(crate) fn start_suggested(&self, key: &Key, list: &ListState) -> Option<Outcome> {
         let empty = self.workspaces.cards().is_empty();
         if workspace_list::shown(list, empty, self.restore()) != Some(Shown::NoWorkspaces)
@@ -466,17 +444,17 @@ impl Controller {
         Some(Outcome::Act(start_call(&item.repo, &item.id)))
     }
 
-    /// Drops what was seen, for a switch to another server: its first read posts nothing.
+    /// For a server switch: the new server's first read posts nothing.
     pub(crate) fn forget_states(&mut self) {
         self.states = States::default();
     }
 
-    /// Open and focus the workspace `ws`; false when it is gone.
+    /// False when it is gone.
     pub(crate) fn open_workspace(&mut self, ws: &str) -> bool {
         self.workspaces.open(ws).is_some()
     }
 
-    /// Takes in a `GET /view/top/<ws>` body: its buttons become palette commands. A body that is not a top view leaves them as they were.
+    /// A body that is not a top view leaves the buttons as they were.
     pub(crate) fn apply_top(&mut self, body: &str) -> Result<(), String> {
         let top: Top = serde_json::from_str(body).map_err(|error| error.to_string())?;
         self.buttons = sidebar::buttons(&top);
@@ -484,48 +462,43 @@ impl Controller {
         Ok(())
     }
 
-    /// Focus the next or the previous opened tab.
     pub(crate) fn cycle_tab(&mut self, forward: bool) {
         self.workspaces.cycle_tab(forward);
     }
 
-    /// Close the focused tab.
     pub(crate) fn close_tab(&mut self) {
         self.workspaces.close_focused();
     }
 
-    /// Open the next workspace that waits on the user.
     pub(crate) fn open_next_waiting(&mut self) {
         self.workspaces.open_next_waiting();
     }
 
-    /// Open the workspace numbered `index` (0-based).
+    /// `index` is 0-based.
     pub(crate) fn goto_workspace(&mut self, index: usize) {
         self.workspaces.open_at(index);
     }
 
-    /// Open the next or the previous workspace.
     pub(crate) fn step_workspace(&mut self, forward: bool) {
         self.workspaces.open_step(forward);
     }
 
-    /// Forgets a first kill key, as opening the palette does.
+    /// Forgets an armed kill.
     pub(crate) fn disarm(&mut self) {
         self.armed_kill = None;
         self.awaiting_button = false;
     }
 
-    /// The window's own commands, then the focused workspace's top buttons.
+    /// Window commands, then the focused workspace's top buttons.
     pub(crate) fn commands(&self) -> (&[Command], &[Command]) {
         (&self.commands, &self.buttons)
     }
 
-    /// The text typed into the new-workspace prompt, when it is open.
     pub(crate) fn prompt(&self) -> Option<&str> {
         self.prompt.as_deref()
     }
 
-    /// Apply one key press; `text` is what the press types, when it types anything.
+    /// `text` is what the press types, if anything.
     pub(crate) fn press(&mut self, key: &Key, text: Option<&str>) -> Outcome {
         let name = key_name(key);
         if self.prompt.is_some() {
@@ -585,7 +558,6 @@ impl Controller {
         Outcome::Idle
     }
 
-    /// Carries out a command picked from the palette.
     pub(crate) fn choose(&mut self, target: Target) -> Outcome {
         match target {
             Target::Action(action) => self.run(action),
@@ -601,7 +573,7 @@ impl Controller {
         }
     }
 
-    /// Whether `action` only brought the list back: a list key must never act on a selection the rail does not show.
+    /// True when `action` only brought the list back: a list key must never act on a selection the rail does not show.
     fn expand_for(&mut self, action: Action) -> bool {
         let hidden = self.collapsed() && !matches!(action, Action::New | Action::Quit);
         if hidden {
@@ -651,7 +623,7 @@ impl Controller {
         Outcome::Idle
     }
 
-    /// Opens the item of the card whose hover card shows, else of the selected one; web addresses only.
+    /// Web addresses only.
     fn open_item(&self) -> Outcome {
         let card = self
             .peek(true)
@@ -669,7 +641,6 @@ impl Controller {
             )
     }
 
-    /// Runs `action` on the card of `ws`, as its key does on the selected card.
     pub(crate) fn run_on(&mut self, ws: &str, action: Action) -> Outcome {
         self.armed_kill = None;
         if !self.workspaces.point_at(ws) {
@@ -703,7 +674,7 @@ impl Controller {
             .map_or(Outcome::Idle, restart_card)
     }
 
-    /// The keys that change how the list is drawn; any other action does nothing.
+    /// Any other action does nothing.
     fn change_view(&mut self, action: Action) {
         if action == Action::Sort {
             self.arrangement.sort = self.arrangement.sort.next(&self.decorations.sorts());
@@ -719,7 +690,7 @@ impl Controller {
         }
     }
 
-    /// Freezes the selected workspace, or thaws it when it is frozen.
+    /// Thaws a frozen one.
     fn freeze(&self) -> Outcome {
         let Some(card) = self.workspaces.selected() else {
             return Outcome::Idle;
@@ -733,7 +704,7 @@ impl Controller {
         Outcome::Act(call)
     }
 
-    /// The first press arms the kill of the selected workspace and the second, with nothing between, begins it.
+    /// The first press arms and the second, with nothing between, kills.
     fn kill(&mut self) -> Outcome {
         let Some(ws) = self.workspaces.selected().map(|card| card.ws.clone()) else {
             return Outcome::Idle;

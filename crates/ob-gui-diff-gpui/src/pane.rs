@@ -1,5 +1,4 @@
-//! The diff pane on the shell's `Pane` trait. State and logic stay in `ob-gui-diff`; this file maps a window of
-//! rows to GPUI elements, and nothing else in the crate names the toolkit.
+//! State and logic stay in `ob-gui-diff`; only this file of the crate names the toolkit.
 
 use std::rc::Rc;
 
@@ -20,31 +19,27 @@ use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{Cell, Flag, RowView, Tone, hidden_view, row_view};
 use crate::syntax::Syntax;
 
-/// Spaces a tab is drawn as.
 const TAB_COLUMNS: usize = 4;
 
-/// Tunables of the pane. Every field has a default.
 #[derive(Debug, Clone)]
 pub struct DiffConfig {
-    /// Monospace font family.
     pub font_family: SharedString,
-    /// Font size in pixels.
+    /// Pixels.
     pub font_size: f32,
-    /// Whether contextual ligatures are drawn.
     pub ligatures: bool,
-    /// Height of a row in pixels.
+    /// Pixels.
     pub row_height: u16,
-    /// Width of a line-number column in pixels.
+    /// Pixels.
     pub number_width: f32,
-    /// Width of the change bar at the left of a row in pixels.
+    /// Pixels.
     pub bar_width: f32,
-    /// Width of the minimap strip in pixels.
+    /// Pixels.
     pub minimap_width: f32,
     /// Word-diff pairs kept between frames.
     pub span_cache: usize,
-    /// Largest side of a hunk, in bytes, that is syntax highlighted; zero turns highlighting off.
+    /// Per hunk side; zero turns highlighting off.
     pub syntax_max_bytes: usize,
-    /// Milliseconds between reloads of the diff while follow mode is on.
+    /// Reload period in follow mode.
     pub follow_interval_ms: u64,
 }
 
@@ -65,18 +60,18 @@ impl Default for DiffConfig {
     }
 }
 
-/// How many whole rows fit in `pixels`; at least one.
+/// At least one.
 fn rows_that_fit(pixels: u32, row_height: u16) -> usize {
     let rows = pixels.checked_div(u32::from(row_height)).unwrap_or(pixels);
     usize::try_from(rows).unwrap_or(usize::MAX).max(1)
 }
 
-/// The index in `new` of the first file that is not, as it is, in `old`.
+/// Index in `new` of the first file not identical in `old`.
 fn first_changed(old: &[FileDiff], new: &[FileDiff]) -> Option<usize> {
     new.iter().position(|file| !old.contains(file))
 }
 
-/// The fill of a cell and of its changed words. A removed line has none: it is told apart by its muted text and its sign.
+/// Fill of a cell and of its changed words. A removed line has none: muted text and its sign tell it apart.
 const fn grounds(tone: Tone) -> (Token, Token) {
     match tone {
         Tone::Context | Tone::Removed => (Token::Deck, Token::Deck),
@@ -84,7 +79,7 @@ const fn grounds(tone: Tone) -> (Token, Token) {
     }
 }
 
-/// The text colour of a segment: syntax colours on an unchanged line only; `None` inherits the pane's.
+/// Syntax colours on unchanged lines only; `None` inherits the pane's.
 const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     match tone {
         Tone::Context => syntax,
@@ -93,7 +88,6 @@ const fn text_token(tone: Tone, syntax: Option<Token>) -> Option<Token> {
     }
 }
 
-/// The colour of a line's number and sign.
 const fn gutter_token(tone: Tone) -> Token {
     match tone {
         Tone::Added => Token::InkBright,
@@ -101,7 +95,7 @@ const fn gutter_token(tone: Tone) -> Token {
     }
 }
 
-/// The fill behind a line number. A marked row (cursor or selection) keeps its own, so it stays visible.
+/// A marked row (cursor or selection) keeps its own, so it stays visible.
 const fn number_ground(tone: Tone, marked: bool) -> Option<Token> {
     match tone {
         Tone::Added if !marked => Some(Token::DiffAdded),
@@ -109,7 +103,7 @@ const fn number_ground(tone: Tone, marked: bool) -> Option<Token> {
     }
 }
 
-/// Inside a selection the cursor's row carries a bright bar, so the moving end stays visible.
+/// The cursor row in a selection gets a bright bar, so the moving end stays visible.
 fn cursor_bar(index: usize, cursor: usize, selection: Option<(usize, usize)>) -> Option<Token> {
     selection
         .filter(|_| index == cursor)
@@ -124,26 +118,21 @@ const fn sign(tone: Tone) -> &'static str {
     }
 }
 
-/// Text as drawn: tabs become spaces and spaces do not collapse.
+/// Tabs become spaces, and spaces do not collapse.
 fn display(text: &str) -> String {
     text.replace('\t', &" ".repeat(TAB_COLUMNS))
         .replace(' ', "\u{a0}")
 }
 
-/// What a click on the pane asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
-    /// Open or close the file list.
     List,
-    /// The row of the file list at this index.
     Row(usize),
     Hidden(usize),
 }
 
-/// How the shell is told of a click.
 pub type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
 
-/// The token a status letter of the file list is drawn in.
 const fn status_token(status: char) -> Token {
     match status {
         'A' => Token::StatusDone,
@@ -152,7 +141,6 @@ const fn status_token(status: char) -> Token {
     }
 }
 
-/// What the line over the diff says: the repo and file under the cursor, and how many repos could not be read.
 fn bar_text(
     repos: &[RepoSection],
     current: Option<usize>,
@@ -170,7 +158,6 @@ fn bar_text(
     (place, failure)
 }
 
-/// The diff pane: a window of rows over a [`DiffState`], a change bar per row and a minimap strip.
 #[derive(Debug)]
 pub struct DiffPane {
     state: DiffState,
@@ -179,22 +166,20 @@ pub struct DiffPane {
     cache: SpanCache,
     syntax: Syntax,
     rows: usize,
-    /// Whole rows that fit the pane, the bar's row among them.
+    /// Includes the bar's row.
     fit: usize,
     repos: Vec<RepoSection>,
-    /// The row the file list's cursor is on, while the list is open.
     listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
     scope: Scope,
-    /// Why the last stage, unstage or revert key did nothing.
     refused: Option<&'static str>,
     turn: Option<TurnSpan>,
     note: Option<String>,
 }
 
 impl DiffPane {
-    /// A pane over `files`, split view, sized to one row until the shell resizes it.
+    /// Split view, sized to one row until the shell resizes it.
     #[must_use]
     pub fn new(files: Vec<FileDiff>, theme: Theme, config: DiffConfig) -> Self {
         let cache = SpanCache::new(config.span_cache);
@@ -218,37 +203,33 @@ impl DiffPane {
         }
     }
 
-    /// Draws with `theme` from the next frame; the diff, cursor, folds and follow mode stay.
+    /// Keeps the diff, cursor, folds and follow mode.
     pub fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
     }
 
-    /// Shows a new diff as the last one was laid out, from the top.
+    /// Keeps the layout mode, from the top.
     pub fn set_files(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.syntax.clear();
         self.listing = None;
         self.state = self.state.replaced(files, focus);
     }
 
-    /// The files and changed lines the focused view leaves out.
     #[must_use]
     pub fn hidden(&self) -> (usize, u64) {
         self.state.hidden()
     }
 
-    /// Switches between the focused view and everything.
     pub fn toggle_everything(&mut self) {
         self.refused = None;
         self.state.toggle_everything(self.rows);
     }
 
-    /// Switches the focused view between context and relaxed context.
     pub fn toggle_relaxed(&mut self) {
         self.refused = None;
         self.state.toggle_relaxed(self.rows);
     }
 
-    /// The lines of context the focused view keeps in the file under the cursor.
     #[must_use]
     pub fn context_lines(&self) -> Option<u32> {
         let focus = self.state.focus();
@@ -264,12 +245,12 @@ impl DiffPane {
         })
     }
 
-    /// Shows the held review findings of the diff, which stay over later reloads. True when they differ from those shown.
+    /// Kept over later reloads. True when they differ from those shown.
     pub fn set_findings(&mut self, findings: Findings) -> bool {
         self.state.set_findings(findings, self.rows)
     }
 
-    /// Takes the repos of the diff, in file order. True when they changed.
+    /// In file order. True when they changed.
     pub fn set_repos(&mut self, repos: Vec<RepoSection>) -> bool {
         if self.repos == repos {
             return false;
@@ -280,20 +261,17 @@ impl DiffPane {
         true
     }
 
-    /// The rows of the file list.
     #[must_use]
     pub fn list(&self) -> Vec<ListRow> {
         list_rows(self.state.files(), &self.repos)
     }
 
-    /// The row the file list's cursor is on; none while the list is closed.
     #[must_use]
     pub fn listing(&self) -> Option<usize> {
         let last = self.list().len().saturating_sub(1);
         self.listing.map(|at| at.min(last))
     }
 
-    /// Does what a click asked for.
     pub fn pick(&mut self, pick: Pick) {
         match pick {
             Pick::List if self.listing.is_some() => self.listing = None,
@@ -315,7 +293,7 @@ impl DiffPane {
         self.listing = Some(row.unwrap_or(0));
     }
 
-    /// Shows the file of list row `row`, or the first file under a repo header. A repo with none leaves the list open.
+    /// A repo header jumps to its first file; a repo with none leaves the list open.
     fn jump_to(&mut self, row: usize) {
         let file = self
             .list()
@@ -333,7 +311,7 @@ impl DiffPane {
         }
     }
 
-    /// Takes a key while the file list is open. No key of the diff reaches the hunks the list hides.
+    /// No diff key reaches the hunks the open list hides.
     fn list_key(&mut self, at: usize, key: &Key) -> KeyOutcome {
         if key.name == "escape" {
             self.listing = None;
@@ -365,24 +343,21 @@ impl DiffPane {
         self.rows = self.fit.saturating_sub(bar).max(1);
     }
 
-    /// The pane with clicks on its bar and file list sent to `on_pick`.
     pub fn view_picking(&mut self, on_pick: &OnPick) -> AnyElement {
         self.draw(Some(on_pick))
     }
 
-    /// What the diff shown compares.
     #[must_use]
     pub const fn scope(&self) -> Scope {
         self.scope
     }
 
-    /// The turn shown, in the turn scope.
     #[must_use]
     pub const fn turn(&self) -> Option<&TurnSpan> {
         self.turn.as_ref()
     }
 
-    /// The turn a reload asks for: none in another scope, and none for the newest turn, which a reload follows.
+    /// None outside the turn scope and for the newest turn, which a reload follows.
     #[must_use]
     pub fn pinned(&self) -> Option<u64> {
         self.turn
@@ -391,13 +366,13 @@ impl DiffPane {
             .map(|turn| turn.at)
     }
 
-    /// Why the diff shown is empty, when the server says.
+    /// Why the shown diff is empty, when the server says.
     #[must_use]
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()
     }
 
-    /// Takes what a read said about its diff beside the files. True when that changed.
+    /// True when changed.
     pub fn describe(&mut self, turn: Option<TurnSpan>, note: Option<String>) -> bool {
         let changed = (&self.turn, &self.note) != (&turn, &note);
         self.turn = turn;
@@ -405,7 +380,6 @@ impl DiffPane {
         changed
     }
 
-    /// Why the command may not patch here, if it may not.
     fn refusal(&self, command: Command) -> Option<&'static str> {
         let Command::Patch(action) = command else {
             return None;
@@ -421,39 +395,34 @@ impl DiffPane {
         self.state.open_file(file, self.rows);
     }
 
-    /// Why the last patch key did nothing.
     #[must_use]
     pub const fn refused(&self) -> Option<&'static str> {
         self.refused
     }
 
-    /// Shows the diff read for `scope`. The cursor stays on its file when the new diff has it.
+    /// The cursor stays on its file when the new diff has it.
     pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.scope = scope;
         self.refused = None;
         self.refresh_in_place(files, focus);
     }
 
-    /// Whether follow mode is on.
     #[must_use]
     pub const fn following(&self) -> bool {
         self.follow
     }
 
-    /// How long the shell waits between reloads while following.
     #[must_use]
     pub const fn follow_interval(&self) -> std::time::Duration {
         std::time::Duration::from_millis(self.config.follow_interval_ms)
     }
 
-    /// Shows a new diff after a change to the files. The cursor stays on the file it was on when that file is
-    /// still in the diff; in follow mode it moves to the first file that changed, when one did.
-    /// True when the diff differs from the one shown.
+    /// The cursor stays on its file when still present; in follow mode it moves to the first changed file, if any. True when the diff differs from the one shown.
     pub fn refresh(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) -> bool {
         self.refresh_with(files, focus, self.follow)
     }
 
-    /// Like [`Self::refresh`] but the cursor never follows a change: for a reload the user's own action caused.
+    /// [`Self::refresh`] without following a change, for a reload the user's own action caused.
     pub fn refresh_in_place(
         &mut self,
         files: Vec<FileDiff>,
@@ -496,7 +465,7 @@ impl DiffPane {
         true
     }
 
-    /// Scrolls the window by `rows` (negative is up), as a wheel does.
+    /// Negative is up.
     pub fn scroll(&mut self, rows: i32) {
         let by = usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX);
         let step = if rows < 0 {
@@ -507,12 +476,11 @@ impl DiffPane {
         self.state.scroll(step, self.rows);
     }
 
-    /// What the keys since the last call asked the shell to do (copy, stage, unstage, revert, open in editor), oldest first.
+    /// Oldest first.
     pub fn take_effects(&mut self) -> Vec<Effect> {
         std::mem::take(&mut self.effects)
     }
 
-    /// The state, for the shell to read the cursor's file or hunk.
     #[must_use]
     pub const fn state(&self) -> &DiffState {
         &self.state
@@ -803,7 +771,6 @@ impl DiffPane {
         }
     }
 
-    /// A window of the file list that holds its cursor.
     fn list_body(&self, at: usize, on_pick: Option<&OnPick>) -> Div {
         let top = at.saturating_add(1).saturating_sub(self.rows);
         let rows: Vec<Div> = self

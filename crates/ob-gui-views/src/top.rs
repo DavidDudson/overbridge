@@ -1,18 +1,15 @@
-//! The top pane: a workspace's lineage (its work item and PRs), its buttons and the requests it can make.
+//! A workspace's lineage (work item and PRs), buttons and requests, from the server's `Top`.
 //!
-//! The model is the server's `Top`; this turns it into lines a pane draws and the actions the user can take. Text
-//! from the tracker and the PRs is stripped of control characters before it is shown. Nothing here runs a command:
-//! an [`Action`] is a value the shell carries out.
+//! Tracker and PR text is stripped of control characters. Nothing here runs a command: the shell carries out an [`Action`].
 
 use ob_gui_api::{Header, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, Priority, Reviewer};
 use ob_proto::gui::{PrStatus, Top, TopButton, TopItem, TopLink, TopPr};
 
 use crate::key::{plain, workspace};
 
-/// How a line is coloured, from what the server classified.
+/// From the server classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    /// Merged.
     Merged,
     /// Ready to merge.
     Good,
@@ -24,64 +21,53 @@ pub enum Tone {
     Muted,
 }
 
-/// What a lineage line names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Subject {
-    /// A pull request.
     Pr,
-    /// A work item.
     Item,
     /// A link with neither.
     Other,
 }
 
-/// One line of the lineage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line<'model> {
-    /// What it is.
     pub subject: Subject,
-    /// The text.
     pub label: String,
-    /// Where it opens: only an `http` or `https` link, so a tracker cannot make the shell open a file or an app.
+    /// Only an `http` or `https` link, so a tracker cannot make the shell open a file or an app.
     pub url: Option<&'model str>,
-    /// Its colour.
     pub tone: Tone,
-    /// Short facts after the label: draft, layer, review decision, threads, behind, checks pending.
+    /// Draft, layer, review decision, threads, behind, checks pending.
     pub badges: Vec<String>,
 }
 
-/// One configured button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ButtonLine<'model> {
-    /// `<repo>/<id>`, what an action names.
+    /// `<repo>/<id>`.
     pub key: &'model str,
-    /// The button's text: what its `status` command printed, else its id.
+    /// The `status` command's output, else the id.
     pub text: String,
-    /// The colour its `status` command asked for.
+    /// From the `status` command.
     pub color: Option<&'model str>,
 }
 
-/// What the user can ask of the pane. The shell carries it out.
+/// The shell carries it out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action<'model> {
-    /// Open a link.
     Open(&'model str),
-    /// Read the workspace's PRs and buttons again.
+    /// Reread the workspace's PRs and buttons.
     Refresh(&'model str),
-    /// Press the configured button with this key.
+    /// Button key.
     Press(&'model str),
 }
 
-/// An HTTP request on the server's socket.
+/// Sent on the server socket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     /// `POST` for a refresh.
     pub method: &'static str,
-    /// The path.
     pub path: String,
 }
 
-/// The tone of a classified PR.
 #[must_use]
 pub const fn tone_of(status: &PrStatus) -> Tone {
     match status {
@@ -93,7 +79,7 @@ pub const fn tone_of(status: &PrStatus) -> Tone {
     }
 }
 
-/// `text` between `before` and `after`, or nothing when it is empty.
+/// Nothing when `text` is empty.
 fn around(text: &str, before: &str, after: &str) -> String {
     if text.is_empty() {
         String::new()
@@ -102,7 +88,7 @@ fn around(text: &str, before: &str, after: &str) -> String {
     }
 }
 
-/// A work item's text: the id, then the status in brackets and the title when known.
+/// Id, then status in brackets and title when known.
 fn item_label(item: &TopItem) -> String {
     let id = plain(&item.id);
     let status = around(&plain(&item.status), " (", ")");
@@ -161,7 +147,7 @@ fn line_of(link: &TopLink) -> Line<'_> {
     }
 }
 
-/// The lineage lines, in the server's order.
+/// In server order.
 #[must_use]
 pub fn lines(top: &Top) -> Vec<Line<'_>> {
     top.links.iter().map(line_of).collect()
@@ -194,7 +180,7 @@ fn header_pr(pr: &TopPr) -> HeaderPr {
     }
 }
 
-/// What the pane header says of the workspace.
+/// Pane header text.
 #[must_use]
 pub fn header(top: &Top) -> Header {
     let mut repos: Vec<HeaderRepo> = Vec::new();
@@ -232,13 +218,13 @@ fn button_line(button: &TopButton) -> ButtonLine<'_> {
     }
 }
 
-/// The buttons, in the config's order.
+/// In config order.
 #[must_use]
 pub fn buttons(top: &Top) -> Vec<ButtonLine<'_>> {
     top.buttons.iter().map(button_line).collect()
 }
 
-/// The request that carries out a refresh of `ws`; none for a name that is not one workspace.
+/// None when `ws` is not one workspace name.
 #[must_use]
 pub fn refresh_request(ws: &str) -> Option<Request> {
     workspace(ws).map(|name| Request {

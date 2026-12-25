@@ -1,10 +1,8 @@
-//! A stand-in for obd that the GUI can run against with no server, repo or agent behind it.
+//! A stand-in for obd: the GUI runs against it with no server, repo or agent.
 //!
-//! A [`Scenario`] names a set of canned replies: the frozen `proto/fixtures/gui` models, or those models stretched into an
-//! edge case (many workspaces, long or non-Latin text, failing CI, server errors, an older server, no server). A [`Server`]
-//! serves one on a unix socket the way obd does (`GET /view/*`, `GET /events`, `POST` answered with a 2xx), and
-//! [`Server::switch`] swaps the scenario and announces every view as changed, so a running window redraws with no restart.
-//! Nothing here reads a clock, a repo or a network, and nothing here names a toolkit.
+//! A [`Scenario`] names canned replies: the frozen `proto/fixtures/gui` models or edge cases of them. A [`Server`] serves one on a
+//! unix socket as obd does (`GET /view/*`, `GET /events`, `POST` answered with a 2xx); [`Server::switch`] swaps the scenario and
+//! announces every view as changed. Nothing here reads a clock, a repo or a network, or names a toolkit.
 
 mod code;
 mod data;

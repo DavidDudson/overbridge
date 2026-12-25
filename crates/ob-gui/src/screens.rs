@@ -1,4 +1,4 @@
-//! The screens the title bar switches between: one row each, in bar order. A new screen is a variant and a row here.
+//! One row per title bar screen, in bar order. A new screen is a variant and a row here.
 
 use gpui::Keystroke;
 
@@ -13,14 +13,13 @@ pub(crate) enum Screen {
     Perf,
 }
 
-/// What the bar, the keys and the shortcuts sheet know of one screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Row {
     pub(crate) screen: Screen,
     pub(crate) label: &'static str,
-    /// The key that opens it, as the keymap writes it.
+    /// As the keymap writes it.
     pub(crate) key: &'static str,
-    /// The orchestration tab drawn for it; none for the main view.
+    /// None for the main view.
     pub(crate) tab: Option<Tab>,
 }
 
@@ -57,7 +56,6 @@ pub(crate) const SCREENS: [Row; 5] = [
     },
 ];
 
-/// `key` as a tab or the sheet shows it.
 pub(crate) fn key_label(key: &str) -> String {
     key.split('-')
         .map(|part| {
@@ -70,7 +68,7 @@ pub(crate) fn key_label(key: &str) -> String {
         .join("-")
 }
 
-/// The screen an unmodified function key opens. Alt-R is a pane chord, which toggles, so it is not one of these.
+/// Unmodified function keys only. Alt-R is a pane chord, which toggles, so it is not one of these.
 pub(crate) fn of_key(keystroke: &Keystroke) -> Option<&'static Row> {
     if keystroke.modifiers.modified() {
         return None;
@@ -81,7 +79,7 @@ pub(crate) fn of_key(keystroke: &Keystroke) -> Option<&'static Row> {
         .find(|row| row.key.starts_with('f') && row.key == keystroke.key)
 }
 
-/// The place in the bar of the screen showing `open`, the orchestration tab over the pane.
+/// `open` is the orchestration tab over the pane.
 pub(crate) fn active(open: Option<Tab>) -> usize {
     SCREENS
         .iter()

@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use regress::Regex;
 
+use crate::comments::blank_comment_quotes;
 use crate::js::{is_match, is_ws, re, replace_with, trim};
 use crate::split::split_command;
 
@@ -302,7 +303,7 @@ fn shell_script(rest: &[String]) -> Option<&str> {
 /// Every command a shell command line runs, quote-aware and unwrapped as [`invocations`] does.
 #[must_use]
 pub fn command_invocations(cmd: &str) -> Vec<Invocation> {
-    segments_of(cmd)
+    segments_of(&blank_comment_quotes(cmd))
         .iter()
         .flat_map(|words| invocations(words, 0))
         .collect()

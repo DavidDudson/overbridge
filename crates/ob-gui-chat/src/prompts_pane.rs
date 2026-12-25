@@ -1,5 +1,3 @@
-//! The prompt pane: the oldest unanswered prompt, answered with the keyboard, built for `ob_gui_api::Pane`.
-
 use std::collections::{BTreeSet, VecDeque};
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
@@ -7,11 +5,10 @@ use ob_gui_views::{Span, ViewLine};
 
 use crate::prompts::{Answer, Pending, Prompt, Question, Reply};
 
-/// The prompts waiting on the user, oldest first.
+/// Oldest first.
 #[derive(Debug, Default)]
 pub struct PromptPane {
     queue: VecDeque<Pending>,
-    /// The question being answered, for a `Prompt::Questions`.
     step: usize,
     cursor: usize,
     marked: BTreeSet<usize>,
@@ -19,7 +16,6 @@ pub struct PromptPane {
     replies: VecDeque<Reply>,
 }
 
-/// Which keys a prompt takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Permission,
@@ -28,13 +24,11 @@ enum Kind {
 }
 
 impl PromptPane {
-    /// An empty pane.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Queues a prompt behind those already waiting.
     pub fn push(&mut self, pending: Pending) {
         if self.queue.iter().any(|queued| queued.id == pending.id) {
             return;
@@ -42,13 +36,13 @@ impl PromptPane {
         self.queue.push_back(pending);
     }
 
-    /// Whether the agent is waiting on the user, which keeps the workspace `waiting`.
+    /// Keeps the workspace `waiting`.
     #[must_use]
     pub fn waiting(&self) -> bool {
         !self.queue.is_empty()
     }
 
-    /// The oldest answer the user gave that was not taken yet, once.
+    /// Oldest first, each once.
     pub fn take_reply(&mut self) -> Option<Reply> {
         self.replies.pop_front()
     }
@@ -101,7 +95,7 @@ impl PromptPane {
         self.cursor = self.cursor.saturating_add_signed(delta).min(last);
     }
 
-    /// Takes the marked options as this question's answer and moves on; the last question answers the prompt.
+    /// The last question answers the prompt.
     fn commit(&mut self) {
         let Some(multi) = self.question().map(|question| question.multi) else {
             return;
@@ -139,7 +133,7 @@ impl PromptPane {
         KeyOutcome::Consumed
     }
 
-    /// The lines of the oldest prompt; empty when nothing waits.
+    /// Empty when nothing waits.
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         let Some(front) = self.queue.front() else {

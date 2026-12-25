@@ -1,7 +1,4 @@
-//! The local review pane (#610) behind the `Pane` trait: the list of workspaces waiting for review, and the
-//! chunk-by-chunk review of one of them. Pure state over [`ReviewList`]: keys go in, and what the shell must do
-//! (read the branch diff, type into a session, `thaw`) comes out as [`Effect`]s, so no window, process or server
-//! is needed to run it. The shell draws [`ReviewView`] with its toolkit and reports each result back.
+//! Pure state over [`ReviewList`]: keys go in, [`Effect`]s come out for the shell to run and report back. The shell draws [`ReviewView`].
 
 use std::collections::BTreeMap;
 
@@ -11,7 +8,7 @@ use ob_proto::gui::ReviewRow;
 use crate::review::{Chunk, ChunkKind, Outbound, ReviewList, notes_in, risk_of};
 use crate::state::Move;
 
-/// What the list supports, in legend order.
+/// In legend order.
 const LIST_KEYS: [Action; 9] = [
     Action::Down,
     Action::Up,
@@ -24,26 +21,28 @@ const LIST_KEYS: [Action; 9] = [
     Action::Quit,
 ];
 
-/// Rows of the pane the chunk view spends on its own lines (title, place, risk, note, footer).
+/// Chunk view rows spent on title, place, risk, note and footer.
 const CHROME_ROWS: usize = 5;
 const EMPTY_REVIEW: &str = "no committed changes against the branch base";
 const LOADING: &str = "loading the branch diff";
 const LOADING_WAIT: &str = "the branch diff is still loading";
 
-/// What the shell does for the pane; each is the caller's, the pane runs nothing.
+/// The pane runs nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    /// Read the review list again.
     Refresh,
-    /// Read the branch diff of a workspace and hand its chunks to [`ReviewPane::loaded`].
-    LoadDiff { ws: String },
-    /// `thaw <ws>` for an iceboxed workspace.
-    Thaw { ws: String },
-    /// Type, thaw with a prompt or clear the mark; report the result with [`ReviewPane::delivered`].
+    /// Hand the chunks to [`ReviewPane::loaded`].
+    LoadDiff {
+        ws: String,
+    },
+    /// For an iceboxed workspace.
+    Thaw {
+        ws: String,
+    },
+    /// Report the result with [`ReviewPane::delivered`].
     Run(Outbound),
 }
 
-/// How a diff line is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineKind {
     Added,
@@ -51,14 +50,12 @@ pub enum LineKind {
     Context,
 }
 
-/// One drawn line of a chunk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BodyLine {
     pub kind: LineKind,
     pub text: String,
 }
 
-/// One workspace of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListLine {
     pub ws: String,
@@ -68,7 +65,6 @@ pub struct ListLine {
     pub risks: usize,
 }
 
-/// What the pane shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReviewView {
     List {
@@ -79,7 +75,6 @@ pub enum ReviewView {
     Chunk(Box<ChunkView>),
 }
 
-/// One chunk under review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkView {
     pub ws: String,
@@ -90,9 +85,7 @@ pub struct ChunkView {
     pub place: String,
     pub risk: Option<String>,
     pub note: Option<String>,
-    /// The visible window of the chunk's lines.
     pub body: Vec<BodyLine>,
-    /// The note being typed.
     pub editing: Option<String>,
     pub notice: String,
 }
@@ -113,7 +106,6 @@ struct Open {
     failed: Option<String>,
     at: usize,
     top: usize,
-    /// `Some` while a note is typed.
     input: Option<String>,
     notes: BTreeMap<String, String>,
 }
@@ -123,7 +115,7 @@ impl Open {
         self.chunks.get(self.at)
     }
 
-    /// Keeps `text` as the note of the chunk in view; an empty one clears it.
+    /// An empty one clears it.
     fn set_note(&mut self, text: &str) {
         let Some(key) = self.chunk().map(Chunk::key) else {
             return;
@@ -141,7 +133,6 @@ impl Open {
     }
 }
 
-/// The pane's state.
 #[derive(Debug, Default)]
 pub struct ReviewPane {
     list: ReviewList,
@@ -152,7 +143,7 @@ pub struct ReviewPane {
     body_rows: usize,
 }
 
-/// Control characters of text an agent wrote become spaces, so they cannot move the cursor or recolour the pane.
+/// Control characters in agent-written text become spaces, so they cannot move the cursor or recolour the pane.
 fn safe(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
@@ -170,17 +161,15 @@ impl ReviewPane {
         Self::default()
     }
 
-    /// Takes a fresh list from the server.
     pub fn set_rows(&mut self, rows: Vec<ReviewRow>) {
         self.list.replace(rows);
     }
 
-    /// What the shell must do now; empties the queue.
+    /// Empties the queue.
     pub fn take_effects(&mut self) -> Vec<Effect> {
         std::mem::take(&mut self.effects)
     }
 
-    /// The branch diff of the workspace being reviewed, or why it did not load.
     pub fn loaded(&mut self, ws: &str, chunks: Result<Vec<Chunk>, String>) {
         let Some(open) = self.open.as_mut().filter(|open| open.ws == ws) else {
             return;
@@ -200,20 +189,18 @@ impl ReviewPane {
         }
     }
 
-    /// Whether a branch diff is open, chunk by chunk, in place of the list.
     #[must_use]
     pub const fn reading(&self) -> bool {
         self.open.is_some()
     }
 
-    /// Whether the pane is taking a note, so every key is typed text.
+    /// Every key is then typed text.
     #[must_use]
     pub fn noting(&self) -> bool {
         self.open.as_ref().is_some_and(|open| open.input.is_some())
     }
 
-    /// The result of the last [`Effect::Run`] of an approval or a change request. An approval is two runs: the prompt to the
-    /// workspace, then `Outbound::Approve` to obd, which hides the row for every frontend; the list drops it on the next read.
+    /// An approval is two runs: the prompt to the workspace, then `Outbound::Approve` to obd, which hides the row for every frontend; the list drops it on the next read.
     pub fn delivered(&mut self, result: Result<(), String>) {
         let Some(pending) = self.pending.take() else {
             return;
@@ -263,7 +250,7 @@ impl ReviewPane {
             .map_or(&[], |row| row.risks.as_slice())
     }
 
-    /// The row of the open review is gone, or was marked again since the review opened.
+    /// The row is gone, or was marked again since the review opened.
     fn stale(&self) -> bool {
         self.open.as_ref().is_none_or(|open| {
             self.list

@@ -1,5 +1,4 @@
-//! `Composer`: where the next message is written. The caller keeps the text and select states, subscribes to Enter
-//! (`PressEnter`) and carries out each [`ComposerAction`].
+//! The caller keeps the text and select states, subscribes to Enter (`PressEnter`) and carries out each [`ComposerAction`].
 
 use std::rc::Rc;
 
@@ -20,7 +19,6 @@ use crate::controls::{paint, ringed_field};
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
-/// What the user asked of the composer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ComposerAction {
     Attach,
@@ -30,7 +28,7 @@ pub(crate) enum ComposerAction {
     Unqueue,
 }
 
-/// One of the composer's selects and the options its state was made with.
+/// The options are those its state was made with.
 #[derive(Debug, Clone)]
 pub(crate) struct Picker {
     pub(crate) state: Entity<select::State>,
@@ -45,7 +43,7 @@ const fn placeholder(running: bool) -> &'static str {
     }
 }
 
-/// The button at the end: what it does, its label, look, icon and whether it is off.
+/// Action, label, look, icon, off.
 fn primary(running: bool, draft: &str) -> (ComposerAction, &'static str, Variant, Lucide, bool) {
     if running {
         (
@@ -83,7 +81,7 @@ pub(crate) struct Composer {
 }
 
 impl Composer {
-    /// The text state of a composer: two rows growing to ten, Enter to send and Shift+Enter for a new line.
+    /// Two rows growing to ten; Enter sends and Shift+Enter makes a new line.
     pub(crate) fn input(window: &mut Window, cx: &mut App) -> Entity<TextareaState> {
         cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -119,19 +117,19 @@ impl Composer {
         self
     }
 
-    /// A turn is under way, so Stop takes Send's place.
+    /// Stop takes Send's place.
     pub(crate) const fn running(mut self, running: bool) -> Self {
         self.running = running;
         self
     }
 
-    /// The message waiting for the turn to end.
+    /// Waiting for the turn to end.
     pub(crate) fn queued(mut self, message: impl Into<SharedString>) -> Self {
         self.queued = Some(message.into());
         self
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self
@@ -249,8 +247,7 @@ impl Composer {
 
 impl RenderOnce for Composer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        // The state has no placeholder getter, so remember which one it holds.
-        // Unknown at first: the input outlives this element, so it may hold the other one.
+        // The state has no placeholder getter, so remember which one it holds. Unknown at first: the input outlives this element.
         let key = ("composer-placeholder", self.input.entity_id());
         let shown = window.use_keyed_state(key, cx, |_, _| None);
         if *shown.read(cx) != Some(self.running) {

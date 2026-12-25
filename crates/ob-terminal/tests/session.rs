@@ -1,5 +1,3 @@
-//! The session client against a scripted daemon that speaks `ptyd`'s wire.
-
 use std::error::Error;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -18,12 +16,11 @@ type Outcome = Result<(), Box<dyn Error>>;
 
 const WAIT: Duration = Duration::from_secs(5);
 
-/// What the scripted daemon does for each request.
 struct Script {
     running: bool,
-    /// Frames written after an `attach` reply: (tag, payload).
+    /// Written after an `attach` reply: (tag, payload).
     frames: Vec<(u8, Vec<u8>)>,
-    /// A request to refuse with this error.
+    /// Refuse with this error.
     refuse: Option<&'static str>,
 }
 
@@ -145,7 +142,6 @@ fn open(daemon: &Daemon) -> Result<Session, SessionError> {
     )
 }
 
-/// Pumps until the session exits or the daemon ends the stream, collecting what the host must act on.
 fn pump_all(session: &mut Session) -> Result<(Vec<Notice>, Option<ExitInfo>), SessionError> {
     let mut notices = Vec::new();
     loop {

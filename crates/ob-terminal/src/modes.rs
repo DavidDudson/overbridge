@@ -1,99 +1,86 @@
-//! The terminal modes that decide how input is encoded, read off the emulator.
-
 use alacritty_terminal::term::TermMode;
 
-/// Which mouse events the program asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseTracking {
-    /// No mouse reporting: the host keeps the mouse.
+    /// The host keeps the mouse.
     Off,
-    /// Presses, releases and the wheel (mode 1000).
+    /// Mode 1000: presses, releases and the wheel.
     Click,
-    /// Also motion while a button is held (mode 1002).
+    /// Mode 1002: also motion while a button is held.
     Drag,
-    /// Also motion with no button (mode 1003).
+    /// Mode 1003: also motion with no button.
     Motion,
 }
 
-/// How a mouse event is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MouseEncoding {
     /// `CSI M` and three bytes; columns and rows past 222 cannot be written.
     Normal,
-    /// `CSI M` with UTF-8 coordinates (mode 1005); reaches 2015.
+    /// Mode 1005: `CSI M` with UTF-8 coordinates; reaches 2015.
     Utf8,
-    /// `CSI <` with decimal fields (mode 1006); no limit, and a release names its button.
+    /// Mode 1006: `CSI <` with decimal fields; no limit, and a release names its button.
     Sgr,
 }
 
-/// What the mouse wheel does for the current mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wheel {
-    /// It is a mouse report like any other event.
+    /// A mouse report like any other event.
     Report,
-    /// It becomes arrow keys: the program is on the alternate screen and asked for alternate scroll.
+    /// Arrow keys: the program is on the alternate screen and asked for alternate scroll.
     Arrows,
-    /// It scrolls the host's scrollback.
+    /// The host's scrollback.
     Viewport,
 }
 
-/// The progressive enhancement flags of the kitty keyboard protocol that the program pushed.
+/// Kitty progressive enhancement flags the program pushed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KittyFlags(u8);
 
 impl KittyFlags {
-    /// Escape codes that would be ambiguous are written as `CSI u`.
+    /// Ambiguous escape codes are written as `CSI u`.
     pub const DISAMBIGUATE: u8 = 1;
     /// Repeat and release events are reported.
     pub const EVENT_TYPES: u8 = 2;
-    /// Every key is reported as an escape code, text keys too.
+    /// Text keys too are reported as escape codes.
     pub const ALL_KEYS: u8 = 8;
     /// The text a key produced is reported with it.
     pub const ASSOCIATED_TEXT: u8 = 16;
 
-    /// No flag set: the legacy encoding.
+    /// The legacy encoding.
     pub const NONE: Self = Self(0);
 
-    /// Builds flags from raw bits, for tests and hosts that track the protocol themselves.
+    /// For tests and hosts that track the protocol themselves.
     #[must_use]
     pub const fn from_bits(bits: u8) -> Self {
         Self(bits)
     }
 
-    /// Whether every bit of `flag` is set.
     #[must_use]
     pub const fn contains(self, flag: u8) -> bool {
         self.0 & flag == flag
     }
 
-    /// Whether any flag is set.
     #[must_use]
     pub const fn any(self) -> bool {
         self.0 != 0
     }
 }
 
-/// The modes input encoding reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InputModes {
-    /// Arrow, home and end keys use `SS3` (DECCKM).
+    /// DECCKM: arrow, home and end keys use `SS3`.
     pub application_cursor: bool,
-    /// A paste is wrapped in `CSI 200 ~` and `CSI 201 ~` (mode 2004).
+    /// Mode 2004: a paste is wrapped in `CSI 200 ~` and `CSI 201 ~`.
     pub bracketed_paste: bool,
-    /// Focus changes are reported (mode 1004).
+    /// Mode 1004.
     pub focus_reporting: bool,
-    /// Which mouse events are reported.
     pub mouse: MouseTracking,
-    /// How they are written.
     pub mouse_encoding: MouseEncoding,
-    /// What the wheel does.
     pub wheel: Wheel,
-    /// The kitty keyboard flags in force.
     pub kitty: KittyFlags,
 }
 
 impl InputModes {
-    /// The modes of a fresh terminal: legacy keys, no mouse, no bracketed paste.
     pub const DEFAULT: Self = Self {
         application_cursor: false,
         bracketed_paste: false,

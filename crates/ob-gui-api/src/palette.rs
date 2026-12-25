@@ -1,26 +1,20 @@
-//! What a command of the palette is and does; no toolkit.
-
 use crate::keys::Action;
 
-/// What choosing a command does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// Run a key-table action in the focused pane.
     Action(Action),
-    /// Press a configured top-panel button, by its `<repo>/<id>` key.
+    /// By its `<repo>/<id>` key.
     Button(String),
-    /// Open an orchestration tab, by its name (`@perf`).
+    /// By tab name (`@perf`).
     Tab(String),
 }
 
-/// One line of the palette.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command {
     pub title: String,
     pub target: Target,
 }
 
-/// One command for each action of `keyset`, titled with the key a legend shows for each.
 #[must_use]
 pub fn action_commands(keyset: &[Action]) -> Vec<Command> {
     keyset

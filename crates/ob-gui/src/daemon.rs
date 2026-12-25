@@ -1,8 +1,6 @@
-//! The shell's side of the server's unix socket: one blocking request, and the change stream.
-//!
 //! Requests are HTTP/1.0, so a reply is never chunked and ends when the server closes. Everything here blocks, so it runs on a
-//! worker thread (`worker.rs`), never on the window's. Every call has a time limit: the socket's read and write timeouts, which
-//! bound idle time, and a cap on the size of a reply.
+//! worker thread (`worker.rs`), never the window's. Every call is bounded: socket read and write timeouts cap idle time, and
+//! a reply has a maximum size.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
@@ -14,17 +12,15 @@ use std::time::Duration;
 use ob_gui_views::{Fetch, FetchError};
 use serde::Deserialize;
 
-/// The most a reply may hold before it is given up on: a view is a few kilobytes, so more is a fault.
+/// A view is a few kilobytes, so a larger reply is a fault.
 const MAX_REPLY: u64 = 4 * 1024 * 1024;
 
-/// A reply: its status and body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Reply {
     pub(crate) status: u16,
     pub(crate) body: String,
 }
 
-/// The server's socket and how long one call may be idle.
 #[derive(Debug, Clone)]
 pub(crate) struct Daemon {
     sock: PathBuf,
@@ -36,7 +32,6 @@ fn unavailable(error: impl std::fmt::Display) -> FetchError {
     FetchError::Unavailable(error.to_string())
 }
 
-/// The status and body of a whole reply.
 fn parse_reply(raw: &[u8]) -> Result<Reply, FetchError> {
     let split = raw
         .windows(4)
@@ -68,8 +63,8 @@ struct ErrorBody {
     error: String,
 }
 
-/// obd answers a path it has no service for with the bare router 404, `not found` (an older build, or one that is still
-/// starting); a view's own 404 says what is missing. Say what the bare one means.
+/// obd answers a path it has no service for with a bare 404 `not found` (an older build, or one still starting); a view's own
+/// 404 says what is missing.
 fn explain(status: u16, message: String) -> String {
     if status == 404 && message == "not found" {
         "the running obd has no such route (an older build, or still starting); restart it"
@@ -79,7 +74,6 @@ fn explain(status: u16, message: String) -> String {
     }
 }
 
-/// The `error` text of a failure body, else the body.
 fn failure(reply: Reply) -> FetchError {
     let message =
         serde_json::from_str::<ErrorBody>(&reply.body).map_or(reply.body, |parsed| parsed.error);
@@ -135,12 +129,10 @@ impl Daemon {
         stream.write_all(body.as_bytes()).map_err(unavailable)
     }
 
-    /// One request, answered with whatever status the server gave.
     pub(crate) fn call(&self, method: &str, path: &str) -> Result<Reply, FetchError> {
         self.call_with(method, path, "")
     }
 
-    /// One request with a JSON `body`, answered with whatever status the server gave.
     pub(crate) fn call_with(
         &self,
         method: &str,
@@ -166,7 +158,7 @@ impl Daemon {
         parse_reply(&raw)
     }
 
-    /// `POST path`, which the server answers with a 2xx.
+    /// The server answers with a 2xx.
     pub(crate) fn post(&self, path: &str) -> Result<(), FetchError> {
         let reply = self.call("POST", path)?;
 
@@ -180,8 +172,6 @@ impl Daemon {
     pub(crate) fn within(&self, limit: Duration) -> Self {
         Self::new(self.sock.clone(), limit)
     }
-
-    /// The socket this daemon is reached on.
     pub(crate) fn sock(&self) -> &std::path::Path {
         &self.sock
     }
@@ -207,7 +197,7 @@ mod tests {
 
     use super::*;
 
-    /// Answers each connection with the next canned reply, after reading its request head; returns the heads it saw.
+    /// Returns the request heads it saw.
     fn serve(replies: Vec<&'static str>, sock: PathBuf) -> std::thread::JoinHandle<Vec<String>> {
         let listener = UnixListener::bind(sock).expect("binds");
 
@@ -222,7 +212,6 @@ mod tests {
         })
     }
 
-    /// The request head the client sent, up to its blank line.
     fn read_head(stream: &mut UnixStream) -> String {
         let mut head = Vec::new();
         let mut byte = [0_u8; 1];

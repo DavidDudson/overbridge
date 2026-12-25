@@ -1,4 +1,4 @@
-//! `PlanList`: the agent's own checklist, with the count done.
+//! The agent's own checklist, with the count done.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -21,7 +21,7 @@ pub(crate) enum StepState {
 }
 
 impl StepState {
-    /// The glyph, the label's ink and whether the row is marked as the one in hand.
+    /// Glyph, label ink, whether the row is the one in hand.
     const fn look(self) -> (AgentState, Token, bool) {
         match self {
             Self::Done => (AgentState::Done, Token::InkMuted, false),
@@ -41,7 +41,6 @@ pub(crate) struct Step {
     pub(crate) note: Option<SharedString>,
 }
 
-/// How far the plan is, in words.
 fn count(steps: &[Step]) -> String {
     let total = steps.len();
     let done = steps
@@ -55,7 +54,7 @@ fn count(steps: &[Step]) -> String {
     }
 }
 
-/// The step in hand, the one a collapsed list keeps: one waiting on the user comes before one running.
+/// A collapsed list keeps it: one waiting on the user comes before one running.
 fn current(steps: &[Step]) -> Option<&Step> {
     let at = |state| steps.iter().find(|step| step.state == state);
     at(StepState::NeedsYou).or_else(|| at(StepState::Current))
@@ -77,7 +76,7 @@ impl PlanList {
         }
     }
 
-    /// Keeps the count and the step in hand, for when space is short.
+    /// For short space: keeps the count and the step in hand.
     pub(crate) const fn collapsed(mut self, collapsed: bool) -> Self {
         self.collapsed = collapsed;
         self

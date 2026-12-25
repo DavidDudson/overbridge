@@ -1,4 +1,4 @@
-//! The shortcuts sheet: every key the window takes, over the whole window, grouped by where it applies (`key_groups`).
+//! Every key the window takes, grouped by where it applies (`key_groups`).
 
 use gpui::{
     App, ClickEvent, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce,
@@ -17,12 +17,12 @@ type OnClose = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 const COLUMNS: usize = 4;
 
-/// The groups stacked into columns, each onto the shortest, so the first stays at the top left.
+/// Each group goes onto the shortest column, so the first stays at the top left.
 fn columns(groups: Vec<Group>) -> [Vec<Group>; COLUMNS] {
     let mut columns: [(usize, Vec<Group>); COLUMNS] = std::array::from_fn(|_| (0, Vec::new()));
     for group in groups {
         if let Some((height, column)) = columns.iter_mut().min_by_key(|(height, _)| *height) {
-            // the heading and the gap under the group take about two rows
+            // The heading and the gap under the group take about two rows.
             *height = height.saturating_add(group.rows.len()).saturating_add(2);
             column.push(group);
         }
@@ -57,7 +57,6 @@ impl Shortcuts {
         }
     }
 
-    /// Runs on a click outside the sheet.
     pub(crate) fn on_close(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -66,7 +65,7 @@ impl Shortcuts {
         self
     }
 
-    /// The sheet itself, without the layer under it.
+    /// Without the layer under it.
     pub(crate) fn card(theme: &Theme, here: Place, leader: Option<&str>) -> gpui::Div {
         let ink = |token| paint(theme, Some(token));
         let group = |group: Group| {

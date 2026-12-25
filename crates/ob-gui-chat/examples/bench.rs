@@ -1,5 +1,4 @@
-//! Time the chat pane on a long transcript: `cargo run --release -p ob-gui-chat --example bench`.
-//! The budget is the 16.7 ms frame the panes draw in (#590 spike); the pane must add a small part of it.
+//! `cargo run --release -p ob-gui-chat --example bench`. The budget is the 16.7 ms frame the panes draw in; the pane must add a small part of it.
 
 use std::io::Write as _;
 use std::time::Instant;

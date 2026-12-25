@@ -1,14 +1,10 @@
-//! The last model that read well, and why the newest read did not.
-
 use ob_proto::gui::Compat;
 use serde::de::DeserializeOwned;
 
 use crate::fetch::{Fetch, load};
 use crate::key::ViewKey;
 
-/// What a view holds: the last good model and the error of the newest failed read.
-///
-/// A failed read keeps the model, so a pane keeps drawing what it had and shows the error beside it.
+/// A failed read keeps the model, so a pane keeps drawing it and shows the error beside it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slot<Model> {
     model: Option<Model>,
@@ -25,13 +21,12 @@ impl<Model> Default for Slot<Model> {
 }
 
 impl<Model: DeserializeOwned> Slot<Model> {
-    /// An empty slot: nothing read yet.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Reads `key` again. Returns whether the model changed, so the pane redraws only then.
+    /// Returns whether the model changed.
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool
     where
         Model: PartialEq,
@@ -54,20 +49,18 @@ impl<Model: DeserializeOwned> Slot<Model> {
 }
 
 impl<Model> Slot<Model> {
-    /// The last model that read well.
     #[must_use]
     pub const fn model(&self) -> Option<&Model> {
         self.model.as_ref()
     }
 
-    /// Why the newest read failed; none when it succeeded.
     #[must_use]
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
     }
 }
 
-/// What to tell the user about a server of another schema version; none when it matches.
+/// None when the schema version matches.
 #[must_use]
 pub const fn compat_notice(compat: Compat) -> Option<&'static str> {
     match compat {

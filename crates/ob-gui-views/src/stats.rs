@@ -1,50 +1,40 @@
-//! The stats pane: the review findings tables, the reasons findings were not actioned, and the idle claims.
+//! Review findings tables, reasons findings were not actioned, and idle claims.
 //!
-//! The model is `ob_proto::gui::Stats`, and the pane shows what it carries: counts per source, reviewer and category,
-//! no time series, so there are bars (`meter`) and no sparklines.
+//! `ob_proto::gui::Stats` has counts per source, reviewer and category and no time series, so bars (`meter`), no sparklines.
 
 use ob_proto::gui::{IdleWorkspace, ReasonCount, Stats, StatsRow};
 
-/// Which findings table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Which {
     /// By the tool that raised the finding.
     Sources,
-    /// By the reviewer persona.
+    /// By reviewer persona.
     Reviewers,
-    /// By category.
     Categories,
 }
 
-/// A column the table can be sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Column {
-    /// The key, A to Z.
     Key,
-    /// Findings.
     Findings,
-    /// Findings actioned.
     Actioned,
-    /// Findings not actioned.
     NotActioned,
-    /// Findings not decided yet.
+    /// Not decided yet.
     Pending,
-    /// Findings not actioned as noise.
+    /// Not actioned as noise.
     Noise,
 }
 
-/// One table row with its rates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatLine<'model> {
-    /// The counts.
     pub row: &'model StatsRow,
-    /// Percent of decided findings that were actioned; none before any is decided.
+    /// Percent of decided findings actioned; none before any is decided.
     pub actioned_pct: Option<u8>,
     /// Percent of decided findings that were noise; none before any is decided.
     pub noise_pct: Option<u8>,
 }
 
-/// `part` of `whole` as a whole percent, rounded, at most 100; none when `whole` is zero.
+/// Rounded whole percent, at most 100; none when `whole` is zero.
 #[must_use]
 pub fn percent(part: u64, whole: u64) -> Option<u8> {
     let rounded = u128::from(part)
@@ -55,7 +45,7 @@ pub fn percent(part: u64, whole: u64) -> Option<u8> {
     Some(u8::try_from(scaled.min(100)).unwrap_or(100))
 }
 
-/// How many of `cells` a bar of `part` over `whole` fills, rounded, never more than `cells`.
+/// Filled cells, rounded, never more than `cells`.
 #[must_use]
 pub fn meter(part: u64, whole: u64, cells: usize) -> usize {
     percent(part, whole).map_or(0, |pct| {
@@ -82,8 +72,7 @@ const fn count(row: &StatsRow, column: Column) -> u64 {
     }
 }
 
-/// A table's rows. With no `sort` they keep the server's order; a sort is stable, so equal rows keep it too.
-/// `descending` puts the largest count first (and Z first for the key).
+/// No `sort` keeps server order; sorts are stable. `descending` puts the largest count first (Z first for the key).
 #[must_use]
 pub fn table(stats: &Stats, which: Which, sort: Option<(Column, bool)>) -> Vec<StatLine<'_>> {
     let source = match which {
@@ -106,7 +95,7 @@ pub fn table(stats: &Stats, which: Which, sort: Option<(Column, bool)>) -> Vec<S
     rows
 }
 
-/// The reasons findings were not actioned, most given first, equal counts by name.
+/// Most given first, ties by name.
 #[must_use]
 pub fn reasons(stats: &Stats) -> Vec<&ReasonCount> {
     let mut rows: Vec<&ReasonCount> = stats.findings.reasons.iter().collect();
@@ -120,7 +109,7 @@ pub fn reasons(stats: &Stats) -> Vec<&ReasonCount> {
     rows
 }
 
-/// The claims with no turn for `idle_days`, longest idle first.
+/// Claims with no turn for `idle_days`, longest idle first.
 #[must_use]
 pub fn idle(stats: &Stats) -> Vec<&IdleWorkspace> {
     let mut rows: Vec<&IdleWorkspace> = stats.idle.iter().collect();

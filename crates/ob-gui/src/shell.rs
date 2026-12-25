@@ -90,34 +90,27 @@ use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::ViewKey;
 
-/// The space around the shell's own messages.
 const PAD: f32 = 8.0;
-/// How many palette choices show under "Recent".
 const RECENTS: usize = 5;
-/// The palette command that shows the shortcuts sheet.
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
-/// How far one move key scrolls the shortcuts sheet.
 const SHEET_STEP: f32 = 60.0;
-/// Where the notices sit, from the window's right and bottom edges, so they clear the composer.
+/// Clear of the composer.
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
-/// The height of the strip over a diff that switches its scope.
 const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
-/// How long a bench run lets the window settle before its idle hold starts.
 const SETTLE: Duration = Duration::from_secs(3);
-/// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
+/// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
 
-/// What the focused view of a diff leaves out.
 fn hidden_label(files: usize, lines: u64) -> String {
     let file = if files == 1 { "file" } else { "files" };
     let line = if lines == 1 { "line" } else { "lines" };
     format!("{files} {file}, {lines} {line} hidden")
 }
 
-/// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
+/// `None` when the shell is gone.
 fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
     cx.background_executor()
         .spawn(async move { loader.map(|loader| loader.load()) })
@@ -127,8 +120,7 @@ fn local_task(daemon: Daemon, ws: String, cx: &AsyncApp) -> Task<Result<LocalWor
     cx.background_executor()
         .spawn(async move { removal::read(&daemon.within(LOCAL_READ), &ws) })
 }
-
-/// Hands a loaded diff to the shell; false once the shell is gone.
+/// False once the shell is gone.
 fn show_loaded(
     shell: &WeakEntity<Shell>,
     name: &str,
@@ -142,7 +134,6 @@ fn show_loaded(
     })
 }
 
-/// Applies each saved theme to the shell, until the shell is gone or the watch ends.
 fn watch_themes(changes: async_channel::Receiver<Theme>, cx: &Context<'_, Shell>) -> Task<()> {
     cx.spawn(async move |this, cx| {
         while let Ok(theme) = changes.recv().await {
@@ -156,7 +147,6 @@ fn watch_themes(changes: async_channel::Receiver<Theme>, cx: &Context<'_, Shell>
     })
 }
 
-/// Hands each event of the pane's threads to the shell, until the shell is gone or the threads end.
 fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Task<()> {
     cx.spawn(async move |this, cx| {
         while let Ok(event) = events.recv().await {
@@ -168,19 +158,16 @@ fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Ta
     })
 }
 
-/// What the window starts with.
 pub(crate) struct Launch {
     pub(crate) started: Instant,
     pub(crate) options: Options,
     pub(crate) theme: Theme,
     pub(crate) settings: Settings,
-    /// The stub daemon the window runs against, when `OB_GUI_STUB` or `--demo` asked for one.
+    /// Set when `OB_GUI_STUB` or `--demo` asked for one.
     pub(crate) stub: Option<ob_gui_fixture::Server>,
-    /// Each good save of the theme file, when the watch is on.
     pub(crate) theme_changes: Option<async_channel::Receiver<Theme>>,
 }
 
-/// The root view of the window.
 /// What the shell draws over the focused tab's pane.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Overlay {
@@ -189,24 +176,20 @@ enum Overlay {
     Proposals,
     Review,
     Composer,
-    /// An orchestration tab other than the requests.
     Tab(Tab),
 }
 
-/// An opened command palette.
 struct PaletteState {
     choices: BTreeMap<String, Choice>,
     _picked: Subscription,
 }
 
-/// Whether a dialog, such as the palette, lies over the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Dialog {
     Closed,
     Open,
 }
 
-/// What is drawn over the whole window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cover {
     None,
@@ -226,42 +209,34 @@ pub(crate) struct Shell {
     theme: Theme,
     controller: Controller,
     settings: Settings,
-    /// The stub daemon the window runs against; dropping it removes its socket.
+    /// Dropping it removes its socket.
     stub: Option<ob_gui_fixture::Server>,
-    /// What is drawn over the window.
     cover: Cover,
-    /// Where the gallery is scrolled to.
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
     dialog: Dialog,
-    /// Where the shortcuts sheet is scrolled to.
     shortcuts_scroll: ScrollHandle,
-    /// The sheet was opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
+    /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
     shortcuts_by_key: bool,
-    /// The task that applies each saved theme; dropping it stops the watch from reaching the window.
+    /// Dropping it stops the watch from reaching the window.
     _theme_task: Option<Task<()>>,
-    /// The `gui-views` section as the server served it at start.
+    /// The `gui-views` section as served at start.
     section: GuiViewsSection,
-    /// Where actions the list keys ask for are posted.
     actions: Actions,
     removals: Removals,
-    /// A line under the workspace list: a prompt for the next key, or why an action failed.
+    /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
-    /// The notices of workspaces that changed, over the window.
     notices: Entity<NoticeStack>,
     /// Runs a notice's Go there.
     _chosen: Subscription,
-    /// The command palette last opened, and what each of its entries does.
     palette: Option<PaletteState>,
-    /// The ids of the palette entries chosen since the window opened, newest first.
+    /// Newest first.
     recents: Vec<SharedString>,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
-    /// The bench run's timeline: settle, hold, report, quit.
     bench: Option<Task<()>>,
     top: Option<TopState>,
-    /// The thread that follows the workspace list on the server; dropping it stops it.
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
     /// How the list's change stream stands, and when it last sent a frame.
@@ -270,42 +245,34 @@ pub(crate) struct Shell {
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
-    /// Workspaces whose tab shows the shell instead of the agent.
     shells: HashSet<String>,
-    /// The editor session each workspace's tab shows over its pane, until the editor exits.
+    /// Until the editor exits.
     editors: HashMap<String, Vec<String>>,
     diffs: Diffs,
-    /// The requests pane, drawn over the tab while its orchestration tab is open.
     requests: RequestsHost,
-    /// The proposals pane, drawn over the tab while it is open.
     proposals: ProposalsHost,
-    /// The local-review pane, drawn over the tab while it is open.
     review: ReviewHost,
     overlay: Overlay,
-    /// The chat section: the composer exists only when it is enabled.
+    /// The composer exists only when it is enabled.
     chat: ChatSection,
-    /// What a composer needs to post, and the composer of each workspace that has opened one.
     root: std::path::PathBuf,
     daemon: Option<Daemon>,
-    /// The other orchestration tabs' panes.
     tabs: Tabs,
     work_filter: Entity<InputState>,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
-    /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
     more: MoreMenu,
-    /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
+    /// The diff comes back, reloaded, when the editor exits.
     diff_return: HashSet<String>,
-    /// The file and line the diff's last key asked to edit, until the key handler opens it.
+    /// The key handler opens it.
     edit_request: Option<(usize, Option<usize>)>,
-    /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
-    /// Why the last scope switch of a workspace's diff failed; the diff it showed stays up.
+    /// The diff it showed stays up.
     switch_error: Option<(String, String)>,
-    /// The title last given to the window, so the platform is told only when it changes.
+    /// The window title last set, so the platform is told only when it changes.
     title: String,
-    /// The reload loop of each workspace whose diff is in follow mode. Dropping a task stops its loop.
+    /// Dropping a task stops its loop.
     follows: HashMap<String, Task<()>>,
 }
 
@@ -419,7 +386,6 @@ impl Shell {
         }
     }
 
-    /// The pane a workspace's tab shows: the agent, or the shell after Alt-S.
     fn kind_of(&self, workspace: &str) -> PaneKind {
         if self.shells.contains(workspace) {
             PaneKind::Shell
@@ -428,7 +394,6 @@ impl Shell {
         }
     }
 
-    /// Switch the focused tab between the agent and the shell.
     fn toggle_shell(&mut self) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -438,8 +403,7 @@ impl Shell {
         }
     }
 
-    /// Open the file named by `OB_GUI_EDIT` (`path[:line]`) in an editor over the focused tab. The diff view's
-    /// "open in editor" will call the same path with the file and line of its cursor.
+    /// `OB_GUI_EDIT` is `path[:line]`.
     fn open_editor(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -454,7 +418,7 @@ impl Shell {
         self.start_editor(&workspace, (&file, line), window, cx);
     }
 
-    /// Open `file` at `line` in an editor over the tab of `workspace`; false when the editor did not start.
+    /// False when the editor did not start.
     fn start_editor(
         &mut self,
         workspace: &str,
@@ -480,8 +444,7 @@ impl Shell {
         true
     }
 
-    /// The diff's "open in editor": the file under its cursor opens in an editor over the tab, and the diff comes
-    /// back reloaded when the editor exits.
+    /// The diff comes back reloaded when the editor exits.
     fn edit_from_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some((file, line)) = self.edit_request.take() else {
             return;
@@ -501,7 +464,6 @@ impl Shell {
         }
     }
 
-    /// Close the editor of the focused tab once its program has exited, back to the pane under it.
     fn close_finished_editor(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -527,7 +489,7 @@ impl Shell {
         }
     }
 
-    /// Show the diff of `workspace` again, reloaded so it holds what the editor saved.
+    /// Reloaded so it holds what the editor saved.
     fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.diff_error = None;
         self.switch_error = None;
@@ -543,7 +505,6 @@ impl Shell {
         }
     }
 
-    /// The session the focused tab shows: its editor when one is open, else the agent or the shell.
     fn session_of(&mut self, workspace: &str, cx: &mut App) -> String {
         if let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last()) {
             return id.clone();
@@ -553,7 +514,6 @@ impl Shell {
         session_id(workspace, kind)
     }
 
-    /// Show the shell and type the resume line for the focused workspace's session into it.
     fn resume_in_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -566,7 +526,6 @@ impl Shell {
         }
     }
 
-    /// Alt-D: show or hide the diff of the focused tab.
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.focus_turns(false);
         let editing = self
@@ -585,7 +544,7 @@ impl Shell {
         }
     }
 
-    /// Show or hide the diff of the focused tab; a failed load stays as the pane's message.
+    /// A failed load stays as the pane's message.
     fn flip_diff(&mut self) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -603,7 +562,6 @@ impl Shell {
         }
     }
 
-    /// The workspace of the focused tab when its diff is showing.
     fn diff_workspace(&self) -> Option<String> {
         let workspace = self.controller.workspaces().focused()?;
         self.diff_open
@@ -611,7 +569,7 @@ impl Shell {
             .then(|| workspace.to_owned())
     }
 
-    /// Hand a key to the diff pane of the workspace; true when the pane used it.
+    /// True when the pane used the key.
     fn diff_key(&mut self, workspace: &str, key: &Key, cx: &Context<'_, Self>) -> bool {
         let Some(pane) = self.diffs.get(workspace) else {
             return false;
@@ -641,7 +599,6 @@ impl Shell {
         used
     }
 
-    /// Compare `scope` in the diff of `workspace`.
     fn switch_scope(&mut self, workspace: &str, scope: Scope) {
         self.switch_error = self
             .diffs
@@ -650,7 +607,7 @@ impl Shell {
             .map(|message| (workspace.to_owned(), message));
     }
 
-    /// Show the diff that a follow tick loaded for `workspace`, and redraw only when it changed.
+    /// Redraws only on a change.
     fn follow_loaded(
         &mut self,
         workspace: &str,
@@ -679,7 +636,7 @@ impl Shell {
         }
     }
 
-    /// Start or stop the loop that reloads the diff of `workspace`, as its pane's follow mode says.
+    /// As the pane's follow mode says.
     fn set_follow(&mut self, workspace: &str, cx: &Context<'_, Self>) {
         let Some(interval) = self
             .diffs
@@ -703,7 +660,6 @@ impl Shell {
         self.follows.insert(workspace.to_owned(), task);
     }
 
-    /// The orchestration tab shown over the pane, if any.
     const fn open_tab(&self) -> Option<Tab> {
         match self.overlay {
             Overlay::Requests => Some(Tab::Requests),
@@ -712,7 +668,7 @@ impl Shell {
         }
     }
 
-    /// Give the keyboard to the pane of the focused tab, starting its session on first use.
+    /// Starts its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -723,7 +679,7 @@ impl Shell {
         }
     }
 
-    /// Gives the keyboard back to what is on screen: the tab's terminal only when no overlay, diff or side pane has it.
+    /// The tab's terminal takes it only when no overlay, diff or side pane has it.
     fn focus_pane(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         window.focus(&self.focus, cx);
         if self.overlay == Overlay::None
@@ -735,7 +691,7 @@ impl Shell {
         }
     }
 
-    /// Opens the top pane for the workspace the list just focused, unless it is already the one shown.
+    /// Unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
             self.top = None;
@@ -772,7 +728,6 @@ impl Shell {
         }
     }
 
-    /// Alt-T: the keyboard goes to the top pane, or back to the tab's terminal.
     fn toggle_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.top.is_none() {
             return;
@@ -796,7 +751,6 @@ impl Shell {
         }
     }
 
-    /// Alt-N: the keyboard goes to the turns panel, or back to the tab's terminal.
     fn toggle_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.top.is_none() {
             return;
@@ -810,7 +764,7 @@ impl Shell {
         }
     }
 
-    /// Whether the turns panel used `key`; a file it opened shows its workspace's diff.
+    /// A file the panel opened shows its workspace's diff.
     fn route_to_turns(
         &mut self,
         key: &Key,
@@ -833,7 +787,7 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
-    /// The diff of the turn the turns panel picked, on its file, when the focused tab is that workspace's.
+    /// Only when the focused tab is that workspace's.
     fn show_turn_diff(&mut self, target: &DiffTarget) {
         if self.diff_workspace().is_none() {
             self.flip_diff();
@@ -848,7 +802,6 @@ impl Shell {
         }
     }
 
-    /// An orchestration tab over the pane, or back to the pane. Opening reads its view.
     fn toggle_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<'_, Self>) {
         let target = if tab == Tab::Requests {
             Overlay::Requests
@@ -869,14 +822,12 @@ impl Shell {
         }
     }
 
-    /// Reads the view of `tab` on a background thread, then shows it.
     fn read_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
         for view in tab.views() {
             self.read_view(view, cx);
         }
     }
 
-    /// Reads one view on a background thread, then shows it.
     fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
         let reader = Reader::new(view, self.daemon.clone());
         cx.spawn(async move |this, cx| {
@@ -890,7 +841,6 @@ impl Shell {
         .detach();
     }
 
-    /// Shows a read of a tab's view, redrawing only when it changed something.
     fn tab_read(
         &mut self,
         key: &ViewKey,
@@ -906,7 +856,7 @@ impl Shell {
         }
     }
 
-    /// Goes to `screen`; going to the one already shown keeps it, unlike an Alt chord.
+    /// Going to the screen already shown keeps it, unlike an Alt chord.
     fn show_screen(
         &mut self,
         screen: &screens::Row,
@@ -925,7 +875,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Goes to the screen of the tab clicked at `index` in the bar.
     fn pick_screen(&mut self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(screen) = SCREENS.get(index) {
             self.show_screen(screen, window, cx);
@@ -951,7 +900,7 @@ impl Shell {
         self.shortcuts_scroll.set_offset(gpui::Point::default());
     }
 
-    /// Whether a text field has the keyboard, so `?` is typed into it.
+    /// True when a text field has the keyboard, so `?` is typed into it.
     fn typing(&self) -> bool {
         let filtering = self.top_focused && self.top.as_ref().is_some_and(|top| top.host.editing());
         let popup = self.controller.prompt().is_some();
@@ -969,7 +918,6 @@ impl Shell {
         is_typing(self.overlay, &open)
     }
 
-    /// Where the keyboard is, for the sheet to lead with.
     fn place(&self) -> Place {
         match self.overlay {
             Overlay::Composer => Place::Composer,
@@ -987,8 +935,8 @@ impl Shell {
         }
     }
 
-    /// Takes a key while the shortcuts sheet is open: Escape or `?` closes it, a move key scrolls it, a screen key or chord closes it and goes on to
-    /// act, and any other key is dropped.
+    /// Escape or `?` closes the sheet, a move key scrolls it, a screen key or chord closes it and goes on to act, and any other key
+    /// is dropped.
     fn on_shortcuts(
         &mut self,
         event: &KeyDownEvent,
@@ -1020,7 +968,6 @@ impl Shell {
         true
     }
 
-    /// The window's top line: a tab for each screen, and the shortcuts button.
     fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
         let items = SCREENS
             .iter()
@@ -1053,7 +1000,6 @@ impl Shell {
         })
     }
 
-    /// Shows or hides the pane `overlay` names over the tab.
     fn toggle_overlay(
         &mut self,
         overlay: Overlay,
@@ -1071,7 +1017,6 @@ impl Shell {
         }
     }
 
-    /// Hands what a review job came to to the pane and runs the jobs it queued because of it.
     fn finish_review(&mut self, done: review_host::Done, cx: &mut Context<'_, Self>) {
         for next in self.review.finish(done) {
             Self::run_review_job(next, cx);
@@ -1079,7 +1024,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Alt-L: the local-review pane over the tab, or back to the tab. Opening reads the list.
     fn toggle_review(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.overlay = if self.overlay == Overlay::Review {
             Overlay::None
@@ -1094,7 +1038,6 @@ impl Shell {
         }
     }
 
-    /// Runs one effect of the review pane on a background thread, then hands it what came of it and runs what it asks next.
     fn run_review_job(job: review_host::Job, cx: &Context<'_, Self>) {
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -1107,7 +1050,7 @@ impl Shell {
         .detach();
     }
 
-    /// Gives `key` to the review pane while it is open; true when the pane used it.
+    /// True when the pane used it.
     fn review_key(
         &mut self,
         key: &Key,
@@ -1127,7 +1070,6 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
-    /// Alt-P: the proposals pane over the tab, or back to the tab. Opening reads the proposals.
     fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.overlay = if self.overlay == Overlay::Proposals {
             Overlay::None
@@ -1142,7 +1084,6 @@ impl Shell {
         }
     }
 
-    /// Runs a decision or read of the proposals on a background thread, then shows what it came to.
     fn run_proposals_job(job: proposals_host::Job, cx: &Context<'_, Self>) {
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -1158,7 +1099,7 @@ impl Shell {
         .detach();
     }
 
-    /// Gives `key` to the proposals pane while it is open; true when the pane used it.
+    /// True when the pane used it.
     fn proposals_key(
         &mut self,
         key: &Key,
@@ -1178,7 +1119,7 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
-    /// Alt-I: the composer of the focused workspace over its tab, or back to the tab; nothing while the chat is off.
+    /// Nothing while the chat is off.
     fn toggle_composer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -1201,7 +1142,6 @@ impl Shell {
         }
     }
 
-    /// Posts a message on a background thread, then shows why obd refused it, if it did.
     fn run_send(ws: String, send: Send, cx: &Context<'_, Self>) {
         cx.spawn(async move |this, cx| {
             let note = cx
@@ -1217,14 +1157,13 @@ impl Shell {
         .detach();
     }
 
-    /// Shows why obd refused the last message of `ws`.
     fn finish_send(&mut self, ws: &str, note: Option<String>) {
         if let Some(host) = self.composers.get_mut(ws) {
             host.finish(note);
         }
     }
 
-    /// Gives a key to the open composer; true when it used it.
+    /// True when it used it.
     fn composer_key(&mut self, key: &Key, text: Option<&str>, cx: &Context<'_, Self>) -> bool {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
             return false;
@@ -1240,7 +1179,6 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
-    /// Runs a decision or read of the requests on a background thread, then shows what it came to.
     fn run_job(job: Job, cx: &Context<'_, Self>) {
         cx.spawn(async move |this, cx| {
             let done = cx
@@ -1276,8 +1214,7 @@ impl Shell {
         })
         .detach();
     }
-
-    /// Gives `key` to the pane of the open orchestration tab; true when the pane used it.
+    /// True when the pane used it.
     fn tab_key(
         &mut self,
         tab: Tab,
@@ -1311,7 +1248,7 @@ impl Shell {
         outcome == KeyOutcome::Consumed
     }
 
-    /// Shows a read of an overlay's view and returns None, or gives back any other event.
+    /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
@@ -1334,7 +1271,7 @@ impl Shell {
         None
     }
 
-    /// A read or note from the pane's threads: redraw only when it changed something.
+    /// Redraws only on a change.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
         let Some(event) = self.on_overlay_read(event, cx) else {
             return;
@@ -1377,7 +1314,7 @@ impl Shell {
         }
     }
 
-    /// Reads the work list the first time the list turns out empty; later changes arrive on their own.
+    /// Reads the work list while the list is empty and nothing is suggested; later changes arrive on their own.
     fn suggest_when_empty(&self, cx: &Context<'_, Self>) {
         if self.list_state == ListState::Ready
             && self.controller.workspaces().cards().is_empty()
@@ -1387,7 +1324,7 @@ impl Shell {
         }
     }
 
-    /// Takes in what the change stream did; a frame alone redraws nothing, since only a tooltip shows its time.
+    /// A frame alone redraws nothing, since only a tooltip shows its time.
     fn on_stream(&mut self, signal: Signal, cx: &mut Context<'_, Self>) {
         if signal == Signal::Frame {
             self.heard.set(Some(Instant::now()));
@@ -1446,8 +1383,7 @@ impl Shell {
             },
         );
     }
-
-    /// The window's bottom line. `main` in each repo and running apps are left out until something reads them.
+    /// `main` in each repo and running apps are left out until something reads them.
     fn status_bar(&self) -> StatusBar {
         let limits = status_bar::limits(
             self.controller.workspaces().server(),
@@ -1466,7 +1402,6 @@ impl Shell {
         )
     }
 
-    /// Posts and drops the notices `changes` ask for.
     fn tell(&self, changes: Vec<Change>, cx: &mut Context<'_, Self>) {
         if changes.is_empty() {
             return;
@@ -1481,7 +1416,6 @@ impl Shell {
         });
     }
 
-    /// Opens the tab of `ws` and hands it the keyboard, as the next-waiting chord does.
     fn go_to(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.controller.open_workspace(ws) {
             return;
@@ -1497,7 +1431,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Takes in a sidebar body, and redraws when a card changed.
     fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
         let (changed, notices) = self
             .controller
@@ -1511,7 +1444,6 @@ impl Shell {
         Ok(())
     }
 
-    /// Takes in how the list stands, and logs a new failure on stderr.
     fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
         if self.list_state == state {
             return;
@@ -1523,7 +1455,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// Whether the top pane used `key`: the pane's keys go to it while it has the keyboard.
+    /// The pane's keys go to it while it has the keyboard.
     fn route_to_top(&mut self, key: &Key) -> bool {
         self.top_focused
             && self
@@ -1532,7 +1464,7 @@ impl Shell {
                 .is_some_and(|top| top.host.key(key) == KeyOutcome::Consumed)
     }
 
-    /// Ctrl-K, taken before any pane so a focused terminal never sees it.
+    /// Taken before any pane so a focused terminal never sees it.
     fn on_palette_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1598,7 +1530,7 @@ impl Shell {
             };
             let id = id.clone();
             let shell = cx.entity();
-            // the dialog gives the keyboard back as it closes, so the choice runs after that
+            // The dialog gives the keyboard back as it closes, so the choice runs after that.
             window.defer(cx, move |window, cx| {
                 shell.update(cx, |shell, cx| shell.run_entry(&id, window, cx));
             });
@@ -1610,7 +1542,6 @@ impl Shell {
         CommandPalette::open(&palette, window, cx);
     }
 
-    /// Does what the palette entry `id` stands for.
     fn run_entry(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(choice) = self
             .palette
@@ -1639,7 +1570,7 @@ impl Shell {
                 let outcome = self.controller.choose(target);
                 self.carry_out(outcome, window, cx);
             }
-            // its number as the list is now, which may not be the one the entry showed
+            // Numbered by the list as it is now, which may differ from what the entry showed.
             Choice::Workspace(ws) => match self.number_of(&ws) {
                 Some(number) => self.replay(&format!("alt-{number}"), window, cx),
                 None => self.go_to(&ws, window, cx),
@@ -1648,7 +1579,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The Alt chord's number for `ws`, when it has one.
     fn number_of(&self, ws: &str) -> Option<usize> {
         (1..=9)
             .zip(
@@ -1661,7 +1591,7 @@ impl Shell {
             .find_map(|(number, card)| (card.ws == ws).then_some(number))
     }
 
-    /// Presses `key` as if it were typed with the keyboard on the window.
+    /// As if typed with the keyboard on the window.
     fn replay(&mut self, key: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(keystroke) = palette_model::keystroke(key) else {
             return;
@@ -1671,7 +1601,7 @@ impl Shell {
             is_held: false,
             prefer_character_input: false,
         };
-        // the button key that follows is taken wherever the keyboard is, so the leader leaves it there
+        // The button key that follows is taken wherever the keyboard is, so the leader leaves it there.
         if self.on_leader(&event, window, cx) {
             return;
         }
@@ -1681,7 +1611,7 @@ impl Shell {
         }
     }
 
-    /// Presses a workspace list key, whatever pane has the keyboard.
+    /// Whatever pane has the keyboard.
     fn press_in_list(&mut self, key: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(keystroke) = palette_model::keystroke(key) else {
             return;
@@ -1703,7 +1633,6 @@ impl Shell {
         }
     }
 
-    /// The line under the workspace list.
     fn list_note(&self) -> Option<Div> {
         self.notice.as_ref().map(|message| {
             div()
@@ -1713,7 +1642,7 @@ impl Shell {
         })
     }
 
-    /// The notices, over the panes and under the gallery and the palette.
+    /// Over the panes, under the gallery and palette.
     fn notices_layer(&self) -> Div {
         div()
             .absolute()
@@ -1722,7 +1651,6 @@ impl Shell {
             .child(self.notices.clone())
     }
 
-    /// The gallery over the whole window while it is open.
     fn gallery_layer(&self) -> Option<Stateful<Div>> {
         (self.cover == Cover::Gallery).then(|| {
             let rows = gallery::rows(
@@ -1744,7 +1672,7 @@ impl Shell {
         })
     }
 
-    /// Draws with `theme` from the next frame: the shell's own colours at once, open diff panes too, and terminal panes started from now on.
+    /// Shell colours and open diff panes change at once; terminal panes only when started from now on.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
         kit::apply(&theme, cx);
@@ -1788,7 +1716,7 @@ impl Shell {
         }
     }
 
-    /// The overlay drawn over the pane whether or not a workspace is focused.
+    /// Drawn whether or not a workspace is focused.
     fn overlay_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
@@ -1826,7 +1754,6 @@ impl Shell {
         )
     }
 
-    /// The pane while there is no workspace to show: loading, or how to start one.
     fn vacant_area(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let empty = self.controller.workspaces().cards().is_empty();
         match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
@@ -1851,7 +1778,7 @@ impl Shell {
         }
     }
 
-    /// A suggested item's row, which starts it on a click.
+    /// A click starts it.
     fn suggestion_row(&self, item: &WorkRow, row: Div, cx: &Context<'_, Self>) -> AnyElement {
         let hull = rgb(self.theme.color(Token::Hull).hex());
         let call = start_call(&item.repo, &item.id);
@@ -1869,7 +1796,7 @@ impl Shell {
         .into_any_element()
     }
 
-    /// Starts the first suggested item; none while there is nothing to suggest.
+    /// None while there is nothing to suggest.
     fn start_button(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let item = self.controller.suggested().first()?;
         let label = format!("Start an agent on {}", empty_state::item_name(&item.id));
@@ -1886,7 +1813,7 @@ impl Shell {
         Some(button.into_any_element())
     }
 
-    /// A click on the scope switch: compare `scope`, and give the keyboard back to the diff.
+    /// Gives the keyboard back to the diff.
     fn pick_scope(
         &mut self,
         workspace: &str,
@@ -1901,7 +1828,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// A click on the diff's bar or file list.
     fn pick_in_diff(
         &mut self,
         workspace: &str,
@@ -1918,7 +1844,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// Changes how the diff of `workspace` is drawn and hands the keyboard back to the shell.
+    /// Hands the keyboard back to the shell.
     fn change_diff(
         &mut self,
         workspace: &str,
@@ -1947,7 +1873,7 @@ impl Shell {
         });
     }
 
-    /// The button that widens the context of the focused diff of `workspace`, and narrows it again.
+    /// Widens the context, and narrows it again.
     fn context_button(&self, workspace: &str, label: String, cx: &Context<'_, Self>) -> Button {
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
@@ -1962,7 +1888,6 @@ impl Shell {
             })
     }
 
-    /// The diff of `workspace` under the switch of what it compares.
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let pane = self.diffs.get(workspace)?;
         let selected = SCOPES
@@ -2056,7 +1981,6 @@ impl Shell {
         )
     }
 
-    /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         if let Some(rows) = self.overlay_area(cx) {
             return Some(rows);
@@ -2104,7 +2028,7 @@ impl Shell {
         }
     }
 
-    /// The Alt chords that show, hide or hand over a pane; true when one matched.
+    /// True when one matched.
     fn on_pane_chord(
         &mut self,
         event: &KeyDownEvent,
@@ -2131,7 +2055,7 @@ impl Shell {
         true
     }
 
-    /// The Alt chords of the tab's own panes (diff, shell, editor, resume); true when one matched.
+    /// Diff, shell, editor and resume chords; true when one matched.
     fn on_view_chord(
         &mut self,
         event: &KeyDownEvent,
@@ -2153,7 +2077,7 @@ impl Shell {
         true
     }
 
-    /// The Alt chords that move between, open or close tabs; true when one matched.
+    /// True when one matched.
     fn on_tab_chord(
         &mut self,
         event: &KeyDownEvent,
@@ -2177,7 +2101,6 @@ impl Shell {
         true
     }
 
-    /// Brings the panes and the keyboard to the workspace now in focus.
     fn show_focused_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.sync_top(cx);
         if self.diff_workspace().is_some() {
@@ -2290,8 +2213,6 @@ impl Shell {
         }
         cx.notify();
     }
-
-    /// Does what a key press asked of the window.
     fn carry_out(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
         match outcome {
             Outcome::Idle | Outcome::Opened | Outcome::Tab(_) => {}
@@ -2402,9 +2323,7 @@ impl Shell {
 
         PaneFrame::new(&self.theme, header, content).into_any_element()
     }
-
-    /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
-    /// when the key was part of the chord.
+    /// Taken before any pane so a focused terminal never sees them; true when the key was part of the chord.
     fn on_leader(
         &mut self,
         event: &KeyDownEvent,
@@ -2572,7 +2491,7 @@ impl Shell {
         cx.notify();
     }
 
-    /// Runs the bench timeline: after `SETTLE` the renders are counted for `hold`, then the counts print and the window quits.
+    /// Renders are counted for `hold` after `SETTLE`, then the counts print and the window quits.
     fn bench_timeline(hold: Duration, cx: &Context<'_, Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
@@ -2592,7 +2511,6 @@ impl Shell {
         })
     }
 
-    /// What a frame needs before it is drawn: the first-frame report, the window title and the diff pane's size.
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.dialog = if window.has_active_dialog(cx) {
             Dialog::Open
@@ -2642,7 +2560,6 @@ impl Shell {
         }
     }
 
-    /// The line above the workspace list: the server's error, or what an empty list is for.
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
         let empty = self.controller.workspaces().cards().is_empty();
         let (token, text) =
@@ -2660,7 +2577,7 @@ impl Shell {
         )
     }
 
-    /// Whether the list has the keyboard: no pane, overlay (a tab is one), cover or palette does.
+    /// No pane, overlay (a tab is one), cover or palette has it.
     fn list_has_keyboard(&self, window: &Window) -> bool {
         self.focus.is_focused(window)
             && !self.top_focused
@@ -2677,7 +2594,7 @@ impl Shell {
         )
     }
 
-    /// Scrolls the list to the card the cursor was just moved to, so its hover card has a card beside it.
+    /// Scrolls to the cursor's card so its hover card has a card beside it.
     fn follow_cursor(&self) {
         if self.controller.peek(true).is_none() {
             return;
@@ -2690,13 +2607,13 @@ impl Shell {
             .position(|row| matches!(row, Row::Card { selected: true, .. }));
 
         if let Some(index) = cursor {
-            // the caption is the list's first child when there is one
+            // The caption is the list's first child when there is one.
             self.list_scroll
                 .scroll_to_item(index.saturating_add(usize::from(self.list_caption().is_some())));
         }
     }
 
-    /// The workspace list; it shows its cursor only while it has the keyboard.
+    /// Shows its cursor only while it has the keyboard.
     fn workspace_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         let keyboard = self.list_has_keyboard(window);
         let covered = self.cover != Cover::None || self.dialog == Dialog::Open;
@@ -2720,7 +2637,7 @@ impl Shell {
         .into_any_element()
     }
 
-    /// The cards' pull requests whose address the PR list holds.
+    /// Pull requests whose address the PR list holds.
     fn listed_pull_requests(&self) -> BTreeSet<(String, u64)> {
         self.controller
             .workspaces()
@@ -2732,7 +2649,6 @@ impl Shell {
             .collect()
     }
 
-    /// Does what an entry of the context menu of `ws` asked.
     fn choose(
         &mut self,
         ws: &str,
@@ -2744,7 +2660,7 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         let outcome = self.controller.run_on(ws, action);
-        // a removal waits for its second key, which the list must hear, not an overlay
+        // A removal waits for its second key, which the list must hear, not an overlay.
         let confirms = self.controller.awaiting_confirm();
         self.carry_out(outcome, window, cx);
         self.sync_top(cx);
@@ -2757,7 +2673,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// An editor over the tab of `ws`, on its folder.
     fn edit_workspace(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.controller.open_workspace(ws) {
             return;
@@ -2785,7 +2700,7 @@ impl Shell {
     }
 
     fn click_sidebar_toggle(&mut self, cx: &mut Context<'_, Self>) {
-        // the chord's prompt is over once the click drops the chord
+        // The click drops the chord, so its prompt is over.
         if self.controller.awaiting_button() {
             self.notice = None;
         }
@@ -2793,7 +2708,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// The button that collapses or expands the sidebar, named with the chord that does the same.
     fn sidebar_toggle(&self, cx: &Context<'_, Self>) -> IconButton {
         let (icon, action) = if self.controller.collapsed() {
             (Lucide::PanelLeftOpen, "Expand sidebar")
@@ -2813,7 +2727,7 @@ impl Shell {
         })
     }
 
-    /// The collapsed sidebar. A glyph stands for the error or note the full sidebar would spell out.
+    /// A glyph stands for the error or note the full sidebar spells out.
     fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
         let shell = cx.entity().downgrade();
         let pick: rail::Pick = Rc::new(move |ws, window, cx| {
@@ -2825,7 +2739,7 @@ impl Shell {
             ListState::Failed(error) => Some(error),
             ListState::Loading | ListState::Ready => None,
         };
-        // the leader chord's prompt is not a failure
+        // The leader chord's prompt is not a failure.
         let note = self
             .notice
             .as_ref()
@@ -2860,7 +2774,6 @@ impl Shell {
             .child(self.sidebar_toggle(cx))
     }
 
-    /// The expanded sidebar: the workspace list and the lines under it.
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
         div()
             .w(px(width))
@@ -2892,7 +2805,6 @@ impl Shell {
             )
     }
 
-    /// Everything under the title bar: the workspace list, then the top pane over the tab.
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let pane = self.pane_area(cx);
         let viewport = window.viewport_size();
@@ -2940,7 +2852,6 @@ impl Shell {
             )
     }
 
-    /// The element tree of one frame.
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
         div()
@@ -2952,7 +2863,7 @@ impl Shell {
             .track_focus(&self.focus)
             .key_context(kit::CONTEXT)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                // an open prompt takes every key, so no chord can carry the keyboard away from it
+                // An open prompt takes every key, so no chord can carry the keyboard away from it.
                 if this.controller.prompt().is_some() {
                     return;
                 }
@@ -3003,22 +2914,20 @@ fn more_entry(ws: &str, choice: MenuChoice, shell: WeakEntity<Shell>) -> Entry {
         None => item,
     })
 }
-
-/// A text field that can be open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Field {
     /// The new-workspace prompt.
     Popup,
-    /// A note on a review chunk.
+    /// On a review chunk.
     Note,
-    /// A change asked of a proposal.
+    /// Asked of a proposal.
     Change,
     Denial,
-    /// The top pane's filter, with the pane focused.
+    /// With the top pane focused.
     Filter,
 }
 
-/// Whether the keyboard is in a text field. A note left open in an overlay that is not showing does not count.
+/// A note left open in an overlay that is not showing does not count.
 fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
     overlay == Overlay::Composer
         || open.iter().any(|field| match field {
@@ -3029,7 +2938,6 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
         })
 }
 
-/// The key a keystroke names, with the modifiers held.
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
@@ -3046,8 +2954,7 @@ pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     }
 }
 
-/// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
-/// proposals and R the requests that wait on the user.
+/// I the chat composer, L work waiting for local review, P proposals, R requests waiting on the user.
 fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     if is_toggle_composer(event) {
         Some(Overlay::Composer)
@@ -3062,7 +2969,6 @@ fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
     }
 }
 
-/// Which half of the top row has the keyboard.
 #[derive(Clone, Copy)]
 struct TopFocus {
     top: bool,
@@ -3073,7 +2979,7 @@ const fn edge_of(focused: bool) -> Token {
     if focused { Token::Focus } else { Token::Line }
 }
 
-/// The top pane with the turns beside it, or whichever of the two a narrow window shows.
+/// A narrow window shows only one of the two.
 fn top_row(
     theme: &Theme,
     sizes: Layout,
@@ -3112,7 +3018,6 @@ fn top_row(
         .children(column)
 }
 
-/// The list's clicks and hovers, sent on to the controller.
 fn list_pointer(
     cx: &Context<'_, Shell>,
     listed: BTreeSet<(String, u64)>,
@@ -3140,7 +3045,7 @@ fn list_pointer(
         choose: Rc::new(move |ws, action, window, cx| {
             let chosen = chosen.clone();
             let ws = ws.to_owned();
-            // the menu gives the keyboard back as it closes, so act after that
+            // The menu gives the keyboard back as it closes, so act after that.
             window.defer(cx, move |window, cx| {
                 let _gone = chosen.update(cx, |shell, cx| shell.choose(&ws, action, window, cx));
             });
@@ -3149,7 +3054,7 @@ fn list_pointer(
     }
 }
 
-/// The turns panel; `edge` colours whatever border the caller adds.
+/// `edge` colours whatever border the caller adds.
 fn turns_column(theme: &Theme, rows: &[ViewLine], scroll: &ScrollHandle, edge: Token) -> Div {
     div()
         .h_full()
@@ -3230,7 +3135,7 @@ mod tests {
             Cover::Shortcuts
         );
 
-        // over the shortcuts sheet
+        // Over the shortcuts sheet.
         cx.simulate_keystrokes("ctrl-k");
         cx.run_until_parked();
         cx.simulate_input("new");

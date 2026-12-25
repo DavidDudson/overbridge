@@ -1,16 +1,15 @@
-//! The stub daemon: `OB_GUI_STUB=<scenario>` (or `--demo`) runs the window against `ob-gui-fixture` instead of obd, and the palette
-//! switches the scenario while the window is open. Nothing here touches a real server, repo or agent.
+//! `OB_GUI_STUB=<scenario>` (or `--demo`) runs the window against `ob-gui-fixture` instead of obd, and the palette switches
+//! the scenario while the window is open. Nothing here touches a real server, repo or agent.
 
 use std::path::PathBuf;
 
 use ob_gui_api::{Command, Target};
 use ob_gui_fixture::Scenario;
 
-/// The button key of a scenario switch; it never reaches a server.
+/// Never reaches a server.
 const PREFIX: &str = "stub:";
 
-/// The scenario the environment or arguments ask for: none without `OB_GUI_STUB` or `--demo`, an error naming the choices for
-/// an unknown name. `--demo` is the `full` scenario.
+/// None without `OB_GUI_STUB` or `--demo`; an error naming the choices for an unknown name. `--demo` is the `full` scenario.
 pub(crate) fn requested(
     value: impl Fn(&str) -> Option<String>,
     mut args: impl Iterator<Item = String>,
@@ -27,11 +26,10 @@ pub(crate) fn requested(
     })
 }
 
-/// The longest socket path that fits `sockaddr_un` on every platform (104 bytes on macOS, with the terminating null).
+/// The longest path that fits `sockaddr_un` everywhere (104 bytes on macOS, with the terminating null).
 const MAX_SOCKET_PATH: usize = 103;
 
-/// Where the stub listens: the runtime directory when there is one, else the temporary directory, and `/tmp` when either is
-/// too deep for a unix socket path (a long `TMPDIR` or runtime directory otherwise makes the server unavailable).
+/// The runtime directory, else the temporary directory, and `/tmp` when either is too deep for a unix socket path.
 pub(crate) fn socket_path(value: impl Fn(&str) -> Option<String>, pid: u32) -> PathBuf {
     let name = format!("ob-gui-stub-{pid}.sock");
     let dir = value("XDG_RUNTIME_DIR")
@@ -46,7 +44,6 @@ pub(crate) fn socket_path(value: impl Fn(&str) -> Option<String>, pid: u32) -> P
     }
 }
 
-/// The palette entries that switch scenario.
 pub(crate) fn commands() -> Vec<Command> {
     Scenario::ALL
         .into_iter()
@@ -57,7 +54,6 @@ pub(crate) fn commands() -> Vec<Command> {
         .collect()
 }
 
-/// The scenario a pressed button names, none for any other button.
 pub(crate) fn scenario_of(button: &str) -> Option<Scenario> {
     button.strip_prefix(PREFIX).and_then(Scenario::parse)
 }

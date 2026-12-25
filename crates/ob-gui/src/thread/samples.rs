@@ -1,5 +1,3 @@
-//! The thread parts as the gallery shows them, in each of their states.
-
 use gpui::{
     AnyElement, App, Entity, IntoElement, ParentElement as _, RenderOnce, SharedString,
     Styled as _, Window, div, px,
@@ -15,7 +13,7 @@ use super::plan_list::{PlanList, Step, StepState};
 use super::tool_call::{Outcome, ToolCall};
 use crate::controls::select::Select;
 
-/// A specimen at the width a transcript gives it.
+/// At the width a transcript gives it.
 fn wide(part: impl IntoElement) -> AnyElement {
     div()
         .w(px(f32::from(size::READING)))
@@ -43,7 +41,6 @@ pub(crate) fn messages(theme: &Theme) -> Vec<AnyElement> {
     ]
 }
 
-/// A row that opens and closes.
 fn call(
     id: &'static str,
     verb: &'static str,
@@ -241,7 +238,6 @@ pub(crate) fn approval_prompts(theme: &Theme) -> Vec<AnyElement> {
     ]
 }
 
-/// A sample composer, which keeps its own states for as long as the gallery draws it.
 #[derive(IntoElement)]
 struct ComposerSample {
     id: &'static str,

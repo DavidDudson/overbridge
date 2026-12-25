@@ -1,5 +1,4 @@
-//! `AgentCard`: one agent in the fleet overview. Every card has the same border whatever its status; only the
-//! selected one differs.
+//! One agent in the fleet overview. Every card has the same border whatever its status; only the selected one differs.
 
 use gpui::{
     App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -13,20 +12,18 @@ use crate::context_gauge::ContextGauge;
 use crate::fleet::age;
 use crate::fonts::Typeset as _;
 
-/// The lines a summary may take. Both are always kept, so the cards of a grid line up.
+/// Both lines are always kept, so the cards of a grid line up.
 const SUMMARY_LINES: u16 = 2;
 
-/// What a card says about its agent.
 pub(crate) struct Agent {
     pub(crate) state: AgentState,
     pub(crate) title: SharedString,
-    /// What it is doing now, in plain words.
+    /// In plain words.
     pub(crate) summary: SharedString,
     pub(crate) project: SharedString,
     pub(crate) name: SharedString,
     pub(crate) context_used: u64,
     pub(crate) context_total: u64,
-    /// The seconds since its last change.
     pub(crate) idle_secs: u64,
 }
 
@@ -52,7 +49,6 @@ impl AgentCard {
     }
 }
 
-/// The share of the context window in use, in whole percent.
 fn percent(used: u64, total: u64) -> u64 {
     let percent = u128::from(used)
         .saturating_mul(100)

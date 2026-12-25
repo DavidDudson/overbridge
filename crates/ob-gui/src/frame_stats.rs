@@ -1,14 +1,12 @@
-//! Render counts and frame build times of the window, kept for `OB_GUI_BENCH` runs.
-//!
-//! The count of renders over an idle hold is exact, so it gates against a ceiling and against the base build
-//! without a wall clock; the build time (the element tree of a frame; layout and paint run after it and are not in it) is a nearest-rank 95th percentile and is compared against the base.
+//! Kept for `OB_GUI_BENCH` runs. The idle render count is exact, so it gates against a ceiling and the base build without a
+//! wall clock. The build time is a nearest-rank p95 compared against the base; it covers building a frame's element tree, not
+//! the layout and paint after it.
 
 use std::time::Duration;
 
-/// Most build times kept; later renders still count.
+/// Later renders still count.
 const KEPT_SAMPLES: usize = 4096;
 
-/// What the window rendered, and what it spent doing so.
 #[derive(Debug, Default)]
 pub(crate) struct FrameStats {
     renders: u64,
@@ -18,7 +16,6 @@ pub(crate) struct FrameStats {
 }
 
 impl FrameStats {
-    /// Notes one render that took `took`.
     pub(crate) fn record(&mut self, took: Duration) {
         self.renders = self.renders.saturating_add(1);
         if self.micros.len() < KEPT_SAMPLES {
@@ -27,28 +24,27 @@ impl FrameStats {
         }
     }
 
-    /// How many renders the window has done.
     pub(crate) const fn renders(&self) -> u64 {
         self.renders
     }
 
-    /// Starts the idle hold: renders so far (the startup ones) are not idle.
+    /// Starts the idle hold; the startup renders before it are not idle.
     pub(crate) const fn settle(&mut self) {
         self.settled_at = Some(self.renders);
     }
 
-    /// Ends the idle hold: renders from here on are not idle either.
+    /// Ends the idle hold.
     pub(crate) const fn freeze(&mut self) {
         self.frozen_at = Some(self.renders);
     }
 
-    /// Renders between `settle` and `freeze` (or now, while not frozen); none before a `settle`.
+    /// Up to now while not frozen; none before a `settle`.
     pub(crate) fn idle_renders(&self) -> u64 {
         let end = self.frozen_at.unwrap_or(self.renders);
         end.saturating_sub(self.settled_at.unwrap_or(end))
     }
 
-    /// The 95th percentile of the kept build times in microseconds by nearest rank; 0 with none.
+    /// Microseconds, nearest rank; 0 with no samples.
     pub(crate) fn p95_micros(&self) -> u64 {
         let mut sorted = self.micros.clone();
         sorted.sort_unstable();
@@ -60,7 +56,6 @@ impl FrameStats {
             .unwrap_or(0)
     }
 
-    /// The two lines the window prints on stderr.
     pub(crate) fn report(&self) -> String {
         format!(
             "idle_renders={}\nbuild_p95_us={}",

@@ -1,6 +1,4 @@
-//! The turns pane as the shell holds it: the pane for one workspace, and what a read of its view does to it.
-//!
-//! No window type here. The shell hands a read of `turns/<ws>` to [`TurnsHost::apply`] when the change stream names it, gives the
+//! No window types. The shell hands a `turns/<ws>` read to [`TurnsHost::apply`] when the change stream names it, gives the
 //! pane its keys, and carries out the diff the pane asks for.
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
@@ -8,7 +6,6 @@ use ob_gui_views::{DiffTarget, FetchError, TurnsPane, ViewLine};
 
 use crate::top_host::Prefetched;
 
-/// The turns of one workspace.
 pub(crate) struct TurnsHost {
     pane: TurnsPane,
 }
@@ -20,7 +17,7 @@ impl TurnsHost {
         }
     }
 
-    /// Takes in a read of the turns. Returns whether to redraw.
+    /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
             path: self.pane.view_key().path(),
@@ -30,14 +27,13 @@ impl TurnsHost {
         self.pane.refresh(&fetch)
     }
 
-    /// Gives `key` to the pane; the diff it asked to see when the key opened a file.
+    /// Returns the diff to show when the key opened a file.
     pub(crate) fn key(&mut self, key: &Key) -> (KeyOutcome, Option<DiffTarget>) {
         let outcome = self.pane.key(key);
 
         (outcome, self.pane.take_diff())
     }
 
-    /// What to draw.
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
         self.pane.view()
     }

@@ -1,21 +1,17 @@
-//! A transcript block as styled lines.
-
 use ob_gui_api::Token;
 use ob_gui_views::{Span, ViewLine};
 
 use crate::markdown::{plain, render};
 use crate::transcript::{Block, Tool};
 
-/// How a block is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
-    /// Characters per line before text wraps.
     pub width: usize,
-    /// Lines of a tool's output shown before the rest folds into a count.
+    /// The rest folds into a count.
     pub tool_output_lines: usize,
 }
 
-/// The lines of `block`, with no blank line after it.
+/// No trailing blank line.
 #[must_use]
 pub fn block_lines(block: &Block, options: &Options) -> Vec<ViewLine> {
     let muted = Token::InkMuted;

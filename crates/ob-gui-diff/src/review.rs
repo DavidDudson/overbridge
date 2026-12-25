@@ -1,6 +1,4 @@
-//! The local review pane's model (#610): the workspaces waiting for review, the chunks of one branch diff, a note per
-//! chunk, and what approving, asking for changes, thawing or dropping sends. Running a command or
-//! typing into a workspace is the caller's.
+//! Running commands and typing into a workspace are the caller's.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -9,34 +7,31 @@ use ob_proto::gui::{ReviewRow, Risk};
 
 use crate::state::{Move, shifted};
 
-/// What an approval sends to the workspace.
 pub const SHIP_PROMPT: &str = "/ship-pr";
 const QUOTED_LINES: usize = 3;
 const QUOTED_CHARS: usize = 80;
 
-/// What a chunk is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChunkKind {
     Hunk,
-    /// A file with no hunk (a rename, a mode change, a binary file).
+    /// A rename, mode change or binary file.
     File,
 }
 
-/// One thing to review: a hunk, or a file that has none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
     pub repo: String,
     pub file: String,
     pub kind: ChunkKind,
     pub header: String,
-    /// The hunk's lines with their `+`, `-` or space prefix.
+    /// With the `+`, `-` or space prefix.
     pub lines: Vec<String>,
     pub new_start: u64,
     pub new_end: u64,
 }
 
 impl Chunk {
-    /// Names the chunk across reloads of the diff.
+    /// Stable across diff reloads.
     #[must_use]
     pub fn key(&self) -> String {
         let kind = match self.kind {
@@ -65,7 +60,7 @@ impl Chunk {
     }
 }
 
-/// The new-file line range of a hunk header `@@ -a,b +c,d @@`; a missing count is one line.
+/// New-file range of `@@ -a,b +c,d @@`; a missing count is one line.
 fn new_range(header: &str) -> (u64, u64) {
     let range = header
         .split_whitespace()
@@ -93,7 +88,7 @@ fn file_header(file: &FileDiff) -> String {
         .join(", ")
 }
 
-/// The chunks of a branch diff: one per hunk, or one for a file without hunks.
+/// One per hunk, or one for a file without hunks.
 #[must_use]
 pub fn chunks_of(repo: &str, files: &[FileDiff]) -> Vec<Chunk> {
     files
@@ -140,7 +135,7 @@ pub fn chunks_of(repo: &str, files: &[FileDiff]) -> Vec<Chunk> {
         .collect()
 }
 
-/// The risk the agent marked on a chunk: its file, and its lines when it named some.
+/// Matches the file, and the lines when the risk names some.
 #[must_use]
 pub fn risk_of<'risks>(chunk: &Chunk, risks: &'risks [Risk]) -> Option<&'risks Risk> {
     risks.iter().find(|risk| {
@@ -152,7 +147,6 @@ pub fn risk_of<'risks>(chunk: &Chunk, risks: &'risks [Risk]) -> Option<&'risks R
     })
 }
 
-/// A chunk and what the reviewer wants changed in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkNote {
     pub chunk: Chunk,
@@ -176,7 +170,6 @@ fn flat_line(text: &str) -> String {
     out.trim().to_owned()
 }
 
-/// What a request for changes sends to the workspace.
 #[must_use]
 pub fn change_request(notes: &[ChunkNote]) -> String {
     let asks: Vec<String> = notes
@@ -203,7 +196,6 @@ pub fn change_request(notes: &[ChunkNote]) -> String {
     ))
 }
 
-/// Why a row cannot be thawed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThawError {
     NoRow,
@@ -221,17 +213,26 @@ impl std::fmt::Display for ThawError {
 
 impl std::error::Error for ThawError {}
 
-/// What the caller does for the reviewer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outbound {
-    /// Type `text` into the workspace's session.
-    Type { ws: String, text: String },
+    Type {
+        ws: String,
+        text: String,
+    },
     /// `thaw <ws> --prompt <prompt>`: the workspace is iceboxed, so it wakes with the text.
-    Thaw { ws: String, prompt: String },
-    /// `local-review clear` for the workspace.
-    Clear { ws: String },
-    /// `review-approve` to obd: the row of `ws` leaves every frontend's list until its mark is made again.
-    Approve { ws: String, since: String },
+    Thaw {
+        ws: String,
+        prompt: String,
+    },
+    /// `local-review clear`.
+    Clear {
+        ws: String,
+    },
+    /// `review-approve` to obd: the row leaves every frontend's list until its mark is made again.
+    Approve {
+        ws: String,
+        since: String,
+    },
 }
 
 fn deliver(row: &ReviewRow, text: String) -> Outbound {
@@ -248,7 +249,6 @@ fn deliver(row: &ReviewRow, text: String) -> Outbound {
     }
 }
 
-/// The workspaces waiting for review, and the notes kept per workspace between visits.
 #[derive(Debug, Clone, Default)]
 pub struct ReviewList {
     rows: Vec<ReviewRow>,
@@ -271,7 +271,7 @@ impl ReviewList {
         self.selected = shifted(self.selected, step, self.rows.len().saturating_sub(1));
     }
 
-    /// Takes a fresh list from the server: the selection stays on its workspace. An approved mark is already gone from it.
+    /// The selection stays on its workspace. The server's list already omits approved marks.
     pub fn replace(&mut self, rows: Vec<ReviewRow>) {
         let selected_ws = self.current().map(|row| row.ws.clone());
         self.rows = rows;
@@ -281,8 +281,6 @@ impl ReviewList {
             .min(self.rows.len().saturating_sub(1));
     }
 
-    /// The workspace to `thaw` for the selected row.
-    ///
     /// # Errors
     /// There is no row, or its tab is open (it is not iceboxed).
     pub fn thaw(&self) -> Result<String, ThawError> {
@@ -294,7 +292,6 @@ impl ReviewList {
         }
     }
 
-    /// Drops the mark of the selected row.
     #[must_use]
     pub fn drop_selected(&self) -> Option<Outbound> {
         Some(Outbound::Clear {
@@ -302,7 +299,7 @@ impl ReviewList {
         })
     }
 
-    /// Puts the selection on a workspace; false when it is not in the list.
+    /// False when not in the list.
     pub fn select_ws(&mut self, ws: &str) -> bool {
         match self.rows.iter().position(|row| row.ws == ws) {
             Some(index) => {
@@ -313,24 +310,21 @@ impl ReviewList {
         }
     }
 
-    /// What approving the selected row sends.
     #[must_use]
     pub fn approve(&self) -> Option<Outbound> {
         Some(deliver(self.current()?, SHIP_PROMPT.to_owned()))
     }
 
-    /// The notes kept for a workspace.
     #[must_use]
     pub fn notes_of(&self, ws: &str) -> BTreeMap<String, String> {
         self.kept.get(ws).cloned().unwrap_or_default()
     }
 
-    /// Keeps the notes of a workspace for the next visit.
     pub fn keep_notes(&mut self, ws: &str, notes: BTreeMap<String, String>) {
         self.kept.insert(ws.to_owned(), notes);
     }
 
-    /// What sending the notes sends to the selected row's workspace; `None` with no notes.
+    /// `None` with no notes.
     #[must_use]
     pub fn send(&self, notes: &[ChunkNote]) -> Option<Outbound> {
         if notes.is_empty() {
@@ -340,7 +334,7 @@ impl ReviewList {
     }
 }
 
-/// The notes of a review, in chunk order, for the chunks that have one.
+/// In chunk order, only chunks with one.
 #[must_use]
 pub fn notes_in(chunks: &[Chunk], notes: &BTreeMap<String, String>) -> Vec<ChunkNote> {
     chunks

@@ -1,5 +1,5 @@
-//! Time the worklist rows on a synthetic list: `cargo run --release -p ob-gui-views --example bench`.
-//! The budget is the 16.7 ms frame the panes draw in (#590 spike); the model must add a small part of it.
+//! Times the worklist rows on a synthetic list: `cargo run --release -p ob-gui-views --example bench`.
+//! The model must take a small part of the 16.7 ms frame the panes draw in.
 
 use std::io::Write as _;
 use std::time::Instant;

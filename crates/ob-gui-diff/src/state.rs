@@ -13,31 +13,27 @@ use crate::focus::{FileFocus, hidden, hides_change, reasons, shown};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 
-/// A step of a number of rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
     Down(usize),
     Up(usize),
 }
 
-/// The files of a diff, how they are laid out, the first row of the window and the cursor row.
 #[derive(Debug, Clone)]
 pub struct DiffState {
     files: Vec<FileDiff>,
     mode: Mode,
     folds: Folds,
-    /// What the noise analysis says of each file, in file order; a file without one is drawn whole.
+    /// In file order; a file without one is drawn whole.
     focus: Vec<Option<FileFocus>>,
-    /// What the focused view draws of each file.
     mask: Vec<Shown>,
     opened: BTreeSet<(String, usize)>,
-    /// Draw everything, hiding nothing.
     everything: bool,
     relaxed: bool,
     layout: Layout,
     top: usize,
     cursor: usize,
-    /// The row a selection started on; the selection runs from it to the cursor.
+    /// The selection runs from it to the cursor.
     mark: Option<usize>,
     comments: Comments,
     findings: Findings,
@@ -66,7 +62,7 @@ impl DiffState {
         }
     }
 
-    /// A state over another diff, laid out as this one is.
+    /// Over another diff, laid out as this one.
     #[must_use]
     pub fn replaced(&self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) -> Self {
         let mut next = Self::new(files, self.mode);
@@ -78,7 +74,6 @@ impl DiffState {
         next
     }
 
-    /// Takes what the analysis says of each file, in file order.
     pub fn set_focus(&mut self, focus: Vec<Option<FileFocus>>, height: usize) {
         if focus != self.focus {
             self.focus = focus;
@@ -91,7 +86,6 @@ impl DiffState {
         &self.focus
     }
 
-    /// Whether everything is drawn rather than the focused view.
     #[must_use]
     pub const fn everything(&self) -> bool {
         self.everything
@@ -102,13 +96,13 @@ impl DiffState {
         self.relaxed
     }
 
-    /// Switches between the focused view and everything, keeping the cursor on its line or file.
+    /// The cursor stays on its line or file.
     pub fn toggle_everything(&mut self, height: usize) {
         self.everything = !self.everything;
         self.relayout(height);
     }
 
-    /// Switches the focused view between its context and relaxed context. No change while everything is drawn.
+    /// No change while everything is drawn.
     pub fn toggle_relaxed(&mut self, height: usize) {
         if !self.everything {
             self.relaxed = !self.relaxed;
@@ -208,14 +202,12 @@ impl DiffState {
         });
         hidden
     }
-
-    /// The files and changed lines the focused view leaves out, whichever view is drawn.
+    /// Counted whichever view is drawn.
     #[must_use]
     pub fn hidden(&self) -> (usize, u64) {
         hidden(&self.files, &self.mask)
     }
 
-    /// Whether the focused view hides a changed line of the hunk the cursor is in.
     #[must_use]
     pub fn cursor_hunk_hides_changes(&self) -> bool {
         !self.everything
@@ -236,7 +228,7 @@ impl DiffState {
         &self.findings
     }
 
-    /// Shows `findings`, the cursor staying on its line. True when they differ from those shown.
+    /// The cursor stays on its line. True when they differ from those shown.
     pub fn set_findings(&mut self, findings: Findings, height: usize) -> bool {
         if findings == self.findings {
             return false;
@@ -256,7 +248,6 @@ impl DiffState {
         self.mode
     }
 
-    /// The first row of the window.
     #[must_use]
     pub const fn top(&self) -> usize {
         self.top
@@ -267,19 +258,18 @@ impl DiffState {
         self.cursor
     }
 
-    /// The rows a window of `height` rows draws.
     #[must_use]
     pub fn visible(&self, height: usize) -> &[Row] {
         self.layout.window(self.top, height)
     }
 
-    /// Moves the cursor; the window follows only when the cursor leaves it.
+    /// The window follows only when the cursor leaves it.
     pub fn move_cursor(&mut self, step: Move, height: usize) {
         self.cursor = shifted(self.cursor, step, self.last_row());
         self.reveal(height);
     }
 
-    /// Scrolls the window; the cursor stays in it.
+    /// The cursor stays in the window.
     pub fn scroll(&mut self, step: Move, height: usize) {
         let height = height.max(1);
         self.top = shifted(self.top, step, self.max_top(height));
@@ -290,7 +280,7 @@ impl DiffState {
         self.cursor = self.cursor.clamp(self.top, bottom);
     }
 
-    /// Moves the cursor a page: the window height less one row of overlap.
+    /// One row of overlap.
     pub fn page(&mut self, step: Move, height: usize) {
         let rows = height.saturating_sub(1).max(1);
         let paged = match step {
@@ -300,14 +290,14 @@ impl DiffState {
         self.move_cursor(paged, height);
     }
 
-    /// Puts the cursor on the next hunk header after it. False when there is none.
+    /// False when there is none.
     pub fn next_hunk(&mut self, height: usize) -> bool {
         let found = (self.cursor.saturating_add(1)..self.layout.len())
             .find(|&ix| matches!(self.layout.row(ix), Some(Row::Hunk { .. })));
         self.jump(found, height)
     }
 
-    /// Puts the cursor on the closest hunk header before it. False when there is none.
+    /// False when there is none.
     pub fn prev_hunk(&mut self, height: usize) -> bool {
         let found = (0..self.cursor)
             .rev()
@@ -315,12 +305,11 @@ impl DiffState {
         self.jump(found, height)
     }
 
-    /// Puts the cursor on a file's header, as a file tree does. False for a file that is not there.
+    /// False for a missing file.
     pub fn goto_file(&mut self, file: usize, height: usize) -> bool {
         self.jump(self.layout.file_row(file), height)
     }
 
-    /// The file the cursor is in.
     #[must_use]
     pub fn current_file(&self) -> Option<usize> {
         match self.layout.row(self.cursor)? {
@@ -336,7 +325,7 @@ impl DiffState {
         }
     }
 
-    /// Puts the cursor on the next drawn file's header. False on the last one.
+    /// False on the last one.
     pub fn next_file(&mut self, height: usize) -> bool {
         if self.in_hidden_section() {
             return false;
@@ -346,7 +335,7 @@ impl DiffState {
         next.is_some_and(|file| self.goto_file(file, height))
     }
 
-    /// Puts the cursor on the header of the file it is in, or of the one before when it is already there.
+    /// Of the current file, or the one before when already on it.
     pub fn prev_file(&mut self, height: usize) -> bool {
         if self.in_hidden_section() {
             let last = (0..self.files.len())
@@ -368,7 +357,7 @@ impl DiffState {
         target.is_some_and(|prev| self.goto_file(prev, height))
     }
 
-    /// Lays the diff out in another mode, keeping the cursor on the same line.
+    /// The cursor stays on its line.
     pub fn set_mode(&mut self, mode: Mode, height: usize) {
         if mode != self.mode {
             self.mode = mode;
@@ -376,7 +365,7 @@ impl DiffState {
         }
     }
 
-    /// Folds the hunk the cursor is in, or opens it when it is folded. The cursor lands on its header.
+    /// The cursor lands on its header.
     pub fn toggle_fold(&mut self, height: usize) {
         let Some(id) = self.layout.row(self.cursor).and_then(hunk_of) else {
             return;
@@ -388,7 +377,6 @@ impl DiffState {
         self.relayout(height);
     }
 
-    /// Folds every hunk.
     pub fn fold_all(&mut self, height: usize) {
         for (file, diff) in self.files.iter().enumerate() {
             for hunk in 0..diff.hunks.len() {
@@ -398,13 +386,11 @@ impl DiffState {
         self.relayout(height);
     }
 
-    /// Opens every hunk.
     pub fn expand_all(&mut self, height: usize) {
         self.folds.clear();
         self.relayout(height);
     }
 
-    /// Starts a selection on the cursor row, or ends it when one is on.
     pub const fn toggle_selection(&mut self) {
         self.mark = match self.mark {
             Some(_) => None,
@@ -412,7 +398,6 @@ impl DiffState {
         };
     }
 
-    /// The rows selected, first to last, when a selection is on.
     #[must_use]
     pub fn selection(&self) -> Option<(usize, usize)> {
         let mark = self.mark?;
@@ -424,8 +409,7 @@ impl DiffState {
         &self.comments
     }
 
-    /// Comments the line under the cursor; on a split pair, `Side::Old` picks its removed line (every other row has one side, whichever is asked). False on a header
-    /// row and on an empty body.
+    /// On a split pair `Side::Old` picks the removed line; other rows have one side. False on a header row and on an empty body.
     pub fn add_comment(&mut self, side: Side, body: &str) -> bool {
         let Some(row) = self.layout.row(self.cursor) else {
             return false;
@@ -447,8 +431,7 @@ impl DiffState {
         self.comments.add(&self.files, id, line, body)
     }
 
-    /// The rows with comments as `(row, comment index)`, in comment order; an outdated comment has no row. A comment
-    /// inside a folded hunk sits on the hunk header.
+    /// `(row, comment index)` in comment order; an outdated comment has no row, one in a folded hunk sits on the hunk header.
     #[must_use]
     pub fn comment_rows(&self) -> Vec<(usize, usize)> {
         let rows = self.layout.window(0, self.layout.len());
@@ -463,29 +446,24 @@ impl DiffState {
             .collect()
     }
 
-    /// The gutter bars of the rows a window of `height` rows draws.
     #[must_use]
     pub fn gutter_marks(&self, height: usize) -> Vec<Mark> {
         self.visible(height).iter().map(gutter).collect()
     }
 
-    /// The strip beside the scrollbar, in `buckets` markers.
     #[must_use]
     pub fn minimap(&self, buckets: usize) -> Vec<Mark> {
         minimap(&self.layout, buckets)
     }
 
-    /// The patch of the hunk the cursor is in, for `PatchAction`. `None` on a file header or a file that cannot be
-    /// patched hunk by hunk.
+    /// For `PatchAction`. `None` on a file header or a file that cannot be patched by hunk.
     #[must_use]
     pub fn cursor_hunk_patch(&self) -> Option<String> {
         let id = hunk_of(self.layout.row(self.cursor)?)?;
         hunk_patch(self.files.get(id.file)?, id.hunk)
     }
 
-    /// The file under the cursor and the line to open it at: the new-file line of a context or added row, the
-    /// first line of a hunk header's hunk, and no line on a file header. A removed row has no new-file line, so it
-    /// gives its old number, the nearest place the file still has.
+    /// New-file line of a context or added row, first line of a header's hunk, none on a file header. A removed row gives its old number, the nearest place the file still has.
     #[must_use]
     pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
         let row = self.layout.row(self.cursor)?;
@@ -501,7 +479,7 @@ impl DiffState {
         }
     }
 
-    /// What copying the selection puts on the clipboard; the cursor row alone when none is on.
+    /// The cursor row when no selection is on.
     #[must_use]
     pub fn selected_text(&self) -> String {
         let (first, last) = self.selection().unwrap_or((self.cursor, self.cursor));
@@ -560,7 +538,7 @@ impl DiffState {
         self.reveal(height);
     }
 
-    /// The header of the first drawn file from `file` on, else of the last one before it.
+    /// First drawn file from `file` on, else the last before it.
     fn nearest_drawn(&self, file: usize) -> Option<usize> {
         (file..self.files.len())
             .chain((0..file).rev())
@@ -656,7 +634,6 @@ diff --git a/b.rs b/b.rs
         }
     }
 
-    /// `(top, cursor)` after one move.
     fn after(step: Move, height: usize) -> (usize, usize) {
         let mut diff = state();
         diff.move_cursor(step, height);

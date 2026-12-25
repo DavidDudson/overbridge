@@ -1,4 +1,4 @@
-//! `Message`: one turn of prose in a transcript. Yours sits between rules, the agent's straight on the ground.
+//! Yours sits between rules, the agent's straight on the ground.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -12,15 +12,14 @@ use ob_gui_api::{Theme, Token};
 use crate::controls::paint;
 use crate::fonts::{self, Typeset as _};
 
-/// Who wrote the turn.
 #[derive(Debug, Clone)]
 pub(crate) enum Author {
     You,
-    /// An agent, by its product name.
+    /// By product name.
     Agent(SharedString),
 }
 
-/// A link a browser takes, rather than a file or another program.
+/// A browser takes it, rather than a file or another program.
 fn web(url: &str) -> bool {
     url.split_once("://").is_some_and(|(scheme, _)| {
         scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")

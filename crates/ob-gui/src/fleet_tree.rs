@@ -1,5 +1,5 @@
-//! `FleetTree`: the projects and their agent threads. The library's tree owns the selection, the folds, the focus and
-//! the scrolling; this owns the order of the rows, which holds still while the pointer is over them.
+//! The library's tree owns selection, folds, focus and scrolling; this owns the row order, which holds still while the pointer
+//! is over the rows.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -29,7 +29,7 @@ enum Row {
     Thread(Thread),
 }
 
-/// Project and thread ids are separate, so each gets its own prefix in the tree.
+/// Project and thread ids are separate, so each gets its own prefix.
 fn project_key(id: &str) -> SharedString {
     format!("project:{id}").into()
 }
@@ -38,7 +38,7 @@ fn thread_key(id: &str) -> SharedString {
     format!("thread:{id}").into()
 }
 
-/// The rows as the library takes them, folded as `folds` were. A project new to the tree starts expanded.
+/// A project new to the tree starts expanded.
 fn tree_items(projects: &[Project], folds: &[TreeItem]) -> Vec<TreeItem> {
     projects
         .iter()
@@ -62,13 +62,12 @@ fn tree_items(projects: &[Project], folds: &[TreeItem]) -> Vec<TreeItem> {
 }
 
 pub(crate) struct FleetTree {
-    /// What was last given, in the caller's order.
+    /// In the caller's order.
     latest: Vec<Project>,
-    /// What is drawn.
     shown: Vec<Project>,
     hovered: bool,
     state: Entity<TreeState>,
-    /// The project items given to the tree, which share their folds with it.
+    /// They share their folds with the tree.
     folds: Vec<TreeItem>,
     rows: Rc<HashMap<SharedString, Row>>,
     pub(crate) theme: Theme,
@@ -122,7 +121,6 @@ impl FleetTree {
         });
     }
 
-    /// Collapses a project.
     pub(crate) fn fold(&mut self, project: &str, cx: &mut Context<'_, Self>) {
         let key = project_key(project);
         for item in &mut self.folds {

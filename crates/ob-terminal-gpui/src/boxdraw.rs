@@ -1,16 +1,15 @@
-//! Box-drawing characters painted as quads, so lines meet at cell edges whatever font the glyphs fall back to.
+//! Box-drawing characters as quads, so lines meet at cell edges whatever font the glyphs fall back to.
 
-/// Arm weights of a character: left, right, up, down; 0 none, 1 light, 2 heavy.
+/// [left, right, up, down]; 0 none, 1 light, 2 heavy.
 type Arms = [u8; 4];
 
-/// A quad inside a cell: left, top, width, height in pixels from the cell's corner.
+/// Left, top, width, height in pixels from the cell's corner.
 pub(crate) type Quad = (f32, f32, f32, f32);
 
-/// The arms of a light or heavy box-drawing character (U+2500 to U+257F, less the double and dashed-diagonal forms),
-/// or none when the font should draw it.
+/// Light or heavy U+2500 to U+257F, not the double or dashed-diagonal forms; none when the font should draw it.
 #[must_use]
 pub(crate) fn arms(ch: char) -> Option<Arms> {
-    // The order of U+2500..=U+254B: each entry is [left, right, up, down].
+    // U+2500..=U+254B in order: [left, right, up, down]
     const BLOCK: [Arms; 76] = [
         [1, 1, 0, 0],
         [2, 2, 0, 0],
@@ -110,8 +109,7 @@ pub(crate) fn arms(ch: char) -> Option<Arms> {
     }
 }
 
-/// The quads of a character with `arms` in a cell of `width` by `height`; a light stroke is `light` thick, a heavy one
-/// twice that. Each arm runs from the cell edge to past the middle by half the thickest stroke, so joints are solid.
+/// A heavy stroke is twice `light`. Arms run past the middle by half the thickest stroke, so joints are solid.
 #[must_use]
 pub(crate) fn quads(arms: Arms, (width, height): (f32, f32), light: f32) -> Vec<Quad> {
     let thick = |weight: u8| light * f32::from(weight);

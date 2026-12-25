@@ -1,5 +1,3 @@
-//! What a session can fail with.
-
 use std::io;
 
 #[derive(Debug, thiserror::Error)]

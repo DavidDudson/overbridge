@@ -1,8 +1,4 @@
-//! The chat pane: the transcript as a scrolling, selectable list of lines, built for `ob_gui_api::Pane`.
-//!
-//! State and logic live here with no toolkit; the shell draws the [`ViewLine`]s. Blocks render once per change
-//! and are cached, only the lines in the viewport are handed out, and the view follows the tail until the user
-//! scrolls up. Sizes are character cells: the width wraps text, the height is the rows shown.
+//! Blocks render once per change and are cached, only the lines in the viewport are handed out, and the view follows the tail until the user scrolls up. Sizes are character cells: the width wraps text, the height is the rows shown.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, key_name};
 use ob_gui_views::ViewLine;
@@ -12,7 +8,6 @@ use crate::event::ChatEvent;
 use crate::render::{Options, block_lines};
 use crate::transcript::Transcript;
 
-/// One block's rendered lines and what they were rendered from.
 #[derive(Debug, Default)]
 struct Cached {
     revision: Option<u64>,
@@ -20,7 +15,7 @@ struct Cached {
     lines: Vec<ViewLine>,
 }
 
-/// A run of lines the user marks to copy: both ends are line numbers of the whole transcript.
+/// Ends are line numbers of the whole transcript.
 #[derive(Debug, Clone, Copy)]
 struct Selection {
     anchor: usize,
@@ -33,7 +28,6 @@ impl Selection {
     }
 }
 
-/// The chat of one workspace.
 #[derive(Debug)]
 pub struct ChatPane {
     transcript: Transcript,
@@ -51,7 +45,6 @@ fn cells(size: u32) -> usize {
 }
 
 impl ChatPane {
-    /// An empty chat of `size`, following its tail.
     #[must_use]
     pub fn new(section: &ChatSection, size: Size) -> Self {
         Self {
@@ -69,18 +62,17 @@ impl ChatPane {
         }
     }
 
-    /// Adds what happened. Returns whether the chat changed, so the shell redraws.
+    /// Returns whether the chat changed.
     pub fn push(&mut self, event: ChatEvent) -> bool {
         self.transcript.apply(event).is_some()
     }
 
-    /// The text the user asked to copy since the last call, once; the shell puts it on the clipboard.
+    /// Returns it once; the shell puts it on the clipboard.
     pub const fn take_copy(&mut self) -> Option<String> {
         self.copy.take()
     }
 
-    /// Marks lines `from` to `to` (counted from the first line of the transcript, either way round), as a pointer
-    /// drag does.
+    /// Lines counted from the start of the transcript, either way round.
     pub const fn select(&mut self, from: usize, to: usize) {
         self.selection = Some(Selection {
             anchor: from,
@@ -88,7 +80,7 @@ impl ChatPane {
         });
     }
 
-    /// Scrolls by `delta` lines (negative is up). Scrolling to the end follows the tail again.
+    /// Negative is up. Scrolling to the end follows the tail again.
     pub fn scroll(&mut self, delta: isize) {
         self.settle();
         let last = self.max_offset();
@@ -96,7 +88,7 @@ impl ChatPane {
         self.follow = self.offset == last;
     }
 
-    /// While following the tail, the offset is the end of the text as it is now, not as the last draw left it.
+    /// While following the tail, the offset is the end of the current text, not of the last draw.
     fn settle(&mut self) {
         self.sync();
         if self.follow {
@@ -124,7 +116,7 @@ impl ChatPane {
         }
     }
 
-    /// Lines in all, with one blank between blocks.
+    /// With one blank between blocks.
     fn total(&self) -> usize {
         let lines: usize = self.cache.iter().map(|entry| entry.lines.len()).sum();
 
@@ -135,7 +127,6 @@ impl ChatPane {
         self.total().saturating_sub(self.height)
     }
 
-    /// Up to `count` lines from line `start`, walking blocks and no lines before it.
     fn window(&self, start: usize, count: usize) -> Vec<ViewLine> {
         let last = self.cache.len().saturating_sub(1);
         let mut out: Vec<ViewLine> = Vec::new();

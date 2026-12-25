@@ -1,4 +1,4 @@
-//! `Hatch`: the amber slash strip that means stop, approve or deny. It means nothing else, so it takes no options.
+//! The amber slash strip means stop, approve or deny, and nothing else, so it takes no options.
 
 use std::f32::consts::SQRT_2;
 

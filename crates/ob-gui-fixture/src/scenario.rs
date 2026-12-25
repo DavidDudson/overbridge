@@ -1,11 +1,7 @@
-//! The scenarios and their names.
-
-/// One canned state of the world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scenario {
     /// The frozen fixtures: two workspaces, a PR, a request, a proposal.
     Full,
-    /// Every list empty.
     Empty,
     /// Eighty workspaces and long PR and work lists.
     Many,
@@ -17,11 +13,11 @@ pub enum Scenario {
     Waiting,
     /// Failing, conflicting and merged PRs.
     CiFailing,
-    /// Every view reads; an action fails, as a refused backup push does.
+    /// Views read; an action fails, like a refused backup push.
     ActionFails,
     /// Every view answers 500.
     Errors,
-    /// Every view answers the bare router 404 of an older obd.
+    /// The bare router 404 of an older obd.
     OldServer,
     /// The connection is accepted and dropped without a reply.
     Offline,
@@ -38,7 +34,7 @@ pub enum Scenario {
 }
 
 impl Scenario {
-    /// Every scenario, in the order the palette lists them.
+    /// In palette order.
     pub const ALL: [Self; 16] = [
         Self::Full,
         Self::Empty,
@@ -58,7 +54,7 @@ impl Scenario {
         Self::Headers,
     ];
 
-    /// The name `OB_GUI_STUB` and the palette use.
+    /// Used by `OB_GUI_STUB` and the palette.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -81,7 +77,6 @@ impl Scenario {
         }
     }
 
-    /// The scenario called `text`.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL
@@ -89,7 +84,7 @@ impl Scenario {
             .find(|scenario| scenario.name() == text)
     }
 
-    /// The names of all scenarios, for a message that says what is allowed.
+    /// For a message listing what is allowed.
     #[must_use]
     pub fn names() -> String {
         Self::ALL.map(Self::name).join(", ")

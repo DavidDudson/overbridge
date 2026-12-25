@@ -1,4 +1,4 @@
-//! `SegmentedControl`: switches between two to four views of the same content.
+//! Two to four views of the same content.
 
 use std::rc::Rc;
 
@@ -14,10 +14,10 @@ use super::{focus_within, paint, ringed};
 
 type OnSelect = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// The outline's width on each side.
+/// On each side.
 const OUTLINE: u16 = 1;
 
-/// The segment Left or Right moves to; none at an end, or for another key.
+/// None at an end, or for another key.
 fn step(selected: usize, count: usize, key: &str) -> Option<usize> {
     match key {
         "left" => selected.checked_sub(1),
@@ -26,7 +26,7 @@ fn step(selected: usize, count: usize, key: &str) -> Option<usize> {
     }
 }
 
-/// The segment a click turned on. A click on the selected one only turns it off, which changes nothing.
+/// A click on the selected one only turns it off, which changes nothing.
 fn picked(states: &[bool], selected: usize) -> Option<usize> {
     states
         .iter()
@@ -62,7 +62,7 @@ impl SegmentedControl {
         }
     }
 
-    /// Draws the focus ring without focus, for the gallery.
+    /// For the gallery.
     pub(crate) const fn show_focus(mut self, show: bool) -> Self {
         self.show_focus = show;
         self
@@ -129,7 +129,6 @@ impl RenderOnce for SegmentedControl {
     }
 }
 
-/// Moves the selection for Left and Right.
 fn arrow(
     event: &KeyDownEvent,
     (selected, count): (usize, usize),
