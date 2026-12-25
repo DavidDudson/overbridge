@@ -1176,16 +1176,16 @@ pub fn run(
     server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    if let Err(why) = (server.ready)() {
-        log(&format!("{}: not saved: {why}", kind.name()));
+    let old = match (server.ready)().and_then(|()| (server.list)(kind.name())) {
+        Ok(old) => old,
+        Err(why) => {
+            log(&format!("{}: not saved: {why}", kind.name()));
 
-        return Exit::Code(1);
-    }
-    let save = |cache: &Value| (server.hand_list)(kind.name(), cache).map(drop);
-    let held = Held {
-        old: (server.list)(kind.name()),
-        save: &save,
+            return Exit::Code(1);
+        }
     };
+    let save = |cache: &Value| (server.hand_list)(kind.name(), cache).map(drop);
+    let held = Held { old, save: &save };
     let (exit, line) = run_with(env, &CommandGh, kind, args, held);
 
     if let Some(line) = line {

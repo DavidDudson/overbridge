@@ -28,6 +28,18 @@ pub(crate) fn result_kind(path: &str) -> Option<PrListKind> {
     )
 }
 
+fn former(meta: &Path) -> BTreeMap<String, PrListCache> {
+    [PrListKind::Prs, PrListKind::Reviews]
+        .into_iter()
+        .filter_map(|kind| {
+            let name = kind.name();
+            let text = std::fs::read_to_string(meta.join(format!("prlist-{name}.json"))).ok()?;
+
+            Some((name.to_owned(), serde_json::from_str(&text).ok()?))
+        })
+        .collect()
+}
+
 #[derive(Debug, Default)]
 struct Held {
     file: Option<PathBuf>,
@@ -56,10 +68,10 @@ impl PrListStore {
 
     pub fn open(&self, meta: &Path) {
         let file = meta.join(STATE_FILE);
-        let lists = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let lists = std::fs::read_to_string(&file).map_or_else(
+            |_| former(meta),
+            |text| serde_json::from_str(&text).unwrap_or_default(),
+        );
         let mut held = self.held();
 
         held.lists = lists;

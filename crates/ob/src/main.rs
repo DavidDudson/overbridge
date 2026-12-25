@@ -282,7 +282,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             fetch: &worklist_cmd::fetch,
             ready: &worklist_cmd::reach,
             hand: &worklist_cmd::hand,
-            list: &worklist_cmd::list,
+            list: &worklist_cmd::old_list,
             hand_list: &worklist_cmd::hand_list,
         };
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {

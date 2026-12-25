@@ -11,7 +11,7 @@ pub struct Server<'a> {
     pub fetch: &'a dyn Fn() -> Option<Value>,
     pub ready: &'a dyn Fn() -> Result<(), String>,
     pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
-    pub list: &'a dyn Fn(&str) -> Option<Value>,
+    pub list: &'a dyn Fn(&str) -> Result<Option<Value>, String>,
     pub hand_list: &'a dyn Fn(&str, &Value) -> Result<usize, String>,
 }
 

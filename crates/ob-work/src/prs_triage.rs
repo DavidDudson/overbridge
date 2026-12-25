@@ -378,6 +378,7 @@ fn refresh_list(env: &Env, server: &dyn Server) -> (Option<String>, Option<Value
     }
     let read = RefCell::new(None);
     let save = |cache: &Value| {
+        drop(server.post("/refresh/prlist/prs/result", &cache.to_string()));
         read.replace(Some(cache.clone()));
 
         Ok(())

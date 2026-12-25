@@ -646,6 +646,22 @@ async fn a_restart_keeps_the_held_list() -> Res {
     Ok(())
 }
 
+#[test]
+fn the_first_start_takes_over_the_cache_files_an_older_build_wrote() -> Res {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(
+        dir.path().join("prlist-reviews.json"),
+        r#"{"at":7,"rows":[{"url":"u"}]}"#,
+    )?;
+    let store = obd::prlist_store::PrListStore::default();
+
+    store.open(dir.path());
+
+    let list = store.get(ob_gh::PrListKind::Reviews).ok_or("no list")?;
+    assert_eq!((list.at, list.rows.len()), (7, 1));
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_handed_list_is_served_and_an_older_one_does_not_replace_it() -> Res {
     let mut result = Rig::new("").await?;

@@ -401,6 +401,11 @@ impl Actions for Machine<'_> {
         let at = u64::try_from(now()).unwrap_or_default();
         let mut said = String::new();
         let held = (self.fetch)();
+        let list = |kind| (self.list)(kind).map(Arc::new);
+        let lists = Lists {
+            prs: list("prs"),
+            reviews: list("reviews"),
+        };
 
         for row in rows {
             let key = format!("{}#{}", row.repo, row.number);
@@ -410,13 +415,8 @@ impl Actions for Machine<'_> {
                 break;
             }
 
-            said = match ob_work::toggle_url(
-                &self.env.meta(),
-                &self.lists,
-                held.as_ref(),
-                &row.url,
-                at,
-            ) {
+            said = match ob_work::toggle_url(&self.env.meta(), &lists, held.as_ref(), &row.url, at)
+            {
                 Ok(state) => format!("{state} {key}"),
                 Err(error) => format!("error: could not save the silence for {key}: {error}"),
             };
