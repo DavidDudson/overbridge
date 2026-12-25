@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ob_ws::local_claims;
 use serde_json::json;
 
 use crate::handler::Reply;
@@ -32,12 +33,18 @@ async fn ask(program: &OsStr, root: &Path, ws: &str, limit: Duration) -> Reply {
         Ok(Ok(out)) if !out.status.success() => {
             failed(String::from_utf8_lossy(&out.stderr).trim().to_owned())
         }
-        Ok(Ok(out)) => serde_json::from_slice::<serde_json::Value>(&out.stdout)
-            .map_or_else(|fault| failed(fault.to_string()), |view| Reply::json(200, &view)),
+        Ok(Ok(out)) => serde_json::from_slice::<serde_json::Value>(&out.stdout).map_or_else(
+            |fault| failed(fault.to_string()),
+            |view| Reply::json(200, &view),
+        ),
     }
 }
 
 pub async fn answer(root: PathBuf, ws: &str) -> Reply {
+    if local_claims(&crate::files::meta_dir(&root), ws).is_none() {
+        return Reply::json(404, &json!({ "error": format!("no workspace {ws}") }));
+    }
+
     ask(&crate::export_run::ob_program(), &root, ws, LIMIT).await
 }
 
@@ -56,6 +63,13 @@ mod tests {
     #[case("/view/menu/a/b", None)]
     fn a_workspace_is_named_by_one_segment(#[case] path: &str, #[case] want: Option<&str>) {
         assert_eq!(menu_of(path), want);
+    }
+
+    #[tokio::test]
+    async fn an_unlisted_workspace_is_not_found() {
+        let got = answer(PathBuf::from("/no/such/root"), "w1").await;
+
+        assert_eq!(got.status, 404);
     }
 
     #[rstest]

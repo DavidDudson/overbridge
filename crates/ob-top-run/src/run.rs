@@ -2,7 +2,7 @@ use std::io::Write;
 
 use ob_cli::Env;
 use ob_proto::gui::{TopEditor, TopMenu, TopMenuButton};
-use ob_top_cmd::{Action, Snapshot, TopPane, buttons};
+use ob_top_cmd::{Action, Snapshot, TopPane, buttons, custom_labels};
 
 use crate::host::{Machine, Parts, on_path, resolved};
 use crate::io::{RunIo, drive};
@@ -130,12 +130,14 @@ fn menu(snap: &Snapshot, kept: Option<String>, installed: &dyn Fn(&str) -> bool)
         dir: snap.dir.clone(),
         editor,
         kept,
-        buttons: snap
-            .custom
-            .iter()
-            .map(|custom| TopMenuButton {
+        buttons: custom_labels(snap)
+            .into_iter()
+            .filter(|(custom, _)| {
+                custom.run || custom.url.as_deref().is_some_and(|url| !url.is_empty())
+            })
+            .map(|(custom, label)| TopMenuButton {
                 key: format!("{}/{}", custom.repo, custom.id),
-                label: custom.text.clone().unwrap_or_else(|| custom.label.clone()),
+                label,
             })
             .collect(),
     }
@@ -254,7 +256,9 @@ mod tests {
     fn the_menu_is_what_the_pane_offers() -> Result<(), serde_json::Error> {
         let snap: Snapshot = serde_json::from_str(
             r#"{"ws":"w1","dir":"/w/w1","links":[],"apps":[],"headline":null,"title":null,"usage":null,"ide":null,"editor":"zed","panes":null,"back":null,"cleanup":false,"message":null,
-            "custom":[{"repo":"api","id":"check","label":"Run the check","side":"left","run":true,"env":{},"url":null,"text":null,"color":null}]}"#,
+            "custom":[{"repo":"api","id":"check","label":"Run the check","side":"left","run":true,"env":{},"url":null,"text":null,"color":null},
+            {"repo":"web","id":"ci","label":"CI","side":"left","run":false,"env":{},"url":"https://ci.test","text":"green","color":null},
+            {"repo":"web","id":"age","label":"Age","side":"left","run":false,"env":{},"url":null,"text":"2d","color":null}]}"#,
         )?;
 
         let got = menu(&snap, Some("w1 is not finished".to_owned()), &|name| {
@@ -268,7 +272,10 @@ mod tests {
                 "dir": "/w/w1",
                 "editor": {"name": "zed", "argv": ["zeditor"]},
                 "kept": "w1 is not finished",
-                "buttons": [{"key": "api/check", "label": "Run the check"}],
+                "buttons": [
+                    {"key": "api/check", "label": "api Run the check"},
+                    {"key": "web/ci", "label": "web CI: green"},
+                ],
             })
         );
         Ok(())

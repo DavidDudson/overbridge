@@ -162,15 +162,17 @@ pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
 
 #[must_use]
 pub fn cleanup_refusal(env: &Env, ws: &str, git_limit: Duration) -> Option<String> {
-    let unread = || Some(format!("{ws} cannot be read"));
-    let Ok(listed) = listed_workspaces(env) else {
-        return unread();
+    let unread = |why: String| Some(format!("{ws} cannot be read: {why}"));
+    let listed = match listed_workspaces(env) {
+        Ok(listed) => listed,
+        Err(fault) => return unread(fault.to_string()),
     };
     let Some(record) = listed.get(ws).and_then(Value::as_object) else {
-        return unread();
+        return Some(format!("{ws} is not a listed workspace"));
     };
-    let Ok(claims) = claims_of(ws, record) else {
-        return unread();
+    let claims = match claims_of(ws, record) {
+        Ok(claims) => claims,
+        Err(fault) => return unread(fault.to_string()),
     };
     let site = Site {
         env,
