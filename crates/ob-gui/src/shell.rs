@@ -111,7 +111,8 @@ use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::{group_switch, work_bar};
-use crate::work_table::work_table;
+use crate::work_detail::work_detail;
+use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -2577,7 +2578,56 @@ impl Shell {
     }
 
     /// Drawn whether or not a workspace is focused.
-    fn overlay_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn work_rows(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let sorter = shell.clone();
+        let selector = shell.clone();
+        let folder = shell;
+        work_table(
+            &self.tabs.work().table(),
+            &self.theme,
+            &self.work_scroll,
+            Clicks {
+                sort: move |column, _: &mut Window, cx: &mut App| {
+                    sorter
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().sort_by(column);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                fold: move |epic: &str, _: &mut Window, cx: &mut App| {
+                    folder
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().fold(epic);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                select: move |index, _: &mut Window, cx: &mut App| {
+                    selector
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().select(index);
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+            },
+        )
+    }
+
+    fn overlay_area(
+        &mut self,
+        window: &Window,
+        detail_width: Option<f32>,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
         }
@@ -2594,46 +2644,24 @@ impl Shell {
             let lines = lines_view::scrolled(&rows, &self.theme, &self.reviews_scroll);
             return Some(lines.into_any_element());
         }
-        let lines = lines_view::lines(&rows, &self.theme);
         if self.overlay != Overlay::Tab(Tab::Work) {
-            return Some(lines.into_any_element());
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
         let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
         self.tabs.work().set_now(now);
         self.tabs
             .work()
             .set_needs_you(self.controller.needs_you().clone());
+        let table = self.work_rows(cx);
         let shell = cx.entity().downgrade();
-        let sorter = shell.clone();
-        let folder = shell.clone();
         let grouper = shell.clone();
-        let table = work_table(
-            &self.tabs.work().table(),
-            &self.theme,
-            &self.work_scroll,
-            move |column, _, cx| {
-                sorter
-                    .update(cx, |shell, cx| {
-                        shell.tabs.work().sort_by(column);
-                        shell
-                            .work_scroll
-                            .scroll_to_item(shell.tabs.work().scroll_row());
-                        cx.notify();
-                    })
-                    .unwrap_or_default();
-            },
-            move |epic, _, cx| {
-                folder
-                    .update(cx, |shell, cx| {
-                        shell.tabs.work().fold(epic);
-                        shell
-                            .work_scroll
-                            .scroll_to_item(shell.tabs.work().scroll_row());
-                        cx.notify();
-                    })
-                    .unwrap_or_default();
-            },
-        );
+        let panel = detail_width
+            .zip(self.tabs.work().detail())
+            .map(|(width, detail)| {
+                work_detail(detail, width, &self.theme, |link, _, cx| {
+                    cx.open_url(link);
+                })
+            });
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
@@ -2668,7 +2696,21 @@ impl Shell {
                 .flex_col()
                 .size_full()
                 .child(bar)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(table))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .overflow_hidden()
+                                .child(table),
+                        )
+                        .children(panel),
+                )
                 .into_any_element(),
         )
     }
@@ -3032,15 +3074,15 @@ impl Shell {
     fn pane_area(
         &mut self,
         window: &Window,
-        width: f32,
+        sizes: Layout,
         keyboard: bool,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
-        if let Some(rows) = self.overlay_area(window, cx) {
+        if let Some(rows) = self.overlay_area(window, sizes.detail, cx) {
             return Some(rows);
         }
         let main = self.main_area(cx);
-        let Some(panel) = self.side_panel(width, keyboard, cx) else {
+        let Some(panel) = self.side_panel(sizes.panel, keyboard, cx) else {
             return main;
         };
 
@@ -4870,7 +4912,7 @@ impl Shell {
             self.controller.collapsed(),
         );
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
-        let pane = self.pane_area(window, sizes.panel, keyboard, cx);
+        let pane = self.pane_area(window, sizes, keyboard, cx);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.top.as_mut().map(|top| {

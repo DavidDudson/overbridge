@@ -15,6 +15,7 @@ use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
 use crate::reviews::{Bucket, Sort, arranged, row_lines};
 use crate::slot::Slot;
+use crate::work_detail::{self, WorkDetail};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
     Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
@@ -70,6 +71,7 @@ pub struct WorklistPane {
     sort: SortState,
     now_ms: i64,
     wants_refresh: bool,
+    open: Option<Goto>,
     bound: Bound,
     by_epic: bool,
     folded: BTreeSet<String>,
@@ -90,6 +92,7 @@ impl Default for WorklistPane {
             sort: DEFAULT_SORT,
             now_ms: 0,
             wants_refresh: false,
+            open: None,
             bound: Bound::default(),
             by_epic: false,
             folded: BTreeSet::new(),
@@ -140,6 +143,10 @@ impl WorklistPane {
         self.refused = result.err();
     }
 
+    pub const fn take_open(&mut self) -> Option<Goto> {
+        self.open.take()
+    }
+
     pub const fn set_now(&mut self, now_ms: i64) {
         self.now_ms = now_ms;
     }
@@ -151,6 +158,22 @@ impl WorklistPane {
     #[must_use]
     pub const fn cursor(&self) -> usize {
         self.cursor
+    }
+
+    pub fn select(&mut self, index: usize) {
+        if let Some(list) = self.slot.model() {
+            let last = self.shown(list).len().saturating_sub(1);
+            self.cursor = index.min(last);
+        }
+    }
+
+    #[must_use]
+    pub fn detail(&self) -> Option<WorkDetail> {
+        let list = self.slot.model()?;
+
+        self.shown(list)
+            .get(self.cursor)
+            .map(|row| work_detail::detail(list, row))
     }
 
     pub fn sort_by(&mut self, column: &str) {
@@ -270,6 +293,25 @@ impl WorklistPane {
         });
 
         self.cursor.saturating_add(heads)
+    }
+
+    fn press_sort(&mut self, name: &str) {
+        let kept = self.selected_key();
+        if let Some(list) = self.slot.model() {
+            self.sort = work_table::key_sort(list, self.sort, name);
+        }
+        self.reselect(kept.as_deref());
+    }
+
+    fn open_selected(&mut self) {
+        let Some(detail) = self.detail() else {
+            return;
+        };
+        self.refused = detail
+            .link
+            .is_none()
+            .then(|| work_detail::no_link(&detail.key));
+        self.open = detail.link.map(Goto::Url);
     }
 
     fn silence_call(&self) -> Option<ActionCall> {
@@ -425,12 +467,10 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
             self.call = self.silence_call();
         } else if name == "r" {
             self.wants_refresh = true;
+        } else if name == "o" {
+            self.open_selected();
         } else if work_table::SORT_KEYS.contains(&name.as_str()) {
-            let kept = self.selected_key();
-            if let Some(list) = self.slot.model() {
-                self.sort = work_table::key_sort(list, self.sort, &name);
-            }
-            self.reselect(kept.as_deref());
+            self.press_sort(&name);
         } else if self.bound.takes(&name) && !own_key(&name) {
             let row = self
                 .slot
@@ -1053,6 +1093,38 @@ mod tests {
             [pane.take_filter_focus(), pane.take_filter_focus()],
             [true, false]
         );
+    }
+
+    #[test]
+    fn o_opens_the_selected_ticket_and_a_click_past_the_end_stays_on_the_last() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&listing(&MIXED));
+        pane.select(9);
+
+        press(&mut pane, &["o"]);
+
+        assert_eq!(pane.cursor(), 2);
+        assert_eq!(
+            pane.take_open(),
+            Some(Goto::Url("https://example.test/1".to_owned()))
+        );
+        assert_eq!(pane.take_open(), None);
+    }
+
+    #[test]
+    fn o_on_a_ticket_with_no_link_says_how_to_get_one() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(
+            r#"{"at":0,"notes":[],"rows":[{"repo":"app","id":"7","title":"seven","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""}]}"#,
+        ));
+
+        press(&mut pane, &["o"]);
+
+        assert_eq!(
+            texts(&pane.table().above),
+            ["! app#7 has no link: set project-management.url in overbridge.yml"]
+        );
+        assert_eq!(pane.take_open(), None);
     }
 
     #[test]

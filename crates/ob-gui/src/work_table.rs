@@ -15,6 +15,12 @@ use crate::lucide::Lucide;
 
 type OnFold = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
+pub(crate) struct Clicks<S, F, P> {
+    pub(crate) sort: S,
+    pub(crate) fold: F,
+    pub(crate) select: P,
+}
+
 fn shares(heads: &[TableHead]) -> Vec<f32> {
     let total: f32 = heads.iter().map(|head| f32::from(head.weight)).sum();
 
@@ -127,18 +133,8 @@ fn head_row(
         )
 }
 
-pub(crate) fn work_table(
-    table: &WorkTable,
-    theme: &Theme,
-    scroll: &ScrollHandle,
-    sort: impl Fn(&'static str, &mut Window, &mut App) + 'static,
-    fold: impl Fn(&str, &mut Window, &mut App) + 'static,
-) -> AnyElement {
+fn work_row(work: &WorkLine, theme: &Theme, widths: &[f32], title_at: Option<usize>) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let sort = Rc::new(sort);
-    let fold: OnFold = Rc::new(fold);
-    let widths = shares(&table.heads);
-    let head = head_row(&table.heads, &widths, theme, &sort);
     let span = |span: &Span| {
         let mark = (span.mark == Some(Mark::Silenced)).then(|| {
             Icon::new(Lucide::BellOff)
@@ -150,41 +146,64 @@ pub(crate) fn work_table(
             div().text_color(paint(span.token)).child(span.text.clone()),
         )
     };
+    let (row, badges) = (&work.line, &work.badges);
+    let background = if row.selected {
+        Token::Selected
+    } else {
+        Token::Deck
+    };
+
+    div().flex().flex_none().bg(paint(background)).children(
+        row.spans
+            .iter()
+            .zip(widths)
+            .enumerate()
+            .map(|(index, (cell_span, share))| {
+                let (mark, text) = span(cell_span);
+                let badges = badges.iter().filter(|_| Some(index) == title_at);
+                cell(*share)
+                    .flex()
+                    .items_center()
+                    .gap(px(f32::from(space::S6)))
+                    .child(text.min_w_0().overflow_hidden().text_ellipsis())
+                    .children(mark)
+                    .children(badges.map(|badge| {
+                        div()
+                            .flex_none()
+                            .text_color(paint(badge.token))
+                            .child(badge.text.clone())
+                    }))
+            }),
+    )
+}
+
+pub(crate) fn work_table(
+    table: &WorkTable,
+    theme: &Theme,
+    scroll: &ScrollHandle,
+    clicks: Clicks<
+        impl Fn(&'static str, &mut Window, &mut App) + 'static,
+        impl Fn(&str, &mut Window, &mut App) + 'static,
+        impl Fn(usize, &mut Window, &mut App) + 'static,
+    >,
+) -> AnyElement {
+    let sort = Rc::new(clicks.sort);
+    let fold: OnFold = Rc::new(clicks.fold);
+    let select = Rc::new(clicks.select);
+    let widths = shares(&table.heads);
+    let head = head_row(&table.heads, &widths, theme, &sort);
     let title_at = table.heads.iter().position(|head| head.id == "title");
-    let row = |work: &WorkLine| {
-        let (row, badges) = (&work.line, &work.badges);
-        let background = if row.selected {
-            Token::Selected
-        } else {
-            Token::Deck
-        };
-        div().flex().flex_none().bg(paint(background)).children(
-            row.spans
-                .iter()
-                .zip(&widths)
-                .enumerate()
-                .map(|(index, (cell_span, share))| {
-                    let (mark, text) = span(cell_span);
-                    let badges = badges.iter().filter(|_| Some(index) == title_at);
-                    cell(*share)
-                        .flex()
-                        .items_center()
-                        .gap(px(f32::from(space::S6)))
-                        .child(text.min_w_0().overflow_hidden().text_ellipsis())
-                        .children(mark)
-                        .children(badges.map(|badge| {
-                            div()
-                                .flex_none()
-                                .text_color(paint(badge.token))
-                                .child(badge.text.clone())
-                        }))
-                }),
-        )
+    let row = |(index, work): (usize, &WorkLine)| {
+        let select = Rc::clone(&select);
+        work_row(work, theme, &widths, title_at)
+            .id(("work-row", index))
+            .on_click(move |_, window, cx| select(index, window, cx))
     };
 
     let mut body: Vec<AnyElement> = table
         .rows
         .iter()
+        .enumerate()
         .map(|line| row(line).into_any_element())
         .collect();
     insert_headings(&mut body, &table.groups, theme, &fold);

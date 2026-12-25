@@ -10,7 +10,7 @@ use crate::lines::{Mark, Span, ViewLine};
 use crate::work_decor;
 use crate::worklist::{Ready, Row, epic_text, has_epic, natural_key};
 
-const LOWEST_PRIORITY: u8 = 3;
+pub(crate) const LOWEST_PRIORITY: u8 = 3;
 const FIELD_WEIGHT: u8 = 8;
 const TITLE: &str = "title";
 
@@ -68,7 +68,7 @@ fn timestamp_order(iso: &str) -> Option<Cell> {
     ob_worklist::epoch_ms(iso).map(Cell::Number)
 }
 
-fn status_span(row: &Row<'_>) -> Span {
+pub(crate) fn status_span(row: &Row<'_>) -> Span {
     let (word, token) = match (row.ready, &row.work.status) {
         (Ready::Yes, _) => ("Can start", Token::StatusDone),
         (Ready::Wip, _) => ("Working", Token::StatusRunning),
@@ -92,7 +92,7 @@ fn ticket_span(row: &Row<'_>) -> Span {
 fn columns<'model>() -> [TicketColumn<'model>; 7] {
     [
         TicketColumn {
-            weight: 9,
+            weight: 12,
             sort: Column {
                 id: "rank",
                 label: "Status",
@@ -108,7 +108,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| status_span(row),
         },
         TicketColumn {
-            weight: 7,
+            weight: 9,
             sort: Column {
                 id: "priority",
                 label: "Priority",
@@ -123,7 +123,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             },
         },
         TicketColumn {
-            weight: 7,
+            weight: 9,
             sort: Column {
                 id: "stream",
                 label: "Stream",
@@ -149,7 +149,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| ticket_span(row),
         },
         TicketColumn {
-            weight: 40,
+            weight: 33,
             sort: Column {
                 id: TITLE,
                 label: "Title",
@@ -160,7 +160,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| Span::new(row.work.title.as_str(), Token::Ink),
         },
         TicketColumn {
-            weight: 20,
+            weight: 19,
             sort: Column {
                 id: "epic",
                 label: "Epic",
@@ -171,7 +171,7 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             cell: |row, _| Span::new(epic_text(row.work), Token::InkMuted),
         },
         TicketColumn {
-            weight: 8,
+            weight: 9,
             sort: Column {
                 id: "updated",
                 label: "Updated",
