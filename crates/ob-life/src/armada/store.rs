@@ -1,6 +1,7 @@
 //! `<meta>/armada/<name>.json`, one file an armada, changed only under its lock.
 
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use ob_armada::Armada;
 use ob_fs::{FsError, LockError, LockPolicy, SystemPace, UpdateError, update_json};
@@ -23,13 +24,17 @@ fn path(ctx: &Ctx<'_>, name: &str) -> Result<PathBuf, Failure> {
     Ok(dir(ctx).join(format!("{name}.json")))
 }
 
-fn missing(name: &str) -> Failure {
-    Failure::say(format!("no armada '{name}'"))
+fn unread(name: &str, file: &Path, fault: &std::io::Error) -> Failure {
+    if fault.kind() == ErrorKind::NotFound {
+        Failure::say(format!("no armada '{name}'"))
+    } else {
+        Failure::say(format!("{}: {fault}", file.display()))
+    }
 }
 
 pub(crate) fn read(ctx: &Ctx<'_>, name: &str) -> Result<Armada, Failure> {
     let file = path(ctx, name)?;
-    let text = std::fs::read_to_string(&file).map_err(|_missing| missing(name))?;
+    let text = std::fs::read_to_string(&file).map_err(|fault| unread(name, &file, &fault))?;
 
     serde_json::from_str(&text)
         .map_err(|fault| Failure::say(format!("{}: {fault}", file.display())))
@@ -37,8 +42,10 @@ pub(crate) fn read(ctx: &Ctx<'_>, name: &str) -> Result<Armada, Failure> {
 
 /// Every armada, in name order.
 pub(crate) fn all(ctx: &Ctx<'_>) -> Result<Vec<Armada>, Failure> {
-    let Ok(entries) = std::fs::read_dir(dir(ctx)) else {
-        return Ok(Vec::new());
+    let entries = match std::fs::read_dir(dir(ctx)) {
+        Ok(entries) => entries,
+        Err(fault) if fault.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(fault) => return Err(Failure::say(format!("{}: {fault}", dir(ctx).display()))),
     };
     let mut names: Vec<String> = entries
         .filter_map(Result::ok)
@@ -105,7 +112,9 @@ pub(crate) fn change<Out>(
 }
 
 pub(crate) fn remove(ctx: &mut Ctx<'_>, name: &str) -> Result<(), Failure> {
-    std::fs::remove_file(path(ctx, name)?).map_err(|_missing| missing(name))?;
+    let file = path(ctx, name)?;
+
+    std::fs::remove_file(&file).map_err(|fault| unread(name, &file, &fault))?;
     drop(writeln!(
         ctx.out,
         "removed armada {name}; its workspaces stay"

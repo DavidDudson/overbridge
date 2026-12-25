@@ -2,12 +2,15 @@
 //! retarget. Each step is recorded as soon as it is done, so a pass cut short repeats nothing.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use ob_armada::{Action, Armada, Base, Fact, Item, Limits, Mode, Stacking, Status, observe, plan};
+use ob_armada::{
+    Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Stacking, Status, observe, plan,
+};
 use ob_fs::inbox::Once;
-use ob_fs::{LockPolicy, StateLock, SystemPace};
+use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
 use ob_inbox::push_once;
 use ob_stack::{StackSection, Style};
 use ob_stacks::worktree_path;
@@ -83,22 +86,26 @@ pub(crate) fn warnings(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Fa
     Ok(lines)
 }
 
-/// Run `command` under the gh time limit; its stdout, else why not.
-fn gh(ctx: &Ctx<'_>, dir: &std::path::Path, args: &[&str]) -> Result<String, String> {
-    let mut command = Command::new("gh");
-
-    command.args(args).current_dir(dir);
-    if let Some(path) = (ctx.var)("PATH") {
-        command.env("PATH", path);
-    }
-    let done = ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
-        .map_err(|fault| fault.to_string())?;
+/// Run `gh` with `args` under its time limit; its stdout, else why not.
+fn gh(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<String, String> {
+    let done = gh_ran(ctx, dir, args)?;
 
     if done.success {
         Ok(done.stdout)
     } else {
         Err(done.stderr)
     }
+}
+
+fn gh_ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured, String> {
+    let mut command = Command::new("gh");
+
+    command.args(args).current_dir(dir);
+    if let Some(path) = (ctx.var)("PATH") {
+        command.env("PATH", path);
+    }
+    ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
+        .map_err(|fault| fault.to_string())
 }
 
 fn slug_of(ctx: &Ctx<'_>, repo: &str) -> Result<String, Failure> {
@@ -125,7 +132,7 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
     };
     let slug = slug_of(ctx, repo)?;
     let (owner, name) = slug.split_once('/').unwrap_or((&slug, ""));
-    let reply = gh(
+    let done = gh_ran(
         ctx,
         &ctx.env.root,
         &[
@@ -140,8 +147,16 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
         ],
     )
     .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
-    let reply: Value = serde_json::from_str(&reply)
-        .map_err(|fault| Failure::say(format!("could not read {slug}: {fault}")))?;
+    // one missing issue fails the call but still answers for the rest
+    let reply = serde_json::from_str::<Value>(&done.stdout)
+        .ok()
+        .filter(|reply| {
+            done.success
+                || reply
+                    .pointer("/data/repository")
+                    .is_some_and(Value::is_object)
+        })
+        .ok_or_else(|| Failure::say(format!("could not read {slug}: {}", done.stderr.trim())))?;
 
     Ok(facts(&wanted, &reply))
 }
@@ -158,16 +173,25 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<(String, Fact)>, Failure
         found.extend(read_repo(ctx, armada, repo)?);
     }
     let state = read_state_value(ctx)?;
-    let live = |ws: &str| {
+    let record = |ws: &str| {
         state
             .as_ref()
             .and_then(|state| state.get("workspaces")?.get(ws))
-            .is_some()
     };
 
     for item in &armada.items {
-        if item.workspace.as_deref().is_some_and(|ws| !live(ws)) {
-            found.push((item.key(), Fact::WorkspaceGone));
+        let Some(ws) = item.workspace.as_deref() else {
+            continue;
+        };
+
+        match record(ws) {
+            None => found.push((item.key(), Fact::WorkspaceGone)),
+            Some(record) if item.held => {
+                let iceboxed = record.get("iceboxed").is_some_and(|mark| !mark.is_null());
+
+                found.push((item.key(), Fact::Iceboxed(iceboxed)));
+            }
+            Some(_) => {}
         }
     }
 
@@ -205,7 +229,11 @@ fn set_claim_base(
     base: Option<&str>,
 ) -> Result<(), Failure> {
     with_state(ctx, |_ctx, state| {
-        let claim = workspace(state, ws)?
+        // a removed workspace has no claim to change
+        let Ok(found) = workspace(state, ws) else {
+            return Ok(());
+        };
+        let claim = found
             .get_mut("repos")
             .and_then(|repos| repos.get_mut(repo))
             .and_then(Value::as_object_mut);
@@ -377,7 +405,10 @@ fn thaw_item(
     );
     let since = item.tip.clone().unwrap_or_default();
     let on = base.as_ref().map_or("default", |base| base.branch.as_str());
-    let id = format!("armada:{}:{key}:thaw:{on}:{since}", armada.name);
+    let id = format!(
+        "armada:{}:{key}:thaw:{}:{on}:{since}",
+        armada.name, item.blocks
+    );
     let body = format!(
         "Armada {}: {key} is unblocked. {rebase} (fetch first), then continue.",
         armada.name
@@ -392,10 +423,53 @@ fn thaw_item(
     record(ctx, &armada.name, &key, |item| {
         item.status = Status::Running;
         item.held = false;
+        item.frozen = false;
         item.base = base;
     })?;
 
     Ok(format!("{key}: unblocked, told {ws}"))
+}
+
+/// Give each based item's claim its base again: the watch brings a removed workspace back without one.
+fn rebase_claims(ctx: &mut Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
+    for item in &armada.items {
+        let (Some(ws), Some(base)) = (item.workspace.as_deref(), item.base.as_ref()) else {
+            continue;
+        };
+
+        if ob_cli::env::claim_base(&ctx.env.root, ws, &item.repo).as_ref() != Some(&base.branch) {
+            set_claim_base(ctx, (ws, &item.repo), Some(&base.branch))?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Items taken out of `name`: their workspaces stop targeting a blocker's branch and are no longer blocked by it.
+pub(crate) fn release(ctx: &mut Ctx<'_>, name: &str, items: &[Item]) -> Result<(), Failure> {
+    for item in items.iter().filter(|item| !item.status.landed()) {
+        let Some(ws) = item.workspace.as_deref() else {
+            continue;
+        };
+
+        if !item.held && item.base.is_none() {
+            continue;
+        }
+        let key = item.key();
+        let rebase = item.base.as_ref().map_or_else(String::new, |base| {
+            format!(
+                " Your branch sits on `origin/{}`: once that lands, rebase onto the default branch and retarget your PR.",
+                base.branch
+            )
+        });
+        let id = format!("armada:{name}:{key}:released:{}", item.blocks);
+        let body = format!("Armada {name} no longer tracks {key}, so continue.{rebase}");
+
+        tell(ctx, ws, (&id, &body))?;
+        set_claim_base(ctx, (ws, &item.repo), None)?;
+    }
+
+    Ok(())
 }
 
 /// `gh stack link` the PRs of a chain; a failure leaves plain PRs on their bases and is not retried.
@@ -424,8 +498,8 @@ fn link(ctx: &Ctx<'_>, armada: &Armada, (item, prs): (&Item, &[u64])) -> Result<
     };
 
     record(ctx, &armada.name, &key, |item| match done {
-        Ok(_) => item.linked = true,
-        Err(_) => item.link_failed = true,
+        Ok(_) => item.linked = Linked::Yes,
+        Err(_) => item.linked = Linked::Failed,
     })?;
 
     Ok(said)
@@ -513,7 +587,12 @@ fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<String, Fai
 }
 
 /// One pass over `name`, starting at most `starts` workspaces; what it did.
-fn pass(ctx: &mut Ctx<'_>, name: &str, starts: &mut usize) -> Result<Vec<String>, Failure> {
+fn pass(
+    ctx: &mut Ctx<'_>,
+    name: &str,
+    starts: &mut usize,
+    lock: &Path,
+) -> Result<Vec<String>, Failure> {
     let armada = store::read(ctx, name)?;
 
     if armada.done() {
@@ -522,6 +601,8 @@ fn pass(ctx: &mut Ctx<'_>, name: &str, starts: &mut usize) -> Result<Vec<String>
     let found = gather(ctx, &armada)?;
     let mut lines = store::change(ctx, name, |armada| Ok(observe(armada, &found)))?;
     let armada = store::read(ctx, name)?;
+
+    rebase_claims(ctx, &armada)?;
     let stacking = stackings(ctx, &armada)?;
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
     let limits = Limits {
@@ -537,6 +618,9 @@ fn pass(ctx: &mut Ctx<'_>, name: &str, starts: &mut usize) -> Result<Vec<String>
 
             *starts = left;
         }
+        // a lock is stale by age, so a long pass keeps renewing its own
+        std::fs::write(lock, b"")
+            .map_err(|fault| Failure::say(format!("{}: {fault}", lock.display())))?;
         match act(ctx, &armada, action) {
             Ok(line) => lines.push(line),
             Err(Failure::Message(why)) => lines.push(why),
@@ -565,14 +649,18 @@ pub(crate) fn once(
         return Ok(Vec::new());
     }
     let policy = LockPolicy::new(Duration::ZERO, LOCK_STALE, Duration::from_millis(50));
-    let Ok(_lock) = StateLock::acquire(&store::dir(ctx).join("tick.lock"), policy, &SystemPace)
-    else {
-        return Ok(vec!["another armada pass is running".to_owned()]);
+    let lock = store::dir(ctx).join("tick.lock");
+    let _held = match StateLock::acquire(&lock, policy, &SystemPace) {
+        Ok(held) => held,
+        Err(LockError::Held { .. }) => {
+            return Ok(vec!["another armada pass is running".to_owned()]);
+        }
+        Err(fault) => return Err(Failure::say(fault.to_string())),
     };
     let mut lines = Vec::new();
 
     for name in names {
-        match pass(ctx, &name, &mut starts) {
+        match pass(ctx, &name, &mut starts, &lock) {
             Ok(said) => lines.extend(said.into_iter().map(|line| format!("{name}: {line}"))),
             Err(Failure::Message(why)) => lines.push(format!("{name}: {why}")),
             Err(fault) => return Err(fault),

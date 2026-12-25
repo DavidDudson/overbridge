@@ -235,3 +235,27 @@ fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> 
 
     Ok(())
 }
+
+#[test]
+fn the_watch_starts_nothing_while_it_is_off() -> Res<()> {
+    let server = Server::start("armada-off");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+    std::fs::write(
+        world.root.join("config.yml"),
+        "version: 1\nwatch:\n  enabled: false\n",
+    )?;
+
+    let ran = drive(
+        &world,
+        None,
+        &args(&["watch", "effect", "armada"]),
+        &server.client("ob"),
+        &[],
+    )?;
+
+    assert_eq!((ran.code, started(&world).as_str()), (0, ""), "{}", ran.err);
+
+    Ok(())
+}

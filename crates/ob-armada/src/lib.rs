@@ -15,6 +15,6 @@ mod testing;
 pub use block::{BlockRefusal, block};
 pub use check::{Fault, check};
 pub use config::ArmadaSection;
-pub use model::{Armada, Base, Item, Mode, Stacking, Status};
+pub use model::{Armada, Base, Item, Linked, Mode, Stacking, Status};
 pub use observe::{Fact, PrState, observe};
 pub use plan::{Action, Limits, plan};

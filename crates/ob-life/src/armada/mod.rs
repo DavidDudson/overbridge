@@ -1,12 +1,12 @@
 //! `overbridge armada`: a list of work items with dependencies, started workspace by workspace as each is
 //! unblocked (the rules are `ob_armada`'s).
 //!
-//! `create`, `ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm` and `tick` are the user's and
-//! the orchestrator's. `blocked` is run by a workspace's agent. The watch runs one `tick` per beat.
+//! A workspace's agent may run `ls`, `status` and `blocked`; every other command is the user's and the
+//! orchestrator's. The watch runs one `tick` per beat.
 
 use std::path::PathBuf;
 
-use ob_armada::{Armada, ArmadaSection, Item, Mode, Status, check};
+use ob_armada::{Armada, ArmadaSection, Item, Linked, Mode, Status, check};
 use ob_section::Section as _;
 use serde::Deserialize;
 
@@ -305,6 +305,14 @@ fn add(ctx: &mut Ctx<'_>, (name, id): (&str, &str), parsed: &Parsed) -> Result<(
         ..Item::default()
     };
 
+    unshared(
+        ctx,
+        &Armada {
+            name: name.to_owned(),
+            items: vec![item.clone()],
+            ..Armada::default()
+        },
+    )?;
     edit(ctx, name, |armada| {
         let said = format!("added {}", item.key());
 
@@ -315,6 +323,10 @@ fn add(ctx: &mut Ctx<'_>, (name, id): (&str, &str), parsed: &Parsed) -> Result<(
 }
 
 fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
+    let armada = store::read(ctx, name)?;
+    let gone = key_of(&armada, word)?;
+    let gone: Vec<Item> = armada.item(&gone).cloned().into_iter().collect();
+
     edit(ctx, name, |armada| {
         let key = key_of(armada, word)?;
 
@@ -324,7 +336,16 @@ fn drop_item(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
         }
 
         Ok(format!("dropped {key}; its workspace, if any, stays"))
-    })
+    })?;
+
+    tick::release(ctx, name, &gone)
+}
+
+fn remove(ctx: &mut Ctx<'_>, name: &str) -> Result<(), Failure> {
+    let armada = store::read(ctx, name)?;
+
+    tick::release(ctx, name, &armada.items)?;
+    store::remove(ctx, name)
 }
 
 fn dep(ctx: &mut Ctx<'_>, (name, word): (&str, &str), parsed: &Parsed) -> Result<(), Failure> {
@@ -352,7 +373,14 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
             Some(item) if item.status == Status::Stalled => {
                 item.status = Status::Pending;
                 item.why = None;
-                item.pr = None;
+                item.given_up = item.pr.take().or(item.given_up);
+                item.workspace = None;
+                item.branch = None;
+                item.tip = None;
+                item.base = None;
+                item.held = false;
+                item.frozen = false;
+                item.linked = Linked::Untried;
 
                 Ok(format!("{key} is pending again"))
             }
@@ -410,7 +438,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ["retry", name, item] => retry(ctx, name, item),
         ["pause", name] => pause(ctx, name, true),
         ["resume", name] => pause(ctx, name, false),
-        ["rm", name] => store::remove(ctx, name),
+        ["rm", name] => remove(ctx, name),
         ["tick"] => tick::run(ctx, None, parsed.value("max-starts")),
         ["tick", name] => tick::run(ctx, Some(name), parsed.value("max-starts")),
         ["blocked"] => blocked::run(ctx, &parsed),

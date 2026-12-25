@@ -22,6 +22,8 @@ pub enum Fact {
     IssueClosed { completed: bool },
     /// No PR, and the workspace working on it is gone.
     WorkspaceGone,
+    /// Whether the workspace of a held item is iceboxed.
+    Iceboxed(bool),
 }
 
 /// Apply `facts`, keyed by item: a line for each item that changed status.
@@ -58,6 +60,9 @@ fn apply(item: &mut Item, fact: &Fact) {
             state,
             head,
         } => {
+            if *state == PrState::Closed && item.given_up == Some(*number) {
+                return;
+            }
             item.pr = Some(*number);
             item.tip = Some(head.clone());
             match state {
@@ -74,6 +79,14 @@ fn apply(item: &mut Item, fact: &Fact) {
         Fact::IssueClosed { completed: true } => settle(item, Status::Dropped),
         Fact::IssueClosed { completed: false } => {
             stall(item, "its issue was closed as not planned");
+        }
+        Fact::Iceboxed(true) => item.frozen = item.held,
+        Fact::Iceboxed(false) => {
+            if item.held && item.frozen {
+                item.held = false;
+                item.frozen = false;
+                settle(item, Status::Running);
+            }
         }
         Fact::WorkspaceGone => {
             if item.status == Status::Running || item.held {
@@ -139,5 +152,39 @@ mod tests {
         observe(&mut fleet, &[("app#1".to_owned(), fact)]);
 
         assert_eq!(fleet.item("app#1").map(|item| item.status), Some(want));
+    }
+
+    #[rstest]
+    #[case::seen_frozen_then_woken(&[true, false], Status::Running)]
+    #[case::not_frozen_yet(&[false], Status::Pending)]
+    fn a_held_item_woken_by_something_else_runs_again(
+        #[case] iceboxed: &[bool],
+        #[case] want: Status,
+    ) {
+        let mut fleet = armada(Mode::Merge, &[("1", &[])]);
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.held = true;
+        }
+
+        for seen in iceboxed {
+            observe(&mut fleet, &[("app#1".to_owned(), Fact::Iceboxed(*seen))]);
+        }
+
+        assert_eq!(fleet.item("app#1").map(|item| item.status), Some(want));
+    }
+
+    #[test]
+    fn the_pr_a_retry_gave_up_on_stalls_nothing() {
+        let mut fleet = armada(Mode::Merge, &[("1", &[])]);
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.given_up = Some(7);
+        }
+
+        observe(&mut fleet, &[("app#1".to_owned(), pr(PrState::Closed))]);
+
+        assert_eq!(
+            fleet.item("app#1").map(|item| item.status),
+            Some(Status::Pending)
+        );
     }
 }

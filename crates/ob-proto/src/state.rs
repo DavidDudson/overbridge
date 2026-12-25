@@ -204,7 +204,7 @@ pub struct Blocked {
     pub gone: Option<BlockGone>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<BlockSeen>,
-    /// The armada whose item it waits on; only that armada thaws it.
+    /// The armada whose item it waits on; that armada thaws it, and a task message does too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub armada: Option<String>,
     #[serde(flatten)]

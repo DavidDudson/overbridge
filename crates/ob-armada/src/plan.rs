@@ -1,6 +1,6 @@
 //! What to do next: start and thaw what is unblocked, and keep dependent PRs on their blockers.
 
-use crate::{Armada, Base, Item, Mode, Stacking, Status};
+use crate::{Armada, Base, Item, Linked, Mode, Stacking, Status};
 
 /// The limits one pass works under.
 #[derive(Clone, Copy)]
@@ -186,9 +186,8 @@ fn follow(armada: &Armada, item: &Item, limits: Limits<'_>) -> Option<Action> {
 fn link(armada: &Armada, item: &Item, parent: &Item, limits: Limits<'_>) -> Option<Action> {
     let (stacking, _) = (limits.repo)(&item.repo);
     // a parent that is itself an unlinked dependent is a fork, or waits for its own link
-    let grounded = parent.base.is_none() || parent.linked;
-
-    let done = item.linked || item.link_failed;
+    let grounded = parent.base.is_none() || parent.linked == Linked::Yes;
+    let done = item.linked != Linked::Untried;
 
     if stacking != Stacking::GhStack || done || item.status != Status::PrOpen || !grounded {
         return None;
@@ -203,7 +202,7 @@ fn link(armada: &Armada, item: &Item, parent: &Item, limits: Limits<'_>) -> Opti
         .items
         .iter()
         .filter(on_parent)
-        .any(|other| other.linked);
+        .any(|other| other.linked == Linked::Yes);
     let first = armada
         .items
         .iter()
@@ -341,7 +340,7 @@ mod tests {
         based(&mut fleet, "2", "1");
         based(&mut fleet, "3", "2");
         if let Some(item) = fleet.item_mut("app#2") {
-            item.linked = linked;
+            item.linked = if linked { Linked::Yes } else { Linked::Untried };
         }
 
         assert_eq!(run(&fleet, stacking, 0, 4), want);

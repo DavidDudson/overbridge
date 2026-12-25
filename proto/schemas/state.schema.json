@@ -83,7 +83,7 @@
       "description": "What an iceboxed workspace waits on. A workspace block sets `on`, a PR block sets `on_pr` (stored as\n`onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone).",
       "properties": {
         "armada": {
-          "description": "The armada whose item it waits on; only that armada thaws it.",
+          "description": "The armada whose item it waits on; that armada thaws it, and a task message does too.",
           "type": [
             "string",
             "null"

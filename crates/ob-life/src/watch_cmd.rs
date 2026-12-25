@@ -30,6 +30,9 @@ const KINDS: &[&str] = &[
     "inbox-wake",
 ];
 
+/// Keeps the armada effect inside the watch's time limit.
+const ARMADA_STARTS_PER_BEAT: usize = 2;
+
 fn field<'input>(input: &'input Value, name: &str) -> Result<&'input str, EffectError> {
     input
         .get(name)
@@ -80,8 +83,11 @@ fn effect(
             .map_err(said);
     }
     if kind == "armada" {
-        // two a beat keeps the effect inside the watch's time limit
-        return crate::armada::tick::once(ctx, None, 2)
+        if !crate::block::watch_enabled(ctx).map_err(said)? {
+            return Ok(json!([]));
+        }
+
+        return crate::armada::tick::once(ctx, None, ARMADA_STARTS_PER_BEAT)
             .map(Value::from)
             .map_err(said);
     }

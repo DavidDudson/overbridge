@@ -423,6 +423,7 @@ An armada runs an epic or a set of tickets: a list of items and what each waits 
 - `workspace`
 - `ship-pr`: commit, mob-review panel and fixes before push, PR, stacked PRs, splitting a branch into a stack, green build, Copilot and CodeRabbit feedback. It asks CodeRabbit for a first review at most once (on a draft with none), never after a push (incremental review covers that). Claude Code's `/steward` watches single PRs.
 - `workspace-admin`
+- `armada` (orchestration tab): run an epic or a set of tickets as dependency-ordered workspaces.
 - Dev loop:
   - `loop-item`, the sole work-item entry point: scope gate, plan approval, implement, self-review, then PR and green build. `--no-pr` or `loop.pr: false` stops before the PR.
   - `scope-item`

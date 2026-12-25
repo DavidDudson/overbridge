@@ -7,9 +7,11 @@ description: 'Run an epic or a set of tickets as dependency-ordered workspaces. 
 
 An armada is a list of work items with the items each one waits on. overbridge starts a workspace for every unblocked item, and the next ones as their blockers allow.
 
+Only the user or the orchestrator manages armadas. Inside a workspace, say that it must be started from the orchestrator tab, and stop.
+
 ## 1. Gather the items
 
-- An epic: read its sub-issues and their blocked-by links from the tracker (`overbridge gh linked <epic>` on GitHub, the Jira tools for Jira).
+- An epic: read its sub-issues and their blocked-by links from the tracker. On GitHub, ask `gh api graphql` for the issue's `subIssues` and each one's `blockedBy`; for Jira, use the Jira tools.
 - A list or goal: take the items the user names. File missing tickets only when the user asks.
 
 Note each item's repo, id, title and blockers.

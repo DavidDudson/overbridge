@@ -38,7 +38,7 @@ pub enum Status {
     Merged,
     /// Closed as completed with no PR.
     Dropped,
-    /// Needs a person: its PR or issue closed unfinished, or it could not be started.
+    /// Needs a person: its PR or issue closed unfinished, its workspace was removed early, or it could not be started.
     Stalled,
 }
 
@@ -60,6 +60,17 @@ impl Status {
             Self::Stalled => "stalled",
         }
     }
+}
+
+/// Whether an item's PR is in a GitHub stack with its base.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Linked {
+    #[default]
+    Untried,
+    Yes,
+    /// Linking failed once, so it stays a plain PR on its base.
+    Failed,
 }
 
 /// The blocker branch an item was built on.
@@ -85,16 +96,19 @@ pub struct Item {
     pub status: Status,
     /// Blocked by its agent: its workspace is frozen until thawed.
     pub held: bool,
+    /// A pass saw the held workspace iceboxed, so one no longer iceboxed was woken by something else.
+    pub frozen: bool,
+    /// Times its agent reported a block, which tells one thaw message from the next.
+    pub blocks: u32,
+    /// The closed PR a retry gave up on.
+    pub given_up: Option<u64>,
     pub workspace: Option<String>,
     pub branch: Option<String>,
     pub pr: Option<u64>,
     /// The PR's head at the last read.
     pub tip: Option<String>,
     pub base: Option<Base>,
-    /// The PR is in a GitHub stack with its base.
-    pub linked: bool,
-    /// Linking it failed once, so it stays a plain PR on its base.
-    pub link_failed: bool,
+    pub linked: Linked,
     /// Why it is stalled.
     pub why: Option<String>,
 }

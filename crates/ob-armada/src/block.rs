@@ -19,7 +19,7 @@ impl fmt::Display for BlockRefusal {
         match self {
             Self::Unknown(key) => write!(out, "{key} is not in the armada"),
             Self::Free(None) => out.write_str(
-                "that blocker has landed, so you are not blocked: update from the default branch and carry on",
+                "that blocker no longer holds you back, so you are not blocked: update from the default branch and carry on",
             ),
             Self::Free(Some(branch)) => write!(
                 out,
@@ -63,6 +63,8 @@ pub fn block(
     if let Some(item) = next.item_mut(key) {
         item.status = Status::Pending;
         item.held = true;
+        item.frozen = false;
+        item.blocks = item.blocks.saturating_add(1);
     }
     *armada = next;
 
