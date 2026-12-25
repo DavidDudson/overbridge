@@ -128,6 +128,7 @@ fn display(text: &str) -> String {
 pub enum Pick {
     List,
     Row(usize),
+    File(usize),
     Hidden(usize),
 }
 
@@ -277,6 +278,10 @@ impl DiffPane {
             Pick::List if self.listing.is_some() => self.listing = None,
             Pick::List => self.open_list(),
             Pick::Row(row) => self.jump_to(row),
+            Pick::File(file) => {
+                self.listing = None;
+                self.goto_file(file);
+            }
             Pick::Hidden(row) => {
                 self.state.pick_row(row, self.rows);
                 self.state.toggle_hidden(self.rows);
@@ -769,6 +774,47 @@ impl DiffPane {
                 .child(self.part(Token::StatusDone, &format!("+{added}")))
                 .child(self.part(Token::StatusFailed, &format!("\u{2212}{removed}"))),
         }
+    }
+
+    #[must_use]
+    pub fn file_column(&self, on_pick: &OnPick) -> AnyElement {
+        let rows = self.state.listed(&self.repos);
+        let current = self.state.current_file();
+        let at = rows
+            .iter()
+            .position(|row| matches!(row, ListRow::File { file, .. } if Some(*file) == current))
+            .unwrap_or(0);
+        let visible = self.rows.saturating_sub(1).max(1);
+        let top = at.saturating_add(1).saturating_sub(visible);
+        let lines = rows
+            .iter()
+            .skip(top)
+            .take(visible)
+            .map(|row| self.column_line(row, current, on_pick));
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .font_family(self.config.font_family.clone())
+            .text_size(px(self.config.font_size))
+            .line_height(px(f32::from(self.config.row_height)))
+            .text_color(self.colour(Token::Ink))
+            .children(lines)
+            .into_any_element()
+    }
+
+    fn column_line(&self, row: &ListRow, current: Option<usize>, on_pick: &OnPick) -> Div {
+        let line = self.list_line(row);
+        let ListRow::File { file, .. } = row else {
+            return line;
+        };
+        let line = if Some(*file) == current {
+            line.bg(self.colour(Token::Selected))
+        } else {
+            line
+        };
+        Self::clickable(line, Pick::File(*file), Some(on_pick))
     }
 
     fn list_body(&self, at: usize, on_pick: Option<&OnPick>) -> Div {

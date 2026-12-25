@@ -22,6 +22,7 @@ mod fleet;
 mod fleet_tree;
 mod fonts;
 mod frame_stats;
+mod full_diff;
 mod gallery;
 mod hatch;
 mod icon;

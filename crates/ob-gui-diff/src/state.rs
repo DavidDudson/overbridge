@@ -10,6 +10,7 @@ use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
 use crate::findings::Findings;
 use crate::focus::{FileFocus, hidden, hides_change, reasons, shown};
+use crate::list::{ListRow, RepoSection, list_rows};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 
@@ -202,6 +203,17 @@ impl DiffState {
         });
         hidden
     }
+    #[must_use]
+    pub fn listed(&self, repos: &[RepoSection]) -> Vec<ListRow> {
+        let mut rows = list_rows(&self.files, repos);
+        if !self.everything {
+            rows.retain(|row| {
+                !matches!(row, ListRow::File { file, .. } if self.mask.get(*file) == Some(&Shown::Hidden))
+            });
+        }
+        rows
+    }
+
     /// Counted whichever view is drawn.
     #[must_use]
     pub fn hidden(&self) -> (usize, u64) {

@@ -33,6 +33,7 @@ pub enum Command {
     NewerTurn,
     Files,
     OpenHidden,
+    FullDiff,
 }
 
 /// The shell carries it out; the pane runs nothing itself.
@@ -50,6 +51,7 @@ pub enum Effect {
     Turn(u64),
     /// The shell starts or stops reloading the diff.
     Follow,
+    FullDiff,
     Edit {
         file: usize,
         /// None on a file header.
@@ -110,6 +112,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("f", false, false) => Command::Follow,
         ("t", false, false) => Command::SwitchScope,
         ("l", false, false) => Command::Files,
+        ("d", false, true) => Command::FullDiff,
         ("enter", false, false) => Command::OpenHidden,
         // a shifted bracket arrives as itself with shift, or as the brace it types
         ("[", false, true) | ("{", false, _) => Command::OlderTurn,
@@ -168,6 +171,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
             };
         }
         Command::Follow => return Effect::Follow,
+        Command::FullDiff => return Effect::FullDiff,
         Command::Edit => {
             return state
                 .cursor_target()

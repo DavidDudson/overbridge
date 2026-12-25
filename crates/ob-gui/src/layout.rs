@@ -37,6 +37,12 @@ pub(crate) struct Layout {
     pub(crate) turns: Turns,
 }
 
+const DIFF_FILES: f32 = 372.0;
+
+pub(crate) fn diff_files(width: f32) -> f32 {
+    DIFF_FILES.min(width * 0.35)
+}
+
 /// The configured list width and top pane height are upper limits.
 pub(crate) fn layout(
     width: f32,
