@@ -13,5 +13,66 @@
       "key": "app/check",
       "label": "Run the check"
     }
+  ],
+  "prs": [
+    {
+      "url": "https://example.test/app/pull/7",
+      "reference": "o/app#7",
+      "head": "abc123",
+      "entries": [
+        {
+          "act": "update",
+          "label": "Update branch",
+          "refused": "not now: checks running"
+        },
+        {
+          "act": "rerun",
+          "label": "Rerun failed checks",
+          "refused": "not now: checks running"
+        },
+        {
+          "act": "auto",
+          "label": "Turn on auto-merge"
+        },
+        {
+          "act": "watch",
+          "label": "Pause watch"
+        },
+        {
+          "act": "wake",
+          "label": "Wake the workspace"
+        }
+      ]
+    },
+    {
+      "url": "https://example.test/o/app/pull/7",
+      "reference": "o/app#7",
+      "head": "abc123",
+      "entries": [
+        {
+          "act": "update",
+          "label": "Update branch",
+          "refused": "not now: checks failing"
+        },
+        {
+          "act": "rerun",
+          "label": "Rerun failed checks"
+        },
+        {
+          "act": "auto",
+          "label": "Turn on auto-merge",
+          "refused": "not now: checks failing"
+        },
+        {
+          "act": "watch",
+          "label": "Watch the PR"
+        },
+        {
+          "act": "wake",
+          "label": "Wake the workspace",
+          "refused": "o/app#7 is not watched, so it has no workspace to wake"
+        }
+      ]
+    }
   ]
 }

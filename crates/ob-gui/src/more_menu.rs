@@ -1,8 +1,10 @@
 use std::time::{Duration, Instant};
 
 use ob_gui_api::{Card, Header};
+use ob_gui_views::ActionCall;
 use ob_gui_views::Fetch;
-use ob_proto::gui::TopMenu;
+use ob_proto::gui::{TopMenu, TopMenuPr, TopMenuPrAct, TopMenuPrEntry};
+use serde_json::Value;
 
 use crate::actions::DOWN;
 use crate::pr_merge;
@@ -19,6 +21,7 @@ pub(crate) enum More {
     Button(String),
     Restart,
     Ready,
+    Pr(TopMenuPrAct),
     Freeze,
     CleanUp,
 }
@@ -41,6 +44,12 @@ impl More {
             Self::Button(key) => key.as_str(),
             Self::Restart => "more:restart",
             Self::Ready => "more:ready",
+            Self::Pr(TopMenuPrAct::Update) => "more:pr-update",
+            Self::Pr(TopMenuPrAct::Rerun) => "more:pr-rerun",
+            Self::Pr(TopMenuPrAct::Auto) => "more:pr-auto",
+            Self::Pr(TopMenuPrAct::NoAuto) => "more:pr-no-auto",
+            Self::Pr(TopMenuPrAct::Watch) => "more:pr-watch",
+            Self::Pr(TopMenuPrAct::Wake) => "more:pr-wake",
             Self::Freeze => "more:freeze",
             Self::CleanUp => "more:clean-up",
         }
@@ -54,6 +63,7 @@ impl More {
             Self::Button(_) => "Button",
             Self::Restart => "Restart the agent",
             Self::Ready => "Ready for review or back to draft",
+            Self::Pr(_) => "Pull request",
             Self::Freeze => "Freeze or thaw",
             Self::CleanUp => "Clean up",
         }
@@ -67,7 +77,7 @@ impl More {
             Self::Restart => Some("R"),
             Self::Freeze => Some("f"),
             Self::CleanUp => Some("X"),
-            Self::Button(_) | Self::Ready => None,
+            Self::Button(_) | Self::Ready | Self::Pr(_) => None,
         }
     }
 
@@ -93,6 +103,7 @@ pub(crate) struct Facts<'a> {
     pub(crate) header: &'a Header,
     pub(crate) menu: Option<&'a Result<TopMenu, String>>,
     pub(crate) armed: bool,
+    pub(crate) under_agent: bool,
 }
 
 pub(crate) fn item_url(card: &Card) -> Option<&str> {
@@ -170,6 +181,55 @@ fn ready(header: &Header, down: Option<String>) -> Row {
     row(More::Ready, label, reason)
 }
 
+const PERSON_ONLY: &str = "only a person can turn on auto-merge";
+
+fn lead_pr<'a>(header: &Header, menu: &'a TopMenu) -> Option<&'a TopMenuPr> {
+    let lead = crate::pr_header::lead(header)?;
+
+    menu.prs.iter().find(|pr| pr.url == lead.url)
+}
+
+fn pr_row(entry: &TopMenuPrEntry, down: Option<String>, under_agent: bool) -> Row {
+    let person = (under_agent && entry.act == TopMenuPrAct::Auto).then(|| PERSON_ONLY.to_owned());
+
+    row(
+        More::Pr(entry.act),
+        entry.label.clone(),
+        down.or(person).or_else(|| entry.refused.clone()),
+    )
+}
+
+pub(crate) fn pr_call(
+    header: &Header,
+    menu: &TopMenu,
+    act: TopMenuPrAct,
+) -> Result<ActionCall, String> {
+    let pr = lead_pr(header, menu).ok_or("no pull request")?;
+    let entry = pr
+        .entries
+        .iter()
+        .find(|entry| entry.act == act)
+        .ok_or("the PR changed; not done")?;
+    if let Some(why) = &entry.refused {
+        return Err(why.clone());
+    }
+    let (action, with_head) = match act {
+        TopMenuPrAct::Update => ("pr-update", true),
+        TopMenuPrAct::Rerun => ("pr-rerun", true),
+        TopMenuPrAct::Auto => ("pr-auto", true),
+        TopMenuPrAct::NoAuto => ("pr-no-auto", true),
+        TopMenuPrAct::Watch => ("watch-toggle", false),
+        TopMenuPrAct::Wake => ("watch-wake", false),
+    };
+    let head = pr.head.clone().filter(|_| with_head);
+    let args = std::iter::once(("ref", pr.reference.clone()))
+        .chain(head.map(|head| ("head", head)))
+        .map(|(key, value)| (key.to_owned(), Value::from(value)))
+        .collect();
+
+    Ok(ActionCall { action, args })
+}
+
 pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
     let card = facts.card;
     let down = (facts.server == Server::Disconnected).then(|| DOWN.to_owned());
@@ -214,6 +274,12 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
         down.clone().or(frozen),
     ));
     rows.push(ready(facts.header, down.clone()));
+    rows.extend(
+        menu.iter()
+            .filter_map(|menu| lead_pr(facts.header, menu))
+            .flat_map(|pr| &pr.entries)
+            .map(|entry| pr_row(entry, down.clone(), facts.under_agent)),
+    );
     let thaw = if card.iceboxed { "Thaw" } else { "Freeze" };
     rows.push(row(More::Freeze, thaw, down.clone()));
     rows.push(clean_up(facts, down));
@@ -225,12 +291,17 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
 mod tests {
     use std::time::Instant;
 
-    use ob_gui_api::{Activity, Card, Face, Header};
-    use ob_proto::gui::{TopEditor, TopMenu, TopMenuButton};
+    use ob_gui_api::{Activity, Card, Face, Header, HeaderPr, HeaderRepo};
+    use ob_proto::gui::{
+        TopEditor, TopMenu, TopMenuButton, TopMenuPr, TopMenuPrAct, TopMenuPrEntry,
+    };
     use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
 
-    use super::{ARM, Facts, More, Row, armed, rows};
+    use super::{ARM, Facts, More, Row, armed, pr_call, rows};
     use crate::status_bar::Server;
+
+    const URL: &str = "https://github.com/acme/app/pull/12";
 
     fn card(iceboxed: bool) -> Card {
         Card {
@@ -266,6 +337,7 @@ mod tests {
                 key: "app/check".to_owned(),
                 label: "Run the check".to_owned(),
             }],
+            prs: Vec::new(),
         }
     }
 
@@ -276,6 +348,7 @@ mod tests {
             header: &Header::default(),
             menu,
             armed: false,
+            under_agent: false,
         })
     }
 
@@ -307,6 +380,92 @@ mod tests {
             entries.last().and_then(|row| row.note.as_deref()),
             Some("w1 has unpushed commits")
         );
+    }
+
+    fn headed() -> Header {
+        Header {
+            repos: vec![HeaderRepo {
+                repo: "app".to_owned(),
+                prs: vec![HeaderPr {
+                    url: URL.to_owned(),
+                    ..HeaderPr::default()
+                }],
+            }],
+            ..Header::default()
+        }
+    }
+
+    fn with_pr(entries: &[(TopMenuPrAct, Option<&str>)]) -> TopMenu {
+        TopMenu {
+            prs: vec![TopMenuPr {
+                url: URL.to_owned(),
+                reference: "acme/app#12".to_owned(),
+                head: Some("abc123".to_owned()),
+                entries: entries
+                    .iter()
+                    .map(|(act, refused)| TopMenuPrEntry {
+                        act: *act,
+                        label: format!("{act:?}"),
+                        refused: refused.map(str::to_owned),
+                    })
+                    .collect(),
+            }],
+            ..menu(None)
+        }
+    }
+
+    #[test]
+    fn the_lead_prs_entries_carry_the_servers_refusal_and_auto_merge_needs_a_person() {
+        let read = Ok(with_pr(&[
+            (TopMenuPrAct::Update, None),
+            (TopMenuPrAct::Rerun, Some("not now: behind base")),
+            (TopMenuPrAct::Auto, None),
+        ]));
+        let entries = rows(&Facts {
+            card: &card(false),
+            server: Server::Connected,
+            header: &headed(),
+            menu: Some(&read),
+            armed: false,
+            under_agent: true,
+        });
+        let prs: Vec<(&str, Option<&str>)> = told(&entries)
+            .into_iter()
+            .zip(&entries)
+            .filter(|(_, row)| matches!(row.what, More::Pr(_)))
+            .map(|(told, _)| told)
+            .collect();
+
+        assert_eq!(
+            prs,
+            [
+                ("Update", None),
+                ("Rerun", Some("not now: behind base")),
+                ("Auto", Some("only a person can turn on auto-merge")),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chosen_entry_is_one_action_and_a_refused_one_is_not_sent() {
+        let menu = with_pr(&[
+            (TopMenuPrAct::Update, None),
+            (TopMenuPrAct::Wake, None),
+            (TopMenuPrAct::Rerun, Some("no")),
+        ]);
+        let sent = |act| {
+            pr_call(&headed(), &menu, act).map(|call| (call.action, Value::Object(call.args)))
+        };
+
+        assert_eq!(
+            sent(TopMenuPrAct::Update),
+            Ok(("pr-update", json!({"ref": "acme/app#12", "head": "abc123"})))
+        );
+        assert_eq!(
+            sent(TopMenuPrAct::Wake),
+            Ok(("watch-wake", json!({"ref": "acme/app#12"})))
+        );
+        assert_eq!(sent(TopMenuPrAct::Rerun), Err("no".to_owned()));
     }
 
     #[test]

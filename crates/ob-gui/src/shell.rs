@@ -2744,6 +2744,7 @@ impl Shell {
             header: &header,
             menu: menu.map(|(_, menu)| menu),
             armed: more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()),
+            under_agent: under_agent(),
         })
     }
 
@@ -2832,6 +2833,12 @@ impl Shell {
                 Ok(call) => self.notice = self.actions.post(&call).err(),
                 Err(reason) => self.notice = Some(reason.to_owned()),
             },
+            More::Pr(act) => {
+                let call = menu
+                    .ok_or_else(|| "still reading".to_owned())
+                    .and_then(|menu| more_menu::pr_call(&self.header(), &menu, *act));
+                self.notice = call.and_then(|call| self.actions.post(&call)).err();
+            }
             More::Freeze => {
                 let outcome = self.controller.freeze_of(ws);
                 self.carry_out(outcome, window, cx);
