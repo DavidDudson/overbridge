@@ -1257,6 +1257,46 @@ mod tests {
     }
 
     #[test]
+    fn a_click_that_leaves_a_draft_saves_it() {
+        let none = ob_gui_api::Modifiers::NONE;
+        for pick in [Pick::List, Pick::Comment(1, Side::New)] {
+            let files = vec![file("a.rs", "one")];
+            let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+            press(&mut pane, "n", none);
+            press(&mut pane, "j", none);
+            press(&mut pane, "i", none);
+            typed(&mut pane, "keep");
+            pane.pick(pick);
+
+            let saved: Vec<&str> = pane
+                .state()
+                .comments()
+                .items()
+                .iter()
+                .map(|item| item.body.as_str())
+                .collect();
+            assert_eq!(saved, vec!["keep"]);
+        }
+    }
+
+    #[test]
+    fn outdated_comments_are_removed_only_in_the_branch_scope() {
+        let none = ob_gui_api::Modifiers::NONE;
+        let files = vec![file("a.rs", "one")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        press(&mut pane, "n", none);
+        press(&mut pane, "j", none);
+        press(&mut pane, "i", none);
+        typed(&mut pane, "why");
+        press(&mut pane, "enter", none);
+        press(&mut pane, "t", none);
+        pane.show(Scope::Uncommitted, vec![file("b.rs", "two")], Vec::new());
+        press(&mut pane, "X", ob_gui_api::Modifiers::SHIFT);
+
+        assert_eq!(pane.state().comments().items().len(), 1);
+    }
+
+    #[test]
     fn a_comment_is_typed_edited_sent_and_cleared() {
         let none = ob_gui_api::Modifiers::NONE;
         let ctrl = ob_gui_api::Modifiers::CTRL;
