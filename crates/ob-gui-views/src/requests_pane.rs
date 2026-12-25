@@ -65,7 +65,6 @@ fn age_clock(at_ms: u64, now_ms: u64) -> String {
 fn decided_line(row: &DecidedRow, when: &str) -> ViewLine {
     let (mark, token, word) = match row.outcome {
         RequestOutcome::Approved => ("✓", Token::StatusDone, "Approved"),
-        RequestOutcome::Allowed => ("✓", Token::StatusDone, "Allowed"),
         RequestOutcome::Denied => ("✕", Token::StatusFailed, "Denied"),
         RequestOutcome::Refused => ("✕", Token::StatusFailed, "Refused"),
         RequestOutcome::Unknown => ("·", Token::InkMuted, "Decided"),

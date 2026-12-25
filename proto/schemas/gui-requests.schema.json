@@ -28,7 +28,6 @@
     "RequestOutcome": {
       "examples": [
         "approved",
-        "allowed",
         "denied",
         "refused",
         "unknown"

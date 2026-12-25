@@ -34,7 +34,7 @@ pub struct Event {
 
 fn outcome(event: &Event) -> Option<RequestOutcome> {
     match event.event.as_str() {
-        "approved" if event.decision.as_deref() == Some("allowed") => Some(RequestOutcome::Allowed),
+        "approved" if event.decision.as_deref() == Some("allowed") => None,
         "approved" => Some(RequestOutcome::Approved),
         "denied" => Some(RequestOutcome::Denied),
         "refused" => Some(RequestOutcome::Refused),
@@ -124,8 +124,8 @@ mod tests {
                 (7, "approved"),
                 (6, "denied"),
                 (5, "refused"),
-                (4, "allowed"),
                 (2, "approved"),
+                (1, "denied"),
             ]
         );
     }

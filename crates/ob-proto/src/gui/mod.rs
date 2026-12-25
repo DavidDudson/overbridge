@@ -1380,7 +1380,6 @@ pub struct RequestShown {
 wire_enum! {
     RequestOutcome {
         Approved => "approved",
-        Allowed => "allowed",
         Denied => "denied",
         Refused => "refused",
     }

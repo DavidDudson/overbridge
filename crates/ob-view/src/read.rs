@@ -450,7 +450,8 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let history = workspace_names(meta)?
+    let history = workspace_names(meta)
+        .unwrap_or_default()
         .into_iter()
         .map(|ws| requests::History {
             events: request_events(meta, &ws),

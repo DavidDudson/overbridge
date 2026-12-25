@@ -578,12 +578,14 @@ fn stop(
         now,
         &[("reason", json!(reason))],
     );
-    history::record(
-        ctx.meta,
-        &record.ws,
-        now,
-        &event(record, "refused", Some(decision)),
-    );
+    if !manual {
+        history::record(
+            ctx.meta,
+            &record.ws,
+            now,
+            &event(record, "refused", Some(decision)),
+        );
+    }
 
     Err(reason.to_owned())
 }
