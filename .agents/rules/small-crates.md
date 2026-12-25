@@ -8,7 +8,7 @@ paths:
   - "crates/ob-cache/**"
 ---
 
-- Keep `ob-argv` at layer 0 with no overbridge dependencies.
+- Keep `ob-argv` at layer 1 with no overbridge dependencies.
 - Keep `ArgError`'s `Display` equal to the text Node's `util.parseArgs` throws (unknown option with its `place it at the end of the command after '--'` hint, missing value, ambiguous option-like value, value given to a flag). A value is option-like when it is longer than one character and starts with `-`; an empty string is a value.
 
 - Use `ob-units` types (`Bytes`, `Tokens`, `Count`, `Millis`, `Percent`, `Ratio`) for quantities and `ob-ids` types (`WorkspaceName`, `RepoName`, `BranchName`, `SessionId`, `PrNumber`, `IssueNumber`, `AbsPath`, `RelPath`) for names in new Rust code. No bare primitives.

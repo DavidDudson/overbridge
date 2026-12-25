@@ -1,0 +1,267 @@
+use ob_gui_api::Token;
+use ob_proto::gui::{WorkStatus, Worklist};
+use ob_worklist::{
+    Cell, Column, Kind, SortState, age, cycle_preset, flip_direction, row_priority, sort_rows,
+    step_column,
+};
+
+use crate::lines::{Mark, Span, ViewLine};
+use crate::worklist::{Ready, Row, epic_text, has_epic, natural_key};
+
+const LOWEST_PRIORITY: u8 = 3;
+
+pub(crate) const DEFAULT_SORT: SortState = SortState {
+    column: "rank",
+    desc: false,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TableHead {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub weight: u8,
+    pub sorted: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkTable {
+    pub above: Vec<ViewLine>,
+    pub heads: Vec<TableHead>,
+    pub rows: Vec<ViewLine>,
+    pub below: Vec<ViewLine>,
+}
+
+struct TicketColumn<'model> {
+    weight: u8,
+    sort: Column<Row<'model>>,
+    cell: fn(&Row<'model>, i64) -> Span,
+}
+
+fn number(value: usize) -> Cell {
+    Cell::Number(i64::try_from(value).unwrap_or(i64::MAX))
+}
+
+fn text(value: &str) -> Option<Cell> {
+    (!value.is_empty()).then(|| Cell::Text(value.to_owned()))
+}
+
+fn priority(row: &Row<'_>) -> Option<u8> {
+    Some(row_priority(row.work)).filter(|value| *value <= LOWEST_PRIORITY)
+}
+
+fn stream(row: &Row<'_>) -> Option<usize> {
+    row.work.ranking.as_ref().map(|ranking| ranking.stream)
+}
+
+fn timestamp_order(iso: &str) -> Option<Cell> {
+    ob_worklist::epoch_ms(iso).map(Cell::Number)
+}
+
+fn status_span(row: &Row<'_>) -> Span {
+    let (word, token) = match (row.ready, &row.work.status) {
+        (Ready::Yes, _) => ("Can start", Token::StatusDone),
+        (Ready::Wip, _) => ("Working", Token::StatusRunning),
+        (Ready::No, WorkStatus::Done) => ("Done", Token::InkMuted),
+        (Ready::No, WorkStatus::Todo | WorkStatus::Blocked) => ("Blocked", Token::InkMuted),
+        (Ready::No, _) => ("Unknown", Token::InkMuted),
+    };
+
+    Span::new(word, token)
+}
+
+fn ticket_span(row: &Row<'_>) -> Span {
+    let mut span = Span::new(row.work.id.as_str(), Token::InkBright);
+    if row.work.ranking.as_ref().is_some_and(|rank| rank.silenced) {
+        span.mark = Some(Mark::Silenced);
+    }
+
+    span
+}
+
+fn columns<'model>() -> [TicketColumn<'model>; 7] {
+    [
+        TicketColumn {
+            weight: 9,
+            sort: Column {
+                id: "rank",
+                label: "Status",
+                kind: Kind::Number,
+                starts_asc: true,
+                value: |row| {
+                    row.work
+                        .ranking
+                        .as_ref()
+                        .map(|ranking| number(ranking.rank))
+                },
+            },
+            cell: |row, _| status_span(row),
+        },
+        TicketColumn {
+            weight: 7,
+            sort: Column {
+                id: "priority",
+                label: "Priority",
+                kind: Kind::Number,
+                starts_asc: true,
+                value: |row| priority(row).map(|value| Cell::Number(i64::from(value))),
+            },
+            cell: |row, _| {
+                let value = priority(row).map_or_else(String::new, |value| format!("P{value}"));
+
+                Span::new(value, Token::Ink)
+            },
+        },
+        TicketColumn {
+            weight: 7,
+            sort: Column {
+                id: "stream",
+                label: "Stream",
+                kind: Kind::Number,
+                starts_asc: true,
+                value: |row| stream(row).map(number),
+            },
+            cell: |row, _| {
+                let value = stream(row).map_or_else(String::new, |value| format!("s{value}"));
+
+                Span::new(value, Token::InkMuted)
+            },
+        },
+        TicketColumn {
+            weight: 9,
+            sort: Column {
+                id: "item",
+                label: "Ticket",
+                kind: Kind::Text,
+                starts_asc: true,
+                value: |row| Some(Cell::Text(natural_key(&row.work.id))),
+            },
+            cell: |row, _| ticket_span(row),
+        },
+        TicketColumn {
+            weight: 40,
+            sort: Column {
+                id: "title",
+                label: "Title",
+                kind: Kind::Text,
+                starts_asc: true,
+                value: |row| text(&row.work.title),
+            },
+            cell: |row, _| Span::new(row.work.title.as_str(), Token::Ink),
+        },
+        TicketColumn {
+            weight: 20,
+            sort: Column {
+                id: "epic",
+                label: "Epic",
+                kind: Kind::Text,
+                starts_asc: true,
+                value: |row| text(epic_text(row.work)),
+            },
+            cell: |row, _| Span::new(epic_text(row.work), Token::InkMuted),
+        },
+        TicketColumn {
+            weight: 8,
+            sort: Column {
+                id: "updated",
+                label: "Updated",
+                kind: Kind::Number,
+                starts_asc: false,
+                value: |row| timestamp_order(&row.work.updated_at),
+            },
+            cell: |row, now_ms| Span::new(age(&row.work.updated_at, now_ms), Token::InkMuted),
+        },
+    ]
+}
+
+fn visible<'model>(list: &Worklist) -> Vec<TicketColumn<'model>> {
+    let epic = has_epic(list);
+
+    columns()
+        .into_iter()
+        .filter(|column| epic || column.sort.id != "epic")
+        .collect()
+}
+
+fn sorts<'model>(list: &Worklist) -> Vec<Column<Row<'model>>> {
+    visible(list)
+        .into_iter()
+        .map(|column| column.sort)
+        .collect()
+}
+
+pub(crate) fn sorted<'model>(
+    list: &Worklist,
+    rows: &[Row<'model>],
+    sort: SortState,
+) -> Vec<Row<'model>> {
+    sort_rows(rows, &sorts(list), Some(sort))
+}
+
+pub(crate) const SORT_KEYS: [&str; 6] = ["s", "S", "<", ">", "[", "]"];
+
+pub(crate) fn key_sort(list: &Worklist, sort: SortState, key: &str) -> SortState {
+    let columns = sorts(list);
+    let next = match key {
+        ">" | "]" => step_column(Some(sort), &columns, true),
+        "<" | "[" => step_column(Some(sort), &columns, false),
+        "S" => flip_direction(Some(sort), &columns),
+        _preset => {
+            let presets: Vec<_> = ["epic", "priority", "item"]
+                .into_iter()
+                .filter(|id| columns.iter().any(|column| column.id == *id))
+                .collect();
+            if presets.last() == Some(&sort.column) {
+                None
+            } else {
+                cycle_preset(Some(sort), &columns, &presets)
+            }
+        }
+    };
+
+    next.unwrap_or(DEFAULT_SORT)
+}
+
+pub(crate) fn head_sort(list: &Worklist, sort: SortState, id: &str) -> SortState {
+    sorts(list)
+        .into_iter()
+        .find(|column| column.id == id)
+        .map_or(sort, |column| SortState {
+            column: column.id,
+            desc: if sort.column == column.id {
+                !sort.desc
+            } else {
+                matches!(column.kind, Kind::Number) && !column.starts_asc
+            },
+        })
+}
+
+pub(crate) fn heads(list: &Worklist, sort: SortState) -> Vec<TableHead> {
+    visible(list)
+        .into_iter()
+        .map(|column| TableHead {
+            id: column.sort.id,
+            label: column.sort.label,
+            weight: column.weight,
+            sorted: (sort.column == column.sort.id).then_some(sort.desc),
+        })
+        .collect()
+}
+
+pub(crate) fn cells(list: &Worklist, row: &Row<'_>, now_ms: i64) -> ViewLine {
+    let silenced = row.work.ranking.as_ref().is_some_and(|rank| rank.silenced);
+    let spans = visible(list)
+        .into_iter()
+        .map(|column| {
+            let mut span = (column.cell)(row, now_ms);
+            if silenced {
+                span.token = Token::InkMuted;
+            }
+            span
+        })
+        .collect();
+
+    ViewLine {
+        spans,
+        selected: false,
+    }
+}

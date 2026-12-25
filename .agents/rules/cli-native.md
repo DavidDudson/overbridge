@@ -16,7 +16,7 @@ paths:
 - Write a failure as `overbridge: <message>` on stderr with exit 1.
 - Write the root and workspace state files through `ob_fs::update_json` (lock, atomic rename, key order kept). Write nothing when the change fails.
 - Keep `serde_json`'s `preserve_order` on workspace-wide: config key order depends on it.
-- `ob-check` is layer 3, `ob` layer 4; nothing depends on `ob`. A crate may depend only on strictly lower layers.
+- `ob-check` is layer 4, `ob` layer 7; nothing depends on `ob`. A crate may depend only on strictly lower layers.
 - `ob-check` flow stays in step with the queue contract: `flow` prints through `log` and `out`, never directly. A new `check` mode is validated in `args_mode.rs` and run in `flow/modes.rs`.
 - `ob-prlist` is the one place CodeRabbit's state is classified (`coderabbit.rs`, `classify`). CodeRabbit stays advisory: keep its checks out of the CI rollup, and read its state only through `classify`.
 - Share pure PR-list logic (hints, gates, notification verdict) in `ob-prlist`. Do not copy it into `ob-cli`, `ob-gh` or `obd`.

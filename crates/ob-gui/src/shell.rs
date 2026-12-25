@@ -97,6 +97,7 @@ use crate::top_state::TopState;
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::work_bar;
+use crate::work_table::work_table;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -291,6 +292,7 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
+    work_scroll: ScrollHandle,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
@@ -321,6 +323,10 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     )
 }
 
+fn chat_section(sock: Option<&Path>) -> ChatSection {
+    sock.map_or_else(ChatSection::default, worker::load_chat)
+}
+
 impl Shell {
     pub(crate) fn new(
         launch: Launch,
@@ -348,11 +354,7 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = launch
-            .settings
-            .sock
-            .as_deref()
-            .map_or_else(ChatSection::default, worker::load_chat);
+        let chat = chat_section(launch.settings.sock.as_deref());
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -365,6 +367,7 @@ impl Shell {
             notices,
             _chosen: chosen,
             work_filter: Self::work_filter_field(window, cx),
+            work_scroll: ScrollHandle::new(),
             palette: None,
             recents: Vec::new(),
             list_state: first_list_state(launch.settings.sock.as_deref()),
@@ -1522,6 +1525,23 @@ impl Shell {
         })
         .detach();
     }
+    fn refresh_worklist(&self, cx: &Context<'_, Self>) {
+        let daemon = self.daemon.clone().filter(|_| !self.link.down());
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { post_refresh(daemon.as_ref()) })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.tabs.posted(Tab::Work, result);
+                shell.read_tab(Tab::Work, cx);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
     fn reveal_review(&mut self) {
         let rows = self.tabs.lines(Tab::Prs);
         let Some(first) = rows.iter().position(|row| row.selected) else {
@@ -1563,6 +1583,12 @@ impl Shell {
             }
             outcome
         };
+        if tab == Tab::Work && outcome == KeyOutcome::Consumed {
+            self.work_scroll.scroll_to_item(self.tabs.work().cursor());
+            if self.tabs.work().take_refresh() {
+                self.refresh_worklist(cx);
+            }
+        }
         if tab == Tab::Work && self.tabs.work().take_filter_focus() {
             let field = self.work_filter.focus_handle(cx);
             window.focus(&field, cx);
@@ -2120,7 +2146,24 @@ impl Shell {
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines.into_any_element());
         }
+        let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
+        self.tabs.work().set_now(now);
         let shell = cx.entity().downgrade();
+        let sorter = shell.clone();
+        let table = work_table(
+            &self.tabs.work().table(),
+            &self.theme,
+            &self.work_scroll,
+            move |column, _, cx| {
+                sorter
+                    .update(cx, |shell, cx| {
+                        shell.tabs.work().sort_by(column);
+                        shell.work_scroll.scroll_to_item(shell.tabs.work().cursor());
+                        cx.notify();
+                    })
+                    .unwrap_or_default();
+            },
+        );
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
@@ -2140,7 +2183,7 @@ impl Shell {
                 .flex_col()
                 .size_full()
                 .child(bar)
-                .child(div().flex_1().min_h_0().overflow_hidden().child(lines))
+                .child(div().flex_1().min_h_0().overflow_hidden().child(table))
                 .into_any_element(),
         )
     }
@@ -3971,6 +4014,17 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
         })
 }
 
+const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
+
+fn post_refresh(daemon: Option<&Daemon>) -> Result<(), String> {
+    let daemon = daemon.ok_or_else(|| DOWN.to_owned())?;
+
+    daemon
+        .within(BOARDS_READ_LIMIT)
+        .post("/refresh/worklist?force=1")
+        .map_err(|error| format!("refresh: {error}"))
+}
+
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
@@ -4140,6 +4194,38 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+
+        let dir =
+            std::path::PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let sock = dir.join("obd.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accepts");
+            let head: Vec<String> = BufReader::new(&stream)
+                .lines()
+                .map(|line| line.expect("reads"))
+                .take_while(|line| !line.is_empty())
+                .collect();
+            stream
+                .write_all(b"HTTP/1.0 202 Accepted\r\n\r\n")
+                .expect("writes");
+            head
+        });
+        let daemon = Daemon::new(sock, Duration::from_secs(2));
+
+        assert_eq!(post_refresh(Some(&daemon)), Ok(()));
+        assert_eq!(
+            server.join().expect("server").first().map(String::as_str),
+            Some("POST /refresh/worklist?force=1 HTTP/1.0")
+        );
+        assert_eq!(post_refresh(None), Err(DOWN.to_owned()));
+        std::fs::remove_dir_all(&dir).expect("removes");
+    }
 
     #[gpui::test]
     fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {

@@ -6,7 +6,7 @@ paths:
   - "crates/ob-task/**"
 ---
 
-- Keep `ob-state` at layer 1: `serde`, `schemars` and `ob-section` only.
+- Keep `ob-state` at layer 2: `serde`, `schemars` and `ob-section` only.
 - `step(state, event, at)` is pure: reject an illegal event with `Illegal` and never mutate the input.
 - A new state is a row in `registry.rs` plus an item in `card.rs`.
 - A `state:` config row whose key names no registry row is refused. The section is read only from the root `config.yml`.

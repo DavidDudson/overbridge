@@ -8,9 +8,10 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Number;
 
-open_enum! {
+use super::Figure;
+
+wire_enum! {
     /// What a group of processes belongs to.
     ProcKind {
         Workspace => "workspace",
@@ -27,9 +28,9 @@ open_enum! {
 #[serde(rename_all = "camelCase")]
 pub struct PerfTally {
     pub name: String,
-    pub count: Number,
-    pub ms: Number,
-    pub mean_ms: Number,
+    pub count: Figure,
+    pub ms: Figure,
+    pub mean_ms: Figure,
 }
 
 /// The check runs of one group.
@@ -37,11 +38,11 @@ pub struct PerfTally {
 #[serde(rename_all = "camelCase")]
 pub struct PerfCheckGroup {
     pub name: String,
-    pub count: Number,
-    pub ms: Number,
-    pub mean_ms: Number,
-    pub failed: Number,
-    pub queued_ms: Number,
+    pub count: Figure,
+    pub ms: Figure,
+    pub mean_ms: Figure,
+    pub failed: Figure,
+    pub queued_ms: Figure,
 }
 
 /// What the turns that invoked a skill spent.
@@ -49,64 +50,64 @@ pub struct PerfCheckGroup {
 #[serde(rename_all = "camelCase")]
 pub struct PerfSkill {
     pub name: String,
-    pub turns: Number,
-    pub tokens: Number,
+    pub turns: Figure,
+    pub tokens: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usd: Option<Number>,
+    pub usd: Option<Figure>,
 }
 
 /// Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfTokens {
-    pub input: Number,
-    pub output: Number,
-    pub cache_create: Number,
-    pub cache_read: Number,
-    pub thinking: Number,
-    pub calls: Number,
-    pub turns: Number,
-    pub peak_context: Number,
-    pub mean_context: Number,
-    pub sidechain_calls: Number,
+    pub input: Figure,
+    pub output: Figure,
+    pub cache_create: Figure,
+    pub cache_read: Figure,
+    pub thinking: Figure,
+    pub calls: Figure,
+    pub turns: Figure,
+    pub peak_context: Figure,
+    pub mean_context: Figure,
+    pub sidechain_calls: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hit_pct: Option<Number>,
+    pub hit_pct: Option<Figure>,
 }
 
 /// Cost over the turns that could be priced.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCost {
-    pub usd: Number,
-    pub priced: Number,
-    pub unpriced: Number,
+    pub usd: Figure,
+    pub priced: Figure,
+    pub unpriced: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usd_per_turn: Option<Number>,
+    pub usd_per_turn: Option<Figure>,
 }
 
 /// Context compactions.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfCompaction {
-    pub count: Number,
-    pub auto: Number,
-    pub manual: Number,
+    pub count: Figure,
+    pub auto: Figure,
+    pub manual: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mean_before: Option<Number>,
+    pub mean_before: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mean_after: Option<Number>,
+    pub mean_after: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turns_between: Option<Number>,
+    pub turns_between: Option<Figure>,
 }
 
 /// Subagent runs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSubagents {
-    pub count: Number,
-    pub ms: Number,
-    pub measured: Number,
-    pub tokens: Number,
+    pub count: Figure,
+    pub ms: Figure,
+    pub measured: Figure,
+    pub tokens: Figure,
     pub cost: PerfCost,
 }
 
@@ -119,7 +120,7 @@ pub struct PerfHuman {
     pub measured: i64,
     pub chars: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mean_chars: Option<Number>,
+    pub mean_chars: Option<Figure>,
     pub max_chars: i64,
     pub buckets: Vec<i64>,
     pub questions_asked: i64,
@@ -134,23 +135,23 @@ pub struct PerfHuman {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSummary {
-    pub sessions: Number,
-    pub turns: Number,
-    pub turn_ms: Number,
-    pub active_ms: Number,
-    pub model_ms: Number,
-    pub tool_ms: Number,
-    pub permission_ms: Number,
-    pub permissions: Number,
-    pub question_ms: Number,
-    pub questions: Number,
-    pub blocked_ms: Number,
-    pub idle_ms: Number,
-    pub away_ms: Number,
-    pub tool_calls: Number,
-    pub max_calls_per_turn: Number,
-    pub check_runs: Number,
-    pub check_ms: Number,
+    pub sessions: Figure,
+    pub turns: Figure,
+    pub turn_ms: Figure,
+    pub active_ms: Figure,
+    pub model_ms: Figure,
+    pub tool_ms: Figure,
+    pub permission_ms: Figure,
+    pub permissions: Figure,
+    pub question_ms: Figure,
+    pub questions: Figure,
+    pub blocked_ms: Figure,
+    pub idle_ms: Figure,
+    pub away_ms: Figure,
+    pub tool_calls: Figure,
+    pub max_calls_per_turn: Figure,
+    pub check_runs: Figure,
+    pub check_ms: Figure,
     pub tokens: PerfTokens,
     pub cost: PerfCost,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -171,19 +172,19 @@ pub struct PerfSummary {
 #[serde(rename_all = "camelCase")]
 pub struct PerfStage {
     pub stage: String,
-    pub entries: Number,
-    pub reentries: Number,
-    pub wall_ms: Number,
-    pub turns: Number,
-    pub turn_ms: Number,
-    pub input_tokens: Number,
-    pub output_tokens: Number,
-    pub subagent_tokens: Number,
-    pub cost_usd: Number,
-    pub subagent_cost_usd: Number,
-    pub checks: Number,
-    pub check_failures: Number,
-    pub external_wait_ms: Number,
+    pub entries: Figure,
+    pub reentries: Figure,
+    pub wall_ms: Figure,
+    pub turns: Figure,
+    pub turn_ms: Figure,
+    pub input_tokens: Figure,
+    pub output_tokens: Figure,
+    pub subagent_tokens: Figure,
+    pub cost_usd: Figure,
+    pub subagent_cost_usd: Figure,
+    pub checks: Figure,
+    pub check_failures: Figure,
+    pub external_wait_ms: Figure,
 }
 
 /// A workspace whose processes the reclaimer stopped.
@@ -191,13 +192,13 @@ pub struct PerfStage {
 #[serde(rename_all = "camelCase")]
 pub struct PerfReclaim {
     pub ws: String,
-    pub count: Number,
-    pub cpu: Number,
-    pub memory: Number,
-    pub slept: Number,
-    pub reniced: Number,
-    pub slept_ms: Number,
-    pub last_at: Number,
+    pub count: Figure,
+    pub cpu: Figure,
+    pub memory: Figure,
+    pub slept: Figure,
+    pub reniced: Figure,
+    pub slept_ms: Figure,
+    pub last_at: Figure,
     pub last: String,
 }
 
@@ -207,25 +208,25 @@ pub struct PerfReclaim {
 pub struct PerfPr {
     pub ws: String,
     pub repo: String,
-    pub number: Number,
+    pub number: Figure,
     pub state: String,
-    pub turns: Number,
+    pub turns: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cost_usd: Option<Number>,
-    pub unpriced_turns: Number,
-    pub check_reruns: Number,
+    pub cost_usd: Option<Figure>,
+    pub unpriced_turns: Figure,
+    pub check_reruns: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub commits_after_open: Option<Number>,
+    pub commits_after_open: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub open_to_green_ms: Option<Number>,
+    pub open_to_green_ms: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub green_to_merge_ms: Option<Number>,
+    pub green_to_merge_ms: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub open_to_merge_ms: Option<Number>,
+    pub open_to_merge_ms: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub review_wait_ms: Option<Number>,
+    pub review_wait_ms: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub review_resolve_ms: Option<Number>,
+    pub review_resolve_ms: Option<Figure>,
 }
 
 /// A workspace from creation to merge.
@@ -235,41 +236,41 @@ pub struct PerfCycle {
     pub ws: String,
     pub items: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to_first_commit_ms: Option<Number>,
+    pub to_first_commit_ms: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to_pr_ms: Option<Number>,
+    pub to_pr_ms: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to_merge_ms: Option<Number>,
+    pub to_merge_ms: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total_ms: Option<Number>,
+    pub total_ms: Option<Figure>,
 }
 
 /// Check queue wait by cause.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfWaits {
-    pub queue: Number,
-    pub head_of_line: Number,
-    pub parallel: Number,
-    pub heavy: Number,
-    pub load: Number,
-    pub cpu: Number,
-    pub overhead: Number,
-    pub detached: Number,
+    pub queue: Figure,
+    pub head_of_line: Figure,
+    pub parallel: Figure,
+    pub heavy: Figure,
+    pub load: Figure,
+    pub cpu: Figure,
+    pub overhead: Figure,
+    pub detached: Figure,
 }
 
 /// Queue pressure in one hour of the day.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfHour {
-    pub hour: Number,
-    pub runs: Number,
-    pub waited: Number,
-    pub queued_ms: Number,
-    pub depth_sum: Number,
-    pub max_depth: Number,
-    pub cap_ms: Number,
-    pub gate_ms: Number,
+    pub hour: Figure,
+    pub runs: Figure,
+    pub waited: Figure,
+    pub queued_ms: Figure,
+    pub depth_sum: Figure,
+    pub max_depth: Figure,
+    pub cap_ms: Figure,
+    pub gate_ms: Figure,
     pub waits_ms: PerfWaits,
 }
 
@@ -278,16 +279,16 @@ pub struct PerfHour {
 #[serde(rename_all = "camelCase")]
 pub struct PerfPressure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_parallel: Option<Number>,
-    pub runs: Number,
-    pub waited: Number,
-    pub queued_ms: Number,
-    pub max_depth: Number,
-    pub cap_ms: Number,
-    pub gate_ms: Number,
+    pub max_parallel: Option<Figure>,
+    pub runs: Figure,
+    pub waited: Figure,
+    pub queued_ms: Figure,
+    pub max_depth: Figure,
+    pub cap_ms: Figure,
+    pub gate_ms: Figure,
     pub waits_ms: PerfWaits,
-    pub unattributed_ms: Number,
-    pub untracked_ms: Number,
+    pub unattributed_ms: Figure,
+    pub untracked_ms: Figure,
     pub hours: Vec<PerfHour>,
 }
 
@@ -315,9 +316,9 @@ pub struct PerfCommand {
 #[serde(rename_all = "camelCase")]
 pub struct PerfIdle {
     pub ws: String,
-    pub idle_days: Number,
+    pub idle_days: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_turn_at: Option<Number>,
+    pub last_turn_at: Option<Figure>,
 }
 
 /// What the dashboard shows beyond the rows of the other views.
@@ -331,7 +332,7 @@ pub struct PerfDashboard {
     pub cycles: Vec<PerfCycle>,
     pub pressure: PerfPressure,
     pub idle: Vec<PerfIdle>,
-    pub idle_days: Number,
+    pub idle_days: Figure,
     pub slowest: Vec<PerfCommand>,
 }
 
@@ -349,10 +350,10 @@ pub struct PerfWorkspace {
 #[serde(rename_all = "camelCase")]
 pub struct PerfRepoGroup {
     pub name: String,
-    pub count: Number,
-    pub ms: Number,
-    pub failed: Number,
-    pub queued_ms: Number,
+    pub count: Figure,
+    pub ms: Figure,
+    pub failed: Figure,
+    pub queued_ms: Figure,
     pub fulls: Vec<String>,
 }
 
@@ -361,10 +362,10 @@ pub struct PerfRepoGroup {
 #[serde(rename_all = "camelCase")]
 pub struct PerfRepo {
     pub repo: String,
-    pub count: Number,
-    pub ms: Number,
-    pub queued_ms: Number,
-    pub failed: Number,
+    pub count: Figure,
+    pub ms: Figure,
+    pub queued_ms: Figure,
+    pub failed: Figure,
     pub groups: Vec<PerfRepoGroup>,
 }
 
@@ -384,12 +385,12 @@ pub struct PerfDenial {
 }
 
 /// Average, 95th percentile and maximum.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfStat {
-    pub avg: Number,
-    pub p95: Number,
-    pub max: Number,
+    pub avg: Figure,
+    pub p95: Figure,
+    pub max: Figure,
 }
 
 /// The memory and CPU of one workspace.
@@ -403,23 +404,23 @@ pub struct PerfUsage {
     pub cpu: PerfStat,
     pub procs_max: i64,
     pub last_at: i64,
-    pub last_mem_kb: Number,
-    pub last_cpu: Number,
+    pub last_mem_kb: Figure,
+    pub last_cpu: Figure,
     pub last_procs: i64,
 }
 
 /// One of Claude's usage limit windows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfLimit {
     pub pct: PerfStat,
-    pub last_pct: Number,
+    pub last_pct: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub burn_per_hour: Option<Number>,
+    pub burn_per_hour: Option<Figure>,
 }
 
 /// Claude's usage limits.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfLimits {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -433,21 +434,21 @@ pub struct PerfLimits {
 #[serde(rename_all = "camelCase")]
 pub struct PerfMachine {
     pub samples: i64,
-    pub covered_ms: Number,
-    pub pressure_ms: Number,
+    pub covered_ms: Figure,
+    pub pressure_ms: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_stat: Option<PerfStat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load_stat: Option<PerfStat>,
     pub mem_used_pct: PerfStat,
     pub swap_used_pct: PerfStat,
-    pub mem_avail_min_kb: Number,
-    pub mem_total_kb: Number,
+    pub mem_avail_min_kb: Figure,
+    pub mem_total_kb: Figure,
     pub last_at: i64,
-    pub cpu: Vec<Option<Number>>,
-    pub mem: Vec<Option<Number>>,
-    pub load: Vec<Option<Number>>,
-    pub stall: Vec<Option<Number>>,
+    pub cpu: Vec<Option<Figure>>,
+    pub mem: Vec<Option<Figure>>,
+    pub load: Vec<Option<Figure>>,
+    pub stall: Vec<Option<Figure>>,
 }
 
 /// The operation an error failed in.
@@ -491,7 +492,7 @@ pub struct PerfError {
 pub struct Perf {
     pub window: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<Number>,
+    pub at: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
     pub dashboard: PerfDashboard,
@@ -514,8 +515,8 @@ pub struct PerfProc {
     pub pid: i64,
     pub comm: String,
     pub label: String,
-    pub cpu_pct: Number,
-    pub rss_kb: Number,
+    pub cpu_pct: Figure,
+    pub rss_kb: Figure,
     pub children: Vec<Self>,
 }
 
@@ -537,8 +538,8 @@ pub struct PerfProcGroup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     pub procs: i64,
-    pub cpu_pct: Number,
-    pub rss_kb: Number,
+    pub cpu_pct: Figure,
+    pub rss_kb: Figure,
     pub roots: Vec<PerfProc>,
     pub subagents: Vec<PerfSubagent>,
 }

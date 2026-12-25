@@ -302,3 +302,27 @@ fn path_kinds_match_whole_names_and_folders_only() {
         assert_eq!(check(path), want, "{path}");
     }
 }
+#[test]
+fn generated_and_agent_paths_are_told_apart() {
+    let cases = [
+        ("a/node_modules/b.js", true, false),
+        ("dist/a.js", true, false),
+        ("yarn.lock", true, false),
+        ("a.min.js", true, false),
+        ("a.generated.ts", true, false),
+        ("a.generated", false, false),
+        ("dist", false, false),
+        ("CLAUDE.md", false, true),
+        ("a/agents.MD", false, true),
+        (".claude/x/y", false, true),
+        (".github/instructions/a", false, true),
+        ("plugin/skills/x/SKILL.md", false, true),
+        ("skills/SKILL.md", false, false),
+        ("docs/claude.txt", false, false),
+    ];
+
+    for (path, generated, agent) in cases {
+        assert_eq!(is_generated_path(path), generated, "{path}");
+        assert_eq!(is_agent_file(path), agent, "{path}");
+    }
+}

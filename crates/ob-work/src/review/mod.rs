@@ -12,7 +12,6 @@ mod coderabbit_run;
 #[cfg(test)]
 mod coderabbit_tests;
 pub(crate) mod facts;
-mod glob;
 #[cfg(test)]
 mod glob_tests;
 mod hold;
