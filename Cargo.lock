@@ -6468,8 +6468,6 @@ dependencies = [
  "ob-bindings",
  "ob-bindings-run",
  "ob-cli",
- "ob-fs",
- "ob-inbox",
  "ob-pane",
  "ob-prlist",
  "ob-proto",
