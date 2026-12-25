@@ -13,7 +13,7 @@ use ob_gh::{
     search_graphql,
 };
 use pretty_assertions::assert_eq;
-use regex::Regex;
+use regress::Regex;
 use serde_json::{Value, json};
 
 fn fixtures() -> Value {

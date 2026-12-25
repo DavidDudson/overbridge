@@ -6,7 +6,7 @@ use ob_diff::FileDiff;
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
-use crate::comments::{Comments, Side};
+use crate::comments::{Comment, Comments, Side};
 use crate::copy::rows_text;
 use crate::findings::Findings;
 use crate::focus::{FileFocus, hidden, hides_change, reasons, safe_to_skip, shown};
@@ -38,6 +38,7 @@ pub struct DiffState {
     /// The selection runs from it to the cursor.
     mark: Option<usize>,
     comments: Comments,
+    repos: Vec<RepoSection>,
     findings: Findings,
     risks: Risks,
 }
@@ -61,6 +62,7 @@ impl DiffState {
             cursor: 0,
             mark: None,
             comments: Comments::default(),
+            repos: Vec::new(),
             findings: Findings::default(),
             risks: Risks::default(),
         }
@@ -73,6 +75,8 @@ impl DiffState {
         next.everything = self.everything;
         next.relaxed = self.relaxed;
         next.opened.clone_from(&self.opened);
+        next.comments.clone_from(&self.comments);
+        next.repos.clone_from(&self.repos);
         next.set_findings(self.findings.clone(), 1);
         next.set_risks(self.risks.clone(), 1);
         next.set_focus(focus, 1);
@@ -241,8 +245,8 @@ impl DiffState {
     }
 
     #[must_use]
-    pub fn listed(&self, repos: &[RepoSection]) -> Vec<ListRow> {
-        let mut rows = list_rows(&self.files, repos);
+    pub fn listed(&self) -> Vec<ListRow> {
+        let mut rows = list_rows(&self.files, &self.repos);
         if !self.everything {
             rows.retain(|row| {
                 !matches!(row, ListRow::File { file, .. } if self.mask.get(*file) == Some(&Shown::Hidden))
@@ -475,11 +479,13 @@ impl DiffState {
         &self.comments
     }
 
-    /// On a split pair `Side::Old` picks the removed line; other rows have one side. False on a header row and on an empty body.
-    pub fn add_comment(&mut self, side: Side, body: &str) -> bool {
-        let Some(row) = self.layout.row(self.cursor) else {
-            return false;
-        };
+    pub fn set_repos(&mut self, repos: Vec<RepoSection>) {
+        self.repos = repos;
+    }
+
+    #[must_use]
+    pub fn draft_comment(&self, side: Side) -> Option<Comment> {
+        let row = self.layout.row(self.cursor)?;
         let line = match (row, anchor_of(row)) {
             (
                 Row::Pair {
@@ -489,19 +495,69 @@ impl DiffState {
                 _,
             ) if side == Side::Old => *removed,
             (_, Anchor::Line(_, line)) => line,
-            _ => return false,
+            _ => return None,
         };
-        let Some(id) = hunk_of(row) else {
-            return false;
-        };
-        self.comments.add(&self.files, id, line, body)
+        self.comments
+            .draft(&self.files, &self.repos, hunk_of(row)?, line)
+    }
+
+    pub fn save_comment(&mut self, comment: Comment) {
+        self.comments.save(comment);
+    }
+
+    #[must_use]
+    pub fn comments_at_cursor(&self) -> Vec<usize> {
+        self.comment_rows()
+            .into_iter()
+            .filter_map(|(row, index)| (row == self.cursor).then_some(index))
+            .collect()
+    }
+
+    pub fn remove_comment(&mut self) -> bool {
+        let mut here = self.comments_at_cursor();
+        here.sort_by_key(|index| {
+            self.comments
+                .items()
+                .get(*index)
+                .is_some_and(|comment| comment.side == Side::Old)
+        });
+        here.first()
+            .is_some_and(|index| self.comments.remove(*index))
+    }
+
+    #[must_use]
+    pub fn outdated_comments(&self) -> usize {
+        let found = self.comments.locate_all(&self.files, &self.repos);
+        found.iter().filter(|spot| spot.is_none()).count()
+    }
+
+    pub fn drop_outdated_comments(&mut self) {
+        self.comments.drop_outdated(&self.files, &self.repos);
+    }
+
+    pub fn remove_sent_comments(&mut self, sent: &[Comment]) {
+        self.comments.remove_sent(sent);
+    }
+
+    #[must_use]
+    pub fn comment_request(&self) -> Option<String> {
+        self.comments.request(&self.files, &self.repos)
+    }
+
+    #[must_use]
+    pub fn repos(&self) -> &[RepoSection] {
+        &self.repos
+    }
+
+    pub fn keep_cursor_in_view(&mut self, height: usize) {
+        self.reveal(height);
     }
 
     /// `(row, comment index)` in comment order; an outdated comment has no row, one in a folded hunk sits on the hunk header.
     #[must_use]
     pub fn comment_rows(&self) -> Vec<(usize, usize)> {
         let rows = self.layout.window(0, self.layout.len());
-        let located = self.comments.locate_all(&self.files);
+        let located = self.comments.locate_all(&self.files, &self.repos);
         located
             .into_iter()
             .enumerate()
@@ -833,12 +889,34 @@ diff --git a/b.rs b/b.rs
         assert_eq!(diff.selected_text(), "-two\n-three\n+TWO\n+THREE\n");
     }
 
+    fn comment(diff: &mut DiffState, side: Side, body: &str) {
+        let mut draft = diff.draft_comment(side).expect("a line");
+        draft.body = body.to_owned();
+        diff.save_comment(draft);
+    }
+
+    #[test]
+    fn comments_outlive_a_reload_and_leave_by_removal_or_as_outdated() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(3), 20);
+        comment(&mut diff, Side::New, "why");
+        let mut next = diff.replaced(Vec::new(), Vec::new());
+        assert_eq!(
+            (next.comments().items().len(), next.outdated_comments()),
+            (1, 1)
+        );
+        next.drop_outdated_comments();
+        assert_eq!(next.comments().items().len(), 0);
+        assert!(diff.remove_comment());
+        assert!(!diff.remove_comment());
+    }
+
     #[test]
     fn comments_sit_on_their_rows_and_fall_back_when_folded() {
         let mut diff = state();
-        assert!(!diff.add_comment(Side::New, "on the file header"));
+        assert_eq!(diff.draft_comment(Side::New), None);
         diff.move_cursor(Move::Down(4), 20); // the pair three -> THREE
-        assert!(diff.add_comment(Side::New, "why"));
+        comment(&mut diff, Side::New, "why");
         assert_eq!(diff.comment_rows(), vec![(4, 0)]);
         diff.set_mode(Mode::Inline, 20);
         assert_eq!(diff.comment_rows(), vec![(6, 0)]);
@@ -850,13 +928,12 @@ diff --git a/b.rs b/b.rs
     fn comment_on_the_removed_side_of_a_pair() {
         let mut diff = state();
         diff.move_cursor(Move::Down(4), 20); // the pair three -> THREE
-        assert!(diff.add_comment(Side::Old, "why drop it"));
+        comment(&mut diff, Side::Old, "why drop it");
         let [only] = diff.comments().items() else {
             panic!("one comment");
         };
         assert_eq!((only.side, only.text.as_str()), (Side::Old, "three"));
         assert_eq!(diff.comment_rows(), vec![(4, 0)]);
-        assert!(!diff.add_comment(Side::New, "  "));
     }
 
     #[test]

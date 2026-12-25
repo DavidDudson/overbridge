@@ -242,14 +242,14 @@ mod tests {
 
     #[test]
     fn the_file_list_leaves_out_hidden_files_until_everything_is_shown() {
-        let repos = [RepoSection {
+        let repos = vec![RepoSection {
             name: "app".to_owned(),
             error: None,
             files: 2,
         }];
         let files = |state: &DiffState| -> Vec<usize> {
             state
-                .listed(&repos)
+                .listed()
                 .iter()
                 .filter_map(|row| match row {
                     ListRow::File { file, .. } => Some(*file),
@@ -258,6 +258,7 @@ mod tests {
                 .collect()
         };
         let mut state = state();
+        state.set_repos(repos);
         let before = files(&state);
         state.toggle_everything(80);
         assert_eq!((before, files(&state)), (vec![0], vec![0, 1]));

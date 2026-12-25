@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use ob_shellview::js::{self, group, replace_with};
+use ob_shellview::{JSON_SECRET, KEY_SHAPES, SECRET_ARG, USER_PASS};
 use regress::{Match, Regex};
 
 const VALUE: &str = r#""[^"]*"|'[^']*'|[^\s'",;]+"#;
@@ -54,6 +55,10 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "$1***",
         ),
         rule(r"\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}", "i", "$1 ***"),
+        rule(&format!(r"\b{KEY_SHAPES}"), "", "***"),
+        rule(JSON_SECRET, "i", "$1***"),
+        rule(USER_PASS, "", "$1***"),
+        rule(SECRET_ARG, "i", "$1***"),
         Rule {
             re: js::re(&name, "i"),
             to: "$1$2***",
@@ -103,6 +108,7 @@ mod tests {
 
     #[rstest]
     #[case("plain words", "plain words")]
+    #[case("run task_test_integration", "run task_test_integration")]
     #[case("\u{1b}[31mred\u{1b}[0m\u{7}x", "redx")]
     #[case("token ghp_abcdefghijklmnopqrstuvwx here", "token *** here")]
     #[case("API_KEY=abc123 next", "API_KEY=*** next")]
@@ -114,5 +120,34 @@ mod tests {
     )]
     fn blanks(#[case] text: &str, #[case] want: &str) {
         assert_eq!(redact_output(text), want);
+    }
+
+    #[rstest]
+    #[case::json(r#"sent {"token": "hunter2"}"#)]
+    #[case::user("curl -u bob:hunter2 x")]
+    #[case::quoted_user("curl --user 'bob:hunter2' x")]
+    #[case::flag("run --token hunter2")]
+    #[case::stripe("sk_live_hunter2hunter2hunter2")]
+    #[case::npm("npm_hunter2hunter2hunter2")]
+    #[case::google("AIzahunter2hunter2hunter2")]
+    #[case::escaped_key(r#"curl -d "{\"password\":\"hunter2\"}""#)]
+    #[case::escaped_inner_quote(r#"-d "{\"token\":\"ab\\\"hunter2\"}""#)]
+    #[case::escaped_twice(r#"-d "{\\\"token\\\":\\\"hunter2\\\"}""#)]
+    #[case::array(r#"sent {"tokens": ["hunter2"]}"#)]
+    #[case::array_second(r#"sent {"tokens": ["a", "hunter2"]}"#)]
+    #[case::escaped_array(r#"-d "{\"tokens\":[\"a\",\"hunter2\"]}""#)]
+    #[case::unterminated_json(r#"sent {"token": "hunter2"#)]
+    #[case::unterminated_flag(r#"run --token "ab hunter2"#)]
+    #[case::spaced_user(r#"curl -u "John Doe:hunter2" x"#)]
+    #[case::user_escaped_quote(r#"curl -u "bob:ab\"hunter2" x"#)]
+    #[case::private_key_flag("run --private-key hunter2 x")]
+    #[case::domain_user(r#"curl -u "CORP\bob:hunter2" x"#)]
+    #[case::unterminated_user(r#"curl -u "bob:ab hunter2"#)]
+    fn leaks_nothing(#[case] text: &str) {
+        assert!(
+            !redact_output(text).contains("hunter2"),
+            "{}",
+            redact_output(text)
+        );
     }
 }

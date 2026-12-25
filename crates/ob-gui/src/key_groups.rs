@@ -131,6 +131,11 @@ const DIFF: &[Row] = &[
     row(&["s"], "Stage"),
     row(&["u"], "Unstage"),
     row(&["R"], "Revert"),
+    row(&["i"], "Comment on the line"),
+    row(&["I"], "Comment on the removed line"),
+    row(&["x"], "Remove the line's comment"),
+    row(&["X"], "Remove outdated comments"),
+    row(&["ctrl-enter"], "Send the comments to the agent"),
 ];
 const LOCAL_REVIEW: &[Row] = &[
     DOWN,
