@@ -94,7 +94,6 @@ const fn block(family: Family) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// `CLAUDE.md`, skills, `.claude/` and their like.
 fn split_name(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
@@ -147,6 +146,7 @@ fn is_skill_file(path: &str) -> bool {
     }
 }
 
+/// `CLAUDE.md`, skills, `.claude/` and their like.
 #[must_use]
 pub fn is_agent_file(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
