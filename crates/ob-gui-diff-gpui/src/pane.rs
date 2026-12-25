@@ -159,6 +159,14 @@ fn bar_text(
     (place, failure)
 }
 
+const fn edit_step(command: Command) -> Option<bool> {
+    match command {
+        Command::OlderEdit => Some(true),
+        Command::NewerEdit => Some(false),
+        _ => None,
+    }
+}
+
 #[derive(Debug)]
 pub struct DiffPane {
     state: DiffState,
@@ -406,6 +414,13 @@ impl DiffPane {
         let fresh = trail.seq != self.trail.seq;
         self.trail = trail;
         fresh && self.goto_latest()
+    }
+
+    fn step_edit(&mut self, older: bool) {
+        match self.trail.step(self.state.current_file(), older) {
+            Some(file) => self.goto_file(file),
+            None => self.refused = Some("no recent edit in this diff"),
+        }
     }
 
     fn goto_latest(&mut self) -> bool {
@@ -969,12 +984,8 @@ impl Pane<AnyElement> for DiffPane {
             self.effects.push(effect);
             return KeyOutcome::Consumed;
         }
-        if matches!(command, Command::OlderEdit | Command::NewerEdit) {
-            let older = command == Command::OlderEdit;
-            match self.trail.step(self.state.current_file(), older) {
-                Some(file) => self.goto_file(file),
-                None => self.refused = Some("no recent edit in this diff"),
-            }
+        if let Some(older) = edit_step(command) {
+            self.step_edit(older);
             return KeyOutcome::Consumed;
         }
         let effect = apply(&mut self.state, command, self.rows);
