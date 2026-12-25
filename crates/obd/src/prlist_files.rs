@@ -1,12 +1,12 @@
 //! What the PR list route reads besides GitHub.
 //!
 //! The webhook hints, the repo registry and a repo's CI gate pattern, shared with the
-//! native CLI through `ob-prlist`. Here the gate pattern is compiled with the `regex` crate.
+//! native CLI through `ob-prlist`. Both compile a gate pattern with `regress`.
 
 use std::path::Path;
 
 use ob_config::RootLayers;
-use regex::{Regex, RegexBuilder};
+use regress::Regex;
 
 pub(crate) use ob_prlist::drop_hints;
 
@@ -21,10 +21,26 @@ pub(crate) fn gate_lookup<'a>(
     layers: &'a RootLayers,
     root: &Path,
 ) -> impl Fn(&str) -> Option<Regex> + 'a {
-    ob_config::gate_lookup(layers, root, |pattern| {
-        RegexBuilder::new(pattern)
-            .case_insensitive(true)
-            .build()
-            .ok()
-    })
+    ob_config::gate_lookup(layers, root, |pattern| Regex::with_flags(pattern, "i").ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gate_matches_as_the_cli_matches_it() {
+        let root = tempfile::tempdir().unwrap();
+        let yaml = ob_config::parse_yaml(
+            "owners:\n  acme:\n    ci:\n      gates: ['^build \\d$']\n",
+            "config.yml",
+        )
+        .unwrap();
+        let layers = ob_config::root_layers_from(Some(&yaml), "config.yml").unwrap();
+        let gate = gate_lookup(&layers, root.path())("acme/widget").unwrap();
+        let hit = |check: &str| gate.find(check).is_some();
+
+        assert!(hit("Build 3"));
+        assert!(!hit("build \u{663}"));
+    }
 }

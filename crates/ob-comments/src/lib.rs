@@ -263,6 +263,7 @@ struct Collect {
     comments: Vec<AddedComment>,
     run: Vec<AddedComment>,
     generated: bool,
+    new_file: bool,
 }
 
 impl Collect {
@@ -279,7 +280,7 @@ impl Collect {
             .join("\n");
         let header = first.line <= HEADER_LINES;
 
-        if header && js::is_match(&GENERATED_TEXT, &text) {
+        if header && self.new_file && js::is_match(&GENERATED_TEXT, &text) {
             self.generated = true;
         } else if !(header && js::is_match(&LICENCE, &text)) {
             self.comments.append(&mut self.run);
@@ -289,6 +290,25 @@ impl Collect {
     }
 
     /// `in_block` carries an open block comment to the next line.
+    fn kept_line(&mut self, text: &str, line: u64) {
+        let text = js::trim(text);
+
+        self.generated |= line <= HEADER_LINES
+            && ["//", "#", "/*", "*", "<!--", "--"]
+                .iter()
+                .any(|marker| text.starts_with(marker))
+            && js::is_match(&GENERATED_TEXT, text);
+    }
+
+    fn context_line(&mut self, raw: &str, line: u64) -> u64 {
+        let Some(context) = raw.strip_prefix(' ') else {
+            return line;
+        };
+
+        self.kept_line(context, line);
+        line.saturating_add(1)
+    }
+
     fn add_line(&mut self, text: &str, line: u64, family: Option<Family>, in_block: &mut bool) {
         let was_block = *in_block;
         let scan = family.map(|fmt| comment_in(text, fmt, was_block));
@@ -336,7 +356,10 @@ pub fn added_comments(path: &str, diff: &str) -> Added {
         return Added::default();
     }
 
-    let mut collect = Collect::default();
+    let mut collect = Collect {
+        new_file: diff.starts_with("@@ -0,0 ") || diff.contains("\n@@ -0,0 "),
+        ..Collect::default()
+    };
     let mut line: u64 = 0;
     let mut in_block = false;
 
@@ -345,13 +368,15 @@ pub fn added_comments(path: &str, diff: &str) -> Added {
             collect.end_run();
             line = start;
             in_block = false;
+        } else if let Some(old) = raw.strip_prefix('-').filter(|_| !raw.starts_with("---")) {
+            collect.kept_line(old, line);
         } else if !is_skipped_diff_line(raw) {
             if let Some(text) = raw.strip_prefix('+') {
                 collect.add_line(text, line, family, &mut in_block);
                 line = line.saturating_add(1);
             } else {
                 collect.end_run();
-                line = line.saturating_add(u64::from(raw.starts_with(' ')));
+                line = collect.context_line(raw, line);
             }
         }
     }
