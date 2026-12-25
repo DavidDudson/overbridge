@@ -154,6 +154,7 @@ pub(crate) fn prs(meta: &Path, kind: &str) -> prs::Input {
         } else {
             Vec::new()
         },
+        review_env: None,
     }
 }
 

@@ -15,6 +15,8 @@ pub struct Input {
     pub silence: Silence,
     #[serde(default)]
     pub envs: Vec<Env>,
+    #[serde(default, rename = "reviewEnv")]
+    pub review_env: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -87,6 +89,7 @@ pub fn prs(input: Input) -> Prs {
         rows,
         silence,
         envs,
+        review_env,
     } = input;
     let reviews = kind == "reviews";
     let rows = rows
@@ -107,5 +110,12 @@ pub fn prs(input: Input) -> Prs {
         })
         .collect();
 
-    Prs { kind, at, rows }
+    let review_env = review_env.filter(|_| reviews);
+
+    Prs {
+        kind,
+        at,
+        rows,
+        review_env,
+    }
 }

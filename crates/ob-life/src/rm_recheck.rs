@@ -130,12 +130,14 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
     if is_orchestration_tab(site.ws)
         || field_truthy(record, "review")
         || record.get("admin").is_some()
-        || count_proposals(&meta, site.ws, &["pending", "changed"]) > 0
     {
         return Err(Kept::Excluded);
     }
     let git = Git::default();
     let cache = claimed_cache(read_top_cache(&meta, site.ws), site.claims);
+    if !has_merged(&cache) && count_proposals(&meta, site.ws, &["pending", "changed"]) > 0 {
+        return Err(Kept::Excluded);
+    }
     let finished = has_merged(&cache)
         || has_open_pr(&cache)
         || live_state(&meta, site.ws, i128::from(subject.now_ms)) == Some("empty")
@@ -309,5 +311,36 @@ mod tests {
         std::fs::write(dir.path().join("agent/w1.json"), text).expect("record");
 
         assert_eq!(ended_for_good(dir.path(), "w1"), want);
+    }
+
+    #[rstest]
+    #[case::merged(r#"{"links":[],"at":1,"merged":{}}"#, Ok(()))]
+    #[case::unmerged(r#"{"links":[],"at":1}"#, Err(Kept::Excluded))]
+    fn open_proposals_keep_only_an_unmerged_workspace(
+        #[case] cache: &str,
+        #[case] want: Result<(), Kept>,
+    ) {
+        let (_dir, env) = world("{}", cache);
+        let meta = env.meta();
+        std::fs::create_dir_all(meta.join("propose")).expect("propose folder");
+        std::fs::write(
+            meta.join("propose/w1.json"),
+            r#"{"v":1,"nextId":2,"proposals":[{"id":1,"rev":1,"dir":"/x","file":"a","kind":"comments","why":"w","diff":"d","applied":false,"status":"pending"}]}"#,
+        )
+        .expect("proposals");
+        let record = Record::new();
+        let site = Site {
+            env: &env,
+            ws: "w1",
+            claims: &[],
+        };
+        let subject = Subject {
+            site: &site,
+            record: &record,
+            now_ms: 0,
+            git_limit: Duration::from_secs(5),
+        };
+
+        assert_eq!(cleanable(&subject), want);
     }
 }

@@ -716,7 +716,7 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
         (
             json!({"ws": "ws1", "at": 0, "links": [], "buttons": []}),
             json!({"at": 7, "rows": [ranked], "notes": ["n"]}),
-            json!({"kind": "reviews", "at": 0, "rows": []}),
+            json!({"kind": "reviews", "at": 0, "rows": [], "reviewEnv": false}),
             Err("no view prs/other".to_owned()),
         )
     );

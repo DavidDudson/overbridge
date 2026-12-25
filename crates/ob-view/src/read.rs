@@ -700,6 +700,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 pub struct Settings {
     pub look: Registry,
     pub decorators: Vec<SidebarDecorator>,
+    pub review_env: Option<bool>,
     pub worklist: Option<std::sync::Arc<Value>>,
 }
 
@@ -710,6 +711,7 @@ impl Settings {
         Self {
             look: look(root),
             decorators: decorators(root),
+            review_env: Some(root.pointer("/review-env/enabled") == Some(&Value::Bool(true))),
             worklist: None,
         }
     }
@@ -755,6 +757,13 @@ fn decorators(root: &Value) -> Vec<SidebarDecorator> {
             })
         })
         .collect()
+}
+
+fn prs_view(meta: &Path, kind: &str, settings: &Settings) -> Result<Value, ViewError> {
+    let mut input = caches::prs(meta, kind);
+
+    input.review_env = settings.review_env;
+    model(&prs::prs(input))
 }
 
 /// [`view`] with the card rows and decorators of `settings`.
@@ -877,7 +886,7 @@ pub fn view_with(
             input.facts = facts(&input.cache.rows);
             model(&worklist::worklist(input))
         }
-        ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(caches::prs(meta, kind))),
+        ("prs", Some(kind @ ("prs" | "reviews"))) => prs_view(meta, kind, settings),
         _ => Err(no_view()),
     }
 }

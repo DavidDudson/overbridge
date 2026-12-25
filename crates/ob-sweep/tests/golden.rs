@@ -135,7 +135,6 @@ fn verdicts() -> Res<()> {
             workspace: &workspace,
             merged: bool_of(&raw["merged"], "merged")?,
             now: u64_of(&raw["now"], "now")?,
-            open_proposals: u64_of(&raw["openProposals"], "openProposals")?,
             agent: match raw.get("agent") {
                 Some(agent) => de(agent)?,
                 None => AgentFacts::default(),
