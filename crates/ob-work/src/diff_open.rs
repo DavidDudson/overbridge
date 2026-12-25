@@ -9,7 +9,7 @@ use crate::diff::absolute;
 use crate::git::run as git_out;
 use crate::node_args::parse;
 use crate::{Exit, Io};
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 
 /// What opens a link: the desktop's opener, or a recorder in a test.
 pub(crate) trait Opener {
@@ -97,7 +97,8 @@ fn web_link_of(abs: &str) -> Option<String> {
     let (Some(top), Some(sha), Some(slug)) = (
         read(&["rev-parse", "--show-toplevel"]),
         read(&["rev-parse", "HEAD"]),
-        read(&["remote", "get-url", "origin"]).and_then(|url| github_slug(&url)),
+        read(&["remote", "get-url", "origin"])
+            .and_then(|url| url.parse::<GithubRepo>().ok().map(|repo| repo.to_string())),
     ) else {
         return None;
     };

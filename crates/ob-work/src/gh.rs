@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
 use ob_gh::{ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, read_locally};
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 use serde_json::Value;
 
 use crate::git::run as git_out;
@@ -18,7 +18,10 @@ use crate::{Exit, Io, Server};
 
 /// `owner/name` of the repo checked out in `dir`, from its `origin`.
 pub(crate) fn slug_of_dir(dir: &Path) -> Option<String> {
-    github_slug(&git_out(dir, &["remote", "get-url", "origin"])?)
+    git_out(dir, &["remote", "get-url", "origin"])?
+        .parse::<GithubRepo>()
+        .ok()
+        .map(|repo| repo.to_string())
 }
 
 /// One repo claim: name, branch and PR.

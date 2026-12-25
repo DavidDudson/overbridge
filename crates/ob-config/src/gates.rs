@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 
-use ob_ids::github_slug;
+use ob_ids::GithubRepo;
 
 use crate::{RootLayers, resolve_config};
 
@@ -26,7 +26,10 @@ pub fn registry(root: &Path) -> Vec<(String, String)> {
         .iter()
         .filter_map(|(name, spec)| {
             let url = spec.as_table()?.get("url")?.as_str()?;
-            Some((name.clone(), github_slug(url)?.to_lowercase()))
+            Some((
+                name.clone(),
+                url.parse::<GithubRepo>().ok()?.to_string().to_lowercase(),
+            ))
         })
         .collect()
 }
