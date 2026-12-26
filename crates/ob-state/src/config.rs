@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::registry::{Override, Registry};
+use crate::steps::KindWords;
 
 /// Overrides of the card rows, by key.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -15,6 +16,8 @@ use crate::registry::{Override, Registry};
 pub struct StateSection {
     /// One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.
     pub rows: Vec<Override>,
+    /// More labels and title types that make an item a spike, performance or bug item, which sets its step list.
+    pub kinds: Vec<KindWords>,
 }
 
 impl Section for StateSection {

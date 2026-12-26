@@ -813,6 +813,39 @@
             "additionalProperties": false
           },
           "default": []
+        },
+        "kinds": {
+          "description": "More labels and title types that make an item a spike, performance or bug item, which sets its step list.",
+          "type": "array",
+          "items": {
+            "description": "More labels and title types that make an item a kind of work, beside the built-in ones.",
+            "type": "object",
+            "properties": {
+              "kind": {
+                "description": "What kind of work the item is.",
+                "type": "string",
+                "enum": [
+                  "feature",
+                  "bug",
+                  "spike",
+                  "performance"
+                ]
+              },
+              "words": {
+                "description": "Item labels, or conventional title types (`perf` of `perf(gh): …`), matched without regard to case.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "words"
+            ]
+          },
+          "default": []
         }
       },
       "x-reload": "hot",
