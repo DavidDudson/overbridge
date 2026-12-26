@@ -156,7 +156,7 @@ const TURNS: &[Row] = &[
     row(&["l", "right"], "Unfold"),
     row(&["h", "left"], "Fold"),
     row(&[" "], "Show or hide its files"),
-    row(&["enter"], "Show its diff"),
+    row(&["enter", "d"], "Show its diff"),
     row(&["e"], "Open the file in the editor"),
     row(&["a"], "Show all turns or the latest three"),
     row(&["t"], "Category totals"),

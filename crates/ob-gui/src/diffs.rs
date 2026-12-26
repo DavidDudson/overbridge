@@ -278,9 +278,12 @@ impl Diffs {
         &mut self,
         workspace: &str,
         at: u64,
-        (repo, path): (&str, &str),
+        file: Option<(&str, &str)>,
     ) -> Result<(), String> {
         self.switch(workspace, Scope::Turn, Some(at))?;
+        let Some((repo, path)) = file else {
+            return Ok(());
+        };
         let folders = self.folders.get(workspace);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         let found = pane
@@ -579,7 +582,7 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obg-turn-{}", std::process::id()));
         let (mut diffs, sent) = diffs_on(&dir, "{}");
         diffs.open("work").expect("opens");
-        let shown = diffs.show_turn("work", 1000, ("repo", "a.txt"));
+        let shown = diffs.show_turn("work", 1000, Some(("repo", "a.txt")));
         let asked = sent.lock().expect("lock").last().cloned();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
