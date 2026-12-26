@@ -42,11 +42,14 @@ When the branch has a PR, read its cached status first. `overbridge pr status` g
 overbridge sync-main              # per sync.strategy, merge when unset
 overbridge sync-main --merge      # merge
 overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
+overbridge sync-main --check      # the three facts only
 ```
 
-Before a rebase, run `git fetch origin <branch>` and check that the branch is only yours: every commit in
-`git log --format=%ae origin/<default>..origin/<branch>` is from `git config user.email`. If not, use
-`sync-main --merge`. A branch with no copy on origin needs no check.
+Before a rebase, run `sync-main --check`. It changes no branch and reports three facts, which every run also carries. A fact it cannot read is `false`.
+
+- `onlyMine`: every commit on the branch's copy on origin is from `git config user.email`, or there is no copy. If `false`, use `sync-main --merge`.
+- `staleBase`: the branch sits on commits you did not write, up to `oldBaseTip`. See "Rebase only" below.
+- `safeToForce`: `sync.strategy` is `rebase`, `onlyMine`, no stale base, and origin holds nothing the rebase does not replay.
 
 It prints JSON and never pushes. It refuses (exit 1, `status: "refused"`, with a `reason`) on:
 - A dirty tree.
@@ -60,14 +63,15 @@ Otherwise it enables `rerere` and fetches the default branch on its own. (A mult
 - `merged` / `rebased`: clean. Go to step 3.
 - `conflict` (exit 1): it stopped at the first conflict and left it in place, with the unmerged `files`. Go to step 2. A rebase stops at each conflicting commit: resolve it, then run `git rebase --continue`.
 
-**Rebase only, branch built on a merged branch.** Before the rebase, look at `git log --oneline origin/<default>..HEAD`. Commits you did not write mean the branch was stacked on another one. If that branch has since merged (especially by squash), the default branch holds its changes under different SHAs. A plain rebase then replays the stale originals and conflicts on each. `<old-base-tip>` is the parent of your first own commit in that list:
+**Rebase only, branch built on a merged branch.** `staleBase: true` means the branch was stacked on another one. If that branch has since merged (especially by squash), the default branch holds its changes under different SHAs. A plain rebase then replays the stale originals and conflicts on each. Rebase only your own commits, before any rebasing `sync-main`:
 
 ```sh
-git merge-base --is-ancestor <old-base-tip> origin/<default> && echo "plain rebase is fine" || echo "use --onto"
-git rebase --onto origin/<default> <old-base-tip>    # after checking git log --oneline <old-base-tip>..HEAD lists exactly your commits
+git branch -f <branch>-pre-rebase-backup              # before the rebase; stop if it fails
+git log --oneline <oldBaseTip>..HEAD                  # lists exactly your commits
+git rebase --onto origin/<default> <oldBaseTip>
 ```
 
-Do that before a rebasing `sync-main`, which would replay them.
+This path drops commits from the branch, so it is never pushed unasked: show the range-diff and ask once (step 3).
 
 ## 2. Resolve conflicts by intent
 
@@ -104,11 +108,9 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 **Rebase:**
 
 1. Compare with the backup so nothing was lost: `git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`.
-2. The rewrite changes published history. Push with `git push --force-with-lease` without asking only when all of these hold; `sync.strategy: rebase` is then the agreement:
-   - `sync.strategy` is `rebase`.
-   - The branch is only yours (step 1).
+2. The rewrite changes published history. Push with `git push --force-with-lease=<branch>:<remoteTip>`, where `<remoteTip>` is the value the `sync-main` run reported (empty when it reported none), so a remote that moved since is rejected. Push without asking only when both hold; `sync.strategy: rebase` is then the agreement:
+   - The `sync-main` run that rebased said `safeToForce: true`.
    - The range-diff shows nothing lost.
-   - `git merge-base --is-ancestor origin/<branch> <branch>-pre-rebase-backup` passes (origin holds nothing you did not replay).
 3. Otherwise show the range-diff result and ask the user once before that push.
 
 - If no one can answer (a watch-started run) and a condition fails, do not push. Report the range-diff and the backup ref, and leave the push to the user.

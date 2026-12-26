@@ -1012,6 +1012,32 @@
             }
           },
           {
+            "name": "pr_body",
+            "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, type block, closing line. Publishes nothing.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "check": {
+                  "type": "boolean",
+                  "description": "Validate the body [boolean, e.g. true]"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "PR type: feat, fix, perf, refactor, deps, docs, chore, test or ci [string, e.g. \"fix\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "PR body text [string, e.g. \"Why, then change bullets\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "plan_page",
             "description": "Check a plan manifest is ready to approve (designs, example contracts, benchmark baselines, a short essence), then render it beside the manifest as plan.html for the artifact tool to publish.",
             "inputSchema": {
@@ -2081,6 +2107,10 @@
                 "rebase": {
                   "type": "boolean",
                   "description": "Rebase, whatever sync.strategy says [boolean, e.g. true]"
+                },
+                "check": {
+                  "type": "boolean",
+                  "description": "Only report onlyMine, staleBase and safeToForce; changes no branch [boolean, e.g. true]"
                 }
               },
               "required": [],
