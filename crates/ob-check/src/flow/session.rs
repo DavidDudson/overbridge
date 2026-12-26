@@ -6,7 +6,7 @@ use super::{
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
     peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
     record_waits, recorded_for, redact_command, refused, skips_queue, supervise, system_clock_ms,
-    wait_for_start,
+    usage_report_path, wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -288,10 +288,10 @@ impl Session<'_, '_> {
     }
 
     fn usage_report(&self) -> Option<PathBuf> {
-        let dir = self.ctx.meta.join("check-usage");
-        std::fs::create_dir_all(&dir).ok()?;
+        let report = usage_report_path(self.dir, &self.me);
+        std::fs::create_dir_all(report.parent()?).ok()?;
 
-        Some(std::path::absolute(dir).ok()?.join(file_name(&self.me)))
+        std::path::absolute(report).ok()
     }
 
     fn profile_file(&self) -> PathBuf {
