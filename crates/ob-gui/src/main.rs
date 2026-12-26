@@ -64,6 +64,7 @@ mod requests_view;
 mod review_diff;
 mod review_host;
 mod running;
+mod running_list;
 mod running_panel_view;
 mod running_view;
 mod screens;

@@ -118,6 +118,9 @@ const RUNNING: &[Row] = &[
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
     row(&["x"], "Stop the left over apps"),
+    row(&["1", "2", "3", "4", "5"], "Toggle a filter chip"),
+    row(&["<", ">"], "Sort column"),
+    row(&["S"], "Reverse the sort"),
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
