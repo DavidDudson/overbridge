@@ -10,7 +10,7 @@ requires: gh-stack
 
 Sync when the user asks, the branch conflicts with the default branch, the branch needs a change that landed there, or GitHub blocks the merge until it is up to date (merge state `BEHIND`). Being behind alone is not a reason: say so and stop.
 
-There are two modes, picked by `sync.strategy` in `overbridge.yml` (`overbridge config get sync.strategy`; unset means `merge`). `sync-main` follows it; pass `--merge` or `--rebase` only when the user asks for the other one.
+There are two modes, picked by `sync.strategy` in `overbridge.yml` (`mcp__overbridge__config_get {"key": "sync.strategy"}`; unset means `merge`). `sync-main` follows it; pass `--merge` or `--rebase` only when the user asks for the other one.
 
 - **Merge** never rewrites commits, so it is safe on a branch other people build on.
 - **Rebase** rewrites commits.
@@ -31,7 +31,7 @@ Before any of those writes, call `mcp__overbridge__stack_verify {"fix": true}`. 
 
 ## 1. Sync
 
-When the branch has a PR, read its cached status first. `overbridge pr status` gives `base.behind`, `base.conflicts` and the conflicting `base.files`. Use `--fresh` only in these cases:
+When the branch has a PR, read its cached status first. `mcp__overbridge__pr_status` gives `base.behind`, `base.conflicts` and the conflicting `base.files`. Use `--fresh` only in these cases:
 - Its `head` is not your `git rev-parse HEAD`.
 - It was read before the event that brought you here.
 - Something changed on the same head since (a check finished).
@@ -97,7 +97,7 @@ Stage each file as you finish. Then run `rg -n '^(<<<<<<<|=======|>>>>>>>)' .` t
 
 ## 3. Verify, commit, push
 
-Run the repo's checks on what changed (`overbridge config get commands.typecheck`, `commands.test`; unset means none). Run each through `overbridge check <repo> -- <command>`.
+Run the repo's checks on what changed (`mcp__overbridge__config_get {"key": "commands.typecheck"}`, `commands.test`; unset means none). Run each through `overbridge check <repo> -- <command>`.
 
 - Exit 124 is the hard time limit: split it into smaller, tighter-scoped checks.
 - Exit 137 is a CPU stall: report it, do not retry in a loop.
@@ -117,7 +117,7 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 - If the push is rejected, fetch, read what they added and rebase again. Never use a bare `--force`.
 - Leave the backup ref and name it in the report. Give `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
-When `approvals.comments` is `true` (`overbridge ship prepare`) and resolving a conflict meant writing new lines (not just taking one side):
+When `approvals.comments` is `true` (`mcp__overbridge__ship_prepare`) and resolving a conflict meant writing new lines (not just taking one side):
 1. Run `propose-changes` in comments mode before the push.
 2. Commit the files `propose_review` listed in `commit` as their own commit.
 3. Run `propose_clear`.
@@ -130,7 +130,7 @@ mcp__overbridge__pr_context {"fresh": true}  # merge state and conflict facts fo
 
 `BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it.
 
-Stop once everything is pushed, and say CI is left to the watch. The watch brings the workspace back if the update broke the build (`pickup`'s `ci.md` says how to fix it then). When `overbridge ship prepare` prints `"watch": false`, nothing follows CI: say so, and give the user the PR's checks link instead. It prints this when the watch is off, or does not cover this repo or this PR.
+Stop once everything is pushed, and say CI is left to the watch. The watch brings the workspace back if the update broke the build (`pickup`'s `ci.md` says how to fix it then). When `mcp__overbridge__ship_prepare` prints `"watch": false`, nothing follows CI: say so, and give the user the PR's checks link instead. It prints this when the watch is off, or does not cover this repo or this PR.
 
 ## Rules
 

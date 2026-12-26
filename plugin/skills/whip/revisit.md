@@ -15,12 +15,12 @@ mcp__overbridge__ahead {}  # live workspaces whose HEAD holds commits origin/<de
 Each row has `ws`, `repo`, `branch`, `session`, `ahead`, `behind`, `subjects`, `lastCommit`, `pr` and `dirty`. `session` is the Claude session name, equal to the workspace name. `behind` is how far main has moved. `subjects` are newest first. `pr` is present when recorded.
 Iceboxed workspaces, detached HEADs and branches with nothing ahead are not in it.
 
-Then `ListAgents`. Match each row's `session` to a row by exact name. A session started before sessions were named may carry an auto name. If none matches, skip the workspace with "no session" and say `overbridge tab <ws>` reopens it.
+Then `ListAgents`. Match each row's `session` to a row by exact name. A session started before sessions were named may carry an auto name. If none matches, skip the workspace with "no session" and say `mcp__overbridge__tab {"workspace": "<ws>"}` reopens it.
 
 ## 2. Skip what needs no assessment
 
 One `gh pr list -R OWNER/REPO --state merged --limit 100 --json number,headRefName,mergedAt` per repo
-(`overbridge repo ls` gives the URL). Skip a row when:
+(`mcp__overbridge__repo_ls` gives the URL). Skip a row when:
 
 | condition | reason |
 | --- | --- |
@@ -50,7 +50,7 @@ and the session stalls on the refusal.
 
 ## 4. Report
 
-One table, in `overbridge ahead` order:
+One table, in `mcp__overbridge__ahead` order:
 
 ```
 | ws | branch | ahead/behind | pr | action | reason |

@@ -9,18 +9,18 @@ mcp__overbridge__pr_checks {"repo": "<repo>", "pr": "<pr>"}   # the pr_checks to
 mcp__overbridge__pr_context {"repo": "<repo>", "pr": "<pr>"}  # each failing check with its log tail, from the cached bundle
 ```
 
-`<repo>` is the name `overbridge status` shows. On a stack, the watch's task names the layer that failed. Move to it with `gh stack up` or `gh stack down`, then call `mcp__overbridge__pr_record {"repo": "<repo>"}` so the claim follows the layer.
+`<repo>` is the name `mcp__overbridge__status` shows. On a stack, the watch's task names the layer that failed. Move to it with `gh stack up` or `gh stack down`, then call `mcp__overbridge__pr_record {"repo": "<repo>"}` so the claim follows the layer.
 
-- **Gates** are checks that wait for a person (a policy or approval bot, a visual-review check). `ci.gates` in the root `config.yml` lists them as regexes, and `overbridge pr status` reports them apart. Identify new ones by name, and tell the user which you are treating as gates and to add them to `ci.gates`. A pending gate is not a failure: hand the user its link and say it needs their approval. Never rerun it.
+- **Gates** are checks that wait for a person (a policy or approval bot, a visual-review check). `ci.gates` in the root `config.yml` lists them as regexes, and `mcp__overbridge__pr_status` reports them apart. Identify new ones by name, and tell the user which you are treating as gates and to add them to `ci.gates`. A pending gate is not a failure: hand the user its link and say it needs their approval. Never rerun it.
 
-Put each failing check on the task list (`../workspace/tasks.md`): `overbridge task add "<pr> <check>: <class>" --kind ci`. Skip this if `overbridge task ls` already has it, or has one task for the PR's red CI. Resolve it `done` once its fix is pushed or its rerun requested. Use `blocked` for a gate, naming who approves, and `skipped` for breakage that is not from this branch.
+Put each failing check on the task list (`../workspace/tasks.md`): `mcp__overbridge__task_add {"title": "<pr> <check>: <class>", "kind": "ci"}`. Skip this if `mcp__overbridge__task_ls` already has it, or has one task for the PR's red CI. Resolve it `done` once its fix is pushed or its rerun requested. Use `blocked` for a gate, naming who approves, and `skipped` for breakage that is not from this branch.
 
-For each failing check, by class (`overbridge pr status` gives it):
+For each failing check, by class (`mcp__overbridge__pr_status` gives it):
 
-- **`fail`** (the log tail shows a merge conflict, type error or test failure from your change): fix it. For a conflict with its base or a fix it needs from there, use the `merge-main` skill on a normal PR. On a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Read the failing step from `overbridge pr context` (`--fresh` when its `head` is not your `git rev-parse HEAD`). For more, run `overbridge ci logs <repo> --pr <pr>` (trimmed, cached; `--tail <n>` for more lines, `--run <id>` for one run). Never run `gh run view --log-failed`.
-- **`infra`** (a timeout, a 5xx downloading a tool, a lost runner): rerun it with `overbridge ci rerun <repo> --pr <pr> --check <name>`. The budget is 2 reruns per check per commit, and the command refuses after that: then treat it as real and surface it.
-- **`cancel`** (a person or a newer push stopped the run): check the head SHA is current, then rerun it once with `overbridge ci rerun`. If it stays cancelled, surface it.
+- **`fail`** (the log tail shows a merge conflict, type error or test failure from your change): fix it. For a conflict with its base or a fix it needs from there, use the `merge-main` skill on a normal PR. On a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Read the failing step from `mcp__overbridge__pr_context` (`--fresh` when its `head` is not your `git rev-parse HEAD`). For more, run `overbridge ci logs <repo> --pr <pr>` (trimmed, cached; `--tail <n>` for more lines, `--run <id>` for one run). Never run `gh run view --log-failed`.
+- **`infra`** (a timeout, a 5xx downloading a tool, a lost runner): rerun it with `mcp__overbridge__ci_rerun {"repo": "<repo>", "pr": "<pr>", "check": "<name>"}`. The budget is 2 reruns per check per commit, and the command refuses after that: then treat it as real and surface it.
+- **`cancel`** (a person or a newer push stopped the run): check the head SHA is current, then rerun it once with `mcp__overbridge__ci_rerun`. If it stays cancelled, surface it.
 - **Unrelated** (breakage already on the base, an outage affecting every PR): surface it to the user and don't chase it.
-- A `fail` you judge a flake (it passes on a rerun): `overbridge ci rerun`, within the same budget.
+- A `fail` you judge a flake (it passes on a rerun): `mcp__overbridge__ci_rerun`, within the same budget.
 
 Then commit, push, and stop. Never declare the build green unless a read shows every non-gate check passed. When you stop after a push, say CI is left to the watch. Never rerun an approval gate hoping it turns green.

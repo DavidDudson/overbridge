@@ -1,9 +1,9 @@
 # Claim the branch
 
 Each item gets its own workspace, named for it (`ENG-123`, `gh-app-12`). Stay in the one you are in when the work is
-related (the affinity table in the `workspace` skill's `items.md`, `../workspace/items.md` from this skill's folder). Look at `overbridge status`:
+related (the affinity table in the `workspace` skill's `items.md`, `../workspace/items.md` from this skill's folder). Look at `mcp__overbridge__status`:
 
-- **This workspace is already on this item**: `overbridge start` opened it for you. This means `mine` in the brief, or a claimed branch whose `overbridge item from-branch` is `<id>` (`null` means the branch names no item): Go to step 5.
+- **This workspace is already on this item**: `overbridge start` opened it for you. This means `mine` in the brief, or a claimed branch whose `mcp__overbridge__item_from_branch` is `<id>` (`null` means the branch names no item): Go to step 5.
 - **This workspace holds no claims** (a fresh `scratch` or by-hand workspace): claim in place.
 - **Anything else**: the cases are below. These are a stack, or an item that builds on this workspace's open PR. They are also a `task/` branch with no PR, or a claim for a different item.
 
@@ -20,9 +20,9 @@ The brief never proposes a branch that exists and that no workspace claims. When
 
 ### Other cases
 
-- **This workspace holds a stack**: the item's branch is a layer already. `overbridge start <repo> --stack <id>...` built it; `overbridge status` shows a `stack` column and the prompt lists the layers. If it is layer 1, go to step 5. For a later layer, run `gh stack up` until HEAD is on its branch. Then call `mcp__overbridge__pr_record {"repo": "<repo>"}` to move the claim, and go to step 5.
+- **This workspace holds a stack**: the item's branch is a layer already. `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>..."], "stack": true}` built it; `mcp__overbridge__status` shows a `stack` column and the prompt lists the layers. If it is layer 1, go to step 5. For a later layer, run `gh stack up` until HEAD is on its branch. Then call `mcp__overbridge__pr_record {"repo": "<repo>"}` to move the claim, and go to step 5.
   Never `overbridge checkout` or `gh stack init/add` a layer that exists.
-- **The item builds on this workspace's open PR**: it is the next layer of a stack here. This applies when the user says "on top of this", or the item depends on the current branch. If the current branch is not in a stack yet, run `gh stack init` on it. Then run `gh stack add <branch>` (the item's branch, `overbridge item branch <id>`), then `overbridge pr <repo>`, and go to step 5. Never a new workspace for a layer.
+- **The item builds on this workspace's open PR**: it is the next layer of a stack here. This applies when the user says "on top of this", or the item depends on the current branch. If the current branch is not in a stack yet, run `gh stack init` on it. Then run `gh stack add <branch>` (the item's branch, `mcp__overbridge__item_branch {"id": "<id>"}`), then `mcp__overbridge__pr_record {"repo": "<repo>"}`, and go to step 5. Never a new workspace for a layer.
 - **Its claim is a `task/` branch with no PR** (it filed this ticket, or spiked it): the work continues here. Run
 
   ```text

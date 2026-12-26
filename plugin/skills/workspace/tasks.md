@@ -32,6 +32,6 @@ Anything but `done` needs `--note`.
 
 ## The finish rule
 
-A run is finished when `overbridge task status --json` shows an empty `left`, and `acs.open` holds only criteria resolved as `blocked`. `status` does not give resolutions, so read them in `overbridge task ls --json`: a `failed` criterion is still owed. Until then, carry on with what is listed. Name every blocked and skipped task from `ls`, with its note, in the final summary.
+A run is finished when `mcp__overbridge__task_status` shows an empty `left`, and `acs.open` holds only criteria resolved as `blocked`. `status` does not give resolutions, so read them in `mcp__overbridge__task_ls`: a `failed` criterion is still owed. Until then, carry on with what is listed. Name every blocked and skipped task from `ls`, with its note, in the final summary.
 
 Never resolve a task to end the turn. Waiting on a queued check or on the user still ends the turn as usual: the list stays as it is.

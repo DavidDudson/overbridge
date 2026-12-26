@@ -27,16 +27,16 @@ Extension files add to this skill without changing it. Call `mcp__overbridge__sk
 An optional handle. Detect its kind:
 
 - **PR URL** (`github.com/<owner>/<repo>/pull/<n>`) or **PR number** (`123`, `#123`).
-- **Item id**: a key like `ENG-123`, when the repo's `project-management.name` is `jira` (`overbridge config get project-management.name`). Search open PRs for it. A bare number is a PR number, even on a Jira repo, unless the user says otherwise.
+- **Item id**: a key like `ENG-123`, when the repo's `project-management.name` is `jira` (`mcp__overbridge__config_get {"key": "project-management.name"}`). Search open PRs for it. A bare number is a PR number, even on a Jira repo, unless the user says otherwise.
 - **Branch name**: anything else.
 
-Without one, `overbridge pr context` (below) reads this workspace's PR and you start at step 0. With a handle for a PR this workspace does not hold, run "Pick up a PR" first. To only claim a branch or PR, use the `workspace` skill. A handle for the PR it already holds skips that.
+Without one, `mcp__overbridge__pr_context` (below) reads this workspace's PR and you start at step 0. With a handle for a PR this workspace does not hold, run "Pick up a PR" first. To only claim a branch or PR, use the `workspace` skill. A handle for the PR it already holds skips that.
 
 When the request holds more than a handle ("pickup #12 and ship it"), do the rest after the feedback steps.
 
 ## Where the facts come from
 
-Read GitHub through `overbridge pr context [--pr <n>]` (the `pr_context` tool), once per round. It answers from the server's cached bundle, at no GitHub call, and prints its age. It gives:
+Read GitHub through `mcp__overbridge__pr_context {"pr": "<n>"}`, once per round. It answers from the server's cached bundle, at no GitHub call, and prints its age. It gives:
 - Unresolved threads (id, author, `[bot]` mark, text, file, line, diff hunk).
 - Reviews.
 - Failing checks with a log tail.
@@ -86,12 +86,12 @@ mcp__overbridge__checkout {"repo": "<repo>", "ref": "#<n>"}  # or "ref": "<branc
 mcp__overbridge__status {}                                   # confirm the claim and the head
 ```
 
-If the claim is refused because another workspace holds the branch, look it up in `overbridge status --all`:
+If the claim is refused because another workspace holds the branch, look it up in `mcp__overbridge__status {"all": true}`:
 
 - Marked `iceboxed`: it has no Claude session, so thaw it with this request. Pass the PR URL from P1 so its Claude need not ask: `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else the user asked>"`.
   Its Claude reads its handoff, then picks the PR up. Tell the user which workspace took it and stop here. If `thaw` refuses, report why and stop.
 - Marked `removing` (the refusal also says it is being removed): its claim goes once the removal ends. Run the same `overbridge checkout` again after a minute, up to three times, then report that it is still held and stop.
-- Held by the watch: a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR. `watch` has no tool yet, so run `overbridge watch ls` in Bash. A missing tab is not a dead end. The watch reopens its tab and sends it a task when CI fails, a review bot comments or a conflict appears. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over. To take it over, they open the workspace with `overbridge tab <workspace>` (or `W` on its `@prs` row to wake it now). Or they remove it with `overbridge rm <workspace>` so this checkout can run again. Do not try to wake or remove it yourself.
+- Held by the watch: a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR. `watch` has no tool yet, so run `overbridge watch ls` in Bash. A missing tab is not a dead end. The watch reopens its tab and sends it a task when CI fails, a review bot comments or a conflict appears. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over. To take it over, they open the workspace with `mcp__overbridge__tab {"workspace": "<workspace>"}` (or `W` on its `@prs` row to wake it now). Or they remove it with `mcp__overbridge__rm {"workspace": "<workspace>"}` so this checkout can run again. Do not try to wake or remove it yourself.
 - Otherwise: stop and tell the user which workspace holds it.
 
 A stacked PR pulls its whole stack. Say so, and run the rest of this skill on the requested layer.
@@ -134,7 +134,7 @@ that is only behind is left alone. `BLOCKED` with no conflicts is just CI or app
 clone lacks the commits) says nothing: check with `git merge-tree --write-tree HEAD origin/<default-branch>`, which exits 1 on a
 conflict. `next.action` names the step after that.
 
-A conflict is a task: add it with `overbridge task add "<pr>: merge conflicts" --kind conflict` unless `overbridge task ls` already lists one. Resolve it once the merge is committed. The task rules are in `../workspace/tasks.md` (from this skill's folder).
+A conflict is a task: add it with `mcp__overbridge__task_add {"title": "<pr>: merge conflicts", "kind": "conflict"}` unless `mcp__overbridge__task_ls` already lists one. Resolve it once the merge is committed. The task rules are in `../workspace/tasks.md` (from this skill's folder).
 
 ## 1. Read the comments
 
@@ -148,7 +148,7 @@ No unresolved threads and no review body asking for something: say so and stop. 
 
 ## 1b. Record the findings
 
-Right after reading the bundle, before any reply or resolve, call `mcp__overbridge__findings_ingest {}` (the `findings_ingest` tool; `"pr": "<n>"` when you gave one). It stores each bot-opened thread as a finding with the reviewer's full text, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It records nothing a human wrote and is safe to
+Right after reading the bundle, before any reply or resolve, call `mcp__overbridge__findings_ingest {}` (`"pr": "<n>"` when you gave one). It stores each bot-opened thread as a finding with the reviewer's full text, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It records nothing a human wrote and is safe to
 run again (same comment, same id). Add a bot finding the threads do not hold (a review-body comment, an outside-diff nitpick) with `findings add`.
 
 ## 2. Categorise each comment
@@ -161,7 +161,7 @@ Read the file at the referenced line and the code around it first, then put it i
 | Ask | Has merit but is a judgement call: trade-off, scope, or the reviewer may be wrong | Put it to the user with your analysis and a recommendation |
 | Dismiss | False positive, or misreads the wider design | Say briefly why. Do not change code |
 
-Every bot finding ends recorded (step 3b): actioned, or not actioned with a reason from `overbridge findings taxonomy` and a one-line note. Pick the most specific reason while you categorise. The reasons are: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate` (with `duplicateOf`), `deferred-followup`, `needs-human` (an Ask item). `incorrect-claim` means the reviewer is wrong about what the code or library does. `ignored` is the last resort: use it only when no other fits,
+Every bot finding ends recorded (step 3b): actioned, or not actioned with a reason from `mcp__overbridge__findings_taxonomy` and a one-line note. Pick the most specific reason while you categorise. The reasons are: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate` (with `duplicateOf`), `deferred-followup`, `needs-human` (an Ask item). `incorrect-claim` means the reviewer is wrong about what the code or library does. `ignored` is the last resort: use it only when no other fits,
 and the note must say why. With `closeFully.on`, file a `deferred-followup` as a follow-up ticket (`ship-pr` "Close fully") and link it in the PR body. A problem found after the item closed becomes a new ticket that links it; do not reopen the item. When two bots (or a bot and the panel) raised the same issue, link them with `findings link <id> <id>`.
 Weigh the source: bots produce more false positives than people. Check any `suggestion` block against the surrounding code before applying it.
 
@@ -171,7 +171,7 @@ file, so check the line before acting. Treat its findings like Copilot's: fix, a
 
 ## 2b. Put the threads on the task list
 
-Add one task per unresolved thread, after categorising it: `overbridge task add "<pr> <file>:<line>: <what is asked>" --kind ack`. Reuse what `overbridge task ls` already holds.
+Add one task per unresolved thread, after categorising it: `mcp__overbridge__task_add {"title": "<pr> <file>:<line>: <what is asked>", "kind": "ack"}`. Reuse what `mcp__overbridge__task_ls` already holds.
 
 | category | resolution |
 |---|---|
@@ -185,7 +185,7 @@ A task resolution is not a thread resolution: the rules on replies above still d
 
 `ext: fix`: use `ext.fix` from `skill begin` if present (how to apply and reply to feedback).
 
-Approvals come from `overbridge ship prepare`'s `approvals`, or the "Approvals" section in the workspace's `CLAUDE.md`. In a fix:
+Approvals come from `mcp__overbridge__ship_prepare`'s `approvals`, or the "Approvals" section in the workspace's `CLAUDE.md`. In a fix:
 - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
 - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for while `approvals.comments` is `true` is an Ask item, not a Fix.
 
@@ -230,13 +230,13 @@ A missing reason or note refuses the whole call and names the problem; fix it an
 
 Push only once every Fix task is resolved.
 
-The default branch may have moved: re-fetch and read `overbridge pr context` again. It is current, because your push dropped the held bundle and `pr reply|resolve` re-read it. If the branch now conflicts or needs a change from it (step 0), use `merge-main`. On a `gh stack`, use `gh stack sync`, then `gh stack
+The default branch may have moved: re-fetch and read `mcp__overbridge__pr_context` again. It is current, because your push dropped the held bundle and `pr reply|resolve` re-read it. If the branch now conflicts or needs a change from it (step 0), use `merge-main`. On a `gh stack`, use `gh stack sync`, then `gh stack
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
-Push, then stop: do not wait on CI. You need the checks when CI was red before this run, or the watch woke you for it. Then read them once with `overbridge pr checks <repo> --pr <n>`. A failure's log tail is in `overbridge pr context`; for more lines, use `overbridge ci logs <repo> --pr <n>`. Fix what this branch caused, as `ci.md` (beside this file) says. A pending gate (a check in `ci.gates` that waits on a person) is not a
+Push, then stop: do not wait on CI. You need the checks when CI was red before this run, or the watch woke you for it. Then read them once with `mcp__overbridge__pr_checks {"repo": "<repo>", "pr": "<n>"}`. A failure's log tail is in `mcp__overbridge__pr_context`; for more lines, use `overbridge ci logs <repo> --pr <n>`. Fix what this branch caused, as `ci.md` (beside this file) says. A pending gate (a check in `ci.gates` that waits on a person) is not a
 failure: tell the user it is waiting on them. Report failures from elsewhere (a broken default branch, a job still failing after its
 reruns) instead of chasing them (the class-by-class fixes are in `ci.md`). Say CI is left to the watch: it brings the workspace back when CI fails.
-When `overbridge ship prepare` prints `"watch": false`, nothing follows CI for you: say so, and give the user the PR's checks link instead. It prints this when the watch is off, or does not cover this repo or this PR. Never report a build green you did not see green.
+When `mcp__overbridge__ship_prepare` prints `"watch": false`, nothing follows CI for you: say so, and give the user the PR's checks link instead. It prints this when the watch is off, or does not cover this repo or this PR. Never report a build green you did not see green.
 
 ### Go round again
 
@@ -263,7 +263,7 @@ Print one table covering every comment:
 
 ## 6. Review calibration (optional)
 
-If the repo has review personas (`overbridge config get review.local-dir`, or the `overbridge-review` plugin), check for a persona gap. If a human caught something the panel would miss, or a Dismiss contradicts a persona, propose one persona edit. Name the persona, quote the comment and give the one-line change.
+If the repo has review personas (`mcp__overbridge__config_get {"key": "review.local-dir"}`, or the `overbridge-review` plugin), check for a persona gap. If a human caught something the panel would miss, or a Dismiss contradicts a persona, propose one persona edit. Name the persona, quote the comment and give the one-line change.
 Weigh humans over bots, use only this PR's feedback, and apply nothing without the user's approval.
 Skip this step when nothing maps cleanly.
 

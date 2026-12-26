@@ -29,7 +29,7 @@ It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks plac
    )"
    ```
    If the session's instructions specify a PR-body footer, end the body with exactly that line. A stacked branch uses `gh stack submit` instead (see `stacked.md`).
-3. **Record it.** `overbridge pr <repo>` so `overbridge status` and claim checks know the PR belongs to this workspace. On a stack, run it after submitting and after moving between layers.
+3. **Record it.** `mcp__overbridge__pr_record {"repo": "<repo>"}` so `mcp__overbridge__status` and claim checks know the PR belongs to this workspace. On a stack, run it after submitting and after moving between layers.
 4. If there are receipts, publish them now (step 7). Then read the body back (`gh pr view "$pr" --json body`) and confirm what landed matches what you sent. A write can silently drop a section. In an agent session `gh` prints a `gh event listen` hint on stderr (`gh api` too), and `$` in a REPL merges it into stdout. So read a body you will write back with `gh pr view "$pr" --json body -q .body 2>/dev/null`. After any body edit, call `mcp__overbridge__pr_record {"repo": "<repo>"}`, which removes the hint.
 5. Keep a copy for the artifacts view. Pipe the body you sent into `overbridge artifacts add --kind pr-body --title "<PR title>" -` (stdin, so no temp file is left to list twice). Skip it when the command fails; the PR is the record.
 6. A repo can have a counterpart PR in another repo (a frontend change and its e2e tests, an API and its client). If it does, name each in the other's description. Put it at the very top, in full `owner/repo#number` form, and say which one carries the change. Keep both honest as things move.

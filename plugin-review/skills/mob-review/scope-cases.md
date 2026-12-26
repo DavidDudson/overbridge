@@ -1,6 +1,6 @@
 # Step 1 cases
 
-Run-conditional parts of Step 1 (`scope.md`), read from `overbridge review plan`'s output.
+Run-conditional parts of Step 1 (`scope.md`), read from `mcp__overbridge__review_plan`'s output.
 
 **Uncommitted work** (`scope.mode` is `working-tree`). The plan diffs the working tree against the base (staged and unstaged) and suffixes the scratch dir with `-wt`. Step 6 then can't make a separate fix commit; leave the fixes in the working tree and say so.
 

@@ -126,7 +126,7 @@ For each approved item:
 
 Then run the **first** item in this workspace: invoke `update-library` with its id. That skips item creation and goes through `loop-item`, plan approval included.
 
-The rest can't run here: a workspace holds one branch per repo, and item 1's open PR occupies it. Give the user one prompt per remaining item to paste into Claude in another workspace (`/update-library <id>`). `overbridge status --all` shows which workspaces are free. Don't claim another workspace from here.
+The rest can't run here: a workspace holds one branch per repo, and item 1's open PR occupies it. Give the user one prompt per remaining item to paste into Claude in another workspace (`/update-library <id>`). `mcp__overbridge__status {"all": true}` shows which workspaces are free. Don't claim another workspace from here.
 
 ## Rules
 
@@ -134,7 +134,7 @@ The rest can't run here: a workspace holds one branch per repo, and item 1's ope
 - Respect the repo's supply-chain policy (release-age, trust, install-script allowlists). Don't loosen any of it to land a fix without asking.
 - Don't plan a separate dedupe or exception-cleanup item. `update-library` does both on every item (its Phase 5, step 2), and the batch item's ACs include that step.
 - Installs and audits may need registry access. On a timeout, stop and ask the user to restore it; don't retry.
-- When the user approves no item, or every approved item runs in other workspaces, wait until nothing is unsaved. Then finish with `overbridge cleanup mark --reason "audit done, items filed" --items <ids>`.
+- When the user approves no item, or every approved item runs in other workspaces, wait until nothing is unsaved. Then finish with `mcp__overbridge__cleanup_mark {"reason": "audit done, items filed", "items": "<ids>"}`.
 - Never file items or edit files before the user approves.
 - Link every alert, PR and item you name.
 

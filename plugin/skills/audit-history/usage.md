@@ -78,7 +78,7 @@ List installed skills (the plugins' `skills/` folders and the repo's `.claude/sk
 Only when section 3 shows queue wait. Read, do not change:
 - `nproc`, `free -g` and `uptime` against `maxParallel`.
 - The root `config.yml` `check-queue` block (`max-parallel`, `heavy-max-parallel`, `threads`, `heavy-threads`, `heavy-memory-mb`, `heavy-memory-floor-mb`, `max-load-percent`, `max-cpu-percent`), and the root `reclaim` block.
-- Then the `nix-home` repo (`overbridge checkout nix-home <branch>`) for Nix, bun and Nx cache settings, inotify limits and hooks.
+- Then the `nix-home` repo (`mcp__overbridge__checkout {"repo": "nix-home", "ref": "<branch>"}`) for Nix, bun and Nx cache settings, inotify limits and hooks.
 
 Compare peak-hour load with core count. A load far under the cores with `headOfLine` high means the limits are too tight, not the machine too small. Check memory per heavy run (`heavy-memory-mb`) times the parallelism you would propose. Give each change as a concrete value with the evidence; mark guesses. Ask before any change.
 

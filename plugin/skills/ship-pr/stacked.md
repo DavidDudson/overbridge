@@ -10,7 +10,7 @@ If it is missing, tell the user to run `gh extension install github/gh-stack` (i
 
 Use the `gh-stack` skill for the non-interactive flags, the rebase and conflict flow, and merging; this file adds what overbridge needs.
 
-**A claim covers the whole stack.** `overbridge checkout <repo> '#<pr>'` pulls an existing stack and claims every layer. Never `gh stack checkout` or `gh stack trunk` (both blocked). Call `mcp__overbridge__pr_record {"repo": "<repo>"}` after submitting and after moving between layers. If `overbridge checkout` refuses a branch or PR claimed by another workspace, stop and tell the user. A workspace opened with `overbridge start <repo> --stack <id>...` already holds a local stack with one empty-diff layer per item (bottom first). Fill each layer in order and `gh stack up` to the next, rather than `gh stack add`.
+**A claim covers the whole stack.** `mcp__overbridge__checkout {"repo": "<repo>", "ref": "#<pr>"}` pulls an existing stack and claims every layer. Never `gh stack checkout` or `gh stack trunk` (both blocked). Call `mcp__overbridge__pr_record {"repo": "<repo>"}` after submitting and after moving between layers. If `overbridge checkout` refuses a branch or PR claimed by another workspace, stop and tell the user. A workspace opened with `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>..."], "stack": true}` already holds a local stack with one empty-diff layer per item (bottom first). Fill each layer in order and `gh stack up` to the next, rather than `gh stack add`.
 
 **Every layer of a stack lives in this workspace.** Never suggest a new workspace, tab or `overbridge start` for another layer. Add it with `gh stack add` (or `gh stack up` when it exists) and carry on here. When another workspace claims the stack's base branch, it owns the lower layers: stop and tell the user which one.
 
@@ -20,7 +20,7 @@ Use the `gh-stack` skill for the non-interactive flags, the rebase and conflict 
 BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
 ```
 
-**Policy.** `overbridge stack policy` sets the `style` and `max-depth`; `stack verify` stops a stack past the cap. Style `branch`: `git branch <layer> <layer below>` and `gh pr create --base <layer below>` replace `gh stack`. Style `none`: base every PR on the default branch.
+**Policy.** `mcp__overbridge__stack_policy` sets the `style` and `max-depth`; `stack verify` stops a stack past the cap. Style `branch`: `git branch <layer> <layer below>` and `gh pr create --base <layer below>` replace `gh stack`. Style `none`: base every PR on the default branch.
 
 ## Pick the shape
 
@@ -38,7 +38,7 @@ BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
   The commits and PRs exist already, so skip commit, template and create. Run the panel on each layer, bottom first, restacking after fixes (step 5). Then run step 5a on each layer when `preCommit` is set, push (`gh stack push`), and do the build and review steps. Re-run the checks on each layer, since the base moved under them. Update a PR body only where it is now wrong; GitHub renders the stack itself, so a hand-written "stacked on #X" note goes stale.
 - **B. The changes are not on their own branch yet.** The claimed branch the work sits on becomes the base, and a new head branch holds the changes.
   1. `BASE_BRANCH=$(git branch --show-current)`. If it is the default branch, this is not a stacked PR. Say so and carry on with a normal PR (or confirm which branch they want as the base). A stacked PR cannot target a branch that isn't on the remote, so the base must exist on origin (`git ls-remote --exit-code --heads origin "$BASE_BRANCH"`). If it is not there, run the panel on it (step 5), then push it.
-  2. Name the head branch in the repo's convention (`<type>/<id>-<slug>`); ask when you cannot infer one, offering `<BASE_BRANCH>-followup`. Create it with `gh stack add "<head-branch>"`, which chains it on the current base and carries uncommitted changes across. If the base isn't in a stack yet, `gh stack link <its PR url|number>` adopts it first. Then `overbridge pr <repo>` records the new layer.
+  2. Name the head branch in the repo's convention (`<type>/<id>-<slug>`); ask when you cannot infer one, offering `<BASE_BRANCH>-followup`. Create it with `gh stack add "<head-branch>"`, which chains it on the current base and carries uncommitted changes across. If the base isn't in a stack yet, `gh stack link <its PR url|number>` adopts it first. Then `mcp__overbridge__pr_record {"repo": "<repo>"}` records the new layer.
   3. Never commit the stacked changes onto the base itself: that yields an empty-diff PR.
 
 ## Line up the lower branches with origin before any `gh stack` write

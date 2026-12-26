@@ -7,15 +7,15 @@ requires: gh-stack
 
 # Whip
 
-> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 Send a plain "continue" to every workspace Claude that still has something to finish. The orchestrator only coordinates: read git and GitHub, decide, and send messages. Change nothing else. The one thing you start is a workspace for an open PR that needs the user and that no workspace holds (step 3).
 
 ## Where it runs
 
-The orchestrator: `$OVERBRIDGE_TAB` is set, `$OVERBRIDGE_NAME` is empty, and `overbridge whoami` names no workspace. Inside a workspace the guard blocks the other workspaces, so say so and stop.
+The orchestrator: `$OVERBRIDGE_TAB` is set, `$OVERBRIDGE_NAME` is empty, and `mcp__overbridge__whoami` names no workspace. Inside a workspace the guard blocks the other workspaces, so say so and stop.
 
-The orchestrator guard blocks shell loops, command substitution and redirects. You need none of them: `overbridge whip plan` does the reading. Never try to work around the guard.
+The orchestrator guard blocks shell loops, command substitution and redirects. You need none of them: `mcp__overbridge__whip_plan` does the reading. Never try to work around the guard.
 
 ## Arguments
 
@@ -28,7 +28,7 @@ The orchestrator guard blocks shell loops, command substitution and redirects. Y
 mcp__overbridge__whip_plan {}
 ```
 
-It reads the state file, git in each claimed worktree and one cached `pr-state` per repo (it judges every layer of a stack). It prints a row per workspace: `ws`, `agent`, `send`, `reason`, `lines`, `proposals` and `prs`. It sends nothing. Without `--json` it prints the same as a table. `--draft-hold-hours N` overrides the root `watch.draft-hold-hours` (24; 0 holds none).
+It reads the state file, git in each claimed worktree and one cached `pr-state` per repo (it judges every layer of a stack). It prints a row per workspace: `ws`, `agent`, `send`, `reason`, `lines`, `proposals` and `prs`. It sends nothing. `"draft-hold-hours": N` overrides the root `watch.draft-hold-hours` (24; 0 holds none).
 
 - `send: true`: `lines` are the findings, in the order the message lists them. These are proposals waiting on the user, draft, conflict, review feedback, behind, red build, uncommitted changes, commits with no PR, and item not yet shipped.
 - `send: false`: `reason` says why it is done or waiting. Values are `detached, no claim`, `on main, no changes`, `merged`, `mergeable, awaiting merge`, `CI running`, `pending (blocked)`, `pending (UNKNOWN)`, `held draft` and `iceboxed`.
@@ -39,14 +39,14 @@ It reads the state file, git in each claimed worktree and one cached `pr-state` 
 
 Call `ListAgents`. A session is named for its workspace (the launcher passes `--name <ws>`), so match by that name. An older session has an auto name, sometimes the workspace plus a two-character suffix (`ws5-37`): accept `<ws>-<two hex chars>` too. Several rows for one workspace are separate sessions. Pick the one started most recently and note the others.
 
-Skip a `send: true` workspace with no matching row, with reason "no session" (say `overbridge tab <ws>` reopens it). Send to a `busy` session too: the message queues until its turn ends. Note `busy` in the table.
+Skip a `send: true` workspace with no matching row, with reason "no session" (say `mcp__overbridge__tab {"workspace": "<ws>"}` reopens it). Send to a `busy` session too: the message queues until its turn ends. Note `busy` in the table.
 
 ## 3. Open PRs no workspace holds
 
 A PR whose workspace was removed, or that was opened outside overbridge, has no session to message and no watch. Give every open PR of the user's a decision and record it:
 
-```sh
-overbridge prs triage --json    # writes <meta>/pr-triage.json
+```text
+mcp__overbridge__prs_triage {}  # writes <meta>/pr-triage.json
 ```
 
 Each entry has a `decision`:
@@ -65,7 +65,7 @@ If the record has an `error`, the @prs list could not be read fresh (`listAt` sa
 Otherwise, unless `--dry-run`, start a workspace for each `pickup` entry, as the orchestrator brief says for a PR with no workspace:
 
 1. Find its head branch: `gh pr view <url> --json headRefName -q .headRefName`.
-2. Find its item: `overbridge item from-branch <branch>` (`null` when it names none).
+2. Find its item: `mcp__overbridge__item_from_branch {"branch": "<branch>"}` (`null` when it names none).
 3. Call `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>"], "prompt": "/pickup <url>"}`. `<repo>` is the entry's `registeredRepo`. With no item, pass `"task": "pr-<number>"` instead of `ids`.
 
 If `start` refuses because another workspace holds the branch, message that workspace's session as in step 4 instead.
@@ -87,7 +87,7 @@ Never tell a session to undraft, mark ready, merge, publish, release, force-push
 
 ## 5. Report
 
-Print one table: every workspace in `overbridge status --all` order, then one row per `pickup` and `unregistered` triage entry. For a triage row, ws is the workspace started, or `–`, and sent is `started`, `refused` or `dry-run`.
+Print one table: every workspace in `mcp__overbridge__status {"all": true}` order, then one row per `pickup` and `unregistered` triage entry. For a triage row, ws is the workspace started, or `–`, and sent is `started`, `refused` or `dry-run`.
 
 ```
 | ws | session | sent | reason |
@@ -105,6 +105,6 @@ For a workspace row, `sent` is `sent`, `skipped`, or `dry-run` when nothing was 
 
 ## Rules
 
-- Stay read-only apart from `overbridge start` for a `pickup` PR. Run no `overbridge checkout`, `overbridge pr`, `gh pr edit`, `gh pr ready`, `gh pr merge` or git write. A step that seems to need one belongs to the workspace session, so put it in the message as a finding, not as an instruction.
+- Stay read-only apart from `overbridge start` for a `pickup` PR. Run no `overbridge checkout`, `mcp__overbridge__pr_record`, `gh pr edit`, `gh pr ready`, `gh pr merge` or git write. A step that seems to need one belongs to the workspace session, so put it in the message as a finding, not as an instruction.
 - Don't message the orchestrator itself, and don't message a session twice in one run.
 - Don't message a done workspace "just in case". A session told to continue with nothing to do spends its context deciding that.

@@ -7,9 +7,7 @@ Read-only: read recorded findings, propose changes. Edit and file nothing unless
 Use a window long enough to be typical (30 days), and say which one you used.
 
 ```text
-mcp__overbridge__findings_stats {"days": "30"}             # per party (persona, other bot or source), reviewer and party/category: found, actioned, noise, reasons, overlap; the party matrix
-mcp__overbridge__findings_stats {"days": "30"}             # the same as text, for the summary
-mcp__overbridge__findings_ls {"days": "30", "full": true}  # every finding with its full text, state and decision note
+mcp__overbridge__findings_stats {"days": "30"}             # per party (persona, other bot or source), reviewer and party/category: found, actioned, noise, reasons, overlap; the party matrixmcp__overbridge__findings_ls {"days": "30", "full": true}  # every finding with its full text, state and decision note
 mcp__overbridge__findings_taxonomy {}                      # what each reason means and which count as noise
 ```
 

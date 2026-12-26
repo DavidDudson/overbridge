@@ -33,7 +33,7 @@ Check each against the body and quote the line that decides it:
 - **One goal.** Can the title be written without "and"? Two independent outcomes mean two items.
 - **Checkable done.** Every acceptance criterion is something a test, a command or a look at the
   running app can confirm. "Improve", "clean up" and "make better" with no measure are not.
-- **One reviewable PR.** Rough size: how many areas of the codebase change? Does anything need to land before the rest (a migration, an API, a rename)? Compare with `overbridge stack policy`: within `single-pr-lines` is one PR with commits; more layers than `max-depth` is a `SPLIT` into separate items.
+- **One reviewable PR.** Rough size: how many areas of the codebase change? Does anything need to land before the rest (a migration, an API, a rename)? Compare with `mcp__overbridge__stack_policy`: within `single-pr-lines` is one PR with commits; more layers than `max-depth` is a `SPLIT` into separate items.
 - **No hidden decision.** A choice the item leaves open (which library, which behaviour) that the
   author, not you, must make.
 
@@ -51,7 +51,7 @@ Print exactly one of:
 
 A `SPLIT` or a closed duplicate can leave nothing to run in this workspace (the slices are filed for other workspaces). Then, after filing, call `mcp__overbridge__cleanup_mark {"reason": "split into <ids>", "items": "<ids>"}`. A `CLARIFY` stays open: do not mark it.
 
-With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do, and may close automatically then: file every slice now, and make any acceptance criterion of the parent itself a child, not a box on the parent. Never `PROCEED` expecting to follow up later.
+With `closeFully.on` (`mcp__overbridge__ship_prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do, and may close automatically then: file every slice now, and make any acceptance criterion of the parent itself a child, not a box on the parent. Never `PROCEED` expecting to follow up later.
 
 `SPLIT` and `CLARIFY` are stops: put them to the user and wait. Never carry on unsplit on their behalf.
 

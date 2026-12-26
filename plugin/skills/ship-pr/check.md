@@ -21,7 +21,7 @@ Run each through the check queue: `overbridge check <repo> -- <command>`. To run
 
 ## Push back on what is missing
 
-Start from this PR's criteria in `acs.open` of `overbridge task status --json`; one resolved `blocked` on a later stack layer is not this PR's to deliver. Resolve each criterion the change delivers as `done`, with the test in `--note`; what stays open is unfinished. "Ship anyway" from the user resolves that criterion `skipped`, with their reason.
+Start from this PR's criteria in `acs.open` of `mcp__overbridge__task_status`; one resolved `blocked` on a later stack layer is not this PR's to deliver. Resolve each criterion the change delivers as `done`, with the test in `--note`; what stays open is unfinished. "Ship anyway" from the user resolves that criterion `skipped`, with their reason.
 
 Before committing, hold the change against the item's ACs, the plan's test conditions, and the variations it spans. Finish each, or leave it for the pre-push report:
 

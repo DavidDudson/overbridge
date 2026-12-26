@@ -23,7 +23,7 @@ Each stage is a file in this skill's base directory (shown when it loads). Read 
 |---|---|---|
 | 0b Check out a PR from a handle (URL, number, item id, branch), claim it, then run the panel | `checkout.md` | when given a handle for a PR that is not checked out here; skip when reviewing the branch that is checked out |
 | 0 Clean thread | this file, below; `thread.md` | `thread.md` only when arriving from a long session that wrote the code |
-| 1 Resolve target and compute the diff scope (`overbridge review plan`) | `scope.md`; `scope-cases.md` | `scope.md` always; `scope-cases.md` on a dirty tree with no commits, a branch behind its base, or a PR |
+| 1 Resolve target and compute the diff scope (`mcp__overbridge__review_plan`) | `scope.md`; `scope-cases.md` | `scope.md` always; `scope-cases.md` on a dirty tree with no commits, a branch behind its base, or a PR |
 | 2 Select the panel (with the panel table of personas and guards) | `panel.md` | always |
 | 3 Spawn the personas and `code-review`, and run `overbridge review coderabbit` | `spawn.md` | always |
 | 4 Aggregate (`overbridge review aggregate`) | `aggregate.md`; `aggregate-cases.md` | `aggregate.md` always; `aggregate-cases.md` with Copilot review bodies saved or PRs stacked above |
@@ -63,6 +63,6 @@ A review environment (a workspace named `review-<repo>-<n>`, started with a prom
 
 - Personas never edit. Only this orchestrator applies fixes, in Step 6, and only on your own code.
 - Personas can be invoked alone (e.g. `persona-security`); this skill is the full sweep.
-- `overbridge review aggregate` records each run in the workspace history; `overbridge review stats` shows each reviewer's runs, hit rate and findings: evidence for trimming or merging a persona.
+- `overbridge review aggregate` records each run in the workspace history; `mcp__overbridge__review_stats` shows each reviewer's runs, hit rate and findings: evidence for trimming or merging a persona.
 - `coderabbit-cli` is a reviewer like the personas (`review.coderabbit` in overbridge.yml; `review.exclude: [coderabbit-cli]` or `enabled: false` leaves it out). It is the CodeRabbit CLI, not a subagent: Step 3 runs it through `overbridge review coderabbit`.
 - Skills this one calls: `code-review` (built in). Optional: `merge-main` and `pickup` from the `overbridge` plugin, when installed.

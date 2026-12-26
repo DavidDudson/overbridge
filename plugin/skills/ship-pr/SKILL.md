@@ -8,7 +8,7 @@ requires: gh-stack
 
 > Prerequisites: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 >
-> You also need the `overbridge-review` plugin for `mob-review`, unless `overbridge config get review.ship-pr` (run from the repo directory) prints `false`. If it is missing, stop and tell the user to install it or set `review.ship-pr: false` in `overbridge.yml`.
+> You also need the `overbridge-review` plugin for `mob-review`, unless `mcp__overbridge__config_get {"key": "review.ship-pr"}` (run from the repo directory) prints `false`. If it is missing, stop and tell the user to install it or set `review.ship-pr: false` in `overbridge.yml`.
 
 Run everything from the repo directory on the claimed branch. Discard file changes with `git restore <path>`.
 
@@ -20,7 +20,7 @@ Before the first step, call `mcp__overbridge__skill_begin {"skill": "ship-pr", "
 
 Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the only stops are an unmet item in the pre-push report (step 3) and the local review before the push (below). Don't ask whether to push, submit or write the descriptions. Don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
 
-`localReview` and `own` come from `overbridge ship prepare` (step 1, read once). `own` is true when the viewer is `ADMIN` (an owner or org admin).
+`localReview` and `own` come from `mcp__overbridge__ship_prepare` (step 1, read once). `own` is true when the viewer is `ADMIN` (an owner or org admin).
 
 - `localReview` false: run without asking, public or private. Never stop for a review.
 - `localReview` true, `pr` null, and the user neither asked you to ship (or invoked this skill) nor approved the local review: run steps 1 to 5c and step 4a's commit of approved proposals, so the work is committed and the panel has seen it, then push nothing. Call `local_review_ready` and end the turn. A `loop-item` run without `--pr`, or your own decision to ship, is not the user asking. With `pr` set, carry on: the push updates it.
@@ -57,7 +57,7 @@ One JSON blob for steps 1 and 2:
 
 Confirm `claimed` is true (not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and call `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR. It must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
-**Stack policy.** `overbridge stack policy` prints the repo's `stack` rules. Add `--layers <branch>:<lines>:<files>[:independent],...` (sizes from `overbridge review plan`) for the `plan` and `steps` to build. They say what stays one PR with commits and what merges into a neighbour. They also say what must split, and which layers are siblings on the default branch. Never pick sizes or depth yourself. Style `branch`: plain branches, each PR based on the layer below, no `gh stack`. Style `none`: one PR per branch on the default branch, merging it in on conflict. A `plan.refused` or exit 1 is a stop: say why.
+**Stack policy.** `mcp__overbridge__stack_policy` prints the repo's `stack` rules. Add `--layers <branch>:<lines>:<files>[:independent],...` (sizes from `mcp__overbridge__review_plan`) for the `plan` and `steps` to build. They say what stays one PR with commits and what merges into a neighbour. They also say what must split, and which layers are siblings on the default branch. Never pick sizes or depth yourself. Style `branch`: plain branches, each PR based on the layer below, no `gh stack`. Style `none`: one PR per branch on the default branch, merging it in on conflict. A `plan.refused` or exit 1 is a stop: say why.
 
 ## 2. Gather context
 
@@ -67,14 +67,14 @@ Read what changed:
 git diff && git diff --cached
 ```
 
-With `item` set, read it for the PR's acceptance criteria and links. `overbridge item view <id>` gives `{id,title,url}`. The body and comments come from the provider's CLI, picked by `overbridge config get project-management.name`:
+With `item` set, read it for the PR's acceptance criteria and links. `mcp__overbridge__item_view {"id": "<id>"}` gives `{id,title,url}`. The body and comments come from the provider's CLI, picked by `mcp__overbridge__config_get {"key": "project-management.name"}`:
 
 - `github`: `gh issue view <id> --comments`
 - `jira`: `jira issue view <id> --comments 20`
 
 Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no closing line.
 
-Record the work on the task list (`../workspace/tasks.md`, from this skill's folder). Unless a `loop-item` run already did, add each of the item's acceptance criteria that `overbridge task ls` does not list. Use `overbridge task add "<item id> <letter>: <criterion>" --kind ac`.
+Record the work on the task list (`../workspace/tasks.md`, from this skill's folder). Unless a `loop-item` run already did, add each of the item's acceptance criteria that `mcp__overbridge__task_ls` does not list. Use `mcp__overbridge__task_add {"title": "<item id> <letter>: <criterion>", "kind": "ac"}`.
 
 ## 3. Check the change
 
@@ -96,7 +96,7 @@ All changes already committed: skip.
 
 Changes of a kind `agent.approvals` marks reach the branch only through the user's approval, via the `propose-changes` skill. `propose_review` shows each in the workspace's diff pane: `y` approve, `n` deny, `c` change, `e` edit. Run it after the checks and the commit and **before** the review panel.
 
-- When `approvals.comments` is `true` (step 1's `overbridge ship prepare`), run `propose-changes` in comments mode first (`comments.md`): it submits the comments worth keeping with `propose_add_comments`.
+- When `approvals.comments` is `true` (step 1's `mcp__overbridge__ship_prepare`), run `propose-changes` in comments mode first (`comments.md`): it submits the comments worth keeping with `propose_add_comments`.
 - Submit with `propose_add` any other change of a marked kind this PR still needs. Make a change of an unmarked kind (by default a README line, a `CLAUDE.md` rule, a skill edit) directly and commit it before the panel. Code is not proposed.
 - With open proposals (`propose_status`), call `propose_review` and carry on as `propose-changes` says until `done`. With none, skip the step with no change.
 - `propose_review` can come back `closed` or `timedOut` (no one at the pane: a watch-started or unattended run). Then do not wait again and do not apply the changes. Leave them proposed, push the rest, and say in the summary which proposals are still open.

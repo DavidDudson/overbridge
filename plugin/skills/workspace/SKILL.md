@@ -20,9 +20,9 @@ mcp__overbridge__status {"all": true}  # every workspace (read-only view of othe
 
 Each subdirectory of the workspace is a git worktree of one repo. A workspace can start empty:
 
-- `overbridge repo ls` shows the registered repos.
-- `overbridge checkout <repo> <branch>` adds the repo to this workspace on first use.
-- `overbridge repo add <name> <url>` registers a new repo. Ask the user first.
+- `mcp__overbridge__repo_ls` shows the registered repos.
+- `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}` adds the repo to this workspace on first use.
+- `mcp__overbridge__repo_add {"name": "<name>", "url": "<url>"}` registers a new repo. Ask the user first.
 
 ## Read before you act
 
@@ -63,7 +63,7 @@ overbridge repo unlock [repo]               # git says index.lock exists and non
 overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or compare a rev; prints its path. `ls`, `rm <path>`; removed with the workspace
 ```
 ```text
-mcp__overbridge__pr_receipts {"repo": "<repo>", "manifest": "receipts.json"}  # check (--check) or publish a PR's evidence (pr-artifacts: true)
+mcp__overbridge__pr_receipts {"repo": "<repo>", "manifest": "receipts.json", "check": true}  # check, or drop "check" to publish a PR's evidence (pr-artifacts: true)
 mcp__overbridge__pr_body {"check": true, "type": "fix", "body": "<body>"}     # validate a PR body against the template
 mcp__overbridge__pr_request_reviews {"repo": "<repo>"}                        # repo optional; ask Copilot and CodeRabbit once; prints what was requested or why not
 mcp__overbridge__handoff_latest {}                                            # "list": true for the last five; newest handoff and drift per repo; also handoff new, handoff picked-up

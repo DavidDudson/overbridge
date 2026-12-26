@@ -41,4 +41,4 @@ Write it in your scratch folder, then call `mcp__overbridge__armada_create {"nam
 
 ## 5. Afterwards
 
-`overbridge armada status <name>` shows where each item is. `armada add|drop|dep` change the list, `armada retry` restarts a stalled item, `armada pause` holds new starts and `armada resume` releases them. The watch drives it; `overbridge armada tick <name>` runs one pass now.
+`mcp__overbridge__armada_status {"name": "<name>"}` shows where each item is. `armada add|drop|dep` change the list, `armada retry` restarts a stalled item, `armada pause` holds new starts and `armada resume` releases them. The watch drives it; `mcp__overbridge__armada_tick {"name": "<name>"}` runs one pass now.

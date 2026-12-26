@@ -29,7 +29,7 @@ It reads only this workspace's handoffs and returns `handoff` (`path`, `old`, `p
 
 With `--list`, call `mcp__overbridge__handoff_latest {"list": true}`, show the five entries, then stop.
 
-If `handoff` is null, say so and stop. Don't rebuild the context from git history unprompted. Offer `pickup` or `overbridge status` instead.
+If `handoff` is null, say so and stop. Don't rebuild the context from git history unprompted. Offer `pickup` or `mcp__overbridge__status` instead.
 
 If it is `old` or `pickedUp`, say so and ask before continuing from it.
 
@@ -41,7 +41,7 @@ Read the whole file, then act on `verdict`:
 
 - `match` → carry on.
 - `moved-forward` → mention it and carry on.
-- `drift` → stop and show the user each repo's `why`. Don't continue on a checkout the handoff doesn't describe. To get back on a branch, use `overbridge checkout <repo> <branch>`; never `git switch`.
+- `drift` → stop and show the user each repo's `why`. Don't continue on a checkout the handoff doesn't describe. To get back on a branch, use `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`; never `git switch`.
 - null → the handoff has no `## State` rows: say so and carry on with care.
 
 `ext: resume`: once the checkout matches or has moved forward, follow `ext.resume` from `skill begin` if present. It can give a check to run first, or how to treat a section a `write` extension added. If it stops you, stop here: Step 4 has not marked the handoff picked up, so the next session can read it again.

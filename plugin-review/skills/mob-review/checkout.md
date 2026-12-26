@@ -72,8 +72,8 @@ Confirm the resolved repo, branch and PR back to the user.
    mcp__overbridge__checkout {"repo": "<repo>", "ref": "#<number>"}  # a PR, stacked or not
    mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}   # a branch with no PR
    ```
-   `<repo>` is the name registered in overbridge (`overbridge repo ls`), not `owner/repo`. If it isn't registered, ask the user before `overbridge repo add`.
-3. **If `overbridge checkout` refuses** because another workspace holds the branch or PR, stop and tell the user which workspace holds it (`overbridge status --all`). Do not work around it.
+   `<repo>` is the name registered in overbridge (`mcp__overbridge__repo_ls`), not `owner/repo`. If it isn't registered, ask the user before `overbridge repo add`.
+3. **If `overbridge checkout` refuses** because another workspace holds the branch or PR, stop and tell the user which workspace holds it (`mcp__overbridge__status {"all": true}`). Do not work around it.
 4. `cd` into `<workspace>/<repo>` and run `git fetch origin --prune`.
 
 If you claimed someone else's branch only for the review, call `mcp__overbridge__release {"repo": "<repo>"}` when the review is done. Keep the claim when the PR is yours.

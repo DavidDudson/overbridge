@@ -113,7 +113,7 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 - Always resolve the real installed version, never the manifest range.
 - **Publish the verdict, not the route to it.** Each row states what changed and what it means for this repo. If a later phase overturns a verdict, rewrite the row instead of narrating the correction. Write no "I first read this as types-only and was wrong" and no "turned out to be".
 - **Keep it short.** A reviewer needs the breaking-change table, the callsites and what shipped. No "worth flagging", no commentary on what your local checks caught or missed, no changelog dump of unrelated minor-release features. If a fact would not change what a reviewer does, cut it.
-- **Approvals.** From `overbridge ship prepare`'s `approvals`, or the workspace `CLAUDE.md`'s "Approvals" section. In the migration and in any fix:
+- **Approvals.** From `mcp__overbridge__ship_prepare`'s `approvals`, or the workspace `CLAUDE.md`'s "Approvals" section. In the migration and in any fix:
     - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
     - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Leave existing comments alone unless the code they describe is deleted.
 - Always include blog-announcement and migration-guide links when they exist.

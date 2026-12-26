@@ -46,7 +46,7 @@ mcp__overbridge__config_check {}                                                
 
 Mode: `--no-pr` means stop before the PR, and `--pr` means full. With neither, `config.loop.pr` from the call above decides (`false` = stop before the PR, unset or `true` = full). Say which mode you are in when you present the plan. `config.loop.approve` (`ask` when unset) decides step 5.
 
-If the item belongs to a repo this workspace does not hold yet, `overbridge checkout <repo> <branch>`
+If the item belongs to a repo this workspace does not hold yet, `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`
 adds it in step 4. If `project-management` is unset, stop and tell the user to add it to `overbridge.yml`.
 
 ## 1a. File the item (`--tech-debt` only)
@@ -71,7 +71,7 @@ If `prs` holds an open PR that covers it, stop and offer `pickup` instead of sta
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 
 Run the `scope-item` skill on the id. `SPLIT` and `CLARIFY` are hard stops: surface them and wait.
-If the item splits, run the first slice only (continue with its id). The rest are separate runs, stacked with `gh stack add` in this workspace: never a new workspace for a layer. Size the layers with `overbridge stack policy --layers ...` (`ship-pr` step 1) before `gh stack add`. Keep the verdict and its one-line reason for the plan.
+If the item splits, run the first slice only (continue with its id). The rest are separate runs, stacked with `gh stack add` in this workspace: never a new workspace for a layer. Size the layers with `mcp__overbridge__stack_policy {"layers": "..."}` (`ship-pr` step 1) before `gh stack add`. Keep the verdict and its one-line reason for the plan.
 
 ## 4. Claim the branch
 
@@ -85,7 +85,7 @@ Call `mcp__overbridge__phase {"phase": "plan"}` so the sidebar shows the workspa
 
 Unless `config.loop.plan` is `false`, run the `plan` skill (`../plan/SKILL.md`) up to its approval step: it asks the open questions, gathers designs, example contracts and baselines, and publishes the plan page.
 
-Then record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, call `mcp__overbridge__task_add {"title": "<item id> <letter>: <criterion>", "kind": "ac"}`. Do this before plan mode, which is read-only.
+Then record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `mcp__overbridge__task_ls` does not list, call `mcp__overbridge__task_add {"title": "<item id> <letter>: <criterion>", "kind": "ac"}`. Do this before plan mode, which is read-only.
 
 Enter plan mode, in every mode and however the run started (typed, `overbridge start`, the orchestrator). The plan leads with what a person approves:
 
@@ -106,7 +106,7 @@ Below them, the detail:
 - **Approach**: ordered steps, riskiest first. Name the files and modules touched.
 - **Receipts**: what the PR has to show, one line per entry: criterion, kind and what is captured, per the table in `../ship-pr/receipts.md`. A change to existing behaviour names its `before`. `none: <reason>` is valid.
 - **Not doing**: nearby work left alone on purpose.
-- **Test approach**: for each criterion, give the seam it is tested at, the test that proves it and its level. The levels are unit, integration and end to end. Or say why it is not worth a test. Name the tests you expect to keep: a repro that proves the change once is deleted, not committed. Use the repo's own commands from `overbridge config get commands.test` and `commands.typecheck` (unset means the repo has none). Run each through `overbridge check <repo> -- <command>`.
+- **Test approach**: for each criterion, give the seam it is tested at, the test that proves it and its level. The levels are unit, integration and end to end. Or say why it is not worth a test. Name the tests you expect to keep: a repro that proves the change once is deleted, not committed. Use the repo's own commands from `mcp__overbridge__config_get {"key": "commands.test"}` and `commands.typecheck` (unset means the repo has none). Run each through `overbridge check <repo> -- <command>`.
 - **Open questions**: none after the `plan` skill's rounds; an unattended run records its answers under **Assumptions**. With `loop.plan` `false`, anything you could not settle from the item.
 
 With `config.loop.approve` = `auto`, skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)". Keep its goal, approach, design links and page link for the PR body (never its assumptions, open questions or what it leaves undone), and carry straight on to step 6 in the same turn. This never overrides a `SPLIT` or `CLARIFY` from step 3.
@@ -118,7 +118,7 @@ Keep the approved plan for the PR body's summary and the outgrown-scope check in
 
 Call `mcp__overbridge__phase {"phase": "implement"}` (add `"stack": "<n>/<m>"` for layer n of an m-layer stack).
 
-Then, however the plan was approved, add one task per step of its approach: `overbridge task add "<step>"`. Add `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
+Then, however the plan was approved, add one task per step of its approach: `mcp__overbridge__task_add {"title": "<step>"}`. Add `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
 
 - Write the plan's receipts to `receipts.json` (`../ship-pr/receipts.md`) and capture every `before` first, while the old behaviour still runs. A `perf` receipt takes the plan's baseline as its `before` and its target as `target`.
 - Follow the plan's order, riskiest first.
@@ -127,7 +127,7 @@ Then, however the plan was approved, add one task per step of its approach: `ove
 - When the diff grows past the plan's files or approach, stop and say so before going on.
 - Write only the tests the plan says you will keep. If that changes while you work, tell the user.
 - Match the surrounding code and the repo's `CLAUDE.md`.
-- Approvals (`approvals` in `overbridge ship prepare`, or the workspace `CLAUDE.md`'s section):
+- Approvals (`approvals` in `mcp__overbridge__ship_prepare`, or the workspace `CLAUDE.md`'s section):
   - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
   - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Not even to satisfy a reviewer.
 - Verify with the repo's own commands once the change for this push is done (not after each edit). Run cheap affected typecheck and lint first, slow tests last.
@@ -150,21 +150,21 @@ When `review.ship-pr` is `false`, call `mcp__overbridge__phase {"phase": "mob-re
 
 Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets) but do not push yet. Review sees only committed work.
 
-When `approvals.comments` is `true` (`overbridge ship prepare`), `ship-pr` also runs `propose-changes` in comments mode before the panel (its step 4a). In stop-before-PR mode, run `propose-changes` in comments mode yourself here, after the commit and before the panel below. Once the panel is done, commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`.
+When `approvals.comments` is `true` (`mcp__overbridge__ship_prepare`), `ship-pr` also runs `propose-changes` in comments mode before the panel (its step 4a). In stop-before-PR mode, run `propose-changes` in comments mode yourself here, after the commit and before the panel below. Once the panel is done, commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`.
 
 In full mode, `ship-pr` runs `mob-review` on the branch before it pushes (its step 5, unless `review.ship-pr` is `false`). That is the self-review, so do not run the panel here as well. In stop-before-PR mode, or when `review.ship-pr` is `false`, run `mob-review` here on the branch instead, if that skill is available. Run it against the default branch, or on a stacked layer against the local branch of the layer below. Tell it not to push: `ship-pr` pushes after its own checks. It fixes the small clear-cut
 findings on your own branch. Anything left at `change-requested` is a stop: fix it now, or accept it with a
 stated reason, with the user. If `mob-review` is not installed, read your own diff once for correctness, tests
 and leftovers before moving on.
 
-Before moving on, read `overbridge task status`: resolve what the work and the review settled, and fix what is still owed.
+Before moving on, read `mcp__overbridge__task_status`: resolve what the work and the review settled, and fix what is still owed.
 
 ## 8. Ship (full mode only)
 
 In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
 Set no further phase. Go to the report and end the turn: say the branch is committed and reviewed, and name `ship-pr` as the next step. The user or a later `/loop-item <id> --pr` opens the PR with `ship-pr`.
 
-Run `ship-pr`. When `overbridge ship prepare` prints `localReview` `false`, it opens the PR without asking. When `true`, `pr` is null and the user has neither asked you to ship nor approved the local review, `ship-pr` commits, runs the panel and stops at `local_review_ready` before the push: report as in stop-before-PR mode. With `closeFully.on` (`overbridge ship prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
+Run `ship-pr`. When `mcp__overbridge__ship_prepare` prints `localReview` `false`, it opens the PR without asking. When `true`, `pr` is null and the user has neither asked you to ship nor approved the local review, `ship-pr` commits, runs the panel and stops at `local_review_ready` before the push: report as in stop-before-PR mode. With `closeFully.on` (`mcp__overbridge__ship_prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Write the PR body by the `writing` skill (`../writing/SKILL.md`).
 
 ## 9. Leave CI to the watch
@@ -174,18 +174,18 @@ is `pickup`, run on its own when the reviews land.
 
 ## Report
 
-A run ends only under the finish rule in `../workspace/tasks.md`, in both modes: `overbridge task status` has nothing open beyond what is `blocked`. A run that stops early resolves each task it drops, with the reason.
+A run ends only under the finish rule in `../workspace/tasks.md`, in both modes: `mcp__overbridge__task_status` has nothing open beyond what is `blocked`. A run that stops early resolves each task it drops, with the reason.
 
-Some runs end with no PR. Examples are a `SPLIT` whose slices were filed for other workspaces, an item already done or a duplicate, or a block you cannot clear. Once nothing is uncommitted or unpushed, end such a run with `overbridge cleanup mark --reason "<why>" [--items <filed ids>]`. Then the orchestrator can remove the workspace.
+Some runs end with no PR. Examples are a `SPLIT` whose slices were filed for other workspaces, an item already done or a duplicate, or a block you cannot clear. Once nothing is uncommitted or unpushed, end such a run with `mcp__overbridge__cleanup_mark {"reason": "<why>", "items": "<filed ids>"}` (`items` is optional). Then the orchestrator can remove the workspace.
 
 Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
 Full mode, one line: item id, branch, PR URL, build status ("left to the watch"), and what the review left for the user. Name any spun-off follow-up items and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
 
 ## Rules
 
-- With `--tech-debt`, file through `overbridge item create --tech-debt`, never a stray item. Measure in the step 1a investigation, do not guess. Do not ask before filing or before coding (the only stops are the scope gate and plan approval).
+- With `--tech-debt`, file through `mcp__overbridge__item_create {"tech-debt": true}`, never a stray item. Measure in the step 1a investigation, do not guess. Do not ask before filing or before coding (the only stops are the scope gate and plan approval).
 - Never skip the scope gate, in any mode and however the run started. Never skip plan approval either, unless `loop.approve` is `auto`. Apart from those and the `plan` skill's questions before approval, do not stop to ask: not for the PR or the build.
 - Never push or open the PR before the self-review, and never in stop-before-PR mode.
 - Write files and commands for the shell the user runs, and do not assume bash.
 - Put scratch files in the scratchpad or a `scratch-tree`, and remove the ones you made before the run ends. Leave nothing untracked in the worktree.
-- Put a spike's outcome, a decision or a design note in a comment on the item's GitHub issue or epic (or the Jira ticket). Never put it in a `docs/` file, ADR or architecture note. A spike with no PR is closed with `overbridge item close <id> --done` once its outcome is posted and its follow-ups are filed. File a follow-up the parent's goal depends on under that parent (`--parent`) before closing the spike; an improvement gets no parent. A rule an agent must follow when touching code goes in a path-scoped `.agents/rules/*.md` file.
+- Put a spike's outcome, a decision or a design note in a comment on the item's GitHub issue or epic (or the Jira ticket). Never put it in a `docs/` file, ADR or architecture note. A spike with no PR is closed with `mcp__overbridge__item_close {"id": "<id>", "done": true}` once its outcome is posted and its follow-ups are filed. File a follow-up the parent's goal depends on under that parent (`--parent`) before closing the spike; an improvement gets no parent. A rule an agent must follow when touching code goes in a path-scoped `.agents/rules/*.md` file.

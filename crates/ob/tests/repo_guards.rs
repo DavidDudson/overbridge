@@ -125,10 +125,10 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
     "Never resolve a task to end the turn.",
 ])]
 #[case("workspace/SKILL.md", &["tasks.md"])]
-#[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "--kind ac", "finish rule"])]
+#[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"ac\"", "finish rule"])]
 #[case("ship-pr/check.md", &["acs.open"])]
-#[case("pickup/SKILL.md", &["../workspace/tasks.md", "--kind conflict", "one task per unresolved thread", "finish rule"])]
-#[case("pickup/ci.md", &["--kind ci"])]
+#[case("pickup/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"conflict\"", "one task per unresolved thread", "finish rule"])]
+#[case("pickup/ci.md", &["\"kind\": \"ci\""])]
 fn skill_keeps_its_rules(#[case] path: &str, #[case] wanted: &[&str]) -> Result<(), String> {
     let text = skill(path)?;
     let missing: Vec<&&str> = wanted
@@ -857,12 +857,78 @@ fn filled(command: &str) -> String {
     out.replace(['[', ']'], "")
 }
 
-/// Commands a sentence tells the agent to run.
-fn run_in_prose(text: &str) -> impl Iterator<Item = &str> {
-    ["Run `overbridge ", "run `overbridge "]
-        .into_iter()
-        .flat_map(|lead| text.match_indices(lead))
-        .filter_map(|(at, _)| text.get(at + "run `".len()..)?.split('`').next())
+/// Code spans outside fences that hold a command.
+fn inline_commands(text: &str) -> impl Iterator<Item = &str> {
+    let mut fenced = false;
+    text.lines()
+        .filter(move |line| {
+            let fence = line.trim_start().starts_with("```");
+            fenced ^= fence;
+            !fence && !fenced
+        })
+        .flat_map(|line| line.split('`').skip(1).step_by(2))
+        .filter(|span| span.starts_with("overbridge "))
+}
+
+/// Each `mcp__overbridge__<tool> {args}` the text names that the tool table does not take.
+fn unknown_tool_calls(text: &str, table: &serde_json::Value) -> Vec<String> {
+    text.split("mcp__overbridge__")
+        .skip(1)
+        .filter_map(|rest| {
+            let end = rest
+                .find(|ch: char| !(ch.is_ascii_lowercase() || ch == '_'))
+                .unwrap_or(rest.len());
+            let (name, tail) = rest.split_at(end);
+            let spec = table["tools"]
+                .as_array()?
+                .iter()
+                .find(|tool| tool["tool"] == name);
+            let Some(spec) = spec else {
+                return Some(name.to_owned());
+            };
+            let args = tail.strip_prefix(' ').filter(|args| args.starts_with('{'))?;
+            let Some(Ok(serde_json::Value::Object(args))) = serde_json::Deserializer::from_str(args)
+                .into_iter::<serde_json::Value>()
+                .next()
+            else {
+                return Some(format!("{name}: unreadable arguments"));
+            };
+            let takes = |key: &str| {
+                ["positionals", "flags"].into_iter().any(|list| {
+                    spec[list]
+                        .as_array()
+                        .is_some_and(|rows| rows.iter().any(|row| row["name"] == key))
+                })
+            };
+            args.keys()
+                .find(|key| !takes(key))
+                .map(|key| format!("{name}: no argument {key}"))
+        })
+        .collect()
+}
+
+#[test]
+fn skills_name_real_tools_and_arguments() -> Result<(), String> {
+    let root = repo();
+    let table: serde_json::Value = serde_json::from_str(&read("proto/native-tools.json")?)
+        .map_err(|error| error.to_string())?;
+    let mut files = Vec::new();
+    for dir in ["plugin/skills", "plugin-review/skills"] {
+        markdown_under(&root.join(dir), &mut files)?;
+    }
+    files.sort();
+    let mut unknown = Vec::new();
+    for path in files.iter().filter(|path| !path.ends_with("tools.md")) {
+        let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+        unknown.extend(
+            unknown_tool_calls(&text, &table)
+                .into_iter()
+                .map(|why| format!("{}: {why}", path.display())),
+        );
+    }
+
+    assert_eq!(unknown, Vec::<String>::new());
+    Ok(())
 }
 
 fn native_refusal(command: &str) -> Result<Option<String>, String> {
@@ -925,7 +991,7 @@ fn skills_name_native_tools_instead_of_their_cli_form() -> Result<(), String> {
         }
         let text = read(&rel)?;
         let commands = fenced_commands(&text);
-        for command in commands.iter().map(AsRef::as_ref).chain(run_in_prose(&text)) {
+        for command in commands.iter().map(AsRef::as_ref).chain(inline_commands(&text)) {
             if native_refusal(command)?.is_some() {
                 refused.push(format!("{rel}: {command}"));
             }

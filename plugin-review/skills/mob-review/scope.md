@@ -10,7 +10,7 @@ git fetch origin main --quiet
 
 - **No arg / branch:** review the current (or named) branch vs `origin/main`.
 - **Stacked PR** (`gh pr view --json baseRefName` is not `main`): review vs `origin/<baseRefName>`. A base the caller named wins, PR or not. For a layer with no PR yet and no named base, use the branch below it in `gh stack view`. That ref replaces `origin/main` in every `git diff` below.
-- **PR number/URL:** the branch must already be checked out through `overbridge checkout <repo> '#<n>'`. If it isn't, read `checkout.md` first.
+- **PR number/URL:** the branch must already be checked out through `mcp__overbridge__checkout {"repo": "<repo>", "ref": "#<n>"}`. If it isn't, read `checkout.md` first.
 
 Compute the scope once, to disk:
 
