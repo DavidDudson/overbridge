@@ -104,7 +104,7 @@ fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
 
     github(
         &world,
-        r#"{"b0":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+        r#"{"h0":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
     )?;
     let ran = run(&world, &server, &["tick", "epic"])?;
 
@@ -139,7 +139,7 @@ fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
 
     github(
         &world,
-        r#"{"b1":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+        r#"{"i6":{"__typename":"Issue","state":"CLOSED","stateReason":"COMPLETED"}}"#,
     )?;
     let ran = run(&world, &server, &["tick", "epic"])?;
 
@@ -216,13 +216,13 @@ fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> 
     )?;
     tick()?;
 
-    answer(&format!(r#"{{"b0":{}}}"#, pr(9, "OPEN")))?;
+    answer(&format!(r#"{{"h0":{}}}"#, pr(9, "OPEN")))?;
     tick()?;
     assert_eq!(started(&world), "app 5\napp 6 on 5-work\n");
 
     let both = |first: &str| {
         format!(
-            r#"{{"p0":{{"number":9,"state":"{first}","headRefOid":"abc"}},"b1":{}}}"#,
+            r#"{{"i9":{{"number":9,"state":"{first}","headRefOid":"abc"}},"h0":{}}}"#,
             pr(10, "OPEN")
         )
     };
@@ -271,7 +271,7 @@ fn a_retry_starts_again_and_one_bad_issue_stops_nothing() -> Res<()> {
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
     run(&world, &server, &["tick", "epic"])?;
-    let closed = r#"{"b0":{"nodes":[{"number":9,"state":"CLOSED","headRefOid":"abc","isCrossRepository":false}]},"s1":null}"#;
+    let closed = r#"{"h0":{"nodes":[{"number":9,"state":"CLOSED","headRefOid":"abc","isCrossRepository":false}]},"i6":null}"#;
     github(&world, closed)?;
     // gh exits 1 on a missing issue while still answering for the rest
     exe::write(

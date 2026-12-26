@@ -1,6 +1,6 @@
-//! One `gh api graphql` call a repo: each item's PR, else whether its issue closed.
+//! One light read a repo: each item's PR, else whether its issue closed.
 
-use std::fmt::Write as _;
+use std::collections::BTreeSet;
 
 use ob_armada::{Fact, PrState};
 use serde_json::Value;
@@ -14,42 +14,34 @@ pub(crate) struct Wanted {
     pub(crate) pr: Option<u64>,
 }
 
-const FIELDS: &str = "number state headRefOid isCrossRepository";
+/// The numbers and branches a light read is asked for.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Asked {
+    pub(crate) numbers: Vec<u64>,
+    pub(crate) branches: Vec<String>,
+}
 
-/// The query over `$owner` and `$name`; none when there is nothing to ask.
-pub(crate) fn query(wanted: &[Wanted]) -> Option<String> {
-    let mut body = String::new();
+/// A tracker whose ids are not numbers has no issue here.
+fn issue_of(item: &Wanted) -> Option<u64> {
+    item.id.parse().ok()
+}
 
-    for (at, item) in wanted.iter().enumerate() {
-        if let Some(number) = item.pr {
-            write!(body, " p{at}: pullRequest(number: {number}) {{ {FIELDS} }}")
-                .unwrap_or_default();
-            continue;
-        }
-        if let Some(branch) = &item.branch {
-            let branch = Value::String(branch.clone());
+/// What to read for `wanted`: a known PR alone, else the branch's PRs and the issue.
+pub(crate) fn asked(wanted: &[Wanted]) -> Asked {
+    let numbers = wanted
+        .iter()
+        .filter_map(|item| item.pr.or_else(|| issue_of(item)))
+        .collect::<BTreeSet<_>>();
+    let branches = wanted
+        .iter()
+        .filter(|item| item.pr.is_none())
+        .filter_map(|item| item.branch.clone())
+        .collect::<BTreeSet<_>>();
 
-            write!(
-                body,
-                " b{at}: pullRequests(headRefName: {branch}, first: 5, orderBy: {{field: CREATED_AT, direction: DESC}}) {{ nodes {{ {FIELDS} }} }}"
-            )
-            .unwrap_or_default();
-        }
-        // a tracker whose ids are not numbers has no issue here
-        if let Ok(number) = item.id.parse::<u64>() {
-            write!(
-                body,
-                " s{at}: issue(number: {number}) {{ state stateReason }}"
-            )
-            .unwrap_or_default();
-        }
+    Asked {
+        numbers: numbers.into_iter().collect(),
+        branches: branches.into_iter().collect(),
     }
-
-    (!body.is_empty()).then(|| {
-        format!(
-            "query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{{body} }} }}"
-        )
-    })
 }
 
 fn pr_fact(found: &Value) -> Option<Fact> {
@@ -63,23 +55,25 @@ fn pr_fact(found: &Value) -> Option<Fact> {
     Some(Fact::Pr {
         number: found.get("number")?.as_u64()?,
         state,
+        // an issue has no head, so it is never taken for a PR
         head: found.get("headRefOid")?.as_str()?.to_owned(),
     })
 }
 
-/// What `reply` to [`query`] says of each item.
-pub(crate) fn facts(wanted: &[Wanted], reply: &Value) -> Vec<(String, Fact)> {
-    let repo = reply.pointer("/data/repository");
-    let field = |alias: String| repo.and_then(|repo| repo.get(alias));
+/// What the light read's `repository` says of each item.
+pub(crate) fn facts(wanted: &[Wanted], repository: &Value) -> Vec<(String, Fact)> {
+    let branches = asked(wanted).branches;
+    let number = |number: u64| repository.get(format!("i{number}"));
 
     wanted
         .iter()
-        .enumerate()
-        .filter_map(|(at, item)| {
-            let by_number = field(format!("p{at}")).and_then(pr_fact);
+        .filter_map(|item| {
+            let by_number = item.pr.and_then(number).and_then(pr_fact);
             // a fork's branch may share the name
             let by_branch = || {
-                field(format!("b{at}"))?
+                let index = branches.binary_search(item.branch.as_ref()?).ok()?;
+                repository
+                    .get(format!("h{index}"))?
                     .get("nodes")?
                     .as_array()?
                     .iter()
@@ -87,10 +81,11 @@ pub(crate) fn facts(wanted: &[Wanted], reply: &Value) -> Vec<(String, Fact)> {
                     .find_map(pr_fact)
             };
             let by_issue = || {
-                let issue = field(format!("s{at}"))?;
+                let issue = number(issue_of(item).filter(|_| item.pr.is_none())?)?;
                 let reason = issue.get("stateReason").and_then(Value::as_str);
+                let is_issue = issue.get("__typename").and_then(Value::as_str) == Some("Issue");
 
-                (issue.get("state")?.as_str()? == "CLOSED").then(|| Fact::IssueClosed {
+                (is_issue && issue.get("state")?.as_str()? == "CLOSED").then(|| Fact::IssueClosed {
                     completed: reason != Some("NOT_PLANNED"),
                 })
             };
@@ -121,19 +116,24 @@ mod tests {
     }
 
     #[rstest]
-    #[case::number(Some("b"), Some(9), &["p0: pullRequest(number: 9)"])]
-    #[case::branch(Some("a\"b"), None, &["b0: pullRequests(headRefName: \"a\\\"b\"", "s0: issue(number: 4)"])]
-    #[case::not_started(None, None, &["s0: issue(number: 4)"])]
+    #[case::known_pr(Some("b"), Some(9), &[9], &[])]
+    #[case::branch(Some("b"), None, &[4], &["b"])]
+    #[case::not_started(None, None, &[4], &[])]
     fn asks_for_what_it_knows(
         #[case] branch: Option<&str>,
         #[case] pr: Option<u64>,
-        #[case] parts: &[&str],
+        #[case] numbers: &[u64],
+        #[case] branches: &[&str],
     ) {
-        let query = query(&wanted(branch, pr)).unwrap_or_default();
+        let got = asked(&wanted(branch, pr));
 
-        for part in parts {
-            assert!(query.contains(part), "{query}");
-        }
+        assert_eq!(
+            (got.numbers.as_slice(), got.branches),
+            (
+                numbers,
+                branches.iter().map(|name| (*name).to_owned()).collect()
+            )
+        );
     }
 
     fn node(state: &str, fork: bool) -> Value {
@@ -149,18 +149,26 @@ mod tests {
     }
 
     #[rstest]
-    #[case::by_number(json!({"p0": node("OPEN", false)}), Some(open()))]
-    #[case::by_branch(json!({"b0": {"nodes": [node("OPEN", false)]}}), Some(open()))]
-    #[case::a_forks_branch_is_not_ours(json!({"b0": {"nodes": [node("OPEN", true)]}}), None)]
+    #[case::by_branch(json!({"h0": {"nodes": [node("OPEN", false)]}}), Some(open()))]
+    #[case::a_forks_branch_is_not_ours(json!({"h0": {"nodes": [node("OPEN", true)]}}), None)]
     #[case::closed_issue(
-        json!({"b0": {"nodes": []}, "s0": {"state": "CLOSED", "stateReason": "COMPLETED"}}),
+        json!({"h0": {"nodes": []}, "i4": {"__typename": "Issue", "state": "CLOSED", "stateReason": "COMPLETED"}}),
         Some(Fact::IssueClosed { completed: true })
     )]
-    #[case::open_issue(json!({"s0": {"state": "OPEN"}}), None)]
+    #[case::open_issue(json!({"i4": {"__typename": "Issue", "state": "OPEN"}}), None)]
     fn reads_the_reply(#[case] repository: Value, #[case] want: Option<Fact>) {
-        let reply = json!({"data": {"repository": repository}});
-        let found = facts(&wanted(Some("b"), None), &reply);
+        let found = facts(&wanted(Some("b"), None), &repository);
 
         assert_eq!(found.into_iter().map(|(_key, fact)| fact).next(), want);
+    }
+
+    #[test]
+    fn a_known_pr_is_read_by_its_number() {
+        let found = facts(
+            &wanted(Some("b"), Some(9)),
+            &json!({"i9": node("OPEN", false)}),
+        );
+
+        assert_eq!(found, [("app#4".to_owned(), open())]);
     }
 }
