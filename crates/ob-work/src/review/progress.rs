@@ -33,3 +33,45 @@ pub(super) fn start(env: &Env, dir: &Path, plan: &str) {
         drop(std::fs::write(file, text));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use ob_cli::Env;
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+
+    use super::{path, start};
+
+    #[test]
+    fn a_plan_records_its_reviewers_only_in_a_review_environment() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().to_owned();
+        let meta = root.join(".overbridge");
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"workspaces":{"rev":{"review":{"slug":"a/b","pr":1}},"mine":{}}}"#,
+        )
+        .expect("state");
+        let env = |ws: &str| Env {
+            cwd: root.clone(),
+            root: root.clone(),
+            name: Some(ws.to_owned()),
+        };
+        let plan = r#"{"personas":[{"name":"security"}],"codeReview":true}"#;
+
+        start(&env("mine"), Path::new("/scratch"), plan);
+        start(&env("rev"), Path::new("/scratch"), plan);
+
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(path(&meta, "rev")).expect("progress"))
+                .expect("json");
+        assert_eq!(
+            written,
+            json!({"dir": "/scratch", "expected": ["security", "code-review"]})
+        );
+        assert!(!path(&meta, "mine").exists());
+    }
+}
