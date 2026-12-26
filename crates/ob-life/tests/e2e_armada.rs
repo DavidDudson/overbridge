@@ -359,6 +359,7 @@ fn only_the_orchestration_tab_manages_without_a_workspace_name() -> Res<()> {
     )?;
     let supervised = create("")?;
     assert_eq!(supervised.code, 1, "{}", supervised.out);
+    assert!(supervised.err.contains("only the user"), "{}", supervised.err);
     ob_pty::supervise::clear_launcher(&meta, "w1", pid);
 
     let orchestrator = create("")?;
