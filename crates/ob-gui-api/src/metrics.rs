@@ -173,6 +173,11 @@ values! {
     NOTICE_MS = 8000,
 }
 
+pub mod perf_graph {
+    pub const STROKE: f32 = 1.5;
+    pub const DOT: f32 = 4.0;
+}
+
 pub mod running {
     pub const APP_MIN: f32 = 120.0;
     pub const SAID_MAX: f32 = 120.0;

@@ -5,21 +5,19 @@ use gpui::{
 };
 use ob_gui_api::{
     Theme, Token,
-    metrics::{size, space, text},
+    metrics::{perf_graph, size, space, text},
 };
 use ob_gui_views::{Graph, MachinePanel};
 
 use crate::fonts::Typeset as _;
 
-const STROKE: f32 = 1.5;
-const DOT: f32 = 4.0;
 const PER_ROW: usize = 2;
 
 fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut Window) {
     let left = f32::from(bounds.origin.x);
-    let width = f32::from(bounds.size.width) - STROKE;
-    let bottom = f32::from(bounds.origin.y) + f32::from(bounds.size.height) - STROKE / 2.0;
-    let height = f32::from(bounds.size.height) - STROKE;
+    let width = f32::from(bounds.size.width) - perf_graph::STROKE;
+    let bottom = f32::from(bounds.origin.y) + f32::from(bounds.size.height) - perf_graph::STROKE / 2.0;
+    let height = f32::from(bounds.size.height) - perf_graph::STROKE;
     let at = |(across, up): (f32, f32)| -> Point<Pixels> {
         point(
             px(across.mul_add(width, left)),
@@ -30,11 +28,11 @@ fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut 
         return;
     };
     let start = at(*first);
-    let thickness = if rest.is_empty() { DOT } else { STROKE };
+    let thickness = if rest.is_empty() { perf_graph::DOT } else { perf_graph::STROKE };
     let mut path = PathBuilder::stroke(px(thickness));
     path.move_to(start);
     if rest.is_empty() {
-        path.line_to(point(px(f32::from(start.x) + DOT), start.y));
+        path.line_to(point(px(f32::from(start.x) + perf_graph::DOT), start.y));
     }
     for next in rest {
         path.line_to(at(*next));
