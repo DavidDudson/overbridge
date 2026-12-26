@@ -389,6 +389,52 @@ fn a_closed_pr_owes_no_merge() {
 }
 
 #[test]
+fn the_record_keeps_the_first_baseline_and_the_other_facts() {
+    let read = |after| ReceiptFacts {
+        entries: 1,
+        benchmark: Some(BenchmarkFacts {
+            before: true,
+            after,
+            ..BenchmarkFacts::default()
+        }),
+        ..ReceiptFacts::default()
+    };
+    let mut facts = serde_json::json!({"v": 2, "checks": {}});
+
+    StepRecord::update_in(&mut facts, |held| held.with_receipts(read(false), 5, false));
+    StepRecord::update_in(&mut facts, |held| held.with_receipts(read(true), 9, true));
+    StepRecord::update_in(&mut facts, |held| held.with_receipts(read(true), 12, false));
+
+    assert_eq!(
+        facts,
+        serde_json::json!({"v": 2, "checks": {}, "steps": {"receipts": {
+            "entries": 1, "captures": 0, "captured": 0, "waived": 0, "publishedAt": 9,
+            "benchmark": {"started": false, "before": true, "after": true, "baselineAt": 5}
+        }}})
+    );
+}
+
+#[test]
+fn an_after_run_seen_with_the_first_read_proves_no_baseline() {
+    let read = ReceiptFacts {
+        benchmark: Some(BenchmarkFacts {
+            before: true,
+            after: true,
+            ..BenchmarkFacts::default()
+        }),
+        ..ReceiptFacts::default()
+    };
+    let got = StepRecord::default().with_receipts(read, 5, false);
+
+    assert_eq!(
+        got.receipts
+            .and_then(|each| each.benchmark)
+            .and_then(|each| each.baseline_at),
+        None
+    );
+}
+
+#[test]
 fn labels_and_the_title_type_name_the_kind() {
     let more = [KindWords {
         kind: WorkKind::Performance,

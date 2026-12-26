@@ -301,3 +301,60 @@ fn a_local_facts_file_of_another_version_drops_its_checks() -> Res {
     );
     Ok(())
 }
+
+/// The card's steps for a workspace on item 7 whose worklist row carries `label`.
+fn steps_of_label(label: &str, local: &Value) -> Result<Value, String> {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {"r": {"branch": "fix/7-x"}}}}}),
+    )?;
+    put(meta, "progress/ws1.json", local)?;
+
+    let settings = Settings {
+        worklist: Some(std::sync::Arc::new(json!({"rows": [
+            {"repo": "r", "id": "7", "title": "t", "labels": [label]}
+        ]}))),
+        ..Settings::of(&Value::Null)
+    };
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+
+    view_with(meta, "sidebar", probe, &settings, &|_| Facts::default())
+        .map_err(|err| err.to_string())?
+        .pointer("/workspaces/0/state/progress/steps")
+        .cloned()
+        .ok_or_else(|| "no steps".to_owned())
+}
+
+fn state_of<'a>(steps: &'a Value, key: &str) -> Option<&'a str> {
+    steps["list"]
+        .as_array()?
+        .iter()
+        .find(|step| step["key"] == key)?["state"]
+        .as_str()
+}
+
+#[test]
+fn the_card_lists_the_steps_the_kind_of_item_owes() -> Res {
+    let none = json!({"v": 2});
+    let before = json!({"v": 2, "steps": {"receipts": {
+        "entries": 1, "benchmark": {"before": true, "baselineAt": 5}
+    }}});
+
+    for (label, local, baseline) in [
+        ("bug", &none, "not-needed"),
+        ("performance", &none, "pending"),
+        ("performance", &before, "done"),
+    ] {
+        let steps = steps_of_label(label, local)?;
+
+        assert_eq!(state_of(&steps, "baseline"), Some(baseline), "{label}");
+    }
+    Ok(())
+}

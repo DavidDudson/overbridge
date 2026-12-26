@@ -128,6 +128,56 @@ pub struct StepRecord {
     pub proposed_at: Option<u64>,
 }
 
+/// The key of the record in the progress facts.
+const RECORD_KEY: &str = "steps";
+/// The version of the progress facts the record sits in.
+const FACTS_VERSION: u64 = 2;
+
+impl StepRecord {
+    /// The record the progress facts hold; empty when they hold none.
+    #[must_use]
+    pub fn in_facts(facts: &serde_json::Value) -> Self {
+        facts
+            .get(RECORD_KEY)
+            .and_then(|held| Self::deserialize(held).ok())
+            .unwrap_or_default()
+    }
+
+    /// Change the record in the progress facts, keeping every other fact.
+    pub fn update_in(facts: &mut serde_json::Value, change: impl FnOnce(Self) -> Self) {
+        let record = change(Self::in_facts(facts));
+
+        if !facts.is_object() {
+            *facts = serde_json::json!({});
+        }
+        if let (Some(root), Ok(held)) = (facts.as_object_mut(), serde_json::to_value(record)) {
+            root.entry("v").or_insert_with(|| FACTS_VERSION.into());
+            root.insert(RECORD_KEY.to_owned(), held);
+        }
+    }
+
+    /// With the manifest as `pr receipts` just read it. The first read of a full baseline with no after run is kept as the
+    /// proof that the baseline came first.
+    #[must_use]
+    pub fn with_receipts(self, mut read: ReceiptFacts, at_ms: u64, published: bool) -> Self {
+        let held = self.receipts.as_ref();
+
+        if let Some(bench) = read.benchmark.as_mut() {
+            bench.baseline_at = held
+                .and_then(|each| each.benchmark.as_ref()?.baseline_at)
+                .or_else(|| (bench.before && !bench.after).then_some(at_ms));
+        }
+        read.published_at = published
+            .then_some(at_ms)
+            .or_else(|| held.and_then(|each| each.published_at));
+
+        Self {
+            receipts: Some(read),
+            ..self
+        }
+    }
+}
+
 /// The agent's mark that the work ended with no PR to ship.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EndMark {

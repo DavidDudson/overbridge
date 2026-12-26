@@ -16,6 +16,7 @@ use crate::model::{
 };
 use crate::review::{Clock, review};
 use crate::store::{UpdateError, lock_decisions, read_batch, update_batch};
+use ob_state::StepRecord;
 
 pub const ROUTES: &[&[&str]] = &[
     &["propose", "add"],
@@ -482,17 +483,35 @@ fn status(env: &Env<'_>) -> Reply {
 }
 
 /// Empties the batch but keeps its next id: a reused id would get the first decision's answer back.
+/// Keep that a batch was settled, for the step list: the batch itself is gone.
+fn note_proposed(env: &Env<'_>) {
+    let now_ms = (env.clock.now_ms)();
+
+    ob_fs::update_progress(env.meta, env.ws, |facts| {
+        StepRecord::update_in(facts, |record| StepRecord {
+            proposed_at: Some(now_ms),
+            ..record
+        });
+    });
+}
+
 fn clear(env: &Env<'_>) -> Reply {
+    let mut held = false;
     let cleared = update_batch::<String>(env.meta, env.ws, |mut batch| {
         if !batch.is_done() {
             return Err("proposals are still open. Review them first".to_owned());
         }
 
+        held = !batch.proposals.is_empty();
         batch.proposals.clear();
         batch.waiter = None;
 
         Ok(batch)
     });
+
+    if held && cleared.is_ok() {
+        note_proposed(env);
+    }
 
     match cleared {
         Ok(_) => Reply::json(0, &json!({"ok": true})),

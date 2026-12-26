@@ -19,6 +19,7 @@ use ob_gh::GhOut;
 use serde_json::Value;
 
 use ob_gh::strip_listen_hint;
+use ob_state::StepRecord;
 
 use self::evidence::Folder;
 use self::html::{Pair, data_uri};
@@ -505,6 +506,18 @@ fn post(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>, io: &mut Io<'_>
     }
 }
 
+/// Record what the manifest owes and holds for the step list. A manifest that cannot be read records nothing.
+fn note(env: &Env, ws: &str, words: &Words<'_>, now_ms: u64, published: bool) {
+    let Ok((_folder, manifest)) = evidence::load(env, ws, words.manifest) else {
+        return;
+    };
+    let read = manifest.facts();
+
+    ob_fs::update_progress(&env.meta(), ws, |facts| {
+        StepRecord::update_in(facts, |held| held.with_receipts(read, now_ms, published));
+    });
+}
+
 fn execute(env: &Env, host: &dyn Host, ws: &str, args: &[&str], io: &mut Io<'_>) -> Exit {
     let words = match parse(args) {
         Ok(words) => words,
@@ -512,8 +525,12 @@ fn execute(env: &Env, host: &dyn Host, ws: &str, args: &[&str], io: &mut Io<'_>)
     };
 
     if !words.check {
-        return post(env, host, ws, &words, io);
+        let exit = post(env, host, ws, &words, io);
+
+        note(env, ws, &words, io.now_ms, matches!(exit, Exit::Code(0)));
+        return exit;
     }
+    note(env, ws, &words, io.now_ms, false);
     match check(env, ws, &words) {
         Ok(said) => {
             drop(writeln!(io.out, "{said}"));
