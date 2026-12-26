@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::{RootLayers, load_root_layers, registry, resolve_config};
 
+// Hooks and the guard never call gh, so the role they read is cached here.
 const ROLES_FILE: &str = ".overbridge/repo-roles.json";
 
 #[must_use]
@@ -23,6 +24,7 @@ fn explicit(root: &Path, layers: &RootLayers, repo: &str) -> Option<bool> {
         .find(|(name, _slug)| name == repo)
         .and_then(|(_name, slug)| slug.split('/').next().map(str::to_owned));
 
+    // No repo file layer: a checked-out branch must not turn its own review off.
     resolve_config(None, Some(repo), layers.file(), layers, owner.as_deref()).map_or(
         Some(true),
         |found| {

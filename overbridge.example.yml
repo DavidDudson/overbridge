@@ -171,6 +171,11 @@ icebox:
 # agent:
 #   close-fully: true
 
+# Local review: the agent stops for your review before it ships. Root config.yml only.
+# Unset: watch.local-review, else off when you are the repo's ADMIN (owner) and on otherwise.
+# agent:
+#   local-review: true
+
 # Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards, and with `lists` badges and
 # columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints
 # { "<row key>": { "badges": [{ "text", "color" }], "sort": n, "group": "name", "fields": { "<column>": "text" } } }.
