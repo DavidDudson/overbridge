@@ -14,6 +14,7 @@ type Read = (ReviewTarget, Result<DiffView, String>);
 pub(crate) struct DiffJob {
     ticket: u64,
     targets: Vec<ReviewTarget>,
+    span: Span,
 }
 
 pub(crate) struct ReadDiffs {
@@ -21,13 +22,28 @@ pub(crate) struct ReadDiffs {
     reads: Vec<Read>,
 }
 
-fn read(daemon: Option<&Daemon>, target: &ReviewTarget) -> Result<DiffView, String> {
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Span {
+    #[default]
+    SinceApproval,
+    Whole,
+}
+
+fn path_of(target: &ReviewTarget, span: Span) -> String {
+    let path = format!(
+        "/view/pr-diff?repo={}&number={}",
+        target.repo, target.number
+    );
+    match &target.since {
+        Some(commit) if span == Span::SinceApproval => format!("{path}&since={commit}"),
+        _ => path,
+    }
+}
+
+fn read(daemon: Option<&Daemon>, target: &ReviewTarget, span: Span) -> Result<DiffView, String> {
     let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
     let body = daemon
-        .get(&format!(
-            "/view/pr-diff?repo={}&number={}",
-            target.repo, target.number
-        ))
+        .get(&path_of(target, span))
         .map_err(|error| error.to_string())?;
     serde_json::from_str(&body).map_err(|error| error.to_string())
 }
@@ -40,7 +56,7 @@ impl DiffJob {
                 .targets
                 .into_iter()
                 .map(|target| {
-                    let found = read(daemon, &target);
+                    let found = read(daemon, &target, self.span);
                     (target, found)
                 })
                 .collect(),
@@ -58,10 +74,11 @@ pub(crate) struct ReviewDiff {
     loading: bool,
     stale: bool,
     full: bool,
+    span: Span,
 }
 
 fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
-    let id = |target: &ReviewTarget| (target.repo.clone(), target.number);
+    let id = |target: &ReviewTarget| (target.repo.clone(), target.number, target.since.clone());
     left.iter().map(id).eq(right.iter().map(id))
 }
 
@@ -124,6 +141,7 @@ impl ReviewDiff {
         }
         if !same {
             self.pane = None;
+            self.span = Span::default();
         }
         self.targets.clone_from(&targets);
         self.stale = false;
@@ -133,6 +151,15 @@ impl ReviewDiff {
         (!targets.is_empty()).then_some(DiffJob {
             ticket: self.ticket,
             targets,
+            span: self.span,
+        })
+    }
+
+    pub(crate) fn scope(&self) -> Option<&'static str> {
+        let narrowed = self.targets.iter().any(|target| target.since.is_some());
+        narrowed.then_some(match self.span {
+            Span::Whole => "whole diff \u{b7} b: since your approval",
+            Span::SinceApproval => "changes since your approval \u{b7} b: whole diff",
         })
     }
 
@@ -254,6 +281,14 @@ impl ReviewDiff {
         let plain =
             !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
         let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
+        if key.modifiers == Modifiers::NONE && key.name == "b" && self.scope().is_some() {
+            self.span = match self.span {
+                Span::SinceApproval => Span::Whole,
+                Span::Whole => Span::SinceApproval,
+            };
+            self.stale = true;
+            return (true, None);
+        }
         if !self.full {
             self.full = toggles && self.pane.is_some();
             return (self.full, None);
@@ -318,6 +353,7 @@ mod tests {
             order: Some(order),
             ci: Some(("CI passed".to_owned(), Token::StatusDone)),
             updated: String::new(),
+            since: None,
         }
     }
 
@@ -468,6 +504,30 @@ mod tests {
         assert!(diff.full());
         diff.key(&press("escape", Modifiers::NONE));
         assert!(!diff.full());
+    }
+
+    #[test]
+    fn a_reapproval_reads_only_what_is_new_until_b_asks_for_the_whole_diff() {
+        let mut narrowed = target("acme/api", 1, 1);
+        narrowed.since = Some("ab12".to_owned());
+        let toggle = Key {
+            name: "b".to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        let mut diff = ReviewDiff::default();
+        let asked = |job: DiffJob| path_of(&job.targets[0], job.span);
+        let first = diff.want(vec![narrowed.clone()]).map(asked);
+
+        diff.key(&toggle);
+        let second = diff.want(vec![narrowed]).map(asked);
+
+        assert_eq!(
+            (first.as_deref(), second.as_deref()),
+            (
+                Some("/view/pr-diff?repo=acme/api&number=1&since=ab12"),
+                Some("/view/pr-diff?repo=acme/api&number=1")
+            )
+        );
     }
 
     #[test]

@@ -80,6 +80,7 @@ const REVIEWS: &[Row] = &[
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
+    row(&["b"], "Since your approval or the whole diff"),
     row(&["f"], "Move to or from the findings"),
     row(&[" "], "Turn a finding on or off"),
     row(&["a"], "Turn every finding on or off"),
@@ -544,6 +545,7 @@ mod tests {
                     PrsPane::default().key(key) == KeyOutcome::Consumed
                         || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+                        || (key.name == "b" && key.modifiers == Modifiers::NONE)
                 }),
             ),
             (

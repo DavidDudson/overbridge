@@ -1031,6 +1031,12 @@ pub struct PrReviewEnv {
     pub held: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reapproval {
+    pub commit: String,
+    pub dismissed: bool,
+}
+
 /// One PR of a triage list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1082,6 +1088,8 @@ pub struct PrRow {
     /// Present only when the row is silenced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silenced: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reapproval: Option<Reapproval>,
     /// Reviews list: the review environment opened for this PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<PrReviewEnv>,

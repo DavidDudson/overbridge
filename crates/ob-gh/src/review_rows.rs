@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
 use crate::gates::{ci_of_checks, pending_checks};
-use crate::probe::{REVIEW_PAGE_SIZE, review_search_string};
+use crate::probe::{REVIEW_PAGE_SIZE, dropped_search_string, review_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reviewers::{
     Author, Check, Comment, Request, Review, ReviewerView, Thread, count_bot_unresolved,
@@ -29,6 +29,7 @@ pub(crate) const REVIEW_FIELDS: &str = r"
     ... on Team { slug organization { login } }
   } } }
   latestReviews(first: 20) { nodes { author { login } state submittedAt url commit { oid } } }
+  viewerLatestReview { state commit { oid } }
   comments(last: 30) { nodes { author { login } body createdAt url } }
   reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { __typename login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -77,6 +78,27 @@ fn requested_of(node: &Value, me: &str) -> (bool, Vec<String>) {
 
 fn own(node: &Value, key: &str) -> Option<String> {
     str_of(node, key).map(str::to_owned)
+}
+
+fn reapproval_of(node: &Value) -> Option<Value> {
+    let review = obj_of(node, "viewerLatestReview")?;
+    let commit = obj_of(review, "commit").and_then(|node| str_of(node, "oid"))?;
+    let dismissed = match str_of(review, "state")? {
+        "DISMISSED" => true,
+        "APPROVED" if str_of(node, "headRefOid") != Some(commit) => false,
+        _ => return None,
+    };
+    Some(serde_json::json!({ "commit": commit, "dismissed": dismissed }))
+}
+
+fn insert_approvals(row: &mut Map<String, Value>, node: &Value) {
+    if let Some(reapproval) = reapproval_of(node) {
+        row.insert("reapproval".into(), reapproval);
+    }
+    let reviews = reviews_of(node);
+    if !reviews.is_empty() {
+        row.insert("reviews".into(), Value::Array(reviews));
+    }
 }
 
 fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
@@ -223,10 +245,7 @@ pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
             row.insert(key.into(), count.into());
         }
     }
-    let reviews = reviews_of(node);
-    if !reviews.is_empty() {
-        row.insert("reviews".into(), Value::Array(reviews));
-    }
+    insert_approvals(&mut row, node);
     if let Some(found) = node.as_object() {
         insert_refs(&mut row, found);
     }
@@ -346,10 +365,68 @@ pub async fn read_reviews<Gql: GraphQl>(
             .await
             .map_err(|err| format!("gh api graphql failed: {err}"))?;
         lists.push(rows_from_reviews(&reply, login));
+        lists.insert(0, read_dropped(gql, login, org, size, forced).await?);
     }
     let mut rows = filter_orgs(merge_rows(lists), orgs);
     add_linked(gql, &mut rows, forced).await;
     Ok(rows)
+}
+
+async fn read_dropped<Gql: GraphQl>(
+    gql: &Gql,
+    login: &str,
+    org: Option<&str>,
+    size: usize,
+    forced: bool,
+) -> Result<Vec<Value>, String> {
+    let failed = |err| format!("gh api graphql failed: {err}");
+    let vars = serde_json::json!({ "q": dropped_search_string(login, org) });
+    let found = gql
+        .query(&dropped_query(size), &vars, forced)
+        .await
+        .map_err(failed)?;
+    let ids: Vec<&Value> = found
+        .pointer("/data/search/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|node| {
+            node.pointer("/viewerLatestReview/state")
+                .and_then(Value::as_str)
+                == Some("DISMISSED")
+        })
+        .filter_map(|node| node.get("id"))
+        .collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let query = format!(
+        "query($ids: [ID!]!) {{ nodes(ids: $ids) {{ ... on PullRequest {{{REVIEW_FIELDS} }} }} }}"
+    );
+    let reply = gql
+        .query(&query, &serde_json::json!({ "ids": ids }), forced)
+        .await
+        .map_err(failed)?;
+    Ok(reply
+        .pointer("/data/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|node| node.get("number").is_some_and(Value::is_number))
+        .map(|node| {
+            let mut row = row_from_node(node, login);
+            if let Some(row) = row.as_object_mut() {
+                row.insert("reviewRequested".into(), false.into());
+            }
+            row
+        })
+        .collect())
+}
+
+fn dropped_query(page_size: usize) -> String {
+    format!(
+        "query($q: String!) {{ search(query: $q, type: ISSUE, first: {page_size}) {{ nodes {{ ... on PullRequest {{ id viewerLatestReview {{ state }} }} }} }} }}"
+    )
 }
 
 async fn add_linked<Gql: GraphQl>(gql: &Gql, rows: &mut [Value], forced: bool) {
@@ -414,7 +491,8 @@ mod tests {
             "timelineItems": { "nodes": [{ "source": linked }] }
         } } } });
         let details = serde_json::json!({ "data": { "d0": { "issueOrPullRequest": linked } } });
-        let gql = Scripted(std::sync::Mutex::new(vec![details, found, search]));
+        let none = Value::Null;
+        let gql = Scripted(std::sync::Mutex::new(vec![details, found, none, search]));
 
         let rows = read_reviews(&gql, &[], &[], "me", false)
             .await
@@ -422,6 +500,48 @@ mod tests {
 
         assert_eq!(rows[0]["linked"][0]["repo"], "acme/web");
         assert_eq!(rows[0]["linked"][0]["ci"], "failure");
+    }
+
+    #[rstest::rstest]
+    #[case::pushed_after_my_approval("APPROVED", "old", Some(false))]
+    #[case::approval_dismissed("DISMISSED", "old", Some(true))]
+    #[case::approval_still_current("APPROVED", "new", None)]
+    #[case::only_commented("COMMENTED", "old", None)]
+    fn a_row_says_why_it_needs_approval_again(
+        #[case] state: &str,
+        #[case] commit: &str,
+        #[case] dismissed: Option<bool>,
+    ) {
+        let node = serde_json::json!({
+            "number": 1, "repository": { "nameWithOwner": "acme/api" }, "headRefOid": "new",
+            "viewerLatestReview": { "state": state, "commit": { "oid": commit } }
+        });
+
+        let row = row_from_node(&node, "me");
+
+        assert_eq!(row["reapproval"]["dismissed"].as_bool(), dismissed);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_approval_is_listed_though_no_review_is_requested() {
+        let search = serde_json::json!({ "data": { "search": { "nodes": [] } } });
+        let reviewed = serde_json::json!({ "data": { "search": { "nodes": [
+            { "id": "a", "viewerLatestReview": { "state": "DISMISSED" } },
+            { "id": "b", "viewerLatestReview": { "state": "APPROVED" } }
+        ] } } });
+        let details = serde_json::json!({ "data": { "nodes": [{
+            "number": 4, "url": "u", "repository": { "nameWithOwner": "acme/api" },
+            "headRefOid": "new",
+            "viewerLatestReview": { "state": "DISMISSED", "commit": { "oid": "old" } }
+        }] } });
+        let gql = Scripted(std::sync::Mutex::new(vec![details, reviewed, search]));
+
+        let rows = read_reviews(&gql, &[], &[], "me", false)
+            .await
+            .unwrap_or_default();
+
+        assert_eq!(rows[0]["reviewRequested"], false);
+        assert_eq!(rows[0]["reapproval"]["commit"], "old");
     }
 
     #[test]
