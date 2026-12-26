@@ -109,7 +109,7 @@ const PERF: &[Row] = &[
     row(&["y"], "Confirm the kill"),
     row(&["n"], "Keep the check"),
     row(&["r"], "Reload"),
-    row(&["tab"], "Next findings table"),
+    row(&["tab"], "Next findings table or call filter"),
     CLOSE,
 ];
 const REQUESTS: &[Row] = &[

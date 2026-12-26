@@ -11,7 +11,8 @@ use crate::num::num;
 use crate::record::{Linked, Record, WsRecords};
 use crate::store::{Files, Logs};
 use crate::time::parse_iso;
-use crate::{pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
+use crate::views::Tool;
+use crate::{calls, pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
 
 /// The windows the perf tab cycles through: label and length in ms, none for all time.
 pub const WINDOWS: [(&str, Option<f64>); 4] = [
@@ -206,6 +207,14 @@ fn window(
     put(&mut view, "repos", repos::summarize(&every));
     put(&mut view, "dashboard", dashboard_json.clone());
     put(&mut view, "commands", repos::command_rows(&dashboard_json));
+    let recent = calls::recent(
+        within
+            .iter()
+            .map(|weight| (weight.ws, weight.records.iter().copied())),
+        Tool::All,
+        now,
+    );
+    put(&mut view, "calls", Value::Array(calls::perf_rows(&recent)));
     put(&mut view, "prs", prs::rows(&linked, prices, since));
     put(&mut view, "cycles", prs::cycles(&linked, since));
     put(

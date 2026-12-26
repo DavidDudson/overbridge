@@ -8,7 +8,9 @@ use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
     metrics::{size, space, text},
 };
-use ob_gui_views::{FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy};
+use ob_gui_views::{
+    CallFilter, FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy,
+};
 
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
@@ -28,6 +30,7 @@ pub(crate) enum Pick {
     ToggleAll,
     Findings(usize),
     Sessions(SessionsBy),
+    Calls(CallFilter),
     Column(usize),
     Row(String),
     Key(&'static str, bool),
@@ -42,6 +45,7 @@ impl Pick {
             Self::ToggleAll => pane.toggle_all(),
             Self::Findings(tab) => pane.pick_findings(*tab),
             Self::Sessions(by) => pane.group_sessions(*by),
+            Self::Calls(filter) => pane.filter_calls(*filter),
             Self::Column(column) => pane.sort_by(*column),
             Self::Row(id) => pane.select(id),
             Self::Key(name, shift) => {
@@ -112,6 +116,26 @@ fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         .into_any_element()
 }
 
+fn call_filters(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
+    let selected = CallFilter::ALL
+        .iter()
+        .position(|filter| *filter == pane.call_filter())
+        .unwrap_or_default();
+    let pick = Rc::clone(pick);
+    SegmentedControl::new(
+        "perf-calls",
+        CallFilter::ALL.map(CallFilter::label),
+        selected,
+        theme,
+    )
+    .on_select(move |index, window, cx| {
+        if let Some(filter) = CallFilter::ALL.get(index) {
+            pick(Pick::Calls(*filter), window, cx);
+        }
+    })
+    .into_any_element()
+}
+
 fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let view = pane.view_shown();
@@ -169,6 +193,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
             }
         })
     });
+    let filtering = (view == PerfView::Calls).then(|| call_filters(pane, theme, pick));
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Reload", theme)
@@ -180,6 +205,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     div()
         .flex()
         .flex_none()
+        .flex_wrap()
         .items_center()
         .gap(px(f32::from(space::S8)))
         .p(px(f32::from(space::S8)))
@@ -194,6 +220,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .children(tabs)
         .children(grouping)
+        .children(filtering)
         .children(windows)
         .children(toggle)
         .child(reload)
