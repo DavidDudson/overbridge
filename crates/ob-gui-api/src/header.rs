@@ -1,4 +1,4 @@
-use crate::Priority;
+use crate::{Priority, StepList};
 
 /// Each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -16,6 +16,7 @@ pub struct HeaderCard {
     pub headline: String,
     pub chips: Vec<String>,
     pub progress: Option<String>,
+    pub steps: Option<StepList>,
     pub pending: Vec<String>,
 }
 

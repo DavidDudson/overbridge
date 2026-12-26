@@ -8,6 +8,7 @@ mod layout;
 pub mod metrics;
 mod palette;
 mod pane;
+mod steps;
 mod theme;
 mod workspaces;
 
@@ -19,6 +20,7 @@ pub use keys::{Action, WORKSPACE_LIST, action_of, key_name, resolve};
 pub use layout::{Layout, LayoutError};
 pub use palette::{Command, Target, action_commands};
 pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
+pub use steps::{StepList, StepMark, StepRow};
 pub use theme::{ContrastCheck, Rgb, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{
     Activity, Card, CheckResult, Ci, Claim, ContextUse, Face, LastTurn, LimitRisk, LimitWindow,

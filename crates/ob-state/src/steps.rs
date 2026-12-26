@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::progress::{Cell, Progress, Stage};
+use crate::progress::{Cell, LocalFacts, Progress, Stage, check_fix_detail};
 
 /// What kind of work the item is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -357,10 +357,35 @@ impl Evidence {
     }
 }
 
+/// What is still open on a step, for its one line of detail.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StepNotes {
+    /// The checks still failing, such as `lint, test`.
+    pub failing_checks: String,
+    /// Review findings neither fixed nor skipped.
+    pub open_findings: u32,
+}
+
+impl StepNotes {
+    #[must_use]
+    pub fn of(local: &LocalFacts) -> Self {
+        Self {
+            failing_checks: check_fix_detail(local),
+            open_findings: local.review.map_or(0, |review| {
+                review
+                    .findings
+                    .saturating_sub(review.fixed.unwrap_or(0))
+                    .saturating_sub(review.skipped.unwrap_or(0))
+            }),
+        }
+    }
+}
+
 /// Everything [`steps_of`] reads beside the progress bar.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StepFacts {
     pub kind: WorkKind,
+    pub notes: StepNotes,
     pub end: Option<EndMark>,
     pub record: StepRecord,
     pub user_review: UserReview,
@@ -820,7 +845,51 @@ impl Derivation<'_> {
             ) => told,
         };
 
+        let reason = reason.or_else(|| self.detail(key, state));
+
         Step { key, state, reason }
+    }
+
+    /// What is left of a step the state alone does not explain.
+    fn detail(&self, key: StepKey, state: StepState) -> Option<String> {
+        if !matches!(
+            state,
+            StepState::Pending | StepState::Running | StepState::Failed
+        ) {
+            return None;
+        }
+        let notes = &self.facts.notes;
+        match key {
+            StepKey::Checks => (state == StepState::Failed && !notes.failing_checks.is_empty())
+                .then(|| format!("failing {}", notes.failing_checks)),
+            StepKey::Review => {
+                let open = notes.open_findings;
+                let plural = if open == 1 { "" } else { "s" };
+
+                (open > 0).then(|| format!("{open} finding{plural} open"))
+            }
+            StepKey::Benchmark => (self.baseline().0 == StepState::Done)
+                .then(|| "after benchmark still to run".to_owned()),
+            StepKey::Captures => self.facts.record.receipts.as_ref().map(|receipts| {
+                let settled = receipts.captured.saturating_add(receipts.waived);
+
+                format!("{settled} of {} captured", receipts.captures)
+            }),
+            StepKey::Proposals | StepKey::UserReview => {
+                (state == StepState::Running).then(|| "waiting on you".to_owned())
+            }
+            StepKey::Plan
+            | StepKey::Baseline
+            | StepKey::Implement
+            | StepKey::Receipts
+            | StepKey::Pr
+            | StepKey::Ci
+            | StepKey::AiReview
+            | StepKey::HumanReview
+            | StepKey::Merge
+            | StepKey::Outcome
+            | StepKey::FollowUps => None,
+        }
     }
 }
 

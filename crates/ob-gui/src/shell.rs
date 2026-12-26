@@ -6323,8 +6323,13 @@ impl Shell {
             )
         });
         let down = self.link.down();
+        let steps = self.header().card.and_then(|card| card.steps);
         let top = prepared.as_ref().map(|(view, note, scroll)| {
-            top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
+            let around = top_view::Around {
+                steps: steps.as_ref(),
+                note: note.as_deref(),
+            };
+            top_view::top(view, around, down, scroll, &self.theme).into_any_element()
         });
         div()
             .flex_1()

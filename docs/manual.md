@@ -1912,6 +1912,9 @@ state:
     - { kind: performance, words: [speed] }
 ```
 
+In the GUI, a sidebar card draws the owed steps as a meter with a done/total count. The hover card and the workspace's ticket
+pane list each one with its state as a shape and colour and one line on what is left.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with:

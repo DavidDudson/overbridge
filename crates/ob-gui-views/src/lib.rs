@@ -35,6 +35,7 @@ mod requests_pane;
 mod reviews;
 mod slot;
 mod stats;
+mod steps;
 mod table;
 mod top;
 mod top_pane;
@@ -83,6 +84,7 @@ pub use requests_pane::{RequestButton, RequestSections, RequestsPane};
 pub use reviews::ReviewTarget;
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
+pub use steps::step_list;
 pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,

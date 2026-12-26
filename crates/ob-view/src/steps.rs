@@ -4,7 +4,8 @@ use std::path::Path;
 
 use ob_proto::gui::{StateStep, StateSteps, StepStatus};
 use ob_state::{
-    EndMark, Evidence, KindWords, StepFacts, StepRecord, StepState, Steps, UserReview, WorkKind,
+    EndMark, Evidence, KindWords, StepFacts, StepNotes, StepRecord, StepState, Steps, UserReview,
+    WorkKind,
 };
 use serde_json::Value;
 
@@ -121,6 +122,7 @@ impl Sources<'_> {
         let local = read_json(&progress).unwrap_or_default();
 
         StepFacts {
+            notes: StepNotes::default(),
             kind: self.kind(),
             end: self.end(),
             record: StepRecord::in_facts(&local),

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 14] = [
+const WATCHED_DIRS: [&str; 16] = [
     "",
     "agent",
     "holders",
@@ -21,6 +21,8 @@ const WATCHED_DIRS: [&str; 14] = [
     "history",
     "inbox",
     "decorators",
+    "phase",
+    "progress",
     "propose",
     "requests",
     "review-held",
@@ -88,6 +90,11 @@ fn is_decorator_record(name: &str) -> bool {
     })
 }
 
+/// The views that draw a workspace's steps.
+fn step_keys(ws: &str) -> Vec<String> {
+    vec!["sidebar".to_owned(), format!("top:{ws}")]
+}
+
 /// The view keys a change to `dir/name` makes stale; none for a file no view reads.
 #[must_use]
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
@@ -125,7 +132,13 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
             vec!["worklist".to_owned()]
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
-        "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
+        "propose" => agent_workspace(name).map_or_else(Vec::new, |ws| {
+            let mut keys = vec!["proposals".to_owned()];
+            keys.extend(step_keys(ws));
+            keys
+        }),
+        // what a workspace's step list is read from
+        "phase" | "progress" => agent_workspace(name).map_or_else(Vec::new, step_keys),
         "history" => vec![HISTORY_KEY.to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
@@ -523,7 +536,10 @@ mod tests {
     #[case("context", "ws1.json", &[])]
     #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("inbox", "ws1.json.tmp", &[])]
-    #[case("propose", "ws1.json", &["proposals"])]
+    #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
+    #[case("progress", "ws1.json", &["sidebar", "top:ws1"])]
+    #[case("phase", "ws1.json", &["sidebar", "top:ws1"])]
+    #[case("progress", "ws1.json.tmp", &[])]
     #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]
     #[case("requests", "r1.tmp", &[])]

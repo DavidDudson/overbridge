@@ -10,7 +10,7 @@ use ob_proto::gui::{PrStatus, StateBarCell, StateProgress, TopLink};
 use ob_state::{
     CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus as BarStatus,
     Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState,
-    StepFacts, bar, least_advanced, progress_of, steps_of,
+    StepFacts, StepNotes, bar, least_advanced, progress_of, steps_of,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -217,9 +217,14 @@ pub(crate) fn of(
 ) -> StateProgress {
     let cache = caches::top(held, ws).cache;
     let merged = !cache.merged.is_empty();
+    let local = local_facts(meta, ws);
+    let facts = &StepFacts {
+        notes: StepNotes::of(&local),
+        ..facts.clone()
+    };
     let base = ProgressFacts {
         phase: phase_record(meta, ws),
-        local: local_facts(meta, ws),
+        local,
         pr: None,
         merged: false,
         busy,

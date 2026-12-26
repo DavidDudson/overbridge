@@ -9,6 +9,7 @@ use ob_gui_api::{
 use ob_proto::gui::{PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopLink, TopPr};
 
 use crate::key::{plain, workspace};
+use crate::steps::step_list;
 
 /// From the server classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,6 +189,11 @@ fn header_card(card: &StateCard) -> HeaderCard {
         headline: plain(&card.headline.text),
         chips: card.chips.iter().map(|chip| plain(&chip.text)).collect(),
         progress: card.progress.as_ref().map(|progress| plain(&progress.text)),
+        steps: card
+            .progress
+            .as_ref()
+            .and_then(|progress| progress.steps.as_ref())
+            .map(step_list),
         pending: card.pending.iter().map(pending_text).collect(),
     }
 }
@@ -419,6 +425,7 @@ mod tests {
                 headline: "Waiting on you".to_owned(),
                 chips: vec!["draft".to_owned()],
                 progress: None,
+                steps: None,
                 pending: vec!["open question ×2".to_owned()],
             })
         );

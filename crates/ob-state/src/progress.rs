@@ -871,7 +871,7 @@ fn when(cell: Cell, want: Cell, text: &str) -> String {
     }
 }
 
-fn check_fix_detail(local: &LocalFacts) -> String {
+pub(crate) fn check_fix_detail(local: &LocalFacts) -> String {
     let mut tools: Vec<String> = Vec::new();
     for key in failing_groups(local) {
         // a key is the repo and the command, split by a tab
