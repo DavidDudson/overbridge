@@ -2219,7 +2219,7 @@ seconds); unknown or over six hours old shows `–`.
 A busy card also shows a context gauge, `working ▕███░░▏62%`, with `↻` for 30 minutes after a compaction. Claude's
 statusline writes the percent to `<meta>/context/<ws>.json` as `{"at": <ms>, "pct": 62}` (the sidebar reads it only while under ten
 minutes old). The turns drawer takes the window size from `"window"` (tokens) when the file has it, else estimates 200k or 1M from
-`pct`. The selected card shows a last-turn receipt (`last turn 2m14s · 3 edits · 1 error`) from
+`pct` when the reading is within a minute of the last turn's end. The selected card shows a last-turn receipt (`last turn 2m14s · 3 edits · 1 error`) from
 `<meta>/agent/<ws>.turn.json`, which the agent hook updates only on a prompt, an edit tool, a failure, a stop or a
 compaction. Both files are read mtime-cached; the sidebar never reads the history.
 

@@ -262,7 +262,12 @@ impl Diffs {
             at,
             ..self.loader(workspace)
         };
-        let shown = self.keep_folders(workspace, loader.load()?);
+        self.show(workspace, loader.load()?)
+    }
+
+    fn show(&mut self, workspace: &str, loaded: Loaded) -> Result<(), String> {
+        let scope = loaded.scope;
+        let shown = self.keep_folders(workspace, loaded);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.show(scope, shown.files, shown.focus);
         pane.keep_trail(shown.trail);
@@ -283,24 +288,34 @@ impl Diffs {
         file.map_or(Ok(()), |file| self.goto(workspace, file))
     }
 
-    /// As [`show_turn`](Self::show_turn), without reading a turn the pane already shows again.
-    pub(crate) fn follow_turn(
-        &mut self,
-        workspace: &str,
-        at: u64,
-        file: Option<(&str, &str)>,
-    ) -> Result<(), String> {
+    /// `None` when the pane already shows that turn.
+    pub(crate) fn turn_loader(&self, workspace: &str, at: u64) -> Option<Loader> {
         let shown = self.panes.get(workspace).is_some_and(|pane| {
             pane.scope() == Scope::Turn && pane.turn().is_some_and(|turn| turn.at == at)
         });
-        match (shown, file) {
-            (false, _) => self.show_turn(workspace, at, file),
-            (true, Some(file)) => self.goto(workspace, file),
-            (true, None) => Ok(()),
-        }
+        (!shown).then(|| Loader {
+            scope: Scope::Turn,
+            at: Some(at),
+            ..self.loader(workspace)
+        })
     }
 
-    fn goto(&mut self, workspace: &str, (repo, path): (&str, &str)) -> Result<(), String> {
+    /// Shows a turn read by [`turn_loader`](Self::turn_loader), at `file`.
+    pub(crate) fn show_followed(
+        &mut self,
+        workspace: &str,
+        loaded: Loaded,
+        file: Option<(&str, &str)>,
+    ) -> Result<(), String> {
+        self.show(workspace, loaded)?;
+        file.map_or(Ok(()), |file| self.goto(workspace, file))
+    }
+
+    pub(crate) fn goto(
+        &mut self,
+        workspace: &str,
+        (repo, path): (&str, &str),
+    ) -> Result<(), String> {
         let folders = self.folders.get(workspace);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         let found = pane
@@ -643,18 +658,21 @@ mod tests {
     #[test]
     fn following_a_turn_already_shown_does_not_read_it_again() {
         let dir = PathBuf::from("/tmp").join(format!("obg-follow-{}", std::process::id()));
-        let (mut diffs, sent) = diffs_on(
+        let (mut diffs, _sent) = diffs_on(
             &dir,
             r#"{"repos":[],"turn":{"at":1000,"latest":false,"clock":"09:00"}}"#,
         );
         diffs.open("shown").expect("opens");
-        let first = diffs.follow_turn("shown", 1000, None);
-        let asked = sent.lock().expect("lock").len();
-        let again = diffs.follow_turn("shown", 1000, Some(("repo", "a.txt")));
-        let after = sent.lock().expect("lock").len();
+        let first = diffs.turn_loader("shown", 1000).map(|loader| {
+            loader
+                .load()
+                .and_then(|loaded| diffs.show_followed("shown", loaded, None))
+        });
+        let again = diffs.turn_loader("shown", 1000).is_some();
+        let other = diffs.turn_loader("shown", 2000).is_some();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
-        assert_eq!((first, again, after - asked), (Ok(()), Ok(()), 0));
+        assert_eq!((first, again, other), (Some(Ok(())), false, true));
     }
 
     #[test]

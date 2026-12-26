@@ -73,6 +73,8 @@ pub struct TurnsPane {
     all: bool,
     totals: bool,
     wanted: Option<TurnsIntent>,
+    /// The last window a read carried: a running turn has no reading to size it by.
+    window: Option<u64>,
 }
 
 impl TurnsPane {
@@ -87,6 +89,7 @@ impl TurnsPane {
             all: false,
             totals: false,
             wanted: None,
+            window: None,
         }
     }
 
@@ -99,6 +102,11 @@ impl TurnsPane {
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let key = self.view_key();
         let changed = self.slot.refresh(fetch, &key);
+        self.window = self
+            .slot
+            .model()
+            .and_then(|model| model.context_window)
+            .or(self.window);
         self.cursor = step(self.cursor, 0, self.rows().len());
 
         changed
@@ -308,7 +316,7 @@ impl TurnsPane {
             Token::InkMuted,
         )));
         let cursor = self.cursor.min(rows.len().saturating_sub(1));
-        let window = self.slot.model().and_then(|model| model.context_window);
+        let window = self.window;
         let detail = |turn| detail_line(turn, window);
         let mut shown = None;
         for (index, row) in rows.iter().enumerate() {
