@@ -1370,16 +1370,31 @@ impl Shell {
     }
 
     fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
+        if matches!(view, ViewKey::Checks(_)) && !self.tabs.checks_gate.begin() {
+            return;
+        }
         let reader = Reader::new(view, self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let (key, body) = cx
                 .background_executor()
                 .spawn(async move { reader.run() })
                 .await;
-            this.update(cx, |shell, cx| shell.tab_read(&key, body, cx))
-                .unwrap_or_default();
+            this.update(cx, |shell, cx| {
+                shell.tab_read(&key, body, cx);
+                shell.finish_read(&key, cx);
+            })
+            .unwrap_or_default();
         })
         .detach();
+    }
+
+    fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
+        if matches!(key, ViewKey::Checks(_))
+            && self.tabs.checks_gate.finish()
+            && self.open_tab() == Some(Tab::Checks)
+        {
+            self.read_tab(Tab::Checks, cx);
+        }
     }
 
     fn count_running(&mut self, body: &Result<String, FetchError>) -> bool {
@@ -2103,7 +2118,8 @@ impl Shell {
         if outcome != KeyOutcome::Ignored
             && let Some(row) = self
                 .tabs
-                .lines(Tab::Checks)
+                .checks_parts()
+                .1
                 .iter()
                 .position(|line| line.selected)
         {
@@ -3037,6 +3053,19 @@ impl Shell {
             .into_any_element()
     }
 
+    fn checks_area(&self) -> AnyElement {
+        let (pinned, listed) = self.tabs.checks_parts();
+        let rows = lines_view::scrolled(&listed, &self.theme, &self.pane_scrolls.checks);
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(lines_view::pinned(&pinned, &self.theme))
+            .child(div().flex_1().min_h_0().child(rows))
+            .into_any_element()
+    }
+
     fn review_diff_area(
         &mut self,
         window: &Window,
@@ -3140,8 +3169,7 @@ impl Shell {
             return Some(self.reviews_area(&rows, window, cx));
         }
         if self.overlay == Overlay::Tab(Tab::Checks) {
-            let lines = lines_view::scrolled(&rows, &self.theme, &self.pane_scrolls.checks);
-            return Some(lines.into_any_element());
+            return Some(self.checks_area());
         }
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());

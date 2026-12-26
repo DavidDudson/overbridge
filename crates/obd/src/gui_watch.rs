@@ -29,6 +29,10 @@ const WATCHED_DIRS: [&str; 13] = [
 /// A burst of writes publishes each key once, this long after the first.
 const BATCH: Duration = Duration::from_millis(50);
 
+const HISTORY_KEY: &str = "checks:history";
+
+const HISTORY_GAP: Duration = Duration::from_secs(2);
+
 /// How often the scan fallback (every host but Linux) looks at the watched folders.
 #[cfg(not(target_os = "linux"))]
 const POLL: Duration = Duration::from_secs(1);
@@ -98,7 +102,7 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
-        "history" => vec!["checks:history".to_owned()],
+        "history" => vec![HISTORY_KEY.to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
             vec!["checks".to_owned(), "checks:queue".to_owned()]
@@ -157,13 +161,22 @@ fn agent_views(meta: &Path) -> Vec<String> {
 struct KeyBatch {
     held: Vec<String>,
     due: Option<Instant>,
+    history_due: Option<Instant>,
+    history_sent: Option<Instant>,
 }
 
 impl KeyBatch {
     /// Hold `keys` (a key already held stays once).
     fn add(&mut self, keys: Vec<String>, now: Instant) {
         for key in keys {
-            if !self.held.contains(&key) {
+            if key == HISTORY_KEY {
+                let spaced = self
+                    .history_sent
+                    .and_then(|sent| sent.checked_add(HISTORY_GAP));
+                self.history_due = self
+                    .history_due
+                    .or_else(|| now.checked_add(BATCH).max(spaced));
+            } else if !self.held.contains(&key) {
                 self.held.push(key);
             }
         }
@@ -175,18 +188,27 @@ impl KeyBatch {
     /// How long until the held keys are due; none when nothing is held.
     #[must_use]
     fn wait(&self, now: Instant) -> Option<Duration> {
-        self.due.map(|due| due.saturating_duration_since(now))
+        self.due
+            .into_iter()
+            .chain(self.history_due)
+            .min()
+            .map(|due| due.saturating_duration_since(now))
     }
 
     /// The keys to publish now: all of them once `BATCH` has passed since the first, else none.
     fn take_due(&mut self, now: Instant) -> Vec<String> {
+        let mut keys = Vec::new();
         if self.due.is_some_and(|due| now >= due) {
             self.due = None;
-
-            return std::mem::take(&mut self.held);
+            keys = std::mem::take(&mut self.held);
+        }
+        if self.history_due.is_some_and(|due| now >= due) {
+            self.history_due = None;
+            self.history_sent = Some(now);
+            keys.push(HISTORY_KEY.to_owned());
         }
 
-        Vec::new()
+        keys
     }
 }
 
@@ -577,6 +599,26 @@ mod tests {
             Vec::<String>::new(),
             "a file no view reads"
         );
+    }
+
+    #[test]
+    fn history_publishes_at_most_once_per_gap_and_never_delays_other_keys() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let history = || vec!["checks:history".to_owned()];
+        let mut batch = KeyBatch::default();
+
+        batch.add(history(), start);
+        assert_eq!(batch.take_due(at(50)), history());
+
+        batch.add(history(), at(100));
+        batch.add(vec!["sidebar".to_owned()], at(100));
+        batch.add(history(), at(900));
+        assert_eq!(batch.take_due(at(150)), ["sidebar"]);
+        assert_eq!(batch.wait(at(150)), Some(Duration::from_millis(1900)));
+        assert_eq!(batch.take_due(at(2049)), Vec::<String>::new());
+        assert_eq!(batch.take_due(at(2050)), history());
+        assert_eq!(batch.wait(at(2050)), None);
     }
 
     #[test]

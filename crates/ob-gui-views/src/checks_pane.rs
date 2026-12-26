@@ -205,14 +205,10 @@ impl ChecksPane {
         let Some(model) = self.slot.model() else {
             return Vec::new();
         };
-        let shown: Vec<ChecksRow> = model
-            .rows
-            .iter()
+        sort_rows(&model.rows, &columns(model), self.sort())
+            .into_iter()
             .filter(|row| kept(row, self.filter))
-            .cloned()
-            .collect();
-
-        sort_rows(&shown, &columns(model), self.sort())
+            .collect()
     }
 
     fn follow(&mut self) {
@@ -392,6 +388,14 @@ impl ChecksPane {
 
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
+        let (mut pinned, listed) = self.parts();
+        pinned.extend(listed);
+
+        pinned
+    }
+
+    #[must_use]
+    pub fn parts(&self) -> (Vec<ViewLine>, Vec<ViewLine>) {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
 
         out.push(tabs(self.view));
@@ -399,7 +403,7 @@ impl ChecksPane {
             if out.len() == 1 {
                 out.push(ViewLine::plain("reading", Token::InkMuted));
             }
-            return out;
+            return (out, Vec::new());
         };
         let rows = self.rows();
 
@@ -418,8 +422,7 @@ impl ChecksPane {
             },
         ));
         if rows.is_empty() {
-            out.push(ViewLine::plain(self.empty(), Token::InkMuted));
-            return out;
+            return (out, vec![ViewLine::plain(self.empty(), Token::InkMuted)]);
         }
         let widths = widths(model, &rows);
         let sort = self.sort();
@@ -431,23 +434,33 @@ impl ChecksPane {
             .collect::<Vec<_>>();
 
         out.push(ViewLine::plain(laid(&heads, &widths), Token::InkMuted));
-        out.extend(rows.iter().enumerate().map(|(at, row)| ViewLine {
-            spans: vec![Span::new(
-                plain(&laid(&row.cells, &widths)),
-                token(row.tone),
-            )],
-            selected: at == self.cursor,
-        }));
+        let listed = rows
+            .iter()
+            .enumerate()
+            .map(|(at, row)| ViewLine {
+                spans: vec![Span::new(
+                    plain(&laid(&row.cells, &widths)),
+                    token(row.tone),
+                )],
+                selected: at == self.cursor,
+            })
+            .collect();
 
-        out
+        (out, listed)
     }
 
     fn status(&self, model: &Checks, rows: &[ChecksRow]) -> String {
         if self.shows_queue() {
-            return model.clear.as_ref().map_or_else(
-                || format!("{} queued", rows.len()),
-                |clear| format!("{} queued · clear ~{clear}", rows.len()),
+            let running = rows.iter().filter(|row| row.running).count();
+            let counts = format!(
+                "{running} running · {} waiting",
+                rows.len().saturating_sub(running)
             );
+
+            return match model.clear.as_ref() {
+                Some(clear) => format!("{counts} · clear ~{clear}"),
+                None => counts,
+            };
         }
         let failed = rows.iter().filter(|row| row.failed).count();
         let ran = duration_text(rows.iter().filter_map(|row| row.ms).sum());
@@ -463,12 +476,11 @@ impl ChecksPane {
             format!("{} calls · {failed} failed · took {ran}", rows.len())
         };
         let note = self.filter.note();
-        let shown = format!(
-            "last {} · {} of {}",
-            model.window.as_deref().unwrap_or("all"),
-            rows.len(),
-            model.rows.len()
-        );
+        let span = match model.window.as_deref() {
+            None | Some("all") => "all time".to_owned(),
+            Some(window) => format!("last {window}"),
+        };
+        let shown = format!("{span} · {} of {}", rows.len(), model.rows.len());
 
         if note.is_empty() {
             format!("{shown} · {totals}")
@@ -615,6 +627,14 @@ mod tests {
         }
     }
 
+    struct AllTime;
+
+    impl Fetch for AllTime {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(RUNS.replace(r#""window": "24h""#, r#""window": "all""#))
+        }
+    }
+
     fn press(pane: &mut ChecksPane, keys: &[&str]) {
         for key in keys {
             pane.key(&Key {
@@ -703,6 +723,35 @@ mod tests {
         );
         pane.posted(Ok(()));
         assert_eq!(message(&pane), "killed dark-mode/api: cargo test -p api");
+    }
+
+    #[test]
+    fn the_queue_status_counts_running_and_waiting_apart() {
+        let pane = read(QUEUE, &[]);
+        let status = pane.lines().get(1).map_or_default(ViewLine::text);
+
+        assert!(status.starts_with("1 running · "), "{status}");
+        assert!(status.contains(" waiting"), "{status}");
+    }
+
+    #[test]
+    fn a_kill_prompt_is_pinned_apart_from_the_rows() {
+        let pane = read(QUEUE, &["j", "d"]);
+        let (pinned, listed) = pane.parts();
+
+        assert!(pinned.iter().any(|line| line.text().starts_with("kill ")));
+        assert_eq!(pinned.iter().filter(|line| line.selected).count(), 0);
+        assert_eq!(listed.iter().position(|line| line.selected), Some(1));
+    }
+
+    #[test]
+    fn the_all_window_reads_as_all_time() {
+        let mut pane = ChecksPane::new();
+        press(&mut pane, &["v"]);
+        pane.refresh(&AllTime);
+        let status = pane.lines().get(1).map_or_default(ViewLine::text);
+
+        assert!(status.starts_with("all time · 2 of 2"), "{status}");
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! [`Tabs::apply`], which keeps the model for [`Tabs::lines`]. The requests tab has its own host (`requests_host.rs`) because
 //! it posts decisions.
 
+use std::cell::Cell;
+
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
     ActionCall, ChecksPane, Fetch as _, FetchError, Goto, HeldPane, PerfPane, PrKind, PrsPane,
@@ -125,6 +127,29 @@ pub(crate) struct Tabs {
     held: HeldPane,
     perf: PerfPane,
     checks: ChecksPane,
+    pub(crate) checks_gate: ReadGate,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ReadGate {
+    busy: Cell<bool>,
+    again: Cell<bool>,
+}
+
+impl ReadGate {
+    pub(crate) fn begin(&self) -> bool {
+        let busy = self.busy.replace(true);
+        if busy {
+            self.again.set(true);
+        }
+
+        !busy
+    }
+
+    pub(crate) fn finish(&self) -> bool {
+        self.busy.set(false);
+        self.again.replace(false)
+    }
 }
 
 impl Tabs {
@@ -155,6 +180,10 @@ impl Tabs {
     /// None until the list has been read.
     pub(crate) fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
         self.prs.url_of(repo, number)
+    }
+
+    pub(crate) fn checks_parts(&self) -> (Vec<ViewLine>, Vec<ViewLine>) {
+        self.checks.parts()
     }
 
     pub(crate) const fn checks_shows_queue(&self) -> bool {
@@ -365,6 +394,19 @@ mod tests {
             [ViewKey::CheckViews("runs".to_owned())]
         );
         assert_eq!(tabs.apply(&queue_key, Ok(queue.to_owned())), false);
+    }
+
+    #[test]
+    fn a_read_asked_for_while_one_is_in_flight_runs_once_after_it() {
+        let gate = ReadGate::default();
+
+        assert_eq!(
+            [gate.begin(), gate.begin(), gate.begin()],
+            [true, false, false]
+        );
+        assert_eq!(gate.finish(), true);
+        assert_eq!(gate.begin(), true);
+        assert_eq!(gate.finish(), false);
     }
 
     #[test]
