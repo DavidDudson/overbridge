@@ -1,6 +1,6 @@
 # File the item (`--tech-debt` only)
 
-If `OVERBRIDGE_NAME` is empty, **stop**: this must run from a Claude session inside an overbridge workspace. Do not file an item or `cd` anywhere; say so and name the current directory. `overbridge config get project-management.name` must be set (step 1), since `overbridge item create` needs a provider.
+If `OVERBRIDGE_NAME` is empty, **stop**: this must run from a Claude session inside an overbridge workspace. Do not file an item or `cd` anywhere; say so and name the current directory. `mcp__overbridge__config_get {"key": "project-management.name"}` must be set (step 1), since `mcp__overbridge__item_create` needs a provider.
 
 **Investigate briefly** (skip when the caller hands you the full item body, as `update-library` does):
 
@@ -11,10 +11,10 @@ If `OVERBRIDGE_NAME` is empty, **stop**: this must run from a Claude session ins
 
 This is framing, not implementation: the detailed plan is step 5. File without asking.
 
-**Where it runs.** Check what this workspace holds first (`overbridge status`), per the `workspace` skill's affinity table (`../workspace/items.md` from this skill's folder):
+**Where it runs.** Check what this workspace holds first (`mcp__overbridge__status`), per the `workspace` skill's affinity table (`../workspace/items.md` from this skill's folder):
 
 - A `task/` claim with no PR, or no claim: file the item and run it here. Step 4 re-binds a `task/` workspace to the item, so nothing is left filed with nowhere to work.
-- A claim with an open PR, or local work: the item runs in its own workspace. File it, then give `overbridge start <repo> <id>` instead of continuing here. If the item stacks on this PR (it builds on it), run it here as a new layer with `gh stack add` instead (step 4). Ask once only when it could go either way.
+- A claim with an open PR, or local work: the item runs in its own workspace. File it, then give `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>"]}` instead of continuing here. If the item stacks on this PR (it builds on it), run it here as a new layer with `gh stack add` instead (step 4). Ask once only when it could go either way.
 
 **File it.** `ext: create-item`: use `ext.create-item` from `skill begin` if present (how to file the item). Write it by the `writing` skill (`../writing/SKILL.md`).
 

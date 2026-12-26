@@ -148,6 +148,15 @@ impl CardLook {
         }
     }
 
+    pub(crate) fn removing(card: &Card) -> Self {
+        Self {
+            plate: PlateState::Removing,
+            detail: "Removing\u{2026}".to_owned(),
+            attaching: false,
+            ..Self::attaching(card)
+        }
+    }
+
     /// What names the card and nothing of its state.
     pub(crate) fn attaching(card: &Card) -> Self {
         Self {
@@ -396,6 +405,21 @@ mod tests {
                 look.tasks
             ),
             ("ws1", "Attaching to agent\u{2026}", PlateState::Idle, None)
+        );
+    }
+
+    #[test]
+    fn a_card_being_removed_says_so_and_nothing_else_of_its_state() {
+        let card = Card {
+            tasks: Some("2 left".to_owned()),
+            ..workspace("working", "active", Face::default())
+        };
+
+        let look = CardLook::removing(&card);
+
+        assert_eq!(
+            (look.detail.as_str(), look.plate, look.tasks, look.attaching),
+            ("Removing\u{2026}", PlateState::Removing, None, false)
         );
     }
 

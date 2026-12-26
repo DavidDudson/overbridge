@@ -501,6 +501,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     ws: ws.to_owned(),
                     agent,
                     turn: input.turns.get(ws).cloned().map(Into::into),
+                    remove_error: work.remove_error.clone().filter(|why| !why.is_empty()),
                     inbox_unread: input.inbox.get(ws).copied(),
                     recent_tools: input.tools.get(ws).cloned().unwrap_or_default(),
                     repos: work

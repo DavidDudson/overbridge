@@ -1,5 +1,6 @@
 //! Every colour is a theme [`Token`].
 
+use std::cell::RefCell;
 use std::ops::Range;
 
 use gpui::{
@@ -15,6 +16,33 @@ use crate::fonts;
 use crate::lucide::Lucide;
 
 const GAP: f32 = 6.0;
+
+thread_local! {
+    /// The failures this frame met, for the error log.
+    static FAULTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn fault(message: &str) {
+    FAULTS.with_borrow_mut(|faults| faults.push(message.to_owned()));
+}
+
+pub(crate) fn take_faults() -> Vec<String> {
+    FAULTS.take()
+}
+
+/// Keeps a failure off the pane. Its row stays, empty, so row numbers hold.
+pub(crate) fn kept_off(row: &ViewLine) -> bool {
+    row.failure().map(fault).is_some()
+}
+
+/// A pane with only failures to show still says something.
+fn unavailable(rows: &[ViewLine], theme: &Theme) -> Option<Div> {
+    (!rows.is_empty() && rows.iter().all(|row| row.failure().is_some())).then(|| {
+        div()
+            .text_color(rgb(theme.color(Token::InkMuted).hex()))
+            .child("Unavailable")
+    })
+}
 
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
     column(rows, theme, false)
@@ -51,6 +79,9 @@ pub(crate) fn grid(
         .overflow_hidden()
         .font_family(fonts::MONO)
         .children(rows.iter().enumerate().map(|(index, row)| {
+            if kept_off(row) {
+                return div().into_any_element();
+            }
             let background = if row.selected {
                 Token::Selected
             } else {
@@ -72,6 +103,7 @@ pub(crate) fn grid(
 
             each(index, line)
         }))
+        .children(unavailable(rows, theme))
 }
 
 pub(crate) fn wrapped(
@@ -90,6 +122,9 @@ pub(crate) fn wrapped(
         .overflow_y_scroll()
         .track_scroll(scroll)
         .children(rows.iter().map(|row| {
+            if kept_off(row) {
+                return div();
+            }
             let background = if row.selected {
                 Token::Selected
             } else {
@@ -126,6 +161,7 @@ pub(crate) fn wrapped(
                 }))
                 .min_h(px(f32::from(size::ICON)))
         }))
+        .children(unavailable(rows, theme))
 }
 
 fn marked(row: &ViewLine, theme: &Theme) -> StyledText {
@@ -163,8 +199,10 @@ pub(crate) fn flowed(rows: &[ViewLine], theme: &Theme) -> Div {
         .font_family(fonts::MONO)
         .children(
             rows.iter()
+                .filter(|row| !kept_off(row))
                 .map(|row| div().w_full().min_w_0().child(marked(row, theme))),
         )
+        .children(unavailable(rows, theme))
 }
 
 /// For a parent that scrolls them with what is above.
@@ -186,6 +224,9 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
         .p(px(f32::from(size::DRAWER_PAD)))
         .overflow_hidden()
         .children(rows.iter().map(|row| {
+            if kept_off(row) {
+                return div();
+            }
             let background = if row.selected {
                 Token::Selected
             } else {
@@ -204,10 +245,10 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
                         .flex()
                         .items_center()
                         .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
-                    Some(Mark::Added | Mark::AddedWord | Mark::RemovedWord) | None => {
-                        run.child(span.text.trim_end().to_owned())
-                    }
+                    Some(Mark::Added | Mark::AddedWord | Mark::RemovedWord | Mark::Fault)
+                    | None => run.child(span.text.trim_end().to_owned()),
                 }
             }))
         }))
+        .children(unavailable(rows, theme))
 }

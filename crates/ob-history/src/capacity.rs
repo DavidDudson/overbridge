@@ -14,7 +14,7 @@ use crate::store;
 
 /// The snapshot's file name under the meta folder. `ob-guard` reads it.
 const SNAPSHOT: &str = "capacity.json";
-const HISTORY_MS: f64 = 7.0 * 86_400_000.0;
+pub(crate) const HISTORY_MS: f64 = 7.0 * 86_400_000.0;
 const WINDOW_MS: f64 = 1_800_000.0;
 const IDEAL_WAIT_MS: f64 = 10_000.0;
 const MAX_WAIT_MS: f64 = 30_000.0;

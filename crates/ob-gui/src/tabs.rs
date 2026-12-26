@@ -173,6 +173,10 @@ impl Tabs {
         self.work.prompting()
     }
 
+    pub(crate) fn bound_keys(&self) -> Vec<(String, String)> {
+        self.work.bound_keys()
+    }
+
     pub(crate) const fn work(&mut self) -> &mut WorklistPane {
         &mut self.work
     }
@@ -311,8 +315,16 @@ impl Tabs {
         &self.prs
     }
 
-    pub(crate) fn reviews_waiting(&self) -> usize {
-        self.prs.waiting()
+    pub(crate) fn review_total(&self) -> usize {
+        self.prs.review_total()
+    }
+
+    pub(crate) fn work_total(&self) -> usize {
+        self.work.total()
+    }
+
+    pub(crate) fn check_total(&self) -> usize {
+        self.perf.checks().total()
     }
 
     pub(crate) fn posted(&mut self, tab: Tab, result: Result<String, String>) {
@@ -478,6 +490,34 @@ mod tests {
             [true, true, false]
         );
         assert_eq!([gates.finish(&stats), gates.finish(&procs)], [true, false]);
+    }
+
+    #[test]
+    fn the_title_bar_totals_count_what_was_read_with_no_tab_open() {
+        let mut tabs = Tabs::default();
+        let reads = [
+            (
+                ViewKey::Prs(PrKind::Reviews),
+                include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json"),
+            ),
+            (
+                ViewKey::Worklist,
+                include_str!("../../../proto/fixtures/gui/gui-worklist.full.json"),
+            ),
+            (
+                ViewKey::Checks,
+                include_str!("../../../proto/fixtures/gui/gui-check-queue.full.json"),
+            ),
+        ];
+
+        for (key, body) in reads {
+            tabs.apply(&key, Ok(body.to_owned()));
+        }
+
+        assert_eq!(
+            [tabs.review_total(), tabs.work_total(), tabs.check_total()],
+            [3, 2, 3]
+        );
     }
 
     #[test]

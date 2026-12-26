@@ -550,6 +550,13 @@
           },
           "type": "array"
         },
+        "removeError": {
+          "description": "Why the last removal failed, until the next one begins.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "repos": {
           "items": {
             "$ref": "#/$defs/RepoClaim"

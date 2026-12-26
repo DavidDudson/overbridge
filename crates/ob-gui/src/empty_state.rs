@@ -1,15 +1,11 @@
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, rgb};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Action, Theme, Token};
+use ob_gui_api::{Theme, Token};
 use ob_proto::gui::{Restore, WorkRow};
 
 use crate::context_gauge::ContextGauge;
-use crate::overlays::key_hint::KeyHint;
 
-use crate::controller::OPEN_PALETTE;
 use crate::fonts::Typeset as _;
-use crate::screens::key_label;
-use crate::tabs::Tab;
 
 pub(crate) const LIST_HINT: &str = "No workspaces";
 
@@ -85,7 +81,7 @@ fn suggestions(
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S4)))
-        .children(items.iter().zip(1_u8..).map(|(item, number)| {
+        .children(items.iter().map(|item| {
             let row = div()
                 .flex()
                 .items_center()
@@ -104,8 +100,7 @@ fn suggestions(
                         .truncate()
                         .text_color(ink(theme, Token::InkBright))
                         .child(item.title.replace(char::is_control, " ")),
-                )
-                .child(KeyHint::new(&number.to_string(), theme));
+                );
 
             pressed(item, row)
         }))
@@ -131,23 +126,13 @@ pub(crate) fn no_workspaces(
 
         return centred("No workspaces yet", theme, body);
     }
-    let press = format!(
-        "{}: new workspace from a repo and ticket number",
-        Action::New.key()
-    );
-    let find = format!(
-        "Open Work: {}, then Tab: {}",
-        key_label(OPEN_PALETTE),
-        Tab::Work.name()
-    );
     let body = div()
         .flex()
         .flex_col()
         .items_start()
         .gap(px(f32::from(space::S12)))
         .text_color(ink(theme, Token::Ink))
-        .child(press)
-        .child(find)
+        .child("Start a workspace from a repo and ticket number, or pick a ticket in Work")
         .child(buttons);
 
     centred("No workspaces yet", theme, body)

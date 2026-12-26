@@ -39,6 +39,10 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__armada_tick` | `overbridge armada tick` | `?name` | orchestrator |
 | `mcp__overbridge__armada_blocked` | `overbridge armada blocked` | `?on`, `?why` | workspace |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |
+| `mcp__overbridge__thaw` | `overbridge thaw` | `workspace`, `?prompt` | orchestrator |
+| `mcp__overbridge__relaunch` | `overbridge relaunch` | `workspace`, `?no-code-mode`, `?chrome`, `?prompt`, `?fresh`, `?force` | orchestrator |
+| `mcp__overbridge__icebox` | `overbridge icebox` | `workspace`, `?wait-inbox`, `?prune`, `?drop-worktree` | orchestrator |
+| `mcp__overbridge__model` | `overbridge model` | `workspace`, `?model`, `?effort`, `?fresh`, `?force`, `?when-idle`, `?check` | orchestrator |
 | `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force`, `?backup`, `?local` | orchestrator |
 | `mcp__overbridge__cleanup` | `overbridge cleanup` | `?no-fetch`, `?explain` | orchestrator |
 | `mcp__overbridge__branches_prune` | `overbridge branches prune` | `?repo`, `?dry-run`, `?remote`, `?keep`, `?grace-days` | orchestrator |

@@ -496,20 +496,12 @@ impl DiffPane {
         };
         let items = self.state.comments().items();
         let here = self.state.comments_at_cursor();
-        let editable = [Side::New, Side::Old]
-            .into_iter()
-            .any(|side| self.state.draft_comment(side).is_some());
-        let hint = if editable {
-            "i: edit \u{b7} x: remove"
-        } else {
-            "x: remove"
-        };
         let mut lines: Vec<StripLine> = here
             .iter()
             .take(COMMENT_LINES)
             .filter_map(|index| {
                 let body = &items.get(*index)?.body;
-                let text = format!("{COMMENT_GLYPH} {body}   {hint}");
+                let text = format!("{COMMENT_GLYPH} {body}");
                 Some(line(Token::InkBright, text))
             })
             .collect();
@@ -533,18 +525,7 @@ impl DiffPane {
         let mut lines = Vec::new();
         if let Some(reply) = &self.reply {
             lines.push(line(Token::InkMuted, format!("Reply on {}", reply.about)));
-            lines.push(line(
-                Token::InkBright,
-                format!(
-                    "> {}_   enter: review and send \u{b7} esc: cancel",
-                    tail(&reply.body)
-                ),
-            ));
-        } else if self.state.on_thread() {
-            lines.push(line(
-                Token::InkMuted,
-                "r: reply \u{b7} S: resolve".to_owned(),
-            ));
+            lines.push(line(Token::InkBright, format!("> {}_", tail(&reply.body))));
         } else if let Some(draft) = &self.draft {
             let removed = match draft.side {
                 Side::Old => "removed ",
@@ -554,10 +535,7 @@ impl DiffPane {
                 Token::InkMuted,
                 format!("Comment on {} {removed}line {}", draft.path, draft.no),
             ));
-            lines.push(line(
-                Token::InkBright,
-                format!("> {}_   enter: save \u{b7} esc: cancel", tail(&draft.body)),
-            ));
+            lines.push(line(Token::InkBright, format!("> {}_", tail(&draft.body))));
         } else {
             lines.extend(self.cursor_comment_lines());
         }
@@ -566,19 +544,19 @@ impl DiffPane {
             let gone = if outdated == 0 {
                 String::new()
             } else if self.scope == Scope::Branch {
-                format!(" \u{b7} {outdated} outdated, X: remove")
+                format!(" \u{b7} {outdated} outdated")
             } else {
                 format!(" \u{b7} {outdated} not in this view")
             };
             let action = if self.sending.is_empty() {
-                "ctrl-enter: send to the agent"
+                ""
             } else {
-                "Sending…"
+                " \u{b7} Sending…"
             };
             lines.push(StripLine {
                 token: Token::InkMuted,
                 text: format!(
-                    "{} comment{} \u{b7} {action}{gone}",
+                    "{} comment{}{action}{gone}",
                     items.len(),
                     plural(items.len())
                 ),
@@ -726,7 +704,7 @@ impl DiffPane {
             return Some("Switch to uncommitted to stage or revert");
         }
         (action == PatchAction::Revert && self.state.cursor_hunk_hides_changes())
-            .then_some("This hunk has hidden lines: press a to see them before reverting")
+            .then_some("This hunk has hidden lines: show them before reverting")
     }
 
     pub fn goto_file(&mut self, file: usize) {
@@ -1164,12 +1142,11 @@ impl DiffPane {
             .line()
             .child(self.part(Token::InkBright, &place))
             .children(failure.map(|failure| self.part(Token::StatusFailed, &failure)))
-            .child(self.part(Token::InkMuted, "l: files"))
             .children((!self.state.threads().is_empty()).then(|| {
                 let text = if self.state.threads_hidden() {
-                    "h: show threads"
+                    "show threads"
                 } else {
-                    "h: hide threads"
+                    "hide threads"
                 };
                 self.clickable(self.part(Token::InkMuted, text), Pick::Threads, on_pick)
             }));
@@ -1348,7 +1325,7 @@ impl DiffPane {
                 div()
                     .px(px(f32::from(space::S8)))
                     .text_color(self.colour(Token::InkMuted))
-                    .child("Every change is hidden: press a to see everything"),
+                    .child("Every change is hidden"),
             ]
         } else {
             rows
@@ -1726,8 +1703,8 @@ mod tests {
             editing,
             vec![
                 "Comment on a.rs line 1".to_owned(),
-                "> now_   enter: save \u{b7} esc: cancel".to_owned(),
-                "1 comment \u{b7} ctrl-enter: send to the agent".to_owned(),
+                "> now_".to_owned(),
+                "1 comment".to_owned(),
             ]
         );
         assert_eq!(

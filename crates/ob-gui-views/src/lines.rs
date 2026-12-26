@@ -8,6 +8,8 @@ pub enum Mark {
     Added,
     AddedWord,
     RemovedWord,
+    /// A failure: the window lists it in its error log and leaves its line empty.
+    Fault,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
@@ -48,6 +50,29 @@ pub struct ViewLine {
 }
 
 impl ViewLine {
+    /// Reads `! message`.
+    #[must_use]
+    pub fn fault(message: &str) -> Self {
+        Self {
+            spans: vec![Span {
+                mark: Some(Mark::Fault),
+                ..Span::new(format!("! {message}"), Token::StatusFailed)
+            }],
+            selected: false,
+        }
+    }
+
+    /// The message of a line made by [`ViewLine::fault`].
+    #[must_use]
+    pub fn failure(&self) -> Option<&str> {
+        self.spans
+            .iter()
+            .any(|span| span.mark == Some(Mark::Fault))
+            .then(|| self.spans.first())
+            .flatten()
+            .and_then(|span| span.text.strip_prefix("! "))
+    }
+
     #[must_use]
     pub fn plain(text: impl Into<String>, token: Token) -> Self {
         Self {
@@ -69,9 +94,9 @@ pub(crate) fn step(cursor: usize, delta: isize, len: usize) -> usize {
     cursor.saturating_add_signed(delta).min(last)
 }
 
-/// Shown above the last good model.
+/// Above the last good model.
 pub(crate) fn error_line(error: &str) -> ViewLine {
     let flat: String = error.chars().filter(|ch| !ch.is_control()).collect();
 
-    ViewLine::plain(format!("! {flat}"), Token::StatusFailed)
+    ViewLine::fault(&flat)
 }

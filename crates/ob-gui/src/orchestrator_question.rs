@@ -109,7 +109,7 @@ impl Asked {
         let hint = match (self.numbers(), sent) {
             (Some(_), false) => None,
             (Some(_), true) => Some("Sent"),
-            (None, _) => Some("Press Enter to answer in the terminal"),
+            (None, _) => Some("Answer in the terminal"),
         };
         let questions = self.questions.iter().map(|question| {
             let other = self.numbers().map(|last| row(last, OTHER, ""));
