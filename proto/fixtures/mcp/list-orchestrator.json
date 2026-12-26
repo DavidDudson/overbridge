@@ -637,7 +637,7 @@
           },
           {
             "name": "relaunch",
-            "description": "Restart a workspace's agent, such as a stuck one. no-code-mode and chrome replace its launch settings; with neither it goes back to config. Refuses a busy agent unless force=true, and an iceboxed workspace (use thaw).",
+            "description": "Restart a workspace's agent, such as a stuck one. The flags replace all its stored launch settings, so the model and effort set with model are cleared even with no flags; set them again with model. Refuses a busy agent unless force=true, and an iceboxed workspace (use thaw).",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -677,7 +677,7 @@
           },
           {
             "name": "icebox",
-            "description": "Pause a workspace: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work unless wait-inbox=true.",
+            "description": "Pause a workspace: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work, unless wait-inbox=true without prune or drop-worktree (checks then keep running).",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -739,7 +739,7 @@
                 },
                 "check": {
                   "type": "boolean",
-                  "description": "Only check the model the workspace starts on; give no model or effort [boolean, e.g. \"build\"]"
+                  "description": "Only check the model the workspace starts on; give no model or effort [boolean, e.g. true]"
                 }
               },
               "required": [
