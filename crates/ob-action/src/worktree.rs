@@ -87,7 +87,18 @@ impl Scope {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct RepoDiff {
     /// Relative to the workspace.
     pub repo: String,
@@ -104,7 +115,19 @@ pub struct RepoDiff {
 }
 
 /// `GET /view/diff/<ws>`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct DiffView {
     /// In name order.
     pub repos: Vec<RepoDiff>,
@@ -121,20 +144,56 @@ pub struct DiffView {
     pub edits: Option<Edits>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct Edits {
     pub seq: u64,
     pub latest: Option<EditedFile>,
     pub recent: Vec<EditedFile>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct EditedFile {
     pub repo: String,
     pub path: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug, Clone, Copy))]
 #[serde(rename_all = "kebab-case")]
 pub enum Tier {
     ChangeRequested,
@@ -142,7 +201,19 @@ pub enum Tier {
     Future,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct HeldMark {
     /// Empty when the workspace holds no repo that matches the reviewed PR.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -164,7 +235,18 @@ type HeldReader = Box<dyn Fn(&str) -> Vec<HeldMark> + Send + Sync>;
 type RiskReader = Box<dyn Fn(&str) -> Vec<Risk> + Send + Sync>;
 
 /// Turns are named by when they began (ms).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct TurnSpan {
     pub at: u64,
     /// The newest turn; a read that names no turn shows it.
@@ -576,6 +658,37 @@ mod tests {
     use crate::runner::SystemGit;
 
     const LIMIT: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn a_diff_view_survives_rkyv_and_a_cut_reply_is_rejected() {
+        let view = DiffView {
+            repos: vec![RepoDiff {
+                repo: "r".to_owned(),
+                diff: "@@ -1 +1 @@\n-a\n+b\n".to_owned(),
+                base: Some("origin/main".to_owned()),
+                notes: None,
+                error: None,
+            }],
+            held: vec![HeldMark {
+                repo: "r".to_owned(),
+                file: "a.rs".to_owned(),
+                line: 3,
+                severity: Tier::Nit,
+                keep: true,
+                stale: false,
+                summary: "s".to_owned(),
+            }],
+            ..DiffView::default()
+        };
+        let bytes = ob_proto::wire::encode(&view).expect("encodes");
+        let cut = bytes.get(..bytes.len() - 1).expect("bytes");
+
+        assert_eq!(
+            ob_proto::wire::decode::<DiffView>(&bytes).expect("decodes"),
+            view
+        );
+        let _refused = ob_proto::wire::decode::<DiffView>(cut).unwrap_err();
+    }
 
     fn git(dir: &Path, args: &[&str]) -> String {
         SystemGit::new(LIMIT).run(dir, args, "").unwrap_or_default()

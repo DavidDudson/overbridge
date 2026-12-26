@@ -36,7 +36,7 @@ use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
-use crate::version::{BuildId, PROTOCOL, parse_build_time, should_replace};
+use crate::version::{BuildId, PROTOCOL, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
@@ -44,9 +44,7 @@ use crate::worklist_store::{RESULT_ROUTE as WORKLIST_RESULT, WorklistStore};
 
 /// The handshake route.
 pub const HELLO: &str = "/v1/hello";
-pub const VERSION_HEADER: &str = "x-overbridge-version";
-/// The caller's build time (seconds since epoch), sent only when it has one.
-pub const BUILD_HEADER: &str = "x-overbridge-build";
+pub use ob_proto::identity::{BUILD_HEADER, VERSION_HEADER};
 
 /// A daemon with no request for this long, and nothing open, exits.
 pub const IDLE_EXIT: Duration = Duration::from_mins(10);
@@ -554,7 +552,7 @@ fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     {
         let client = BuildId {
             version: theirs.to_owned(),
-            build_time: parse_build_time(header(headers, BUILD_HEADER)),
+            build_time: BuildId::parse_time(header(headers, BUILD_HEADER)),
         };
         if should_replace(&client, &core.id) {
             core.drain();

@@ -414,7 +414,7 @@ async fn serve_conn(io: TokioIo<tokio::net::UnixStream>, core: Arc<Core>) {
     }
 }
 
-fn reply(result: &Reply) -> Response<Body> {
+pub(crate) fn reply(result: &Reply) -> Response<Body> {
     Response::builder()
         .status(result.status)
         .header("content-type", "application/json")
@@ -760,7 +760,7 @@ async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Res
     } else if matches!(route, Route::AgentEnsure) {
         agent_ensure(core, req.uri().path()).await
     } else {
-        diff_view(core, req.uri().path(), req.uri().query()).await
+        diff_view(core, &req).await
     }
 }
 
@@ -774,13 +774,16 @@ async fn local_view(
 }
 
 /// `GET /view/diff/<ws>`: the diff of a workspace's repo folders.
-async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Response<Body> {
+async fn diff_view(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let (path, query) = (req.uri().path(), req.uri().query());
     let diff = core.diffs().zip(crate::diff_run::diff_of(path));
     let local = core.diffs().zip(crate::local_run::local_of(path));
     let menu = core.diffs().zip(crate::menu_run::menu_of(path));
-    let answered = if let Some((handle, ws)) = diff {
-        crate::diff_run::answer(handle, ws, query).await
-    } else if let Some((handle, ws)) = local {
+    if let Some((handle, ws)) = diff {
+        let rkyv = crate::diff_run::wants_rkyv(req.headers());
+        return crate::diff_run::answer(handle, ws, query, rkyv).await;
+    }
+    let answered = if let Some((handle, ws)) = local {
         local_view(handle, core.gh(), ws).await
     } else if let Some((handle, ws)) = menu {
         crate::menu_run::answer(handle.root().to_path_buf(), ws).await

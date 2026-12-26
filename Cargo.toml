@@ -119,6 +119,8 @@ tree-sitter-bash = { version = "0.25", default-features = false }
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences), so JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
 
+rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "unaligned"] }
+
 # JSON Schema generation for the wire types in ob-proto.
 schemars = { version = "1.0", default-features = false, features = ["derive", "std"] }
 

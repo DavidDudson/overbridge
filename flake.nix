@@ -68,7 +68,7 @@
                 ln -s overbridge-symbolic.svg $dir/overbridge.svg
               done
               # /run/opengl-driver/lib holds the host GPU driver (NVIDIA's libGLX_nvidia, the Vulkan ICD's library) on NixOS; a store binary finds it only from here.
-              wrapProgram $out/bin/ob-gui --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share
+              wrapProgram $out/bin/ob-gui --set OVERBRIDGE_VERSION v${version} --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share
             '';
             meta.mainProgram = "ob-gui";
           });

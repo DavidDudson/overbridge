@@ -12,9 +12,11 @@ use crate::agent::TurnSummary;
 
 pub mod check_queue;
 mod figure;
+mod hide;
 pub mod perf;
 
 pub use figure::Figure;
+pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 
 wire_enum! {
     AgentState from crate::agent::AgentState {
@@ -173,28 +175,20 @@ pub struct Changed {
     pub seq: Option<u64>,
 }
 
-wire_enum! {
-    /// Why a file or a change block of a diff is not worth reading (`ob_diff::Noise`).
-    HideReason {
-        Format => "format",
-        Imports => "imports",
-        Moved => "moved",
-        Comments => "comments",
-        Generated => "generated",
-        Renamed => "renamed",
-        Mode => "mode",
-        Tests => "tests",
-        Repeated => "repeated",
-        Docs => "docs",
-        Identifiers => "identifiers",
-        Threaded => "threaded",
-        Modifiers => "modifiers",
-        Mirrors => "mirrors",
-    }
-}
-
 /// What the noise analysis says about one repo's diff, sent with its text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffNotes {
     /// The files of the diff, in the order of its text.
@@ -218,7 +212,19 @@ const fn default_relaxed_context() -> u32 {
 }
 
 /// One file of a diff.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct FileNote {
     /// The new path.
@@ -236,14 +242,38 @@ pub struct FileNote {
 }
 
 /// One hunk of a file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct HunkNote {
     /// One per change block: each run of added and removed lines between context lines, in order.
     pub blocks: Vec<BlockNote>,
 }
 
 /// One change block.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct BlockNote {
     /// Why it is hidden; absent when it is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -254,7 +284,19 @@ pub struct BlockNote {
 }
 
 /// How much of a repo's diff there is, and how much is left to read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffCounts {
     pub files: u64,
@@ -267,7 +309,20 @@ pub struct DiffCounts {
 }
 
 /// What one reason hid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug, Clone, Copy))]
 pub struct HiddenCount {
     pub reason: HideReason,
     /// Files hidden whole.
@@ -1485,7 +1540,20 @@ pub struct Proposals {
 }
 
 /// A line range the agent flagged for the reviewer.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct Risk {
     pub repo: String,
     pub file: String,

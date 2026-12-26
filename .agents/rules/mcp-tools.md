@@ -34,7 +34,7 @@ paths:
 - Regenerate `plugin/skills/workspace/tools.md` with `ob native-tools md`; a golden compares it.
 - Keep `config.schema.json` and the README in step with the root-only `native-tools` block (`mode`, `allow`).
 
-- Keep `ob-proto` I/O-free: serde and schemars only. New wire types go in it and in `schema::all()`; then run `OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto` to regenerate `proto/schemas/*.schema.json`.
+- Keep `ob-proto` I/O-free: serde, schemars and rkyv only. New wire types go in it and in `schema::all()`; then run `OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto` to regenerate `proto/schemas/*.schema.json`.
 - Edit `proto/fixtures/**` by hand in the same PR as the behaviour change. Fixtures are frozen; inputs are synthetic.
 - Give every stored record struct an `extra` map for unnamed fields. Make its string-union enums `open_enum!` with an `Unrecognized` variant, so an older reader never drops a newer writer's value.
 - Never put a stored record or an `extra` map in an `ob_proto::gui` type. Give it a wire struct with the named fields, converted by a `From` that destructures the stored one.

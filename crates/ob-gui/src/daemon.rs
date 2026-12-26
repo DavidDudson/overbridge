@@ -10,7 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ob_gui_views::{Fetch, FetchError};
+use ob_proto::identity::{BUILD_HEADER, BuildId, VERSION_HEADER, resolve_id};
+use ob_proto::wire;
+use rkyv::Archive;
+use rkyv::api::high::{HighDeserializer, HighValidator};
+use rkyv::bytecheck::CheckBytes;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 /// A view is a few kilobytes, so a larger reply is a fault.
 const MAX_REPLY: u64 = 4 * 1024 * 1024;
@@ -19,6 +25,12 @@ const MAX_REPLY: u64 = 4 * 1024 * 1024;
 pub(crate) struct Reply {
     pub(crate) status: u16,
     pub(crate) body: String,
+}
+
+#[derive(Debug)]
+struct Raw {
+    reply: Reply,
+    archive: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone)]
@@ -32,7 +44,7 @@ fn unavailable(error: impl std::fmt::Display) -> FetchError {
     FetchError::Unavailable(error.to_string())
 }
 
-fn parse_reply(raw: &[u8]) -> Result<Reply, FetchError> {
+fn parse_reply(raw: &[u8]) -> Result<Raw, FetchError> {
     let split = raw
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -51,11 +63,42 @@ fn parse_reply(raw: &[u8]) -> Result<Reply, FetchError> {
         return Err(unavailable("the reply is chunked"));
     }
     let body = raw.get(split.saturating_add(4)..).unwrap_or_default();
+    let archived = head.lines().any(|line| {
+        line.split_once(':').is_some_and(|(name, value)| {
+            name.eq_ignore_ascii_case("content-type") && value.trim() == wire::RKYV
+        })
+    });
+    let (text, archive) = if archived {
+        (String::new(), Some(body.to_vec()))
+    } else {
+        (String::from_utf8_lossy(body).into_owned(), None)
+    };
 
-    Ok(Reply {
-        status,
-        body: String::from_utf8_lossy(body).into_owned(),
+    Ok(Raw {
+        reply: Reply { status, body: text },
+        archive,
     })
+}
+
+fn archive_headers(id: &BuildId) -> String {
+    let built = id
+        .build_time
+        .map_or_else(String::new, |time| format!("{BUILD_HEADER}: {time}\r\n"));
+
+    format!(
+        "accept: {}\r\n{VERSION_HEADER}: {}\r\n{built}",
+        wire::RKYV,
+        id.version
+    )
+}
+
+fn own_build() -> BuildId {
+    let env = |name: &str| std::env::var(name).ok();
+
+    resolve_id(
+        env("OVERBRIDGE_VERSION").as_deref(),
+        env("OVERBRIDGE_BUILD_TIME").as_deref(),
+    )
 }
 
 #[derive(Deserialize)]
@@ -139,12 +182,24 @@ impl Daemon {
         path: &str,
         body: &str,
     ) -> Result<Reply, FetchError> {
-        let mut stream = self.connect(Some(self.timeout))?;
         let extra = if body.is_empty() {
             ""
         } else {
             "content-type: application/json\r\n"
         };
+
+        self.exchange(method, path, extra, body)
+            .map(|raw| raw.reply)
+    }
+
+    fn exchange(
+        &self,
+        method: &str,
+        path: &str,
+        extra: &str,
+        body: &str,
+    ) -> Result<Raw, FetchError> {
+        let mut stream = self.connect(Some(self.timeout))?;
         Self::send(&mut stream, method, path, extra, body)?;
         let mut raw = Vec::new();
         stream
@@ -156,6 +211,25 @@ impl Daemon {
         }
 
         parse_reply(&raw)
+    }
+
+    pub(crate) fn view<T>(&self, path: &str) -> Result<T, String>
+    where
+        T: DeserializeOwned + Archive,
+        T::Archived: for<'a> CheckBytes<HighValidator<'a, rkyv::rancor::Error>>
+            + rkyv::Deserialize<T, HighDeserializer<rkyv::rancor::Error>>,
+    {
+        let raw = self
+            .exchange("GET", path, &archive_headers(&own_build()), "")
+            .map_err(|error| error.to_string())?;
+        if raw.reply.status != 200 {
+            return Err(failure(raw.reply).to_string());
+        }
+
+        match raw.archive {
+            Some(bytes) => wire::decode(&bytes).map_err(|error| error.to_string()),
+            None => serde_json::from_str(&raw.reply.body).map_err(|error| error.to_string()),
+        }
     }
 
     /// The server answers with a 2xx.
@@ -193,6 +267,7 @@ impl Fetch for Daemon {
 mod tests {
     use std::os::unix::net::UnixListener;
 
+    use ob_action::DiffView;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -293,6 +368,45 @@ mod tests {
             server.join().expect("server").first().map(String::as_str),
             Some("POST /refresh/top/w1 HTTP/1.0\r\nhost: overbridge\r\ncontent-length: 0\r\n\r\n")
         );
+    }
+
+    #[test]
+    fn a_view_reads_rkyv_or_json_and_keeps_a_build_refusal() {
+        let dir = PathBuf::from("/tmp").join(format!("obgv-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let view = DiffView {
+            note: Some("nothing".to_owned()),
+            ..DiffView::default()
+        };
+        let mut archived = b"HTTP/1.0 200 OK\r\ncontent-type: application/x-rkyv\r\n\r\n".to_vec();
+        archived.extend(wire::encode(&view).expect("encodes"));
+        let replies = [
+            archived,
+            b"HTTP/1.0 200 OK\r\n\r\n{\"repos\":[],\"note\":\"nothing\"}".to_vec(),
+            b"HTTP/1.0 409 Conflict\r\n\r\n{\"error\":\"version mismatch\"}".to_vec(),
+        ];
+        let listener = UnixListener::bind(dir.join("s.sock")).expect("binds");
+        let server = std::thread::spawn(move || {
+            replies.map(|reply| {
+                let (mut stream, _) = listener.accept().expect("accepts");
+                let head = read_head(&mut stream);
+                stream.write_all(&reply).expect("writes");
+                head
+            })
+        });
+        let daemon = daemon_in(&dir);
+
+        assert_eq!(daemon.view::<DiffView>("/view/diff/w"), Ok(view.clone()));
+        assert_eq!(daemon.view::<DiffView>("/view/diff/w"), Ok(view));
+        assert_eq!(
+            daemon.view::<DiffView>("/view/diff/w"),
+            Err("server answered 409: version mismatch".to_owned())
+        );
+        for head in server.join().expect("server") {
+            assert!(head.contains("accept: application/x-rkyv\r\n"), "{head}");
+            assert!(head.contains("x-overbridge-version: "), "{head}");
+        }
+        std::fs::remove_dir_all(&dir).expect("removes");
     }
 
     #[test]

@@ -19,6 +19,8 @@ paths:
 - Replace a server only when the client's build is newer (`OVERBRIDGE_BUILD_TIME`), or by release version when either side lacks a build time. Never treat a rev or dev version as newer, or side-by-side builds kill each other's server.
 - Keep `OVERBRIDGE_NO_SERVER` honoured by every client.
 - Answer `GET /v1/hello` before every gate (version, removed worker) with the daemon's version, build time, protocol, pid, start time and executable. A client that lives long (`ob mcp`, the GUI, a sidebar) reads it with `Client::handshake` and acts on the verdict. Replace an older server, refuse a newer one with a restart message, refuse any other build and leave it running. Bump `PROTOCOL` when a route's shape changes.
+- Serve rkyv only through `ob_proto::wire` and only when the request has `Accept: application/x-rkyv` and a version header, so the version gate has refused any other build first; answer JSON otherwise, errors included. Read it with `rkyv::access` (`wire::decode`), never `access_unchecked`.
+- Derive rkyv only on wire types a Rust client reads. Give such a type no `Value`, `Extra`, `flatten`, `untagged` or tagged field: it has no unknown-field handling, since both ends are one build. A `wire_enum!` keeps its `Unknown` variant; one that travels in rkyv takes the derives as attributes and lives in its own module that expects the resolver lints and re-exports its `Archived` and `Resolver` types.
 - Never signal an `obd hold` holder or a session when replacing a daemon; replacing obd leaves the agents running (the new daemon adopts the holders).
 - Make a forced get start a fetch after the call.
 - Never pass a workspace's `OVERBRIDGE_NAME` to the server.
