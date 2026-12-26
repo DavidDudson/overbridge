@@ -14,13 +14,12 @@ use ob_checkq::ticket::{Hold, Ticket, read_tickets, split_queue};
 use ob_checkq::wake::{Batch, Check};
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, Workspace};
-use ob_watch::is_resting;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::files::pid_alive;
 use crate::wake_run::{
-    AgentView, Refusal, Tick, WakeActs, WakeConfig, WakeReport, WakeWorld, wake_tick,
+    AgentView, Refusal, Tick, Turn, WakeActs, WakeConfig, WakeReport, WakeWorld, wake_tick,
 };
 use crate::watch_facts::agent_facts;
 use crate::watch_host::{MuxFacts, live_mux_facts};
@@ -114,8 +113,7 @@ impl WakeWorld for Live {
             .and_then(|word| serde_json::from_value(Value::String(word)).ok());
 
         AgentView {
-            known: state.is_some(),
-            resting: is_resting(state.as_ref()),
+            turn: Turn::of(state.as_ref()),
             at_ms: facts.at_ms.and_then(|at| at.to_i64()),
         }
     }
