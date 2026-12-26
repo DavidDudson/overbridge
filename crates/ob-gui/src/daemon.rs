@@ -414,7 +414,7 @@ mod tests {
         assert_eq!(daemon.view_as::<DiffView>("/view/diff/w", &id), Ok(view));
         assert_eq!(
             daemon.view_as::<DiffView>("/view/diff/w", &id),
-            Err("server answered 500: diff read aborted".to_owned())
+            Err("Server answered 500: diff read aborted".to_owned())
         );
         for head in server.join().expect("server") {
             assert!(head.contains("accept: application/x-rkyv\r\n"), "{head}");
