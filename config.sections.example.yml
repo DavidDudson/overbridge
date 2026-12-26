@@ -233,3 +233,10 @@ armada:
   mode: "merge"
   # The most items of one armada with an agent working at once; an open PR and a blocked item do not count.
   max-parallel: 4
+
+# How long and how much of the automation log is kept. Only the root `config.yml` sets it.
+automation:
+  # Entries older than this are dropped.
+  max-age: "30d"
+  # The most the log holds on disk. A quarter is for no-op scans, the rest for actions.
+  max-size: "16MiB"
