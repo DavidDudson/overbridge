@@ -10,14 +10,23 @@ use ob_gui_views::WorkDetail;
 
 use crate::controls::button::{Button, Variant};
 
+pub(crate) struct PanelActions<O, S, J> {
+    pub(crate) open: O,
+    pub(crate) start: S,
+    pub(crate) jump: J,
+}
+
 pub(crate) fn work_detail(
     detail: WorkDetail,
     width: f32,
     theme: &Theme,
-    open: impl Fn(&str, &mut Window, &mut App) + 'static,
-    start: impl Fn(&str, &mut Window, &mut App) + Clone + 'static,
-    jump: impl Fn(&str, &mut Window, &mut App) + 'static,
+    actions: PanelActions<
+        impl Fn(&str, &mut Window, &mut App) + 'static,
+        impl Fn(&str, &mut Window, &mut App) + Clone + 'static,
+        impl Fn(&str, &mut Window, &mut App) + 'static,
+    >,
 ) -> AnyElement {
+    let PanelActions { open, start, jump } = actions;
     let single = detail.start.len() == 1;
     let starts = detail.start.into_iter().map(|offer| {
         let start = start.clone();
