@@ -85,6 +85,7 @@ paths:
 - Build anything that floats from `ob-gui`'s `overlays` modules on `overlays::surface`, and give a shadow (`Theme::shadow`) to nothing else. A key hint shows the keymap's name for the key, never a typed-in string.
 - Draw a gallery code pane from `ob-gui-fixture` through the shell's own `pane_config`, so it cannot drift from the live pane.
 - Read `apps-usage` only while the Running screen is open: the worker passes its change on as `Event::Stale`, and reading it is what keeps obd sampling.
+- Draw a count beside an icon or in a tab only with `count_badge` (`count_badge.rs`), which holds its width from 1 to `99+`.
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
 - Build window chrome from `TitleBar`, `StatusBar`, `TabStrip` and `Workbench` (`title_bar.rs`, `status_bar.rs`, `tab_strip.rs`, `workbench.rs`); never lay out a second bar, tab row or pane frame by hand.
 - Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`).
