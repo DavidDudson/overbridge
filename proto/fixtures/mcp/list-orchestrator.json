@@ -486,7 +486,7 @@
           },
           {
             "name": "armada_retry",
-            "description": "Put a stalled item back to pending.",
+            "description": "Put a stalled item back to pending, or skip the wait of one being retried.",
             "inputSchema": {
               "type": "object",
               "properties": {

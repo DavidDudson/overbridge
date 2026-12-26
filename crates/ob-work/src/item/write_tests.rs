@@ -561,3 +561,24 @@ fn a_write_drops_the_cached_reads_of_what_it_changed(
 
     assert_eq!(*server.0.lock().unwrap(), posted);
 }
+
+#[rstest]
+#[case::no_such_issue(
+    "GraphQL: Could not resolve to an issue or pull request with the number of 7. (repository.issue)",
+    "7: not found"
+)]
+#[case::rate_limit(
+    "GraphQL: API rate limit exceeded",
+    "7: could not read from github: GraphQL: API rate limit exceeded"
+)]
+#[case::silent_failure("", "7: could not read from github: it failed and said nothing")]
+fn only_a_missing_issue_reads_as_not_found(#[case] stderr: &str, #[case] want: &str) {
+    let (_exit, out, err, _calls) = item(
+        GITHUB,
+        &["view", "7"],
+        vec![("gh issue view", failed(stderr))],
+        None,
+    );
+
+    assert!(format!("{out}{err}").contains(want), "{out}{err}");
+}

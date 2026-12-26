@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use ob_armada::{
     Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Stacking, Status, observe, plan,
+    start_failed, stuck,
 };
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
@@ -29,6 +30,9 @@ use crate::layout::own_command;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
 use crate::state::{read_state_value, with_state, workspace};
+
+/// The inbox the orchestrator reads.
+const ORCHESTRATOR: &str = "@root";
 
 /// A pass killed while it held the lock is taken over after this.
 const LOCK_STALE: Duration = Duration::from_mins(10);
@@ -382,9 +386,10 @@ fn start_item(
         Err(why) => {
             let said = format!("{key}: start failed: {why}");
 
+            let now_ms = ctx.now_ms;
+
             record(ctx, &armada.name, &key, |item| {
-                item.status = Status::Stalled;
-                item.why = Some(format!("start failed: {why}"));
+                start_failed(item, &why, now_ms);
             })?;
 
             return Ok(said);
@@ -404,6 +409,8 @@ fn start_item(
         item.branch = branch;
         item.base = base;
         item.why = None;
+        item.tries = 0;
+        item.retry_at = None;
     })?;
 
     Ok(said)
@@ -630,6 +637,7 @@ fn pass(
     let limits = Limits {
         max_parallel: room(ctx)?,
         open: slots(ctx, &armada),
+        now_ms: ctx.now_ms,
         repo: &repo,
     };
 
@@ -650,8 +658,45 @@ fn pass(
             Err(fault) => return Err(fault),
         }
     }
+    lines.extend(tell_stuck(ctx, name)?);
 
     Ok(lines)
+}
+
+/// Tell the orchestrator of each stuck item others wait on; one it could not tell is tried again.
+fn tell_stuck(ctx: &Ctx<'_>, name: &str) -> Result<Vec<String>, Failure> {
+    let found = store::change(ctx, name, |armada| Ok(stuck(armada)))?;
+    // sent after the armada's lock is let go: the inbox takes its own
+    let unsent: Vec<&str> = found
+        .iter()
+        .filter(|one| {
+            let id = format!("armada:{name}:{}:stuck:{}", one.key, ctx.now_ms);
+            let once = Once {
+                id: &id,
+                category: "message",
+                priority: 1,
+                summary: "an armada item is stuck",
+                body: &one.body,
+            };
+
+            !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace)
+        })
+        .map(|one| one.key.as_str())
+        .collect();
+
+    if !unsent.is_empty() {
+        store::change(ctx, name, |armada| {
+            armada
+                .items
+                .iter_mut()
+                .filter(|item| unsent.contains(&item.key().as_str()))
+                .for_each(|item| item.told = None);
+
+            Ok(())
+        })?;
+    }
+
+    Ok(found.into_iter().map(|one| one.body).collect())
 }
 
 /// One pass over `name`, or every armada; the lines say what was done. Nothing runs beside another pass.
