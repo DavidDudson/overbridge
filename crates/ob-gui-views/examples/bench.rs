@@ -14,6 +14,8 @@ const FRAME_BUDGET_MS: f64 = 16.7;
 const TURNS: usize = 2000;
 const FILES: usize = 30;
 const STAT_ROWS: usize = 300;
+const CALLS: usize = 500;
+const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
 
 struct Body(String);
 
@@ -57,6 +59,40 @@ fn stats_body() -> String {
         r#"{{"at":0,"idleDays":7,"idle":[],"findings":{{"total":0,"crossSource":0,"sources":[{}],"reviewers":[],"categories":[],"reasons":[]}}}}"#,
         rows.join(",")
     )
+}
+
+fn calls_body() -> Result<String, std::io::Error> {
+    let mut perf: serde_json::Value = serde_json::from_str(PERF)?;
+    let missing = || std::io::Error::other("the fixture has no call");
+    let call = perf
+        .get("calls")
+        .and_then(|calls| calls.get(0))
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+        .ok_or_else(missing)?;
+    let calls: Vec<serde_json::Value> = (0..CALLS)
+        .map(|at| {
+            let mut call = call.clone();
+            call.insert("id".to_owned(), format!("c{at}").into());
+            call.insert(
+                "ms".to_owned(),
+                at.wrapping_mul(7919).checked_rem(CALLS).into(),
+            );
+            call.into()
+        })
+        .collect();
+    *perf.get_mut("calls").ok_or_else(missing)? = calls.into();
+
+    Ok(perf.to_string())
+}
+
+/// The reads one sort click makes of the pane: the key handler, then a render.
+fn sort_click(pane: &mut PerfPane) {
+    std::hint::black_box(pane.table().map(|table| table.sort));
+    pane.sort_by(1);
+    std::hint::black_box(pane.table());
+    std::hint::black_box((pane.notes(), pane.footer(), pane.limits()));
+    std::hint::black_box(pane.table());
 }
 
 fn press(pane: &mut impl ob_gui_api::Pane<Vec<ob_gui_views::ViewLine>>, name: &str) {
@@ -173,7 +209,18 @@ fn main() -> Result<(), std::io::Error> {
         out,
         "stats     {STAT_ROWS} rows sorted, view p50 {stats_ms:.3} ms"
     )?;
-    worst = worst.max(turns_ms).max(stats_ms);
+    let mut calls = PerfPane::default();
+    calls.show(PerfView::Calls);
+    calls.refresh(
+        &Body(calls_body()?),
+        &ob_gui_views::ViewKey::Perf(calls.window()),
+    );
+    let calls_ms = p50(|| sort_click(&mut calls));
+    writeln!(
+        out,
+        "calls     {CALLS} rows, sort click p50 {calls_ms:.3} ms"
+    )?;
+    worst = worst.max(turns_ms).max(stats_ms).max(calls_ms);
     if worst > FRAME_BUDGET_MS {
         return Err(std::io::Error::other("over the frame budget"));
     }

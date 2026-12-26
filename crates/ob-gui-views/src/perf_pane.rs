@@ -1,4 +1,6 @@
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::Stats;
@@ -154,6 +156,8 @@ pub struct PerfPane {
     procs: ProcTree,
     reload: bool,
     checks: PerfChecks,
+    /// The table as last built; anything that changes what it shows clears it.
+    built: OnceCell<Option<Rc<Table>>>,
 }
 
 struct Sheet {
@@ -192,23 +196,27 @@ impl PerfPane {
         &self.checks
     }
 
-    pub const fn checks_mut(&mut self) -> &mut PerfChecks {
+    pub fn checks_mut(&mut self) -> &mut PerfChecks {
+        self.stale();
         &mut self.checks
     }
 
-    pub const fn show(&mut self, view: PerfView) {
+    pub fn show(&mut self, view: PerfView) {
+        self.stale();
         self.view = view;
     }
 
     pub fn set_window(&mut self, window: PerfWindow) {
         if self.window != window {
+            self.stale();
             self.window = window;
             self.perf = Slot::new();
         }
     }
 
-    pub const fn pick_findings(&mut self, tab: usize) {
+    pub fn pick_findings(&mut self, tab: usize) {
         if tab < FINDINGS.len() {
+            self.stale();
             self.findings = tab;
         }
     }
@@ -218,7 +226,8 @@ impl PerfPane {
         self.by
     }
 
-    pub const fn group_sessions(&mut self, by: SessionsBy) {
+    pub fn group_sessions(&mut self, by: SessionsBy) {
+        self.stale();
         self.by = by;
     }
 
@@ -227,7 +236,8 @@ impl PerfPane {
         self.calls
     }
 
-    pub const fn filter_calls(&mut self, filter: CallFilter) {
+    pub fn filter_calls(&mut self, filter: CallFilter) {
+        self.stale();
         self.calls = filter;
     }
 
@@ -245,10 +255,12 @@ impl PerfPane {
     }
 
     pub fn toggle_all(&mut self) {
+        self.stale();
         self.procs.toggle_all();
     }
 
     pub fn select(&mut self, id: &str) {
+        self.stale();
         if self.view == PerfView::Procs {
             self.procs.click(id);
             return;
@@ -265,9 +277,10 @@ impl PerfPane {
             return;
         }
         if self.view == PerfView::Checks {
-            self.checks.sort_by(column);
-        } else if let Some(sheet) = self.sheet() {
-            self.state().sort_by(sheet.columns, column);
+            self.checks_mut().sort_by(column);
+        } else {
+            let columns = self.columns();
+            self.state().sort_by(columns, column);
         }
     }
 
@@ -296,7 +309,12 @@ impl PerfPane {
         &COLUMNS
     }
 
+    fn stale(&mut self) {
+        self.built.take();
+    }
+
     fn state(&mut self) -> &mut TableState {
+        self.stale();
         self.tables.entry(self.slot()).or_default()
     }
 
@@ -348,6 +366,7 @@ impl PerfPane {
     }
 
     fn dashboard_key(&mut self, name: &str) -> bool {
+        self.stale();
         let at = self.section();
         match name {
             "j" | "down" => self.section = at.saturating_add(1),
@@ -369,6 +388,7 @@ impl PerfPane {
     }
 
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
+        self.stale();
         if *key == ViewKey::Procs {
             self.procs.refresh(fetch, key) && self.view == PerfView::Procs
         } else if *key == ViewKey::Checks {
@@ -381,7 +401,13 @@ impl PerfPane {
     }
 
     #[must_use]
-    pub fn table(&self) -> Option<Table> {
+    pub fn table(&self) -> Option<Rc<Table>> {
+        self.built
+            .get_or_init(|| self.build_table().map(Rc::new))
+            .clone()
+    }
+
+    fn build_table(&self) -> Option<Table> {
         if self.view == PerfView::Procs {
             return Some(self.procs.table());
         }
@@ -422,7 +448,7 @@ impl PerfPane {
 
     fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
         if let Some(list) = History::of(self.view, self.calls) {
-            return self.sheet()?.rows.is_empty().then(|| list.empty());
+            return self.table()?.rows.is_empty().then(|| list.empty());
         }
         if self.view == PerfView::Usage {
             let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
@@ -454,7 +480,7 @@ impl PerfPane {
         if self.view != PerfView::Sessions {
             return None;
         }
-        self.sheet()?.rows.is_empty().then(|| self.by.empty())
+        self.table()?.rows.is_empty().then(|| self.by.empty())
     }
 
     #[must_use]
@@ -479,9 +505,10 @@ impl PerfPane {
             return self.procs.footer();
         }
         if let Some(list) = History::of(self.view, self.calls) {
-            let picked = self
-                .table()
-                .and_then(|table| table.rows.into_iter().nth(table.selected?));
+            let table = self.table();
+            let picked = table
+                .as_deref()
+                .and_then(|table| table.rows.get(table.selected?));
 
             return picked
                 .zip(self.perf.model())
@@ -582,12 +609,15 @@ impl Pane<Vec<ViewLine>> for PerfPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
-        if self.view == PerfView::Procs && self.procs.key(key) == KeyOutcome::Consumed {
-            return KeyOutcome::Consumed;
+        if self.view == PerfView::Procs {
+            self.stale();
+            if self.procs.key(key) == KeyOutcome::Consumed {
+                return KeyOutcome::Consumed;
+            }
         }
         let name = key_name(key);
         if self.view == PerfView::Checks && !matches!(name.as_str(), "v" | "r" | "w") {
-            return self.checks.key(key);
+            return self.checks_mut().key(key);
         }
         if self.view == PerfView::Dashboard && self.dashboard_key(&name) {
             return KeyOutcome::Consumed;
@@ -617,12 +647,13 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             }
             _ if self.view == PerfView::Procs => return KeyOutcome::Ignored,
             _ => {
-                let shown = self
-                    .table()
-                    .unwrap_or_else(|| TableState::default().table(self.columns(), Vec::new()));
+                let shown = self.table().unwrap_or_else(|| {
+                    Rc::new(TableState::default().table(self.columns(), Vec::new()))
+                });
                 return self.state().key(key, &shown);
             }
         }
+        self.stale();
 
         KeyOutcome::Consumed
     }
@@ -830,6 +861,26 @@ mod tests {
             .iter()
             .map(|row| row.cells[at].text.clone())
             .collect()
+    }
+
+    #[test]
+    fn a_table_is_built_once_until_something_changes_it() {
+        let mut pane = sessions();
+        let built = pane.table().expect("a table");
+        std::hint::black_box((pane.notes(), pane.footer()));
+        let kept = Rc::ptr_eq(&built, &pane.table().expect("a table"));
+
+        pane.sort_by(1);
+        let sorted = pane.table().expect("a table");
+
+        assert_eq!(
+            (
+                kept,
+                Rc::ptr_eq(&built, &sorted),
+                sorted.sort.map(|sort| sort.column)
+            ),
+            (true, false, Some(1))
+        );
     }
 
     #[test]

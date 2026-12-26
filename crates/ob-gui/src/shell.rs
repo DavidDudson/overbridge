@@ -8,8 +8,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
-    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative, rgb,
+    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, ScrollStrategy,
+    SharedString, Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative,
+    rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -2351,7 +2352,9 @@ impl Shell {
     ) {
         if let Some(table) = self.tabs.perf_shown().table() {
             if let Some(at) = table.selected {
-                self.perf_scroll.rows.scroll_to_item(at);
+                self.perf_scroll
+                    .list
+                    .scroll_to_item(at, ScrollStrategy::Nearest);
             }
             if let Some(sort) = table.sort.filter(|_| table.sort != sort_before) {
                 table_view::reveal_column(&self.perf_scroll.columns, &table.columns, sort.column);
