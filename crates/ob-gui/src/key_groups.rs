@@ -105,8 +105,15 @@ const PERF: &[Row] = &[
     row(&[" "], "Open or close a process group"),
     row(&["t"], "Open or close all process groups"),
     row(&["b"], "By workspace or repo"),
+    row(&["K"], "Move the check up"),
+    row(&["J"], "Move the check down"),
+    row(&["T"], "Move the check to the top"),
+    row(&["B"], "Move the check to the bottom"),
+    row(&["d"], "Kill the check"),
+    row(&["y"], "Confirm the kill"),
+    row(&["n"], "Keep the check"),
     row(&["r"], "Reload"),
-    row(&["tab"], "Next findings table"),
+    row(&["tab"], "Next findings table or call filter"),
     CLOSE,
 ];
 const REQUESTS: &[Row] = &[
@@ -455,8 +462,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        Fetch, FetchError, HeldPane, PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane,
-        TurnsPane, WorklistPane,
+        Fetch, FetchError, HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane, RequestsPane,
+        TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -562,7 +569,18 @@ mod tests {
             ),
             (
                 Place::Perf,
-                taken(true, consumes(|| Box::new(PerfPane::default()))),
+                taken(true, consumes(|| Box::new(PerfPane::default())))
+                    .into_iter()
+                    .chain(taken(
+                        false,
+                        consumes(|| {
+                            let mut pane = PerfPane::default();
+                            pane.show(PerfView::Checks);
+                            Box::new(pane)
+                        }),
+                    ))
+                    .chain(["y", "n"].map(str::to_owned))
+                    .collect(),
             ),
             (
                 Place::Top,

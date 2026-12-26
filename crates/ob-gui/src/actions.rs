@@ -140,6 +140,8 @@ impl Actions {
                 | Action::PrMerge
                 | Action::PrAuto
                 | Action::BindingRun
+                | Action::CheckMove
+                | Action::CheckKill
                 | Action::ReviewToggle
                 | Action::ReviewSend
                 | Action::ReviewDismiss

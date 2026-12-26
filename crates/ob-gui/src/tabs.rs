@@ -152,7 +152,9 @@ impl Tabs {
         };
 
         match key {
-            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs => self.perf.refresh(&fetch, key),
+            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs | ViewKey::Checks => {
+                self.perf.refresh(&fetch, key)
+            }
             ViewKey::Worklist => self.work.refresh(&fetch),
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
@@ -176,6 +178,9 @@ impl Tabs {
             return Some((Tab::Work, call));
         }
 
+        if let Some(call) = self.perf.checks_mut().take_call() {
+            return Some((Tab::Perf, call));
+        }
         self.held
             .take_call()
             .or_else(|| self.prs.take_call())
@@ -208,7 +213,8 @@ impl Tabs {
                 self.held.posted(&result);
                 self.prs.posted(result.map(drop));
             }
-            Tab::Work | Tab::Requests | Tab::Running | Tab::Perf | Tab::Orchestrator => {
+            Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
+            Tab::Work | Tab::Requests | Tab::Running | Tab::Orchestrator => {
                 self.work.posted(result.map(drop));
             }
         }
