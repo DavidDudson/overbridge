@@ -7,6 +7,7 @@ use std::io;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::channel;
 use std::thread;
 
 use ob_pty::Size;
@@ -49,14 +50,19 @@ impl Launch for ProcessLaunch {
             .spawn()?;
         // its group is the holder alone: the agent has its own session, and hears the terminal hang up
         let group = Pid::from_child(&child);
-        // a holder that leaves while obd runs must not stay a zombie
+        let (stop, stopped) = channel::<()>();
+        // a holder that leaves while obd runs must not stay a zombie, but is reaped only once its start is settled:
+        // until then no other process can take its group id
         thread::Builder::new()
             .name("obd-holder-reap".into())
-            .spawn(move || drop(child.wait()))?;
+            .spawn(move || {
+                if stopped.recv().is_ok() {
+                    kill_process_group(group, Signal::KILL).unwrap_or_default();
+                }
+                drop(child.wait());
+            })?;
 
-        Ok(Box::new(move || {
-            kill_process_group(group, Signal::KILL).unwrap_or_default();
-        }))
+        Ok(Box::new(move || stop.send(()).unwrap_or_default()))
     }
 }
 

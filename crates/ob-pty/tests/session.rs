@@ -596,6 +596,19 @@ fn a_write_the_child_does_not_read_does_not_hold_up_the_redial() -> io::Result<(
     thread::spawn(move || back.send(reads(&mut reader, "flood over")));
 
     assert_eq!(came_back.recv_timeout(DEADLINE), Ok(true), "redialled");
+    let size = Size { rows: 10, cols: 20 };
+    let control = slow.control;
+    let steer =
+        thread::spawn(move || control.resize(size).is_ok() && control.signal(Signal::Kill).is_ok());
+    assert!(
+        until(|| fake
+            .signals
+            .lock()
+            .is_ok_and(|got| got.contains(&Signal::Kill))
+            && fake.sizes.lock().is_ok_and(|got| got.contains(&size))),
+        "resize and kill pass the unread paste"
+    );
+    assert!(steer.join().is_ok_and(|sent| sent), "both sent");
 
     drop(unread);
     assert!(paste.join().is_ok_and(|sent| sent.is_ok()), "all sent");
@@ -626,6 +639,8 @@ fn input_and_sizes_sent_to_a_holder_that_dropped_the_owner_reach_the_child() -> 
         .ok_or_else(|| io::Error::other("no socket"))?;
     let mut owner = UnixStream::connect(sock)?;
     owner.set_read_timeout(Some(DEADLINE))?;
+    // the hello follows the attach, so the flood overflows this owner
+    assert!(reads(&mut owner, "\"pid\""), "the holder said hello");
     for _ in 0..2000 {
         fake.emit(&[b'x'; 4096]).map_err(io::Error::other)?;
     }

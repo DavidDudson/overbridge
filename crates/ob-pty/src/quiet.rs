@@ -10,11 +10,26 @@ const ESC: u8 = 0x1b;
 pub(crate) fn quiet(replay: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(replay.len());
     let mut rest = replay;
+    let mut open = false;
     while !rest.is_empty() {
         let (piece, tail) = rest.split_at(piece_len(rest).min(rest.len()));
         // a string cut off by the replay's end finishes in live output: dropping its head would print the rest
-        if (tail.is_empty() && unfinished(piece)) || !acts(piece) {
+        if tail.is_empty() && unfinished(piece) {
             out.extend_from_slice(piece);
+        } else if acts(piece) {
+            // the removed escape may be what cut the kept sequence off
+            if open {
+                out.push(CAN);
+                open = false;
+            }
+            out.extend(assignments(piece));
+        } else {
+            open = dangles(piece);
+            out.extend(
+                piece
+                    .iter()
+                    .filter(|byte| !(piece.starts_with(b"\x1b[") && matches!(**byte, BEL | ENQ))),
+            );
         }
         rest = tail;
     }
@@ -28,7 +43,8 @@ fn piece_len(rest: &[u8]) -> usize {
         [ESC, b'[', body @ ..] => {
             let params = body
                 .iter()
-                .take_while(|byte| matches!(byte, 0x20..=0x3f))
+                // a terminal runs a control inside a sequence and carries on
+                .take_while(|byte| matches!(byte, 0x00..=0x17 | 0x19 | 0x1c..=0x3f))
                 .count();
             let closed = matches!(body.get(params), Some(0x40..=0x7e));
 
@@ -65,10 +81,63 @@ fn unfinished(piece: &[u8]) -> bool {
         && !(piece.ends_with(&[BEL]) || piece.ends_with(b"\x1b\\"))
 }
 
+/// A sequence still waiting for its end.
+fn dangles(piece: &[u8]) -> bool {
+    match piece {
+        [ESC] | [ESC, b'['] => true,
+        [ESC, b'[', .., last] => !matches!(last, 0x40..=0x7e),
+        [ESC, b']' | b'P' | b'_' | b'^' | b'X', ..] => {
+            !(piece.ends_with(&[BEL])
+                || piece.ends_with(&[CAN])
+                || piece.ends_with(&[SUB])
+                || piece.ends_with(b"\x1b\\"))
+        }
+        _ => false,
+    }
+}
+
+/// The colours set by a command that also asks for some.
+fn assignments(piece: &[u8]) -> Vec<u8> {
+    let [ESC, b']', body @ ..] = piece else {
+        return Vec::new();
+    };
+    let body = body
+        .strip_suffix(b"\x07")
+        .or_else(|| body.strip_suffix(b"\x1b\\"))
+        .unwrap_or(body);
+    let mut fields = body.split(|byte| *byte == b';');
+    let command = fields.next().and_then(number);
+    let fields: Vec<&[u8]> = fields.collect();
+    let osc = |code: u16, value: &[u8]| {
+        [b"\x1b]", code.to_string().as_bytes(), b";", value, b"\x07"].concat()
+    };
+
+    match command {
+        // index and colour pairs
+        Some(code @ (4 | 5)) => fields
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .filter(|[_, colour]| *colour != b"?")
+            .flat_map(|pair| osc(code, &pair.join(&b';')))
+            .collect(),
+        // each further field is the next code's colour
+        Some(code @ 10..=19) => (code..=19)
+            .zip(fields)
+            .filter(|(_, field)| *field != b"?")
+            .flat_map(|(code, field)| osc(code, field))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn acts(piece: &[u8]) -> bool {
     match piece {
         [BEL | ENQ] | [ESC, b'Z'] => true,
-        [ESC, b'[', body @ .., last] => csi_asks(body, *last),
+        [ESC, b'[', body @ .., last] => {
+            let body: Vec<u8> = body.iter().copied().filter(|byte| *byte >= 0x20).collect();
+            csi_asks(&body, *last)
+        }
         [ESC, b']', body @ ..] => osc_acts(body),
         // DECRQSS and XTGETTCAP
         [ESC, b'P', body @ ..] => {
@@ -150,6 +219,11 @@ mod tests {
     #[case::graphics_query("\x1b_Gi=1,a=q;AAAA\x1b\\", "")]
     #[case::cut_off("x\x1b[6", "x\x1b[6")]
     #[case::cut_off_copy("x\x1b]52;c;aGVs", "x\x1b]52;c;aGVs")]
+    #[case::cancelled_sequence("\x1b[2\x1b[6nJ", "\x1b[2\x18J")]
+    #[case::bell_inside_a_query("x\x1b[\x076n\x1b[6\x05n", "x")]
+    #[case::bell_inside_drawing("\x1b[2\x07J", "\x1b[2J")]
+    #[case::mixed_palette("\x1b]4;1;#f00;2;?\x07", "\x1b]4;1;#f00\x07")]
+    #[case::mixed_dynamic_colours("\x1b]10;?;#fff\x1b\\", "\x1b]11;#fff\x07")]
     fn drops_only_what_acts_again(#[case] replay: &str, #[case] want: &str) {
         assert_eq!(quiet(replay.as_bytes()), want.as_bytes());
     }

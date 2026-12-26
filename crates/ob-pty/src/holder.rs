@@ -521,8 +521,8 @@ fn connect(sock: &Path) -> io::Result<Spawned> {
     let (wire, pid, stream) = dial(sock)?;
     let (exit, exited) = channel();
     let shared = Arc::new(Link {
-        current: Mutex::new(Arc::new(stream)),
-        sending: Mutex::new(()),
+        current: Mutex::new(Conn::new(stream)),
+        typing: Mutex::new(()),
     });
 
     Ok(Spawned {
@@ -543,16 +543,33 @@ fn connect(sock: &Path) -> io::Result<Spawned> {
 
 /// The owner's way to the holder, which a redial replaces.
 struct Link {
-    current: Mutex<Arc<UnixStream>>,
-    /// Keeps frames whole. A redial never waits for it: a write can block for as long as the child reads nothing.
+    current: Mutex<Arc<Conn>>,
+    /// Keeps input in order across a redial. Nothing else waits for it: an input write can block for as long as the
+    /// child reads nothing.
+    typing: Mutex<()>,
+}
+
+struct Conn {
+    stream: UnixStream,
+    /// Keeps frames whole.
     sending: Mutex<()>,
 }
 
-fn send(link: &Link, tag: u8, payload: &[u8]) -> io::Result<()> {
-    let _order = lock(&link.sending);
-    let stream = Arc::clone(&lock(&link.current));
+impl Conn {
+    fn new(stream: UnixStream) -> Arc<Self> {
+        Arc::new(Self {
+            stream,
+            sending: Mutex::new(()),
+        })
+    }
+}
 
-    (&*stream).write_all(&encode(tag, payload))
+fn send(link: &Link, tag: u8, payload: &[u8]) -> io::Result<()> {
+    let _order = (tag == TAG_INPUT).then(|| lock(&link.typing));
+    let conn = Arc::clone(&lock(&link.current));
+    let _whole = lock(&conn.sending);
+
+    (&conn.stream).write_all(&encode(tag, payload))
 }
 
 struct Output {
@@ -580,7 +597,7 @@ impl Output {
     fn redial(&mut self) -> io::Result<()> {
         let (wire, _, stream) = dial_again(&self.sock)?;
         self.wire = wire;
-        *lock(&self.stream.current) = Arc::new(stream);
+        *lock(&self.stream.current) = Conn::new(stream);
         self.pending = RESET.to_vec();
         self.replaying = true;
 
