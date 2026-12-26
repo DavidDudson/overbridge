@@ -42,8 +42,8 @@ impl Sources<'_> {
         self.state.get("workspaces")?.get(self.ws)
     }
 
-    /// Whether the worklist row is an item the workspace works on: its repo's claimed branch starts with the id, or a PR
-    /// link of that repo names it.
+    /// Whether the worklist row is an item the workspace works on: its repo's claimed branch starts with the id. The top
+    /// cache's item links name no repo and list the parents too, so they do not count.
     fn works_on(&self, row: &Value) -> bool {
         let Some(id) = text(row, "id") else {
             return false;
@@ -52,25 +52,19 @@ impl Sources<'_> {
             text(row, "repo") == Some(repo)
                 || list(Some(row), "repos").any(|each| each.as_str() == Some(repo))
         };
-        let claimed = self
-            .record()
+
+        self.record()
             .and_then(|record| record.get("repos")?.as_object())
             .into_iter()
             .flatten()
             .filter(|(repo, _)| of_row(repo))
             .filter_map(|(_, claim)| text(claim, "branch")?.rsplit('/').next())
             .any(|slug| {
-                slug.strip_prefix(id)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
-            });
-
-        claimed
-            || list(self.top, "links").any(|link| {
-                link.get("item").and_then(|item| text(item, "id")) == Some(id)
-                    && link
-                        .get("pr")
-                        .and_then(|pr| text(pr, "repo"))
-                        .is_none_or(of_row)
+                slug.get(..id.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(id))
+                    && slug
+                        .get(id.len()..)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
             })
     }
 
