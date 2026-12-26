@@ -181,7 +181,7 @@ impl HeldPane {
             .into_iter()
             .chain(self.refused.as_deref())
         {
-            lines.push(ViewLine::plain(format!("! {failure}"), Token::StatusFailed));
+            lines.push(ViewLine::fault(failure));
         }
 
         lines

@@ -1,6 +1,6 @@
 //! The window's recent failures, which only the status bar's icon shows.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::Duration;
 
 /// The most failures kept.
@@ -18,30 +18,41 @@ pub(crate) struct Fault {
 #[derive(Debug, Default)]
 pub(crate) struct ErrorLog {
     faults: VecDeque<Fault>,
+    standing: BTreeSet<String>,
+}
+
+fn one_line(message: &str) -> String {
+    let spaced: String = message
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    spaced.trim().to_owned()
 }
 
 impl ErrorLog {
-    /// A failure that just happened; a repeat of the newest only moves its time.
+    /// A failure that just happened; a repeat only moves to the newest place.
     pub(crate) fn push(&mut self, at: u64, message: &str) {
-        let message: String = message.chars().filter(|ch| !ch.is_control()).collect();
+        let message = one_line(message);
         if self
             .faults
             .back()
-            .is_some_and(|last| last.message == message)
+            .is_none_or(|last| last.message != message)
         {
-            self.faults.pop_back();
-        } else {
             log::warn!("{message}");
         }
+        self.faults.retain(|fault| fault.message != message);
         self.faults.push_back(Fault { at, message });
         if self.faults.len() > KEPT {
             self.faults.pop_front();
         }
     }
 
-    /// A failure that still stands, found on each frame: listed once.
-    pub(crate) fn standing(&mut self, at: u64, message: &str) {
-        if !self.faults.iter().any(|fault| fault.message == message) {
+    /// The failures that stand on this frame; one is listed when it starts to stand.
+    pub(crate) fn stand(&mut self, at: u64, messages: &[String]) {
+        let now: BTreeSet<String> = messages.iter().map(|message| one_line(message)).collect();
+        let before = std::mem::replace(&mut self.standing, now);
+        let new: Vec<String> = self.standing.difference(&before).cloned().collect();
+        for message in &new {
             self.push(at, message);
         }
     }
@@ -76,15 +87,22 @@ mod tests {
     }
 
     #[test]
-    fn a_repeat_moves_its_time_and_a_standing_failure_is_listed_once() {
+    fn a_repeat_moves_its_time_and_a_failure_that_returns_is_listed_again() {
         let mut log = ErrorLog::default();
+        let down = ["server: down\n".to_owned()];
         log.push(1, "refused");
         log.push(2, "refused");
-        log.standing(3, "server: down\n");
-        log.standing(4, "server: down");
-        log.standing(5, "refused");
-
+        log.stand(3, &down);
+        log.stand(4, &down);
         assert_eq!(listed(&log), [(3, "server: down"), (2, "refused")]);
+
+        log.stand(5, &[]);
+        log.push(6, "a\nb");
+        log.stand(7, &down);
+        assert_eq!(
+            listed(&log),
+            [(7, "server: down"), (6, "a b"), (2, "refused")]
+        );
     }
 
     #[test]

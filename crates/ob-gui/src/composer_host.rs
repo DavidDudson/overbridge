@@ -38,7 +38,7 @@ pub(crate) struct ComposerHost {
     ws: String,
     composer: Composer,
     actions: Arc<Mutex<Actions>>,
-    note: Option<String>,
+    note: Option<ViewLine>,
 }
 
 /// A typed character is its own name, with no Shift to fold in.
@@ -110,9 +110,10 @@ impl ComposerHost {
                     });
                 }
                 Intent::Interrupt | Intent::CycleMode | Intent::CycleModel => {
-                    self.note = Some(
-                        "Server has no action for interrupt, mode or model changes yet".to_owned(),
-                    );
+                    self.note = Some(ViewLine::plain(
+                        "Server has no action for interrupt, mode or model changes yet",
+                        Token::InkMuted,
+                    ));
                 }
             }
         }
@@ -124,8 +125,8 @@ impl ComposerHost {
         self.composer.text().trim().is_empty()
     }
 
-    pub(crate) fn finish(&mut self, note: Option<String>) {
-        self.note = note;
+    pub(crate) fn finish(&mut self, note: Option<&str>) {
+        self.note = note.map(ViewLine::fault);
     }
 
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
@@ -143,9 +144,7 @@ impl ComposerHost {
                 Token::InkMuted,
             ));
         }
-        if let Some(note) = &self.note {
-            lines.push(ViewLine::fault(note));
-        }
+        lines.extend(self.note.clone());
 
         lines
     }
@@ -246,7 +245,8 @@ mod tests {
 
         type_text(&mut host, "-x");
         let sends = enter(&mut host);
-        host.finish(sends.into_iter().map(Send::run).next().flatten());
+        let note = sends.into_iter().map(Send::run).next().flatten();
+        host.finish(note.as_deref());
 
         let shown = host.lines().last().map(ViewLine::text);
         std::fs::remove_dir_all(&dir).unwrap_or_default();

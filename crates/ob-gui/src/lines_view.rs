@@ -35,6 +35,15 @@ pub(crate) fn kept_off(row: &ViewLine) -> bool {
     row.failure().map(fault).is_some()
 }
 
+/// A pane with only failures to show still says something.
+fn unavailable(rows: &[ViewLine], theme: &Theme) -> Option<Div> {
+    (!rows.is_empty() && rows.iter().all(|row| row.failure().is_some())).then(|| {
+        div()
+            .text_color(rgb(theme.color(Token::InkMuted).hex()))
+            .child("Unavailable")
+    })
+}
+
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
     column(rows, theme, false)
 }
@@ -94,6 +103,7 @@ pub(crate) fn grid(
 
             each(index, line)
         }))
+        .children(unavailable(rows, theme))
 }
 
 pub(crate) fn wrapped(
@@ -151,6 +161,7 @@ pub(crate) fn wrapped(
                 }))
                 .min_h(px(f32::from(size::ICON)))
         }))
+        .children(unavailable(rows, theme))
 }
 
 fn marked(row: &ViewLine, theme: &Theme) -> StyledText {
@@ -191,6 +202,7 @@ pub(crate) fn flowed(rows: &[ViewLine], theme: &Theme) -> Div {
                 .filter(|row| !kept_off(row))
                 .map(|row| div().w_full().min_w_0().child(marked(row, theme))),
         )
+        .children(unavailable(rows, theme))
 }
 
 /// For a parent that scrolls them with what is above.
@@ -238,4 +250,5 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
                 }
             }))
         }))
+        .children(unavailable(rows, theme))
 }

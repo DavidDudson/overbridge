@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -231,7 +231,7 @@ pub(crate) struct View<'a> {
     pub(crate) peek: Option<&'a str>,
     pub(crate) scroll: &'a ScrollHandle,
     /// Workspaces whose removal this window asked for.
-    pub(crate) leaving: &'a HashSet<String>,
+    pub(crate) leaving: &'a HashMap<String, Option<String>>,
 }
 
 pub(crate) fn list(
@@ -290,7 +290,7 @@ pub(crate) fn list(
                     ringed: selected && keyboard,
                     compact: view.compact,
                 };
-                let look = if view.leaving.contains(&card.ws) {
+                let look = if view.leaving.contains_key(&card.ws) {
                     CardLook::removing(card)
                 } else if restore.is_some_and(|restore| restore.pending.contains(&card.ws)) {
                     CardLook::attaching(card)

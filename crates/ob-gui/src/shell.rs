@@ -24,7 +24,7 @@ use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{
-    Activity, Header, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token,
+    Activity, Card, Header, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token,
     key_name,
 };
 use ob_gui_chat::ChatSection;
@@ -176,6 +176,19 @@ fn hidden_label(files: usize, lines: u64) -> String {
     format!("{files} {file}, {lines} {line} hidden")
 }
 
+/// A removal ends when its card goes, or shows an error it did not have when asked.
+fn still_leaving(listed: &[Card], ws: &str, before: &mut Option<String>) -> bool {
+    let Some(card) = listed.iter().find(|card| card.ws == ws) else {
+        return false;
+    };
+    let error = &card.face.remove_error;
+    if error.is_none() {
+        *before = None;
+        return true;
+    }
+    error == before
+}
+
 /// `None` when the shell is gone.
 fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
     cx.background_executor()
@@ -282,7 +295,7 @@ enum Cover {
 #[derive(Default)]
 struct Removals {
     reading: Option<String>,
-    leaving: HashSet<String>,
+    leaving: HashMap<String, Option<String>>,
 }
 
 pub(crate) struct Shell {
@@ -553,8 +566,10 @@ impl Shell {
     ) -> bool {
         let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
-            log::warn!("editor {}: {message}", file.display());
-            self.report(format!("Editor did not start: {message}"));
+            self.report(format!(
+                "Editor {} did not start: {message}",
+                file.display()
+            ));
             return false;
         }
         let stack = self.editors.entry(workspace.to_owned()).or_default();
@@ -2156,7 +2171,7 @@ impl Shell {
                 .spawn(async move { send.run() })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.finish_send(&ws, note);
+                shell.finish_send(&ws, note.as_deref());
                 cx.notify();
             })
             .unwrap_or_default();
@@ -2164,7 +2179,7 @@ impl Shell {
         .detach();
     }
 
-    fn finish_send(&mut self, ws: &str, note: Option<String>) {
+    fn finish_send(&mut self, ws: &str, note: Option<&str>) {
         if let Some(host) = self.composers.get_mut(ws) {
             host.finish(note);
         }
@@ -2990,9 +3005,6 @@ impl Shell {
     fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
         if self.list_state == state {
             return;
-        }
-        if let ListState::Failed(text) = &state {
-            log::warn!("{text}");
         }
         self.list_state = state;
         cx.notify();
@@ -4600,7 +4612,7 @@ impl Shell {
             self.report(format!("No server: cannot read local work in {ws}"));
             return;
         };
-        if self.removals.leaving.contains(&ws) {
+        if self.removals.leaving.contains_key(&ws) {
             self.notice = Some(format!("{ws} is already being removed"));
             return;
         }
@@ -4740,9 +4752,17 @@ impl Shell {
                 return;
             }
         };
-        if !self.removals.leaving.insert(ws.to_owned()) {
+        let before = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)
+            .and_then(|card| card.face.remove_error.clone());
+        if self.removals.leaving.contains_key(ws) {
             return;
         }
+        self.removals.leaving.insert(ws.to_owned(), before);
         let ws = ws.to_owned();
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -6187,7 +6207,10 @@ impl Shell {
                 &self.theme,
                 &pointer.open,
                 &pointer,
-                self.controller.restore(),
+                rail::Marks {
+                    restore: self.controller.restore(),
+                    leaving: &self.removals.leaving,
+                },
             )))
             .child(self.sidebar_toggle(cx))
     }
@@ -6367,10 +6390,13 @@ impl Shell {
         if let Some(message) = self.running.model.failure() {
             lines_view::fault(message);
         }
-        let at = status_bar::epoch_ms();
-        for message in lines_view::take_faults() {
-            self.errors.standing(at, &message);
+        for card in self.controller.workspaces().cards() {
+            if let Some(error) = &card.face.remove_error {
+                lines_view::fault(&format!("{}: removal failed: {error}", card.ws));
+            }
         }
+        self.errors
+            .stand(status_bar::epoch_ms(), &lines_view::take_faults());
     }
 
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -6378,7 +6404,7 @@ impl Shell {
         let listed = self.controller.workspaces().cards();
         self.removals
             .leaving
-            .retain(|ws| listed.iter().any(|card| card.ws == *ws));
+            .retain(|ws, before| still_leaving(listed, ws, before));
         let main = panel_host::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
@@ -6790,6 +6816,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_removal_is_leaving_until_its_card_goes_or_shows_a_new_error() {
+        let mut card = work_card();
+        let ws = card.ws.clone();
+        let mut before = Some("old".to_owned());
+        let mut leaving = |error: Option<&str>| {
+            card.face.remove_error = error.map(str::to_owned);
+            still_leaving(std::slice::from_ref(&card), &ws, &mut before)
+        };
+
+        assert_eq!(
+            [Some("old"), None, Some("old")].map(&mut leaving),
+            [true, true, false]
+        );
+        assert!(!still_leaving(&[], &ws, &mut None));
+    }
+
+    #[test]
     fn a_start_answer_goes_back_to_the_ticket_it_was_for() {
         let reply = Reply::of(Tab::Work, &start_call("app", "7"));
 
@@ -6902,8 +6945,8 @@ mod tests {
 
     const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;
 
-    fn work_card() -> ob_gui_api::Card {
-        ob_gui_api::Card {
+    fn work_card() -> Card {
+        Card {
             ws: "work".to_owned(),
             activity: Activity::from_name("idle"),
             claims: Vec::new(),
