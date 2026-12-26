@@ -1016,14 +1016,25 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
     }))
 }
 
+/// The views answered from what the daemon itself holds; the outer none for any other view.
+async fn live_view_reply(core: &Core, rest: &str) -> Option<Option<Reply>> {
+    match rest {
+        crate::apps_usage::KEY => Some(crate::apps_usage::reply(core).await),
+        crate::view_run::COMPONENTS => Some(components_reply(core).await),
+        "machine" => Some(Some(Reply::json(200, &core.machine().view()))),
+        _ => None,
+    }
+}
+
+async fn components_reply(core: &Core) -> Option<Reply> {
+    crate::view_run::components(core.view()?, core.identity(Instant::now())).await
+}
+
 async fn view_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
-    if rest == crate::apps_usage::KEY {
-        return crate::apps_usage::reply(core).await;
-    }
-    if rest == "machine" {
-        return Some(Reply::json(200, &core.machine().view()));
+    if let Some(answered) = live_view_reply(core, rest).await {
+        return answered;
     }
     if let Some(found) = crate::perf_view::sample_reply(core.usage(), rest) {
         return Some(found);

@@ -95,6 +95,7 @@ mod top_keys;
 mod top_state;
 mod top_view;
 mod turns_host;
+mod versions;
 mod work_bar;
 mod work_detail;
 mod work_graph;
