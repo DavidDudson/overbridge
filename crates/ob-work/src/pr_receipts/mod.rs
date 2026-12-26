@@ -24,7 +24,7 @@ use ob_state::StepRecord;
 
 use self::evidence::Folder;
 use self::html::Pair;
-use self::manifest::{Contents, Manifest, copies};
+use self::manifest::{Contents, Kind, Manifest, copies};
 use self::render::{Compared, Evidence, Media, Section, inline_part, markdown, spliced};
 use crate::audited::{Audit, bound_workspace, fail};
 use crate::gh::claims;
@@ -249,13 +249,14 @@ fn gaps(manifest: &Manifest) -> Vec<String> {
         .collect()
 }
 
-/// The changed stills, while they fit in one page.
-fn pairs<'doc>(sections: &[Section<'doc>]) -> Vec<Pair<'doc>> {
+/// The changed stills that fit in one page, and the titles of those that do not.
+fn pairs<'doc>(sections: &[Section<'doc>]) -> (Vec<Pair<'doc>>, Vec<&'doc str>) {
     let mut embedded = 0_u64;
-
-    sections
+    let mut omitted = Vec::new();
+    let pairs = sections
         .iter()
-        .filter_map(|section| {
+        .enumerate()
+        .filter_map(|(at, section)| {
             let Evidence::Media {
                 before: Some(before),
                 after,
@@ -263,7 +264,8 @@ fn pairs<'doc>(sections: &[Section<'doc>]) -> Vec<Pair<'doc>> {
             else {
                 return None;
             };
-            if before.video || after.video {
+            // A GIF recording is a moving picture, not a still.
+            if section.kind != Kind::Screenshot {
                 return None;
             }
             let (old, new) = (
@@ -273,16 +275,22 @@ fn pairs<'doc>(sections: &[Section<'doc>]) -> Vec<Pair<'doc>> {
             let size = u64::try_from(old.len().saturating_add(new.len())).ok()?;
             let total = embedded.saturating_add(size);
 
-            (total <= MAX_EMBEDDED).then(|| {
-                embedded = total;
-                Pair {
-                    title: section.title,
-                    before: old,
-                    after: new,
-                }
+            if total > MAX_EMBEDDED {
+                omitted.push(section.title);
+                return None;
+            }
+            embedded = total;
+
+            Some(Pair {
+                at,
+                title: section.title,
+                before: old,
+                after: new,
             })
         })
-        .collect()
+        .collect();
+
+    (pairs, omitted)
 }
 
 /// Write `text` to `draft`, publish it as `name` with its attachments, and remove the draft.
@@ -325,29 +333,30 @@ fn upload(
 }
 
 /// Publish the page that compares the changed stills, when there are any.
-fn compare<'doc>(
+fn publish_diff_page<'doc>(
     host: &dyn Host,
     at: &Target,
     sections: &[Section<'doc>],
     scratch: &std::path::Path,
 ) -> Result<Option<Compared<'doc>>, Refusal> {
-    let pairs = pairs(sections);
+    let (pairs, omitted) = pairs(sections);
+    let url = if pairs.is_empty() {
+        None
+    } else {
+        upload(
+            host,
+            at,
+            (INTERACTIVE, &html::page(&pairs)),
+            &scratch.join("pr-receipts.html"),
+            &["--type", "embedded_html"],
+        )?;
+        Some(read_back(host, at, INTERACTIVE)?.1)
+    };
 
-    if pairs.is_empty() {
-        return Ok(None);
-    }
-    upload(
-        host,
-        at,
-        (INTERACTIVE, &html::page(&pairs)),
-        &scratch.join("pr-receipts.html"),
-        &["--type", "embedded_html"],
-    )?;
-    let (_, url) = read_back(host, at, INTERACTIVE)?;
-
-    Ok(Some(Compared {
+    Ok((url.is_some() || !omitted.is_empty()).then(|| Compared {
         url,
-        titles: pairs.iter().map(|pair| pair.title).collect(),
+        sections: pairs.iter().map(|pair| pair.at).collect(),
+        omitted,
     }))
 }
 
@@ -374,7 +383,7 @@ fn publish(
         .flat_map(|path| ["--attach", path])
         .collect();
     // First, so the body can link to it. Without it the body shows both pictures instead.
-    let compared = compare(host, at, sections, scratch);
+    let compared = publish_diff_page(host, at, sections, scratch);
     let page = compared.as_ref().ok().and_then(Option::as_ref);
 
     upload(
@@ -397,7 +406,7 @@ fn publish(
     write_body(host, at, inline).map_err(|Refusal(why)| published(why))?;
     compared.map_err(|Refusal(why)| {
         published(format!(
-            "the screenshot diff was not, though the PR body was updated: {why}"
+            "the screenshot diff is not linked, though the PR body was updated: {why}"
         ))
     })?;
 

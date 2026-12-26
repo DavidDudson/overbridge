@@ -44,20 +44,23 @@ pub(super) struct Section<'doc> {
 /// The published page that compares the stills in `titles` with their baselines.
 #[derive(Debug)]
 pub(super) struct Compared<'doc> {
-    pub url: String,
-    pub titles: Vec<&'doc str>,
+    /// Absent when no still fits on a page.
+    pub url: Option<String>,
+    pub sections: Vec<usize>,
+    /// Titles of changed stills too large for the page.
+    pub omitted: Vec<&'doc str>,
 }
 
 fn media(title: &str, before: Option<&Media>, after: &Media) -> String {
-    let image = |when: &str, path: &str| format!("![{title}{when}]({path})");
+    let image = |which: &str, path: &str| format!("![{title}{which}]({path})");
     let Some(before) = before else {
         return image("", &after.path);
     };
-    let (old, new) = (image(" before", &before.path), image(" after", &after.path));
+    let (old, new) = (image(" baseline", &before.path), image(" new", &after.path));
 
     // GitHub does not play a video inside a table cell.
     if before.video || after.video {
-        format!("Before:\n\n{old}\n\nAfter:\n\n{new}")
+        format!("Baseline:\n\n{old}\n\nNew:\n\n{new}")
     } else {
         format!("| Baseline | New |\n| --- | --- |\n| {old} | {new} |")
     }
@@ -220,7 +223,7 @@ fn section(item: &Section<'_>) -> String {
 }
 
 /// The new picture alone, for the PR body, and the baseline, for the rest of the artifact: the page compares them.
-fn split(item: &Section<'_>) -> Option<(String, String)> {
+fn new_and_baseline(item: &Section<'_>) -> Option<(String, String)> {
     let Evidence::Media {
         before: Some(before),
         after,
@@ -244,21 +247,31 @@ fn split(item: &Section<'_>) -> Option<(String, String)> {
 pub(super) fn markdown(sections: &[Section<'_>], compared: Option<&Compared<'_>>) -> String {
     let (shown, baselines): (Vec<_>, Vec<_>) = sections
         .iter()
-        .filter(|item| item.kind.inline())
-        .map(|item| {
+        .enumerate()
+        .filter(|(_, item)| item.kind.inline())
+        .map(|(at, item)| {
             compared
-                .filter(|compared| compared.titles.contains(&item.title))
-                .and_then(|_| split(item))
+                .filter(|compared| compared.sections.contains(&at))
+                .and_then(|_| new_and_baseline(item))
                 .map_or_else(|| (section(item), None), |(new, old)| (new, Some(old)))
         })
         .unzip();
-    let link = compared.map(|compared| {
-        format!(
-            "[Screenshot diff]({}): side by side, swipe, fade and highlighted changes",
-            compared.url
-        )
-    });
-    let inline = link.into_iter().chain(shown).collect::<Vec<_>>();
+    let link = compared
+        .and_then(|compared| compared.url.as_deref())
+        .map(|url| format!("[Screenshot diff]({url}): compare with the baseline"));
+    let omitted = compared
+        .filter(|compared| !compared.omitted.is_empty())
+        .map(|compared| {
+            format!(
+                "Too large for the screenshot diff: {}",
+                compared.omitted.join(", ")
+            )
+        });
+    let inline = link
+        .into_iter()
+        .chain(omitted)
+        .chain(shown)
+        .collect::<Vec<_>>();
     let rest = baselines.into_iter().flatten().chain(
         sections
             .iter()

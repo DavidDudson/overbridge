@@ -8,6 +8,8 @@ const DEFAULT_WIDTH: u32 = 1280;
 /// One changed view, its pictures as read from disk.
 #[derive(Debug)]
 pub(super) struct Pair<'doc> {
+    /// Which section this is: titles need not be unique.
+    pub at: usize,
     pub title: &'doc str,
     pub before: Vec<u8>,
     pub after: Vec<u8>,
@@ -96,14 +98,14 @@ fn sheet(pair: &Pair<'_>) -> String {
     };
 
     format!(
-        r#"<h1>{title}{note}</h1>
-<main class="sheet" style="--w:{width}px">
-  <h2>Baseline</h2><h2>New</h2>
+        r#"<h2>{title}{note}</h2>
+<section class="sheet" style="--w:{width}px">
+  <h3>Baseline</h3><h3>New</h3>
   <div class="shot base"><img alt="{title}, baseline" src="{before}"></div>
   <div class="shot new"><img alt="{title}, new" src="{after}">{diff}</div>
   <div class="rule"></div>
   <input class="slide" type="range" min="0" max="100" step="any" value="50" aria-label="{title}: move between baseline and new">
-</main>"#
+</section>"#
     )
 }
 
@@ -143,13 +145,14 @@ mod tests {
     #[case::not_a_png(b"GIF89a".to_vec(), 0)]
     fn highlights_only_pictures_of_one_size(#[case] before: Vec<u8>, #[case] layers: usize) {
         let made = page(&[Pair {
+            at: 0,
             title: "Menu <1>",
             before,
             after: png(3),
         }]);
 
         assert_eq!(made.matches(r#"class="diff""#).count(), layers);
-        assert!(made.contains(r#"<main class="sheet" style="--w:3px">"#));
+        assert!(made.contains(r#"<section class="sheet" style="--w:3px">"#));
         assert!(made.contains("Menu &lt;1&gt;"));
     }
 }

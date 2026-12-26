@@ -1,7 +1,7 @@
 use rstest::rstest;
 use std::cell::RefCell;
 
-use super::manifest::{Kind, Metric, Receipt};
+use super::manifest::{Metric, Receipt};
 use super::*;
 use crate::pr_thread::Held;
 
@@ -371,19 +371,53 @@ fn a_compared_still_shows_only_its_new_picture_in_the_body() {
         },
     }];
     let compared = Compared {
-        url: "https://github.test/art/4".to_owned(),
-        titles: vec!["Menu"],
+        url: Some("https://github.test/art/4".to_owned()),
+        sections: vec![0],
+        omitted: Vec::new(),
     };
     let document = markdown(&sections, Some(&compared));
 
     assert_eq!(
         inline_part(&document),
         Some(
-            "[Screenshot diff](https://github.test/art/4): side by side, swipe, fade and highlighted changes\n\n**Menu**\n\n![Menu](a.png)"
+            "[Screenshot diff](https://github.test/art/4): compare with the baseline\n\n**Menu**\n\n![Menu](a.png)"
         )
     );
     assert!(
         document.ends_with("**Menu: baseline**\n\n![Menu baseline](b.png)"),
         "{document}"
     );
+}
+
+#[rstest]
+#[case::screenshot(Kind::Screenshot, 16, 1, 0)]
+#[case::gif_recording(Kind::Recording, 16, 0, 0)]
+#[case::over_the_cap(Kind::Screenshot, 2 * 1024 * 1024, 0, 1)]
+fn only_stills_that_fit_go_on_the_diff_page(
+    #[case] kind: Kind,
+    #[case] bytes: usize,
+    #[case] paired: usize,
+    #[case] left_out: usize,
+) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let picture = |name: &str| {
+        let path = dir.path().join(name);
+
+        std::fs::write(&path, vec![0; bytes]).expect("picture");
+        Media {
+            path: path.display().to_string(),
+            video: false,
+        }
+    };
+    let sections = [Section {
+        title: "Menu",
+        kind,
+        evidence: Evidence::Media {
+            before: Some(picture("b")),
+            after: picture("a"),
+        },
+    }];
+    let (pairs, omitted) = pairs(&sections);
+
+    assert_eq!((pairs.len(), omitted.len()), (paired, left_out));
 }

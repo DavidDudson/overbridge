@@ -40,7 +40,7 @@ The command computes medians, changes, charts and the report: write raw runs, ne
 - Find how the repo runs: the `apps` block in `overbridge.yml`, else its `CLAUDE.md`, README or `package.json` scripts. Never invent a port; if someone else's server holds the configured one, that is a gap.
 - Prefer a component catalogue story for a component; use the app for routes, layouts and flows. Record flows in the real app.
 - Capture with the browser tooling you have (the `claude-in-chrome` skill and its GIF recorder, or `playwright-cli`), cropped to the change.
-- A still shows the changed element and just enough around it to place it, never the whole window unless the layout itself changed. Screenshot the element or a clip rectangle. Take `before` and `after` as PNGs of one crop rectangle at one size and zoom, or the diff page cannot highlight what changed.
+- A still (not a recording) shows the changed element and just enough around it to place it, never the whole window unless the layout itself changed. Screenshot the element or a clip rectangle (with `claude-in-chrome`, one `zoom` region for both sides), converting to PNG if the tool saves another format. Take `before` and `after` as PNGs of one crop rectangle at one size and zoom, or the diff page cannot highlight what changed.
 - Take `before` from a throwaway `overbridge scratch-tree <repo> origin/<base>` (the stack base on a stacked PR), never by stashing or switching branches. Both sides of a benchmark use the same data, steps and kind of build.
 - Start servers in the background. Never drive an SSO or MFA flow or read credentials from `.env` files; ask the user to sign in once.
 - Read every transcript and image for tokens and personal data before publishing, and redact them.
@@ -57,7 +57,7 @@ Fix each gap by capturing what is missing or fixing the change. When it cannot b
 
 ## Publish
 
-Once the PR exists, run the same command without `--check` (the `pr_receipts` tool), with `--pr <n>` for a stack layer. It publishes the `receipts` artifact, adds `receipts-interactive` (side by side, swipe, fade and highlighted changes) when there are still-image pairs, links it from the body beside the new still, and puts screenshots, recordings and benchmarks at the `<!-- receipts -->` marker in the body.
+Once the PR exists, run the same command without `--check` (the `pr_receipts` tool), with `--pr <n>` for a stack layer. It publishes the `receipts` artifact, adds `receipts-interactive` (side by side, swipe, fade and highlighted changes) for still-image pairs up to 1.5 MiB in total (the rest show both pictures in the body), links it from the body beside the new still, and puts screenshots, recordings and benchmarks at the `<!-- receipts -->` marker in the body.
 
 When it refuses (no `pr-artifacts: true`, no `gh-pr-artifact` extension or no Pull Request Artifacts preview), remove the marker, paste the benchmark tables `--check` printed, and name the files in the summary so the user can drag them in. Keep them until then.
 
