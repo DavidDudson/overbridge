@@ -120,6 +120,9 @@ granit-parser = { version = "3.1", default-features = false, features = ["std", 
 
 tree-sitter = { version = "0.27", default-features = false, features = ["std"] }
 tree-sitter-bash = { version = "0.25", default-features = false }
+# Grammars of the items ob-items lists; the Rust one also colours the GUI diff.
+tree-sitter-rust = { version = "0.24", default-features = false }
+tree-sitter-typescript = { version = "0.23", default-features = false }
 
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences), so JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
