@@ -2,6 +2,7 @@
 //! The files stay byte-compatible with what those releases wrote.
 
 mod atomic;
+pub mod capacity;
 mod cast;
 mod error;
 pub mod inbox;

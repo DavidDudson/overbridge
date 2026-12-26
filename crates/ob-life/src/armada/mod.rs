@@ -232,6 +232,18 @@ fn status(ctx: &mut Ctx<'_>, name: Option<&str>, json: bool) -> Result<(), Failu
     }
     for armada in &armadas {
         report(ctx, armada);
+        if !armada.done()
+            && let repos = tick::repos_of(armada)
+            && !repos.is_empty()
+            && let Some((busy, limit)) = crate::capacity::load(ctx, &repos)
+            && busy >= limit.ideal
+        {
+            drop(writeln!(
+                ctx.out,
+                "  holding: {busy} workspaces are active, the ideal is {}",
+                limit.ideal
+            ));
+        }
     }
 
     Ok(())

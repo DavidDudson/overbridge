@@ -4,6 +4,7 @@
 //! as `run` does for `PreToolUse` (with `--record`), and answers: exit 2 and the reason on stderr
 //! to block, a JSON object on stdout for advice or for the orchestrator's safe removal.
 
+use std::path::Path;
 use std::sync::LazyLock;
 
 use ob_guard::Verdict;
@@ -165,6 +166,52 @@ fn lsp_refusal(
     )
 }
 
+/// Denials are kept for the Stats tab; an agent outside any workspace has no history.
+fn record_denial(timer: &mut Timer, at: (&Path, &str), value: &Value, reason: &str, now: u64) {
+    let (meta, ws) = at;
+
+    if ws.is_empty() {
+        return;
+    }
+    timer.run("denial", || {
+        drop(append_trim(
+            &store_file(meta, "history", ws),
+            &guard_denial(value, reason, now),
+            MAX_FILE_BYTES,
+        ));
+    });
+}
+
+/// A refusal blocks; otherwise the permission prompt, the safe removal or the advice.
+fn verdict_outcome(
+    refused: Option<&String>,
+    ask: Option<String>,
+    allow_rm: Option<&String>,
+    context: Option<String>,
+) -> Outcome {
+    let printed = |stdout| Outcome {
+        code: 0,
+        stdout,
+        stderr: None,
+    };
+
+    match (refused, ask, allow_rm) {
+        (Some(reason), ..) => blocked(&format!("overbridge guard: {reason}")),
+        (None, Some(reason), _) => printed(Some(ob_guard::capacity::ask_output(
+            &reason,
+            context.as_deref(),
+        ))),
+        (None, None, Some(rm)) => printed(Some(ob_guard::rm_allow::allow_output(
+            rm,
+            context.as_deref(),
+        ))),
+        (None, None, None) => printed(context.map(|added| {
+            json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": added } })
+                .to_string()
+        })),
+    }
+}
+
 /// `raw` is the payload from stdin; `record` is `--record`.
 pub fn execute(
     env: &Env,
@@ -207,15 +254,8 @@ pub fn execute(
         Verdict::Allow | Verdict::Deferred(_) => (None, None),
     };
 
-    // denials are kept for the Stats tab; an agent outside any workspace has no history
-    if let (Some(reason), Some(ws)) = (&reason, ws.as_deref().filter(|world| !world.is_empty())) {
-        timer.run("denial", || {
-            drop(append_trim(
-                &store_file(&meta, "history", ws),
-                &guard_denial(&value, reason, now),
-                MAX_FILE_BYTES,
-            ));
-        });
+    if let (Some(reason), Some(ws)) = (&reason, ws.as_deref()) {
+        record_denial(timer, (&meta, ws), &value, reason, now);
     }
 
     if record {
@@ -238,24 +278,16 @@ pub fn execute(
     let refusal = lsp_refusal(env, &value, reason.is_none(), ws.as_deref(), now);
 
     if let (Some(text), Some(ws)) = (&refusal, ws.as_deref()) {
-        timer.run("denial", || {
-            drop(append_trim(
-                &store_file(&meta, "history", ws),
-                &guard_denial(&value, text, now),
-                MAX_FILE_BYTES,
-            ));
-        });
+        record_denial(timer, (&meta, ws), &value, text, now);
     }
 
-    let outcome = match (refusal.as_ref().or(reason.as_ref()), allow_rm) {
-        (Some(reason), _) => blocked(&format!("overbridge guard: {reason}")),
-        (None, Some(rm)) => Outcome { code: 0, stdout: Some(ob_guard::rm_allow::allow_output(rm, context.as_deref())), stderr: None },
-        (None, None) => Outcome {
-            code: 0,
-            stdout: context.map(|ch| json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": ch } }).to_string()),
-            stderr: None,
-        },
-    };
+    let refused = refusal.as_ref().or(reason.as_ref());
+    let ask = refused.is_none().then(|| {
+        timer.run("capacity", || {
+            ob_guard::capacity::ask(&input, &env.root, ws.as_deref(), now)
+        })
+    });
+    let outcome = verdict_outcome(refused, ask.flatten(), allow_rm, context);
 
     if record && outcome.code != 0 {
         drop_refused(env, &value, now);
@@ -288,6 +320,34 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::a_block_wins(Some("no"), Some("full"), 2, None)]
+    #[case::the_prompt_wins_over_a_safe_removal(
+        None,
+        Some("full"),
+        0,
+        Some("\"permissionDecision\":\"ask\"")
+    )]
+    #[case::a_safe_removal(None, None, 0, Some("\"permissionDecision\":\"allow\""))]
+    fn a_block_beats_the_prompt_and_the_prompt_beats_an_allow(
+        #[case] refused: Option<&str>,
+        #[case] ask: Option<&str>,
+        #[case] code: u8,
+        #[case] printed: Option<&str>,
+    ) {
+        let refused = refused.map(str::to_owned);
+        let rm = "ws".to_owned();
+        let got = verdict_outcome(refused.as_ref(), ask.map(str::to_owned), Some(&rm), None);
+
+        assert_eq!(got.code, code);
+        assert_eq!(
+            got.stdout
+                .zip(printed)
+                .is_some_and(|(out, part)| out.contains(part)),
+            printed.is_some()
+        );
+    }
 
     #[rstest]
     #[case("overbridge guard: nope", "nope")]

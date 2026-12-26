@@ -1,6 +1,7 @@
 //! The `PreToolUse` guard: it decides the path and tool rules for a call, for Claude.
 
 mod bash;
+pub mod capacity;
 pub mod config;
 pub mod decide;
 pub mod deny;

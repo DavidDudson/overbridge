@@ -233,6 +233,8 @@ pub(crate) fn thaw_in(
 
         Ok(())
     })?;
+    // without the mark it counts once it runs a check
+    drop(ob_fs::capacity::mark_thawed(&ctx.env.meta(), ws));
 
     if !dropped.is_empty() {
         scaffold(ctx, ws)?;

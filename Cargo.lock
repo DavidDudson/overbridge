@@ -5764,6 +5764,7 @@ dependencies = [
  "ob-git",
  "ob-glob",
  "ob-guard",
+ "ob-history",
  "ob-history-native",
  "ob-ids",
  "ob-inbox",

@@ -114,6 +114,7 @@ mod tests {
         let repo = |_: &str| (Stacking::Branch, 0);
         let limits = Limits {
             max_parallel: 4,
+            open: usize::MAX,
             repo: &repo,
         };
 
