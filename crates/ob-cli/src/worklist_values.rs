@@ -31,7 +31,7 @@ impl Values {
         }
     }
 
-    /// The values of a run the user forced: [`Self::young`] serves none of them.
+    /// The values of a run the user forced: `young` serves none of them.
     #[must_use]
     pub fn forced(self, forced: bool) -> Self {
         Self { forced, ..self }
