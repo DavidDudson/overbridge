@@ -249,11 +249,16 @@ pub(crate) fn stage_table_lines(stages: &[Value]) -> Vec<String> {
                 )
             };
             let reentries = field(string, "reentries");
-            let tokens = field(string, "inputTokens")
+            let cache = field(string, "cacheReadTokens")
+                + field(string, "cacheCreateTokens")
+                + field(string, "subagentCacheTokens");
+            let real = (field(string, "inputTokens")
                 + field(string, "outputTokens")
-                + field(string, "subagentTokens");
+                + field(string, "subagentTokens")
+                - cache)
+                .max(0.0);
             format!(
-                "{} {}{} {} {}  {} turns {}  {} tok{}{}  wait {}",
+                "{} {}{} {} {}  {} turns {}  {} real {} cache{}{}  wait {}",
                 pad_end(stage_label(text(string, "stage")), 13),
                 pad_start(&format!("{}×", js_str(field(string, "entries"))), 4),
                 if reentries == 0.0 {
@@ -265,7 +270,8 @@ pub(crate) fn stage_table_lines(stages: &[Value]) -> Vec<String> {
                 pad_start(&pct(field(string, "wallMs"), wall), 5),
                 pad_start(&js_str(field(string, "turns")), 4),
                 pad_start(&duration(field(string, "turnMs")), 7),
-                pad_start(&format_tokens(tokens), 6),
+                pad_start(&format_tokens(real), 6),
+                pad_start(&format_tokens(cache), 6),
                 if cost > 0.0 {
                     format!("  {}", format_usd(Some(cost)))
                 } else {
@@ -446,10 +452,11 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
     if fan.tally.count > 0.0 {
         let tokens = &fan.tokens;
         lines.push(format!(
-            "  subagent {}, {} (side by side), {} tokens over {} measured, cost {}",
+            "  subagent {}, {} (side by side), {} real and {} cache tokens over {} measured, cost {}",
             plural(fan.tally.count, "run"),
             duration(fan.tally.ms),
-            format_tokens(tokens.input + tokens.cache_create + tokens.cache_read + tokens.output),
+            format_tokens(tokens.input + tokens.output),
+            format_tokens(tokens.cache_create + tokens.cache_read),
             js_str(fan.measured),
             cost_label(&fan.cost),
         ));

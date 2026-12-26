@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use ob_action::Git;
-use ob_diff::{FileDiff, FileStatus, Hunk, LineKind};
+use ob_diff::{FileDiff, FileStatus, Grammar, Hunk, LineKind, MAX_WHOLE_BYTES};
 use ob_items::{Change, Edit, FileText, Item, Kind, Language, Status};
 use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
 use ob_units::Bytes;
@@ -30,26 +30,75 @@ pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &imp
     let Ok(files) = ob_diff::parse_diff(diff) else {
         return;
     };
+    let blobs = blobs_of(diff);
+    let room = fill_items(dir, &files, &blobs, &mut notes.files, git);
+    fill_text((dir, git), &files, &blobs, &mut notes.files, room);
+}
+
+/// The room left of [`MAX_SOURCE`].
+fn fill_items(
+    dir: &Path,
+    files: &[FileDiff],
+    blobs: &[Blobs],
+    notes: &mut [FileNote],
+    git: &impl Git,
+) -> usize {
     let known = files.iter().filter(|file| language_of(file).is_some());
     if known.count() > MAX_FILES {
-        return;
+        return MAX_SOURCE;
     }
     let texts: Vec<Sides> = files
         .iter()
-        .zip(blobs_of(diff))
+        .zip(blobs)
         .map(|(file, blobs)| {
             if language_of(file).is_none() {
                 return (None, None);
             }
-            let old = blobs.old.and_then(|id| blob(dir, &id, git));
-            // A worktree diff names a blob git has not stored: the file itself is that side.
-            let new = blobs
-                .new
-                .and_then(|id| blob(dir, &id, git).or_else(|| worktree(dir, &file.path)));
-            (old, new)
+            let old = blobs.old.as_deref().and_then(|id| blob(dir, id, git));
+            (old, new_side(dir, file, blobs, git))
         })
         .collect();
-    fill(&files, &texts, &mut notes.files);
+    fill(files, &texts, notes)
+}
+
+/// A worktree diff names a blob git has not stored: the file itself is that side.
+fn new_side(dir: &Path, file: &FileDiff, blobs: &Blobs, git: &impl Git) -> Option<String> {
+    blobs
+        .new
+        .as_deref()
+        .and_then(|id| blob(dir, id, git).or_else(|| worktree(dir, &file.path)))
+}
+
+/// The new side of each other file the GUI colours. An added file is whole in its diff, and a removed line draws no
+/// syntax colour, so neither side of those is sent.
+fn fill_text(
+    (dir, git): (&Path, &impl Git),
+    files: &[FileDiff],
+    blobs: &[Blobs],
+    notes: &mut [FileNote],
+    room: usize,
+) {
+    files
+        .iter()
+        .zip(blobs)
+        .zip(notes)
+        .filter(|((file, _), note)| {
+            matches!(file.status, FileStatus::Modified | FileStatus::Renamed)
+                && !file.hunks.is_empty()
+                && note.source.is_none()
+                && note.path == file.path
+                && Grammar::for_path(&file.path).is_some()
+        })
+        .take(MAX_FILES)
+        .fold(room, |room, ((file, blobs), note)| {
+            let Some(text) = new_side(dir, file, blobs, git)
+                .filter(|text| text.len() <= room.min(MAX_WHOLE_BYTES))
+            else {
+                return room;
+            };
+            note.text = text.lines().map(str::to_owned).collect();
+            room.saturating_sub(text.len())
+        });
 }
 
 fn language_of(file: &FileDiff) -> Option<Language> {
@@ -102,7 +151,7 @@ fn read_whole(file: &FileDiff, (old, new): &Sides) -> bool {
         && (new.is_some() || file.status == FileStatus::Deleted)
 }
 
-fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) {
+fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
     let read: Vec<(usize, FileText<'_>)> = files
         .iter()
         .zip(texts)
@@ -156,6 +205,7 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) {
             said.item = ob_items::enclosing(items, line).map(|item| full_name(path, item));
         }
     }
+    room
 }
 
 /// Only for a file both sides have: an added or removed one is whole in its diff.
@@ -267,6 +317,41 @@ mod tests {
         Vec<(ItemStatus, &'a str, Option<&'a str>)>,
         Vec<Option<&'a str>>,
     );
+
+    #[test]
+    fn a_coloured_file_without_items_gets_its_new_text() {
+        let diff = "diff --git a/a.toml b/a.toml
+index 1111111..2222222 100644
+--- a/a.toml
++++ b/a.toml
+@@ -2 +2 @@
+-a = 1
++a = 2
+diff --git a/b.txt b/b.txt
+index 1111111..2222222 100644
+--- a/b.txt
++++ b/b.txt
+@@ -2 +2 @@
+-a = 1
++a = 2
+";
+        let dir = tempfile::tempdir().expect("dir");
+        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+
+        add_items(
+            dir.path(),
+            diff,
+            &mut notes,
+            &Blobbed(&[("2222222", "[t]\na = 2\n")]),
+        );
+
+        let text: Vec<&[String]> = notes
+            .files
+            .iter()
+            .map(|file| file.text.as_slice())
+            .collect();
+        assert_eq!(text, [&["[t]".to_owned(), "a = 2".to_owned()][..], &[][..]]);
+    }
 
     #[test]
     fn a_hunk_is_looked_up_by_its_first_change_block() {

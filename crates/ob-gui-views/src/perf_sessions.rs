@@ -75,14 +75,15 @@ const fn number(title: &'static str) -> Column {
     }
 }
 
-const WORKSPACE_COLUMNS: [Column; 14] = [
+const WORKSPACE_COLUMNS: [Column; 15] = [
     text("Workspace"),
     number("Sessions"),
     number("Model"),
     number("Tools"),
     number("Blocked on you"),
     number("Idle"),
-    number("Tokens"),
+    number("Real tokens"),
+    number("Cache tokens"),
     number("Cache hits"),
     number("Context"),
     number("Turns"),
@@ -148,14 +149,14 @@ fn workspace_row(row: &PerfWorkspace) -> Row {
     let tokens = &summary.tokens;
     let measured = whole(tokens.calls) > 0;
     let known = |figure: Figure| if measured { count(figure) } else { unknown() };
-    let total = [
-        tokens.input,
-        tokens.output,
-        tokens.cache_create,
-        tokens.cache_read,
-    ]
-    .into_iter()
-    .fold(0_u64, |sum, part| sum.saturating_add(whole(part)));
+    let pair = |first: Figure, second: Figure| {
+        let total = whole(first).saturating_add(whole(second));
+        if measured {
+            cell(total, ShortCount::from(Count::from(total)).to_string())
+        } else {
+            unknown()
+        }
+    };
     let hit = tokens
         .hit_pct
         .filter(|_| measured)
@@ -173,11 +174,8 @@ fn workspace_row(row: &PerfWorkspace) -> Row {
             span(summary.tool_ms),
             span(summary.blocked_ms),
             span(summary.idle_ms),
-            if measured {
-                cell(total, ShortCount::from(Count::from(total)).to_string())
-            } else {
-                unknown()
-            },
+            pair(tokens.input, tokens.output),
+            pair(tokens.cache_create, tokens.cache_read),
             hit,
             known(tokens.mean_context),
             count(summary.turns),

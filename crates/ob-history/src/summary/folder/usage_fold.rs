@@ -52,6 +52,7 @@ impl Folder<'_> {
 pub(super) fn credit_skill(entry: &mut SkillCost, user: &Usage, cost: Option<f64>, size: f64) {
     entry.turns += 1.0;
     entry.tokens += (context_of(&user.tokens) + user.tokens.output) / size;
+    entry.cache_tokens += (user.tokens.cache_create + user.tokens.cache_read) / size;
     entry.output += user.tokens.output / size;
     if let Some(cost) = cost {
         entry.usd += cost / size;

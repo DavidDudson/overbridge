@@ -415,6 +415,7 @@ fn by_skills(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since
                 model.insert("name".to_owned(), Value::String((*name).to_owned()));
                 model.insert("turns".to_owned(), num(key.turns));
                 model.insert("tokens".to_owned(), num(key.tokens));
+                model.insert("cacheTokens".to_owned(), num(key.cache_tokens));
                 model.insert("output".to_owned(), num(key.output));
                 model.insert("usd".to_owned(), num(key.usd));
                 model.insert("priced".to_owned(), num(key.priced));

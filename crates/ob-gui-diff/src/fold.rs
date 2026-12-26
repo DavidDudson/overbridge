@@ -328,6 +328,7 @@ mod tests {
             reason: None,
             same_as: None,
             items: Vec::new(),
+            text: Vec::new(),
             source: Some(source),
             hunks: vec![HunkNote {
                 blocks: blocks

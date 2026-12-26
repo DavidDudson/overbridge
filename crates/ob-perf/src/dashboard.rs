@@ -1,6 +1,8 @@
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use ob_history::num::{js_str, round_js, to_f64, to_fixed};
+use ob_proto::gui::perf::real_part;
 use ob_table::{Cell, Column, Kind, locale_cmp, mark_cell};
 use ob_termtext::{Color, bold, box_bottom, box_row, box_top, colorize, dim, fit};
 use serde::Deserialize;
@@ -84,10 +86,12 @@ pub struct Subagents {
 
 /// What the turns that invoked a skill spent.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct SkillCost {
     pub turns: f64,
+    /// Input, cache and output tokens.
     pub tokens: f64,
+    pub cache_tokens: Option<f64>,
     pub usd: f64,
     pub priced: f64,
 }
@@ -187,10 +191,14 @@ pub(crate) const SKILL_COLUMNS: [Column<Named>; 2] = [
     number_column("runs", |row| Some(Cell::Float(row.1.count))),
 ];
 
-pub(crate) const SKILL_TOKEN_COLUMNS: [Column<NamedSkill>; 4] = [
+pub(crate) const SKILL_TOKEN_COLUMNS: [Column<NamedSkill>; 5] = [
     text_column("name", |row| Some(Cell::Text(row.0.clone()))),
     number_column("turns", |row| Some(Cell::Float(row.1.turns))),
-    number_column("tokens", |row| Some(Cell::Float(row.1.tokens))),
+    Column {
+        label: "real tokens",
+        ..number_column("tokens", |row| skill_real(&row.1).map(Cell::Float))
+    },
+    number_column("cache tokens", |row| row.1.cache_tokens.map(Cell::Float)),
     number_column("cost", |row| {
         (row.1.priced > 0.0).then_some(Cell::Float(row.1.usd))
     }),
@@ -274,6 +282,19 @@ pub(crate) fn turns_between(compaction: &Compaction) -> Option<f64> {
     (compaction.gaps > 0.0).then(|| compaction.gap_turns / compaction.gaps)
 }
 
+fn skill_real(cost: &SkillCost) -> Option<f64> {
+    cost.cache_tokens.map(|cache| real_part(cost.tokens, cache))
+}
+
+pub(crate) fn cache_tokens(tokens: &Tokens) -> f64 {
+    tokens.cache_create + tokens.cache_read
+}
+
+/// A token count split from a total, `unknown` when the record could not be split.
+pub(crate) fn split_text(count: Option<f64>) -> String {
+    count.map_or_else(|| "unknown".to_owned(), format_tokens)
+}
+
 pub(crate) fn subagent_tokens(agents: &Subagents) -> f64 {
     context_tokens(&agents.tokens) + agents.tokens.output
 }
@@ -343,10 +364,11 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
 
     if let Some(agents) = summary.subagents.filter(|found| found.count > 0.0) {
         lines.push(format!(
-            "  subagent {}, {} (side by side), {} tokens over {} measured, cost {}",
+            "  subagent {}, {} (side by side), {} real and {} cache tokens over {} measured, cost {}",
             counted(agents.count, "run"),
             duration(agents.ms),
-            format_tokens(subagent_tokens(&agents)),
+            format_tokens(agents.tokens.input + agents.tokens.output),
+            format_tokens(cache_tokens(&agents.tokens)),
             js_str(agents.measured),
             cost_label(&agents.cost),
         ));
@@ -378,9 +400,9 @@ pub(crate) fn by_tokens(summary: &Summary) -> Vec<NamedSkill> {
         .collect();
 
     rows.sort_by(|(first_name, first), (second_name, second)| {
-        second
-            .tokens
-            .total_cmp(&first.tokens)
+        skill_real(second)
+            .partial_cmp(&skill_real(first))
+            .unwrap_or(Ordering::Equal)
             .then_with(|| locale_cmp(first_name, second_name))
     });
 
@@ -534,7 +556,7 @@ fn skill_tokens_section(builder: &mut Builder<'_>, summary: &Summary) {
         .open(
             Table {
                 id: "skill tokens",
-                title: "Top skills by tokens",
+                title: "Top skills by real tokens",
                 limit: 8,
             },
             &SKILL_TOKEN_COLUMNS,
@@ -549,10 +571,11 @@ fn skill_tokens_section(builder: &mut Builder<'_>, summary: &Summary) {
         };
 
         builder.lines.push(format!(
-            "  {} {} turns {} tokens {spent}",
+            "  {} {} turns {} real {} cache {spent}",
             pad_end(&head(&name, 28), 28),
             pad_start(&js_str(cost.turns), 4),
-            pad_start(&format_tokens(cost.tokens), 7),
+            pad_start(&split_text(skill_real(&cost)), 7),
+            pad_start(&split_text(cost.cache_tokens), 7),
         ));
     }
 }

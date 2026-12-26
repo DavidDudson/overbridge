@@ -2507,6 +2507,21 @@ stack frame (a loop writes one record a minute with its count). `overbridge logs
 
 The Perf tab's **errors** view (`v`) lists one row per fingerprint (component, count, workspaces, first and last seen, newest message; `s` orders by count, last seen, first seen or component, `w` cycles the window), with the selected row's stack and failed operation below it. Opening it marks the errors seen: until then a sidebar footer row says how many new ones appeared. `overbridge history --by errors [--json]` prints the same table, and `ob stats export` writes an `error` line per fingerprint (see [docs/stats-export.md](stats-export.md)).
 
+### Automation log (`overbridge automation`)
+
+What overbridge does on its own goes to one log for all workspaces, under `<meta>/automation/`, which removing a workspace leaves alone. Each entry has the time, the trigger, the action, the workspace, repo and target when there is one, the outcome (`done`, `failed`, `skipped`, `no-op`) and a short reason. Identical no-op scans collapse into one entry with a count, listed where the run began.
+
+```sh
+overbridge automation [--since 1d] [--until 1h] [--ws w] [--action a] [--outcome failed] [--limit 50] [--cursor c] [--json]
+```
+
+```yaml
+# <root>/config.yml (root-only)
+automation:
+  max-age: 30d     # older entries are dropped
+  max-size: 16MiB  # log files; a quarter holds no-op scans, so they cannot push out actions
+```
+
 ### Bulk GitHub reads (`overbridge gh`)
 
 Reading GitHub one item at a time costs one call per item: a dozen `gh pr view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each costing a round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the

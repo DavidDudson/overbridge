@@ -162,6 +162,20 @@ impl DiffState {
         self.padded = padded;
     }
 
+    /// The new side of each file whose text was sent, in file order.
+    #[must_use]
+    pub fn texts(&self) -> Vec<Option<Vec<String>>> {
+        (0..self.source.len())
+            .map(|at| {
+                let note = &self.focus.get(at)?.as_ref()?.note;
+                note.source
+                    .as_ref()
+                    .map(|source| source.lines.clone())
+                    .or_else(|| (!note.text.is_empty()).then(|| note.text.clone()))
+            })
+            .collect()
+    }
+
     /// The diff as it was read, without the lines padding added.
     #[must_use]
     pub fn source_files(&self) -> &[FileDiff] {
@@ -1202,6 +1216,7 @@ diff --git a/b.rs b/b.rs
                     listed(ItemStatus::Added, 21),
                     listed(ItemStatus::Removed, 3),
                 ],
+                text: Vec::new(),
                 source: None,
             },
             context: 3,
@@ -1238,6 +1253,7 @@ diff --git a/b.rs b/b.rs
                     end: 2,
                     ..listed(ItemStatus::Changed, 1)
                 }],
+                text: Vec::new(),
                 source: None,
             },
             context: 3,

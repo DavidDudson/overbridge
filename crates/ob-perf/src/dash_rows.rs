@@ -2,7 +2,8 @@ use ob_history::num::{js_str, round_js, to_fixed};
 use ob_table::{Cell, Column, Kind};
 use serde::Deserialize;
 
-use crate::fmt::{duration, format_tokens, format_usd, pct};
+use crate::dashboard::split_text;
+use crate::fmt::{duration, format_usd, pct};
 use crate::text::{head, pad_end, pad_start};
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -16,7 +17,10 @@ pub struct StageTally {
     pub turn_ms: f64,
     pub input_tokens: f64,
     pub output_tokens: f64,
+    pub cache_read_tokens: Option<f64>,
+    pub cache_create_tokens: Option<f64>,
     pub subagent_tokens: f64,
+    pub subagent_cache_tokens: Option<f64>,
     pub cost_usd: f64,
     pub subagent_cost_usd: f64,
     pub checks: f64,
@@ -170,15 +174,11 @@ const fn column<T>(
     }
 }
 
-fn tokens_of(stage: &StageTally) -> f64 {
-    stage.input_tokens + stage.output_tokens + stage.subagent_tokens
-}
-
 fn stage_cost(stage: &StageTally) -> f64 {
     stage.cost_usd + stage.subagent_cost_usd
 }
 
-pub(crate) const STAGE_COLUMNS: [Column<StageTally>; 9] = [
+pub(crate) const STAGE_COLUMNS: [Column<StageTally>; 10] = [
     column("stage", "stage", Kind::Text, |row| {
         Some(Cell::Text(stage_label(&row.stage).to_owned()))
     }),
@@ -194,8 +194,11 @@ pub(crate) const STAGE_COLUMNS: [Column<StageTally>; 9] = [
     column("turn time", "turn time", Kind::Number, |row| {
         Some(Cell::Float(row.turn_ms))
     }),
-    column("tokens", "tokens", Kind::Number, |row| {
-        Some(Cell::Float(tokens_of(row)))
+    column("tokens", "real tokens", Kind::Number, |row| {
+        crate::gui::stage(row).real_tokens().map(Cell::Float)
+    }),
+    column("cache tokens", "cache tokens", Kind::Number, |row| {
+        crate::gui::stage(row).cache_tokens().map(Cell::Float)
     }),
     column("cost", "cost", Kind::Number, |row| {
         Some(Cell::Float(stage_cost(row)))
@@ -329,6 +332,7 @@ pub(crate) fn stage_table_lines(stages: &[StageTally]) -> Vec<String> {
         .iter()
         .map(|stage| {
             let cost = stage_cost(stage);
+            let split = crate::gui::stage(stage);
             let reentries = if stage.reentries > 0.0 {
                 format!(" (+{})", js_str(stage.reentries))
             } else {
@@ -360,14 +364,15 @@ pub(crate) fn stage_table_lines(stages: &[StageTally]) -> Vec<String> {
             };
 
             format!(
-                "{} {}{reentries} {} {}  {} turns {}  {} tok{spent}{checks}  wait {}",
+                "{} {}{reentries} {} {}  {} turns {}  {} real {} cache{spent}{checks}  wait {}",
                 pad_end(stage_label(&stage.stage), 13),
                 pad_start(&format!("{}×", js_str(stage.entries)), 4),
                 pad_start(&duration(stage.wall_ms), 7),
                 pad_start(&pct(stage.wall_ms, wall), 5),
                 pad_start(&js_str(stage.turns), 4),
                 pad_start(&duration(stage.turn_ms), 7),
-                pad_start(&format_tokens(tokens_of(stage)), 6),
+                pad_start(&split_text(split.real_tokens()), 6),
+                pad_start(&split_text(split.cache_tokens()), 6),
                 duration(stage.external_wait_ms),
             )
         })

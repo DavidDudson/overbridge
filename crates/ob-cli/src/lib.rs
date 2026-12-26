@@ -2,6 +2,7 @@
 //!
 //! `run` answers a command or says it cannot: an odd file shape, a record it cannot label, a name whose sort order is not known here.
 
+mod automation;
 pub mod bun_hash;
 mod config_cmd;
 pub mod config_get;
@@ -59,6 +60,7 @@ pub const PORTED: &[&[&str]] = &[
     &["ext"],
     &["worklist", "guess"],
     &["logs"],
+    &["automation"],
     &["help"],
     &["-h"],
     &["--help"],
@@ -111,6 +113,10 @@ pub fn run_with_sections(
             let runner = worklist_board::CommandRunner;
 
             return worklist_guess::run(&env.meta(), rest, ob_proc::under_agent(), &runner)
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
+        }
+        ["automation", rest @ ..] => {
+            return automation::run(env, rest)
                 .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["logs", rest @ ..] => {

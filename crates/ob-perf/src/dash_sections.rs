@@ -45,7 +45,7 @@ fn stages_section(builder: &mut Builder<'_>) {
     let mark = |label: &str, padded: String, id: &str| mark_cell(&padded, label, state, id, false);
 
     builder.lines.push(dim(&format!(
-        "  {} {}      {} {}  turns, turn time, tokens, cost, checks, waiting on others",
+        "  {} {}      {} {}  turns, turn time, real and cache tokens, cost, checks, waiting on others",
         mark("stage", pad_end("stage", 13), "stage"),
         mark("in", pad_start("in", 4), "in"),
         mark("wall", pad_start("wall", 7), "wall"),

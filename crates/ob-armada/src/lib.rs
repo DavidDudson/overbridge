@@ -1,7 +1,7 @@
 //! An armada is a list of work items with dependencies, started workspace by workspace as each is unblocked.
 //!
 //! `model` is what is saved, `check` refuses a list that can never finish, `observe` moves items on from what GitHub
-//! says, `plan` decides what to do next and `block` puts an item back in the queue. All of it is pure.
+//! says, `plan` decides what to do next, `retry` handles a failed start and `block` puts an item back in the queue. All of it is pure.
 
 mod block;
 mod check;
@@ -9,6 +9,7 @@ mod config;
 mod model;
 mod observe;
 mod plan;
+mod retry;
 #[cfg(test)]
 mod testing;
 
@@ -18,3 +19,4 @@ pub use config::ArmadaSection;
 pub use model::{Armada, Base, Item, Linked, Mode, Stacking, Status};
 pub use observe::{Fact, PrState, observe};
 pub use plan::{Action, Limits, plan};
+pub use retry::{Stuck, start_failed, stuck};

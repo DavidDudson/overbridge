@@ -3,7 +3,7 @@
 //! A confirmed decision is an [`ActionCall`] (`take_call`) the shell posts to obd with the human token, bound to the revision shown:
 //! a proposal that changed since is refused, never decided.
 
-use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
+use ob_gui_api::{Highlight, Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{ProposalRow, Proposals};
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use crate::call::{ActionCall, Verdict, proposal_decide_call};
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::proposal_diff::diff_lines;
+use crate::proposal_diff::{coloured_lines, diff_lines};
 use crate::proposal_notes::{LineNotes, line_names};
 use crate::slot::Slot;
 
@@ -53,6 +53,7 @@ pub struct ProposalsPane {
     edit: Option<EditTarget>,
     note: Option<String>,
     wanted: Option<String>,
+    syntax: Option<Box<dyn Highlight>>,
 }
 
 impl ProposalsPane {
@@ -72,6 +73,16 @@ impl ProposalsPane {
             edit: None,
             note: None,
             wanted: None,
+            syntax: None,
+        }
+    }
+
+    /// Colours the unchanged lines of a proposed diff; plain without it.
+    #[must_use]
+    pub fn with_highlight(self, syntax: Box<dyn Highlight>) -> Self {
+        Self {
+            syntax: Some(syntax),
+            ..self
         }
     }
 
@@ -532,7 +543,7 @@ impl ProposalsPane {
             None => out.push(ViewLine::plain("No pending proposals", Token::InkMuted)),
             Some(row) => {
                 out.extend(header(row, self.cursor, model.rows.len()));
-                out.extend(self.noted_diff(&row.diff));
+                out.extend(self.noted_diff(row));
                 out.push(ViewLine::plain("", Token::Ink));
                 let listed = self.all.iter().flat_map(|all| &all.names);
                 out.extend(listed.map(|name| ViewLine::plain(name.clone(), Token::Ink)));
@@ -552,7 +563,13 @@ impl ProposalsPane {
         out
     }
 
-    fn noted_diff(&self, diff: &str) -> Vec<ViewLine> {
+    fn noted_diff(&self, row: &ProposalRow) -> Vec<ViewLine> {
+        let diff = row.diff.as_str();
+        let drawn = match &self.syntax {
+            // A reply's text is prose, not the file's source.
+            Some(syntax) if row.kind != "reply" => coloured_lines(diff, &row.file, syntax.as_ref()),
+            _ => diff_lines(diff),
+        };
         let names = line_names(diff);
         let writing = match &self.noting {
             Some((_picked, Some(row), text)) => Some((*row, text.as_str())),
@@ -561,7 +578,7 @@ impl ProposalsPane {
         let kept = self.line_notes();
         let mut out = Vec::new();
 
-        for (index, mut line) in diff_lines(diff).into_iter().enumerate() {
+        for (index, mut line) in drawn.into_iter().enumerate() {
             line.selected = index == self.scroll;
             out.push(line);
             let name = names

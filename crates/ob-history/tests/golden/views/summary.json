@@ -270,6 +270,7 @@
         "loop-item": {
           "turns": 7,
           "tokens": 395598,
+          "cacheTokens": 376268,
           "output": 15408,
           "usd": 0.26018595,
           "priced": 3
@@ -277,6 +278,7 @@
         "ship-pr": {
           "turns": 4,
           "tokens": 288952,
+          "cacheTokens": 281324,
           "output": 6231,
           "usd": 0.23591325,
           "priced": 2
@@ -311,6 +313,7 @@
         "checkRunMs": 1781129,
         "subagents": 1,
         "subagentTokens": 17065,
+        "subagentCacheTokens": 15407,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 223520763
@@ -342,6 +345,7 @@
         "checkRunMs": 562244,
         "subagents": 1,
         "subagentTokens": 94255,
+        "subagentCacheTokens": 91335,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 41989901
@@ -373,6 +377,7 @@
         "checkRunMs": 1833551,
         "subagents": 9,
         "subagentTokens": 505939,
+        "subagentCacheTokens": 482816,
         "subagentCostUsd": 0.2363844,
         "pricedSubagents": 3,
         "externalWaitMs": 208385805
@@ -404,6 +409,7 @@
         "checkRunMs": 324342,
         "subagents": 0,
         "subagentTokens": 0,
+        "subagentCacheTokens": 0,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 731230
@@ -435,6 +441,7 @@
         "checkRunMs": 467296,
         "subagents": 3,
         "subagentTokens": 156570,
+        "subagentCacheTokens": 150109,
         "subagentCostUsd": 0.0735558,
         "pricedSubagents": 1,
         "externalWaitMs": 211346701
@@ -751,6 +758,7 @@
         "loop-item": {
           "turns": 2,
           "tokens": 34104,
+          "cacheTokens": 30984,
           "output": 2248,
           "usd": 0,
           "priced": 0
@@ -758,6 +766,7 @@
         "ship-pr": {
           "turns": 5,
           "tokens": 333949,
+          "cacheTokens": 325783,
           "output": 6570,
           "usd": 0.08687565,
           "priced": 1
@@ -792,6 +801,7 @@
         "checkRunMs": 1194892,
         "subagents": 1,
         "subagentTokens": 62935,
+        "subagentCacheTokens": 60966,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 16305503
@@ -823,6 +833,7 @@
         "checkRunMs": 535734,
         "subagents": 2,
         "subagentTokens": 160950,
+        "subagentCacheTokens": 154210,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 17900859
@@ -854,6 +865,7 @@
         "checkRunMs": 3340093,
         "subagents": 6,
         "subagentTokens": 365952,
+        "subagentCacheTokens": 349009,
         "subagentCostUsd": 0.1646361,
         "pricedSubagents": 3,
         "externalWaitMs": 538333510
@@ -885,6 +897,7 @@
         "checkRunMs": 0,
         "subagents": 0,
         "subagentTokens": 0,
+        "subagentCacheTokens": 0,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 64800000
@@ -916,6 +929,7 @@
         "checkRunMs": 385883,
         "subagents": 0,
         "subagentTokens": 0,
+        "subagentCacheTokens": 0,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 11599180
@@ -1129,6 +1143,7 @@
         "loop-item": {
           "turns": 2,
           "tokens": 66957,
+          "cacheTokens": 61660,
           "output": 4183,
           "usd": 0,
           "priced": 0
@@ -1163,6 +1178,7 @@
         "checkRunMs": 0,
         "subagents": 0,
         "subagentTokens": 0,
+        "subagentCacheTokens": 0,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 4740000
@@ -1194,6 +1210,7 @@
         "checkRunMs": 0,
         "subagents": 0,
         "subagentTokens": 0,
+        "subagentCacheTokens": 0,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 7320000
@@ -1225,6 +1242,7 @@
         "checkRunMs": 0,
         "subagents": 0,
         "subagentTokens": 0,
+        "subagentCacheTokens": 0,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 0
@@ -1495,6 +1513,7 @@
         "ship-pr": {
           "turns": 2,
           "tokens": 86596,
+          "cacheTokens": 79979,
           "output": 5997,
           "usd": 0,
           "priced": 0
@@ -1529,6 +1548,7 @@
         "checkRunMs": 337664,
         "subagents": 1,
         "subagentTokens": 50914,
+        "subagentCacheTokens": 50063,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 21374372
@@ -1560,6 +1580,7 @@
         "checkRunMs": 58720,
         "subagents": 0,
         "subagentTokens": 0,
+        "subagentCacheTokens": 0,
         "subagentCostUsd": 0,
         "pricedSubagents": 0,
         "externalWaitMs": 50019935
