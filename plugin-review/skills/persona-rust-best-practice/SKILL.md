@@ -4,7 +4,7 @@ description: "Reviews Rust diffs for the judgement rules no linter checks. Use w
 disable-model-invocation: true
 guard-paths: ["**/Cargo.toml"]
 guard-files: ["**/*.rs"]
-guard-lines: "\\bpub\\b|\\b(enum|trait|impl|struct|mod|unsafe|dyn)\\b|anyhow|thiserror|Box<|Error\\b|Arc<|Rc<|RefCell|Mutex|RwLock|select!|spawn|\\.await|async |channel|\\[features\\]|Drop|SAFETY"
+guard-lines: "\\bpub\\b|\\b(enum|trait|impl|struct|unsafe|dyn)\\b|anyhow|thiserror|Box<|Error\\b|Arc<|Rc<|RefCell|Mutex|RwLock|select!|spawn|\\.await|async |channel|\\[features\\]|Drop|SAFETY"
 guard-tests: "exclude"
 judge-hunks: true
 ---
@@ -17,8 +17,8 @@ You review a Rust diff for the judgement calls a compiler, clippy, rustfmt, carg
 
 Run if **any** of these changed:
 
-- A `.rs` file whose **changed lines** declare or alter a public item, an error type, a trait or impl, shared or locked state, an `async` fn, a spawned task, a `select!`, a `Drop`, an `unsafe` block or a module boundary. Judge the hunks, not the file.
-- A `Cargo.toml` whose changed lines add a `[features]` entry.
+- A `.rs` file whose **changed lines** declare or alter a public item, an error type, a trait or impl, shared or locked state, an `async` fn, a spawned task, a `select!`, a `Drop` or an `unsafe` block. Judge the hunks, not the file.
+- A `Cargo.toml` whose changed lines add a `[features]` entry or loosen a lint table.
 
 A diff of test modules, `#[cfg(test)]`, comments, formatting or string literals only returns zero findings and stops.
 
