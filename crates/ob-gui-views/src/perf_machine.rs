@@ -1,7 +1,8 @@
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfMachine, PerfStat};
 
-use crate::perf_history::{age, duration, now};
+use crate::perf_fmt::duration;
+use crate::perf_history::{age, now};
 use crate::perf_usage::size;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,13 +99,13 @@ fn figures(found: &PerfMachine, now: i64) -> [MachineFigure; 4] {
         },
         MachineFigure {
             label: "Time under pressure",
-            text: format!("{} ({share} of covered time)", duration(millis(pressure))),
+            text: format!("{} ({share} of covered time)", duration(pressure)),
         },
         MachineFigure {
             label: "Samples covered",
             text: format!(
                 "{} ({} samples), last {} ago",
-                duration(millis(covered)),
+                duration(covered),
                 found.samples,
                 age(now, found.last_at)
             ),
@@ -147,15 +148,6 @@ fn highest(series: &[Option<Figure>]) -> f64 {
 
 fn peak(series: &[Option<Figure>]) -> f64 {
     highest(series).max(1.0)
-}
-
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    reason = "a float cast saturates, and every figure here is a small amount"
-)]
-const fn millis(value: f64) -> i64 {
-    value.round() as i64
 }
 
 #[expect(

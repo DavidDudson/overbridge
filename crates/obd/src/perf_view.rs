@@ -9,11 +9,13 @@ use ob_proc::usage::Snapshot;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::checks_view;
 use crate::events::Events;
 use crate::handler::Reply;
 use crate::perf_run::PerfHandle;
 use crate::view_extra::{self, PERF_MAX_AGE_MS};
 
+const CHECKS: &str = "perf/checks";
 const PROCS: &str = "procs";
 const PERF: &str = "perf";
 const STATS: &str = "stats";
@@ -169,6 +171,9 @@ pub(crate) async fn answer(handle: &PerfHandle, events: &Events, rest: &str) -> 
     }
     if rest == PERF {
         return Some(folded_reply(handle, events).await);
+    }
+    if rest == CHECKS {
+        return blocking(handle, |found| model(&checks_view::current(found.meta()))).await;
     }
     let asked = rest.strip_prefix("perf/");
 

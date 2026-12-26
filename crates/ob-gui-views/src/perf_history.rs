@@ -146,7 +146,7 @@ fn unsigned(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-pub(crate) fn duration(ms: i64) -> String {
+fn duration(ms: i64) -> String {
     let ms = unsigned(ms);
     let seconds = ms.saturating_add(500) / 1000;
 
