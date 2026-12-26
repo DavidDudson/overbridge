@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_mux::Mux as _;
+use ob_mux::{Mux as _, MuxPane};
 use serde_json::Value;
 
 use crate::diff::{LOCK_STALE, LOCK_WAIT, absolute, acquire};
@@ -16,9 +16,11 @@ use crate::diff_ws::{Failure, workspace};
 use crate::node_args::parse as parse_words;
 use crate::{Exit, Io};
 
+const IDLE_MS: i64 = 30_000;
+
 /// What the panel shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Target {
+pub enum Target {
     Edit {
         id: String,
         path: String,
@@ -46,7 +48,8 @@ pub(crate) enum State {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Event<'a> {
     Toggle { target: &'a Target, now: i64 },
-    Close,
+    Touch { seq: Option<i64>, now: i64 },
+    Close { seq: Option<i64> },
 }
 
 pub(crate) const CLOSED: State = State::Closed { seq: 0 };
@@ -128,13 +131,28 @@ enum Stepped {
 /// The state after one event; none when a sequence would overflow.
 fn step(state: &State, event: Event<'_>) -> Option<Stepped> {
     match (state, event) {
-        (State::Closed { .. }, Event::Close) => Some(Stepped::Same),
-        (State::Open { seq, .. }, Event::Close) => Some(Stepped::To(State::Closed {
+        (State::Closed { .. }, Event::Close { .. } | Event::Touch { .. }) => Some(Stepped::Same),
+        (
+            State::Open { seq, .. },
+            Event::Close { seq: shown } | Event::Touch { seq: shown, .. },
+        ) if shown.is_some_and(|shown| shown != *seq) => Some(Stepped::Same),
+        (State::Open { seq, .. }, Event::Close { .. }) => Some(Stepped::To(State::Closed {
             seq: seq.checked_add(1)?,
         })),
+        (State::Open { target, seq, .. }, Event::Touch { now, .. }) => {
+            Some(Stepped::To(State::Open {
+                target: target.clone(),
+                seq: *seq,
+                last_input_at: now,
+            }))
+        }
         (State::Closed { seq } | State::Open { seq, .. }, Event::Toggle { target, now }) => {
             let seq = seq.checked_add(1)?;
-            let shut = matches!(state, State::Open { target: open, .. } if same(open, target));
+            let shut = matches!(
+                state,
+                State::Open { target: open, last_input_at, .. }
+                    if same(open, target) && now.saturating_sub(*last_input_at) < IDLE_MS
+            );
 
             Some(Stepped::To(if shut {
                 State::Closed { seq }
@@ -177,6 +195,50 @@ fn render(state: &State) -> String {
     }
 }
 
+#[must_use]
+pub fn current(meta: &Path, ws: &str, now_ms: i64) -> (i64, Option<Target>) {
+    let state = std::fs::read_to_string(meta.join("diff-panel").join(format!("{ws}.json")))
+        .ok()
+        .and_then(|raw| parse(&raw).ok())
+        .unwrap_or(CLOSED);
+
+    match state {
+        State::Closed { seq } => (seq, None),
+        State::Open {
+            seq,
+            target,
+            last_input_at,
+        } => (
+            seq,
+            (now_ms.saturating_sub(last_input_at) < IDLE_MS).then_some(target),
+        ),
+    }
+}
+
+#[must_use]
+pub fn recorded_edit(meta: &Path, ws: &str, id: &str) -> Option<(String, String)> {
+    let raw =
+        std::fs::read_to_string(meta.join("diff-panel").join(format!("{ws}.edits.jsonl"))).ok()?;
+
+    for line in raw.lines().rev().filter(|line| !line.is_empty()) {
+        let Ok(Value::Object(record)) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+
+        if record.get("id").and_then(Value::as_str) == Some(id) {
+            let field = |key: &str| {
+                text(&record, key)
+                    .filter(|found| !found.is_empty())
+                    .map(str::to_owned)
+            };
+
+            return Some((field("path")?, field("patch")?));
+        }
+    }
+
+    None
+}
+
 /// What the flags name: an edit (`--edit` and `--path`, with the turn it ran in), or a turn (`--turn-at` alone).
 fn target_of(edit: Option<String>, path: Option<String>, turn_at: Option<i64>) -> Option<Target> {
     match (edit, path, turn_at) {
@@ -216,6 +278,24 @@ impl Tmux {
     }
 }
 
+fn plan_of(panes: &[MuxPane], ws: &str, turn_scope: impl FnOnce() -> bool) -> Plan {
+    let tab = || panes.iter().filter(|pane| !pane.exited && pane.tab == ws);
+    let titled = |title: String| tab().find(|pane| pane.title == title);
+
+    if tab().next().is_none() || titled(format!("{ws} \u{b7} diff (viewer)")).is_some() {
+        return Plan::Nothing;
+    }
+    let Some(column) = titled(format!("{ws} \u{b7} diff")) else {
+        return Plan::Overlay;
+    };
+
+    if turn_scope() {
+        return Plan::Nothing;
+    }
+
+    Plan::Respawn(column.id.clone())
+}
+
 /// Whether the saved view is the turn scope, which the viewer in the column follows without a respawn.
 fn turn_scope(meta: &Path, ws: &str) -> bool {
     std::fs::read_to_string(meta.join("diff-view").join(format!("{ws}.json")))
@@ -227,24 +307,8 @@ fn turn_scope(meta: &Path, ws: &str) -> bool {
 impl Panes for Tmux {
     fn plan(&self, meta: &Path, ws: &str) -> Plan {
         let panes = client().map_or_else(Vec::new, |client| client.list_panes());
-        let live = |title: String| {
-            panes
-                .iter()
-                .find(|pane| !pane.exited && pane.tab == ws && pane.title == title)
-        };
 
-        if live(format!("{ws} \u{b7} diff (viewer)")).is_some() {
-            return Plan::Nothing;
-        }
-        let Some(column) = live(format!("{ws} \u{b7} diff")) else {
-            return Plan::Overlay;
-        };
-
-        if turn_scope(meta, ws) {
-            return Plan::Nothing;
-        }
-
-        Plan::Respawn(column.id.clone())
+        plan_of(&panes, ws, || turn_scope(meta, ws))
     }
 
     fn respawn(&self, column: &str, ws: &str) -> bool {
@@ -295,7 +359,7 @@ pub(crate) fn store(
     done
 }
 
-const USAGE: &str = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel close [--ws name]";
+const USAGE: &str = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel (close | touch) [--seq n] [--ws name]";
 
 /// `Number(text)` as far as a turn time goes: whole and non-negative; None for anything else.
 fn turn_time(text: &str) -> Option<i64> {
@@ -310,14 +374,25 @@ fn turn_time(text: &str) -> Option<i64> {
         .and_then(|_| text.trim_start_matches('+').parse::<i64>().ok())
 }
 
+enum Ask {
+    Toggle(Target),
+    Touch(Option<i64>),
+    Close(Option<i64>),
+}
+
 /// What the words ask: `(workspace flag, toggle, target)`, or the usage text.
-fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<Target>), Failure> {
+fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, Ask), Failure> {
     let found =
-        parse_words(args, &[], &["ws", "edit", "path", "turn-at"]).map_err(Failure::from)?;
+        parse_words(args, &[], &["ws", "edit", "path", "turn-at", "seq"]).map_err(Failure::from)?;
     let ws = found.value("ws").map(str::to_owned);
+    let seq = found
+        .value("seq")
+        .map(|text| text.parse::<i64>().map_err(|_invalid| Failure::from(USAGE)))
+        .transpose()?;
 
     match found.positionals.as_slice() {
-        [word] if word == "close" => Ok((ws, false, None)),
+        [word] if word == "close" => Ok((ws, Ask::Close(seq))),
+        [word] if word == "touch" => Ok((ws, Ask::Touch(seq))),
         [word] if word == "toggle" => {
             let turn_at = found
                 .value("turn-at")
@@ -330,7 +405,7 @@ fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<
             let target = target_of(found.value("edit").map(str::to_owned), path, turn_at)
                 .ok_or_else(|| Failure::from(USAGE))?;
 
-            Ok((ws, true, Some(target)))
+            Ok((ws, Ask::Toggle(target)))
         }
         _ => Err(USAGE.into()),
     }
@@ -375,7 +450,7 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
         overlay,
         wait,
     } = *wiring;
-    let (flag, toggle, target) = match parse_args(env, args) {
+    let (flag, ask) = match parse_args(env, args) {
         Ok(parsed) => parsed,
         Err(message) => return refuse(io, &message.0),
     };
@@ -385,16 +460,17 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
     };
     let meta = env.meta();
     let now = i64::try_from(io.now_ms).unwrap_or(i64::MAX);
-    let event = match &target {
-        Some(target) if toggle => Event::Toggle { target, now },
-        _ => Event::Close,
+    let event = match &ask {
+        Ask::Toggle(target) => Event::Toggle { target, now },
+        Ask::Touch(seq) => Event::Touch { seq: *seq, now },
+        Ask::Close(seq) => Event::Close { seq: *seq },
     };
     let state = match store(&meta, &ws, event, wait) {
         Ok(state) => state,
         Err(message) => return refuse(io, &message.0),
     };
 
-    if !matches!(state, State::Open { .. }) {
+    if !matches!((&ask, state), (Ask::Toggle(_), State::Open { .. })) {
         return Exit::Code(0);
     }
     let shown = match panes.plan(&meta, &ws) {
@@ -407,7 +483,7 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
     shown.map_or_else(
         |message| {
             // a panel that could not be shown must not stay open: the next press would close it unseen
-            drop(store(&meta, &ws, Event::Close, wait));
+            drop(store(&meta, &ws, Event::Close { seq: None }, wait));
 
             refuse(io, &message.0)
         },
@@ -439,6 +515,31 @@ mod tests {
         })
     }
 
+    #[rstest]
+    #[case::no_tab_of_the_workspace(&[("other \u{b7} claude", "other")], false, Plan::Nothing)]
+    #[case::a_viewer_is_open(&[("w \u{b7} diff (viewer)", "w")], false, Plan::Nothing)]
+    #[case::no_column(&[("w \u{b7} claude", "w")], false, Plan::Overlay)]
+    #[case::a_column(&[("w \u{b7} diff", "w")], false, Plan::Respawn("%0".to_owned()))]
+    #[case::a_column_in_turn_scope(&[("w \u{b7} diff", "w")], true, Plan::Nothing)]
+    fn the_panel_plan_follows_the_panes_of_the_tab(
+        #[case] panes: &[(&str, &str)],
+        #[case] turn: bool,
+        #[case] want: Plan,
+    ) {
+        let panes: Vec<MuxPane> = panes
+            .iter()
+            .enumerate()
+            .map(|(index, (title, tab))| MuxPane {
+                id: format!("%{index}"),
+                title: (*title).to_owned(),
+                tab: (*tab).to_owned(),
+                exited: false,
+            })
+            .collect();
+
+        assert_eq!(plan_of(&panes, "w", || turn), want);
+    }
+
     #[test]
     fn a_toggle_opens_then_closes_the_same_target_and_retargets_another() {
         let turn = Target::Turn { at: 1_000 };
@@ -464,14 +565,51 @@ mod tests {
     }
 
     #[test]
+    fn a_press_on_a_panel_left_idle_opens_it_again() {
+        let open = toggled(&CLOSED, &edit(), 5);
+
+        assert_eq!(
+            toggled(&open, &edit(), 30_005),
+            State::Open {
+                target: edit(),
+                seq: 2,
+                last_input_at: 30_005
+            }
+        );
+    }
+
+    #[test]
     fn a_close_shuts_an_open_panel_and_leaves_a_closed_one_unwritten() {
         let open = toggled(&CLOSED, &edit(), 5);
 
         assert_eq!(
-            step(&open, Event::Close),
+            step(&open, Event::Close { seq: None }),
             Some(Stepped::To(State::Closed { seq: 2 }))
         );
-        assert_eq!(step(&CLOSED, Event::Close), Some(Stepped::Same));
+        assert_eq!(
+            step(&CLOSED, Event::Close { seq: None }),
+            Some(Stepped::Same)
+        );
+    }
+
+    #[test]
+    fn a_touch_restarts_the_shown_panel_and_a_stale_sequence_changes_nothing() {
+        let open = toggled(&CLOSED, &edit(), 5);
+        let touch = |seq| Event::Touch { seq, now: 9 };
+
+        assert_eq!(
+            step(&open, touch(Some(1))),
+            Some(Stepped::To(State::Open {
+                target: edit(),
+                seq: 1,
+                last_input_at: 9
+            }))
+        );
+        assert_eq!(step(&open, touch(Some(0))), Some(Stepped::Same));
+        assert_eq!(
+            step(&open, Event::Close { seq: Some(0) }),
+            Some(Stepped::Same)
+        );
     }
 
     #[rstest]

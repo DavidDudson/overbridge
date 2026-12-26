@@ -779,8 +779,11 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
     let diff = core.diffs().zip(crate::diff_run::diff_of(path));
     let local = core.diffs().zip(crate::local_run::local_of(path));
     let menu = core.diffs().zip(crate::menu_run::menu_of(path));
+    let panel = core.diffs().zip(crate::diff_panel_run::panel_of(path));
     let answered = if let Some((handle, ws)) = diff {
         crate::diff_run::answer(handle, ws, query).await
+    } else if let Some((handle, ws)) = panel {
+        crate::diff_panel_run::answer(handle, ws).await
     } else if let Some((handle, ws)) = local {
         local_view(handle, core.gh(), ws).await
     } else if let Some((handle, ws)) = menu {

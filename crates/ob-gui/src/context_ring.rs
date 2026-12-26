@@ -17,6 +17,14 @@ pub(crate) struct ContextRing {
 }
 
 impl ContextRing {
+    pub(crate) fn share(theme: &Theme, share: f32, fill: Token) -> Self {
+        Self {
+            share: share.clamp(0.0, 1.0),
+            fill: theme.color(fill).hex(),
+            track: theme.color(Token::Line).hex(),
+        }
+    }
+
     pub(crate) fn new(theme: &Theme, pct: u64, fill: Token) -> Self {
         Self {
             share: f32::from(u8::try_from(pct.min(100)).unwrap_or(100)) / 100.0,

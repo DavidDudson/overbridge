@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 11] = [
+const WATCHED_DIRS: [&str; 12] = [
     "",
     "agent",
+    "diff-panel",
     "check-queue",
     "inbox",
     "decorators",
@@ -109,6 +110,10 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
                 .collect()
         }),
         "review-progress" => keys_for_change("review-held", name),
+        "diff-panel" => name
+            .strip_suffix(".json")
+            .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))
+            .map_or_else(Vec::new, |ws| vec![format!("diff-panel:{ws}")]),
         "turn" => name
             .strip_suffix(".ring.json")
             .filter(|ws| !ws.is_empty())
@@ -475,6 +480,8 @@ mod tests {
         "app.js-review-3.json",
         &["prs:reviews", "held:app.js-review-3"]
     )]
+    #[case("diff-panel", "ws1.json", &["diff-panel:ws1"])]
+    #[case("diff-panel", "ws1.edits.jsonl", &[])]
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
     #[case("elsewhere", "state.json", &[])]

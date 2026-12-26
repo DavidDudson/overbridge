@@ -1631,6 +1631,18 @@ pub struct Diff {
     pub repos: Vec<RepoDiff>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiffPanel {
+    pub seq: u64,
+    pub open: bool,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub repos: Vec<RepoDiff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 /// A commit no remote branch holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct LocalCommit {

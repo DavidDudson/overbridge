@@ -169,6 +169,7 @@ impl Tabs {
             | ViewKey::Review
             | ViewKey::Proposals
             | ViewKey::Diff(_)
+            | ViewKey::DiffPanel(_)
             | ViewKey::Thread => false,
         }
     }
