@@ -1827,32 +1827,34 @@ impl Shell {
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
-        let bound = call.action == "binding-run";
+        let reply = Reply::of(tab, &call);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let pending = actions.lock().map_or_else(
-                        |_| Err("actions are unavailable".to_owned()),
-                        |mut actions| actions.prepare(&call),
-                    );
-                    pending.and_then(actions::Pending::run)
-                })
+                .spawn(async move { actions::run_off_thread(&actions, &call) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tab_answered(tab, bound, result);
+                shell.tab_answered(reply, result);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
     }
-    fn tab_answered(&mut self, tab: Tab, bound: bool, result: Result<String, String>) {
-        if bound {
-            self.tabs.work().ran(result);
-        } else {
-            self.tabs.posted(tab, result.map(drop));
+    fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
+        match reply {
+            Reply::Posted(tab) => self.tabs.posted(tab, result.map(drop)),
+            Reply::Bound => self.tabs.work().ran(result),
+            Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
+    }
+
+    fn start_ticket(&mut self, repo: &str, cx: &mut Context<'_, Self>) {
+        self.tabs.work().start_in(repo);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
     }
 
     fn refresh_worklist(&self, cx: &Context<'_, Self>) {
@@ -2693,6 +2695,9 @@ impl Shell {
         detail_width: Option<f32>,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
+        if self.overlay != Overlay::Tab(Tab::Work) {
+            self.tabs.work().cancel_pick();
+        }
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
         }
@@ -2720,12 +2725,20 @@ impl Shell {
         let table = self.work_rows(cx);
         let shell = cx.entity().downgrade();
         let grouper = shell.clone();
+        let starter = shell.clone();
         let panel = detail_width
             .zip(self.tabs.work().detail())
             .map(|(width, detail)| {
-                work_detail(detail, width, &self.theme, |link, _, cx| {
-                    cx.open_url(link);
-                })
+                let starter = starter.clone();
+                work_detail(
+                    detail,
+                    width,
+                    &self.theme,
+                    |link, _, cx| cx.open_url(link),
+                    move |repo, _, cx| {
+                        let _gone = starter.update(cx, |shell, cx| shell.start_ticket(repo, cx));
+                    },
+                )
             });
         let bar = work_bar(
             self.tabs.work().chips(),
@@ -5123,6 +5136,27 @@ impl Shell {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Reply {
+    Posted(Tab),
+    Bound,
+    Started { repo: String, id: String },
+}
+
+impl Reply {
+    fn of(tab: Tab, call: &ActionCall) -> Self {
+        let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
+        match (call.action, word("repo"), word("id")) {
+            ("binding-run", ..) => Self::Bound,
+            ("start", Some(repo), Some(id)) => Self::Started {
+                repo: repo.to_owned(),
+                id: id.to_owned(),
+            },
+            _ => Self::Posted(tab),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DiffKey {
     Ignored,
@@ -5424,6 +5458,19 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_start_answer_goes_back_to_the_ticket_it_was_for() {
+        let reply = Reply::of(Tab::Work, &start_call("app", "7"));
+
+        assert_eq!(
+            reply,
+            Reply::Started {
+                repo: "app".to_owned(),
+                id: "7".to_owned()
+            }
+        );
+    }
 
     #[test]
     fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
