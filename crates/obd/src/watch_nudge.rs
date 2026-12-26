@@ -272,7 +272,7 @@ pub fn nudge_tick<Param: WatchPort>(
         })
         .collect();
 
-    let (fixers, main_fix) = route_fixers(&planned, &broken, &state);
+    let (fixers, main_fix) = route_fixers(&*port, &planned, &broken, (&state, config));
     let held = state.main_fix.clone().unwrap_or_default();
     if main_fix != held && (!failing_slugs.is_empty() || !held.is_empty()) {
         port.update(&mut |text| text.main_fix = (!main_fix.is_empty()).then(|| main_fix.clone()));
@@ -373,12 +373,39 @@ fn plan_unit(
     }
 }
 
+/// Whether a nudge cannot reach the workspace: iceboxed, and `watch.nudge-thaw` does not let one in.
+fn unreachable(item: &Workspace, config: &WatchConfig) -> bool {
+    item.iceboxed
+        .as_ref()
+        .is_some_and(|ice| !(config.nudge.thaw && ob_watch::thaws(&ice.reason(), WakeClass::Task)))
+}
+
+/// Whether the workspace routed earlier can still fix the repo. It keeps the fix while its own PR
+/// shows nothing, as when it is on the fix branch.
+fn still_fixes(
+    port: &impl WatchPort,
+    (state, config): (&State, &WatchConfig),
+    ws: &str,
+    slug: &str,
+) -> bool {
+    state.workspaces.get(ws).is_some_and(|item| {
+        item.review.is_none()
+            && !port.is_removing(item)
+            && !unreachable(item, config)
+            && item
+                .repos
+                .keys()
+                .any(|repo| port.slug(repo).is_some_and(|held| same(&held, slug)))
+    })
+}
+
 /// One workspace per repo fixes a break on the default branch; the others leave it. Returns the
 /// fixers by lower-cased repo, and the same choice by repo as the state keeps it.
 fn route_fixers(
+    port: &impl WatchPort,
     planned: &[Planned],
     broken: &BTreeMap<String, MainBreak>,
-    state: &State,
+    (state, config): (&State, &WatchConfig),
 ) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let mut fixers: BTreeMap<String, String> = BTreeMap::new();
     let mut main_fix: BTreeMap<String, String> = BTreeMap::new();
@@ -386,6 +413,7 @@ fn route_fixers(
         let candidates: Vec<MainCandidate> = planned
             .iter()
             .filter(|entry| same(&entry.unit.slug, slug) && !entry.shared.is_empty())
+            .filter(|entry| !unreachable(&entry.unit.item, config))
             .map(|entry| MainCandidate {
                 ws: entry.unit.ws.clone(),
                 pr: entry.unit.prs.iter().copied().min().unwrap_or(0),
@@ -396,9 +424,11 @@ fn route_fixers(
             .iter()
             .flatten()
             .find(|(text, _)| same(text, slug))
-            .map(|(_, value)| value.as_str());
-        if !candidates.is_empty()
-            && let Some(fixer) = route_main_fix(&candidates, prior)
+            .map(|(_, value)| value.as_str())
+            .filter(|ws| still_fixes(port, (state, config), ws, slug));
+        if let Some(fixer) = prior
+            .map(str::to_owned)
+            .or_else(|| route_main_fix(&candidates, None))
         {
             fixers.insert(slug.to_lowercase(), fixer.clone());
             main_fix.insert(slug.clone(), fixer);
@@ -636,9 +666,7 @@ fn nudge_unit<Param: WatchPort>(
 
     // with `watch.nudge-thaw` the nudge is a task in an iceboxed one's inbox, which thaws it when
     // its reason lets one in
-    if unit.item.iceboxed.as_ref().is_some_and(|ice| {
-        !(ctx.config.nudge.thaw && ob_watch::thaws(&ice.reason(), WakeClass::Task))
-    }) {
+    if unreachable(&unit.item, ctx.config) {
         return;
     }
 
