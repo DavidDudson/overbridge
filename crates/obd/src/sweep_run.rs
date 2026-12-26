@@ -214,14 +214,16 @@ impl Inner {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
-        let child = cmd
+        let started = std::time::Instant::now();
+        let child = crate::meter::ask(&mut cmd)
             .spawn()
             .map_err(|err| format!("could not start {}: {err}", self.program.to_string_lossy()))?;
-        let out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
+        let mut out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
             .await
             .map_err(|_late| format!("sweep timed out after {} s", CHILD_LIMIT.as_secs()))?
             .map_err(|err| format!("sweep could not finish: {err}"))?;
 
+        crate::meter::child(&args.join(" "), started, &mut out.stderr);
         let stderr = String::from_utf8_lossy(&out.stderr);
 
         // the child's own lines (one summary per pass, each refusal) are the sweep's only record

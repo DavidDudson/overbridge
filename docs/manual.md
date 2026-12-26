@@ -2589,7 +2589,8 @@ show the data as unknown, and after a restart each workspace is unknown until it
 - `r` and the panel's PR actions force a refresh: it is always fetched after the request, behind any fetch already
   running. `OVERBRIDGE_NO_SERVER=1` keeps every caller on its own path and starts nothing.
 - `overbridge server status` shows uptime, the rate-limit state and, per key, hits, misses, whether a fetch is in flight and
-  the last error (`--json` prints the raw `GET /status`). `overbridge server stop` lets the server finish what runs and
+  the last error (`--json` prints the raw `GET /status`, which also has `rssBytes`, the server's resident memory, and
+  `inFlight`, the requests being answered with their age in ms). `overbridge server stop` lets the server finish what runs and
   exits (`--force` kills it); `overbridge server restart` stops it and starts a new one.
 - **One reachable server.** A server checks every 5 s that the pid file still names it and that `server.sock` is still
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
@@ -2639,6 +2640,9 @@ show the data as unknown, and after a restart each workspace is unknown until it
 - **Events.** `GET /events` is a Server-Sent Events stream of changed keys. Panes redraw on it and a hidden pane stops
   polling while it is open; down, the polls and file watches run as before. Idle exit waits while a stream is open.
 - `curl --unix-socket <meta>/server.sock http://x/status` is the same data over HTTP.
+- **What reads.** `overbridge logs` shows a `work` line per pass, perf rebuild, view build and periodic child `overbridge` with
+  its time, bytes read (`read` any read, `disk` from storage) and resident memory, and once a minute an `io` line with
+  the whole process's bytes, the biggest sources and `unmetered`, the bytes no source accounts for, such as those `git` subprocesses read.
 
 ## Review findings
 

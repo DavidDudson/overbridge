@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use ob_proc::io::{Io, rss_bytes};
+use ob_proc::io::{IO_REPORT_ENV, Io, rss_bytes, take_report};
 use serde_json::{Value, json};
 
 /// How often the `io` line is written.
@@ -84,6 +84,26 @@ pub(crate) fn tally<T>(source: &str, work: impl FnOnce() -> T) -> T {
     count(source.to_owned(), Io::thread().since(before).read);
 
     out
+}
+
+/// Ask a child `ob` to say what it read; its stderr must be piped and given to [`child`].
+pub(crate) fn ask(cmd: &mut tokio::process::Command) -> &mut tokio::process::Command {
+    cmd.env(IO_REPORT_ENV, std::process::id().to_string())
+}
+
+/// Log one finished child and take its report out of `stderr`. A child that was killed, or is no `ob`, has none.
+pub(crate) fn child(name: &str, started: Instant, stderr: &mut Vec<u8>) {
+    let used = take_report(stderr);
+    tracing::info!(
+        kind = "child",
+        name,
+        ms = millis(started),
+        read = used.map(|io| io.read),
+        disk = used.map(|io| io.disk),
+        rss = rss_bytes(),
+        "work"
+    );
+    count(format!("child/{name}"), used.map_or(0, |io| io.read));
 }
 
 /// The biggest readers first, as `<source> x<runs> <bytes>`, and the bytes all sources add up to.
