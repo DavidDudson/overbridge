@@ -9,6 +9,7 @@ use ob_gui_api::{Theme, Token};
 use ob_gui_views::WorkDetail;
 
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 
 pub(crate) struct PanelActions<O, S, J> {
     pub(crate) open: O,
@@ -45,7 +46,6 @@ pub(crate) fn work_detail(
         div().flex().child(button)
     });
     let jump = Rc::new(jump);
-    let hull = rgb(theme.color(Token::Hull).hex());
     let button = detail.link.map(|link| {
         div().flex().child(
             Button::new("work-detail-open", "Open in browser", theme)
@@ -77,8 +77,7 @@ pub(crate) fn work_detail(
             let jump = Rc::clone(&jump);
 
             row.id(("work-detail-row", index))
-                .cursor_pointer()
-                .hover(move |style| style.bg(hull))
+                .clickable(theme)
                 .on_click(move |_, window, cx| jump(&key, window, cx))
                 .into_any_element()
         }))

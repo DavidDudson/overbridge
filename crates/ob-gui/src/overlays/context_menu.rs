@@ -1,5 +1,6 @@
 //! A label ends with … when it opens a dialog, and destructive entries come last in their own group.
 
+use gpui::prelude::FluentBuilder as _;
 use std::rc::Rc;
 
 use gpui::{
@@ -116,12 +117,14 @@ fn entry(item: Item, theme: Theme) -> PopupMenuItem {
         || item.label.clone(),
         |reason| SharedString::from(format!("{}, {reason}", item.label)),
     );
-    PopupMenuItem::element(move |_, _| row(&item, &theme))
-        .accessibility_label(spoken)
-        .disabled(disabled)
-        .on_click(move |_, window, cx| {
-            run(on_click.as_ref(), window, cx);
-        })
+    PopupMenuItem::element(move |_, _| {
+        row(&item, &theme).when(!disabled, gpui::Styled::cursor_pointer)
+    })
+    .accessibility_label(spoken)
+    .disabled(disabled)
+    .on_click(move |_, window, cx| {
+        run(on_click.as_ref(), window, cx);
+    })
 }
 
 /// `back` takes the keyboard again once the menu closes.

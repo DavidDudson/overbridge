@@ -247,10 +247,10 @@ const RING: Shadow = Shadow {
     spread: 1,
 };
 
-/// In [`Token::all`] order: artboard greys, blues and statuses; `JetBrains` syntax and ANSI. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
+/// In [`Token::all`] order: artboard greys, blues and statuses, but a bluer `hull` so hover shows; `JetBrains` syntax and ANSI. `status_running` is lighter than the artboard's `#3f7cbc`, which is under the contrast floor on `hull`.
 const DARCULA: [u32; TOKEN_COUNT] = [
     0x002b_2b2b, // deck
-    0x003c_3f41, // hull
+    0x002e_4257, // hull
     0x0050_5050, // line
     0x0094_9799, // edge
     0x00bb_bbbb, // ink
@@ -304,7 +304,7 @@ const DARCULA: [u32; TOKEN_COUNT] = [
 /// In [`Token::all`] order; syntax, terminal, ANSI and changed-word colours are not from the artboard and clear the contrast floors.
 const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x00f5_f2e9, // deck
-    0x00e6_e0cf, // hull
+    0x00ca_dcf0, // hull
     0x00cb_c4b1, // line
     0x006b_6f6e, // edge
     0x0012_171c, // ink
@@ -358,7 +358,7 @@ const DAYLIGHT: [u32; TOKEN_COUNT] = [
 /// In [`Token::all`] order; values the artboard lacks are chosen as for [`DAYLIGHT`].
 const CONTRAST: [u32; TOKEN_COUNT] = [
     0x0000_0000, // deck
-    0x0026_2626, // hull
+    0x003d_3d3d, // hull
     0x008a_8a8a, // line
     0x00ff_ffff, // edge
     0x00ff_ffff, // ink
@@ -701,7 +701,7 @@ mod tests {
     fn darcula_takes_the_artboard_values() {
         let cases = [
             (Token::Deck, 0x002b_2b2b),
-            (Token::Hull, 0x003c_3f41),
+            (Token::Hull, 0x002e_4257),
             (Token::Line, 0x0050_5050),
             (Token::Edge, 0x0094_9799),
             (Token::Ink, 0x00bb_bbbb),
@@ -732,7 +732,7 @@ mod tests {
     fn the_light_and_high_contrast_themes_take_the_artboard_values() {
         let cases = [
             (Token::Deck, 0x00f5_f2e9, 0x0000_0000),
-            (Token::Hull, 0x00e6_e0cf, 0x0026_2626),
+            (Token::Hull, 0x00ca_dcf0, 0x003d_3d3d),
             (Token::Line, 0x00cb_c4b1, 0x008a_8a8a),
             (Token::Edge, 0x006b_6f6e, 0x00ff_ffff),
             (Token::Ink, 0x0012_171c, 0x00ff_ffff),

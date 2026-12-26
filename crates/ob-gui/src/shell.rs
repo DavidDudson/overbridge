@@ -54,7 +54,9 @@ use crate::controller::{
     Controller, DIFF_KEY, MORE_KEY, OPEN_PALETTE, Outcome, SHELL_KEY, TOGGLE_SIDEBAR_KEY,
 };
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
+use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, Placement};
@@ -406,6 +408,7 @@ impl Shell {
             .as_ref()
             .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
         terminals.configure(&section, launch.settings.sock.as_deref());
+        let pane_cap = section.pane_cap;
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -453,7 +456,11 @@ impl Shell {
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
-            diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
+            diffs: {
+                let mut diffs = Diffs::new(root.clone(), launch.theme.clone(), daemon.clone());
+                diffs.set_cap(pane_cap);
+                diffs
+            },
             actions: Actions::new(root.clone(), daemon.clone()),
             root,
             daemon,
@@ -787,6 +794,7 @@ impl Shell {
     }
 
     fn load_column(&mut self, cx: &Context<'_, Self>) {
+        self.reopen_evicted_diff(cx);
         let Some(workspace) = self
             .diff_on_screen()
             .filter(|ws| self.placement(ws) == Placement::Column)
@@ -798,6 +806,17 @@ impl Shell {
             return;
         }
         self.diff_column.read = Some(workspace.clone());
+        self.diffs.ensure(&workspace);
+        self.reload_diff(workspace, cx);
+    }
+
+    /// A full pane left open on a workspace whose diff the cap dropped.
+    fn reopen_evicted_diff(&mut self, cx: &Context<'_, Self>) {
+        let Some(workspace) = self.diff_on_screen().filter(|workspace| {
+            self.placement(workspace) == Placement::Full && !self.diffs.has(workspace)
+        }) else {
+            return;
+        };
         self.diffs.ensure(&workspace);
         self.reload_diff(workspace, cx);
     }
@@ -946,6 +965,12 @@ impl Shell {
         }
     }
 
+    /// None once the pane is gone or no longer follows.
+    fn follow_source(&mut self, workspace: &str) -> Option<Loader> {
+        let following = self.diffs.get(workspace)?.following();
+        following.then(|| self.diffs.loader(workspace))
+    }
+
     /// As the pane's follow mode says.
     fn set_follow(&mut self, workspace: &str, cx: &Context<'_, Self>) {
         let Some(interval) = self
@@ -962,7 +987,8 @@ impl Shell {
             let mut alive = true;
             while alive {
                 cx.background_executor().timer(interval).await;
-                let source = this.update(cx, |shell, _| shell.diffs.loader(&name)).ok();
+                let source = this.update(cx, |shell, _| shell.follow_source(&name));
+                let source = source.ok().flatten();
                 let loaded = load_task(source, cx).await;
                 alive = show_loaded(&this, &name, loaded, cx);
             }
@@ -1434,7 +1460,7 @@ impl Shell {
     }
 
     fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
-        if matches!(view, ViewKey::CheckViews(_)) && !self.tabs.checks_gate.begin() {
+        if !self.tabs.gates.begin(&view) {
             return;
         }
         let reader = Reader::new(view, self.daemon.clone());
@@ -1453,11 +1479,8 @@ impl Shell {
     }
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
-        if matches!(key, ViewKey::CheckViews(_))
-            && self.tabs.checks_gate.finish()
-            && self.open_tab() == Some(Tab::Checks)
-        {
-            self.read_tab(Tab::Checks, cx);
+        if self.tabs.gates.finish(key) && self.tabs.wants(key, self.open_tab()) {
+            self.read_view(key.clone(), cx);
         }
     }
 
@@ -2466,10 +2489,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_) | ViewKey::Checks), body) => {
-                if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
-                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
-                }
+            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks), body) => {
                 self.tab_read(&key, body, cx);
                 false
             }
@@ -2478,6 +2498,13 @@ impl Shell {
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
             Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
+            Event::Stale(ViewKey::Stats) => {
+                if self.open_tab() == Some(Tab::Perf) {
+                    self.read_view(ViewKey::Stats, cx);
+                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
+                false
+            }
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2831,15 +2858,47 @@ impl Shell {
     }
 
     fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
+        let before = self.controller.workspaces().focused().map(str::to_owned);
         let changed = self
             .controller
             .apply_sidebar(body)
             .map_err(|error| format!("bad workspace list: {error}"))?;
         if changed {
+            self.forget_unlisted();
+            self.attach_moved_focus(before.as_deref(), cx);
             cx.notify();
         }
 
         Ok(())
+    }
+
+    /// The tab focus moves to may have had its terminal dropped by the cap.
+    fn attach_moved_focus(&mut self, before: Option<&str>, cx: &mut Context<'_, Self>) {
+        let focused = self.controller.workspaces().focused();
+        if let Some(workspace) = focused.filter(|ws| Some(*ws) != before).map(str::to_owned) {
+            self.session_of(&workspace, cx);
+        }
+    }
+
+    /// Drops what is held for a workspace the list no longer names.
+    fn forget_unlisted(&mut self) {
+        let listed: HashSet<String> = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .map(|card| card.ws.clone())
+            .collect();
+        let listed = |workspace: &str| listed.contains(workspace);
+        self.terminals.retain(listed);
+        self.diffs.retain(listed);
+        self.diff_column.retain(listed);
+        self.composers
+            .retain(|workspace, _| workspace == ORCHESTRATOR || listed(workspace));
+        self.shells.retain(|workspace| listed(workspace));
+        self.editors.retain(|workspace, _| listed(workspace));
+        self.follows.retain(|workspace, _| listed(workspace));
+        self.over.back.retain(|workspace, _| listed(workspace));
     }
 
     fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
@@ -3922,15 +3981,13 @@ impl Shell {
 
     /// A click starts it.
     fn suggestion_row(&self, item: &WorkRow, row: Div, cx: &Context<'_, Self>) -> AnyElement {
-        let hull = rgb(self.theme.color(Token::Hull).hex());
         let call = start_call(&item.repo, &item.id);
 
         row.id(SharedString::from(format!(
             "suggested-{}-{}",
             item.repo, item.id
         )))
-        .cursor_pointer()
-        .hover(move |style| style.bg(hull))
+        .clickable(&self.theme)
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.carry_out(Outcome::Act(call.clone()), window, cx);
             cx.notify();
@@ -6080,6 +6137,8 @@ impl Shell {
             .flex()
             .flex_col()
             .flex_none()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
             .children(self.list_status())
             .child(
                 div()
@@ -6145,7 +6204,16 @@ impl Shell {
                 pr_header::height(&self.header(), self.apps_present()),
             );
             let shell = cx.entity().downgrade();
-            let row = move |index: usize, line: Div| turn_row(shell.clone(), index, line);
+            let theme = &self.theme;
+            let cursor = parts
+                .rows
+                .as_deref()
+                .and_then(|rows| rows.iter().position(|row| row.selected));
+            let row = move |index: usize, line: Div| {
+                let line = line.clickable_unless(cursor == Some(index), theme);
+                turn_row(shell.clone(), index, line)
+            };
+            let summary_hover = paint(theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
             turns_drawer(&self.theme, budget, &parts, edge, &row).child(
                 div()
                     .id("turns-summary")
@@ -6155,6 +6223,8 @@ impl Shell {
                     .right_0()
                     .h(px(drawer_height(None, 0.0)))
                     .cursor_pointer()
+                    // It lies over the summary's text, so its fill lets that show through.
+                    .hover(move |style| style.bg(summary_hover))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
             )
         });
@@ -6489,9 +6559,10 @@ fn list_pointer(
     }
 }
 
+const SUMMARY_HOVER_OPACITY: f32 = 0.6;
+
 fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
     line.id(("turn-row", index))
-        .cursor_pointer()
         .on_click(move |_, window, cx| {
             shell
                 .update(cx, |shell, cx| shell.click_turns(index, window, cx))
@@ -7143,6 +7214,54 @@ mod tests {
         let got = [focused(cx), focused(cx)];
 
         assert_eq!(got, [Some("early".to_owned()), Some("late".to_owned())]);
+    }
+
+    #[gpui::test]
+    fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let (shell, cx) = bare_shell(cx);
+
+        let held = shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            let listed = shell.controller.workspaces().cards()[0].ws.clone();
+            for ws in [listed.as_str(), "gone"] {
+                shell.shells.insert(ws.to_owned());
+                shell.diffs.ensure(ws);
+            }
+            shell.root_composer();
+            shell.forget_unlisted();
+
+            (
+                [listed.as_str(), "gone"]
+                    .map(|ws| (shell.shells.contains(ws), shell.diffs.has(ws))),
+                shell.composers.contains_key(ORCHESTRATOR),
+            )
+        });
+
+        assert_eq!(held, ([(true, true), (false, false)], true));
+    }
+
+    #[gpui::test]
+    fn the_tab_that_takes_over_from_a_removed_workspace_has_a_terminal(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+        without["workspaces"]
+            .as_array_mut()
+            .expect("rows")
+            .retain(|row| row["ws"] != "ws2");
+        let (shell, cx) = bare_shell(cx);
+
+        let started = shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.controller.open_workspace("ws2");
+            shell.take_sidebar(&without.to_string(), cx).expect("reads");
+            let id = session_id("ws1", shell.kind_of("ws1"));
+
+            !matches!(shell.terminals.view(&id), Err(message) if message == "Not started")
+        });
+
+        assert!(started);
     }
 
     #[gpui::test]

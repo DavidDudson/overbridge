@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::controls::clickable::Clickable as _;
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, point, px, rgb,
@@ -75,7 +76,6 @@ pub(crate) fn table(
     let paint = |token: Token| rgb(theme.color(token).hex());
     let on_column: OnColumn = Rc::new(on_column);
     let on_row: OnRow = Rc::new(on_row);
-    let hull = paint(Token::Hull);
     let head = div()
         .flex()
         .flex_none()
@@ -88,8 +88,7 @@ pub(crate) fn table(
             let on_column = Rc::clone(&on_column);
             cell(column.kind)
                 .id(("table-column", at))
-                .cursor_pointer()
-                .hover(move |style| style.bg(hull))
+                .clickable(theme)
                 .on_click(move |_, window, cx| on_column(at, window, cx))
                 .child(heading(*column, at, table))
         }));
@@ -109,8 +108,7 @@ pub(crate) fn table(
             .h(px(f32::from(size::ROW)))
             .items_center()
             .bg(fill)
-            .cursor_pointer()
-            .hover(move |style| if selected { style } else { style.bg(hull) })
+            .clickable_unless(selected, theme)
             .on_click(move |_, window, cx| on_row(&id, window, cx))
             .children(row.cells.iter().zip(&table.columns).map(|(value, column)| {
                 cell(column.kind)

@@ -197,7 +197,11 @@ impl Controller {
         window_available: bool,
     ) -> Self {
         Self {
-            workspaces: fleet(workspaces.with_open(sidebar::first_open())),
+            workspaces: fleet(
+                sidebar::first_open()
+                    .chain([ob_state::REVIEWS])
+                    .fold(workspaces, Workspaces::with_open),
+            ),
             latest: Vec::new(),
             held: None,
             peek: Peek::Off,
@@ -1583,7 +1587,7 @@ mod tests {
         controller.press(&group, None);
         assert_eq!(block(&controller).as_deref(), Some("web"));
         controller.press(&group, None);
-        assert_eq!(block(&controller).as_deref(), Some("quiet"));
+        assert_eq!(block(&controller).as_deref(), Some("Idle"));
 
         controller.press(&group, None);
         controller.hover("a", true);
@@ -1595,7 +1599,7 @@ mod tests {
         controller.hover("a", true);
         controller.apply_sidebar(&body(serde_json::json!({})))?;
         assert_eq!(controller.arrangement().grouping, None);
-        assert_eq!(block(&controller).as_deref(), Some("quiet"));
+        assert_eq!(block(&controller).as_deref(), Some("Idle"));
         Ok(())
     }
 

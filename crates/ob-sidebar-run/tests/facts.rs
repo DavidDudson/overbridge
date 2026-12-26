@@ -13,7 +13,9 @@ mod cases {
         move |ws| {
             let text = std::fs::read_to_string(meta.join(format!("top/{ws}.json"))).ok()?;
 
-            serde_json::from_str(&text).ok()
+            serde_json::from_str(&text)
+                .ok()
+                .filter(|raw| ob_sidebar::top_cache_fault(raw).is_none())
         }
     }
 

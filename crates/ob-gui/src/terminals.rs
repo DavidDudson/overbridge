@@ -16,6 +16,7 @@ use ob_terminal_gpui::{
 
 use crate::agent_attach;
 use crate::daemon::Daemon;
+use crate::recent::Recent;
 
 pub(crate) const ORCHESTRATOR: &str = "@root";
 
@@ -121,6 +122,11 @@ pub(crate) struct Terminals {
     theme: Theme,
     /// Likewise.
     cursor_blink: bool,
+    /// The workspace and kind of each slot.
+    owners: BTreeMap<String, (String, PaneKind)>,
+    /// The live slots.
+    recent: Recent,
+    cap: usize,
 }
 
 impl Terminals {
@@ -133,6 +139,9 @@ impl Terminals {
             agents: None,
             resumes: BTreeMap::new(),
             theme,
+            owners: BTreeMap::new(),
+            recent: Recent::default(),
+            cap: usize::from(GuiViewsSection::default().pane_cap),
         }
     }
 
@@ -143,6 +152,7 @@ impl Terminals {
 
     pub(crate) fn configure(&mut self, section: &GuiViewsSection, sock: Option<&Path>) {
         self.cursor_blink = section.cursor_blink;
+        self.cap = usize::from(section.pane_cap);
         if let Some(sock) = sock {
             let daemon = || Daemon::new(sock.to_path_buf(), std_duration(section.config_timeout));
             self.attach_agents(section.agent_attach.then(daemon));
@@ -163,6 +173,11 @@ impl Terminals {
     /// Starts a shell or editor that is not running; the agent is only attached. A failure stays as the pane's message.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
+        self.open(workspace, kind, id.clone(), cx);
+        self.keep(id, (workspace, kind));
+    }
+
+    fn open(&mut self, workspace: &str, kind: PaneKind, id: String, cx: &mut App) {
         if kind == PaneKind::Claude
             && let Some(daemon) = self.agents.clone()
         {
@@ -184,8 +199,9 @@ impl Terminals {
     pub(crate) fn ensure_orchestrator(&mut self, daemon: Option<&Daemon>, cx: &mut App) {
         let id = Self::orchestrator_id();
         if self.is_over(&id) || matches!(self.slots.get(&id), Some(Slot::Failed(_))) {
-            self.slots.remove(&id);
+            self.close(&id);
         }
+        let slot = id.clone();
         match self.agents.clone().or_else(|| daemon.cloned()) {
             Some(daemon) => self.attach_agent(&daemon, (ORCHESTRATOR, id), cx),
             None => {
@@ -195,6 +211,36 @@ impl Terminals {
                 );
             }
         }
+        self.keep(slot, (ORCHESTRATOR, PaneKind::Claude));
+    }
+
+    /// Marks the slot as just used and drops the panes over the cap. Dropping detaches: the program runs on and a
+    /// later attach replays it. An editor is kept, since its exit is read from the pane.
+    fn keep(&mut self, id: String, (workspace, kind): (&str, PaneKind)) {
+        if matches!(self.slots.get(&id), Some(Slot::Live(_))) {
+            self.recent.touch(&id);
+        }
+        self.owners.insert(id, (workspace.to_owned(), kind));
+        let owners = &self.owners;
+        let editor = |id: &str| matches!(owners.get(id), Some((_, PaneKind::Editor)));
+        for gone in self.recent.evict(self.cap, editor) {
+            self.slots.remove(&gone);
+            self.owners.remove(&gone);
+        }
+    }
+
+    /// Closes the panes of every workspace `listed` does not name; the orchestrator's stays.
+    pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
+        let gone: Vec<String> = self
+            .owners
+            .iter()
+            .filter(|(_, (workspace, _))| workspace != ORCHESTRATOR && !listed(workspace))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in gone {
+            self.close(&id);
+        }
+        self.resumes.retain(|workspace, _| listed(workspace));
     }
 
     /// Never starts a session: one made here would carry none of the workspace's launch arguments, environment or supervisor.
@@ -253,6 +299,7 @@ impl Terminals {
     ) -> String {
         let id = editor_session_id(workspace, file);
         if self.slots.contains_key(&id) {
+            self.keep(id.clone(), (workspace, PaneKind::Editor));
             return id;
         }
         match editor_argv(&editor_setup(), file, line) {
@@ -265,6 +312,7 @@ impl Terminals {
                     .insert(id.clone(), Slot::Failed(error.to_string()));
             }
         }
+        self.keep(id.clone(), (workspace, PaneKind::Editor));
         id
     }
 
@@ -307,6 +355,8 @@ impl Terminals {
     /// Asking for it again starts it anew.
     pub(crate) fn close(&mut self, id: &str) {
         self.slots.remove(id);
+        self.owners.remove(id);
+        self.recent.forget(id);
     }
 
     /// Without Enter, so the user sees it first. Says why when there is no shell pane or no session on record.
@@ -364,6 +414,9 @@ impl Terminals {
             if let Slot::Live(pane) = slot {
                 pane.set_visible(other == id);
             }
+        }
+        if matches!(self.slots.get(id), Some(Slot::Live(_))) {
+            self.recent.touch(id);
         }
         match self.slots.get_mut(id) {
             Some(Slot::Live(pane)) => Ok(pane.view()),

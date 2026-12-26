@@ -557,7 +557,7 @@
           "type": "array"
         },
         "review": {
-          "description": "The workspace reviews someone's PR.",
+          "description": "A review environment, listed apart from the groups.",
           "type": "boolean"
         },
         "state": {

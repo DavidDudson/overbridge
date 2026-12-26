@@ -111,6 +111,7 @@ impl RenderOnce for SegmentedControl {
                 .text_size(px(f32::from(text::LABEL.size)))
                 .bg(colour(fill))
                 .text_color(colour(ink))
+                .cursor_pointer()
         });
         let group = ToggleGroup::new(self.id)
             .segmented()

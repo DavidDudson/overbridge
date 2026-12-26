@@ -870,6 +870,14 @@
           "type": "boolean",
           "default": true
         },
+        "pane-cap": {
+          "description": "How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 8
+        },
         "list-width": {
           "description": "The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.",
           "type": "integer",
