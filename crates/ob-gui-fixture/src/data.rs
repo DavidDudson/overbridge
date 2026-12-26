@@ -51,6 +51,8 @@ const COMPONENTS: &str = include_str!("../../../proto/fixtures/gui/gui-component
 const CHECKS_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
 const CHECKS_RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
 const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
+const TASKS: &str = include_str!("../../../proto/fixtures/gui/gui-tasks.full.json");
+const INBOX: &str = include_str!("../../../proto/fixtures/gui/gui-inbox.full.json");
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
 const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
 const FINISHED_SUMMARY: &str =
@@ -413,6 +415,8 @@ fn serve(views: &Views) -> Table {
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
+    put("/view/tasks/ws1".to_owned(), &load(TASKS));
+    put("/view/inbox/ws1".to_owned(), &load(INBOX));
     put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
     put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
     for window in ["1h", "24h", "7d", "all"] {
@@ -644,6 +648,7 @@ mod tests {
                 "/view/finished/w2",
                 "/view/finished/w3",
                 "/view/held/app-review-7",
+                "/view/inbox/ws1",
                 "/view/local/ws1",
                 "/view/local/ws2",
                 "/view/menu/ws1",
@@ -663,6 +668,7 @@ mod tests {
                 "/view/review",
                 "/view/sidebar",
                 "/view/stats",
+                "/view/tasks/ws1",
                 "/view/top/ws1",
                 "/view/top/ws2",
                 "/view/turns/ws1",

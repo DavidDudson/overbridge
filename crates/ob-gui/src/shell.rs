@@ -66,6 +66,8 @@ use crate::finished_view;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
+use crate::indicators;
+use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{
@@ -1229,6 +1231,7 @@ impl Shell {
             shown: None,
             details_open: false,
             over_details: false,
+            indicators: indicators::Watch::default(),
             log: None,
             link,
             _listen: listen,
@@ -1639,7 +1642,8 @@ impl Shell {
     }
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
-        if self.tabs.gates.finish(key) && self.tabs.wants(key, self.open_tab()) {
+        let peeked = self.peeked_view().as_ref() == Some(key);
+        if self.tabs.gates.finish(key) && (peeked || self.tabs.wants(key, self.open_tab())) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -1757,6 +1761,9 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
+        if (self.top.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
+            cx.notify();
+        }
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.review_diff.stale();
             self.tabs.held().stale();
@@ -2861,6 +2868,7 @@ impl Shell {
             if failure.is_none() {
                 self.sync_top(cx);
                 self.revive_agent(cx);
+                self.reread_peek(cx);
             }
             self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
             self.suggest_when_empty(cx);
@@ -5762,8 +5770,38 @@ impl Shell {
             }
             Press::App(row) => self.press_app(&row, cx),
             Press::AppLog(row) => self.show_app_log(&row, cx),
+            Press::Indicator(act) => self.peek_indicator(act, cx),
         }
         cx.notify();
+    }
+
+    /// The view the open indicator popover lists.
+    fn peeked_view(&self) -> Option<ViewKey> {
+        self.top.as_ref()?.indicators.wanted()
+    }
+
+    fn reread_peek(&self, cx: &Context<'_, Self>) {
+        if let Some(key) = self.peeked_view() {
+            self.read_view(key, cx);
+        }
+    }
+
+    fn peek_indicator(&mut self, act: indicators_view::Act, cx: &Context<'_, Self>) {
+        let Some(top) = self.top.as_mut() else {
+            return;
+        };
+        let ws = top.host.ws().to_owned();
+        let before = top.indicators.wanted();
+        top.indicators = std::mem::take(&mut top.indicators).changed(&ws, |peek| match act {
+            indicators_view::Act::Press(kind) => peek.pressed(kind),
+            indicators_view::Act::OverButton(kind, over) => peek.over_button(kind, over),
+            indicators_view::Act::OverPanel(over) => peek.over_panel(over),
+            indicators_view::Act::PressedOutside => peek.pressed_outside(),
+        });
+        let after = top.indicators.wanted();
+        if let Some(key) = after.filter(|key| before.as_ref() != Some(key)) {
+            self.read_view(key, cx);
+        }
     }
 
     fn header_bar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -5789,7 +5827,17 @@ impl Shell {
         let menu = self.apps.menu(workspace);
         let uses = self.apps.uses(workspace);
         let fallback = top.host.headline().unwrap_or_else(|| workspace.to_owned());
+        let face = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == workspace)
+            .map_or_default(|card| card.face.clone());
+        let peek = top.indicators.shown(workspace);
         let bar = Bar {
+            indicators: indicators::indicators(&face),
+            peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
             open: top.details_open,
             collapsed: self.context.fold == Fold::Folded,
             fallback: Some(&fallback),

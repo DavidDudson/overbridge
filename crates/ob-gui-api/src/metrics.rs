@@ -82,6 +82,8 @@ values! {
     CARD_GAP = 12,
     PRIORITY_ICON = 14,
     HOVER_CARD = 378,
+    INDICATOR_POPOVER = 432,
+    INDICATOR_POPOVER_HEIGHT = 480,
     HOVER_LABEL = 72,
     TRACK_STEP = 8,
     /// One step of the card's step meter.

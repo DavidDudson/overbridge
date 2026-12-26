@@ -234,6 +234,8 @@ impl Tabs {
             | ViewKey::Diff(_)
             | ViewKey::DiffPanel(_)
             | ViewKey::Procs
+            | ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
             | ViewKey::Thread => true,
         }
     }
@@ -300,6 +302,8 @@ impl Tabs {
             | ViewKey::Proposals
             | ViewKey::Diff(_)
             | ViewKey::DiffPanel(_)
+            | ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
             | ViewKey::Thread => false,
         }
     }

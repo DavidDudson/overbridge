@@ -202,6 +202,9 @@ pub struct Input {
     /// Unread inbox events, by workspace.
     #[serde(default)]
     pub inbox: BTreeMap<String, u64>,
+    /// Unread events delivery gave up on, by workspace.
+    #[serde(default)]
+    pub stuck: BTreeMap<String, u64>,
     /// The last few tool calls, newest first, by workspace.
     #[serde(default)]
     pub tools: BTreeMap<String, Vec<RecentTool>>,
@@ -503,6 +506,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     turn: input.turns.get(ws).cloned().map(Into::into),
                     remove_error: work.remove_error.clone().filter(|why| !why.is_empty()),
                     inbox_unread: input.inbox.get(ws).copied(),
+                    inbox_stuck: input.stuck.get(ws).copied(),
                     recent_tools: input.tools.get(ws).cloned().unwrap_or_default(),
                     repos: work
                         .repos

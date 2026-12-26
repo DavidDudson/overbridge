@@ -9,6 +9,8 @@ use ob_state::{Group, Segment, StageGroup, segments};
 use super::surface;
 use crate::context_gauge::ContextGauge;
 use crate::fonts::Typeset as _;
+use crate::indicators::{Indicator, indicators};
+use crate::indicators_view;
 use crate::step_list::rows;
 use crate::workspace_card::{PriorityMark, priority_mark, segment_token};
 
@@ -50,8 +52,7 @@ pub(crate) struct HoverLook {
     checks: Option<String>,
     context: Option<u64>,
     turn: Option<String>,
-    tasks: String,
-    inbox: String,
+    indicators: [Indicator; 3],
     tools: Vec<String>,
 }
 
@@ -192,11 +193,7 @@ impl HoverLook {
             turn: face
                 .turn
                 .map(|turn| turn_line(turn, card.activity == Activity::Busy)),
-            tasks: card.tasks.clone().unwrap_or_else(|| "None".to_owned()),
-            inbox: match face.inbox {
-                0 => "Nothing unread".to_owned(),
-                unread => format!("{unread} unread"),
-            },
+            indicators: indicators(face),
             tools: face.tools.iter().map(|line| one_line(line)).collect(),
         }
     }
@@ -308,8 +305,12 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
         .children(look.checks.map(|line| labelled("CI checks", line, theme)))
         .children(context)
         .children(look.turn.map(|line| labelled("Last turn", line, theme)))
-        .child(labelled("Tasks", look.tasks, theme))
-        .child(labelled("Inbox", look.inbox, theme));
+        .child(
+            div()
+                .flex()
+                .gap(px(f32::from(space::S12)))
+                .children(look.indicators.map(|one| indicators_view::mark(one, theme))),
+        );
     let tools = (!look.tools.is_empty()).then(|| {
         part(theme).typeset(text::READOUT).children(
             look.tools
@@ -483,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rows_say_when_there_is_nothing() {
+    fn a_card_with_nothing_has_no_link_and_one_with_unread_counts_them() {
         let empty = HoverLook::of(&card(Vec::new(), Face::default()));
         let unread = HoverLook::of(&card(
             vec![claim(None, &[])],
@@ -496,17 +497,17 @@ mod tests {
         ));
 
         assert_eq!(
-            (
-                empty.title.as_str(),
-                empty.inbox.as_str(),
-                empty.tasks.as_str()
-            ),
-            ("ws1", "Nothing unread", "None")
+            (empty.title.as_str(), empty.indicators.map(|one| one.count)),
+            ("ws1", [0, 0, 0])
         );
         assert_eq!(
-            (unread.inbox.as_str(), unread.link.as_deref(), unread.repos),
             (
-                "2 unread",
+                unread.indicators.map(|one| one.count),
+                unread.link.as_deref(),
+                unread.repos
+            ),
+            (
+                [2, 0, 0],
                 Some("#1 on GitHub"),
                 vec!["app · feat/1-x".to_owned()]
             )

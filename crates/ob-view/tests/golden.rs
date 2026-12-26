@@ -3,8 +3,8 @@
 use ob_perf::gui as perf_views;
 use ob_proto::gui::perf::{Perf, Procs};
 use ob_proto::gui::{
-    Agent, Apps, AppsUsage, Components, HeldReview, Proposals, Prs, Requests, Review, Sidebar,
-    TaskStatus, Top, Turns, Worklist,
+    Agent, Apps, AppsUsage, Components, HeldReview, Inbox, Proposals, Prs, Requests, Review,
+    Sidebar, TaskStatus, Top, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use ob_view::apps::{self, apps};
@@ -12,6 +12,7 @@ use ob_view::apps_usage::{self, apps_usage};
 use ob_view::components::components;
 use ob_view::finished;
 use ob_view::held::{self, held};
+use ob_view::inbox::{self, inbox};
 use ob_view::proposals::{self, proposals};
 use ob_view::prs::{self, prs};
 use ob_view::requests::{self, requests};
@@ -89,6 +90,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             }),
             "gui-finished-summary" => build(&input, &file, |index: finished::Input| {
                 finished::summary(&index)
+            }),
+            "gui-inbox" => build(&input, &file, |index: inbox::Input| -> Inbox {
+                inbox(&index)
             }),
             "gui-held" => build(&input, &file, |index: held::Input| -> HeldReview {
                 held(index)

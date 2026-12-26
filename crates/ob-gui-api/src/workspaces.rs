@@ -91,6 +91,18 @@ pub struct TaskTally {
     pub total: u64,
 }
 
+/// What the inbox and task list still hold, all zero when the server says nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tallies {
+    /// Unread events delivery gave up on.
+    pub inbox_stuck: u64,
+    pub left: u64,
+    pub blocked: u64,
+    pub acs_open: u64,
+    /// Met or skipped.
+    pub acs_settled: u64,
+}
+
 /// Each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Face {
@@ -112,6 +124,7 @@ pub struct Face {
     pub inbox: u64,
     /// None with no task to count.
     pub task_tally: Option<TaskTally>,
+    pub tallies: Tallies,
     /// Newest first, one line each.
     pub tools: Vec<String>,
 }
