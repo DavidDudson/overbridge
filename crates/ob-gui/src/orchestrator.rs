@@ -78,8 +78,14 @@ pub(crate) fn screen(
 
     div()
         .size_full()
-        .debug_selector(|| "orchestrator-pane".to_owned())
-        .child(PaneFrame::new(theme, header, content).keyboard(keyboard))
+        .flex()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .debug_selector(|| "orchestrator-pane".to_owned())
+                .child(PaneFrame::new(theme, header, content).keyboard(keyboard)),
+        )
         .into_any_element()
 }
 
