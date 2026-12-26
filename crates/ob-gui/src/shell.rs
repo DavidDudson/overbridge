@@ -319,6 +319,8 @@ pub(crate) struct Shell {
     stats: FrameStats,
     bench: Option<Task<()>>,
     top: Option<TopState>,
+    /// The panels of a screen that draws none, still fed by their reads.
+    parked: Option<TopState>,
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
     /// How the list's change stream stands, and when it last sent a frame.
@@ -481,6 +483,7 @@ impl Shell {
             stats: FrameStats::default(),
             bench: None,
             top: None,
+            parked: None,
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
@@ -1007,10 +1010,22 @@ impl Shell {
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
         self.sync_screen();
         let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
-            self.top = None;
+            if self.controller.workspaces().focused().is_none() {
+                self.top = None;
+                self.parked = None;
+            } else if self.top.is_some() {
+                self.focus_top(false);
+                self.focus_turns(false);
+                self.parked = self.top.take();
+            }
             self.top_focused = false;
             return;
         };
+        if let Some(parked) = self.parked.take()
+            && parked.host.ws() == ws
+        {
+            self.top = Some(parked);
+        }
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
             return;
         }
@@ -1748,7 +1763,7 @@ impl Shell {
     }
 
     fn active_screen(&self) -> usize {
-        let review = self.controller.workspaces().focused_review();
+        let review = self.controller.workspaces().is_review_focused();
 
         screens::active(self.open_tab(), review)
     }
@@ -2480,7 +2495,8 @@ impl Shell {
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         if let Event::Read(ViewKey::Turns(ws), body) = event {
-            let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
+            let top = self.top.as_mut().or(self.parked.as_mut());
+            let shown = top.filter(|top| top.host.ws() == ws);
             if shown.is_some_and(|top| top.turns.apply(body)) {
                 cx.notify();
                 self.reload_after_turn(ws, cx);
@@ -2558,7 +2574,7 @@ impl Shell {
             return;
         }
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
-            && self.top.is_none()
+            && self.controller.workspaces().focused().is_none()
         {
             self.set_list_state(ListState::Failed(format!("Server: {error}")), cx);
         }
@@ -2568,7 +2584,8 @@ impl Shell {
             self.controller.apply_top(text).unwrap_or_default();
             self.read_menu(ws, cx);
         }
-        if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
+        let top = self.top.as_mut().or(self.parked.as_mut());
+        if top.is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
     }
@@ -2602,7 +2619,7 @@ impl Shell {
         if let Some(daemon) = &self.daemon {
             daemon.set_down(down);
         }
-        if let Some(top) = self.top.as_mut() {
+        if let Some(top) = self.top.as_mut().or(self.parked.as_mut()) {
             top.host.set_down(down);
         }
         if !down && self.notice.as_deref() == Some(DOWN) {
@@ -5756,7 +5773,7 @@ impl Shell {
 
     fn sync_screen(&mut self) {
         let chord = self.controller.awaiting_button();
-        let review = self.controller.workspaces().focused_review();
+        let review = self.controller.workspaces().is_review_focused();
         self.controller
             .enter_screen(screens::shown(self.open_tab(), review));
         // A dropped chord takes its prompt with it.
@@ -6994,6 +7011,35 @@ mod tests {
             gpui_component::Root::new(shell, window, cx)
         });
         (made.expect("a shell"), cx)
+    }
+
+    #[gpui::test]
+    fn the_turns_drawer_stays_open_across_a_screen_without_panels(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+            shell.controller.apply_sidebar(one).expect("reads");
+            shell.controller.open_workspace("work");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| shell.update(cx, |shell, cx| shell.toggle_turns(window, cx)));
+
+        for screen in [Screen::Work, Screen::Fleet] {
+            let row = SCREENS
+                .iter()
+                .find(|row| row.screen == screen)
+                .expect("a row");
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| shell.show_screen(row, window, cx));
+            });
+            cx.run_until_parked();
+        }
+
+        let open = shell.read_with(cx, |shell, _| {
+            shell.top.as_ref().map(|top| top.drawer != Drawer::Shut)
+        });
+        assert_eq!(open, Some(true));
     }
 
     #[gpui::test]

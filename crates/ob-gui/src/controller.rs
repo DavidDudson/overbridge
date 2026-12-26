@@ -608,7 +608,9 @@ impl Controller {
 
     /// Window commands, then the focused workspace's top buttons.
     pub(crate) fn commands(&self) -> (&[Command], &[Command]) {
-        (&self.commands, &self.buttons)
+        let buttons = self.panel_workspace().map_or(&[][..], |_| &self.buttons);
+
+        (&self.commands, buttons)
     }
 
     pub(crate) fn prompt(&self) -> Option<&str> {
@@ -1310,6 +1312,20 @@ mod tests {
     }
 
     #[test]
+    fn top_buttons_are_offered_only_beside_their_panel() {
+        let mut controller = controller();
+        controller.open_workspace("a");
+        controller.apply_top(TOP).expect("reads");
+
+        let offered = [Screen::Work, Screen::Fleet].map(|screen| {
+            controller.enter_screen(screen);
+            !controller.commands().1.is_empty()
+        });
+
+        assert_eq!(offered, [false, true]);
+    }
+
+    #[test]
     fn a_list_key_on_another_screen_expands_before_acting() {
         let mut controller = controller_of(true);
         controller.enter_screen(Screen::Reviews);
@@ -1748,6 +1764,7 @@ mod tests {
     #[test]
     fn a_top_read_adds_its_buttons_to_the_palette() {
         let mut controller = controller();
+        controller.open_workspace("a");
 
         assert_eq!(controller.apply_top(TOP), Ok(()));
 

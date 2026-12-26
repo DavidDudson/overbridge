@@ -347,6 +347,9 @@ impl Workspaces {
         let at = self.position(&self.stops()).unwrap_or(0);
 
         self.listing = listing;
+        if self.focus.is_none() && matches!(listing, Listing::Own | Listing::Reviews) {
+            self.focus = self.last_visited(listing);
+        }
         // With nothing listed the selection waits for the list to come back.
         if listing != Listing::Nothing {
             self.settle(at);
@@ -355,18 +358,33 @@ impl Workspaces {
 
     /// Moves focus off a card `listing` leaves out, to the open tab of it focused last, else to none.
     pub fn turn_to(&mut self, listing: Listing) {
-        let admitted = |ws: &str| self.card(ws).is_some_and(|card| listing.admits(card));
-        if self.focus.as_deref().is_none_or(|ws| !admitted(ws)) {
-            let back = self
-                .visited
-                .iter()
-                .rev()
-                .find(|ws| self.tabs.contains(ws) && admitted(ws));
-            self.focus = back.cloned();
+        let left_out = self
+            .focus
+            .as_deref()
+            .is_none_or(|ws| !self.card(ws).is_some_and(|card| listing.admits(card)));
+        if left_out {
+            self.focus = self.last_visited(listing);
         }
         self.set_listing(listing);
         if let Some(name) = self.focus.clone() {
             self.point_at(&name);
+        }
+    }
+
+    fn last_visited(&self, listing: Listing) -> Option<String> {
+        self.visited
+            .iter()
+            .rev()
+            .find(|ws| {
+                self.tabs.contains(ws) && self.card(ws).is_some_and(|card| listing.admits(card))
+            })
+            .cloned()
+    }
+
+    fn pass_focus(&mut self, at: usize, review: bool) {
+        self.focus = self.successor(at, review);
+        if let Some(name) = self.focus.clone() {
+            self.remember(&name);
         }
     }
 
@@ -378,7 +396,7 @@ impl Workspaces {
     }
 
     #[must_use]
-    pub fn focused_review(&self) -> bool {
+    pub fn is_review_focused(&self) -> bool {
         self.focused()
             .and_then(|ws| self.card(ws))
             .is_some_and(|card| card.review)
@@ -499,7 +517,7 @@ impl Workspaces {
     }
 
     fn swap(&mut self, at: usize, cards: Vec<Card>) {
-        let review = self.focused_review();
+        let review = self.is_review_focused();
         self.cards = cards;
 
         let cards = &self.cards;
@@ -511,7 +529,7 @@ impl Workspaces {
             .as_ref()
             .is_some_and(|name| !self.tabs.contains(name))
         {
-            self.focus = self.successor(self.tabs.len(), review);
+            self.pass_focus(self.tabs.len(), review);
         }
         // the focused card shows in any view, so the selection settles after focus moves
         self.settle(at);
@@ -634,7 +652,7 @@ impl Workspaces {
 
         self.tabs.remove(at);
         if self.focus.as_deref() == Some(name) {
-            self.focus = self.successor(at, review);
+            self.pass_focus(at, review);
             self.settle(row);
         }
     }
@@ -1296,5 +1314,31 @@ mod tests {
         list.close("b");
 
         assert_eq!(list.focused(), Some("a"));
+    }
+
+    #[test]
+    fn returning_to_a_listing_restores_the_tab_left_last() {
+        let mut list = mixed();
+        list.open("a");
+
+        list.turn_to(Listing::Reviews);
+        list.set_listing(Listing::Own);
+
+        assert_eq!(list.focused(), Some("a"));
+    }
+
+    #[test]
+    fn a_tab_focus_passed_to_counts_as_left_last() {
+        let mut list = mixed();
+        for name in ["b", "a", "r"] {
+            list.open(name);
+        }
+        list.open("a");
+
+        list.close("a");
+        list.turn_to(Listing::Reviews);
+        list.turn_to(Listing::Own);
+
+        assert_eq!(list.focused(), Some("b"));
     }
 }
