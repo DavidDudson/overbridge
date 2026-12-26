@@ -347,7 +347,7 @@ fn v_walks_the_check_views_after_procs_and_wraps_to_the_dashboard() {
         "Recent Bash calls (1h)",
         "Recent REPL calls (1h)",
         "Recent tool calls (1h)",
-        "Stats dashboard",
+        "Perf dashboard",
     ] {
         press(&mut pane, &["v"]);
         assert!(screen(&pane).contains(title), "{title}");
