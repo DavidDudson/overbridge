@@ -53,6 +53,7 @@ mod layout;
 mod layout_choice;
 mod layout_fit;
 mod layout_pane;
+mod light_read;
 mod lsp_optin;
 mod merge_cancel;
 mod model;

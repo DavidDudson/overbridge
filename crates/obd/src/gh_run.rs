@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
 use ob_gh::{
-    GhBulk, GhBulkPolicy, GhRequest, GraphQl, Need, ReadOptions, handle_invalidate_with,
-    parse_invalidation, parse_request, request_problem, run_gh_request,
+    GhBulk, GhBulkPolicy, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
+    handle_invalidate_with, parse_invalidation, parse_request, request_problem, run_gh_request,
 };
 use serde_json::{Value, json};
 
@@ -41,6 +41,7 @@ const FORWARD_LIMIT: Duration = Duration::from_millis(800);
 const COUNT_LIMIT: Duration = Duration::from_secs(5);
 
 type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
+type Replying = Pin<Box<dyn Future<Output = String> + Send>>;
 type Counting = Pin<Box<dyn Future<Output = Option<u64>> + Send>>;
 
 /// What `gh-bulk` of the root config says: whether the store is on, and how long it holds things.
@@ -106,6 +107,7 @@ pub struct GhHandle {
     read: Arc<dyn Fn(String) -> Answering + Send + Sync>,
     invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
     comments: Arc<dyn Fn(String, u64) -> Counting + Send + Sync>,
+    raw: Arc<dyn Fn(String) -> Replying + Send + Sync>,
 }
 
 /// What else a write drops, by repo and numbers: the PR context bundles. How many it touched.
@@ -167,6 +169,17 @@ fn live(request: GhRequest) -> GhRequest {
             heads,
             state,
             limit,
+            fresh: true,
+        },
+        GhRequest::Light {
+            repo,
+            numbers,
+            branches,
+            ..
+        } => GhRequest::Light {
+            repo,
+            numbers,
+            branches,
             fresh: true,
         },
         GhRequest::Search { query, limit, .. } => GhRequest::Search {
@@ -271,6 +284,9 @@ impl GhHandle {
                     !settings.enabled,
                 ))
             });
+        let raw_store = Arc::clone(&store_of);
+        let raw: Arc<dyn Fn(String) -> Replying + Send + Sync> =
+            Arc::new(move |query| Box::pin(raw_reply(raw_store(), query, !settings.enabled)));
         let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
             let store = store_of();
             Box::pin(async move { read_body(&store, &body, !settings.enabled).await })
@@ -281,11 +297,33 @@ impl GhHandle {
             read,
             invalidate,
             comments,
+            raw,
         }
+    }
+
+    /// The whole reply to a query of the daemon's own, cached and single-flight; empty when it could not be read.
+    pub(crate) async fn raw(&self, query: String) -> String {
+        (self.raw)(query).await
     }
 
     pub(crate) async fn review_comments(&self, repo: String, number: u64) -> Option<u64> {
         (self.comments)(repo, number).await
+    }
+}
+
+async fn raw_reply<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    query: String,
+    live_read: bool,
+) -> String {
+    let key = format!("raw::{query}");
+    match bulk.raw(&key, &query, &json!({}), live_read).await {
+        Ok(ListRead {
+            value: ListValue::Raw(reply),
+            error: None,
+            ..
+        }) => reply.to_string(),
+        _ => String::new(),
     }
 }
 

@@ -409,6 +409,73 @@ async fn list_reads_are_cached_and_fresh_ones_are_not() {
     );
 }
 
+fn heads_reply() -> Value {
+    json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2099-01-01T00:00:00Z" },
+        "repository": { "h0": { "nodes": [pr_node(7, "OPEN", "SUCCESS", SHA)] } } } })
+}
+
+fn heads_of(repo: &str) -> GhRequest {
+    GhRequest::Heads {
+        repo: repo.into(),
+        heads: vec!["b7".into()],
+        state: "open".into(),
+        limit: 30,
+        fresh: false,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn list_reads_started_together_share_one_query() {
+    let rig = rig_with(|_, _| Ok(heads_reply()), GhBulkPolicy::default());
+    let req = heads_of("o/r");
+
+    let (first, second) = tokio::join!(
+        run_gh_request(&rig.bulk, &req),
+        run_gh_request(&rig.bulk, &req)
+    );
+
+    assert_eq!(first.unwrap(), second.unwrap());
+    assert_eq!(rig.fake.count(), 1);
+}
+
+#[rstest]
+#[case::its_repo("o/r", 2)]
+#[case::another_repo("o/other", 1)]
+#[tokio::test(start_paused = true)]
+async fn a_write_makes_the_lists_of_its_repo_read_again(#[case] wrote: &str, #[case] calls: usize) {
+    let rig = rig_with(|_, _| Ok(heads_reply()), GhBulkPolicy::default());
+    let req = heads_of("o/r");
+    run_gh_request(&rig.bulk, &req).await.unwrap();
+
+    let _touched: usize = rig.bulk.invalidate(wrote, &[7]);
+    run_gh_request(&rig.bulk, &req).await.unwrap();
+
+    assert_eq!(rig.fake.count(), calls);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_light_read_is_cached_and_never_answers_a_full_one() {
+    let rig = rig_with(
+        |_, _| {
+            Ok(
+                json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2099-01-01T00:00:00Z" },
+                "repository": { "i7": { "__typename": "PullRequest", "number": 7, "state": "OPEN" } } } }),
+            )
+        },
+        GhBulkPolicy::default(),
+    );
+    let body = r#"{"op":"light","repo":"o/r","numbers":[7],"branches":[],"fresh":false}"#;
+
+    let first = read(&rig, body).await;
+    let second = read(&rig, body).await;
+
+    assert_eq!(
+        (first.0, &second.1["light"]["i7"]["state"], rig.fake.count()),
+        (200, &json!("OPEN"), 1)
+    );
+    assert_eq!(rig.bulk.peek("o/r", 7), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_failed_list_refresh_serves_the_old_list_with_the_error() {
     let down = Arc::new(AtomicBool::new(false));
