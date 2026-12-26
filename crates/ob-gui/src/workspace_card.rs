@@ -70,7 +70,7 @@ fn plate_of(card: &Card) -> PlateState {
     }
 }
 
-/// Only a card that names a ticket is marked: the class of a ticketless one is a default.
+/// Only a card that names a ticket is marked.
 pub(crate) fn priority_mark(face: &Face) -> Option<PriorityMark> {
     face.item
         .as_ref()
