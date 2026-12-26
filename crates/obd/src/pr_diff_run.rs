@@ -16,9 +16,13 @@ impl PrDiffHandle {
     pub(crate) const fn new(gh: GhClient) -> Self {
         Self { gh }
     }
+
+    pub(crate) const fn gh(&self) -> &GhClient {
+        &self.gh
+    }
 }
 
-fn named(query: Option<&str>) -> Option<(&str, u64, Option<&str>)> {
+pub(crate) fn named(query: Option<&str>) -> Option<(&str, u64, Option<&str>)> {
     let pair = |name: &str| {
         query?
             .split('&')
