@@ -52,6 +52,7 @@ mcp__overbridge__pr_status [any]                overbridge pr status
 mcp__overbridge__pr_reply [workspace]           overbridge pr reply
 mcp__overbridge__pr_resolve [workspace]         overbridge pr resolve
 mcp__overbridge__pr_receipts [workspace]        overbridge pr receipts
+mcp__overbridge__pr_body [any]                  overbridge pr body
 mcp__overbridge__plan_page [workspace]          overbridge plan page
 mcp__overbridge__item_view [any]                overbridge item view
 mcp__overbridge__item_brief [any]               overbridge item brief

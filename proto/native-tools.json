@@ -1296,6 +1296,37 @@
       "description": "Check a receipts manifest (the evidence a PR owes), then publish it as the PR's receipts artifact and put screenshots, recordings and benchmarks in its body; publishing needs pr-artifacts: true in the repo's config. Audited."
     },
     {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "check",
+          "description": "Validate the body",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "type",
+          "description": "PR type: feat, fix, perf, refactor, deps, docs, chore, test or ci",
+          "type": "string",
+          "example": "fix"
+        },
+        {
+          "name": "body",
+          "description": "PR body text",
+          "type": "string",
+          "example": "Why, then change bullets"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "pr_body",
+      "cli": [
+        "pr",
+        "body"
+      ],
+      "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, type block, closing line. Publishes nothing."
+    },
+    {
       "positionals": [
         {
           "name": "manifest",
@@ -2216,7 +2247,8 @@
         {
           "name": "check",
           "description": "Only report onlyMine, staleBase and safeToForce; changes no branch",
-          "type": "boolean"
+          "type": "boolean",
+          "example": true
         }
       ],
       "readOnly": false,

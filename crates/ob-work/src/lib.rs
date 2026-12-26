@@ -42,6 +42,7 @@ mod phase;
 mod plan_page;
 mod pr_act;
 mod pr_automerge;
+mod pr_body;
 mod pr_checks;
 mod pr_context;
 mod pr_receipts;
@@ -103,6 +104,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "reply"],
     &["pr", "resolve"],
     &["pr", "receipts"],
+    &["pr", "body"],
     &["plan", "page"],
     &["whoami"],
     &["phase"],
@@ -231,6 +233,14 @@ fn prs_act(env: &Env, rest: &[&str], io: &mut Io<'_>) -> Exit {
     pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
 }
 
+fn pr_action(env: &Env, server: &dyn Server, asked: (&str, &[&str]), io: &mut Io<'_>) -> Exit {
+    match asked {
+        ("receipts", rest) => pr_receipts::run(env, &GitCli, server, rest, io),
+        ("body", rest) => pr_body::run(rest, &mut std::io::stdin(), io),
+        _ => pr_thread::run(env, &GitCli, server, asked, io),
+    }
+}
+
 /// Run `args` (the words from the command name on), asking `server` what a command reads from it.
 pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -240,12 +250,11 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
         ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
-        ["pr", sub @ ("reply" | "resolve"), rest @ ..] if !pr_thread::shadowed(env, sub) => {
-            pr_thread::run(env, &GitCli, server, (sub, rest), io)
-        }
-        ["pr", "receipts", rest @ ..] if !pr_thread::shadowed(env, "receipts") => {
-            pr_receipts::run(env, &GitCli, server, rest, io)
-        }
+        [
+            "pr",
+            sub @ ("reply" | "resolve" | "receipts" | "body"),
+            rest @ ..,
+        ] if !pr_thread::shadowed(env, sub) => pr_action(env, server, (sub, rest), io),
         ["plan", "page", rest @ ..] => plan_page::run(env, rest, io),
         ["item", rest @ ..] => match rest {
             [

@@ -62,6 +62,7 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     ("new", &["repo"]),
     ("add", &["ws"]),
     ("perf", &[]),
+    ("pr body", &["body-file"]),
     ("propose open", &[]),
     ("prs triage", &["json", "cached"]),
     ("release", &["ws"]),

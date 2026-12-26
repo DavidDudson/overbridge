@@ -62,6 +62,7 @@ These commands cover what the guard would otherwise block. Each acts for this wo
 overbridge repo unlock [repo]               # git says index.lock exists and none of your gits runs: removes that one file once it is 60 s old
 overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or compare a rev; prints its path. `ls`, `rm <path>`; removed with the workspace
 overbridge pr receipts <repo> receipts.json    # check (--check) or publish a PR's evidence (pr-artifacts: true)
+overbridge pr body --check --type fix --body "<body>"   # validate a PR body against the template
 overbridge pr reply <thread-id> --body t    # a bot's review thread on your PR (see pickup); `pr resolve <thread-id>`
 ```
 
