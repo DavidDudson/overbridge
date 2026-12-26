@@ -1,22 +1,62 @@
 use gpui::{AnyElement, IntoElement as _, ParentElement as _, Styled as _, div, px, rgb};
 use ob_gui_api::metrics::{space, text};
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::{ContextUse, Theme, Token};
+use ob_proto::gui::Agent;
 
+use crate::agent_heading::context_fact;
+use crate::agent_picker;
 use crate::fonts::Typeset as _;
 use crate::pane_frame::PaneFrame;
 
 const HEADING: &str = "Orchestrator";
 const ROLE: &str = "Dispatches work; never edits code";
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Facts {
+    model: Option<String>,
+    context: Option<ContextUse>,
+}
+
+impl Facts {
+    pub(crate) fn apply(&mut self, body: &str) -> bool {
+        let Ok(agent) = serde_json::from_str::<Agent>(body) else {
+            return false;
+        };
+        let read = Self {
+            model: agent
+                .settings
+                .map(|settings| agent_picker::picker(&settings, None).words()),
+            context: agent.context.map(|found| ContextUse {
+                pct: found.pct,
+                compacted: found.compacted,
+            }),
+        };
+        let changed = *self != read;
+        *self = read;
+
+        changed
+    }
+}
+
 pub(crate) fn screen(
     theme: &Theme,
     content: AnyElement,
-    agents: AnyElement,
-    agents_width: f32,
+    (agents, agents_width): (AnyElement, f32),
     keyboard: bool,
+    facts: &Facts,
 ) -> AnyElement {
+    let model = facts.model.clone().map(|words| {
+        div()
+            .flex_none()
+            .typeset(text::LABEL)
+            .text_color(rgb(theme.color(Token::InkMuted).hex()))
+            .child(words)
+    });
+    let gauge = facts.context.map(|used| context_fact(theme, used));
+
     let header = div()
         .flex()
+        .w_full()
         .items_center()
         .gap(px(f32::from(space::S8)))
         .child(
@@ -29,7 +69,10 @@ pub(crate) fn screen(
             div()
                 .text_color(rgb(theme.color(Token::InkMuted).hex()))
                 .child(ROLE),
-        );
+        )
+        .child(div().flex_1())
+        .children(model)
+        .children(gauge);
 
     div()
         .size_full()
@@ -48,4 +91,31 @@ pub(crate) fn screen(
                 .child(agents),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_read_gives_the_model_effort_and_context_and_redraws_only_on_a_change() {
+        let body = r#"{"ws":"@root","agent":{"state":"idle"},"settings":{"model":{"value":"opus","source":"role"},"effort":{"value":"high","source":"role"}},"context":{"pct":31,"compacted":false}}"#;
+        let mut facts = Facts::default();
+
+        let changes = [facts.apply(body), facts.apply(body), facts.apply("{}")];
+
+        assert_eq!(changes, [true, false, false]);
+        assert_eq!(
+            facts,
+            Facts {
+                model: Some("Opus, High".to_owned()),
+                context: Some(ContextUse {
+                    pct: 31,
+                    compacted: false
+                }),
+            }
+        );
+    }
 }

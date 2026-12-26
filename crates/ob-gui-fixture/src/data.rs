@@ -541,6 +541,18 @@ pub(crate) fn table(scenario: Scenario) -> Table {
                     body: json!({"error": "the fixture has no session host"}).to_string(),
                 },
             );
+            served.insert(
+                "/view/agent/@root".to_owned(),
+                reply(&json!({
+                    "ws": "@root",
+                    "agent": {"state": "idle"},
+                    "settings": {
+                        "model": {"value": "opus", "source": "role"},
+                        "effort": {"value": "high", "source": "role"},
+                    },
+                    "context": {"pct": 31, "compacted": false},
+                })),
+            );
 
             return served;
         }

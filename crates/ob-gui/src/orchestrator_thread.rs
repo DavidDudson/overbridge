@@ -10,6 +10,7 @@ use ob_gui_chat::{Block, ChatEvent, Tool, Transcript};
 use serde::Deserialize;
 
 use crate::fonts::Typeset as _;
+use crate::orchestrator::Facts;
 use crate::orchestrator_question::Asked;
 use crate::shell::Shell;
 use crate::thread::message::{Author, Message};
@@ -41,6 +42,7 @@ pub(crate) struct OrchestratorThread {
     all: HashSet<String>,
     sent: Option<String>,
     scroll: ScrollHandle,
+    pub(crate) facts: Facts,
 }
 
 pub(crate) fn clean(text: &str) -> String {

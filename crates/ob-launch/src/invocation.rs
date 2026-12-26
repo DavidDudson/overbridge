@@ -136,6 +136,9 @@ fn launch_of_workspace(
 /// # Errors
 /// An unreadable config, state or workspace.
 pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSettings>, Failure> {
+    if ws == "@root" {
+        return orchestrator_settings(env).map(Some);
+    }
     let record = read_workspace(env, ws)?;
 
     if agent_of(&record)? != "claude" {
@@ -151,6 +154,19 @@ pub fn agent_settings(env: &ob_cli::Env, ws: &str) -> Result<Option<AgentSetting
     let role = workspace_role(layers, LaunchRole::Implementer);
 
     Ok(Some(resolve_settings(&own, root.as_ref(), role.as_ref())))
+}
+
+fn orchestrator_settings(env: &ob_cli::Env) -> Result<AgentSettings, Failure> {
+    let parsed = load_root_layers(&env.root.join("config.yml"))
+        .map_err(|fault| Failure::say(fault.to_string()))?;
+
+    Ok(orchestrator_layers(parsed.to_json()))
+}
+
+fn orchestrator_layers(root: &Value) -> AgentSettings {
+    let role = role_of(root, "orchestrator");
+
+    resolve_settings(&role_launch(None, None), None, role.as_ref())
 }
 
 /// The tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
@@ -474,6 +490,24 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[test]
+    fn the_orchestrator_reads_its_own_role_and_no_other() {
+        let root = json!({
+            "agentLaunch": {"claude": {"args": ["--model", "root"]}},
+            "agentRoles": {
+                "implementer": {"model": "i", "effort": "low"},
+                "orchestrator": {"model": "o"},
+            },
+        });
+
+        let settings = orchestrator_layers(&root);
+
+        assert_eq!(
+            (settings.model.value, settings.effort.value),
+            (Some("o".to_owned()), None)
+        );
+    }
 
     const BOTH: &str = r#"{"agentRoles":{"implementer":{"model":"i","effort":"high"},"check-wake":{"model":"w","effort":"low"}}}"#;
 

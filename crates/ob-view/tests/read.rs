@@ -389,6 +389,34 @@ fn a_pr_with_checks_still_running_waits_on_them_instead_of_heading_its_failure()
 }
 
 #[test]
+fn the_orchestrator_view_carries_its_context_and_a_workspace_view_does_not() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    for ws in ["@root", "ws1"] {
+        put(
+            meta,
+            &format!("context/{ws}.json"),
+            &json!({"at": NOW, "pct": 31}),
+        )?;
+    }
+
+    let root = get(meta, "agent/@root").map_err(|err| err.to_string())?;
+    let workspace = get(meta, "agent/ws1").map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        (&root["context"]["pct"], workspace.get("context")),
+        (&json!(31), None)
+    );
+    Ok(())
+}
+
+#[test]
 fn turns_come_from_the_ring_file() -> Res {
     let dir = temp_dir()?;
     let input = read_json(&fixture("gui-input").join("gui-turns.full.json"))?;

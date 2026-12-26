@@ -18,6 +18,7 @@ use ob_gui_views::{
 use ob_section::Section as _;
 
 use crate::daemon::Daemon;
+use crate::terminals::ORCHESTRATOR;
 
 /// Three of the daemon's 15 s heartbeats.
 const STREAM_IDLE: Duration = Duration::from_secs(45);
@@ -91,6 +92,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Prs(PrKind::Reviews),
                 ViewKey::Requests,
                 ViewKey::Proposals,
+                ViewKey::Agent(ORCHESTRATOR.to_owned()),
             ]
         },
         |ws| {
@@ -478,6 +480,7 @@ mod tests {
             || path == "/view/thread"
             || path == "/view/requests"
             || path == "/view/proposals"
+            || path == "/view/agent/@root"
             || path.starts_with("/view/prs")
         {
             out.write_all(b"HTTP/1.0 200 OK\r\n\r\n{}").expect("writes");
@@ -530,6 +533,7 @@ mod tests {
                     | ViewKey::Prs(_)
                     | ViewKey::Requests
                     | ViewKey::Proposals
+                    | ViewKey::Agent(_)
                     | ViewKey::Checks,
                     _,
                 )

@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 12] = [
+const WATCHED_DIRS: [&str; 13] = [
     "",
     "agent",
+    "context",
     "diff-panel",
     "check-queue",
     "history",
@@ -88,6 +89,9 @@ fn is_decorator_record(name: &str) -> bool {
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
+        "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
+            vec!["agent:@root".to_owned()]
+        }
         "agent" => name.strip_suffix(".relaunch.json").map_or_else(
             || {
                 agent_workspace(name).map_or_else(Vec::new, |ws| {
@@ -483,6 +487,10 @@ mod tests {
     #[case("agent", "ws1.launcher.json", &[])]
     #[case("agent", "ws1.relaunch.json", &["agent:ws1"])]
     #[case("agent", "-bad.json", &[])]
+    #[case("agent", "@root.json", &["agent:@root"])]
+    #[case("agent", "@root.turn.json", &["agent:@root"])]
+    #[case("context", "@root.json", &["agent:@root"])]
+    #[case("context", "ws1.json", &[])]
     #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("inbox", "ws1.json.tmp", &[])]
     #[case("propose", "ws1.json", &["proposals"])]

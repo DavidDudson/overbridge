@@ -2413,8 +2413,10 @@ impl Shell {
             return None;
         }
         if let Event::Read(ViewKey::Agent(ws), body) = event {
-            if let Ok(text) = body {
-                self.apply_agent(ws, text, cx);
+            match body {
+                Ok(text) if ws == ORCHESTRATOR => self.apply_orchestrator(&text, cx),
+                Ok(text) => self.apply_agent(ws, text, cx),
+                Err(_) => {}
             }
             return None;
         }
@@ -2429,6 +2431,12 @@ impl Shell {
         }
 
         Some(event)
+    }
+
+    fn apply_orchestrator(&mut self, view: &str, cx: &mut Context<'_, Self>) {
+        if self.thread.facts.apply(view) {
+            cx.notify();
+        }
     }
 
     fn apply_agent(&mut self, ws: String, view: String, cx: &mut Context<'_, Self>) {
@@ -3545,7 +3553,13 @@ impl Shell {
         let beside = f32::from(window.viewport_size().width) - f32::from(size::RAIL);
         let width = agents_width(beside);
 
-        orchestrator::screen(&self.theme, content, agents, width, keyboard)
+        orchestrator::screen(
+            &self.theme,
+            content,
+            (agents, width),
+            keyboard,
+            &self.thread.facts,
+        )
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {

@@ -715,6 +715,8 @@ pub struct Agent {
     /// Absent from a server that predates it, and for an agent that takes no model or effort.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<AgentSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<ContextUse>,
 }
 
 /// A workspace's running browser panel (`overbridge browser open`).

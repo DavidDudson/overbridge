@@ -122,6 +122,25 @@ fn percent(context: ContextUse) -> String {
     format!("{}%{mark}", context.pct)
 }
 
+pub(crate) fn context_fact(theme: &Theme, context: ContextUse) -> AnyElement {
+    let token = if hot(context.pct, 100) {
+        Token::StatusAttention
+    } else {
+        Token::InkMuted
+    };
+
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S4)))
+        .typeset(text::LABEL)
+        .text_color(rgb(theme.color(token).hex()))
+        .child(ContextRing::new(theme, context.pct, token))
+        .child(percent(context))
+        .into_any_element()
+}
+
 impl Heading {
     pub(crate) fn element(self, theme: &Theme, picker: Option<AnyElement>) -> AnyElement {
         let muted = rgb(theme.color(Token::InkMuted).hex());
@@ -133,22 +152,7 @@ impl Heading {
                 .text_color(muted)
                 .child(words)
         };
-        let context = self.context.map(|context| {
-            let token = if hot(context.pct, 100) {
-                Token::StatusAttention
-            } else {
-                Token::InkMuted
-            };
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(f32::from(space::S4)))
-                .typeset(text::LABEL)
-                .text_color(rgb(theme.color(token).hex()))
-                .child(ContextRing::new(theme, context.pct, token))
-                .child(percent(context))
-        });
+        let context = self.context.map(|context| context_fact(theme, context));
 
         div()
             .flex()

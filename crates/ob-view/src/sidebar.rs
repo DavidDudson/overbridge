@@ -206,6 +206,8 @@ fn mains_of(raw: Option<&MainsIn>, now: u64) -> Vec<MainCi> {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AgentInput {
+    #[serde(default)]
+    pub context: Option<ContextUse>,
     pub ws: String,
     #[serde(default)]
     pub agent: Option<AgentIn>,
@@ -420,5 +422,6 @@ pub fn agent(input: AgentInput) -> Agent {
         state: input.state,
         browser: input.browser,
         settings: input.settings,
+        context: input.context,
     }
 }

@@ -9,7 +9,9 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, RequestScript, SidebarDecorator};
+use ob_proto::gui::{
+    BrowserCard, ContextUse, RecentTool, RequestRow, RequestScript, SidebarDecorator,
+};
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_state::{Registry, StateSection};
 use serde::Deserialize as _;
@@ -21,6 +23,8 @@ use crate::{
     tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
+
+const ORCHESTRATOR: &str = "@root";
 
 const SCRIPT_MAX_BYTES: u64 = 64 * 1024;
 
@@ -919,6 +923,35 @@ fn seen_of(
     ))
 }
 
+fn agent_view(
+    meta: &Path,
+    ws: String,
+    probe: Probe<'_>,
+    draw: &Draw<'_>,
+) -> Result<Value, ViewError> {
+    let context = (ws == ORCHESTRATOR)
+        .then(|| context_of(meta, &ws, probe.now_ms))
+        .flatten()
+        .map(|read| ContextUse {
+            pct: read.pct,
+            compacted: read.compacted,
+        });
+    let agent = agent_detail(meta, &ws, probe);
+    let seen = seen_of(draw, &ws, agent.as_ref(), probe)?;
+
+    let drawn = card_of(draw, &ws, agent.as_ref(), &seen);
+
+    model(&sidebar::agent(AgentInput {
+        context,
+        settings: None,
+        browser: browser_card(meta, &ws, probe.alive),
+        agent,
+        turn: turn_summary(meta, &ws),
+        state: Some(drawn),
+        ws,
+    }))
+}
+
 /// [`view`] with the card rows and decorators of `settings`.
 ///
 /// # Errors
@@ -961,21 +994,13 @@ pub fn view_with(
     match (name, arg) {
         ("sidebar", None) => sidebar_view(meta, probe, &draw, settings),
         ("agent", _) => {
-            let ws = for_ws()?;
+            let ws = if arg == Some(ORCHESTRATOR) {
+                ORCHESTRATOR.to_owned()
+            } else {
+                for_ws()?
+            };
 
-            let agent = agent_detail(meta, &ws, probe);
-            let seen = seen_of(&draw, &ws, agent.as_ref(), probe)?;
-
-            let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
-
-            model(&sidebar::agent(AgentInput {
-                settings: None,
-                browser: browser_card(meta, &ws, probe.alive),
-                agent,
-                turn: turn_summary(meta, &ws),
-                state: Some(drawn),
-                ws,
-            }))
+            agent_view(meta, ws, probe, &draw)
         }
         ("turns", _) => {
             let ws = for_ws()?;

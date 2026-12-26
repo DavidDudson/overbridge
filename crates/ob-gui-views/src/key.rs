@@ -134,6 +134,7 @@ impl ViewKey {
             ("stats" | "perf", None) => Some(Self::Stats),
             ("checks", None) => Some(Self::Checks),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
+            ("agent", Some("@root")) => Some(Self::Agent("@root".to_owned())),
             ("agent", Some(ws)) => workspace(ws).map(Self::Agent),
             ("top", Some(ws)) => workspace(ws).map(Self::Top),
             ("turns", Some(ws)) => workspace(ws).map(Self::Turns),
@@ -187,6 +188,7 @@ mod tests {
     #[case::top("top:w1", Some(ViewKey::Top("w1".to_owned())))]
     #[case::turns("turns:w1", Some(ViewKey::Turns("w1".to_owned())))]
     #[case::agent("agent:w1", Some(ViewKey::Agent("w1".to_owned())))]
+    #[case::orchestrator("agent:@root", Some(ViewKey::Agent("@root".to_owned())))]
     #[case::held("held:w1", Some(ViewKey::Held("w1".to_owned())))]
     #[case::diff("diff:w1", Some(ViewKey::Diff("w1".to_owned())))]
     #[case::diff_panel("diff-panel:w1", Some(ViewKey::DiffPanel("w1".to_owned())))]
