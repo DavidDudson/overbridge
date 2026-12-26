@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use ob_proto::gui::{ProposalRow, Proposals};
 use serde::Deserialize;
 
+use crate::whole::whole;
+
 /// Extra fields are ignored.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Stored {
@@ -30,6 +32,50 @@ pub struct Stored {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Input {
     pub batches: BTreeMap<String, Vec<Stored>>,
+    /// Each proposed file as read now, by [`path_of`]; one absent here is not there.
+    #[serde(default)]
+    pub files: BTreeMap<String, Source>,
+}
+
+/// What reading a proposed file gave.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    Text(String),
+    Unreadable(String),
+}
+
+/// The key of a proposed file in [`Input::files`].
+#[must_use]
+pub fn path_of(dir: &str, file: &str) -> String {
+    format!("{dir}/{file}")
+}
+
+impl Stored {
+    /// Still to be decided.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        open(&self.status)
+    }
+}
+
+/// The proposal in its whole file, or why only its hunks can be shown.
+fn in_file(proposal: &Stored, files: &BTreeMap<String, Source>) -> Result<String, String> {
+    if proposal.kind == "reply" {
+        return Err("a reply has no file".to_owned());
+    }
+    let Some(dir) = &proposal.dir else {
+        return Err("the proposal names no folder".to_owned());
+    };
+    let text = match files.get(&path_of(dir, &proposal.file)) {
+        Some(Source::Text(text)) => text.as_str(),
+        Some(Source::Unreadable(why)) => return Err(why.clone()),
+        // a diff that only adds needs no file yet
+        None if proposal.diff.contains("\n@@ -0,0 ") => "",
+        None => return Err("the file is not there".to_owned()),
+    };
+
+    whole(&proposal.file, text, &proposal.diff, proposal.applied).map_err(str::to_owned)
 }
 
 /// Waits on the user: pending, or sent back with a change.
@@ -40,31 +86,44 @@ fn open(status: &str) -> bool {
 /// The open proposals, by workspace name, then number.
 #[must_use]
 pub fn proposals(input: Input) -> Proposals {
+    let files = input.files;
     let mut rows: Vec<ProposalRow> = input
         .batches
         .into_iter()
         .flat_map(|(ws, stored)| {
             stored
                 .into_iter()
-                .filter(|proposal| open(&proposal.status))
-                .map(move |proposal| ProposalRow {
-                    ws: ws.clone(),
-                    id: proposal.id,
-                    rev: proposal.rev,
-                    dir: proposal.dir,
-                    file: proposal.file,
-                    kind: proposal.kind,
-                    why: proposal.why,
-                    diff: proposal.diff,
-                    status: proposal.status,
-                    note: proposal.note,
-                    applied: proposal.applied,
-                    error: proposal.error,
-                })
+                .filter(Stored::is_open)
+                .map(|proposal| row(ws.clone(), proposal, &files))
+                .collect::<Vec<_>>()
         })
         .collect();
 
     rows.sort_by(|left, right| (&left.ws, left.id).cmp(&(&right.ws, right.id)));
 
     Proposals { rows }
+}
+
+fn row(ws: String, proposal: Stored, files: &BTreeMap<String, Source>) -> ProposalRow {
+    let (whole, unshown) = match in_file(&proposal, files) {
+        Ok(whole) => (Some(whole), None),
+        Err(why) => (None, Some(why)),
+    };
+
+    ProposalRow {
+        ws,
+        id: proposal.id,
+        rev: proposal.rev,
+        dir: proposal.dir,
+        file: proposal.file,
+        kind: proposal.kind,
+        why: proposal.why,
+        diff: proposal.diff,
+        status: proposal.status,
+        note: proposal.note,
+        applied: proposal.applied,
+        error: proposal.error,
+        whole,
+        unshown,
+    }
 }

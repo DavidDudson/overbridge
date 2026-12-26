@@ -790,7 +790,18 @@ fn decisions_are_read_from_the_history_of_the_workspaces_in_state() -> Res {
 fn proposals_list_the_open_ones_of_every_batch_and_skip_what_does_not_read() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
-    let input = read_json(&fixture("gui-input").join("gui-proposals.full.json"))?;
+    let app = meta.join("app");
+    fs::create_dir_all(&app).map_err(|err| err.to_string())?;
+    let here = app.display().to_string();
+    let moved = |name: &str| -> Result<Value, String> {
+        let text = read_json(&fixture(name).join("gui-proposals.full.json"))?.to_string();
+        serde_json::from_str(&text.replace("/w/ws1/app", &here)).map_err(|err| err.to_string())
+    };
+    let input = moved("gui-input")?;
+    let readme = &field(&input, "files")?[format!("{here}/README.md")]["text"];
+    fs::write(app.join("README.md"), readme.as_str().unwrap_or_default())
+        .map_err(|err| err.to_string())?;
+    fs::write(app.join("CLAUDE.md"), [0xff_u8]).map_err(|err| err.to_string())?;
 
     put(
         meta,
@@ -802,11 +813,37 @@ fn proposals_list_the_open_ones_of_every_batch_and_skip_what_does_not_read() -> 
 
     assert_eq!(
         get(meta, "proposals").map_err(|err| err.to_string())?,
-        read_json(&fixture("gui").join("gui-proposals.full.json"))?
+        moved("gui")?
     );
     assert_eq!(
         get(&meta.join("none"), "proposals").map_err(|err| err.to_string())?,
         json!({"rows": []})
+    );
+    Ok(())
+}
+
+#[test]
+fn a_proposed_file_outside_its_folder_is_not_read() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let app = meta.join("app");
+    fs::create_dir_all(&app).map_err(|err| err.to_string())?;
+    fs::write(meta.join("outside.md"), "a\n").map_err(|err| err.to_string())?;
+    put(
+        meta,
+        "propose/ws1.json",
+        &json!({"v": 1, "proposals": [{"id": 1, "rev": 1, "dir": app, "file": "../outside.md",
+            "kind": "docs", "why": "w", "diff": "@@ -1 +1 @@\n-a\n+b\n", "status": "pending"}]}),
+    )?;
+
+    let model = get(meta, "proposals").map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        (&model["rows"][0]["unshown"], &model["rows"][0]["whole"]),
+        (
+            &json!("the file is outside the proposal's folder"),
+            &Value::Null
+        )
     );
     Ok(())
 }

@@ -51,7 +51,10 @@ fn coloured(text: &str, colours: &[Colour]) -> Vec<Span> {
 
 fn shown(diff: &str) -> Vec<String> {
     diff.lines()
-        .map(|line| line.replace('\t', "    "))
+        .map(|line| {
+            line.replace('\t', "    ")
+                .replace(|ch: char| ch.is_control(), "")
+        })
         .collect()
 }
 
@@ -117,7 +120,7 @@ fn whole(line: &str) -> ViewLine {
     } else if line.starts_with('+') {
         (Token::InkBright, Some(Mark::Added))
     } else if line.starts_with('-') {
-        (Token::InkMuted, None)
+        (Token::InkBright, Some(Mark::Removed))
     } else {
         (Token::Ink, None)
     };
@@ -170,8 +173,8 @@ struct Side {
 
 const REMOVED: Side = Side {
     sign: "-",
-    token: Token::InkMuted,
-    rest: None,
+    token: Token::InkBright,
+    rest: Some(Mark::Removed),
     word: Mark::RemovedWord,
 };
 

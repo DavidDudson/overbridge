@@ -106,58 +106,60 @@ pub(crate) fn grid(
         .children(unavailable(rows, theme))
 }
 
-pub(crate) fn wrapped(
-    rows: &[ViewLine],
-    theme: &Theme,
-    scroll: &ScrollHandle,
-) -> impl IntoElement + use<> {
-    let paint = |token: Token| rgb(theme.color(token).hex());
-
+/// Wrapped rows that stay put above or below a list that scrolls.
+pub(crate) fn wrapped_block(rows: &[ViewLine], theme: &Theme) -> Div {
     div()
-        .id("wrapped-lines")
-        .size_full()
         .flex()
         .flex_col()
-        .p(px(f32::from(size::DRAWER_PAD)))
-        .overflow_y_scroll()
-        .track_scroll(scroll)
-        .children(rows.iter().map(|row| {
-            if kept_off(row) {
-                return div();
-            }
-            let background = if row.selected {
-                Token::Selected
-            } else {
-                Token::Deck
-            };
-            let last = row.spans.len().saturating_sub(1);
-            let line = div().flex().flex_none().min_h(px(f32::from(size::ICON)));
-            if exact(row) {
-                let fill = row.spans.iter().any(|span| span.mark == Some(Mark::Added));
-                let ground = if fill { Token::DiffAdded } else { background };
-                return line
-                    .bg(paint(ground))
-                    .child(div().flex_1().min_w_0().child(marked(row, theme)));
-            }
-
-            div()
-                .flex()
-                .flex_none()
-                .gap(px(GAP))
-                .bg(paint(background))
-                .children(row.spans.iter().enumerate().map(|(index, span)| {
-                    let run = div()
-                        .text_color(paint(span.token))
-                        .child(span.text.trim_end().to_owned());
-                    if index == last {
-                        run.flex_1().min_w_0()
-                    } else {
-                        run.flex_none()
-                    }
-                }))
-                .min_h(px(f32::from(size::ICON)))
-        }))
+        .flex_none()
+        .px(px(f32::from(size::DRAWER_PAD)))
+        .children(rows.iter().map(|row| wrapped_row(row, theme)))
         .children(unavailable(rows, theme))
+}
+
+pub(crate) fn wrapped_row(row: &ViewLine, theme: &Theme) -> Div {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    if kept_off(row) {
+        return div();
+    }
+    let background = if row.selected {
+        Token::Selected
+    } else {
+        Token::Deck
+    };
+    let last = row.spans.len().saturating_sub(1);
+    let line = div().flex().flex_none().min_h(px(f32::from(size::ICON)));
+    if exact(row) {
+        let filled = |mark: Mark| row.spans.iter().any(|span| span.mark == Some(mark));
+        let ground = match (filled(Mark::Added), filled(Mark::Removed)) {
+            (true, _) => Token::DiffAdded,
+            (false, true) => Token::DiffRemoved,
+            (false, false) => background,
+        };
+        // a filled line under the cursor still shows the cursor
+        let ground = if row.selected {
+            Token::Selected
+        } else {
+            ground
+        };
+
+        return line
+            .bg(paint(ground))
+            .child(div().flex_1().min_w_0().child(marked(row, theme)));
+    }
+
+    line.gap(px(GAP))
+        .bg(paint(background))
+        .children(row.spans.iter().enumerate().map(|(index, span)| {
+            let run = div()
+                .text_color(paint(span.token))
+                .child(span.text.trim_end().to_owned());
+            if index == last {
+                run.flex_1().min_w_0()
+            } else {
+                run.flex_none()
+            }
+        }))
 }
 
 /// Spans that are pieces of one line of text, which a gap between them or a trim would break.
@@ -259,7 +261,13 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
                         .flex()
                         .items_center()
                         .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
-                    Some(Mark::Added | Mark::AddedWord | Mark::RemovedWord | Mark::Fault)
+                    Some(
+                        Mark::Added
+                        | Mark::Removed
+                        | Mark::AddedWord
+                        | Mark::RemovedWord
+                        | Mark::Fault,
+                    )
                     | None => run.child(span.text.trim_end().to_owned()),
                 }
             }))

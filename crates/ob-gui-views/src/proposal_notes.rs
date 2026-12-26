@@ -1,38 +1,47 @@
 use std::collections::BTreeMap;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(crate) struct LineNotes(BTreeMap<usize, String>);
+pub(crate) struct LineNotes {
+    /// The text the rows index: what the user saw when noting, whatever the file does later.
+    seen: String,
+    rows: BTreeMap<usize, String>,
+}
 
 impl LineNotes {
     pub(crate) fn get(&self, row: usize) -> Option<&str> {
-        self.0.get(&row).map(String::as_str)
+        self.rows.get(&row).map(String::as_str)
     }
 
-    pub(crate) fn keep(&mut self, row: usize, text: &str) {
+    pub(crate) fn seen(&self) -> Option<&str> {
+        (!self.rows.is_empty()).then_some(self.seen.as_str())
+    }
+
+    pub(crate) fn keep(&mut self, row: usize, text: &str, seen: &str) {
         match text.trim() {
             "" => self.discard(row),
             kept => {
-                self.0.insert(row, kept.to_owned());
+                seen.clone_into(&mut self.seen);
+                self.rows.insert(row, kept.to_owned());
             }
         }
     }
 
     pub(crate) fn discard(&mut self, row: usize) {
-        self.0.remove(&row);
+        self.rows.remove(&row);
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.0.len()
+        self.rows.len()
     }
 
     pub(crate) fn above(&self, row: usize) -> usize {
-        self.0.range(..row).count()
+        self.rows.range(..row).count()
     }
 
-    pub(crate) fn message(&self, diff: &str) -> Option<String> {
-        let names = line_names(diff);
+    pub(crate) fn message(&self) -> Option<String> {
+        let names = line_names(&self.seen);
         let parts: Vec<String> = self
-            .0
+            .rows
             .iter()
             .filter_map(|(row, text)| {
                 let name = names.get(*row)?.as_ref()?;
@@ -72,6 +81,24 @@ pub(crate) fn line_names(diff: &str) -> Vec<Option<String>> {
         .collect()
 }
 
+/// The row each run of added and removed lines starts on.
+pub(crate) fn change_rows(diff: &str) -> Vec<usize> {
+    let mut inside = false;
+    let mut running = false;
+
+    diff.lines()
+        .enumerate()
+        .filter_map(|(row, line)| {
+            inside |= line.starts_with("@@");
+            let changed = inside && (line.starts_with('+') || line.starts_with('-'));
+            let first = changed && !running;
+            running = changed;
+
+            first.then_some(row)
+        })
+        .collect()
+}
+
 fn hunk_start(header: &str) -> Option<(u64, u64)> {
     let mut words = header.split_whitespace().skip(1);
     let mut start = |sign: char| {
@@ -103,8 +130,15 @@ mod tests {
         #[case] expected: Option<&str>,
     ) {
         let mut notes = LineNotes::default();
-        notes.keep(row, "x");
+        notes.keep(row, "x", DIFF);
 
-        assert_eq!(notes.message(DIFF).as_deref(), expected);
+        assert_eq!(notes.message().as_deref(), expected);
+    }
+
+    #[test]
+    fn a_run_of_changed_lines_is_one_change() {
+        let diff = "--- a/a\n+++ b/a\n@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n+d";
+
+        assert_eq!(change_rows(diff), [4, 7]);
     }
 }

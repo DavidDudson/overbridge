@@ -11,7 +11,8 @@
       "diff": "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1 +1,2 @@\n x\n+y\n",
       "status": "pending",
       "applied": true,
-      "error": "patch does not apply"
+      "error": "patch does not apply",
+      "unshown": "the file is not text"
     },
     {
       "ws": "ws1",
@@ -23,7 +24,8 @@
       "why": "document the flag",
       "diff": "--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n-Set the flag to turn it on.\n+Set the flag to turn it off.\n+It is off by default.\n",
       "status": "changed",
-      "note": "shorter"
+      "note": "shorter",
+      "whole": "--- a/README.md\n+++ b/README.md\n@@ -1,5 +1,6 @@\n # Flags\n \n-Set the flag to turn it on.\n+Set the flag to turn it off.\n+It is off by default.\n \n See the guide.\n"
     }
   ]
 }

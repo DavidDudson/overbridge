@@ -688,8 +688,50 @@ fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
 
         batches.insert(ws.to_owned(), stored);
     }
+    let files = proposed_files(batches.values().flatten());
 
-    model(&proposals::proposals(proposals::Input { batches }))
+    model(&proposals::proposals(proposals::Input { batches, files }))
+}
+
+/// A larger file is shown as hunks.
+const PROPOSED_MAX_BYTES: u64 = 1 << 20;
+
+fn proposed_files<'a>(
+    stored: impl Iterator<Item = &'a proposals::Stored>,
+) -> BTreeMap<String, proposals::Source> {
+    stored
+        .filter(|proposal| proposal.is_open() && proposal.kind != "reply")
+        .filter_map(|proposal| {
+            let dir = proposal.dir.as_deref()?;
+            let source = proposed_file(Path::new(dir), &proposal.file)?;
+
+            Some((proposals::path_of(dir, &proposal.file), source))
+        })
+        .collect()
+}
+
+/// None when there is no such file. One that leads out of `dir` is not read.
+fn proposed_file(dir: &Path, file: &str) -> Option<proposals::Source> {
+    let unreadable = |why: &str| Some(proposals::Source::Unreadable(why.to_owned()));
+    let found = fs::canonicalize(dir.join(file)).ok()?;
+    let inside = fs::canonicalize(dir).is_ok_and(|dir| found.starts_with(dir));
+    if !inside {
+        return unreadable("the file is outside the proposal's folder");
+    }
+    let Ok(meta) = fs::metadata(&found) else {
+        return unreadable("the file cannot be read");
+    };
+    if !meta.is_file() {
+        return unreadable("the path is not a file");
+    }
+    if meta.len() > PROPOSED_MAX_BYTES {
+        return unreadable("the file is over 1 MiB");
+    }
+
+    fs::read_to_string(found).map_or_else(
+        |_| unreadable("the file is not text"),
+        |text| Some(proposals::Source::Text(text)),
+    )
 }
 
 /// None when not a review environment.

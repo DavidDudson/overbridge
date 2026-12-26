@@ -5,6 +5,7 @@
 
 use ob_gui_api::{Highlight, Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{ProposalRow, Proposals};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use crate::call::{ActionCall, Verdict, proposal_decide_call};
@@ -12,7 +13,7 @@ use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::proposal_diff::{coloured_lines, diff_lines};
-use crate::proposal_notes::{LineNotes, line_names};
+use crate::proposal_notes::{LineNotes, change_rows, line_names};
 use crate::slot::Slot;
 
 /// The choice and the proposal it was picked for.
@@ -54,6 +55,14 @@ pub struct ProposalsPane {
     note: Option<String>,
     wanted: Option<String>,
     syntax: Option<Box<dyn Highlight>>,
+    drawn: RefCell<Drawn>,
+}
+
+/// The last text coloured, since a whole file is too much to colour on every draw.
+#[derive(Debug, Default)]
+struct Drawn {
+    of: (String, String),
+    lines: Vec<ViewLine>,
 }
 
 impl ProposalsPane {
@@ -74,6 +83,7 @@ impl ProposalsPane {
             note: None,
             wanted: None,
             syntax: None,
+            drawn: RefCell::default(),
         }
     }
 
@@ -108,9 +118,7 @@ impl ProposalsPane {
             let len = self.slot.model().map_or(0, |model| model.rows.len());
             self.cursor = step(self.cursor, 0, len);
         }
-        if before != self.row().map(|row| (row.ws.clone(), row.id, row.rev)) {
-            self.scroll = 0;
-        }
+        let opened = before != self.row().map(|row| (row.ws.clone(), row.id, row.rev));
         if self
             .all
             .as_ref()
@@ -139,6 +147,9 @@ impl ProposalsPane {
                     .iter()
                     .any(|row| &row.ws == ws && row.id == *id && row.rev == *rev)
             });
+        }
+        if opened {
+            self.scroll = self.opening();
         }
         self.land();
 
@@ -169,7 +180,7 @@ impl ProposalsPane {
             .or_else(|| model.rows.iter().position(of_ws));
         if let Some(index) = found.filter(|index| *index != self.cursor) {
             self.cursor = index;
-            self.scroll = 0;
+            self.scroll = self.opening();
             self.picked = None;
             self.all = None;
         }
@@ -201,23 +212,55 @@ impl ProposalsPane {
         if let Some((_picked, Some(row), _text)) = &self.noting {
             return self.shown_at(*row);
         }
-        let asking = self.picked.is_some()
-            || self.all.is_some()
-            || self.noting.is_some()
-            || self.note.is_some();
-        if asking {
-            return self.lines().len().saturating_sub(1);
-        }
         if self.scroll == 0 {
             return 0;
         }
-        self.shown_at(self.scroll)
+        let lead = if self.row().is_some_and(|row| row.whole.is_some()) {
+            CONTEXT_ABOVE
+        } else {
+            0
+        };
+
+        self.shown_at(self.scroll.saturating_sub(lead))
     }
 
+    /// Where `row` of the diff sits in [`Self::body`].
     fn shown_at(&self, row: usize) -> usize {
         let above = self.line_notes().map_or(0, |notes| notes.above(row));
 
-        self.head_len().saturating_add(row).saturating_add(above)
+        row.saturating_add(above)
+    }
+
+    /// What the proposal is drawn and noted from: the text its notes were taken on, else the whole file, else the hunks.
+    fn text_of<'a>(&'a self, row: &'a ProposalRow) -> &'a str {
+        self.notes
+            .get(&(row.ws.clone(), row.id, row.rev))
+            .and_then(LineNotes::seen)
+            .or(row.whole.as_deref())
+            .unwrap_or(&row.diff)
+    }
+
+    fn text(&self) -> &str {
+        self.row().map_or("", |row| self.text_of(row))
+    }
+
+    /// The line a proposal opens on: the first change of its whole file.
+    fn opening(&self) -> usize {
+        self.row()
+            .filter(|row| row.whole.is_some())
+            .and_then(|row| change_rows(self.text_of(row)).first().copied())
+            .unwrap_or_default()
+    }
+
+    fn step_change(&mut self, forward: bool) {
+        let rows = change_rows(self.text());
+        let next = if forward {
+            rows.into_iter().find(|row| *row > self.scroll)
+        } else {
+            rows.into_iter().rev().find(|row| *row < self.scroll)
+        };
+        self.note = None;
+        self.scroll = next.unwrap_or(self.scroll);
     }
 
     fn line_notes(&self) -> Option<&LineNotes> {
@@ -281,21 +324,14 @@ impl ProposalsPane {
     fn move_cursor(&mut self, delta: isize) {
         let len = self.slot.model().map_or(0, |model| model.rows.len());
         self.cursor = step(self.cursor, delta, len);
-        self.scroll = 0;
+        self.scroll = self.opening();
         self.note = None;
         self.picked = None;
         self.all = None;
     }
 
-    fn head_len(&self) -> usize {
-        let above = usize::from(self.slot.error().is_some());
-        let head = self.row().map_or(0, |row| header(row, 0, 0).len());
-
-        above.saturating_add(head)
-    }
-
     fn scroll_diff(&mut self, delta: isize) {
-        let len = self.row().map_or(0, |row| row.diff.lines().count());
+        let len = self.text().lines().count();
         self.note = None;
         self.scroll = step(self.scroll, delta, len);
     }
@@ -357,9 +393,7 @@ impl ProposalsPane {
             return;
         }
         let at = self.scroll;
-        let named = self
-            .row()
-            .is_some_and(|row| line_names(&row.diff).get(at).is_some_and(Option::is_some));
+        let named = line_names(self.text()).get(at).is_some_and(Option::is_some);
         if !named {
             self.note = Some("Move to a line of the change first".to_owned());
             return;
@@ -391,7 +425,7 @@ impl ProposalsPane {
         let mut call = call_for(picked);
         let lines = self.row_of(picked).and_then(|row| {
             let key = (row.ws.clone(), row.id, row.rev);
-            self.notes.get(&key)?.message(&row.diff)
+            self.notes.get(&key)?.message()
         });
         if let Some(lines) = lines {
             let text = match &picked.verdict {
@@ -506,8 +540,9 @@ impl ProposalsPane {
         };
         let rewrite = matches!(picked.verdict, Verdict::Rewrite(_));
         if let Some(row) = row {
+            let seen = self.text().to_owned();
             let key = (picked.ws, picked.id, picked.rev);
-            self.notes.entry(key).or_default().keep(row, &text);
+            self.notes.entry(key).or_default().keep(row, &text, &seen);
             return;
         }
         if text.trim().is_empty()
@@ -530,8 +565,15 @@ impl ProposalsPane {
         self.send(&picked);
     }
 
+    /// All of it in one list: [`Self::head`], [`Self::body`], then [`Self::foot`].
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
+        [self.head(), self.body(), self.foot()].concat()
+    }
+
+    /// Which proposal this is, to keep above the scrolled text.
+    #[must_use]
+    pub fn head(&self) -> Vec<ViewLine> {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let Some(model) = self.slot.model() else {
             if out.is_empty() {
@@ -541,20 +583,33 @@ impl ProposalsPane {
         };
         match self.row() {
             None => out.push(ViewLine::plain("No pending proposals", Token::InkMuted)),
-            Some(row) => {
-                out.extend(header(row, self.cursor, model.rows.len()));
-                out.extend(self.noted_diff(row));
-                out.push(ViewLine::plain("", Token::Ink));
-                let listed = self.all.iter().flat_map(|all| &all.names);
-                out.extend(listed.map(|name| ViewLine::plain(name.clone(), Token::Ink)));
-                let prompt = self.prompt();
-                out.extend(
-                    prompt
-                        .split('\n')
-                        .filter(|line| !line.is_empty())
-                        .map(|line| ViewLine::plain(line, Token::InkBright)),
-                );
-            }
+            Some(row) => out.extend(header(row, self.cursor, model.rows.len())),
+        }
+
+        out
+    }
+
+    /// The change, in its file where obd could read it.
+    #[must_use]
+    pub fn body(&self) -> Vec<ViewLine> {
+        self.row().map_or_else(Vec::new, |row| self.noted_diff(row))
+    }
+
+    /// What is being asked, to keep below the scrolled text.
+    #[must_use]
+    pub fn foot(&self) -> Vec<ViewLine> {
+        let mut out = Vec::new();
+        if self.row().is_some() {
+            out.push(ViewLine::plain("", Token::Ink));
+            let listed = self.all.iter().flat_map(|all| &all.names);
+            out.extend(listed.map(|name| ViewLine::plain(name.clone(), Token::Ink)));
+            let prompt = self.prompt();
+            out.extend(
+                prompt
+                    .split('\n')
+                    .filter(|line| !line.is_empty())
+                    .map(|line| ViewLine::plain(line, Token::InkBright)),
+            );
         }
         if let Some(note) = &self.note {
             out.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
@@ -563,14 +618,31 @@ impl ProposalsPane {
         out
     }
 
+    /// Whether the proposal shown is in its whole file.
+    #[must_use]
+    pub fn whole(&self) -> bool {
+        self.row().is_some_and(|row| row.whole.is_some())
+    }
+
+    fn coloured(&self, row: &ProposalRow) -> Vec<ViewLine> {
+        let diff = self.text_of(row);
+        let mut drawn = self.drawn.borrow_mut();
+        if drawn.of.0 != row.file || drawn.of.1 != diff {
+            drawn.lines = match &self.syntax {
+                // A reply's text is prose, not the file's source.
+                Some(syntax) if row.kind != "reply" => {
+                    coloured_lines(diff, &row.file, syntax.as_ref())
+                }
+                _ => diff_lines(diff),
+            };
+            drawn.of = (row.file.clone(), diff.to_owned());
+        }
+
+        drawn.lines.clone()
+    }
+
     fn noted_diff(&self, row: &ProposalRow) -> Vec<ViewLine> {
-        let diff = row.diff.as_str();
-        let drawn = match &self.syntax {
-            // A reply's text is prose, not the file's source.
-            Some(syntax) if row.kind != "reply" => coloured_lines(diff, &row.file, syntax.as_ref()),
-            _ => diff_lines(diff),
-        };
-        let names = line_names(diff);
+        let names = line_names(self.text_of(row));
         let writing = match &self.noting {
             Some((_picked, Some(row), text)) => Some((*row, text.as_str())),
             _ => None,
@@ -578,7 +650,7 @@ impl ProposalsPane {
         let kept = self.line_notes();
         let mut out = Vec::new();
 
-        for (index, mut line) in drawn.into_iter().enumerate() {
+        for (index, mut line) in self.coloured(row).into_iter().enumerate() {
             line.selected = index == self.scroll;
             out.push(line);
             let name = names
@@ -668,6 +740,12 @@ fn header(row: &ProposalRow, index: usize, total: usize) -> Vec<ViewLine> {
         format!("why   {}", row.why),
         Token::InkMuted,
     ));
+    let view = match (&row.whole, &row.unshown) {
+        (Some(whole), _) => Some(format!("view  whole file · {}", changes(whole))),
+        (None, Some(why)) => Some(format!("view  hunks only: {why}")),
+        (None, None) => None,
+    };
+    out.extend(view.map(|view| ViewLine::plain(view, Token::InkMuted)));
     if let Some(note) = &row.note {
         out.push(ViewLine::plain(format!("asked {note}"), Token::InkMuted));
     }
@@ -682,12 +760,22 @@ fn header(row: &ProposalRow, index: usize, total: usize) -> Vec<ViewLine> {
     out
 }
 
+fn changes(diff: &str) -> String {
+    match change_rows(diff).len() {
+        1 => "1 change".to_owned(),
+        many => format!("{many} changes"),
+    }
+}
+
 fn reply_body(diff: &str) -> String {
     diff.lines()
         .filter_map(|line| line.strip_prefix('+'))
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+/// Lines kept above the change a whole file is scrolled to.
+const CONTEXT_ABOVE: usize = 3;
 
 const UNDER_AGENT: &str = "An agent runs this window: proposals are for the user";
 
@@ -746,6 +834,8 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "d" => self.choose(Verdict::Deny),
             "c" => self.start_note(),
             "n" => self.start_line_note(),
+            "J" => self.step_change(true),
+            "K" => self.step_change(false),
             "x" => self.discard_line_note(),
             "e" => self.edit_row(),
             "y" => self.confirm(),
@@ -796,6 +886,8 @@ mod tests {
             note: None,
             applied: false,
             error: None,
+            whole: None,
+            unshown: None,
         }
     }
 
@@ -926,6 +1018,85 @@ mod tests {
                 .iter()
                 .any(|line| line.contains("note on line 2:"))
         );
+    }
+
+    fn in_file(whole: &str) -> ProposalRow {
+        ProposalRow {
+            whole: Some(whole.to_owned()),
+            ..row("ws1", 3, 2)
+        }
+    }
+
+    const WHOLE: &str = "@@ -1,7 +1,8 @@\n a\n b\n c\n d\n e\n+f\n g\n-h\n+H";
+
+    fn selected(pane: &ProposalsPane) -> Option<String> {
+        pane.body()
+            .iter()
+            .find(|line| line.selected)
+            .map(ViewLine::text)
+    }
+
+    #[test]
+    fn a_whole_file_opens_on_its_first_change_and_steps_between_them() {
+        let mut pane = pane_with(vec![in_file(WHOLE)], false);
+
+        let opened = (selected(&pane), pane.anchor());
+        press(&mut pane, &["J"]);
+        let next = selected(&pane);
+        press(&mut pane, &["J"]);
+        let last = selected(&pane);
+        press(&mut pane, &["K"]);
+
+        assert_eq!(opened, (Some("+f".to_owned()), 3));
+        assert_eq!(
+            (next, last, selected(&pane)),
+            (
+                Some("-h".to_owned()),
+                Some("-h".to_owned()),
+                Some("+f".to_owned())
+            )
+        );
+    }
+
+    #[test]
+    fn a_note_keeps_its_line_when_the_file_moves_under_it() {
+        let mut pane = pane_with(vec![in_file(WHOLE)], false);
+
+        press(&mut pane, &["n"]);
+        pane.insert("why");
+        press(&mut pane, &["enter"]);
+        serve(&mut pane, vec![in_file("@@ -1,2 +1,3 @@\n new\n a\n+f")]);
+        press(&mut pane, &["a", "y"]);
+
+        let sent = pane.take_call();
+        assert_eq!(
+            sent.first().map(|call| &call.args["note"]),
+            Some(&"line 6: why".into())
+        );
+    }
+
+    #[rstest]
+    #[case::whole(Some(WHOLE), None, "view  whole file · 2 changes")]
+    #[case::hunks(
+        None,
+        Some("a reply has no file"),
+        "view  hunks only: a reply has no file"
+    )]
+    fn the_head_says_what_is_shown(
+        #[case] whole: Option<&str>,
+        #[case] unshown: Option<&str>,
+        #[case] expected: &str,
+    ) {
+        let pane = pane_with(
+            vec![ProposalRow {
+                whole: whole.map(str::to_owned),
+                unshown: unshown.map(str::to_owned),
+                ..row("ws1", 3, 2)
+            }],
+            false,
+        );
+
+        assert!(pane.head().iter().any(|line| line.text() == expected));
     }
 
     #[test]
@@ -1091,7 +1262,7 @@ mod tests {
     }
 
     #[test]
-    fn scrolling_brings_a_diff_line_into_view_and_a_prompt_brings_the_end() {
+    fn scrolling_brings_a_diff_line_into_view_and_a_prompt_leaves_it_there() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
         let mut anchors = vec![pane.anchor()];
 
@@ -1100,7 +1271,7 @@ mod tests {
         press(&mut pane, &["a"]);
         anchors.push(pane.anchor());
 
-        assert_eq!(anchors, [0, 5, 8]);
+        assert_eq!(anchors, [0, 1, 1]);
     }
 
     #[rstest]

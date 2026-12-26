@@ -6,6 +6,7 @@ use ob_gui_api::Token;
 pub enum Mark {
     Silenced,
     Added,
+    Removed,
     AddedWord,
     RemovedWord,
     /// A failure: the window lists it in its error log and leaves its line empty.
