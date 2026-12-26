@@ -68,7 +68,7 @@ paths:
 - Decide the model and effort picker's words and its `model` calls in `agent_picker.rs`; a new model or effort level is a row of its tables.
 - A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. Let every kind leave on its own unless hovered, one that needs you soonest. Keep the stack the same gap from the right edge and from the status bar, over whatever is there. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
-- Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving and the tick that counts down the open diff panel. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
+- Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving, the one shot that takes down a terminal's "Copied" hint and the tick that counts down the open diff panel. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
 - Drive the terminal through obd's session host on `session.sock`: `agent-<ws>` for Claude, `gui-<ws>-<kind>` for the rest, so a restarted GUI reattaches. The agent pane attaches to `agent-<ws>` and never starts one. A GUI attaches as a viewer unless it claims control. Never type Enter for the user into the shell pane.
 - A theme setting (`[gui] theme`, `OB_GUI_THEME`) is a built-in name or a file path; a file names its `base` or takes Darcula. A built-in theme is a row of `BUILTINS` in `theme.rs` and passes every floor. Label a `primary` fill with `primary_ink`.
 - Write a bad theme file or env entry to stderr and fall back to the built-in theme. Never apply a theme half way. `OB_GUI_THEME_WATCH=1` (off by default, for development) reloads the `OB_GUI_THEME` file on save; a bad save keeps the theme in use.
@@ -99,6 +99,7 @@ paths:
 - The `rust / gui` job runs whenever `.github/scripts/changes.sh` reports `rust`. `gui / nix` runs in `nightly.yml`, never on PRs.
 - Keep the app icon drawings in `crates/ob-gui/assets/icons`, one `currentColor` path each. The `gui` package in `flake.nix` maps sizes to drawings; `icon.rs` owns the app id, which the desktop entry must match.
 - Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
+- Copy a terminal selection to the clipboard and primary selection on release or Ctrl-Shift-C, never an empty one. Confirm every copy, OSC 52 too, with the hint inside `TerminalView`, never a notice.
 - Keep `Notice::Clipboard` copy-only: a program must never read the clipboard.
 
 - Keep these crates toolkit-free: nothing reads a transcript, socket or clock. The shell injects the transport (`Fetch`) and calls in; panes draw `ViewLine`s with `ob_gui_api::Token`.

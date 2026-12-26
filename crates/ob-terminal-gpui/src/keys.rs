@@ -48,6 +48,25 @@ fn single_char(name: &str) -> Option<Key> {
     }
 }
 
+/// A chord the terminal keeps for itself instead of encoding it for the program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shortcut {
+    Copy,
+    Paste,
+}
+
+pub(crate) fn shortcut(keystroke: &Keystroke) -> Option<Shortcut> {
+    let held = keystroke.modifiers;
+    if !(held.control && held.shift) || held.alt || held.platform {
+        return None;
+    }
+    match keystroke.key.as_str() {
+        "c" => Some(Shortcut::Copy),
+        "v" => Some(Shortcut::Paste),
+        _ => None,
+    }
+}
+
 /// None for a key with no encoding (a bare modifier). A release carries no text.
 #[must_use]
 pub fn key_event(keystroke: &Keystroke, kind: KeyKind) -> Option<KeyEvent> {
@@ -83,6 +102,24 @@ mod tests {
         Held {
             control: true,
             ..Held::default()
+        }
+    }
+
+    #[test]
+    fn only_control_shift_c_and_v_are_shortcuts() {
+        let control_shift = Held {
+            shift: true,
+            ..control()
+        };
+        let cases = [
+            ("c", control_shift, Some(Shortcut::Copy)),
+            ("v", control_shift, Some(Shortcut::Paste)),
+            ("c", control(), None),
+            ("v", control(), None),
+            ("x", control_shift, None),
+        ];
+        for (name, held, expected) in cases {
+            assert_eq!(shortcut(&stroke(name, None, held)), expected, "{name}");
         }
     }
 

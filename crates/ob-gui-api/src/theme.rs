@@ -523,6 +523,12 @@ impl Theme {
                 4.5,
             ),
             check("prompt mark", Token::Signal, Token::Deck, 3.0),
+            check(
+                "terminal copied hint",
+                Token::TerminalForeground,
+                Token::TerminalSelection,
+                4.5,
+            ),
         ];
         for surface in [Token::Deck, Token::Hull, Token::Selected] {
             checks.push(check("focus ring", Token::Focus, surface, 3.0));
@@ -687,7 +693,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (66, 9, 18, 5, 4, 8, 14)
+            (67, 9, 18, 5, 4, 8, 14)
         );
     }
 
