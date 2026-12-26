@@ -280,9 +280,27 @@ impl Diffs {
         file: Option<(&str, &str)>,
     ) -> Result<(), String> {
         self.switch(workspace, Scope::Turn, Some(at))?;
-        let Some((repo, path)) = file else {
-            return Ok(());
-        };
+        file.map_or(Ok(()), |file| self.goto(workspace, file))
+    }
+
+    /// As [`show_turn`](Self::show_turn), without reading a turn the pane already shows again.
+    pub(crate) fn follow_turn(
+        &mut self,
+        workspace: &str,
+        at: u64,
+        file: Option<(&str, &str)>,
+    ) -> Result<(), String> {
+        let shown = self.panes.get(workspace).is_some_and(|pane| {
+            pane.scope() == Scope::Turn && pane.turn().is_some_and(|turn| turn.at == at)
+        });
+        match (shown, file) {
+            (false, _) => self.show_turn(workspace, at, file),
+            (true, Some(file)) => self.goto(workspace, file),
+            (true, None) => Ok(()),
+        }
+    }
+
+    fn goto(&mut self, workspace: &str, (repo, path): (&str, &str)) -> Result<(), String> {
         let folders = self.folders.get(workspace);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         let found = pane
@@ -620,6 +638,23 @@ mod tests {
     #[test]
     fn a_turn_with_no_recorded_files_still_asks_for_that_turn() {
         asked_on_a_turn_pick("bare-turn", None);
+    }
+
+    #[test]
+    fn following_a_turn_already_shown_does_not_read_it_again() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-follow-{}", std::process::id()));
+        let (mut diffs, sent) = diffs_on(
+            &dir,
+            r#"{"repos":[],"turn":{"at":1000,"latest":false,"clock":"09:00"}}"#,
+        );
+        diffs.open("shown").expect("opens");
+        let first = diffs.follow_turn("shown", 1000, None);
+        let asked = sent.lock().expect("lock").len();
+        let again = diffs.follow_turn("shown", 1000, Some(("repo", "a.txt")));
+        let after = sent.lock().expect("lock").len();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+        assert_eq!((first, again, after - asked), (Ok(()), Ok(()), 0));
     }
 
     #[test]

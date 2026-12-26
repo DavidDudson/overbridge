@@ -39,6 +39,13 @@ pub enum TurnsIntent {
     Diff(DiffTarget),
     Edit(DiffTarget),
     Turn { ws: String, turn_at: u64 },
+    /// The selection moved: repoint a diff that is on screen, taking nothing else.
+    Follow {
+        ws: String,
+        turn_at: u64,
+        /// `(repo, path)` of the file to land on.
+        file: Option<(String, String)>,
+    },
     ToggleEverything,
     ToggleContext,
     Close,
@@ -189,6 +196,25 @@ impl TurnsPane {
         }
     }
 
+    fn follow(&self) -> Option<TurnsIntent> {
+        if let Some(target) = self.target() {
+            return Some(TurnsIntent::Follow {
+                ws: target.ws,
+                turn_at: target.turn_at,
+                file: Some((target.repo, target.path)),
+            });
+        }
+        let ws = self.slot.model()?.ws.clone();
+        match self.rows().get(self.cursor)? {
+            Row::Turn { turn, .. } => Some(TurnsIntent::Follow {
+                ws,
+                turn_at: turn.at,
+                file: None,
+            }),
+            Row::Repo { .. } | Row::File { .. } => None,
+        }
+    }
+
     fn fileless_turn(&self) -> Option<TurnsIntent> {
         let ws = self.slot.model()?.ws.clone();
         match self.rows().get(self.cursor)? {
@@ -279,17 +305,19 @@ impl TurnsPane {
             Token::InkMuted,
         )));
         let cursor = self.cursor.min(rows.len().saturating_sub(1));
+        let window = self.slot.model().and_then(|model| model.context_window);
+        let detail = |turn| detail_line(turn, window);
         let mut shown = None;
         for (index, row) in rows.iter().enumerate() {
             if let Row::Turn { turn, open, .. } = row {
-                out.extend(shown.take().map(detail_line).map(plain));
+                out.extend(shown.take().map(detail).map(plain));
                 shown = open.then_some(*turn);
             }
-            let mut line = row_line(row);
+            let mut line = row_line(row, window);
             line.selected = index == cursor;
             out.push((line, Hit::Row(index)));
         }
-        out.extend(shown.map(detail_line).map(plain));
+        out.extend(shown.map(detail).map(plain));
         if self.count() > LATEST {
             let words = if self.all {
                 format!("a: show latest {LATEST}")
@@ -377,13 +405,29 @@ fn compact(count: u64) -> String {
     format!("{}.{}M", count / 1_000_000, count % 1_000_000 / 100_000)
 }
 
-fn context_text(added: Option<i64>) -> String {
+/// `3.2%` under ten percent of the window, else `12%`.
+fn share(count: u64, window: u64) -> String {
+    let tenths = count
+        .saturating_mul(1000)
+        .saturating_add(window / 2)
+        .checked_div(window)
+        .unwrap_or(0);
+    if tenths < 100 {
+        return format!("{}.{}%", tenths / 10, tenths % 10);
+    }
+
+    format!("{}%", tenths.saturating_add(5) / 10)
+}
+
+fn context_text(added: Option<i64>, window: Option<u64>) -> String {
     added.map_or_else(
         || "-".to_owned(),
         |count| {
             let sign = if count < 0 { "-" } else { "+" };
+            let size = count.unsigned_abs();
+            let amount = window.map_or_else(|| compact(size), |window| share(size, window));
 
-            format!("{sign}{}", compact(count.unsigned_abs()))
+            format!("{sign}{amount}")
         },
     )
 }
@@ -396,13 +440,21 @@ fn checks_span(turn: &Turn) -> Span {
     }
 }
 
-fn detail_line(turn: &Turn) -> ViewLine {
+fn detail_line(turn: &Turn, window: Option<u64>) -> ViewLine {
     let mut words = Vec::new();
     if turn.files.is_empty() {
         words.push("No files changed.".to_owned());
     }
     if let Some(after) = turn.context_after {
-        words.push(format!("Context was {} after this turn.", compact(after)));
+        words.push(window.map_or_else(
+            || format!("Context was {} after this turn.", compact(after)),
+            |window| {
+                format!(
+                    "Context in use after this turn: {}.",
+                    share(after, window)
+                )
+            },
+        ));
     }
     words.push(turn.checks.map_or_else(
         || "No checks.".to_owned(),
@@ -412,7 +464,7 @@ fn detail_line(turn: &Turn) -> ViewLine {
     ViewLine::plain(format!("    {}", words.join(" ")), Token::InkMuted)
 }
 
-fn row_line(row: &Row<'_>) -> ViewLine {
+fn row_line(row: &Row<'_>, window: Option<u64>) -> ViewLine {
     let mut spans = Vec::new();
     match row {
         Row::Turn {
@@ -433,7 +485,7 @@ fn row_line(row: &Row<'_>) -> ViewLine {
             }
             let calls: u64 = turn.tools.iter().map(|tool| tool.calls).sum();
             spans.push(Span::new(
-                format!("{:>8}{calls:>6}", context_text(turn.context_added)),
+                format!("{:>8}{calls:>6}", context_text(turn.context_added, window)),
                 Token::InkMuted,
             ));
             spans.push(checks_span(turn));
@@ -465,6 +517,7 @@ impl Pane<Vec<ViewLine>> for TurnsPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
+        let before = self.cursor;
         match key_name(key).as_str() {
             "down" | "j" => self.move_cursor(1),
             "up" | "k" => self.move_cursor(-1),
@@ -479,6 +532,9 @@ impl Pane<Vec<ViewLine>> for TurnsPane {
             "c" => self.wanted = Some(TurnsIntent::ToggleContext),
             "escape" => self.wanted = Some(TurnsIntent::Close),
             _other => return KeyOutcome::Ignored,
+        }
+        if self.cursor != before {
+            self.wanted = self.follow().or_else(|| self.wanted.take());
         }
 
         KeyOutcome::Consumed
@@ -578,7 +634,7 @@ mod tests {
                 "    No checks.",
             ]
         );
-        assert_eq!(pane.take_intent(), None);
+        assert_eq!(pane.take_intent(), Some(follow(1000, Some(("a", "y.rs")))));
 
         press(&mut pane, &["enter"]);
         assert_eq!(
@@ -655,6 +711,72 @@ mod tests {
         assert_eq!(texts(&mut pane).len(), 6);
         press(&mut pane, &["a"]);
         assert!(selected(&mut pane)[0].starts_with("> two "));
+    }
+
+    #[rstest]
+    #[case::small(6_400, 80_000, "+3.2%", "40%")]
+    #[case::large(-24_000, 84_000, "-12%", "42%")]
+    fn a_known_window_shows_context_as_a_share_of_it(
+        #[case] added: i64,
+        #[case] after: u64,
+        #[case] row: &str,
+        #[case] in_use: &str,
+    ) {
+        let body = format!(
+            r#"{{"ws":"ws1","contextWindow":200000,"turns":[{{"at":0,"endedAt":1000,"prompt":"p",
+            "files":[],"contextAdded":{added},"contextAfter":{after}}}]}}"#
+        );
+        let mut pane = TurnsPane::new("ws1");
+        pane.refresh(&Served(Ok(body)));
+
+        press(&mut pane, &["space"]);
+        let lines = texts(&mut pane);
+
+        assert_eq!(
+            (
+                lines[1].split_whitespace().nth(3),
+                lines[2].contains(&format!("in use after this turn: {in_use}."))
+            ),
+            (Some(row), true)
+        );
+    }
+
+    #[rstest]
+    #[rstest]
+    #[case::older_turn(&["j"], ("b", "x.rs"))]
+    #[case::file(&["j", "space", "j", "j"], ("a", "y.rs"))]
+    fn moving_the_selection_follows_it(#[case] keys: &[&str], #[case] file: (&str, &str)) {
+        let mut pane = loaded();
+
+        press(&mut pane, keys);
+
+        assert_eq!(pane.take_intent(), Some(follow(1000, Some(file))));
+    }
+
+    #[test]
+    fn moving_to_a_turn_with_no_recorded_files_follows_the_turn() {
+        let mut pane = loaded();
+
+        press(&mut pane, &["j", "k"]);
+
+        assert_eq!(pane.take_intent(), Some(follow(9000, None)));
+    }
+
+    fn follow(turn_at: u64, file: Option<(&str, &str)>) -> TurnsIntent {
+        TurnsIntent::Follow {
+            ws: "ws1".to_owned(),
+            turn_at,
+            file: file.map(|(repo, path)| (repo.to_owned(), path.to_owned())),
+        }
+    }
+
+    #[test]
+    fn a_move_that_stays_put_follows_nothing() {
+        let mut pane = loaded();
+
+        press(&mut pane, &["k"]);
+
+        assert_eq!(pane.take_intent(), None);
     }
 
     #[test]

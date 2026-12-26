@@ -168,6 +168,7 @@ mod tests {
     fn model() -> Turns {
         Turns {
             ws: "ws1".to_owned(),
+            context_window: None,
             turns: vec![
                 Turn {
                     at: 1000,

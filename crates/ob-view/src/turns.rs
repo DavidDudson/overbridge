@@ -31,6 +31,46 @@ pub struct Input {
     /// Epoch ms; a running turn ends here.
     #[serde(default)]
     pub now: u64,
+    #[serde(default)]
+    pub context: Option<ContextReading>,
+}
+
+/// The statusline's reading of the context window, from `<meta>/context/<ws>.json`.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct ContextReading {
+    /// Epoch ms.
+    pub at: f64,
+    /// Percent of the window in use.
+    #[serde(default)]
+    pub pct: Option<f64>,
+    /// Window size in tokens; estimated from `pct` when absent.
+    #[serde(default)]
+    pub window: Option<u64>,
+}
+
+const WINDOW: u64 = 200_000;
+const LARGE_WINDOW: u64 = 1_000_000;
+/// The geometric mean of the two windows: an estimate above it is the large one.
+const WINDOW_SPLIT: f64 = 447_214.0;
+/// A lower percent is rounded too coarsely to tell the windows apart.
+const LEAST_PCT: f64 = 2.0;
+
+fn window_of(reading: ContextReading, turns: &[Turn]) -> Option<u64> {
+    reading.window.filter(|window| *window > 0).or_else(|| {
+        let pct = reading.pct.filter(|pct| *pct >= LEAST_PCT)?;
+        let after = turns
+            .iter()
+            .rev()
+            .filter(|turn| Value::from(turn.at).as_f64().is_some_and(|at| at <= reading.at))
+            .find_map(|turn| turn.context_after)?;
+        let estimate = Value::from(after).as_f64()? * 100.0 / pct;
+
+        Some(if estimate < WINDOW_SPLIT {
+            WINDOW
+        } else {
+            LARGE_WINDOW
+        })
+    })
 }
 
 fn ring_turn(turn: &RingTurnIn) -> RingTurn {
@@ -102,15 +142,17 @@ pub fn turns(input: Input) -> Turns {
     let (shares, _) = totals(&counted);
 
     entries.reverse();
+    let turns: Vec<Turn> = input
+        .ring
+        .into_iter()
+        .zip(entries)
+        .map(|(item, entry)| turn_of(item, entry))
+        .collect();
 
     Turns {
         ws: input.ws,
-        turns: input
-            .ring
-            .into_iter()
-            .zip(entries)
-            .map(|(item, entry)| turn_of(item, entry))
-            .collect(),
+        context_window: input.context.and_then(|reading| window_of(reading, &turns)),
+        turns,
         categories: shares
             .into_iter()
             .map(|share| CategoryTotal {
@@ -121,5 +163,32 @@ pub fn turns(input: Input) -> Turns {
                 output: share.output,
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    #[rstest]
+    #[case::given(json!({"at": 2000, "window": 500_000}), Some(500_000))]
+    #[case::small(json!({"at": 2000, "pct": 42}), Some(200_000))]
+    #[case::large(json!({"at": 2000, "pct": 8}), Some(1_000_000))]
+    #[case::too_coarse(json!({"at": 2000, "pct": 1}), None)]
+    #[case::before_every_turn(json!({"at": 500, "pct": 42}), None)]
+    fn the_window_comes_from_the_reading(#[case] context: Value, #[case] want: Option<u64>) {
+        let input: Input = serde_json::from_value(json!({
+            "ws": "w",
+            "ring": [{"at": 1000, "end": {}, "endedAt": 1500}],
+            "history": [{"kind": "context", "at": 1200, "added": 4000, "end": 84_000}],
+            "context": context,
+        }))
+        .expect("input");
+
+        assert_eq!(turns(input).context_window, want);
     }
 }

@@ -1160,7 +1160,14 @@ impl Shell {
                 self.show_turn_diff(&ws, turn_at, None);
                 window.focus(&self.focus, cx);
             }
+            TurnsIntent::Follow { ws, turn_at, file } => {
+                let file = file.as_ref().map(|(repo, path)| (repo.as_str(), path.as_str()));
+                self.follow_turn_diff(&ws, turn_at, file);
+                cx.notify();
+            }
             TurnsIntent::Edit(target) => {
+                let file = (target.repo.as_str(), target.path.as_str());
+                self.follow_turn_diff(&target.ws, target.turn_at, Some(file));
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
                 if self.terminals.has_file(&target.ws, &path) {
@@ -1191,6 +1198,19 @@ impl Shell {
                 self.focus_pane(window, cx);
             }
         }
+    }
+
+    /// Repoints a diff already on screen; a hidden one stays hidden.
+    fn follow_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
+        if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
+            return;
+        }
+        self.diffs.ensure(ws);
+        self.switch_error = self
+            .diffs
+            .follow_turn(ws, turn_at, file)
+            .err()
+            .map(|message| (ws.to_owned(), message));
     }
 
     /// Only when the focused tab is that workspace's.
