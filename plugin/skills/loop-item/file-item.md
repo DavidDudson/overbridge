@@ -24,6 +24,6 @@ overbridge item create --tech-debt --title "<title>" --body-file - <<'EOF'
 EOF
 ```
 
-`--tech-debt` files it under the container named by `project-management.tech-debt` in `overbridge.yml`: a parent item id, or `label:<name>` to tag it instead. With that key unset the item is filed with no parent: tell the user, and offer to set the key. Never file a stray tech-debt item by hand with `gh issue create`. Add `--label` only where the repo's convention asks for it.
+`--tech-debt` files it under the container named by `project-management.tech-debt` in `overbridge.yml`: a parent item id, or `label:<name>` to tag it instead. With that key unset the item is filed with no parent: tell the user, and offer to set the key. Never file a stray tech-debt item by hand. Add `--label` only where the repo's convention asks for it.
 
-The command prints `{id,title,url}`. Report them as a link. Read the item back (`gh issue view <id>` or `jira issue view <id>`, per `project-management.name`). Confirm the body landed as sent: a write can silently drop a section. Then carry on with step 2 using the new id.
+The command prints `{id,title,url}`. Report them as a link. Read the item back (`overbridge gh issues <id> --body` or `jira issue view <id>`, per `project-management.name`). Confirm the body landed as sent: a write can silently drop a section. Then carry on with step 2 using the new id.
