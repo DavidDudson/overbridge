@@ -318,6 +318,7 @@ impl Backend for Holders {
             for gone in [
                 spec_path(&self.dir, &stem),
                 id_path(&self.dir, &stem),
+                version_path(&self.dir, &stem),
                 sock_path(&self.dir, &stem),
                 err_path(&self.dir, &stem),
             ] {

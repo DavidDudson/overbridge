@@ -389,6 +389,7 @@ mod linux {
     use std::collections::HashMap;
     use std::mem::MaybeUninit;
     use std::os::fd::OwnedFd;
+    use std::os::unix::fs::DirBuilderExt as _;
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
@@ -416,7 +417,12 @@ mod linux {
 
         for dir in WATCHED_DIRS {
             let path = meta.join(dir);
-            let added = std::fs::create_dir_all(&path)
+            // holder sockets and ids are private
+            let mode = if dir == "holders" { 0o700 } else { 0o777 };
+            let added = std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(mode)
+                .create(&path)
                 .map_err(|err| err.to_string())
                 .and_then(|()| add_watch(&fd, &path, CHANGES).map_err(|err| err.to_string()));
 
