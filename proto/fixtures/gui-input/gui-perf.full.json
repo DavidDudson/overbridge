@@ -1,5 +1,9 @@
 {
   "window": "24h",
+  "thresholds": [
+    { "graph": "cpu", "kind": "queue-pauses", "at": 75 },
+    { "graph": "load", "kind": "queue-pauses", "at": 24 }
+  ],
   "views": {
     "at": 1000,
     "idleDays": 3,
@@ -463,13 +467,17 @@
               "max": 100
             },
             "last": {
-              "pct": 48
+              "pct": 48,
+              "resetsAt": 18000
             },
-            "burnPerHour": 16
+            "burnPerHour": 16,
+            "projectedPct": 80
           },
           "weekly": null
         },
         "machine": {
+          "from": 0,
+          "to": 1000,
           "stats": {
             "samples": 2,
             "coveredMs": 1000,

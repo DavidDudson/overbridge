@@ -14,6 +14,7 @@ use crate::prlist_refresh::Gh;
 use crate::prlist_status::{
     Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
 };
+use crate::shared_read::{self, Shared};
 use crate::top_json::{Json, Unserved};
 
 /// The limit on one `gh` call.
@@ -67,6 +68,9 @@ pub(crate) struct Reader<'a> {
     pub ws: &'a str,
     pub claims: &'a [Claim],
     pub old: Previous<'a>,
+    pub shared: Shared<'a>,
+    /** Read past what the server holds. */
+    pub force: bool,
 }
 
 /// What one refresh learns from the claimed PRs before it builds the cache.
@@ -345,6 +349,8 @@ struct ThreadCounts {
 enum Asked {
     /** The URL is not a GitHub PR's, so no query ran. */
     No,
+    /** The view came with its counts, so no query ran. */
+    Served(ThreadCounts),
     /** The query ran; its reply could not be read. */
     Failed,
     Counted(ThreadCounts),
@@ -398,6 +404,19 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
         rabbit: counts.rabbit,
         human: (!more).then_some(counts.human),
         unresolved,
+    })
+}
+
+/// The counts a server view carries; a `gh pr view` reply has none.
+fn served_threads(view: &Value) -> Option<ThreadCounts> {
+    let bots = view.get("unresolved")?;
+    let count = |name: &str| bots.get(name).and_then(Value::as_u64).unwrap_or_default();
+
+    Some(ThreadCounts {
+        copilot: count("Copilot"),
+        rabbit: count("CodeRabbit"),
+        human: view.get("humanUnresolved").and_then(Value::as_u64),
+        unresolved: Vec::new(),
     })
 }
 
@@ -512,12 +531,18 @@ struct At<'a> {
 /// One PR's row, with the thread counts read for it and its place in the stack.
 fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Option<(Json, Asked)> {
     let url = url_of(view)?;
-    let asked = threads_command(url).map_or(Asked::No, |cmd| {
-        parse_threads(exec(reader, &cmd, at.dir).as_deref()).map_or(Asked::Failed, Asked::Counted)
-    });
+    let asked = served_threads(view).map_or_else(
+        || {
+            threads_command(url).map_or(Asked::No, |cmd| {
+                parse_threads(exec(reader, &cmd, at.dir).as_deref())
+                    .map_or(Asked::Failed, Asked::Counted)
+            })
+        },
+        Asked::Served,
+    );
 
     let threads = match &asked {
-        Asked::Counted(counts) => Some(counts),
+        Asked::Served(counts) | Asked::Counted(counts) => Some(counts),
         Asked::No | Asked::Failed => None,
     };
     let (copilot, rabbit) = threads.map_or((0, 0), |counts| (counts.copilot, counts.rabbit));
@@ -580,7 +605,7 @@ fn counted(view: &Value, asked: &Asked) -> Value {
     };
 
     match asked {
-        Asked::No => {}
+        Asked::No | Asked::Served(_) => {}
         Asked::Failed => {
             fields.insert(
                 "unresolved".to_owned(),
@@ -646,17 +671,38 @@ impl Views<'_> {
     }
 }
 
+/// The views of a claim's PRs the server answers for, all from one call.
+fn shared_views(reader: &Reader<'_>, repo: &str, numbers: &[u64]) -> Vec<(u64, Option<Value>)> {
+    ob_config::registry(reader.root)
+        .into_iter()
+        .find(|(name, _)| name == repo)
+        .map_or_else(Vec::new, |(_, slug)| {
+            shared_read::pr_views(reader.shared, &slug, numbers, reader.force)
+                .into_iter()
+                .collect()
+        })
+}
+
 /// One claim's PRs; none when a reply cannot be printed back as JavaScript does.
 fn read_claim(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) -> Option<()> {
     let claimed = claim.pr?;
     let dir = reader.root.join(reader.ws).join(&claim.repo);
+    let layers = layers_of(reader, claim);
+    let numbers: std::collections::BTreeSet<u64> = layers
+        .iter()
+        .filter_map(|(_, pr)| *pr)
+        .chain([claimed])
+        .collect();
     let mut views = Views {
         reader,
         dir: &dir,
-        seen: Vec::new(),
+        seen: shared_views(
+            reader,
+            &claim.repo,
+            &numbers.into_iter().collect::<Vec<_>>(),
+        ),
     };
     let view = views.of(claimed);
-    let layers = layers_of(reader, claim);
     let all: Vec<u64> = if layers.len() > 1 {
         layers.iter().filter_map(|(_, pr)| *pr).collect()
     } else {
@@ -1004,6 +1050,8 @@ mod tests {
                 links: &[],
                 branches: None,
             },
+            shared: Shared::NONE,
+            force: false,
         };
 
         assert_eq!(

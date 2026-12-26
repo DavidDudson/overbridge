@@ -1364,7 +1364,7 @@
           },
           {
             "name": "item_edit",
-            "description": "Replace a work item's body.",
+            "description": "Change a work item's title, body, labels or assignees. Pass at least one.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1382,6 +1382,88 @@
                 "body": {
                   "type": "string",
                   "description": "New body [string, e.g. \"The new body text.\"]"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "New title [string, e.g. \"A better title\"]"
+                },
+                "add-label": {
+                  "type": "string",
+                  "description": "Labels to add, comma-separated [string, e.g. \"bug\"]"
+                },
+                "remove-label": {
+                  "type": "string",
+                  "description": "Labels to remove, comma-separated [string, e.g. \"triage\"]"
+                },
+                "add-assignee": {
+                  "type": "string",
+                  "description": "Logins to assign, comma-separated; @me is you [string, e.g. \"@me\"]"
+                },
+                "remove-assignee": {
+                  "type": "string",
+                  "description": "Logins to unassign, comma-separated [string, e.g. \"@me\"]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "item_comment",
+            "description": "Add a comment to a work item.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Item id: a number or key [number or string, e.g. \"123\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The comment text [string, e.g. \"Fixed in the last commit.\"]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "item_reopen",
+            "description": "Reopen a closed work item.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Item id: a number or key [number or string, e.g. \"123\"]"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Jira only: the state to move to; To Do when unset [string, e.g. \"Backlog\"]"
                 }
               },
               "required": [
@@ -2346,7 +2428,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context, capacity [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -2668,7 +2750,11 @@
                       "type": "number"
                     }
                   ],
-                  "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy. Comments are not a field: item_brief returns an item's newest comments [array of strings, or one comma-separated string, e.g. [\"number\",\"title\",\"state\"]]"
+                  "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy, comments, commentCount, assignees, milestone [array of strings, or one comma-separated string, e.g. [\"number\",\"title\",\"state\"]]"
+                },
+                "comments": {
+                  "type": "boolean",
+                  "description": "Also print an issue's newest 30 comments [boolean, e.g. true]"
                 },
                 "fresh": {
                   "type": "boolean",
@@ -2678,6 +2764,44 @@
               "required": [
                 "numbers"
               ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "gh_list",
+            "description": "List a repo's issues, newest update first, filtered by state, label and assignee, from the server's shared cache (says its age).",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "owner/name, such as acme/app. Needed from the orchestrator root, where no repo is the default [string, e.g. \"acme/app\"]"
+                },
+                "state": {
+                  "type": "string",
+                  "description": "open (default), closed or all [string, e.g. \"open\"]"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Only issues with this label [string, e.g. \"bug\"]"
+                },
+                "assignee": {
+                  "type": "string",
+                  "description": "Only issues assigned to this login; @me is you [string, e.g. \"@me\"]"
+                },
+                "limit": {
+                  "type": "string",
+                  "description": "Most to return; default 30 [string, e.g. \"30\"]"
+                },
+                "fresh": {
+                  "type": "boolean",
+                  "description": "Read live [boolean, e.g. true]"
+                }
+              },
+              "required": [],
               "additionalProperties": false
             },
             "annotations": {

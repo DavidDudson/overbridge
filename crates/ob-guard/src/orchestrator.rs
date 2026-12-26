@@ -10,6 +10,7 @@ use ob_shellview::js::re;
 use ob_shellview::{blank_comment_quotes, command_invocations, split_command};
 use regress::Regex;
 
+use crate::gh_issue::GhIssue;
 use crate::native::{self, Policy, Who};
 use crate::paths::{expand_in, is_inside, real_path, resolve};
 use crate::tools::{NativeMode, Verdict, root_config};
@@ -38,6 +39,7 @@ pub struct OrchCtx {
     /// The one place the orchestrator may write.
     pub plans_dir: PathBuf,
     pub home: PathBuf,
+    pub gh_issue: GhIssue,
     pub native: NativeMode,
     pub native_allow: Vec<String>,
     pub native_loaded: bool,
@@ -493,6 +495,12 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
             Err(refused) => return Verdict::Block(blocked(&refused.to_string())),
         };
         let refused = segments.iter().find_map(|sub_arg| segment_reason(sub_arg));
+
+        if ctx.gh_issue == GhIssue::Refused
+            && let Some(reason) = crate::gh_issue::read_refusal(&command_invocations(&command))
+        {
+            return Verdict::Block(reason);
+        }
 
         if let Some(refused) = &refused {
             if segments

@@ -211,7 +211,11 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
             ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
-            ViewKey::CheckViews(_) => open == Some(Tab::Checks) && *key == self.checks.view_key(),
+            ViewKey::CheckViews(_) => match open {
+                Some(Tab::Checks) => *key == self.checks.view_key(),
+                Some(Tab::Perf) => *key == self.perf.runs_key(),
+                _ => false,
+            },
             ViewKey::Sidebar
             | ViewKey::Apps
             | ViewKey::Components
@@ -272,7 +276,11 @@ impl Tabs {
             ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs | ViewKey::Checks => {
                 self.perf.refresh(&fetch, key)
             }
-            ViewKey::CheckViews(_) => *key == self.checks.view_key() && self.checks.refresh(&fetch),
+            ViewKey::CheckViews(_) => {
+                let checks = *key == self.checks.view_key() && self.checks.refresh(&fetch);
+                // Both tabs may read the same runs.
+                self.perf.refresh(&fetch, key) || checks
+            }
             ViewKey::Worklist | ViewKey::WorklistScope(_) => {
                 *key == self.work.view_key() && self.work.refresh(&fetch)
             }
@@ -459,6 +467,20 @@ mod tests {
         assert!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())));
         assert_eq!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())), false);
         assert!(tabs.lines(Tab::Perf).len() > 2);
+    }
+
+    #[test]
+    fn a_runs_read_fills_the_perf_view_that_shows_it() {
+        let mut tabs = Tabs::default();
+        tabs.perf().show(PerfView::CheckRuns);
+        let key = tabs.perf_shown().runs_key();
+        let runs = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
+
+        let wanted = [Tab::Perf, Tab::Checks].map(|tab| tabs.wants(&key, Some(tab)));
+        tabs.apply(&key, Ok(runs.to_owned()));
+        let rows = tabs.perf_shown().table().map(|table| table.rows.len());
+
+        assert_eq!((wanted, rows), ([true, false], Some(2)));
     }
 
     #[test]

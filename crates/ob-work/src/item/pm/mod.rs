@@ -20,8 +20,10 @@ mod write;
 pub use facts::ItemFacts;
 pub(crate) use facts::facts;
 
-pub(super) use lifecycle::{close_item, comment_item, find_by_body, is_done, parent_of};
-pub(super) use write::NewItem;
+pub(super) use lifecycle::{
+    add_comment, close_item, comment_item, find_by_body, is_done, parent_of, reopen_item,
+};
+pub(super) use write::{Edit, NewItem};
 
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -120,10 +122,13 @@ fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> 
             stdout: String::new(),
             stderr: format!("{program} timed out after {}s", LIMIT.as_secs()),
         },
-        |done| Ran {
-            ok: done.success(),
-            stdout,
-            stderr,
+        |done| {
+            ob_meter::gh::spawned(program, args, done.success(), &stderr);
+            Ran {
+                ok: done.success(),
+                stdout,
+                stderr,
+            }
         },
     )
 }

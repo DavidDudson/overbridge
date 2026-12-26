@@ -294,6 +294,50 @@ pub struct PerfPressure {
     pub hours: Vec<PerfHour>,
 }
 
+wire_enum! {
+    PerfChip {
+        WaitedOnYou => "waited-on-you",
+        LowCacheHits => "low-cache-hits",
+        ContextFull => "context-full",
+        BusyNow => "busy-now",
+        OverMemory => "over-memory",
+        Failing => "failing",
+        Spiky => "spiky",
+        Test => "test",
+        Build => "build",
+        Lint => "lint",
+        Slow => "slow",
+        Failed => "failed",
+        Retried => "retried",
+        Large => "large",
+        Bash => "bash",
+        Repl => "repl",
+        Guard => "guard",
+        PermissionCheck => "permission-check",
+        New => "new",
+        LastHour => "last-hour",
+        Running => "running",
+        Waiting => "waiting",
+    }
+}
+
+/// Why a row stands out, and the chips it matches.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfMarks {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chips: Vec<PerfChip>,
+}
+
+impl PerfMarks {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.problem.is_none() && self.chips.is_empty()
+    }
+}
+
 /// A command by how long it took.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -311,6 +355,8 @@ pub struct PerfCommand {
     pub fulls: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mean_context: Option<i64>,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -334,6 +380,8 @@ pub struct PerfCall {
     pub slow: bool,
     pub retried: bool,
     pub large: bool,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// A claim with no turn in a while.
@@ -382,6 +430,8 @@ pub struct PerfWorkspace {
     pub ws: String,
     pub summary: PerfSummary,
     pub stages: Vec<PerfStage>,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// One check group of a repo, with the commands it ran.
@@ -421,6 +471,8 @@ pub struct PerfDenial {
     pub command_classes: Vec<String>,
     pub first_at: i64,
     pub last_at: i64,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// Average, 95th percentile and maximum.
@@ -446,6 +498,8 @@ pub struct PerfUsage {
     pub last_mem_kb: Figure,
     pub last_cpu: Figure,
     pub last_procs: i64,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// One of Claude's usage limit windows.
@@ -456,6 +510,10 @@ pub struct PerfLimit {
     pub last_pct: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burn_per_hour: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_pct: Option<Figure>,
 }
 
 /// Claude's usage limits.
@@ -496,6 +554,36 @@ pub struct PerfMachine {
     pub mem: Vec<Option<Figure>>,
     pub load: Vec<Option<Figure>>,
     pub stall: Vec<Option<Figure>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thresholds: Vec<PerfThreshold>,
+}
+
+wire_enum! {
+    PerfGraph {
+        Cpu => "cpu",
+        Memory => "memory",
+        Load => "load",
+        Pressure => "pressure",
+    }
+}
+
+wire_enum! {
+    PerfThresholdKind {
+        QueuePauses => "queue-pauses",
+        ChecksSlow => "checks-slow",
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfThreshold {
+    pub graph: PerfGraph,
+    pub kind: PerfThresholdKind,
+    pub at: Figure,
 }
 
 /// The operation an error failed in.
@@ -531,6 +619,8 @@ pub struct PerfError {
     pub fatal: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub op: Option<PerfErrorOp>,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// The most rows one Perf list carries, so a reply stays under the window's size limit.

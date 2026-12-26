@@ -1,6 +1,6 @@
 use ob_gui_api::Token;
 use ob_proto::gui::Figure;
-use ob_proto::gui::perf::{Perf, PerfRepo, PerfWorkspace};
+use ob_proto::gui::perf::{Perf, PerfMarks, PerfRepo, PerfWorkspace};
 use ob_units::{Count, Measure, Millis, Share, ShortCount, ShortSpan};
 
 use crate::table::{Cell, Column, Kind, Row, Value};
@@ -38,10 +38,18 @@ impl SessionsBy {
         }
     }
 
-    pub(crate) fn rows(self, perf: &Perf) -> Vec<Row> {
+    pub(crate) fn rows(self, perf: &Perf) -> Vec<(Row, PerfMarks)> {
         match self {
-            Self::Workspace => perf.workspaces.iter().map(workspace_row).collect(),
-            Self::Repo => perf.repos.iter().map(repo_row).collect(),
+            Self::Workspace => perf
+                .workspaces
+                .iter()
+                .map(|row| (workspace_row(row), row.marks.clone()))
+                .collect(),
+            Self::Repo => perf
+                .repos
+                .iter()
+                .map(|row| (repo_row(row), PerfMarks::default()))
+                .collect(),
         }
     }
 

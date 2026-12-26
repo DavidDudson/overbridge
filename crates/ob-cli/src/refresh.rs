@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::env::Env;
 use crate::git::Git;
 use crate::prlist_refresh::Kind;
+use crate::shared_read::Shared;
 
 pub struct Server<'a> {
     pub fetch: &'a dyn Fn() -> Option<Value>,
@@ -15,6 +16,7 @@ pub struct Server<'a> {
     pub hand_list: &'a dyn Fn(&str, &Value) -> Result<usize, String>,
     pub top: &'a dyn Fn(&str) -> Result<Option<Value>, String>,
     pub hand_top: &'a dyn Fn(&str, &Value) -> Result<(), String>,
+    pub shared: Shared<'a>,
 }
 
 impl std::fmt::Debug for Server<'_> {

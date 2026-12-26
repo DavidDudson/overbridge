@@ -6,6 +6,7 @@ use ob_proto::gui::perf::{PerfProc, PerfProcGroup, PerfSubagent, Procs};
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{ViewLine, error_line};
+use crate::perf_narrow::{Narrow, PROBLEM, problem_cell};
 use crate::slot::Slot;
 use crate::table::{Cell, Column, Kind, Row, Table, TableState};
 
@@ -37,6 +38,7 @@ pub(crate) struct ProcTree {
     procs: Slot<Procs>,
     open: BTreeSet<String>,
     state: TableState,
+    pub(crate) narrow: Narrow,
 }
 
 impl ProcTree {
@@ -53,15 +55,47 @@ impl ProcTree {
 
     pub(crate) fn table(&self) -> Table {
         let mut rows = Vec::new();
-        for group in self.groups() {
-            let open = self.open.contains(&group.name);
+        for group in self.shown() {
+            // A typed filter opens what it matched.
+            let open = !self.narrow.query.is_empty() || self.open.contains(&group.name);
             rows.push(group_row(group, open));
             if open {
                 push_members(group, &mut rows);
             }
         }
+        let columns: Vec<Column> = COLUMNS.into_iter().chain([PROBLEM]).collect();
 
-        self.state.table(&COLUMNS, rows)
+        self.state.table(&columns, rows)
+    }
+
+    /// The groups the filter keeps.
+    fn shown(&self) -> impl Iterator<Item = &PerfProcGroup> {
+        self.groups()
+            .iter()
+            .filter(|group| (!self.narrow.problems || group.note.is_some()) && self.matches(group))
+    }
+
+    fn matches(&self, group: &PerfProcGroup) -> bool {
+        let mut members = Vec::new();
+        push_members(group, &mut members);
+
+        members
+            .iter()
+            .flat_map(|row| row.cells.iter().map(|cell| cell.text.as_str()))
+            .chain([group.name.as_str()])
+            .chain(group.note.as_deref())
+            .any(|text| self.narrow.says(&[text]))
+    }
+
+    /// Groups with a problem, shown groups and all of them.
+    pub(crate) fn counts(&self) -> (usize, usize, usize) {
+        let groups = self.groups();
+
+        (
+            groups.iter().filter(|group| group.note.is_some()).count(),
+            self.shown().count(),
+            groups.len(),
+        )
     }
 
     pub(crate) fn notes(&self) -> Vec<ViewLine> {
@@ -113,6 +147,9 @@ impl ProcTree {
     }
 
     pub(crate) fn toggle_all(&mut self) {
+        if !self.narrow.query.is_empty() {
+            return;
+        }
         if self.all_open() {
             let selected = self.selected_group();
             self.open.clear();
@@ -129,6 +166,9 @@ impl ProcTree {
     }
 
     fn toggle(&mut self, name: &str) {
+        if !self.narrow.query.is_empty() {
+            return;
+        }
         if !self.open.remove(name) {
             self.open.insert(name.to_owned());
         }
@@ -195,15 +235,12 @@ fn cell(text: impl Into<String>, token: Token) -> Cell {
 
 fn group_row(group: &PerfProcGroup, open: bool) -> Row {
     let marker = if open { '\u{25be}' } else { '\u{25b8}' };
-    let (name, token) = group.note.as_ref().map_or_else(
-        || (format!("{marker} {}", group.name), Token::InkBright),
-        |note| {
-            (
-                format!("{marker} {} \u{b7} {note}", group.name),
-                Token::StatusAttention,
-            )
-        },
-    );
+    let name = format!("{marker} {}", group.name);
+    let token = if group.note.is_some() {
+        Token::StatusAttention
+    } else {
+        Token::InkBright
+    };
     let oldest = group.roots.iter().map(oldest).reduce(f64::max);
 
     Row {
@@ -214,6 +251,7 @@ fn group_row(group: &PerfProcGroup, open: bool) -> Row {
             cell(cpu_text(group.cpu_pct.get()), Token::Ink),
             cell(memory_text(group.rss_kb.get()), Token::Ink),
             cell(oldest.map_or_default(age_text), Token::InkMuted),
+            problem_cell(group.note.as_deref()),
         ],
     }
 }
@@ -252,6 +290,7 @@ fn push_proc(group: &str, node: &PerfProc, depth: usize, into: &mut Vec<Row>) {
             cell(cpu_text(node.cpu_pct.get()), Token::Ink),
             cell(memory_text(node.rss_kb.get()), Token::Ink),
             cell(age_text(node.elapsed_seconds.get()), Token::InkMuted),
+            problem_cell(None),
         ],
     });
     for child in &node.children {
@@ -275,6 +314,7 @@ fn subagent_row(group: &str, agent: &PerfSubagent) -> Row {
             blank(),
             blank(),
             blank(),
+            problem_cell(None),
         ],
     }
 }
@@ -374,13 +414,13 @@ mod tests {
         assert_eq!(
             shown(&tree),
             [
-                "\u{25b8} lost \u{b7} stray session: the live one does not reach it|3 procs|1.0%|200K|",
-                "\u{25be} busy|3 procs|90%|200K|2h 0m",
-                "    node 1|1|2.0%|100K|2h 0m",
-                "        node 3|3|50%|100K|40s",
-                "        node 2|2|1.0%|100K|1m",
-                "    subagent Explore a1||||",
-                "\u{25b8} calm|3 procs|5.0%|200K|",
+                "\u{25b8} lost|3 procs|1.0%|200K||stray session: the live one does not reach it",
+                "\u{25be} busy|3 procs|90%|200K|2h 0m|",
+                "    node 1|1|2.0%|100K|2h 0m|",
+                "        node 3|3|50%|100K|40s|",
+                "        node 2|2|1.0%|100K|1m|",
+                "    subagent Explore a1|||||",
+                "\u{25b8} calm|3 procs|5.0%|200K||",
             ]
         );
     }

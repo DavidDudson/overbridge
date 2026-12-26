@@ -8,6 +8,7 @@ pub mod config;
 pub mod estimate;
 pub mod gate;
 pub mod hold;
+pub mod jobserver;
 pub mod pass;
 #[cfg(test)]
 mod pass_lock_tests;

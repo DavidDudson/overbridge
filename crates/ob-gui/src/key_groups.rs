@@ -117,6 +117,9 @@ const PERF: &[Row] = &[
     row(&["<", ">"], "Sort column"),
     row(&["S"], "Reverse the sort"),
     row(&["enter"], "Open the section's view"),
+    row(&["/"], "Filter rows"),
+    row(&["x"], "Problems only"),
+    row(&["t"], "Slow threshold"),
     row(&["v"], "Next view"),
     row(&["w"], "Next window"),
     row(&[" "], "Open or close a process group"),
@@ -638,6 +641,14 @@ mod tests {
                         consumes(|| {
                             let mut pane = PerfPane::default();
                             pane.show(PerfView::Checks);
+                            Box::new(pane)
+                        }),
+                    ))
+                    .chain(taken(
+                        false,
+                        consumes(|| {
+                            let mut pane = PerfPane::default();
+                            pane.show(PerfView::Commands);
                             Box::new(pane)
                         }),
                     ))

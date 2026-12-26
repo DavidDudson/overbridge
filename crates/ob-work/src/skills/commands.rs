@@ -35,7 +35,15 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     ("claude", &["role"]),
     ("config set", &["repo"]),
     ("explore", &[]),
-    ("gh issues", &["body", "json"]),
+    ("item comment", &["body", "body-file"]),
+    ("item reopen", &["status"]),
+    ("gh issues", &["body", "comments", "json"]),
+    (
+        "gh list",
+        &[
+            "state", "label", "assignee", "repo", "limit", "json", "fresh",
+        ],
+    ),
     ("gh linked", &["repo", "json"]),
     ("gh pr-state", &["repo", "json", "fresh"]),
     (
@@ -50,7 +58,18 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     ("icebox", &["wait-inbox", "prune", "drop-worktree"]),
     ("init", &[]),
     ("item create", &["body-file"]),
-    ("item edit", &["body-file"]),
+    (
+        "item edit",
+        &[
+            "body",
+            "body-file",
+            "title",
+            "add-label",
+            "remove-label",
+            "add-assignee",
+            "remove-assignee",
+        ],
+    ),
     ("layout", &[]),
     ("model", &["effort", "fresh", "force", "when-idle", "check"]),
     ("mods install", &["name"]),

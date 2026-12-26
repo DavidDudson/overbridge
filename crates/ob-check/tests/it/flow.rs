@@ -377,6 +377,31 @@ fn a_heavy_check_skips_a_full_heavy_slot_only_with_quick_history(
     assert_eq!(file.check(&["--", &script, "a.spec.js"]).exit, exit);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cargo_check_runs_under_the_shared_jobserver() {
+    let file = Fixture::new("");
+    let seen = file.root().join("scripts").join("makeflags");
+    let script = counted(
+        &file,
+        "cargo",
+        &format!("printf %s \"$CARGO_MAKEFLAGS\" > {}", seen.display()),
+    );
+    let runner = file.root().join("scripts").join("cargo");
+    let body = std::fs::read_to_string(&runner).unwrap();
+    std::fs::write(&runner, format!("#!/bin/sh\n{body}")).unwrap();
+    std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(file.check(&["--", &script, "build"]).exit, Exit::Code(0));
+
+    let flags = std::fs::read_to_string(&seen).unwrap();
+    let fifos = format!(
+        "--jobserver-auth=fifo:{}/",
+        file.meta().join("jobserver").display()
+    );
+    assert!(flags.starts_with(&fifos), "{flags}");
+}
+
 #[test]
 fn a_waiter_gives_up_with_75_after_wait_seconds() {
     let file = Fixture::new("  wait-seconds: 1\n  max-parallel: 1\n");

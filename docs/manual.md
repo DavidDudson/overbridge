@@ -470,6 +470,8 @@ Skills read the repo's `overbridge.yml` (`project-management`, `commands`) and u
 
 `overbridge item close <id> --done|--partial [--gap text|--gap-file -]` closes (`--done`) or comments and leaves open (`--partial`) the item, and files the gap as a new item under the same parent. It prints one JSON object with both URLs. Steps already done are skipped (a finished item, a gap item carrying the `[overbridge-gap-of: <id>]` line, an identical comment), so a rerun is safe. A failure prints `{ok:false,step,done,next}` with the rerun command and exits 1. Jira closes by moving the ticket to `Done`; a workflow that names it otherwise fails with jira's message.
 
+`overbridge item edit <id>` takes `--title`, `--body` or `--body-file`, `--add-label`, `--remove-label`, `--add-assignee` and `--remove-assignee` (comma-separated, at least one). `overbridge item comment <id> --body|--body-file` adds a comment, and `overbridge item reopen <id>` reopens a closed item (`--status` names the Jira state, `To Do` by default). On GitHub every item write drops the server's cached reads of the issues it named and the held issue lists.
+
 `audit-vulns` reads Dependabot alerts, so it needs a GitHub repo.
 
 You don't install the plugins: every workspace and orchestration Claude starts with both plugins enabled from the installed overbridge (`extraKnownMarketplaces` and `enabledPlugins`, written to `.claude/settings.json` and passed with `--settings`), so skills match the running version. `overbridge start` stops with a fix if the install has no plugins, and warns if Claude has another `overbridge` marketplace (such as one added by hand). Remove it with `claude plugin marketplace remove overbridge`.
@@ -899,7 +901,7 @@ defaults:
    `skip-queue-seconds` and the root's `heavy-skip-queue-seconds`, its recorded memory peak fits above
    `heavy-memory-floor-mb`, and no more than `heavy-max-parallel` heavy checks are running. A heavy run that does
    not pass and runs past that limit is kept as a run time, so the command queues again.
-6. **Heavy checks.** A compile or whole-suite command (`ng`, `ngc`, `nx run`/`run-many`/`affected`, `tsc`, bundlers, test runners, a `cargo` command that compiles or tests, a `just` recipe, a `build` or `test` script) is marked heavy in its ticket; `nx graph`/`show`, `--version`, `cargo fmt`/`metadata`/`tree`/`update` and the like, `just --list` and formatting recipes (name holds `fmt` or `format`) are light. At most `check-queue.heavy-max-parallel` (default 1) heavy checks run at once across every workspace. A heavy check runs with `heavy-threads` workers (default 1) and `NODE_OPTIONS=--max-old-space-size=<heavy-memory-mb>` (default 4096) unless the caller already sets a heap size. With `heavy-max-parallel` above 1, a check also gets `CARGO_BUILD_JOBS`, `NEXTEST_TEST_THREADS` and `RUST_TEST_THREADS` set to the cores divided by it, unless the caller already sets them or the thread cap that applies to the check is 0. At 1 or 0 they are left to cargo and the repo's own config.
+6. **Heavy checks.** A compile or whole-suite command (`ng`, `ngc`, `nx run`/`run-many`/`affected`, `tsc`, bundlers, test runners, a `cargo` command that compiles or tests, a `just` recipe, a `build` or `test` script) is marked heavy in its ticket; `nx graph`/`show`, `--version`, `cargo fmt`/`metadata`/`tree`/`update` and the like, `just --list` and formatting recipes (name holds `fmt` or `format`) are light. At most `check-queue.heavy-max-parallel` (default 1) heavy checks run at once across every workspace. A heavy check runs with `heavy-threads` workers (default 1) and `NODE_OPTIONS=--max-old-space-size=<heavy-memory-mb>` (default 4096) unless the caller already sets a heap size. With `heavy-max-parallel` above 1, a check also gets `CARGO_BUILD_JOBS` (which a shared `job-budget` jobserver replaces for a heavy cargo run), `NEXTEST_TEST_THREADS` and `RUST_TEST_THREADS` set to the cores divided by it, unless the caller already sets them or the thread cap that applies to the check is 0. At 1 or 0 they are left to cargo and the repo's own config.
    **Lanes.** Heavy and light checks queue in two lanes of the one queue. A light check (lint, a one-file test, `nx graph`) does not wait behind a heavy check waiting for a full heavy slot, so it cannot hold the head of the queue. `max-parallel` also counts per lane: a heavy check counts every run going, a light one only light runs. A light check passes a heavy one only while the heavy slot is full: once the slot is free the heavy check holds its place and starts next. `overbridge history --by queue` shows the `headOfLine` share of the wait shrinking.
    **Builds one project at a time.** `overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]` reads the project graph (`nx graph --file`, one check), then runs `nx run <project>:<target>` for each project as its own check, dependencies first, stopping at the first failure. `-p` names the projects (their dependencies come first unless `--only`). `--affected` builds the projects `nx show projects --affected --base <ref> --with-target <target>` lists. A call with a configuration or another nx option (`web:build:production`, `--parallel`) is not rewritten as `--graph-build`: the guard suggests a plain check with the original arguments. Every step is queued, so other workspaces' checks run in between; steps already passed on this tree are skipped.
    **Assertion gate.** `overbridge check [repo] --assertions [--base ref]` (also run first by `--changed`) reads the diff since the branch left `--base` (default `origin/<default branch>`).
@@ -1071,6 +1073,7 @@ out; move it up if it must run.
 | `check-queue.stall-seconds` | `60` | kill a queued run once its processes have used no CPU for this long |
 | `check-queue.wait-seconds` | `900` | give up (exit 75) when a run cannot start this long, due to the queue ahead, `max-parallel` or the load. Under an agent it is cut to the Bash call's limit less `timeout-seconds` and 30 s, but never below 30 s. A workspace's Claude gets that limit as `BASH_DEFAULT_TIMEOUT_MS` and `BASH_MAX_TIMEOUT_MS`: the longest check limit plus 60 s, at least 600 s. The guard refuses a check call that sets a shorter `timeout` |
 | `check-queue.reuse-ref-checks` | `true` | a command that names a git ref (`--changed origin/main`, `--base=origin/main`) is reused like any pass while the tree and the commit each named ref resolves to are unchanged; `false` runs it every time |
+| `check-queue.job-budget` | core count | the cargo build jobs all running heavy `cargo` and `just` checks share. Each run serves its own FIFO jobserver (`CARGO_MAKEFLAGS`) and moves it towards a fair share, so a lone check may use the whole budget and a killed run's share is free again. It bounds compiling only, not test threads; runs beyond the budget still get one job each, and a share moves only as cargo hands jobs back. Linux only; a caller that brings its own jobserver or job count (`CARGO_BUILD_JOBS`, `-j`, `--jobs`) keeps it; `0` turns it off; root `config.yml` only |
 | `check-queue.heavy-skip-queue-seconds` | `10` | a heavy check whose kept passing runs (at least 3) all took under this long skips the queue (see Quick checks); `0` queues every heavy check; root `config.yml` only |
 | `check-queue.skip-queue-seconds` | `10` | a check whose last passing runs (at least 3) took under this long starts at once, skipping the queue and the CPU and load gates; `0` queues every check |
 | `check-queue.bin-dirs` | `[node_modules/.bin]` | repo-relative folders searched for a bare program in a check, nearest the current directory first, before the dev shell's PATH; `[]` turns the lookup off |
@@ -2506,7 +2509,7 @@ The Perf tab's **errors** view (`v`) lists one row per fingerprint (component, c
 
 ### Bulk GitHub reads (`overbridge gh`)
 
-Reading GitHub one item at a time costs one call per item: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each costing a round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
+Reading GitHub one item at a time costs one call per item: a dozen `gh pr view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each costing a round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
 server's shared cache, and says how old each answer is.
 
 ```nu
@@ -2518,10 +2521,12 @@ overbridge gh linked 2818                                  # the PRs that close 
 overbridge gh prs --head feat/a --head feat/b              # the PRs of several branches, one query
 overbridge gh prs --search "2818 OR 2819" --state all      # a search of PRs in the repo
 overbridge gh search "label:bug crash" --type issues       # any search, across repos with no --repo
+overbridge gh list --label bug --assignee @me              # a repo's issues, newest update first; --state open|closed|all
+overbridge gh issues 2818 --comments                       # the issue, then its newest 30 comments
 ```
 
 Output is one line per item, or `--json` with stable field names (`--fields` picks them; `number kind repo title state url labels author
-updatedAt closedAt mergedAt body`, and for PRs `isDraft head base headSha mergeable mergeStateStatus reviewDecision checks unresolved closes`).
+updatedAt closedAt mergedAt body`, for issues `comments commentCount assignees milestone`, and for PRs `isDraft head base headSha mergeable mergeStateStatus reviewDecision checks unresolved closes`).
 Bodies are never printed unless `--body`. `--repo` is `owner/name`; with none the directory's repo, else the workspace's only one. An item
 ref may carry its own repo (`owner/name#12`): each repo is one request. A number GitHub does not have prints `not found`. With no server
 the same request runs once in the CLI, uncached.
@@ -2547,6 +2552,8 @@ claimed PR often costs no call at all. Entries are capped (`max-entries`); a mut
 While paused, held items are served with the reason on stderr and nothing is called (`--fresh` is let through once to learn whether the limit
 is over). Each query asks for `rateLimit { cost remaining resetAt }`; below `low-remaining` points (default 300) only items not held are read
 and held ones are served until the reset. `overbridge server status` shows the calls, points, hits, stale serves and points left under `ghBulk`.
+
+**`gh issue`.** From the next major release (`OVERBRIDGE_NEXT=1` or a nightly build) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status` and names the overbridge command. A form overbridge cannot do (`--web`, `--milestone`, a `--json` field it does not print, `delete`, `transfer`) still runs.
 
 **Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view`, `gh pr checks`, `gh pr diff`, `gh run view` or `gh api` issue and PR reads in one command (also inside `bash -c`) is refused with the command to run instead. A second read of those kinds, `pr list`, `issue list` or `run list`, of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
 

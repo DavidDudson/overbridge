@@ -3,7 +3,7 @@
 //! Pure over [`Facts`] (GitHub via the server or an own store, local branches, claims). A failed step ends
 //! with `{ok:false, step, error, done, next}` and exit 1.
 
-use ob_gh::{GhItem, GhReply, GhRequest, ItemKind, Need, search_text};
+use ob_gh::{GhItem, GhReply, GhRequest, ItemComment, ItemKind, Need, search_text};
 use serde_json::{Value, json};
 
 use super::Refusal;
@@ -422,6 +422,20 @@ fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<Stri
     (named, held)
 }
 
+/// The newest 10 comments, each cut at 2000 characters: the cache keeps more for `gh issues --comments`.
+fn shown_comments(issue: Option<&GhItem>) -> Vec<ItemComment> {
+    let all = issue
+        .and_then(|item| item.comments.as_deref())
+        .unwrap_or_default();
+    all.iter()
+        .skip(all.len().saturating_sub(10))
+        .map(|comment| ItemComment {
+            body: comment.body.chars().take(2000).collect(),
+            ..comment.clone()
+        })
+        .collect()
+}
+
 /// The JSON of a brief; the key order is the contract the `brief-*` goldens pin.
 fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
     let mut out = serde_json::Map::new();
@@ -449,7 +463,7 @@ fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
         "comments".to_owned(),
         json!({
             "total": issue.and_then(|item| item.comment_count).unwrap_or(0),
-            "shown": issue.and_then(|item| item.comments.clone()).unwrap_or_default(),
+            "shown": shown_comments(issue),
         }),
     );
     out.insert("lineage".to_owned(), json!(parts.lineage));

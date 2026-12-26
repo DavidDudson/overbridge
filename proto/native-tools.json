@@ -1799,6 +1799,36 @@
           "description": "New body",
           "type": "string",
           "example": "The new body text."
+        },
+        {
+          "name": "title",
+          "description": "New title",
+          "type": "string",
+          "example": "A better title"
+        },
+        {
+          "name": "add-label",
+          "description": "Labels to add, comma-separated",
+          "type": "string",
+          "example": "bug"
+        },
+        {
+          "name": "remove-label",
+          "description": "Labels to remove, comma-separated",
+          "type": "string",
+          "example": "triage"
+        },
+        {
+          "name": "add-assignee",
+          "description": "Logins to assign, comma-separated; @me is you",
+          "type": "string",
+          "example": "@me"
+        },
+        {
+          "name": "remove-assignee",
+          "description": "Logins to unassign, comma-separated",
+          "type": "string",
+          "example": "@me"
         }
       ],
       "readOnly": false,
@@ -1808,7 +1838,61 @@
         "item",
         "edit"
       ],
-      "description": "Replace a work item's body."
+      "description": "Change a work item's title, body, labels or assignees. Pass at least one."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "body",
+          "description": "The comment text",
+          "type": "string",
+          "example": "Fixed in the last commit."
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_comment",
+      "cli": [
+        "item",
+        "comment"
+      ],
+      "description": "Add a comment to a work item."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "status",
+          "description": "Jira only: the state to move to; To Do when unset",
+          "type": "string",
+          "example": "Backlog"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_reopen",
+      "cli": [
+        "item",
+        "reopen"
+      ],
+      "description": "Reopen a closed work item."
     },
     {
       "positionals": [
@@ -2598,7 +2682,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context, capacity",
+          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity",
           "type": "string",
           "example": "commands"
         },
@@ -2879,13 +2963,18 @@
         },
         {
           "name": "fields",
-          "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy. Comments are not a field: item_brief returns an item's newest comments",
+          "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy, comments, commentCount, assignees, milestone",
           "type": "list",
           "example": [
             "number",
             "title",
             "state"
           ]
+        },
+        {
+          "name": "comments",
+          "description": "Also print an issue's newest 30 comments",
+          "type": "boolean"
         },
         {
           "name": "fresh",
@@ -2901,6 +2990,54 @@
         "issues"
       ],
       "description": "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "owner/name, such as acme/app. Needed from the orchestrator root, where no repo is the default",
+          "type": "string",
+          "example": "acme/app"
+        },
+        {
+          "name": "state",
+          "description": "open (default), closed or all",
+          "type": "string",
+          "example": "open"
+        },
+        {
+          "name": "label",
+          "description": "Only issues with this label",
+          "type": "string",
+          "example": "bug"
+        },
+        {
+          "name": "assignee",
+          "description": "Only issues assigned to this login; @me is you",
+          "type": "string",
+          "example": "@me"
+        },
+        {
+          "name": "limit",
+          "description": "Most to return; default 30",
+          "type": "string",
+          "example": "30"
+        },
+        {
+          "name": "fresh",
+          "description": "Read live",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "gh_list",
+      "cli": [
+        "gh",
+        "list"
+      ],
+      "description": "List a repo's issues, newest update first, filtered by state, label and assignee, from the server's shared cache (says its age)."
     },
     {
       "positionals": [],

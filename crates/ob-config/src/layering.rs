@@ -18,6 +18,7 @@ const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
     "heavy-threads",
     "heavy-memory-mb",
     "heavy-memory-floor-mb",
+    "job-budget",
     "heavy-skip-queue-seconds",
 ];
 

@@ -14,10 +14,12 @@ pub mod check_queue;
 pub mod checks;
 mod figure;
 mod hide;
+mod item_status;
 pub mod perf;
 
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
+pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
 
 wire_enum! {
     AgentState from crate::agent::AgentState {
@@ -240,6 +242,91 @@ pub struct FileNote {
     pub same_as: Option<String>,
     /// The file's hunks, in the order of the text.
     pub hunks: Vec<HunkNote>,
+    /// What the file's items did; empty when there is no item list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<ItemNote>,
+    /// The new side's text and items, for a view that shows changed items whole; absent for a file without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourceNote>,
+}
+
+/// The new side of one file.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct SourceNote {
+    pub lines: Vec<String>,
+    /// Its functions and types, in source order.
+    pub items: Vec<ItemSpan>,
+}
+
+/// Where one function or type sits; every line is 1-based.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug, Clone, Copy))]
+pub struct ItemSpan {
+    pub start: u32,
+    /// The line that names it.
+    pub header: u32,
+    pub end: u32,
+    /// It only holds other items, such as an impl or a class, so it is never shown whole.
+    #[serde(default)]
+    pub container: bool,
+}
+
+/// One entry of a file's item list.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+#[serde(rename_all = "camelCase")]
+pub struct ItemNote {
+    pub status: ItemStatus,
+    /// The name, led by what holds it; the old one for a removal.
+    pub name: String,
+    /// The old name of a rename, or where a move came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The signature changed, not only the body.
+    #[serde(default)]
+    pub signature: bool,
+    /// The two sides were matched by similarity, so they may be unrelated.
+    #[serde(default)]
+    pub guess: bool,
+    /// The item's first line: in the old file for a removal, else in the new one.
+    pub start: u32,
+    /// Its last line.
+    pub end: u32,
 }
 
 /// One hunk of a file.
@@ -259,6 +346,9 @@ pub struct FileNote {
 pub struct HunkNote {
     /// One per change block: each run of added and removed lines between context lines, in order.
     pub blocks: Vec<BlockNote>,
+    /// The function or type holding its first changed line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
 }
 
 /// One change block.

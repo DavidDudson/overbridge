@@ -77,11 +77,13 @@ pub(super) fn process(args: &[&str], input: Option<&str>) -> Sent {
         drop(feeding.join());
     }
 
-    Sent {
+    let sent = Sent {
         ok: status.is_some_and(|done| done.success()),
         stdout: out.join().unwrap_or_default(),
         stderr: err.join().unwrap_or_default(),
-    }
+    };
+    ob_meter::gh::ran(args, (!sent.ok).then_some(sent.stderr.as_str()));
+    sent
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

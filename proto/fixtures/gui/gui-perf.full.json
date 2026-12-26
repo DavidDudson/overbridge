@@ -335,7 +335,8 @@
         "fulls": [
           "slow run --quiet"
         ],
-        "meanContext": 300
+        "meanContext": 300,
+        "marks": {"problem":"Fails 1 in 2","chips":["failing","test"]}
       },
       {
         "source": "check",
@@ -349,7 +350,8 @@
         "queuedMs": 5,
         "fulls": [
           "long total --quiet"
-        ]
+        ],
+        "marks": {"problem":"Fails 1 in 2","chips":["failing","test"]}
       }
     ]
   },
@@ -541,7 +543,8 @@
       "fulls": [
         "slow run --quiet"
       ],
-      "meanContext": 300
+      "meanContext": 300,
+      "marks": {"problem":"Fails 1 in 2","chips":["failing","test"]}
     },
     {
       "source": "check",
@@ -555,7 +558,8 @@
       "queuedMs": 5,
       "fulls": [
         "long total --quiet"
-      ]
+      ],
+      "marks": {"problem":"Fails 1 in 2","chips":["failing","test"]}
     }
   ],
   "denials": [
@@ -574,7 +578,8 @@
         "git"
       ],
       "firstAt": 100,
-      "lastAt": 200
+      "lastAt": 200,
+      "marks": {"problem":"Refused more than once","chips":["guard"]}
     },
     {
       "source": "guard",
@@ -591,7 +596,8 @@
         "git"
       ],
       "firstAt": 100,
-      "lastAt": 200
+      "lastAt": 200,
+      "marks": {"chips":["guard"]}
     }
   ],
   "usage": [
@@ -644,7 +650,9 @@
         "max": 100
       },
       "lastPct": 48,
-      "burnPerHour": 16
+      "burnPerHour": 16,
+      "resetsAt": 18000,
+      "projectedPct": 80
     }
   },
   "machine": {
@@ -688,6 +696,12 @@
     "stall": [
       0,
       null
+    ],
+    "from": 0,
+    "to": 1000,
+    "thresholds": [
+      { "graph": "cpu", "kind": "queue-pauses", "at": 75 },
+      { "graph": "load", "kind": "queue-pauses", "at": 24 }
     ]
   },
   "errors": [
@@ -707,7 +721,8 @@
       "op": {
         "cmd": "gh",
         "exit": 1
-      }
+      },
+      "marks": {"problem":"New in the last hour","chips":["new","last-hour"]}
     },
     {
       "component": "server",
@@ -718,7 +733,8 @@
       "workspaces": [
         "alpha"
       ],
-      "fatal": false
+      "fatal": false,
+      "marks": {"problem":"New in the last hour","chips":["new","last-hour"]}
     }
   ],
   "calls": [
@@ -733,7 +749,8 @@
       "failed": true,
       "slow": true,
       "retried": false,
-      "large": true
+      "large": true,
+      "marks": {"problem":"Failed","chips":["slow","failed","large","bash"]}
     },
     {
       "id": "c1",
@@ -743,7 +760,8 @@
       "failed": false,
       "slow": false,
       "retried": true,
-      "large": false
+      "large": false,
+      "marks": {"problem":"Retried","chips":["retried"]}
     }
   ]
 }

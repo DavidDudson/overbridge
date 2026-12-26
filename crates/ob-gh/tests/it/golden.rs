@@ -192,3 +192,138 @@ async fn commands_print_what_the_typescript_ones_print() {
     }
     tokio::time::sleep(Duration::from_millis(1)).await;
 }
+
+async fn ran(args: &[&str], reply: Value) -> (i32, String, Vec<Value>) {
+    let rig = rig_with(
+        move |_, _| {
+            serde_json::from_value(reply.clone()).map_err(|err| GhError::Transport(err.to_string()))
+        },
+        GhBulkPolicy::default(),
+    );
+    let deps = Deps {
+        rig,
+        repo: Some("acme/app".to_owned()),
+        claimed: None,
+        out: Mutex::default(),
+        err: Mutex::default(),
+    };
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+    let code = gh_command(&args, &deps).await.unwrap_or(-1);
+    let out = locked(&deps.out).concat();
+    let sent = locked(&deps.rig.fake.calls)
+        .iter()
+        .map(|call| call.1.clone())
+        .collect();
+    (code, out, sent)
+}
+
+fn issue(extra: Value) -> Value {
+    let mut node = json!({
+        "__typename": "Issue", "number": 7, "title": "t", "state": "OPEN", "url": "u",
+        "repository": { "nameWithOwner": "acme/app" },
+        "assignees": { "nodes": [{ "login": "kim" }] },
+        "milestone": { "title": "v2" },
+    });
+    if let (Some(base), Value::Object(more)) = (node.as_object_mut(), extra) {
+        base.extend(more);
+    }
+    node
+}
+
+#[tokio::test(start_paused = true)]
+async fn issues_with_comments_prints_them_under_the_item() {
+    let node = issue(json!({ "comments": { "totalCount": 2, "nodes": [
+        { "body": "second", "createdAt": "2026-01-02T00:00:00Z", "author": { "login": "kim" } },
+    ] } }));
+    let reply = json!({ "data": { "repository": { "i7": node } } });
+
+    let (code, out, _) = ran(&["issues", "7", "--comments"], reply).await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "#7 issue OPEN \"t\" u  (live)\n2 comments, showing the newest 1\n--- kim 2026-01-02T00:00:00Z\nsecond\n"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn issues_text_prints_the_asked_body_assignees_and_milestone() {
+    let node = issue(json!({ "body": "why" }));
+    let reply = json!({ "data": { "repository": { "i7": node } } });
+
+    let (code, out, _) = ran(
+        &["issues", "7", "--fields", "body,assignees,milestone"],
+        reply,
+    )
+    .await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "#7 issue OPEN \"t\" u  (live)\nassignees: kim\nmilestone: v2\nwhy\n"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn list_filters_by_state_label_and_assignee() {
+    let reply = json!({ "data": { "search": { "issueCount": 1, "nodes": [issue(json!({}))] } } });
+
+    let (code, out, sent) = ran(
+        &[
+            "list",
+            "--state",
+            "closed",
+            "--label",
+            "good first",
+            "--assignee",
+            "@me",
+            "--json",
+            "--fields",
+            "number,assignees,milestone",
+        ],
+        reply,
+    )
+    .await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        sent,
+        [
+            json!({ "q": "repo:acme/app is:issue is:closed label:\"good first\" assignee:\"@me\" sort:updated-desc" })
+        ]
+    );
+    assert_eq!(
+        out,
+        "[{\"number\":7,\"assignees\":[\"kim\"],\"milestone\":\"v2\",\"repo\":\"acme/app\"}]\n"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_named_write_drops_the_held_issue_lists() {
+    let reply = json!({ "data": { "search": { "issueCount": 0, "nodes": [] } } });
+    let rig = rig_with(
+        move |_, _| {
+            serde_json::from_value(reply.clone()).map_err(|err| GhError::Transport(err.to_string()))
+        },
+        GhBulkPolicy::default(),
+    );
+    let deps = Deps {
+        rig,
+        repo: Some("acme/app".to_owned()),
+        claimed: None,
+        out: Mutex::default(),
+        err: Mutex::default(),
+    };
+    let args = ["list".to_owned()];
+
+    gh_command(&args, &deps).await.unwrap_or(-1);
+    gh_command(&args, &deps).await.unwrap_or(-1);
+    let held = locked(&deps.rig.fake.calls).len();
+    let touched = deps.rig.bulk.invalidate("acme/app", &[7]);
+    gh_command(&args, &deps).await.unwrap_or(-1);
+
+    assert_eq!(
+        (held, touched, locked(&deps.rig.fake.calls).len()),
+        (1, 1, 2)
+    );
+}

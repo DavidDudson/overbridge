@@ -3,6 +3,8 @@
 use ob_proto::gui::{BindingRow, WorkRow};
 use serde_json::{Map, Value};
 
+use crate::matches::GuessLine;
+
 const REQUEST_APPROVE: &str = "request-approve";
 const REQUEST_DENY: &str = "request-deny";
 const SEND: &str = "send";
@@ -133,16 +135,28 @@ pub fn silence_toggle_call(url: &str) -> ActionCall {
 }
 /// The user's answer to a guessed blocker.
 #[must_use]
-pub fn guess_decide_call(item: &str, blocker: &str, link: bool) -> ActionCall {
+pub fn guess_decide_call(guess: &GuessLine, link: bool) -> ActionCall {
     let verdict = if link { "link" } else { "not-blocked" };
+    let pages = [
+        ("blockedUrl", guess.blocked_url.as_str()),
+        ("blockerUrl", guess.blocker_url.as_str()),
+    ];
+    let sent = link && pages.iter().all(|(_, url)| !url.is_empty());
 
     ActionCall::new(
         GUESS_DECIDE,
         [
-            ("blocked", item.into()),
-            ("blocker", blocker.into()),
+            ("blocked", guess.blocked.as_str().into()),
+            ("blocker", guess.blocker.as_str().into()),
             ("verdict", verdict.into()),
-        ],
+        ]
+        .into_iter()
+        .chain(
+            pages
+                .into_iter()
+                .filter(|_| sent)
+                .map(|(name, url)| (name, url.into())),
+        ),
     )
 }
 /// `since` is when the mark the person reviewed was made.
@@ -376,12 +390,27 @@ mod tests {
 
     #[test]
     fn a_guess_answer_is_a_command_the_daemon_runs() {
-        let call = guess_decide_call("ENG-1", "app#2", false);
-        let action = ob_action::Action::parse(call.action).expect("the daemon has the action");
+        let guess = GuessLine {
+            blocked: "app#1".to_owned(),
+            blocker: "app#2".to_owned(),
+            quote: "after #2".to_owned(),
+            blocked_url: "u/1".to_owned(),
+            blocker_url: "u/2".to_owned(),
+        };
+        let line = |link| {
+            let call = guess_decide_call(&guess, link);
+            let action = ob_action::Action::parse(call.action).expect("the daemon has the action");
+
+            ob_action::argv(action, &call.args).expect("accepted")
+        };
 
         assert_eq!(
-            ob_action::argv(action, &call.args).expect("accepted"),
-            ["worklist", "guess", "ENG-1", "app#2", "not-blocked"]
+            line(true),
+            ["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"]
+        );
+        assert_eq!(
+            line(false),
+            ["worklist", "guess", "app#1", "app#2", "not-blocked"]
         );
     }
 

@@ -20,6 +20,7 @@ ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-meter = { path = "../ob-meter" }
 ob-gh = { path = "../ob-gh" }
 ob-ids = { path = "../ob-ids" }
 ob-guard = { path = "../ob-guard" }

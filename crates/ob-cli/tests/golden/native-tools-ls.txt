@@ -71,6 +71,8 @@ mcp__overbridge__item_assigned [any]            overbridge item assigned
 mcp__overbridge__item_create [workspace]        overbridge item create
 mcp__overbridge__item_close [workspace]         overbridge item close
 mcp__overbridge__item_edit [workspace]          overbridge item edit
+mcp__overbridge__item_comment [workspace]       overbridge item comment
+mcp__overbridge__item_reopen [workspace]        overbridge item reopen
 mcp__overbridge__config_get [any]               overbridge config get
 mcp__overbridge__config_show [any]              overbridge config show
 mcp__overbridge__config_check [any]             overbridge config check
@@ -115,6 +117,7 @@ mcp__overbridge__repo_ls [any]                  overbridge repo ls
 mcp__overbridge__repo_add [any]                 overbridge repo add
 mcp__overbridge__review_hold [workspace]        overbridge review hold
 mcp__overbridge__gh_issues [any]                overbridge gh issues
+mcp__overbridge__gh_list [any]                  overbridge gh list
 mcp__overbridge__lsp_status [workspace]         overbridge lsp status
 mcp__overbridge__lsp_enable [workspace]         overbridge lsp enable
 mcp__overbridge__lsp_disable [workspace]        overbridge lsp disable
