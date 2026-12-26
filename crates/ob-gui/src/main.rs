@@ -32,6 +32,7 @@ mod fonts;
 mod frame_stats;
 mod full_diff;
 mod gallery;
+mod gui_log;
 mod hatch;
 mod icon;
 mod key_groups;
@@ -80,7 +81,6 @@ mod shell;
 mod sidebar;
 mod state_plate;
 mod status_bar;
-mod stderr_log;
 mod stub;
 mod tab_strip;
 mod table_view;
@@ -190,12 +190,10 @@ fn forward_theme(
         None => true,
         Some(Ok(theme)) => sender.send_blocking(theme).is_ok(),
         Some(Err(error)) => {
-            writeln!(
-                std::io::stderr(),
-                "ob-gui: theme {}: {error}; keeping the current theme",
+            log::warn!(
+                "theme {}: {error}; keeping the current theme",
                 watch.path().display()
-            )
-            .unwrap_or_default();
+            );
             true
         }
     }
@@ -220,20 +218,23 @@ fn watch_theme(mut watch: theme_file::Watch) -> async_channel::Receiver<ob_gui_a
 
 fn main() {
     let started = Instant::now();
-    stderr_log::init(std::env::var("OB_GUI_LOG").ok().as_deref());
+    let root = terminals::root_from(|name| std::env::var(name).ok());
+    gui_log::init(
+        std::env::var("OB_GUI_LOG").ok().as_deref(),
+        &root.join(".overbridge").join("logs"),
+        daemon::own_build().stamp().unwrap_or_default(),
+    );
     let options = Options::from_lookup(|name| std::env::var(name).ok());
     let theme_file = std::env::var_os("OB_GUI_THEME")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from);
     let theme = theme_file::load(theme_file.as_deref()).unwrap_or_else(|error| {
-        writeln!(
-            std::io::stderr(),
-            "ob-gui: theme {}: {error}; using Darcula",
+        log::warn!(
+            "theme {}: {error}; using Darcula",
             theme_file
                 .as_deref()
                 .map_or_else(String::new, |path| path.display().to_string())
-        )
-        .unwrap_or_default();
+        );
         ob_gui_api::Theme::darcula()
     });
     let theme_changes = theme_file
@@ -249,12 +250,7 @@ fn main() {
         let sock = stub::socket_path(lookup, std::process::id());
         ob_gui_fixture::Server::start(&sock, scenario)
             .map_err(|error| {
-                writeln!(
-                    std::io::stderr(),
-                    "ob-gui: stub {}: {error}",
-                    sock.display()
-                )
-                .unwrap_or_default();
+                log::warn!("stub {}: {error}", sock.display());
             })
             .ok()
     });
@@ -278,7 +274,7 @@ fn main() {
         .with_assets(icon::Assets)
         .run(move |cx: &mut App| {
             if let Err(error) = fonts::install(cx.text_system()) {
-                writeln!(std::io::stderr(), "ob-gui: {error}").unwrap_or_default();
+                log::error!("{error}");
                 std::process::exit(1);
             }
             kit::init(&theme, cx);

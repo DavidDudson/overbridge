@@ -618,6 +618,44 @@ fn a_task_and_a_flagged_nudge_reach_an_iceboxed_workspace_unless_it_is_frozen() 
     Ok(())
 }
 
+#[test]
+fn a_main_fix_stays_with_its_owner_while_a_nudge_can_reach_it() -> Res<()> {
+    let repos = json!({ "app": { "branch": "fix/main" } });
+    let frozen = json!({ "since": "2026-12-01T00:00:00.000Z", "reason": "frozen" });
+    for (owner, want) in [
+        (json!({ "repos": repos }), "ws9"),
+        (json!({ "repos": repos, "iceboxed": frozen }), "ws1"),
+        (json!(null), "ws1"),
+    ] {
+        let mut workspaces =
+            json!({ "ws1": { "repos": { "app": { "branch": "feat/1-x", "pr": 7 } } } });
+        if let (Value::Object(all), false) = (&mut workspaces, owner.is_null()) {
+            all.insert("ws9".to_owned(), owner.clone());
+        }
+        let mut file = fake(
+            state(json!({ "workspaces": workspaces, "mainFix": { "acme/app": "ws9" } }))?,
+            vec![row(json!({ "ci": "failure", "failing": ["lint"] }))?],
+        );
+        file.red = BTreeMap::from([(
+            "acme/app".to_owned(),
+            MainBreak {
+                branch: "main".to_owned(),
+                failing: vec!["lint".to_owned()],
+            },
+        )]);
+
+        tick(&mut file);
+
+        let kept = file.state.main_fix.unwrap_or_default();
+        assert_eq!(
+            kept.get("acme/app").map(String::as_str),
+            Some(want),
+            "{owner}"
+        );
+    }
+    Ok(())
+}
+
 /// 2026-12-15T00:00:00Z, the time the fixtures record a fire at.
 const FIXTURE_NOW: u64 = 1_797_292_800_000;
 

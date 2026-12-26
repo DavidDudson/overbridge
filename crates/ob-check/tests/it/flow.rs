@@ -140,7 +140,12 @@ fn a_profile_the_caller_asked_for_is_left_to_them() {
     );
     file.check(&["--", "sh", &script]);
 
-    assert_eq!(std::fs::read_to_string(seen).unwrap(), "unset\n");
+    // the child inherits this process's env, which holds a profile when the tests run under a check
+    let inherited = std::env::var("NX_PROFILE").unwrap_or_else(|_| "unset".to_owned());
+    assert_eq!(
+        std::fs::read_to_string(seen).unwrap(),
+        format!("{inherited}\n")
+    );
 }
 
 #[test]
@@ -221,6 +226,25 @@ fn a_check_that_passed_on_this_tree_is_not_run_again() {
     assert_eq!(forced.exit, Exit::Code(0));
     assert_eq!(file.runs("reuse.sh.count"), 2);
     assert_eq!(recorded(&file), ["check", "check-reuse reused", "check"]);
+}
+
+#[test]
+fn a_reused_pass_is_recorded_on_the_progress_bar() {
+    let file = Fixture::new("");
+    let script = counted(&file, "bar.sh", "exit 0");
+    let facts = file.meta().join("progress").join("cq.json");
+
+    file.check(&["--", "sh", &script]);
+    std::fs::remove_file(&facts).unwrap();
+    file.check(&["--", "sh", &script]);
+
+    let recorded: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&facts).unwrap()).unwrap();
+    let checks: Vec<_> = recorded["checks"].as_object().unwrap().values().collect();
+
+    assert_eq!(file.runs("bar.sh.count"), 1);
+    assert_eq!(checks.len(), 1);
+    assert!(checks[0]["okAt"].is_u64());
 }
 
 #[test]
