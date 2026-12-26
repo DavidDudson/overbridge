@@ -242,7 +242,7 @@ impl RenderOnce for StatusBar {
         let facts = self.facts;
         let server = draw.item("status-server", StatusTarget::Server);
         let server = match facts.server {
-            Server::Connecting => server.child("Connecting"),
+            Server::Connecting => server.child("Connecting\u{2026}"),
             Server::Connected => server.child("Connected"),
             Server::Disconnected => server
                 .text_color(draw.colour(Token::StatusFailed))

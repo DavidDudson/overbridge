@@ -11,7 +11,7 @@ pub fn repo_prompt(key: &str, repos: &[&str]) -> String {
         .map(|(at, repo)| format!("{} {repo}", at.saturating_add(1)))
         .collect();
 
-    format!("start {key} in: {}   esc cancel", offered.join("  "))
+    format!("Start {key} in: {}   esc cancel", offered.join("  "))
 }
 
 #[must_use]

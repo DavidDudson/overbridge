@@ -794,7 +794,7 @@ fn freeze_card(card: &Card) -> Outcome {
 
 fn restart_card(card: &Card) -> Outcome {
     if card.iceboxed {
-        return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
+        return Outcome::Notice(format!("{} is iceboxed; thaw it first", card.ws));
     }
     Outcome::Act(relaunch_call(&card.ws))
 }
@@ -884,7 +884,7 @@ mod tests {
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
         commands.push(Command {
-            title: "Top: open pull request".to_owned(),
+            title: "Top: open PR".to_owned(),
             target: Target::Button("app/open".to_owned()),
         });
         commands.push(Command {

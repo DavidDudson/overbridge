@@ -39,7 +39,7 @@ pub fn idle_days_for(facts: &IdleFacts) -> Option<f64> {
 /// The sidebar hint for a workspace whose `facts` are read: `draft PRs idle 3d · icebox?`.
 #[must_use]
 pub fn icebox_hint(facts: &IdleFacts) -> Option<String> {
-    idle_days_for(facts).map(|days| format!("draft PRs idle {days}d · icebox?"))
+    idle_days_for(facts).map(|days| format!("draft PRs idle {days}d · icebox (z)"))
 }
 
 /// How many findings a held review has and how many will be sent.

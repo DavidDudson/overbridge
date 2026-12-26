@@ -754,7 +754,7 @@ pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
         .and_then(Value::as_array);
     let Some(list) = list else {
         return Err(Bad::Error(
-            first_error(&body).unwrap_or_else(|| "GitHub reply had no pull requests".to_owned()),
+            first_error(&body).unwrap_or_else(|| "GitHub reply had no PRs".to_owned()),
         ));
     };
     let mut rows = Vec::new();

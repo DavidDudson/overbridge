@@ -21,7 +21,7 @@ pub(crate) struct ReadDiffs {
 }
 
 fn read(daemon: Option<&Daemon>, target: &ReviewTarget) -> Result<DiffView, String> {
-    let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
+    let daemon = daemon.ok_or("No server: cannot load the diff")?;
     let body = daemon
         .get(&format!(
             "/view/pr-diff?repo={}&number={}",
@@ -182,11 +182,11 @@ impl ReviewDiff {
 
     pub(crate) const fn status(&self) -> &'static str {
         if self.loading {
-            "reading the diff\u{2026}"
+            "Reading the diff\u{2026}"
         } else if self.targets.is_empty() {
-            "no review selected"
+            "No review selected"
         } else {
-            "no open PRs in this review"
+            "No open PRs in this review"
         }
     }
 

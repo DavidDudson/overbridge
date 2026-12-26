@@ -59,16 +59,18 @@ const fn button(label: &'static str, key: &'static str) -> RequestButton {
 }
 
 fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<RequestButton> {
-    if pending.is_some() {
-        return vec![button("Confirm", "y"), button("Cancel", "escape")];
+    if let Some(choice) = pending {
+        let verb = match choice {
+            Choice::Approve { .. } => "Approve",
+            Choice::Deny => "Deny",
+        };
+        return vec![button(verb, "y"), button("Cancel", "escape")];
     }
     let deny_note = button("Deny with a note", "N");
 
     if row.status == RequestStatus::Manual {
         vec![button("Deny", "d"), deny_note]
-    } else if is_permission(row) {
-        vec![button("Allow once", "a"), button("Decline", "d"), deny_note]
-    } else if row.tainted {
+    } else if is_permission(row) || row.tainted {
         vec![button("Approve once", "a"), button("Deny", "d"), deny_note]
     } else {
         vec![
@@ -82,8 +84,8 @@ fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<RequestButton> {
 
 fn confirm_text(row: &RequestRow, choice: Choice) -> String {
     let what = match (is_permission(row), choice) {
-        (true, Choice::Deny) => "Decline this permission prompt",
-        (true, Choice::Approve { .. }) => "Allow this tool call once",
+        (true, Choice::Deny) => "Deny this permission prompt",
+        (true, Choice::Approve { .. }) => "Approve this tool call once",
         (false, Choice::Deny) => "Deny",
         (false, Choice::Approve { workspace: false }) => "Run exactly as shown",
         (false, Choice::Approve { workspace: true }) => {
@@ -140,9 +142,9 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
         out.push(ViewLine::plain(why.clone(), Token::Ink));
     }
     let effects = [
-        ("reaches", &shown.reaches),
-        ("can be undone", &shown.undo),
-        ("while you decide", &shown.waiting),
+        ("Reach", &shown.reaches),
+        ("Undo", &shown.undo),
+        ("While pending", &shown.waiting),
     ];
     out.extend(effects.into_iter().filter_map(|(label, text)| {
         text.as_ref()
@@ -225,7 +227,9 @@ const fn refusal_text(refusal: Refusal) -> &'static str {
         Refusal::Stale => "the request changed or is gone: read it again",
         Refusal::Expired => "the request expired",
         Refusal::Sudo => "a sudo command is never run here. Run it yourself, then deny to clear it",
-        Refusal::NoText => "the server sent no text for this request: restart obd to approve",
+        Refusal::NoText => {
+            "The server sent no text for this request: restart the server to approve"
+        }
         Refusal::NotWhole => {
             "the whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
         }
@@ -432,13 +436,13 @@ impl RequestsPane {
         let Some(model) = self.slot.model() else {
             if out.card.is_empty() {
                 out.card
-                    .push(ViewLine::plain("no requests read yet", Token::InkMuted));
+                    .push(ViewLine::plain("Loading requests…", Token::InkMuted));
             }
             return out;
         };
         let Some(row) = self.picked() else {
             out.card
-                .push(ViewLine::plain("nothing waits on you", Token::InkMuted));
+                .push(ViewLine::plain("No pending requests", Token::InkMuted));
             return out;
         };
         if let Some(shown) = &row.shown {
@@ -480,7 +484,7 @@ impl RequestsPane {
         }));
         if !out.queue.is_empty() {
             out.queue
-                .insert(0, ViewLine::plain("Next in line", Token::InkBright));
+                .insert(0, ViewLine::plain("Queue", Token::InkBright));
         }
 
         out
@@ -502,7 +506,7 @@ impl RequestsPane {
 
 impl Pane<Vec<ViewLine>> for RequestsPane {
     fn title(&self) -> String {
-        "requests".to_owned()
+        "Requests".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -843,16 +847,16 @@ mod tests {
                 "[1] x",
                 "reason (written by the agent, not verified):",
                 "clean",
-                "reaches           agent, unverified: \"staging\"",
-                "can be undone     not stated",
-                "while you decide  nothing runs until you decide",
+                "Reach             agent, unverified: \"staging\"",
+                "Undo              not stated",
+                "While pending     nothing runs until you decide",
                 "folder     /work",
                 "workspace  ws1",
                 "origin     clean turn",
                 "status     pending, expires in 1s, timeout 60s",
                 "request    abcd",
                 "Run exactly as shown? y confirms, esc cancels",
-                "Next in line",
+                "Queue",
                 "ws1ls",
             ]
         );

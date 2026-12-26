@@ -195,11 +195,11 @@ fn a_panel_that_cannot_open_says_why() {
 
     assert_eq!(
         show_panel("app", &host(&no_anchor, &cmd)),
-        Some("could not find this pane to open the panel beside".to_owned())
+        Some("Could not find this pane to open the panel beside".to_owned())
     );
     assert_eq!(
         show_panel("app", &host(&refused, &cmd)),
-        Some("could not open the panel".to_owned())
+        Some("Could not open the panel".to_owned())
     );
 }
 

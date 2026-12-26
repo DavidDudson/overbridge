@@ -34,7 +34,7 @@ fn label(card: &Card, attaching: bool) -> String {
     let title = one_line(card.face.title.as_deref().unwrap_or(&card.ws));
 
     match card.group.as_deref().and_then(Group::from_key) {
-        _ if attaching => format!("{title}: Attaching to agent"),
+        _ if attaching => format!("{title}: attaching to agent\u{2026}"),
         Some(group) => format!("{title}: {}", group.label()),
         None => title,
     }

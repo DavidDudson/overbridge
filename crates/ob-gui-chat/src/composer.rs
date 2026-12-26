@@ -381,7 +381,7 @@ impl Composer {
 
 impl Pane<ComposerView> for Composer {
     fn title(&self) -> String {
-        "compose".to_owned()
+        "Compose".to_owned()
     }
 
     fn resized(&mut self, size: Size) {

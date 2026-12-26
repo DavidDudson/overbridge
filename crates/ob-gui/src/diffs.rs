@@ -93,7 +93,7 @@ pub(crate) struct Loader {
 }
 
 fn no_daemon() -> String {
-    "no obd socket: the diff is served by obd".to_owned()
+    "No server: cannot load the diff".to_owned()
 }
 
 impl Loader {
@@ -144,7 +144,7 @@ impl Loader {
 
 /// A daemon that does not host the action API answers with an error, so say where to look.
 fn hinted(error: &impl std::fmt::Display) -> String {
-    format!("{error} (the diff comes from obd, started with --action-arg)")
+    format!("{error} (the diff comes from the server, started with --action-arg)")
 }
 
 const fn kind_of(action: PatchAction) -> &'static str {

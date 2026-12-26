@@ -180,7 +180,7 @@ mod cases {
 
         run(&mut pane, &mut host, &keys("d"), 1000.0);
         assert!(
-            matches!(pane.footer(), Footer::Error { message } if message.starts_with("press d again"))
+            matches!(pane.footer(), Footer::Error { message } if message.starts_with("Press d again"))
         );
         run(&mut pane, &mut host, &keys("j d"), 2000.0);
         assert!(
@@ -288,7 +288,7 @@ mod cases {
         host.orchestration = true;
         run(&mut pane, &mut host, &keys("z"), 0.0);
         assert!(
-            matches!(pane.footer(), Footer::Error { message } if message.contains("can be frozen"))
+            matches!(pane.footer(), Footer::Error { message } if message.contains("can be iceboxed"))
         );
         assert_eq!(host.calls, ["review"]);
     }

@@ -123,7 +123,7 @@ use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::{PrKind, ViewKey};
 
 const PAD: f32 = 8.0;
-const NO_ORCHESTRATOR: &str = "no orchestrator terminal to answer in";
+const NO_ORCHESTRATOR: &str = "No orchestrator terminal to answer in";
 const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
@@ -363,7 +363,7 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     sock.map_or_else(
         || {
             ListState::Failed(
-                "no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`"
+                "No server: OB_GUI_SOCKET is unset, start the window with `overbridge gui`"
                     .to_owned(),
             )
         },
@@ -553,7 +553,7 @@ impl Shell {
             return;
         };
         if self.over.back.contains_key(&workspace) {
-            self.notice = Some("close the open editor first".to_owned());
+            self.notice = Some("Close the open editor first".to_owned());
             return;
         }
         let Some(path) = self.diffs.file_path(&workspace, file) else {
@@ -1135,7 +1135,7 @@ impl Shell {
                 if self.terminals.has_file(&target.ws, &path) {
                     self.edit_path(&target.ws, &path, window, cx);
                 } else {
-                    self.notice = Some(format!("{} is no longer there", path.display()));
+                    self.notice = Some(format!("{} no longer exists", path.display()));
                     cx.notify();
                 }
             }
@@ -2197,7 +2197,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(error) = failed {
-            self.notice = Some(format!("reload: {error}"));
+            self.notice = Some(format!("Refresh: {error}"));
             cx.notify();
         }
         self.read_tab(Tab::Perf, cx);
@@ -2303,7 +2303,7 @@ impl Shell {
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             let failure = match body {
                 Ok(text) => self.take_sidebar(text, cx).err(),
-                Err(error) => Some(format!("server: {error}")),
+                Err(error) => Some(format!("Server: {error}")),
             };
             if failure.is_none() {
                 self.sync_top(cx);
@@ -2315,7 +2315,7 @@ impl Shell {
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
             && self.top.is_none()
         {
-            self.set_list_state(ListState::Failed(format!("server: {error}")), cx);
+            self.set_list_state(ListState::Failed(format!("Server: {error}")), cx);
         }
         if let Event::Read(ViewKey::Top(ws), Ok(text)) = &event
             && self.controller.workspaces().focused() == Some(ws.as_str())
@@ -2389,7 +2389,7 @@ impl Shell {
     fn open_server_log(&mut self) {
         let dir = self.root.join(".overbridge").join("logs");
         self.notice = server_log::newest(&dir).map_or_else(
-            || Some(format!("no server log under {}", dir.display())),
+            || Some(format!("No server log under {}", dir.display())),
             |log| {
                 open_link(&log.to_string_lossy())
                     .err()
@@ -2444,7 +2444,7 @@ impl Shell {
             Goto::Workspace(ws) if self.controller.open_workspace(&ws) => {
                 self.go_to(&ws, window, cx);
             }
-            Goto::Workspace(ws) => self.notice = Some(format!("workspace {ws} is not listed")),
+            Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
         }
     }
 
@@ -2751,7 +2751,7 @@ impl Shell {
             self.controller.forget_states();
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
-                format!("scenario: {}", scenario.name())
+                format!("Scenario: {}", scenario.name())
             });
             return;
         }
@@ -3115,12 +3115,17 @@ impl Shell {
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
-        let label = if shown { "Terminal (Enter)" } else { "Thread" };
+        let label = if shown { "Terminal" } else { "Thread" };
         let switch = Button::new("orchestrator-switch", label, &self.theme)
             .variant(Variant::Ghost)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.switch_thread(shown, window, cx);
             }));
+        let switch = if shown {
+            switch.hint("enter".to_owned())
+        } else {
+            switch
+        };
 
         div()
             .size_full()
@@ -3139,10 +3144,11 @@ impl Shell {
                 Some(empty_state::restoring(&self.theme, restore).into_any_element())
             }
             Shown::NoWorkspaces => {
-                let open = Button::new("open-work-list", "Open the work list", &self.theme)
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                let open = Button::new("open-work-list", "Open Work", &self.theme).on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_tab(Tab::Work, window, cx);
-                    }));
+                    }),
+                );
                 let ask = Button::new("ask-orchestrator", "Ask the orchestrator", &self.theme)
                     .disabled(self.link.down())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -3311,7 +3317,8 @@ impl Shell {
         );
         let column = pane.file_column(&on_pick);
         let shell = cx.weak_entity();
-        let close = Button::new("diff-close", "Close (D)", &self.theme)
+        let close = Button::new("diff-close", "Close", &self.theme)
+            .hint("D".to_owned())
             .in_bar()
             .variant(Variant::Ghost)
             .on_click(move |_, window, cx| {
@@ -3695,7 +3702,7 @@ impl Shell {
 
     fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
         let Some(daemon) = self.daemon.clone() else {
-            self.notice = Some(format!("no server to ask what {ws} holds"));
+            self.notice = Some(format!("No server: cannot read local work in {ws}"));
             return;
         };
         if self.removals.leaving.contains(&ws) {
@@ -3790,7 +3797,7 @@ impl Shell {
         if !self.removals.leaving.insert(ws.to_owned()) {
             return;
         }
-        let progress = format!("removing {ws}\u{2026}");
+        let progress = format!("Removing {ws}\u{2026}");
         let ws = ws.to_owned();
         self.notice = Some(progress.clone());
         cx.notify();
@@ -3947,7 +3954,7 @@ impl Shell {
         }
         self.picker.open = None;
         if self.agent_pane_hidden() {
-            self.notice = Some("no agent pane is showing".to_owned());
+            self.notice = Some("No agent pane is showing".to_owned());
             return;
         }
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -3977,7 +3984,7 @@ impl Shell {
 
     fn open_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.agent_pane_hidden() {
-            self.notice = Some("no agent pane is showing".to_owned());
+            self.notice = Some("No agent pane is showing".to_owned());
         } else if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
             let held = self
                 .more_rows(&ws)
@@ -4205,7 +4212,7 @@ impl Shell {
             },
             More::Pr(act) => {
                 let call = menu
-                    .ok_or_else(|| "still reading".to_owned())
+                    .ok_or_else(|| "Reading\u{2026}".to_owned())
                     .and_then(|menu| more_menu::pr_call(&self.header(), &menu, *act));
                 match call {
                     Ok(call) => self.send_pr(ws, &call, cx),
@@ -4227,7 +4234,7 @@ impl Shell {
             return;
         }
         self.cleanup_armed = Some((ws.to_owned(), Instant::now()));
-        self.notice = Some(format!("press Clean up again to remove {ws}"));
+        self.notice = Some(format!("Press Clean up again to remove {ws}"));
         cx.defer_in(window, Self::open_more);
     }
 
@@ -5106,7 +5113,7 @@ impl Shell {
             return;
         }
         if self.over.back.contains_key(ws) {
-            self.notice = Some("close the open editor first".to_owned());
+            self.notice = Some("Close the open editor first".to_owned());
             return;
         }
         self.overlay = Overlay::None;
@@ -5137,7 +5144,7 @@ impl Shell {
             .and_then(|(repo, number)| self.tabs.url_of(repo, number));
         match url {
             Some(url) => cx.open_url(url),
-            None => self.notice = Some(format!("no pull request address for {ws}")),
+            None => self.notice = Some(format!("No PR address for {ws}")),
         }
     }
 
@@ -5278,7 +5285,7 @@ impl Shell {
             div()
                 .px(px(PAD))
                 .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                .child(format!("new workspace <repo> <id>: {line}_"))
+                .child(format!("New workspace <repo> <id>: {line}_"))
         })
     }
 
@@ -5547,7 +5554,7 @@ fn post_refresh(daemon: Option<&Daemon>) -> Result<(), String> {
     daemon
         .within(BOARDS_READ_LIMIT)
         .post("/refresh/worklist?force=1")
-        .map_err(|error| format!("refresh: {error}"))
+        .map_err(|error| format!("Refresh: {error}"))
 }
 
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {

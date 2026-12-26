@@ -39,7 +39,7 @@ mod cases {
                 icebox_hint(&found),
                 case["days"]
                     .as_f64()
-                    .map(|days| format!("draft PRs idle {days}d · icebox?")),
+                    .map(|days| format!("draft PRs idle {days}d · icebox (z)")),
                 "hint of {case}"
             );
         }

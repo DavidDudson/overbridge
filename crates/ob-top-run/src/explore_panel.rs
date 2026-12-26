@@ -62,7 +62,7 @@ pub(crate) fn run(env: &Env, repo: &str, io: &mut RunIo<'_>) -> i32 {
     let (own, name) = (io.own.clone(), repo.to_owned());
     let sync = Syncer::new(Arc::new(move || {
         let Some((program, lead)) = own.split_first() else {
-            return "sync failed: no command".to_owned();
+            return "Sync failed: no command".to_owned();
         };
         let mut command = Command::new(program);
 

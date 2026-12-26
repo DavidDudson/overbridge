@@ -35,17 +35,17 @@ fn a_recorded_session_replays_to_these_cards() {
     let table = [
         (4_000, want("plan to approve", &[])),
         (4_500, want("plan to approve", &[])),
-        (10_000, want("burning tokens · implement:Edit", &[])),
+        (10_000, want("working · implement:Edit", &[])),
         (
             20_000,
-            want("burning tokens · check:fix:Edit", &["check failing · lint"]),
+            want("working · check:fix:Edit", &["check failing · lint"]),
         ),
         (21_000, want("stuck · check failed · lint", &["agent idle"])),
         (
             22_000,
-            want("burning tokens · check:fix", &["check failing · lint"]),
+            want("working · check:fix", &["check failing · lint"]),
         ),
-        (30_000, want("burning tokens · implement", &[])),
+        (30_000, want("working · implement", &[])),
         (31_000, want("agent idle", &[])),
     ];
 
@@ -98,7 +98,7 @@ fn live_facts_read_as_designed() -> Result<(), serde_json::Error> {
         (
             "working with a check queued",
             json!({"agent": {"state": "busy"}, "checks": [{"status": "queued", "ahead": 2}]}),
-            want("burning tokens · check", &["check queued · 3rd"]),
+            want("working · check", &["check queued · 3rd"]),
         ),
         (
             "CI running while idle",
@@ -126,7 +126,7 @@ fn live_facts_read_as_designed() -> Result<(), serde_json::Error> {
         (
             "working with a comment awaiting approval",
             json!({"agent": {"state": "busy", "action": "Edit"}, "phase": {"phase": "implement"}, "marks": {"comments": 1}}),
-            want("1 comment to approve", &["burning tokens · implement:Edit"]),
+            want("1 comment to approve", &["working · implement:Edit"]),
         ),
         (
             "busy but only waiting on a check call",

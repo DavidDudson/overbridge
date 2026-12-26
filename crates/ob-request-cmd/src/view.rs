@@ -58,7 +58,7 @@ pub(crate) fn describe_request(record: &Record, now: i64) -> Vec<String> {
 
     if record.permission {
         lines.push(format!(
-            "status     {name}{left}. If unanswered, it is declined and the agent continues with other work"
+            "status     {name}{left}. If unanswered, it is denied and the agent continues with other work"
         ));
     } else {
         lines.push(format!(

@@ -50,8 +50,8 @@ impl Tab {
 
     const fn label(self) -> &'static str {
         match self {
-            Self::Work => "Tickets",
-            Self::Prs => "Pull Requests",
+            Self::Work => "Work",
+            Self::Prs => "PRs",
             Self::Requests => "Requests",
             Self::Running => "Running",
             Self::Perf => "Perf",
@@ -97,7 +97,11 @@ impl Reader {
 
     pub(crate) fn run(self) -> (ViewKey, Result<String, FetchError>) {
         let body = self.daemon.as_ref().map_or_else(
-            || Err(FetchError::Unavailable("no obd socket".to_owned())),
+            || {
+                Err(FetchError::Unavailable(
+                    "No server: view unavailable".to_owned(),
+                ))
+            },
             |daemon| daemon.get(&self.key.path()),
         );
 
@@ -237,8 +241,8 @@ mod tests {
         assert_eq!(
             titles,
             [
-                "Tab: @work Tickets",
-                "Tab: @prs Pull Requests",
+                "Tab: @work Work",
+                "Tab: @prs PRs",
                 "Tab: @requests Requests",
                 "Tab: @running Running",
                 "Tab: @perf Perf",

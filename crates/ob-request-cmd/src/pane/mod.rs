@@ -148,7 +148,7 @@ fn reload(model: Model, records: &[Record], now: i64) -> Model {
 
 fn confirm_prompt(record: &Record, scope: Option<Scope>) -> String {
     let what = match (record.permission, scope) {
-        (true, None) => "Decline this permission prompt",
+        (true, None) => "Deny this permission prompt",
         (true, Some(_)) => "Allow this tool call once",
         (false, None) => "Deny",
         (false, Some(Scope::Once)) => "Run exactly as shown",
@@ -409,9 +409,8 @@ fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
 
     match action {
         Action::Deny { id, digest } => match deny_shown(id, digest, None, facts, (facts.now)()) {
-            Ok(()) if permission => "declined. The agent is told to continue with other work".to_owned(),
+            Ok(()) if permission => "denied. The agent is told to continue with other work".to_owned(),
             Ok(()) => "denied. The agent is told, and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
-            Err(reason) if permission => format!("not declined: {reason}"),
             Err(reason) => format!("not denied: {reason}"),
         },
         Action::Approve { scope, id, digest } => {
@@ -441,7 +440,7 @@ fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> S
     let (denied, allowed) = (verdict == Verdict::Deny, !permission);
 
     match (verdict, outcome) {
-        (Verdict::Deny, Ok(())) if permission => "declined. The agent is told to continue with other work".to_owned(),
+        (Verdict::Deny, Ok(())) if permission => "denied. The agent is told to continue with other work".to_owned(),
         (Verdict::Deny, Ok(())) => "denied. The agent is told, and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
         (Verdict::Once | Verdict::Workspace, Ok(())) if permission => "allowed once: the agent's tool call goes ahead".to_owned(),
         (Verdict::Workspace, Ok(())) => "running in the daemon, and again for this workspace. The output goes to the agent".to_owned(),
@@ -449,8 +448,7 @@ fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> S
         (_, Err(text)) => {
             let first = text.lines().next().unwrap_or_default();
             let what = match (denied, allowed) {
-                (true, true) => "not denied",
-                (true, false) => "not declined",
+                (true, _) => "not denied",
                 (false, true) => "failed",
                 (false, false) => "not allowed",
             };

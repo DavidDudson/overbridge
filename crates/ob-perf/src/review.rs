@@ -7,8 +7,8 @@ use crate::fmt::duration;
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, footer_row, selectable_rows};
 use crate::text::{ago, head, pad_end, pad_start};
 
-const LEGEND_REVIEWERS: &str = "j/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace";
-const LEGEND_RUNS: &str = "j/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r reload   q quit   w window   b workspace";
+const LEGEND_REVIEWERS: &str = "j/k move   g/G ends   </> column   ⏎ runs   v view   s order   f repo   S asc/desc   r refresh   q quit   w window   b workspace";
+const LEGEND_RUNS: &str = "j/k move   g/G ends   </> column   ⏎ reviewers   v view   s order   f repo   S asc/desc   r refresh   q quit   w window   b workspace";
 const NO_PANELS: &str = "no mob-review panels yet: ship-pr and review-pr record each run";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

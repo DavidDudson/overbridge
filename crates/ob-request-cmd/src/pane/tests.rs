@@ -188,7 +188,7 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             Verdict::Deny,
             true,
             true,
-            "declined. The agent is told to continue with other work",
+            "denied. The agent is told to continue with other work",
         ),
     ];
 

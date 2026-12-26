@@ -150,7 +150,7 @@ pub(crate) const CHORDS: [Chord; 20] = [
     chord("alt-l", "Local review", is_toggle_review),
     chord("alt-p", "Proposals", is_toggle_proposals),
     chord("alt-r", "Requests", is_toggle_requests),
-    chord("alt-m", "Review statistics", is_toggle_perf),
+    chord("alt-m", "Perf", is_toggle_perf),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

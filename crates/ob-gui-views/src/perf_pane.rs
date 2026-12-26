@@ -46,14 +46,14 @@ const fn row(view: PerfView, label: &'static str) -> ViewRow {
 
 pub const GROUPS: [(&str, &[ViewRow]); 3] = [
     (
-        "Where your time goes",
+        "Time",
         &[
             row(PerfView::Dashboard, "Dashboard"),
             row(PerfView::Sessions, "Sessions"),
         ],
     ),
     (
-        "What the machine is doing",
+        "Resources",
         &[
             row(PerfView::Usage, "Usage"),
             row(PerfView::Machine, "Machine"),
@@ -61,7 +61,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
         ],
     ),
     (
-        "What's slow or broken",
+        "Failures and latency",
         &[
             row(PerfView::Checks, "Checks"),
             row(PerfView::CheckRuns, "Check runs"),
@@ -123,7 +123,7 @@ const COLUMNS: [Column; 7] = [
         kind: Kind::Number,
     },
     Column {
-        title: "Not",
+        title: "Not actioned",
         kind: Kind::Number,
     },
     Column {
@@ -350,13 +350,13 @@ impl PerfPane {
         if self.view == PerfView::Usage {
             let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
             return none
-                .then_some("no samples yet. The server records every perf.usage-interval-seconds");
+                .then_some("No samples yet. The server records every perf.usage-interval-seconds");
         }
         if !matches!(self.view, PerfView::Findings | PerfView::Sessions) {
-            return Some("not in the window yet: see ob perf");
+            return Some("Not in this window yet: run `overbridge perf`");
         }
         if waiting {
-            return errors.is_empty().then_some("no stats yet");
+            return errors.is_empty().then_some("No stats yet");
         }
         if self.view != PerfView::Sessions {
             return None;
@@ -396,7 +396,7 @@ impl PerfPane {
         let mut out = Vec::new();
         let given = reasons(stats);
         if !given.is_empty() {
-            out.push(ViewLine::plain("not actioned because", Token::InkMuted));
+            out.push(ViewLine::plain("Reasons not actioned", Token::InkMuted));
             out.extend(given.iter().map(|row| {
                 ViewLine::plain(
                     format!("{:>6}  {}", row.count, clean(&row.reason)),
@@ -477,7 +477,7 @@ fn stat_row(line: &StatLine<'_>) -> Row {
 
 impl Pane<Vec<ViewLine>> for PerfPane {
     fn title(&self) -> String {
-        "perf".to_owned()
+        "Perf".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {

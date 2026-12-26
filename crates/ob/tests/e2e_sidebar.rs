@@ -156,7 +156,7 @@ fn d_then_d_kills_the_workspace(#[case] name: &str, #[case] unsaved: Option<&str
 
     assert!(drawn, "no workspace drawn:\n{screen}");
     server.tmux(&["send-keys", "-t", "s", "d"])?;
-    let (armed, screen) = server.screen_with("press d again")?;
+    let (armed, screen) = server.screen_with("Press d again")?;
 
     assert!(armed, "the first d did not arm:\n{screen}");
     server.tmux(&["send-keys", "-t", "s", "d"])?;

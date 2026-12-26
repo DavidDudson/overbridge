@@ -101,7 +101,7 @@ pub fn detail_lines(item: &Ranked, all: &[Ranked]) -> Vec<String> {
             item.stream,
             if item.ready { "   ready" } else { "" }
         ),
-        format!("why: {}", item.reasons.join(", ")),
+        format!("rank reasons: {}", item.reasons.join(", ")),
         format!("labels: {labels}"),
     ];
 

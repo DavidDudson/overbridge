@@ -29,7 +29,7 @@ const COMMANDS: [Column; 9] = [
     number("Mean"),
     number("Worst"),
     number("Context"),
-    number("Fail"),
+    number("Failed"),
 ];
 
 const DENIALS: [Column; 5] = [
@@ -83,9 +83,9 @@ impl History {
 
     pub(crate) const fn empty(self) -> &'static str {
         match self {
-            Self::Commands => "no commands in this window",
-            Self::Denials => "no denials in this window",
-            Self::Errors => "no internal errors in this window",
+            Self::Commands => "No commands in this window",
+            Self::Denials => "No denials in this window",
+            Self::Errors => "No internal errors in this window",
         }
     }
 
@@ -346,7 +346,7 @@ fn error_detail(row: &PerfError, now: i64) -> Vec<ViewLine> {
         ""
     };
     let places = if row.workspaces.is_empty() {
-        "no workspace named".to_owned()
+        "No workspace named".to_owned()
     } else {
         row.workspaces.join(", ")
     };
@@ -367,7 +367,7 @@ fn error_detail(row: &PerfError, now: i64) -> Vec<ViewLine> {
         out.push(line("op", &op));
     }
     let stack = row.stack.as_deref().or(row.frame.as_deref());
-    for frame in stack.unwrap_or("none recorded").lines() {
+    for frame in stack.unwrap_or("None recorded").lines() {
         out.push(line("stack", frame.trim()));
     }
 

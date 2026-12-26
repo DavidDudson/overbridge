@@ -178,7 +178,7 @@ fn bar_text(
     files: usize,
 ) -> (String, Option<String>) {
     let place = current.map_or_else(
-        || "no files".to_owned(),
+        || "No files".to_owned(),
         |file| {
             let repo = repo_of(repos, file).map_or("", |repo| repo.name.as_str());
             format!("{repo} \u{b7} {} of {files} files", file.saturating_add(1))
@@ -446,7 +446,7 @@ impl DiffPane {
             let action = if self.sending.is_empty() {
                 "ctrl-enter: send to the agent"
             } else {
-                "sending"
+                "Sending…"
             };
             lines.push(StripLine {
                 token: Token::InkMuted,
@@ -1022,7 +1022,7 @@ impl DiffPane {
                     });
                 match error {
                     Some(error) => line.child(self.part(Token::StatusFailed, error)),
-                    None if *files == 0 => line.child(self.part(Token::InkMuted, "no changes")),
+                    None if *files == 0 => line.child(self.part(Token::InkMuted, "No changes")),
                     None => line.child(self.part(Token::InkMuted, &format!("{files} files"))),
                 }
             }
@@ -1240,7 +1240,7 @@ impl DiffPane {
 
 impl Pane<AnyElement> for DiffPane {
     fn title(&self) -> String {
-        format!("diff ({} files)", self.state.files().len())
+        format!("Diff ({} files)", self.state.files().len())
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -1544,7 +1544,7 @@ mod tests {
             (why_view(pane.state(), 1), risk_view(pane.state(), 0)),
             (
                 Some(RowView::Why {
-                    text: "A tool writes this, so read what it is made from instead.".to_owned()
+                    text: "Generated file: review its source instead".to_owned()
                 }),
                 Some(RowView::Risk {
                     text: "\u{25b2} L1\u{2013}4 risk: drops a lock".to_owned()
@@ -1778,7 +1778,7 @@ mod tests {
                     "lib \u{b7} 2 of 3 files".to_owned(),
                     Some("1 of 3 repos failed".to_owned())
                 ),
-                ("no files".to_owned(), None)
+                ("No files".to_owned(), None)
             ]
         );
     }

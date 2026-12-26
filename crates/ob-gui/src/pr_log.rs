@@ -41,7 +41,7 @@ pub(crate) enum Source {
 impl Source {
     pub(crate) fn title(&self) -> String {
         match self {
-            Self::Checks(target) => format!("Failed log #{}", target.number),
+            Self::Checks(target) => format!("Failed log: PR #{}", target.number),
             Self::App { label, .. } => format!("Log: {label}"),
         }
     }
@@ -110,7 +110,7 @@ pub(crate) fn read(reply: Result<Reply, FetchError>) -> State {
 
     let why = || {
         said("reason").or_else(|| said("error")).map_or_else(
-            || format!("the server answered {}", reply.status),
+            || format!("Server answered {}", reply.status),
             str::to_owned,
         )
     };
@@ -182,7 +182,7 @@ mod tests {
                 failed("rate limited"),
             ),
             (400, r#"{"error":"bad request"}"#, failed("bad request")),
-            (502, "", failed("the server answered 502")),
+            (502, "", failed("Server answered 502")),
         ];
 
         for (status, body, want) in cases {

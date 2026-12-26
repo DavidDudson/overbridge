@@ -133,7 +133,7 @@ const fn base_text(state: &AgentState) -> (&'static str, Color) {
         AgentState::Empty => ("empty", Color::Grey),
         AgentState::Done => ("finished", Color::Green),
         AgentState::Bg => ("background tasks", Color::Cyan),
-        AgentState::Busy => ("burning tokens", Color::Blue),
+        AgentState::Busy => ("working", Color::Blue),
         AgentState::Idle => ("idle", Color::Grey),
         AgentState::End => ("ended", Color::Red),
         AgentState::Unrecognized(_) => ("", Color::Grey),
@@ -182,7 +182,7 @@ fn busy_text(entry: &Entry) -> String {
     let fallback = if entry.tooling && action.is_none() {
         "tooling"
     } else {
-        "burning tokens"
+        "working"
     };
     let lead = entry
         .goal

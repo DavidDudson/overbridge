@@ -110,7 +110,7 @@
     "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m what    Bash, Grep (test, git), 30.8% of the listed denials, first seen 3d ago                   \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m in      alpha, beta                                                                              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -223,7 +223,7 @@
     "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m what    Bash, Grep (test, git), 30.8% of the listed denials, first seen 3d ago                   \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m in      alpha, beta                                                                              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -449,7 +449,7 @@
     "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m what    REPL, 7.7% of the listed denials, first seen 2h ago                                      \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m in      gamma                                                                                    \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -558,7 +558,7 @@
     "\u001b[38;5;245m│\u001b[0m why     refused a command                                                                                                                          \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m what    REPL, 7.7% of the listed denials, first seen 2h ago                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m in      gamma                                                                                                                                      \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window                                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -663,7 +663,7 @@
     "\u001b[38;5;245m│\u001b[0m why     refused a path                                                                           \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m what    Bash, 15.4% of the listed denials, first seen 1m ago                                     \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m in      a, b, c                                                                                  \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 cases, 13 denials \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -693,7 +693,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 cases, 0 denials \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   }

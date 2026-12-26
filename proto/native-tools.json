@@ -854,7 +854,7 @@
         "worklist",
         "show"
       ],
-      "description": "The Tickets tab's cached work list."
+      "description": "The Work tab's cached work list."
     },
     {
       "positionals": [],

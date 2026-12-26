@@ -8,9 +8,10 @@ use crate::overlays::key_hint::KeyHint;
 
 use crate::controller::OPEN_PALETTE;
 use crate::fonts::Typeset as _;
+use crate::screens::key_label;
 use crate::tabs::Tab;
 
-pub(crate) const LIST_HINT: &str = "Workspaces show up here, sorted by what needs you.";
+pub(crate) const LIST_HINT: &str = "No workspaces";
 
 fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())
@@ -39,7 +40,7 @@ fn centred(title: &'static str, theme: &Theme, body: impl IntoElement) -> Div {
 }
 
 pub(crate) fn loading(theme: &Theme) -> Div {
-    centred("Restoring your workspaces", theme, div())
+    centred("Restoring workspaces…", theme, div())
 }
 
 /// A number takes its `#`.
@@ -63,15 +64,15 @@ pub(crate) fn restoring(theme: &Theme, restore: &Restore) -> Div {
         .children(restore.current.as_ref().map(|ws| {
             div()
                 .text_color(ink(theme, Token::InkMuted))
-                .child(format!("Attaching to the agent in {ws}"))
+                .child(format!("Attaching to agent in {ws}…"))
         }))
         .child(
             div()
                 .text_color(ink(theme, Token::InkMuted))
-                .child("Their terminals open once every agent is attached."),
+                .child("Terminals open after all agents attach"),
         );
 
-    centred("Restoring your workspaces", theme, body)
+    centred("Restoring workspaces…", theme, body)
 }
 
 fn suggestions(
@@ -124,21 +125,19 @@ pub(crate) fn no_workspaces(
             .items_start()
             .gap(px(f32::from(space::S12)))
             .text_color(ink(theme, Token::Ink))
-            .child(
-                "Pick an issue to start an agent in its own worktree. \
-                 These are at the top of your work list.",
-            )
+            .child("Top of Work. Each starts an agent in its own worktree")
             .child(suggestions(theme, items, pressed))
             .child(buttons);
 
         return centred("No workspaces yet", theme, body);
     }
     let press = format!(
-        "Press {} and type a repo and an issue number to start an agent in its own worktree.",
+        "{}: new workspace from a repo and ticket number",
         Action::New.key()
     );
     let find = format!(
-        "To pick an issue first, open your work list: {OPEN_PALETTE}, then Tab: {}.",
+        "Open Work: {}, then Tab: {}",
+        key_label(OPEN_PALETTE),
         Tab::Work.name()
     );
     let body = div()

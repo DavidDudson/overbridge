@@ -42,8 +42,8 @@ const OWNER_FILE: &str = "owner.json";
 /// The lists a decorator may name, and the pane whose poll runs it for each.
 pub(crate) const PANES: [(&str, &str); 3] = [
     ("workspaces", "sidebar"),
-    ("tickets", "Tickets"),
-    ("prs", "Pull Requests"),
+    ("tickets", "Work"),
+    ("prs", "PRs"),
 ];
 
 /// One configured decorator: what `ls`, `refresh` and `run` read of it.

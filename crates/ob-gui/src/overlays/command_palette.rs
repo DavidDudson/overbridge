@@ -336,10 +336,10 @@ impl Render for CommandPalette {
                 .items_center()
                 .typeset(text::CAPTION)
                 .text_color(paint(&self.theme, Some(Token::InkMuted)))
-                .child(SharedString::from(format!(
-                    "{} results",
-                    results(&self.shown)
-                )))
+                .child(SharedString::from(match results(&self.shown) {
+                    1 => "1 result".to_owned(),
+                    count => format!("{count} results"),
+                }))
         });
         surface(div(), &self.theme, radius::POPUP)
             .relative()

@@ -54,7 +54,7 @@ Setup
   overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces. tick enrolls, removes idle ones, fires
                                         triggers (sidebars run it every minute). rm stops watching one; toggle pauses or resumes one
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
-  overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh caches every board; show prints the cache
+  overbridge worklist [refresh|show]            Work pane (the @work tab; v shows iceboxed workspaces, z thaws); refresh caches every board; show prints the cache
   overbridge prs [refresh]                      your PRs, then PRs waiting for your review (the @prs tab); reviews [refresh]: refresh the review list
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a default-branch checkout; sync fast-forwards that checkout when clean

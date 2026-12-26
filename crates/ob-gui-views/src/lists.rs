@@ -477,7 +477,7 @@ impl WorklistPane {
             if table.above.is_empty() {
                 table
                     .below
-                    .push(ViewLine::plain("loading tickets…", Token::InkMuted));
+                    .push(ViewLine::plain("Loading tickets…", Token::InkMuted));
             }
             return table;
         };
@@ -511,7 +511,7 @@ impl WorklistPane {
             .collect();
         if table.rows.is_empty() && table.groups.is_empty() {
             let empty = if list.rows.is_empty() {
-                "No tickets."
+                "No tickets"
             } else {
                 "No tickets match. Clear a filter to see more."
             };
@@ -548,7 +548,7 @@ impl WorklistPane {
 
 impl Pane<Vec<ViewLine>> for WorklistPane {
     fn title(&self) -> String {
-        "tickets".to_owned()
+        "Work".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -711,7 +711,7 @@ impl PrsPane {
             ));
         }
         if list.rows.is_empty() {
-            out.push(ViewLine::plain("no pull requests", Token::InkMuted));
+            out.push(ViewLine::plain("No PRs", Token::InkMuted));
         }
         if self.yours {
             self.push_yours(list, &mut out);
@@ -790,7 +790,7 @@ impl PrsPane {
 
 impl Pane<Vec<ViewLine>> for PrsPane {
     fn title(&self) -> String {
-        "pull requests".to_owned()
+        "PRs".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -970,7 +970,7 @@ mod tests {
     #[test]
     fn tickets_show_readiness_epic_and_unreadable_repos_and_the_cursor_stays_on_a_row() {
         let mut pane = WorklistPane::new();
-        assert_eq!(texts(&pane.lines()), ["loading tickets…"]);
+        assert_eq!(texts(&pane.lines()), ["Loading tickets…"]);
 
         assert!(pane.refresh(&served(WORKLIST)));
         press(&mut pane, &["j", "j", "j"]);
@@ -1151,9 +1151,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case::loading(None, "loading tickets…")]
-    #[case::empty(Some(Ok(r#"{"at":0,"rows":[],"notes":[]}"#)), "No tickets.")]
-    #[case::unreachable(Some(Err("no obd socket")), "! server unavailable: no obd socket")]
+    #[case::loading(None, "Loading tickets…")]
+    #[case::empty(Some(Ok(r#"{"at":0,"rows":[],"notes":[]}"#)), "No tickets")]
+    #[case::unreachable(
+        Some(Err("no obd socket")),
+        "! Server unavailable: no obd socket. Check that the server is running"
+    )]
     fn a_list_with_no_rows_says_why(#[case] read: Option<Result<&str, &str>>, #[case] want: &str) {
         let mut pane = WorklistPane::new();
         if let Some(read) = read {
@@ -1385,7 +1388,7 @@ mod tests {
         ));
         assert_eq!(
             texts(&pane.lines()),
-            ["[reviews] prs · sorted by status", "no pull requests"]
+            ["[reviews] prs · sorted by status", "No PRs"]
         );
     }
 
@@ -1421,10 +1424,10 @@ mod tests {
             [
                 "[reviews] prs · sorted by status",
                 "review-env is off: no agent reads these",
-                "Ready for you (1)",
+                "Ready to review (1)",
                 "  acme/app#7 feat: seven",
                 "    dev · CI passed · Copilot reviewed · 3 threads",
-                "Agent is reading (1)",
+                "Agent reviewing (1)",
                 "  acme/app#9 feat: nine",
                 "    dev",
                 "Silenced (1)",
@@ -1512,7 +1515,7 @@ mod tests {
 
         press(&mut pane, &["n"]);
 
-        assert_eq!(above(&pane), ["start app#7 in: 1 app  2 web   esc cancel"]);
+        assert_eq!(above(&pane), ["Start app#7 in: 1 app  2 web   esc cancel"]);
     }
 
     #[rstest]
@@ -1580,7 +1583,7 @@ mod tests {
 
         pane.start_in("web");
 
-        assert_eq!(labels, ["Loop on it in app", "Loop on it in web"]);
+        assert_eq!(labels, ["Start loop in app", "Start loop in web"]);
         assert_eq!(pane.take_call(), Some(start_call("web", "7")));
     }
 
@@ -1592,7 +1595,8 @@ mod tests {
 
         pane.refresh(&Served(Err(FetchError::Unavailable("gone".to_owned()))));
 
-        let mut expected = vec!["! server unavailable: gone".to_owned()];
+        let mut expected =
+            vec!["! Server unavailable: gone. Check that the server is running".to_owned()];
         expected.extend(shown);
         assert_eq!(texts(&pane.lines()), expected);
     }

@@ -119,7 +119,7 @@ pub fn render_help(lines: &[String], offset: usize, rows: usize, width: usize) -
 
     std::iter::once(box_divider(width))
         .chain(std::iter::once(box_row(&bold(&fit(
-            &format!("Hotkeys{more} · ? close"),
+            &format!("Keys{more} · ? close"),
             inner,
         )))))
         .chain(body)

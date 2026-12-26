@@ -263,7 +263,7 @@ pub fn block_actions(
                 BlockVerdict::Gone => (
                     BlockEffect::Gone(why.clone()),
                     Some(format!(
-                        "{ws} stays frozen: {why}. Run `overbridge thaw {ws}` or block it on something else"
+                        "{ws} stays iceboxed: {why}. Run `overbridge thaw {ws}` or block it on something else"
                     )),
                 ),
                 BlockVerdict::Wait => (BlockEffect::None, None),
@@ -541,7 +541,7 @@ mod tests {
             [
                 "thawed a-merged: O/R#1 merged",
                 "thawed b-changed: o/r#2: its CI failed",
-                "c-gone stays frozen: o/r#3 does not exist. Run `overbridge thaw c-gone` or block it on something else",
+                "c-gone stays iceboxed: o/r#3 does not exist. Run `overbridge thaw c-gone` or block it on something else",
             ]
         );
     }

@@ -364,7 +364,7 @@
    "lines": [
     "app#2  title 2",
     "status: todo   rank: 1   stream: s5   ready",
-    "why: ready, priority p0",
+    "rank reasons: ready, priority p0",
     "labels: p0",
     "blocked by: nothing",
     "link: https://x.test/2"
@@ -375,7 +375,7 @@
    "lines": [
     "app#10  title 10",
     "status: todo   rank: 4   stream: s4   ready",
-    "why: ready, priority p2, class A",
+    "rank reasons: ready, priority p2, class A",
     "labels: class-a, p2",
     "blocked by: nothing",
     "link: https://x.test/10"
@@ -386,7 +386,7 @@
    "lines": [
     "ENG-1000  title ENG-1000",
     "status: todo   rank: 2   stream: s1   ready",
-    "why: ready, priority p1",
+    "rank reasons: ready, priority p1",
     "labels: none",
     "epic: ENG-2 Zed epic",
     "blocked by: nothing",
@@ -398,7 +398,7 @@
    "lines": [
     "app#7  title 7",
     "status: todo   rank: 8   stream: s7   ready",
-    "why: ready",
+    "rank reasons: ready",
     "labels: none",
     "epic: ENG-1 Epic one",
     "blocked by:",

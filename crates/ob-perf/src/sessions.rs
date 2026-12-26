@@ -453,7 +453,7 @@ fn render(page: &Page<'_>, cursor: ListCursor, frame: &ViewFrame<'_>) -> Vec<Str
     let inner = frame.width.saturating_sub(4);
     let body = frame.height.saturating_sub(page.chrome).max(1);
     let legend = format!(
-        "j/k move   g/G ends   </> column   v view   S asc/desc   r reload   q quit   w window   {}",
+        "j/k move   g/G ends   </> column   v view   S asc/desc   r refresh   q quit   w window   {}",
         page.other
     );
     let mut rows = vec![

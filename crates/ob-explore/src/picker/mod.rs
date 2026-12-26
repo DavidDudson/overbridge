@@ -7,7 +7,7 @@ use ob_termtext::{dim, fit, inverse};
 /// Rows above and below the list.
 const CHROME: usize = 4;
 
-const LEGEND: &str = " j/k move   g/G ends   ⏎ open   q quit";
+const LEGEND: &str = " j/k move   g/G first / last   ⏎ open   q quit";
 
 pub(crate) struct View<'a> {
     pub repos: &'a [String],

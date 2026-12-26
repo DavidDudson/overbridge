@@ -179,7 +179,7 @@ fn a_blocker_pr_that_does_not_exist_is_marked_gone() -> Res<()> {
     assert_eq!(ran.out, r#"{"ok":true,"value":true}"#, "{}", ran.err);
     assert_eq!(
         ran.err,
-        "w2 stays frozen: o/r#7 does not exist. Run `overbridge thaw w2` or block it on something else"
+        "w2 stays iceboxed: o/r#7 does not exist. Run `overbridge thaw w2` or block it on something else"
     );
     assert_eq!(
         after["workspaces"]["w2"]["iceboxed"]["blocked"]["gone"]["why"],

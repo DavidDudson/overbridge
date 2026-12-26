@@ -9,7 +9,7 @@ use crate::text::{pad_end, pad_start};
 // the shared view frame plus the distribution line
 const HUMAN_CHROME: usize = VIEW_CHROME + 1;
 
-const LEGEND: &str = "j/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window";
+const LEGEND: &str = "j/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window";
 
 const BUCKET_LABELS: [&str; 5] = ["≤20", "≤100", "≤500", "≤2000", ">2000"];
 const BUCKET_LIMITS: [i64; 4] = [20, 100, 500, 2000];

@@ -4,7 +4,7 @@ use ob_termtext::{Color, colorize, dim, fit, fit_tail, text_width};
 use serde::Deserialize;
 
 /// The key hint after a prompt that has room for it.
-const PROMPT_HINT: &str = "⏎ go  esc cancel";
+const PROMPT_HINT: &str = "⏎ submit  esc cancel";
 /// The cursor and its padding after the typed text.
 const CURSOR: &str = "█";
 const HINT_GAP: usize = 2;
@@ -38,9 +38,9 @@ pub enum BusyVerb {
 impl BusyVerb {
     const fn word(self) -> &'static str {
         match self {
-            Self::Starting => "starting",
-            Self::Freezing => "freezing",
-            Self::Running => "running",
+            Self::Starting => "Starting",
+            Self::Freezing => "Iceboxing",
+            Self::Running => "Running",
         }
     }
 }
@@ -70,7 +70,7 @@ pub enum Footer {
 fn prompt_label(prompt: &Prompt) -> String {
     match (&prompt.binding, &prompt.id) {
         (Some(binding), _) => format!("{}: ", prompt.label.as_ref().unwrap_or(binding)),
-        (None, None) => "new ws: ".to_owned(),
+        (None, None) => "new workspace: ".to_owned(),
         (None, Some(id)) => format!("repo for {id}: "),
     }
 }

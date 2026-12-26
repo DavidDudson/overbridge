@@ -97,7 +97,7 @@ pub(crate) fn refresh(site: &Site<'_>, obd: Option<&dyn SessionApi>, err: &mut d
         Exit::Code(_) | Exit::Fallback => {
             drop(writeln!(
                 err,
-                "could not read the pull requests of {} again. Using what was cached",
+                "could not read the PRs of {} again. Using what was cached",
                 site.ws
             ));
         }

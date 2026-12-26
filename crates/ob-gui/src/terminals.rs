@@ -155,8 +155,10 @@ impl Terminals {
         match self.agents.clone().or_else(|| daemon.cloned()) {
             Some(daemon) => self.attach_agent(&daemon, (ORCHESTRATOR, id), cx),
             None => {
-                self.slots
-                    .insert(id, Slot::Failed("no obd socket".to_owned()));
+                self.slots.insert(
+                    id,
+                    Slot::Failed("No server: terminal unavailable".to_owned()),
+                );
             }
         }
     }
@@ -338,7 +340,7 @@ impl Terminals {
         match self.slots.get_mut(id) {
             Some(Slot::Live(pane)) => Ok(pane.view()),
             Some(Slot::Failed(message)) => Err(message.clone()),
-            None => Err("not started".to_owned()),
+            None => Err("Not started".to_owned()),
         }
     }
 }

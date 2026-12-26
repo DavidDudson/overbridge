@@ -187,7 +187,7 @@ impl<'a> MuxBindings<'a> {
         let text = input.map(str::trim);
         let target = self.target();
         let outcome = if binding.prompt.is_some() && text.is_none_or(str::is_empty) {
-            failed(&binding.label, "nothing typed, so nothing done")
+            failed(&binding.label, "no text entered; not run")
         } else if let Some(command) = &binding.run {
             match self.spawn(binding, command, &target, text) {
                 Ok(()) => {

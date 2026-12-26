@@ -29,7 +29,11 @@ impl Job {
         let decided = !self.calls.is_empty();
         let note = decided.then(|| post(&self.actions, &self.calls)).flatten();
         let body = self.daemon.as_ref().map_or_else(
-            || Err(FetchError::Unavailable("no obd socket".to_owned())),
+            || {
+                Err(FetchError::Unavailable(
+                    "No server: view unavailable".to_owned(),
+                ))
+            },
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Proposals.path()),
         );
 
@@ -43,7 +47,7 @@ impl Job {
 
 fn post(actions: &Mutex<Actions>, calls: &[ActionCall]) -> Option<String> {
     let Ok(mut actions) = actions.lock() else {
-        return Some("actions are unavailable".to_owned());
+        return Some("Actions unavailable: action state lock failed".to_owned());
     };
     let many = calls.len() > 1;
     let refused: Vec<String> = calls
@@ -51,7 +55,7 @@ fn post(actions: &Mutex<Actions>, calls: &[ActionCall]) -> Option<String> {
         .filter_map(|call| {
             let why = actions.post(call).err()?;
             Some(match call.args.get("id") {
-                Some(id) if many => format!("skipped #{id}: {why}"),
+                Some(id) if many => format!("Skipped #{id}: {why}"),
                 _ => why,
             })
         })
@@ -306,7 +310,7 @@ mod tests {
         assert_eq!(sent, 2);
         assert_eq!(
             shown.as_deref(),
-            Some("! skipped #3: proposal changed; skipped #4: proposal changed")
+            Some("! Skipped #3: proposal changed; Skipped #4: proposal changed")
         );
     }
 

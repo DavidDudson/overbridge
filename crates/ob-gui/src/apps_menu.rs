@@ -5,9 +5,9 @@ use ob_proto::gui::perf::{ProcKind, Procs};
 use ob_proto::gui::{AppRow, Apps, RunStatus};
 use serde_json::Value;
 
-pub(crate) const NOTHING: &str = "This repo has nothing to run.";
+pub(crate) const NOTHING: &str = "No apps in this repo";
 pub(crate) const READING: &str = "Reading the apps…";
-pub(crate) const UNREADABLE: &str = "Cannot read the apps.";
+pub(crate) const UNREADABLE: &str = "Cannot read apps";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Toggle {
@@ -147,7 +147,7 @@ pub(crate) fn uses(procs: &Procs, ws: &str) -> Option<String> {
         .iter()
         .find(|group| group.kind == ProcKind::Workspace && group.name == ws)
     else {
-        return Some("Using nothing".to_owned());
+        return Some("No processes".to_owned());
     };
     let cpu = group.cpu_pct.get();
     let gigabytes = group.rss_kb.get() / 1024.0 / 1024.0;
@@ -327,9 +327,9 @@ mod tests {
             &ViewKey::Apps,
             &Err(FetchError::Unavailable("404".to_owned()))
         ));
-        assert_eq!(said(&menu), Some("Cannot read the apps."));
+        assert_eq!(said(&menu), Some("Cannot read apps"));
         assert!(menu.apply(&ViewKey::Apps, &Ok(APPS.to_owned())));
-        assert_eq!(said(&menu), Some("This repo has nothing to run."));
+        assert_eq!(said(&menu), Some("No apps in this repo"));
     }
 
     #[test]
@@ -359,7 +359,7 @@ mod tests {
             menu.uses("w1").as_deref(),
             Some("Using 15% CPU and 3.1 GB, in 3 processes")
         );
-        assert_eq!(menu.uses("w2").as_deref(), Some("Using nothing"));
+        assert_eq!(menu.uses("w2").as_deref(), Some("No processes"));
     }
 
     #[test]

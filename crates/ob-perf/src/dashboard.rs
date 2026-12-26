@@ -17,7 +17,7 @@ const DASHBOARD_CHROME: usize = 3;
 
 const BAR_WIDTH_CELLS: usize = 20;
 
-const LEGEND: &str = "j/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window";
+const LEGEND: &str = "j/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window";
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]

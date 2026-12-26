@@ -6,10 +6,10 @@ use crate::key::ViewKey;
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FetchError {
     /// Not running, socket closed or timed out.
-    #[error("server unavailable: {0}")]
+    #[error("Server unavailable: {0}. Check that the server is running")]
     Unavailable(String),
     /// A status other than 200; `message` is its `error` text.
-    #[error("server answered {status}: {message}")]
+    #[error("Server answered {status}: {message}")]
     Status {
         status: u16,
         /// The body's `error` field, or the body.
@@ -21,7 +21,7 @@ pub enum FetchError {
 pub enum LoadError {
     #[error(transparent)]
     Fetch(#[from] FetchError),
-    #[error("{path} is not the expected model: {source}")]
+    #[error("Could not read {path}: unexpected response shape: {source}")]
     Model {
         path: String,
         source: serde_json::Error,
@@ -70,7 +70,7 @@ mod tests {
             message: "no view".to_owned(),
         }));
         let err = load::<Requests>(&down, &ViewKey::Requests).expect_err("fails");
-        assert_eq!(err.to_string(), "server answered 404: no view");
+        assert_eq!(err.to_string(), "Server answered 404: no view");
     }
 
     #[test]
@@ -79,7 +79,7 @@ mod tests {
         let err = load::<Requests>(&wrong, &ViewKey::Requests).expect_err("fails");
         assert!(
             err.to_string()
-                .starts_with("/view/requests is not the expected model")
+                .starts_with("Could not read /view/requests: unexpected response shape")
         );
     }
 }

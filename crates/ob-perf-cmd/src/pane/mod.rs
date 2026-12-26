@@ -522,7 +522,7 @@ impl Pane for PerfPane<'_> {
         match key.as_str() {
             "q" | "ctrl-c" => return Flow::Quit,
             "r" => {
-                "reloading…".clone_into(&mut self.notice);
+                "refreshing…".clone_into(&mut self.notice);
 
                 return Flow::Work;
             }

@@ -47,8 +47,8 @@ impl SessionsBy {
 
     pub(crate) const fn empty(self) -> &'static str {
         match self {
-            Self::Workspace => "no history yet. It fills as Claude and checks run",
-            Self::Repo => "no check runs yet. They fill as `overbridge check` runs",
+            Self::Workspace => "No history yet. It fills as Claude and checks run",
+            Self::Repo => "No check runs yet. They fill as `overbridge check` runs",
         }
     }
 }

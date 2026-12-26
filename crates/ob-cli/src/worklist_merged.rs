@@ -109,7 +109,7 @@ fn older_page(ctx: &Ctx<'_>, slug: &str, cursor: &str) -> Result<Value, String> 
     let repository = repository_of(
         ctx,
         slug,
-        "merged pull requests",
+        "merged PRs",
         &format!(
             "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{older}}}}}"
         ),

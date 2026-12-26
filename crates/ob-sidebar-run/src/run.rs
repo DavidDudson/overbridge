@@ -131,11 +131,11 @@ fn orchestration_tabs() -> Vec<OrchestrationTab> {
 
     vec![
         tab("@root", "Orchestrator", false),
-        tab("@work", "Tickets", true),
-        tab("@prs", "Pull Requests", true),
+        tab("@work", "Work", true),
+        tab("@prs", "PRs", true),
         tab("@requests", "Requests", true),
         tab("@local-review", "Local review", true),
-        tab("@perf", "Stats", true),
+        tab("@perf", "Perf", true),
         tab("@explore", "Explore", true),
     ]
 }

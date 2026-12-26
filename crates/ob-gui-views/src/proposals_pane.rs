@@ -396,15 +396,12 @@ impl ProposalsPane {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let Some(model) = self.slot.model() else {
             if out.is_empty() {
-                out.push(ViewLine::plain("no proposals read yet", Token::InkMuted));
+                out.push(ViewLine::plain("Loading proposals…", Token::InkMuted));
             }
             return out;
         };
         match self.row() {
-            None => out.push(ViewLine::plain(
-                "nothing is proposed to you",
-                Token::InkMuted,
-            )),
+            None => out.push(ViewLine::plain("No pending proposals", Token::InkMuted)),
             Some(row) => {
                 out.extend(header(row, self.cursor, model.rows.len()));
                 out.extend(diff_lines(&row.diff));
@@ -537,7 +534,7 @@ fn numbers<'a>(picks: impl Iterator<Item = &'a Picked>) -> String {
 
 impl Pane<Vec<ViewLine>> for ProposalsPane {
     fn title(&self) -> String {
-        "proposals".to_owned()
+        "Proposals".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {

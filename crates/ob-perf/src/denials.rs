@@ -159,7 +159,7 @@ pub fn render_denials(
     } else {
         &title
     };
-    let legend = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window";
+    let legend = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window";
     let mut rows = vec![
         box_top(
             &format!("Tool denials · {} · {title}", frame.window_label),

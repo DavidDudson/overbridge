@@ -204,7 +204,7 @@ impl ChatPane {
 
 impl Pane<Vec<ViewLine>> for ChatPane {
     fn title(&self) -> String {
-        "chat".to_owned()
+        "Chat".to_owned()
     }
 
     fn resized(&mut self, size: Size) {

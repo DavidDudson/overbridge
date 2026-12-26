@@ -18,7 +18,7 @@ pub(crate) fn group_switch(
 ) -> SegmentedControl {
     SegmentedControl::new(
         "work-group",
-        ["What to do next", "By epic"],
+        ["Next up", "By epic"],
         usize::from(by_epic),
         theme,
     )

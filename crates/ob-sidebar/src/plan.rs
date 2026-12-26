@@ -38,7 +38,7 @@ pub fn parse_start(prompt: &Prompt, holds: &[String]) -> StartPlan {
             id: id.to_owned(),
         },
         (Some(id), _) => StartPlan::Invalid {
-            message: format!("type one repo name for {id}, such as {example}"),
+            message: format!("Type one repo name for {id}, such as {example}"),
         },
         (None, [repo, id]) => StartPlan::Run {
             repo: (*repo).to_owned(),
@@ -54,7 +54,7 @@ pub fn parse_start(prompt: &Prompt, holds: &[String]) -> StartPlan {
             },
         },
         (None, _) => StartPlan::Invalid {
-            message: format!("type <repo> <id> or <id>, such as {example} 123"),
+            message: format!("Type <repo> <id> or <id>, such as {example} 123"),
         },
     }
 }
@@ -77,7 +77,7 @@ pub fn kill_step(ws: &str, orchestration: bool, armed_at_ms: Option<f64>, now_ms
     KillStep::Arm {
         armed_at_ms: now_ms,
         message: format!(
-            "press {KILL_KEY} again within {}s to kill {ws}. Unsaved work is lost",
+            "Press {KILL_KEY} again within {}s to kill {ws}. Unsaved work is lost",
             KILL_ARM_MS / 1000.0
         ),
     }

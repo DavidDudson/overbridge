@@ -65,8 +65,8 @@ impl<Model> Slot<Model> {
 pub const fn compat_notice(compat: Compat) -> Option<&'static str> {
     match compat {
         Compat::Match => None,
-        Compat::ServerNewer => Some("server is newer than this GUI: update the GUI"),
-        Compat::ServerOlder => Some("server is older than this GUI: update overbridge"),
+        Compat::ServerNewer => Some("Server is newer than this GUI: update the GUI"),
+        Compat::ServerOlder => Some("Server is older than this GUI: update overbridge"),
     }
 }
 
@@ -120,7 +120,10 @@ mod tests {
         slot.refresh(&fetch, &ViewKey::Requests);
 
         assert_eq!(slot.model(), None);
-        assert_eq!(slot.error(), Some("server unavailable: down"));
+        assert_eq!(
+            slot.error(),
+            Some("Server unavailable: down. Check that the server is running")
+        );
     }
 
     #[test]

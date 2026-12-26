@@ -100,14 +100,9 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
     let lead = pr_header::lead(header);
     let details = lead.map(|_| {
         let on_press = Rc::clone(on_press);
-        IconButton::new(
-            "pr-details",
-            Lucide::GitPullRequest,
-            "Pull request details",
-            theme,
-        )
-        .on(open)
-        .on_click(move |_, window, cx| on_press(Press::Toggle, window, cx))
+        IconButton::new("pr-details", Lucide::GitPullRequest, "PR details", theme)
+            .on(open)
+            .on_click(move |_, window, cx| on_press(Press::Toggle, window, cx))
     });
     let details = details.map(|button| {
         let on_press = Rc::clone(on_press);
@@ -303,7 +298,7 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
                 .child(
                     Button::new("pr-log-close", "Close", theme)
                         .in_bar()
-                        .hint("escape".to_owned())
+                        .hint("esc".to_owned())
                         .on_click(move |_, window, cx| close(Press::CloseLog, window, cx)),
                 ),
         )

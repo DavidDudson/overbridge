@@ -12,7 +12,7 @@ pub enum ReplyError {
     #[error("GitHub reply had no search results")]
     NoSearch,
     /// No `data.nodes`.
-    #[error("GitHub reply had no pull requests")]
+    #[error("GitHub reply had no PRs")]
     NoPullRequests,
     /// No `data.repository`.
     #[error("GitHub reply had no repository")]

@@ -67,7 +67,7 @@ struct ErrorBody {
 /// 404 says what is missing.
 fn explain(status: u16, message: String) -> String {
     if status == 404 && message == "not found" {
-        "the running obd has no such route (an older build, or still starting); restart it"
+        "the running server has no such route (an older build, or still starting); restart it"
             .to_owned()
     } else {
         message
@@ -268,9 +268,9 @@ mod tests {
         assert_eq!(
             (bare.to_string(), own.to_string()),
             (
-                "server answered 404: the running obd has no such route (an older build, or still starting); restart it"
+                "Server answered 404: the running server has no such route (an older build, or still starting); restart it"
                     .to_owned(),
-                "server answered 404: no workspace w9".to_owned()
+                "Server answered 404: no workspace w9".to_owned()
             )
         );
     }

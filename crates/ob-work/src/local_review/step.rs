@@ -9,7 +9,7 @@ use crate::tty::input::Input;
 use crate::tty::style::clip_ansi;
 
 const CHUNK_FOOTER: &str =
-    "]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and ship  r reload  q back";
+    "]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and ship  r refresh  q back";
 const EMPTY_REVIEW: &str = "no committed changes against the branch base";
 
 /// One thing under review: a chunk of the branch diff, or the failure to read a repo's diff.
@@ -303,7 +303,7 @@ fn note_target(ui: &Ui, ctx: &Ctx<'_>) -> Step {
         }),
         Some(_) => noticed(
             ui,
-            "a note needs a chunk of the diff, not a failed load: r reloads",
+            "a note needs a chunk of the diff, not a failed load: r refreshes",
         ),
         None => noticed(ui, ""),
     }
@@ -315,7 +315,7 @@ fn approve_step(ui: &Ui, ctx: &Ctx<'_>) -> Step {
     if ctx.items.iter().any(|item| item.error) {
         return noticed(
             ui,
-            "part of the diff did not load, so it cannot be approved: r reloads",
+            "part of the diff did not load, so it cannot be approved: r refreshes",
         );
     }
 

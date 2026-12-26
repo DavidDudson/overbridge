@@ -157,7 +157,7 @@ impl CardLook {
             plate: PlateState::Idle,
             priority: None,
             title_ink: Token::InkMuted,
-            detail: "Attaching to agent".to_owned(),
+            detail: "Attaching to agent\u{2026}".to_owned(),
             detail_ink: Token::InkMuted,
             tasks: None,
             ask: None,
@@ -398,7 +398,7 @@ mod tests {
                 look.plate,
                 look.tasks
             ),
-            ("ws1", "Attaching to agent", PlateState::Idle, None)
+            ("ws1", "Attaching to agent\u{2026}", PlateState::Idle, None)
         );
     }
 

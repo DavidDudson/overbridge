@@ -254,7 +254,7 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     pane.work();
 
     assert_eq!(flow, vec![Flow::Work]);
-    assert!(waiting.contains("reloading…"));
+    assert!(waiting.contains("refreshing…"));
     assert_eq!(calls.borrow().refreshes, vec![true]);
     assert!(screen(&pane).contains("server unavailable. Showing the last views"));
 }

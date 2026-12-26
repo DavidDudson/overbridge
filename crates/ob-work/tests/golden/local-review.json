@@ -2053,7 +2053,7 @@
       "key": "c"
      },
      "action": "none",
-     "notice": "a note needs a chunk of the diff, not a failed load: r reloads",
+     "notice": "a note needs a chunk of the diff, not a failed load: r refreshes",
      "notes": [],
      "at": 0,
      "top": 0,
@@ -2067,7 +2067,7 @@
       "\u001b[0m",
       "\u001b[0m",
       "\u001b[0m",
-      "\u001b[1ma note needs a chunk of the diff, not a failed load: r reloads\u001b[0m\u001b[0m"
+      "\u001b[1ma note needs a chunk of the diff, not a failed load: r refreshes\u001b[0m\u001b[0m"
      ]
     },
     {
@@ -2076,7 +2076,7 @@
       "key": "y"
      },
      "action": "none",
-     "notice": "part of the diff did not load, so it cannot be approved: r reloads",
+     "notice": "part of the diff did not load, so it cannot be approved: r refreshes",
      "notes": [],
      "at": 0,
      "top": 0,
@@ -2090,7 +2090,7 @@
       "\u001b[0m",
       "\u001b[0m",
       "\u001b[0m",
-      "\u001b[1mpart of the diff did not load, so it cannot be approved: r reloads\u001b[0m\u001b[0m"
+      "\u001b[1mpart of the diff did not load, so it cannot be approved: r refreshes\u001b[0m\u001b[0m"
      ]
     },
     {

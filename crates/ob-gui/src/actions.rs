@@ -26,7 +26,7 @@ pub(crate) struct Actions {
 }
 
 fn no_daemon() -> String {
-    "no obd socket: actions are served by obd".to_owned()
+    "No server: actions unavailable".to_owned()
 }
 
 /// Only what obd accepts in a key.
@@ -120,7 +120,7 @@ impl Actions {
         if self.daemon.as_ref().is_some_and(Daemon::is_down) {
             return Err(DOWN.to_owned());
         }
-        let action = Action::parse(call.action).ok_or("obd has no such action")?;
+        let action = Action::parse(call.action).ok_or("Server has no such action")?;
         let human_token = if action.needs_human() {
             Some(
                 self.human_token()
@@ -185,18 +185,18 @@ impl Pending {
     pub(crate) fn run(self) -> Result<String, String> {
         let Self { daemon, body } = self;
         let reply = daemon.call_with("POST", ROUTE, &body).map_err(|error| {
-            format!("{error} (actions come from obd, started with --action-arg)")
+            format!("{error} (actions come from the server, started with --action-arg)")
         })?;
         if reply.status != 200 {
             return Err(serde_json::from_str::<Value>(&reply.body)
                 .ok()
                 .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
                 .unwrap_or_else(|| {
-                    format!("obd answered {}: {}", reply.status, reply.body.trim())
+                    format!("Server answered {}: {}", reply.status, reply.body.trim())
                 }));
         }
         let reply: Response = serde_json::from_str(&reply.body)
-            .map_err(|_unparsed| format!("obd answered {}", reply.body.trim()))?;
+            .map_err(|_unparsed| format!("Server answered {}", reply.body.trim()))?;
         if reply.status == Status::Ok {
             return Ok(reply.output.trim().to_owned());
         }
@@ -205,7 +205,7 @@ impl Pending {
         }
 
         Err(if reply.error.trim().is_empty() {
-            "the action did not go through".to_owned()
+            "Action failed: server gave no error".to_owned()
         } else {
             reply.error.trim().to_owned()
         })
@@ -217,7 +217,7 @@ pub(crate) fn run_off_thread(
     call: &ActionCall,
 ) -> Result<String, String> {
     let pending = actions.lock().map_or_else(
-        |_| Err("actions are unavailable".to_owned()),
+        |_| Err("Actions unavailable: action state lock failed".to_owned()),
         |mut actions| actions.prepare(call),
     )?;
     if Action::parse(call.action) == Some(Action::Start) {
