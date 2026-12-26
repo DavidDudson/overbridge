@@ -109,9 +109,39 @@ impl DiffState {
 
     pub fn set_focus(&mut self, focus: Vec<Option<FileFocus>>, height: usize) {
         if focus != self.focus {
+            let on = self.cursor_line();
             self.focus = focus;
             self.repad();
             self.relayout(height);
+            if let Some((id, no, kind)) = on {
+                self.goto_line_of(id, no, kind, height);
+            }
+        }
+    }
+
+    /// The hunk line under the cursor by what it says, which outlives a change of padding.
+    fn cursor_line(&self) -> Option<(HunkId, usize, LineKind)> {
+        let Anchor::Line(id, line) = anchor_of(self.layout.row(self.cursor)?) else {
+            return None;
+        };
+        let text = line_of(&self.files, id, line)?;
+        Some((id, text.no, text.kind))
+    }
+
+    fn goto_line_of(&mut self, id: HunkId, no: usize, kind: LineKind, height: usize) {
+        let hunk = self
+            .files
+            .get(id.file)
+            .and_then(|file| file.hunks.get(id.hunk));
+        let line = hunk.and_then(|hunk| {
+            hunk.lines
+                .iter()
+                .position(|text| text.no == no && text.kind == kind)
+        });
+        let rows = self.layout.window(0, self.layout.len());
+        if let Some(row) = line.and_then(|line| anchor::find(rows, Anchor::Line(id, line))) {
+            self.cursor = row;
+            self.reveal(height);
         }
     }
 
@@ -165,7 +195,10 @@ impl DiffState {
             return false;
         };
         let end = places.last().unwrap_or(start);
-        self.opened_lines.insert((file.path.clone(), start, end));
+        let Some(key) = self.open_key(id.file) else {
+            return false;
+        };
+        self.opened_lines.insert((key, start, end));
         self.relayout(height);
         true
     }
@@ -962,6 +995,18 @@ impl DiffState {
         }
     }
 
+    /// A comment stays on screen where its line is one the padding brought.
+    fn reveal_commented(&self, plain: &mut [Shown]) {
+        let commented = self.comments.locate_all(&self.files, &self.repos);
+        for (id, line) in commented.into_iter().flatten() {
+            if let Some(Shown::Lines(hunks)) = plain.get_mut(id.file)
+                && let Some(shown) = hunks.get_mut(id.hunk).and_then(|lines| lines.get_mut(line))
+            {
+                *shown = true;
+            }
+        }
+    }
+
     fn relayout(&mut self, height: usize) {
         let anchor = self.layout.row(self.cursor).map(anchor_of);
         let notes = self.findings.notes(&self.files);
@@ -973,18 +1018,19 @@ impl DiffState {
             self.relaxed,
             &self.opened_lines,
         );
-        let plain: Vec<Shown> = self
+        let mut plain: Vec<Shown> = self
             .files
             .iter()
             .enumerate()
             .map(|(at, file)| unpadded(file, self.padded.get(at).and_then(Option::as_ref)))
             .collect();
-        // A file with a held finding is drawn whole: focus must not hide what a review flagged.
+        self.reveal_commented(&mut plain);
+        // A file with a held finding shows every line of the diff: focus must not hide what a review flagged.
         let risks = self.risks.placed(&self.files);
         for (((file, under), flagged), plain) in mask.iter_mut().zip(&notes).zip(&risks).zip(&plain)
         {
             if !under.is_empty() || !flagged.is_empty() {
-                file.clone_from(plain);
+                reveal_diff(file, plain);
             }
         }
         let threads = if self.threads_hidden {
@@ -994,7 +1040,7 @@ impl DiffState {
         };
         for ((file, spots), plain) in mask.iter_mut().zip(&threads.files).zip(&plain) {
             if !spots.is_empty() {
-                file.clone_from(plain);
+                reveal_diff(file, plain);
             }
         }
         let listed = self.hidden_files(&mask);
@@ -1076,6 +1122,20 @@ pub(crate) fn shifted(from: usize, step: Move, max: usize) -> usize {
     match step {
         Move::Down(rows) => from.saturating_add(rows).min(max),
         Move::Up(rows) => from.saturating_sub(rows).min(max),
+    }
+}
+
+/// Adds the diff's own lines to a mask drawn by function; any other file is drawn whole.
+fn reveal_diff(mask: &mut Shown, plain: &Shown) {
+    match (mask, plain) {
+        (Shown::Folded(mask), Shown::Lines(own)) => {
+            for (shown, own) in mask.iter_mut().zip(own) {
+                for (shown, own) in shown.iter_mut().zip(own) {
+                    *shown |= *own;
+                }
+            }
+        }
+        (mask, plain) => mask.clone_from(plain),
     }
 }
 

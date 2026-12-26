@@ -55,8 +55,8 @@ pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
     })
 }
 
-/// A run of new-side lines the user opened in a file, by path.
-pub(crate) type Opened = BTreeSet<(String, usize, usize)>;
+/// A run of new-side lines the user opened in a file, by path and which of that path it is.
+pub(crate) type Opened = BTreeSet<((String, usize), usize, usize)>;
 
 /// `padded` marks the files drawn by function, whose hunks [`crate::fold::pad`] grew.
 #[must_use]
@@ -102,7 +102,9 @@ pub(crate) fn shown(
                     .collect();
                 fold(file, &mut mask, &noise, &source.items);
             }
-            open(file, &mut mask, opened);
+            let before = files.iter().take(index);
+            let nth = before.filter(|one| one.path == file.path).count();
+            open(file, nth, &mut mask, opened);
             if source.is_some() {
                 Shown::Folded(mask)
             } else {
@@ -112,10 +114,10 @@ pub(crate) fn shown(
         .collect()
 }
 
-fn open(file: &FileDiff, mask: &mut [Vec<bool>], opened: &Opened) {
+fn open(file: &FileDiff, nth: usize, mask: &mut [Vec<bool>], opened: &Opened) {
     let ranges: Vec<(usize, usize)> = opened
         .iter()
-        .filter(|(path, _, _)| *path == file.path)
+        .filter(|((path, at), _, _)| *path == file.path && *at == nth)
         .map(|&(_, first, last)| (first, last))
         .collect();
     if ranges.is_empty() {

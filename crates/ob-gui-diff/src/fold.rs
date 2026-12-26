@@ -13,10 +13,9 @@ pub(crate) const ITEM_LIMIT: usize = 200;
 /// Per hunk, the lines of it that the diff itself holds.
 pub(crate) type Own = Vec<Range<usize>>;
 
-struct Header<'a> {
+struct Header {
     old: (usize, usize),
     new: (usize, usize),
-    rest: &'a str,
 }
 
 fn range(text: &str) -> Option<(usize, usize)> {
@@ -26,13 +25,12 @@ fn range(text: &str) -> Option<(usize, usize)> {
     Some((start, count))
 }
 
-fn header(text: &str) -> Option<Header<'_>> {
-    let (ranges, rest) = text.strip_prefix("@@ -")?.split_once(" @@")?;
+fn header(text: &str) -> Option<Header> {
+    let (ranges, _) = text.strip_prefix("@@ -")?.split_once(" @@")?;
     let (old, new) = ranges.split_once(" +")?;
     Some(Header {
         old: range(old)?,
         new: range(new)?,
-        rest,
     })
 }
 
@@ -89,7 +87,7 @@ fn context(source: &[String], lines: Range<usize>) -> impl Iterator<Item = DiffL
 }
 
 /// `file` with its hunks covering the whole new side, or `None` where `source` cannot be laid over it. Each hunk
-/// keeps its place; one starts where the item of its first change does.
+/// keeps its place and header; one starts where the item of its first change does.
 #[must_use]
 pub(crate) fn pad(file: &FileDiff, source: &SourceNote) -> Option<(FileDiff, Own)> {
     let text = source.lines.as_slice();
@@ -105,7 +103,7 @@ pub(crate) fn pad(file: &FileDiff, source: &SourceNote) -> Option<(FileDiff, Own
         .iter()
         .map(|hunk| header(&hunk.header).filter(|found| found.old.1 > 0 && found.new.1 > 0))
         .collect::<Option<Vec<_>>>()?;
-    let end_of = |found: &Header<'_>| found.new.0.saturating_add(found.new.1);
+    let end_of = |found: &Header| found.new.0.saturating_add(found.new.1);
     let ends = std::iter::once(1).chain(headers.iter().map(end_of));
     let mut starts = file
         .hunks
@@ -137,21 +135,14 @@ pub(crate) fn pad(file: &FileDiff, source: &SourceNote) -> Option<(FileDiff, Own
                 return None;
             };
             let lead = found.new.0.checked_sub(start)?;
-            let trail = next.checked_sub(end_of(found))?;
-            let more = lead.saturating_add(trail);
-            let header = format!(
-                "@@ -{},{} +{},{} @@{}",
-                found.old.0.checked_sub(lead)?,
-                found.old.1.saturating_add(more),
-                start,
-                found.new.1.saturating_add(more),
-                found.rest
-            );
+            next.checked_sub(end_of(found))?;
             let lines = context(text, start..found.new.0)
                 .chain(hunk.lines.iter().cloned())
                 .chain(context(text, end_of(found)..next))
                 .collect();
             let own = lead..lead.saturating_add(hunk.lines.len());
+            // The header stays the diff's: risks and copied text are read from it.
+            let header = hunk.header.clone();
             Some((Hunk { header, lines }, own))
         })
         .collect::<Option<Vec<_>>>()?;
@@ -257,12 +248,13 @@ pub(crate) fn fold(
 mod tests {
     use ob_diff::parse_diff;
     use ob_diffview::{Mode, Row, line_of};
-    use ob_proto::gui::{BlockNote, FileNote, HideReason, HunkNote};
+    use ob_proto::gui::{BlockNote, FileNote, HideReason, HunkNote, Risk};
     use pretty_assertions::assert_eq;
 
     use super::*;
     use crate::comments::Side;
     use crate::focus::FileFocus;
+    use crate::risks::Risks;
     use crate::state::DiffState;
 
     fn source(lines: usize, items: &[(u32, u32)]) -> SourceNote {
@@ -299,7 +291,7 @@ mod tests {
         assert_eq!(
             (got, own),
             (
-                vec![("@@ -1,5 +1,5 @@", 6), ("@@ -6,5 +6,5 @@", 6)],
+                vec![("@@ -2,1 +2,1 @@", 6), ("@@ -8,1 +8,1 @@", 6)],
                 vec![1..3, 2..4]
             )
         );
@@ -445,14 +437,17 @@ mod tests {
         let on_line = |state: &DiffState| {
             let (row, _) = state.comment_rows().first().copied()?;
             match state.layout().row(row) {
-                Some(Row::Added { id, line }) => line_of(state.files(), *id, *line),
+                Some(Row::Context { id, line, .. }) => line_of(state.files(), *id, *line),
                 _ => None,
             }
             .map(|text| text.text.clone())
         };
-        let added = (0..state.layout().len())
-            .find(|&row| matches!(state.layout().row(row), Some(Row::Added { .. })));
-        state.pick_row(added.unwrap_or_default(), 80);
+        // l13 is drawn only by the padding.
+        let padding = (0..state.layout().len()).find(|&row| {
+            state.pick_row(row, 80);
+            state.cursor_target() == Some((0, Some(13)))
+        });
+        state.pick_row(padding.unwrap_or_default(), 80);
         let mut draft = state.draft_comment(Side::New).expect("a line");
         draft.body = "why".to_owned();
         state.save_comment(draft);
@@ -461,8 +456,63 @@ mod tests {
 
         assert_eq!(
             (focused.as_deref(), on_line(&state).as_deref()),
-            (Some("l10"), Some("l10"))
+            (Some("l13"), Some("l13"))
         );
+    }
+
+    #[test]
+    fn a_flagged_file_still_draws_its_whole_function() {
+        let mut state = focused(ONE_LINE, source(20, &[(7, 14)]), &[None]);
+
+        state.set_risks(
+            Risks::new(vec![Risk {
+                repo: String::new(),
+                file: "a.rs".to_owned(),
+                lines: Some((10, 10)),
+                why: "w".to_owned(),
+            }]),
+            80,
+        );
+
+        assert!(
+            drawn(&state).contains("7 8 9 - 10 11 12 13 14"),
+            "{}",
+            drawn(&state)
+        );
+    }
+
+    #[test]
+    fn the_cursor_keeps_its_line_when_a_refocus_drops_the_padding() {
+        let mut state = focused(ONE_LINE, source(20, &[(7, 14)]), &[None]);
+        let added = (0..state.layout().len())
+            .find(|&row| matches!(state.layout().row(row), Some(Row::Added { .. })));
+        state.pick_row(added.unwrap_or_default(), 80);
+        let mut focus = state.focus().to_vec();
+        if let Some(Some(focus)) = focus.first_mut() {
+            focus.note.source = None;
+        }
+
+        state.set_focus(focus, 80);
+
+        assert_eq!(state.cursor_target(), Some((0, Some(10))));
+    }
+
+    #[test]
+    fn a_gap_opened_in_one_repo_leaves_the_same_path_in_another_folded() {
+        let note = |state: &DiffState| state.focus().first().cloned().flatten();
+        let one = focused(ONE_LINE, source(20, &[(1, 5), (7, 14)]), &[None]);
+        let mut state = DiffState::new(vec![file(ONE_LINE), file(ONE_LINE)], Mode::Inline);
+        state.set_focus(vec![note(&one), note(&one)], 80);
+        let closed = drawn(&state);
+
+        state.pick_row(3, 80);
+        assert!(state.open_gap(80), "{closed}");
+
+        let second = closed
+            .split_at_checked(closed.len() / 2)
+            .map(|(_, tail)| tail);
+        assert!(second.is_some_and(|tail| drawn(&state).ends_with(tail)));
+        assert!(drawn(&state).len() > closed.len());
     }
 
     #[test]

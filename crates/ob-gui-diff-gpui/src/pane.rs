@@ -801,6 +801,9 @@ impl DiffPane {
         if files.as_slice() == self.state.source_files() {
             let before = self.state.focus() != focus.as_slice();
             self.state.set_focus(focus, self.rows);
+            if before {
+                self.syntax.clear();
+            }
             return before;
         }
         self.listing = None;
