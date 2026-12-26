@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
     /// Nothing is evaluated or recorded.
-    #[default]
     Off,
     /// Each access is judged and the ones that would prompt or block are recorded; no call is changed.
+    #[default]
     Observe,
 }
 
@@ -99,7 +99,7 @@ pub struct SandboxSection {
 impl Default for SandboxSection {
     fn default() -> Self {
         Self {
-            mode: Mode::Off,
+            mode: Mode::Observe,
             web_ports: vec!["47821".to_owned()],
             allow_exec: [
                 "overbridge",
@@ -174,10 +174,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_empty_config_leaves_the_sandbox_off() {
+    fn an_empty_config_observes() {
         let section = SandboxSection::load(&json!({})).unwrap();
 
-        assert_eq!(section.mode, Mode::Off);
+        assert_eq!(section.mode, Mode::Observe);
         assert_eq!(section.web_ports, ["47821"]);
     }
 

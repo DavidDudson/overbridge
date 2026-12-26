@@ -71,6 +71,28 @@ const HOST_ARG: [&str; 19] = [
 
 const GIT_REMOTE: [&str; 6] = ["clone", "fetch", "pull", "push", "ls-remote", "submodule"];
 
+const BOOL_SHORT: &str = "sSLfkIv46q#";
+
+const BOOL_LONG: [&str; 9] = [
+    "--",
+    "--silent",
+    "--show-error",
+    "--location",
+    "--fail",
+    "--insecure",
+    "--head",
+    "--verbose",
+    "--compressed",
+];
+
+fn may_take_value(flag: &str) -> bool {
+    match flag.strip_prefix('-') {
+        None => false,
+        Some(long) if long.starts_with('-') => !BOOL_LONG.contains(&flag) && !flag.contains('='),
+        Some(short) => !short.chars().all(|ch| BOOL_SHORT.contains(ch)),
+    }
+}
+
 const REMOTE_HOST: &str = "git-remote";
 const GH_HOST: &str = "api.github.com";
 const SEARCH_TARGET: &str = "web-search";
@@ -308,7 +330,7 @@ struct Place<'a> {
 /// `positional` is true until the first host argument is taken.
 fn arg_accesses(
     out: &mut Vec<Access>,
-    arg: &str,
+    (previous, arg): (&str, &str),
     program: &str,
     positional: &mut bool,
     place: &Place<'_>,
@@ -322,6 +344,7 @@ fn arg_accesses(
     if let Some(access) = scp_host(arg, name).or_else(|| local_word(arg, name)) {
         push_unique(out, access);
     } else if *positional
+        && !may_take_value(previous)
         && !arg.starts_with('-')
         && !arg.contains("://")
         && let Some(access) = bare_host(
@@ -369,8 +392,10 @@ fn bash(command: &str, ctx: &Ctx<'_>, cwd: &str) -> Vec<Access> {
 
         let mut positional = HOST_ARG.contains(&program.as_str());
 
-        for arg in &call.args {
-            arg_accesses(&mut out, arg, &program, &mut positional, &place);
+        let previous = std::iter::once("").chain(call.args.iter().map(String::as_str));
+
+        for words in previous.zip(call.args.iter().map(String::as_str)) {
+            arg_accesses(&mut out, words, &program, &mut positional, &place);
         }
     }
 
@@ -482,6 +507,8 @@ mod tests {
     #[case("echo hi", &[("exec", "echo")])]
     #[case("ssh -p 2222 evil.test", &[("exec", "ssh"), ("net", "evil.test")])]
     #[case("cat ../../ws2/.env", &[("exec", "cat"), ("fs", "/w/ws2/.env")])]
+    #[case("curl -d aaa.bbb.ccc https://api.test", &[("exec", "curl"), ("net", "api.test")])]
+    #[case("curl -u admin:p@ss.word -sSL evil.test", &[("exec", "curl"), ("net", "evil.test")])]
     fn a_bash_call_reaches_its_targets(#[case] command: &str, #[case] want: &[(&str, &str)]) {
         let want: Vec<(&str, String)> = want
             .iter()
