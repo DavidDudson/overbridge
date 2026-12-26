@@ -7,7 +7,7 @@ use ob_pane::{Flow, Input, Pane, Size};
 use ob_termtext::fit_tail;
 
 use crate::anim::spinner;
-use crate::checklist::{Checklist, Effect, open_checklist, render_checklist, step_checklist};
+use crate::checklist::{Checklist, Effect, Held, open_checklist, render_checklist, step_checklist};
 use crate::host::{Cache, Decorated, Host, Job};
 use crate::keys::{
     Pair, Pending, Table, WatchStep, key_step, move_across, split_height, watch_key_step,
@@ -338,7 +338,7 @@ impl<H: Host> PrPane<H> {
         self.read_facts();
     }
 
-    fn run_effect(&mut self, effect: Option<Effect>) {
+    fn run_effect(&mut self, effect: Option<Effect>, seen: &Held) {
         let Some(effect) = effect else {
             return;
         };
@@ -351,7 +351,7 @@ impl<H: Host> PrPane<H> {
             Effect::Save(held) => {
                 let now = self.host.read_held(&overlay.ws);
 
-                if now.is_none_or(|now| now.head != held.head || now.at != overlay.held.at) {
+                if now.is_none_or(|now| now != *seen) {
                     self.overlay = None;
                     "the feedback was refreshed while this was open. Open it again"
                         .clone_into(&mut self.reviews.message);
@@ -623,10 +623,11 @@ impl<H: Host> PrPane<H> {
         let chosen = shown.as_ref().map(|row| own_row(row).clone());
 
         if let Some(overlay) = self.overlay.take() {
+            let seen = overlay.held.clone();
             let next = step_checklist(overlay, key);
 
             self.overlay = Some(next.state);
-            self.run_effect(next.effect);
+            self.run_effect(next.effect, &seen);
 
             return if self.sending.is_some() {
                 Flow::Work

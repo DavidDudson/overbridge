@@ -38,6 +38,7 @@ impl From<OpenDiff<'_>> for DiffTarget {
 pub enum TurnsIntent {
     Diff(DiffTarget),
     Edit(DiffTarget),
+    Turn { ws: String, turn_at: u64 },
     ToggleEverything,
     ToggleContext,
     Close,
@@ -178,6 +179,27 @@ impl TurnsPane {
         }
     }
 
+    fn ask_diff(&mut self) {
+        let intent = self
+            .target()
+            .map(TurnsIntent::Diff)
+            .or_else(|| self.fileless_turn());
+        if intent.is_some() {
+            self.wanted = intent;
+        }
+    }
+
+    fn fileless_turn(&self) -> Option<TurnsIntent> {
+        let ws = self.slot.model()?.ws.clone();
+        match self.rows().get(self.cursor)? {
+            Row::Turn { turn, .. } => Some(TurnsIntent::Turn {
+                ws,
+                turn_at: turn.at,
+            }),
+            Row::Repo { .. } | Row::File { .. } => None,
+        }
+    }
+
     #[must_use]
     pub fn summary(&self, open: bool) -> ViewLine {
         let mark = if open { "v " } else { "> " };
@@ -216,7 +238,7 @@ impl TurnsPane {
                 match self.rows().get(index) {
                     Some(Row::Turn { .. }) => {
                         self.toggle_open();
-                        self.ask(TurnsIntent::Diff);
+                        self.ask_diff();
                     }
                     Some(Row::File { .. }) => self.ask(TurnsIntent::Edit),
                     Some(Row::Repo { .. }) | None => {}
@@ -449,7 +471,7 @@ impl Pane<Vec<ViewLine>> for TurnsPane {
             "right" | "l" => self.set_open(true),
             "left" | "h" => self.set_open(false),
             " " => self.toggle_open(),
-            "enter" => self.ask(TurnsIntent::Diff),
+            "enter" | "d" => self.ask_diff(),
             "e" => self.ask(TurnsIntent::Edit),
             "a" => self.toggle_all(),
             "t" => self.totals = !self.totals,
@@ -568,6 +590,41 @@ mod tests {
             pane.take_intent(),
             Some(TurnsIntent::Edit(target("a", "y.rs")))
         );
+    }
+
+    #[rstest]
+    #[case::enter("enter")]
+    #[case::d("d")]
+    fn a_turn_with_no_recorded_files_still_asks_for_its_diff(#[case] key: &str) {
+        let mut pane = loaded();
+        press(&mut pane, &[key]);
+
+        assert_eq!(
+            pane.take_intent(),
+            Some(TurnsIntent::Turn {
+                ws: "ws1".to_owned(),
+                turn_at: 9000,
+            })
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_turn_with_no_recorded_files_asks_for_its_diff() {
+        let mut pane = loaded();
+        pane.click(1);
+
+        assert!(matches!(
+            pane.take_intent(),
+            Some(TurnsIntent::Turn { turn_at: 9000, .. })
+        ));
+    }
+
+    #[test]
+    fn a_turn_with_no_recorded_files_has_nothing_to_edit() {
+        let mut pane = loaded();
+        press(&mut pane, &["e"]);
+
+        assert_eq!(pane.take_intent(), None);
     }
 
     #[rstest]

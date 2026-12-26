@@ -209,6 +209,40 @@ fn a_flag_or_word_that_does_not_fit_is_left_to_typescript() {
     }
 }
 
+#[rstest::rstest]
+#[case::the_hold_shown("2026-01-01T00:00:00Z", Exit::Code(0), false)]
+#[case::held_again_since("2025-01-01T00:00:00Z", Exit::Code(1), true)]
+fn a_toggle_naming_a_hold_acts_only_on_that_hold(
+    #[case] at: &str,
+    #[case] want: Exit,
+    #[case] kept: bool,
+) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().canonicalize().expect("canonical");
+    let held = root.join(".overbridge/review-held/w.json");
+    std::fs::create_dir_all(root.join(".overbridge/review-held")).expect("folder");
+    std::fs::write(
+        &held,
+        r#"{"slug":"o/r","pr":7,"head":"abc","at":"2026-01-01T00:00:00Z","summary":"ok","findings":[{"id":1,"severity":"nit","persona":"p","file":"a.rs","line":3,"summary":"s","detail":"","suggestion":"","keep":true}]}"#,
+    )
+    .expect("held");
+    std::fs::write(
+        root.join(".overbridge/state.json"),
+        r#"{"workspaces":{"w":{"repos":{},"review":{"slug":"o/r","pr":7}}}}"#,
+    )
+    .expect("state");
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: None,
+    };
+    let args = ["toggle", "1", "--drop", "--ws", "w", "--at", at].map(str::to_owned);
+
+    assert_eq!(review(&env, &args).0, want);
+    let after = std::fs::read_to_string(held).expect("held");
+    assert_eq!(after.replace(' ', "").contains("\"keep\":true"), kept);
+}
+
 #[test]
 fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
     let dir = tempfile::tempdir().expect("temp dir");

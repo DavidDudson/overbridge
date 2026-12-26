@@ -136,6 +136,7 @@ values! {
     GAUGE_SEGMENT_HEIGHT = 8,
     FILTER_FIELD = 280,
     PERF_NAV = 200,
+    PERF_GRAPH = 140,
     TABLE_NUMBER = 96,
     TABLE_TEXT = 144,
 }
@@ -170,6 +171,11 @@ values! {
     motion:
     GLYPH_TURN_MS = 1600,
     NOTICE_MS = 8000,
+}
+
+pub mod perf_graph {
+    pub const STROKE: f32 = 1.5;
+    pub const DOT: f32 = 4.0;
 }
 
 pub mod running {
