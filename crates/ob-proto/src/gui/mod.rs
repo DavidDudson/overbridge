@@ -1471,6 +1471,13 @@ pub struct TaskStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Turns {
     pub ws: String,
+    /// The agent's context window in tokens, absent when no reading gives it.
+    #[serde(
+        rename = "contextWindow",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub context_window: Option<u64>,
     pub turns: Vec<Turn>,
     /// Longest time first; categories with no turn are left out.
     #[serde(default)]

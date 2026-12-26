@@ -1042,9 +1042,26 @@ async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
         return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
     }
     if rest == "worklist/rows" {
-        return Some(core.worklist_store().rows_reply());
+        return rows_reply(core).await;
     }
-    let held = core.worklist_store().rows();
+    cached_view(core, rest).await
+}
+
+/// Off the async worker: the served rows read the user's answers from disk.
+async fn rows_reply(core: &Core) -> Option<Reply> {
+    let store = core.worklist_store().clone();
+
+    tokio::task::spawn_blocking(move || store.rows_reply())
+        .await
+        .ok()
+}
+
+async fn cached_view(core: &Core, rest: &str) -> Option<Reply> {
+    let store = core.worklist_store().clone();
+    let held = tokio::task::spawn_blocking(move || store.served())
+        .await
+        .ok()
+        .flatten();
     let lists = core.prlists().lists();
     let tops = core.tops().all();
     let answered =

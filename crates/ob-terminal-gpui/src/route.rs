@@ -1,6 +1,7 @@
 use ob_terminal::{
     CellPoint, CellSide, InputModes, Modifiers, MouseButton, MouseEvent, MouseKind, MouseTracking,
-    ScrollBy, SelectionKind, Wheel, WheelDirection, encode_key, encode_mouse, encode_wheel_arrows,
+    ScrollBy, SelectionKind, Wheel, WheelDirection, encode_key, encode_mouse, encode_paste,
+    encode_wheel_arrows,
 };
 
 use crate::view::{PointerPhase, TerminalEvent};
@@ -23,6 +24,8 @@ pub(crate) enum Command {
     },
     Scroll(ScrollBy),
     Deselect,
+    /// Sends the selected text to the clipboard, if there is any.
+    Copy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +86,7 @@ fn pointer(
             side,
         })],
         PointerPhase::Drag => vec![Action::Command(Command::Extend { cell, side })],
-        PointerPhase::Up => Vec::new(),
+        PointerPhase::Up => vec![Action::Command(Command::Copy)],
     }
 }
 
@@ -122,6 +125,9 @@ pub(crate) fn route(event: &TerminalEvent, modes: InputModes) -> Vec<Action> {
     match event {
         TerminalEvent::Key(key) => typed(encode_key(key, modes)),
         TerminalEvent::Text(text) => typed(text.as_bytes().to_vec()),
+        TerminalEvent::Paste(text) if text.is_empty() => Vec::new(),
+        TerminalEvent::Paste(text) => typed(encode_paste(text, modes)),
+        TerminalEvent::Copy => vec![Action::Command(Command::Copy)],
         TerminalEvent::Resize { columns, rows } => vec![Action::Command(Command::Resize {
             columns: *columns,
             rows: *rows,
@@ -303,6 +309,37 @@ mod tests {
                 Action::Write(b"\x1b[<64;3;2M".to_vec()),
                 Action::Write(b"\x1b[<64;3;2M".to_vec())
             ]
+        );
+    }
+
+    #[test]
+    fn a_left_release_copies_only_when_the_program_is_not_listening() {
+        let copy = vec![Action::Command(Command::Copy)];
+        let up = |modifiers| press(PointerPhase::Up, 1, modifiers);
+        let tracking = mouse_modes(MouseTracking::Click);
+
+        assert_eq!(route(&up(Modifiers::NONE), InputModes::DEFAULT), copy);
+        assert_eq!(route(&up(Modifiers::SHIFT), tracking), copy);
+        assert_eq!(
+            route(&up(Modifiers::NONE), tracking),
+            written(b"\x1b[<0;3;2m")
+        );
+        assert_eq!(route(&TerminalEvent::Copy, tracking), copy);
+    }
+
+    #[test]
+    fn a_paste_is_typed_and_bracketed_when_asked_for() {
+        let paste = TerminalEvent::Paste("ls".to_owned());
+        let bracketed = InputModes {
+            bracketed_paste: true,
+            ..InputModes::DEFAULT
+        };
+
+        assert_eq!(route(&paste, InputModes::DEFAULT), typed_out(b"ls"));
+        assert_eq!(route(&paste, bracketed), typed_out(b"\x1b[200~ls\x1b[201~"));
+        assert_eq!(
+            route(&TerminalEvent::Paste(String::new()), bracketed),
+            Vec::new()
         );
     }
 

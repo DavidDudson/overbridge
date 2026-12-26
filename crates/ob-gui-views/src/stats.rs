@@ -6,7 +6,7 @@ use ob_proto::gui::{IdleWorkspace, ReasonCount, Stats, StatsRow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Which {
-    /// By the tool that raised the finding.
+    /// By the persona, bot or tool that raised the finding.
     Sources,
     /// By reviewer persona.
     Reviewers,

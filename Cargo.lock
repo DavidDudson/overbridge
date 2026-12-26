@@ -5050,6 +5050,7 @@ dependencies = [
  "ob-life",
  "ob-lsp",
  "ob-mcp",
+ "ob-migrate",
  "ob-mods",
  "ob-mux",
  "ob-perf-cmd",
@@ -5270,6 +5271,7 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-prlist",
+ "ob-proc",
  "ob-proto",
  "ob-spawn",
  "ob-stacks",
@@ -5437,6 +5439,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "similar 3.3.0",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -5503,6 +5506,7 @@ version = "0.1.0-dev"
 dependencies = [
  "async-channel",
  "gpui",
+ "gpui-base",
  "gpui-component",
  "gpui_platform",
  "jiff 1.1.1",
@@ -5789,6 +5793,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-proto",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -5829,6 +5834,7 @@ dependencies = [
  "ob-spawn",
  "ob-testkit",
  "ob-units",
+ "ob-view",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -5848,10 +5854,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-migrate"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "pretty_assertions",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-mods"
 version = "0.1.0-dev"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-gh",
  "ob-spawn",
  "ob-ws",
@@ -5859,6 +5877,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 
@@ -6601,6 +6620,7 @@ dependencies = [
  "ob-inbox",
  "ob-job",
  "ob-launch",
+ "ob-localreview",
  "ob-lsp",
  "ob-meter",
  "ob-mux",

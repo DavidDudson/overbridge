@@ -66,6 +66,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "prs:reviews".to_owned(),
             "requests".to_owned(),
         ],
+        "worklist-guesses.json" => vec!["worklist".to_owned()],
         "silenced.json" | "mentions.json" => vec![
             "worklist".to_owned(),
             "prs:prs".to_owned(),
@@ -502,6 +503,7 @@ mod tests {
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
+    #[case("", "worklist-guesses.json", &["worklist"])]
     #[case("", "limits.json", &["sidebar"])]
     #[case("", "main-ci.json", &["sidebar"])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]

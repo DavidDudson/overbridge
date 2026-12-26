@@ -2,7 +2,7 @@
 //! repoints
 //! Claude's plugin marketplace.
 //!
-//! Every process goes through [`Runner`], so tests script `git`, `claude` and `pnpm`.
+//! Every process goes through [`Runner`], so tests script `git`, `claude`, `curl`, `tar` and `brew`.
 
 mod args;
 mod deps;
@@ -10,12 +10,13 @@ mod fail;
 mod install;
 mod list;
 mod model;
+mod release;
 mod runner;
 mod shadow;
 mod update;
 mod upgrade;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::args::parse;
 use crate::deps::Deps;
@@ -41,8 +42,10 @@ pub struct Ctx {
     pub package: Option<PathBuf>,
     /// `CLAUDECODE` is set, or `claude` is an ancestor.
     pub under_claude: bool,
-    /// The program (and leading words) that runs the CLI for `upgrade`'s closing checks.
-    pub cli: Vec<String>,
+    /// This binary, symlinks resolved: `upgrade` reads from it how overbridge was installed.
+    pub exe: PathBuf,
+    /// This binary's version.
+    pub version: String,
     /// Milliseconds since the epoch.
     pub now_ms: u64,
 }
@@ -152,9 +155,9 @@ fn upgrade_command(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, rest: &[String])
         &Setup {
             root: &ctx.root,
             root_config: &root_config,
-            cli: &ctx.cli,
-            mods_refusal: ctx.under_claude.then_some(AGENT_REFUSAL),
-            running: ctx.package.as_deref().map(Path::new),
+            exe: &ctx.exe,
+            version: &ctx.version,
+            agent: ctx.under_claude.then_some(AGENT_REFUSAL),
             stamp: &stamped,
             bundled_enabled: enabled,
         },

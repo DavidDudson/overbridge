@@ -789,7 +789,7 @@
   {
     "name": "pm full",
     "kind": "repo",
-    "yaml": "project-management:\n  name: github\n  project: a/b\n  tech-debt: label:debt\n  branch: '{type}/{id}-{slug}'\n  workspace: '{repo}-{number}'\n  branch-types: { bug: fix, default: feat }\n  issue-type: Task\n  worklist-jql: ''\n  worklist-scope: all\n  worklist-project: Dav/2\n  worklist-statuses: [todo]\n",
+    "yaml": "project-management:\n  name: github\n  project: a/b\n  tech-debt: label:debt\n  branch: '{type}/{id}-{slug}'\n  workspace: '{repo}-{number}'\n  branch-types: { bug: fix, default: feat }\n  issue-type: Task\n  worklist-jql: ''\n  worklist-scope: all\n  worklist-project: Dav/2\n  worklist-statuses: [todo]\n  worklist-join: false\n",
     "expect": {
       "ok": {
         "version": 1,
@@ -915,7 +915,8 @@
           "worklistProject": "Dav/2",
           "worklistStatuses": [
             "todo"
-          ]
+          ],
+          "worklistJoin": false
         }
       }
     }
@@ -926,6 +927,14 @@
     "yaml": "project-management:\n  name: github\n  project: a/b\n  worklist-scope: mine\n  worklist-project: nope\n  branch-types: [a]\n",
     "expect": {
       "err": "f.yml:\n  project-management.worklist-scope: expected one of assigned, unassigned, all (got \"mine\")\n  project-management.worklist-project: expected <owner>/<number> or a project number, e.g. DavidDudson/2\n  project-management.branch-types: expected a mapping of item type to branch type"
+    }
+  },
+  {
+    "name": "pm worklist join not a boolean",
+    "kind": "repo",
+    "yaml": "project-management:\n  name: github\n  project: a/b\n  worklist-join: maybe\n",
+    "expect": {
+      "err": "f.yml:\n  project-management.worklist-join: expected true or false"
     }
   },
   {

@@ -73,6 +73,7 @@ use crate::layout::{
 };
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::matches_panel::matches_panel;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
@@ -140,9 +141,8 @@ const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
-/// Clear of the composer.
-const NOTICES_RIGHT: f32 = 12.0;
-const NOTICES_BOTTOM: f32 = 68.0;
+/// From the right edge and from the status bar.
+const NOTICES_GAP: u16 = space::S12;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
 
 const fn header_height(placement: Placement) -> u16 {
@@ -388,13 +388,6 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     )
 }
 
-fn section_of(settings: &Settings) -> GuiViewsSection {
-    settings
-        .sock
-        .as_ref()
-        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock))
-}
-
 fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
 }
@@ -409,14 +402,12 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
-        let section = section_of(&launch.settings);
-        if let Some(sock) = launch.settings.sock.as_ref() {
-            terminals.attach_agents(
-                section
-                    .agent_attach
-                    .then(|| Daemon::new(sock.clone(), std_duration(section.config_timeout))),
-            );
-        }
+        let section = launch
+            .settings
+            .sock
+            .as_ref()
+            .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
+        terminals.configure(&section, launch.settings.sock.as_deref());
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -1165,7 +1156,16 @@ impl Shell {
                 self.show_turn_diff(&ws, turn_at, None);
                 window.focus(&self.focus, cx);
             }
+            TurnsIntent::Follow { ws, turn_at, file } => {
+                let file = file
+                    .as_ref()
+                    .map(|(repo, path)| (repo.as_str(), path.as_str()));
+                self.follow_turn_diff(&ws, turn_at, file, cx);
+                cx.notify();
+            }
             TurnsIntent::Edit(target) => {
+                let file = (target.repo.as_str(), target.path.as_str());
+                self.follow_turn_diff(&target.ws, target.turn_at, Some(file), cx);
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
                 if self.terminals.has_file(&target.ws, &path) {
@@ -1198,8 +1198,60 @@ impl Shell {
         }
     }
 
+    /// Repoints a diff already on screen; a hidden one stays hidden. The read runs
+    /// off the UI thread, and a newer move drops it.
+    fn follow_turn_diff(
+        &mut self,
+        ws: &str,
+        turn_at: u64,
+        file: Option<(&str, &str)>,
+        cx: &Context<'_, Self>,
+    ) {
+        self.over.turn_follow = None;
+        if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
+            return;
+        }
+        self.diffs.ensure(ws);
+        let Some(loader) = self.diffs.turn_loader(ws, turn_at) else {
+            if let Some(file) = file
+                && let Err(message) = self.diffs.goto(ws, file)
+            {
+                self.switch_error = Some((ws.to_owned(), message));
+            }
+            return;
+        };
+        let ws = ws.to_owned();
+        let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+        self.over.turn_follow = Some(cx.spawn(async move |this, cx| {
+            let read = load_task(Some(loader), cx).await;
+            this.update(cx, |shell, cx| {
+                shell.turn_followed(ws, file.as_ref(), read, cx);
+            })
+            .unwrap_or_default();
+        }));
+    }
+
+    fn turn_followed(
+        &mut self,
+        ws: String,
+        file: Option<&(String, String)>,
+        read: Option<Result<Loaded, String>>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(read) = read else {
+            return;
+        };
+        let file = file.map(|(repo, path)| (repo.as_str(), path.as_str()));
+        self.switch_error = read
+            .and_then(|loaded| self.diffs.show_followed(&ws, loaded, file))
+            .err()
+            .map(|message| (ws, message));
+        cx.notify();
+    }
+
     /// Only when the focused tab is that workspace's.
     fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
+        self.over.turn_follow = None;
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
@@ -2579,7 +2631,7 @@ impl Shell {
             },
         );
     }
-    fn status_bar(&self) -> StatusBar {
+    fn status_bar(&self, cx: &Context<'_, Self>) -> StatusBar {
         let limits = status_bar::limits(
             self.controller.workspaces().server(),
             status_bar::epoch_ms(),
@@ -2606,6 +2658,12 @@ impl Shell {
             },
             &self.theme,
         )
+        .on_open({
+            let shell = cx.entity().downgrade();
+            move |screen, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show(screen, window, cx));
+            }
+        })
     }
 
     fn tell(&self, changes: Vec<Change>, cx: &mut Context<'_, Self>) {
@@ -2646,7 +2704,9 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         self.sync_top(cx);
-        self.focus_tab(window, cx);
+        if self.controller.prompt().is_none() {
+            self.focus_tab(window, cx);
+        }
         cx.notify();
     }
 
@@ -2848,6 +2908,8 @@ impl Shell {
         let from_list = self.list_has_keyboard(window);
         self.cover = Cover::None;
         self.overlay = Overlay::None;
+        // The key acts on the list Fleet shows, before a frame has said so.
+        self.sync_screen();
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.focus, cx);
@@ -2875,8 +2937,8 @@ impl Shell {
     fn notices_layer(&self) -> Div {
         div()
             .absolute()
-            .right(px(NOTICES_RIGHT))
-            .bottom(px(NOTICES_BOTTOM + f32::from(size::STATUS_BAR)))
+            .right(px(f32::from(NOTICES_GAP)))
+            .bottom(px(f32::from(NOTICES_GAP) + f32::from(size::STATUS_BAR)))
             .child(self.notices.clone())
     }
 
@@ -3207,7 +3269,12 @@ impl Shell {
         };
         let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
-        let panel = detail_width.and_then(|width| self.work_panel(width, cx));
+        let side = self.work_panel(detail_width, cx);
+        // a window too narrow for both shows the panel in the list's place
+        let (table, panel) = match (detail_width, side) {
+            (None, Some(side)) => (side, None),
+            (_, side) => (table, side),
+        };
         let switches = self.work_switches(cx);
         let bar = work_bar(
             self.tabs.work().chips(),
@@ -3289,8 +3356,29 @@ impl Shell {
             });
             switches.push(grouping.into_any_element());
         }
+        switches.push(self.matches_button(cx));
 
         switches
+    }
+
+    fn matches_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let count = self.tabs.work().guesses_to_check();
+        let label = if count == 0 {
+            "Levels and matches".to_owned()
+        } else {
+            format!("Levels and matches, {count} to check")
+        };
+        let shell = cx.entity().downgrade();
+
+        Button::new("work-matches-toggle", label, &self.theme)
+            .variant(Variant::Secondary)
+            .on_click(move |_, _, cx| {
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.tabs.work().toggle_matches();
+                    cx.notify();
+                });
+            })
+            .into_any_element()
     }
 
     fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
@@ -3488,7 +3576,29 @@ impl Shell {
         ))
     }
 
-    fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn answer_guess(&mut self, item: &str, blocker: &str, link: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().answer_guess(item, blocker, link);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
+    }
+
+    fn work_panel(&mut self, width: Option<f32>, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(matches) = self.tabs.work().matches() {
+            let answering = cx.entity().downgrade();
+
+            return Some(matches_panel(
+                matches,
+                width,
+                &self.theme,
+                move |item, blocker, link, _, cx| {
+                    let _gone = answering
+                        .update(cx, |shell, cx| shell.answer_guess(item, blocker, link, cx));
+                },
+            ));
+        }
+        let width = width?;
         let detail = self.tabs.work().detail()?;
         let jumper = cx.entity().downgrade();
         let starter = jumper.clone();
@@ -5438,6 +5548,8 @@ impl Shell {
         }
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
+        // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
+        self.sync_screen();
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -5476,6 +5588,16 @@ impl Shell {
                     .saturating_sub(u32::from(header_height(shown)))
                     .saturating_sub(u32::from(px(above))),
             });
+        }
+    }
+
+    fn sync_screen(&mut self) {
+        let chord = self.controller.awaiting_button();
+        self.controller
+            .enter_screen(screens::shown(self.open_tab()));
+        // A dropped chord takes its prompt with it.
+        if chord && !self.controller.awaiting_button() {
+            self.notice = None;
         }
     }
 
@@ -5699,12 +5821,7 @@ impl Shell {
 
     /// A glyph stands for the error or note the full sidebar spells out.
     fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
-        let shell = cx.entity().downgrade();
-        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.go_to(ws, window, cx);
-            });
-        });
+        let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
         let error = match &self.list_state {
             ListState::Failed(error) => Some(error),
             ListState::Loading | ListState::Ready => None,
@@ -5737,15 +5854,15 @@ impl Shell {
             .child(div().flex_1().min_h_0().w_full().child(rail::plates(
                 self.controller.workspaces(),
                 &self.theme,
-                &pick,
-                &list_pointer(cx, self.listed_pull_requests(), self.link.state()),
+                &pointer.open,
+                &pointer,
                 self.controller.restore(),
             )))
             .child(self.sidebar_toggle(cx))
     }
 
-    fn show_fleet(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Fleet) {
+    fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(row) = SCREENS.iter().find(|row| row.screen == screen) {
             self.show_screen(row, window, cx);
         }
     }
@@ -5754,7 +5871,7 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let open: rail::Open = Rc::new(move |window, cx| {
             let _gone = shell.update(cx, |shell, cx| {
-                shell.show_fleet(window, cx);
+                shell.show(Screen::Fleet, window, cx);
                 cx.notify();
             });
         });
@@ -5936,7 +6053,7 @@ impl Shell {
             .child(self.title_bar(cx))
             .children(self.disconnected_banner(cx))
             .child(main)
-            .child(self.status_bar())
+            .child(self.status_bar(cx))
             .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
@@ -5988,6 +6105,8 @@ struct DiffOver {
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
     peek: Panel,
+    /// The diff read for the drawer's selection.
+    turn_follow: Option<Task<()>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -6143,9 +6262,15 @@ fn list_pointer(
     let clicked = cx.entity().downgrade();
     let hovered = clicked.clone();
     let chosen = clicked.clone();
+    let opened = clicked.clone();
 
     workspace_list::Pointer {
         server,
+        open: Rc::new(move |ws, window, cx| {
+            let _gone = opened.update(cx, |shell, cx| {
+                shell.go_to(ws, window, cx);
+            });
+        }),
         toggle: Rc::new(move |block, _, cx| {
             let _gone = clicked.update(cx, |shell, cx| {
                 shell.controller.toggle_block(block);
@@ -6706,6 +6831,158 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+            shell.controller.apply_sidebar(one).expect("reads");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let focused = |shell: &Shell| shell.controller.workspaces().focused().map(str::to_owned);
+
+        let full = cx.debug_bounds("card-work").expect("a card");
+        cx.simulate_mouse_down(
+            full.center(),
+            gpui::MouseButton::Right,
+            gpui::Modifiers::default(),
+        );
+        cx.simulate_mouse_up(
+            full.center(),
+            gpui::MouseButton::Right,
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+        let after_right = shell.read_with(cx, |shell, _| focused(shell));
+        cx.simulate_keystrokes("escape");
+
+        let seen: Vec<_> = [false, true]
+            .into_iter()
+            .map(|compact| {
+                if compact {
+                    shell.update(cx, |shell, cx| {
+                        shell.controller.close_tab();
+                        cx.notify();
+                    });
+                    cx.update(|window, cx| {
+                        shell.update(cx, |shell, cx| shell.replay("v", window, cx));
+                    });
+                }
+                shell.update(cx, |shell, cx| {
+                    shell.overlay = Overlay::Tab(Tab::Work);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                // The Work screen starts with the sidebar collapsed.
+                shell.update(cx, |shell, cx| {
+                    shell.controller.toggle_sidebar();
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                let card = cx.debug_bounds("card-work").expect("a card");
+                cx.simulate_click(card.center(), gpui::Modifiers::default());
+                cx.run_until_parked();
+                shell.read_with(cx, |shell, _| {
+                    (focused(shell), shell.open_tab(), shell.controller.compact())
+                })
+            })
+            .collect();
+
+        let work = Some("work".to_owned());
+        assert_eq!(after_right, None);
+        assert_eq!(seen, [(work.clone(), None, false), (work, None, true)]);
+    }
+
+    #[gpui::test]
+    #[expect(clippy::arithmetic_side_effects, reason = "a point inside the card")]
+    fn a_toasts_button_chooses_its_workspace_once(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let chosen = Rc::new(Cell::new(0_u32));
+        let _counting = cx.update(|_, cx| {
+            let chosen = Rc::clone(&chosen);
+            let notices = shell.read(cx).notices.clone();
+            cx.subscribe(&notices, move |_, _: &Chosen, _| {
+                chosen.set(chosen.get().saturating_add(1));
+            })
+        });
+        shell.update(cx, |shell, cx| {
+            shell.notices.update(cx, |stack, cx| {
+                stack.post(
+                    ob_gui_api::Notice {
+                        kind: ob_gui_api::NoticeKind::NeedsYou,
+                        title: "work needs you".to_owned(),
+                        detail: "a question".to_owned(),
+                        action: Some("Open".to_owned()),
+                        target: Some("work".to_owned()),
+                    },
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+        let card = cx.debug_bounds("notice").expect("a notice");
+
+        // The button sits just left of Dismiss.
+        cx.simulate_click(
+            gpui::point(card.right() - px(70.0), card.center().y),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+
+        assert_eq!(chosen.get(), 1);
+    }
+
+    #[gpui::test]
+    #[expect(clippy::arithmetic_side_effects, reason = "a point inside the card")]
+    fn a_left_click_on_a_toast_opens_its_workspace_and_dismiss_does_not(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            shell.controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            cx.notify();
+        });
+        let mut clicked = |from_right: bool| {
+            shell.update(cx, |shell, cx| {
+                shell.controller.close_tab();
+                shell.notices.update(cx, |stack, cx| {
+                    stack.post(
+                        ob_gui_api::Notice {
+                            kind: ob_gui_api::NoticeKind::NeedsYou,
+                            title: "work needs you".to_owned(),
+                            detail: "a question".to_owned(),
+                            action: Some("Open".to_owned()),
+                            target: Some("work".to_owned()),
+                        },
+                        cx,
+                    );
+                });
+            });
+            cx.run_until_parked();
+            let card = cx.debug_bounds("notice").expect("a notice");
+            let across = if from_right {
+                card.right() - px(20.0)
+            } else {
+                card.left() + px(20.0)
+            };
+            cx.simulate_click(
+                gpui::point(across, card.center().y),
+                gpui::Modifiers::default(),
+            );
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| {
+                shell.controller.workspaces().focused().map(str::to_owned)
+            })
+        };
+
+        // Dismiss is the last thing in the card.
+        let seen = [clicked(true), clicked(false)];
+
+        assert_eq!(seen, [None, Some("work".to_owned())]);
+    }
+
+    #[gpui::test]
     fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAppContext) {
         let dir = PathBuf::from("/tmp").join(format!("obg-root-say-{}", std::process::id()));
         let (daemon, posted) =
@@ -6827,6 +7104,45 @@ mod tests {
             (listed, covered, told.as_deref(), drafting),
             (true, None, Some(NO_ORCHESTRATOR), None)
         );
+    }
+
+    #[gpui::test]
+    fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, cx| {
+            shell.running_apps = Some(2);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let count = cx.debug_bounds("status-apps").expect("a count");
+
+        cx.simulate_click(count.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let open = shell.update(cx, |shell, _| shell.open_tab());
+        assert_eq!(open, Some(Tab::Running));
     }
 
     #[gpui::test]
@@ -7252,8 +7568,23 @@ mod tests {
         cx.simulate_keystrokes("shift-d");
         cx.run_until_parked();
         let full = shell.update(cx, |shell, _| shell.review_diff.full());
+        let away = shell.update(cx, |shell, _| shell.controller.collapsed());
+        cx.simulate_keystrokes("shift-d f2");
+        cx.run_until_parked();
+        let back = shell.update(cx, |shell, _| shell.controller.collapsed());
+        cx.simulate_keystrokes("f4");
+        cx.run_until_parked();
+        let compact = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.press_in_list("v", window, cx);
+                shell.controller.compact()
+            })
+        });
 
-        assert_eq!((read, full), (true, true));
+        assert_eq!(
+            (read, full, away, back, compact),
+            (true, true, true, false, true)
+        );
     }
 
     #[gpui::test]

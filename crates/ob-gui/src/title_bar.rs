@@ -144,10 +144,39 @@ impl RenderOnce for TitleBar {
                             .text_color(paint(&theme, Some(Token::InkBright)))
                             .child("overbridge"),
                     )
-                    .child(div().flex_1().min_w_0().child(screens))
+                    .child(div().flex_1().min_w_0().h_full().child(screens))
                     .children(self.trailing)
                     .children(settings)
                     .child(help),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Context, Render, TestAppContext};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::kit;
+
+    struct Harness;
+
+    impl Render for Harness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+            TitleBar::new(vec![TabItem::new("Fleet")], 0, &Theme::darcula())
+        }
+    }
+
+    /// A shorter tab leaves a second line above the bar's border.
+    #[gpui::test]
+    fn a_screen_tab_reaches_from_the_top_of_the_bar_to_its_border(cx: &mut TestAppContext) {
+        cx.update(|cx| kit::init(&Theme::darcula(), cx));
+        let (_, cx) = cx.add_window_view(|_, _| Harness);
+        cx.run_until_parked();
+
+        let tab = cx.debug_bounds("title-screens-0").expect("a tab");
+
+        assert_eq!((tab.top(), tab.bottom()), (px(0.), px(43.)));
     }
 }
