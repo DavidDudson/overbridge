@@ -13,9 +13,10 @@ use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
-use crate::reviews::{Bucket, Sort, arranged, change_lines, row_lines};
+use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
+use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
     Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
@@ -24,7 +25,7 @@ use crate::worklist::{
 fn own_key(name: &str) -> bool {
     delta(name).is_some()
         || Chip::ALL.into_iter().any(|chip| chip.key() == name)
-        || matches!(name, "/" | "x" | "r" | "q" | "e" | "z" | "Z")
+        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z")
         || work_table::SORT_KEYS.contains(&name)
 }
 
@@ -77,6 +78,7 @@ pub struct WorklistPane {
     folded: BTreeSet<String>,
     reopen: Option<(String, usize)>,
     needs_you: BTreeSet<String>,
+    starts: Starts,
 }
 
 impl Default for WorklistPane {
@@ -98,6 +100,7 @@ impl Default for WorklistPane {
             folded: BTreeSet::new(),
             reopen: None,
             needs_you: BTreeSet::new(),
+            starts: Starts::default(),
         }
     }
 }
@@ -114,6 +117,9 @@ impl WorklistPane {
         let kept = self.selected_key();
         let changed = self.slot.refresh(fetch, &ViewKey::Worklist);
         self.reselect(kept.as_deref());
+        if let Some(list) = self.slot.model() {
+            self.starts.drop_unlisted_pick(&list.rows);
+        }
 
         changed
     }
@@ -147,6 +153,32 @@ impl WorklistPane {
         self.open.take()
     }
 
+    pub fn start_in(&mut self, repo: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        if let Some(row) = self.shown(list).get(self.cursor) {
+            self.call = self.starts.begin_in(row.work, repo);
+        }
+    }
+
+    pub fn cancel_pick(&mut self) {
+        self.starts.cancel_pick();
+    }
+
+    pub fn started(&mut self, repo: &str, id: &str, result: Result<(), String>) {
+        self.starts.answered(repo, id, result);
+    }
+
+    fn begin_start(&mut self) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        if let Some(row) = self.shown(list).get(self.cursor) {
+            self.call = self.starts.begin(row.work);
+        }
+    }
+
     pub const fn set_now(&mut self, now_ms: i64) {
         self.now_ms = now_ms;
     }
@@ -161,6 +193,7 @@ impl WorklistPane {
     }
 
     pub fn select(&mut self, index: usize) {
+        self.starts.cancel_pick();
         if let Some(list) = self.slot.model() {
             let last = self.shown(list).len().saturating_sub(1);
             self.cursor = index.min(last);
@@ -171,9 +204,13 @@ impl WorklistPane {
     pub fn detail(&self) -> Option<WorkDetail> {
         let list = self.slot.model()?;
 
-        self.shown(list)
-            .get(self.cursor)
-            .map(|row| work_detail::detail(list, row))
+        self.shown(list).get(self.cursor).map(|row| {
+            let mut detail = work_detail::detail(list, row);
+            detail.lines.extend(self.starts.notes(row.work));
+            detail.start = self.starts.buttons(row.work);
+
+            detail
+        })
     }
 
     pub fn sort_by(&mut self, column: &str) {
@@ -282,6 +319,36 @@ impl WorklistPane {
         self.reselect(kept.as_deref());
     }
 
+    fn act(&mut self, name: &str) -> bool {
+        if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
+            self.toggle(chip);
+        } else if name == "/" {
+            self.wants_filter = true;
+        } else if self.epic_keys(name) {
+        } else if name == "x" {
+            self.call = self.silence_call();
+        } else if name == "n" {
+            self.begin_start();
+        } else if name == "r" {
+            self.starts.clear_refused();
+            self.wants_refresh = true;
+        } else if name == "o" {
+            self.open_selected();
+        } else if work_table::SORT_KEYS.contains(&name) {
+            self.press_sort(name);
+        } else if self.bound.takes(name) && !own_key(name) {
+            let row = self
+                .slot
+                .model()
+                .and_then(|list| self.shown(list).get(self.cursor).map(|row| row.work));
+            self.call = self.bound.press(name, row);
+        } else {
+            return false;
+        }
+
+        true
+    }
+
     #[must_use]
     pub fn scroll_row(&self) -> usize {
         let heads = self.slot.model().map_or(0, |list| {
@@ -372,6 +439,7 @@ impl WorklistPane {
                 .into_iter()
                 .chain(self.refused.as_deref())
                 .map(error_line)
+                .chain(self.starts.lines())
                 .collect(),
             ..WorkTable::default()
         };
@@ -455,29 +523,12 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         let name = key_name(key);
-        if let Some(by) = delta(&name) {
+        if let PickKey::Used(call) = self.starts.pick_key(&name) {
+            self.call = call;
+        } else if let Some(by) = delta(&name) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
-        } else if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
-            self.toggle(chip);
-        } else if name == "/" {
-            self.wants_filter = true;
-        } else if self.epic_keys(&name) {
-        } else if name == "x" {
-            self.call = self.silence_call();
-        } else if name == "r" {
-            self.wants_refresh = true;
-        } else if name == "o" {
-            self.open_selected();
-        } else if work_table::SORT_KEYS.contains(&name.as_str()) {
-            self.press_sort(&name);
-        } else if self.bound.takes(&name) && !own_key(&name) {
-            let row = self
-                .slot
-                .model()
-                .and_then(|list| self.shown(list).get(self.cursor).map(|row| row.work));
-            self.call = self.bound.press(&name, row);
-        } else {
+        } else if !self.act(&name) {
             return KeyOutcome::Ignored;
         }
 
@@ -569,6 +620,14 @@ impl PrsPane {
 
     fn selected(&self) -> Option<&PrRow> {
         self.ordered().get(self.cursor).copied()
+    }
+
+    #[must_use]
+    pub fn review_targets(&self) -> Vec<ReviewTarget> {
+        if self.yours {
+            return Vec::new();
+        }
+        self.selected().map_or_default(targets)
     }
 
     fn reselect(&mut self, url: Option<&str>) {
@@ -734,6 +793,9 @@ mod tests {
 
     use crate::fetch::FetchError;
     use crate::lines::Mark;
+
+    use crate::call::start_call;
+    use crate::work_start::StartButton;
 
     use super::*;
 
@@ -1324,6 +1386,118 @@ mod tests {
 
         assert!(pane.url_of("app", 7).is_some());
         assert_eq!(pane.url_of("pp", 7), None);
+    }
+
+    fn startable(repos: &[&str]) -> WorklistPane {
+        let row = serde_json::json!({
+            "repo": repos[0], "repos": repos, "id": "7", "title": "t", "url": "u7",
+            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "",
+        });
+        let body = serde_json::json!({ "at": 0, "notes": [], "rows": [row] }).to_string();
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&body));
+
+        pane
+    }
+
+    fn above(pane: &WorklistPane) -> Vec<String> {
+        texts(&pane.table().above)
+    }
+
+    #[rstest]
+    #[case::only_repo(&["app"], &["n"], Some("app"))]
+    #[case::second_of_two(&["app", "web"], &["n", "2"], Some("web"))]
+    #[case::unknown_digit_keeps_asking(&["app", "web"], &["n", "9", "1"], Some("app"))]
+    #[case::waiting_for_the_pick(&["app", "web"], &["n"], None)]
+    #[case::cancelled(&["app", "web"], &["n", "escape", "1"], None)]
+    fn n_starts_the_ticket_in_the_repo_picked(
+        #[case] repos: &[&str],
+        #[case] keys: &[&str],
+        #[case] repo: Option<&str>,
+    ) {
+        let mut pane = startable(repos);
+
+        press(&mut pane, keys);
+
+        assert_eq!(pane.take_call(), repo.map(|repo| start_call(repo, "7")));
+    }
+
+    #[test]
+    fn several_repos_are_offered_by_number() {
+        let mut pane = startable(&["app", "web"]);
+
+        press(&mut pane, &["n"]);
+
+        assert_eq!(above(&pane), ["start app#7 in: 1 app  2 web   esc cancel"]);
+    }
+
+    #[rstest]
+    #[case::ticket_no_longer_listed(true)]
+    #[case::tab_left(false)]
+    fn a_pick_that_went_stale_starts_nothing(#[case] unlisted: bool) {
+        let mut pane = startable(&["app", "web"]);
+        press(&mut pane, &["n"]);
+
+        if unlisted {
+            let body = serde_json::json!({ "at": 0, "notes": [], "rows": [] }).to_string();
+            pane.refresh(&served(&body));
+        } else {
+            pane.cancel_pick();
+        }
+        press(&mut pane, &["1"]);
+
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn a_start_in_flight_shows_and_is_not_sent_twice() {
+        let mut pane = startable(&["app"]);
+        press(&mut pane, &["n"]);
+        pane.take_call();
+
+        press(&mut pane, &["n"]);
+
+        assert_eq!(pane.take_call(), None);
+        assert_eq!(above(&pane), ["starting app#7 in app…"]);
+        assert_eq!(
+            pane.detail().map(|detail| detail.start),
+            Some(vec![StartButton {
+                repo: "app".to_owned(),
+                label: "Starting…".to_owned(),
+                starting: true,
+            }])
+        );
+    }
+
+    #[test]
+    fn a_refused_start_says_why_until_it_is_tried_again() {
+        let mut pane = startable(&["app"]);
+        press(&mut pane, &["n"]);
+        pane.take_call();
+
+        pane.started("app", "7", Err("branch claimed\nby w2".to_owned()));
+        let why = "! could not start app#7 in app: branch claimed by w2";
+        assert_eq!(above(&pane), [why]);
+        let panel = pane.detail().map_or_default(|detail| detail.lines);
+        assert_eq!(panel.last().map(|line| line.text.as_str()), Some(why));
+
+        press(&mut pane, &["n"]);
+        assert_eq!(pane.take_call(), Some(start_call("app", "7")));
+        pane.started("app", "7", Ok(()));
+        assert_eq!(above(&pane), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_panel_button_starts_in_its_own_repo() {
+        let mut pane = startable(&["app", "web"]);
+        let labels: Vec<_> = pane
+            .detail()
+            .map_or_default(|detail| detail.start.into_iter().map(|offer| offer.label).collect());
+
+        pane.start_in("web");
+
+        assert_eq!(labels, ["Loop on it in app", "Loop on it in web"]);
+        assert_eq!(pane.take_call(), Some(start_call("web", "7")));
     }
 
     #[test]

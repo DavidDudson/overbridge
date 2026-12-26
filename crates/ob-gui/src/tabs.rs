@@ -4,8 +4,8 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, Goto, PerfPane, PrKind, PrsPane, ViewKey, ViewLine,
-    WorklistPane,
+    ActionCall, Fetch as _, FetchError, Goto, PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey,
+    ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -181,6 +181,10 @@ impl Tabs {
 
     pub(crate) fn take_open(&mut self) -> Option<Goto> {
         self.work.take_open().or_else(|| self.prs.take_open())
+    }
+
+    pub(crate) fn review_targets(&self) -> Vec<ReviewTarget> {
+        self.prs.review_targets()
     }
 
     pub(crate) fn reviews_waiting(&self) -> usize {

@@ -16,6 +16,7 @@ pub mod prs;
 pub mod read;
 pub mod requests;
 pub mod review;
+mod script;
 pub mod sidebar;
 mod silence;
 mod state;

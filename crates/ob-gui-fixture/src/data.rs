@@ -359,6 +359,10 @@ fn serve(views: &Views) -> Table {
     let mut reviews = views.prs.clone();
     set(&mut reviews, "kind", json!("reviews"));
     put("/view/prs/reviews".to_owned(), &reviews);
+    put(
+        "/view/pr-diff".to_owned(),
+        &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
+    );
     put("/view/stats".to_owned(), &views.stats);
     for window in PERF_WINDOWS {
         let mut perf = load(PERF);
@@ -418,6 +422,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/bindings",
         "/view/prs/prs",
         "/view/prs/reviews",
+        "/view/pr-diff",
         "/view/stats",
         "/view/perf/1h",
         "/view/perf/24h",
@@ -539,6 +544,7 @@ mod tests {
                 "/view/perf/24h",
                 "/view/perf/7d",
                 "/view/perf/all",
+                "/view/pr-diff",
                 "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
@@ -607,8 +613,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 22]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 22]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 23]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 23]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

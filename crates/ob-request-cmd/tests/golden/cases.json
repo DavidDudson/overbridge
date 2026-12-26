@@ -25,7 +25,7 @@
    "args": [],
    "ws": "w1",
    "code": 1,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "text": "usage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
    "asked": []
   },
   {
@@ -35,7 +35,7 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "text": "usage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
    "asked": []
   },
   {
@@ -45,7 +45,7 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "text": "usage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
    "asked": []
   },
   {
@@ -1285,7 +1285,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 0,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "text": "usage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
    "asked": []
   },
   {
@@ -1294,7 +1294,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 1,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "text": "usage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
    "asked": []
   },
   {
@@ -2393,7 +2393,7 @@
    "ws": "w1",
    "enabled": false,
    "code": 0,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "usage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
   },
   {
    "name": "channel off: status",

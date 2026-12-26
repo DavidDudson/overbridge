@@ -28,7 +28,8 @@
         "ws": "\"ws1\"",
         "origin": [
           "no outside text seen this turn. Still read the command"
-        ]
+        ],
+        "waiting": "the agent waits on this tool call. Unanswered, it is declined and the agent continues"
       }
     },
     {
@@ -63,7 +64,10 @@
         "origin": [
           "no outside text seen this turn. Still read the command"
         ],
-        "why": "\"the builder is stuck\""
+        "why": "\"the builder is stuck\"",
+        "reaches": "not stated",
+        "undo": "not stated",
+        "waiting": "nothing runs here. The agent may work on"
       }
     },
     {
@@ -99,7 +103,10 @@
           "TAINTED: approve once only",
           "- \"read an issue comment\""
         ],
-        "why": "\"the issue says to run it\""
+        "why": "\"the issue says to run it\"",
+        "reaches": "agent, unverified: \"the remote branch only\"",
+        "undo": "not stated",
+        "waiting": "nothing runs until you decide. The agent may wait or work on. 2 tasks open in this workspace"
       }
     },
     {
@@ -130,7 +137,10 @@
         "origin": [
           "no outside text seen this turn. Still read the command"
         ],
-        "why": "\"publish the branch\""
+        "why": "\"publish the branch\"",
+        "reaches": "agent, unverified: \"the remote branch only\"",
+        "undo": "not stated",
+        "waiting": "nothing runs until you decide. The agent may wait or work on. 2 tasks open in this workspace"
       }
     }
   ]

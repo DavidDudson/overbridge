@@ -181,7 +181,10 @@ fn has_status(proposal: &Value, statuses: &[&str]) -> bool {
             .get("kind")
             .and_then(Value::as_str)
             .is_some_and(|kind| {
-                ["rules", "docs", "markdown", "comments", "code", "other"].contains(&kind)
+                [
+                    "rules", "docs", "markdown", "comments", "code", "other", "reply",
+                ]
+                .contains(&kind)
             })
         && proposal
             .get("status")

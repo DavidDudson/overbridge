@@ -53,6 +53,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "sidebar".to_owned(),
             "review".to_owned(),
             "prs:reviews".to_owned(),
+            "requests".to_owned(),
         ],
         "silenced.json" | "mentions.json" => vec![
             "worklist".to_owned(),
@@ -422,7 +423,11 @@ mod tests {
     use rstest::rstest;
 
     #[rstest]
-    #[case("", "state.json", &["apps", "sidebar", "review", "prs:reviews"])]
+    #[case(
+        "",
+        "state.json",
+        &["apps", "sidebar", "review", "prs:reviews", "requests"]
+    )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "limits.json", &["sidebar"])]
@@ -499,6 +504,7 @@ mod tests {
                 "agent:ws1",
                 "apps",
                 "prs:reviews",
+                "requests",
                 "review",
                 "sidebar"
             ],
@@ -507,7 +513,14 @@ mod tests {
         std::fs::write(dir.path().join("state.json"), "{\"n\":1}").expect("write");
         assert_eq!(
             scanner.scan(dir.path()),
-            ["agent:ws0", "apps", "prs:reviews", "review", "sidebar"],
+            [
+                "agent:ws0",
+                "apps",
+                "prs:reviews",
+                "requests",
+                "review",
+                "sidebar"
+            ],
             "a settings change reaches each agent view"
         );
         std::fs::write(agent.join("ws1.launcher.json"), "{}").expect("write");

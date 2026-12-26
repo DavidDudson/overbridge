@@ -6,14 +6,32 @@ use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::WorkDetail;
 
-use crate::controls::button::Button;
+use crate::controls::button::{Button, Variant};
 
 pub(crate) fn work_detail(
     detail: WorkDetail,
     width: f32,
     theme: &Theme,
     open: impl Fn(&str, &mut Window, &mut App) + 'static,
+    start: impl Fn(&str, &mut Window, &mut App) + Clone + 'static,
 ) -> AnyElement {
+    let single = detail.start.len() == 1;
+    let starts = detail.start.into_iter().map(|offer| {
+        let start = start.clone();
+        let button = Button::new(
+            format!("work-detail-start-{}", offer.repo),
+            offer.label,
+            theme,
+        )
+        .disabled(offer.starting)
+        .on_click(move |_, window, cx| start(&offer.repo, window, cx));
+        let button = if single {
+            button.variant(Variant::Primary).hint("n")
+        } else {
+            button
+        };
+        div().flex().child(button)
+    });
     let button = detail.link.map(|link| {
         div().flex().child(
             Button::new("work-detail-open", "Open in browser", theme)
@@ -40,6 +58,7 @@ pub(crate) fn work_detail(
                 .text_color(rgb(theme.color(line.token).hex()))
                 .child(line.text)
         }))
+        .children(starts)
         .children(button)
         .into_any_element()
 }
