@@ -66,6 +66,7 @@ const CLAIMED: &str = r#"{"app":{"branch":"feat/x"}}"#;
 #[case::branch(Fake { branch: "main", ..SAME }, CLAIMED, Verdict::Drift)]
 #[case::unlisted(Fake { dirty: "src/b.rs", ..SAME }, CLAIMED, Verdict::Drift)]
 #[case::lost_claim(SAME, "{}", Verdict::Drift)]
+#[case::part_of_a_noted_path(Fake { dirty: "a.rs", ..SAME }, CLAIMED, Verdict::Drift)]
 fn the_newest_handoff_is_judged_against_the_checkout(
     #[case] repos: Fake,
     #[case] claims: &str,

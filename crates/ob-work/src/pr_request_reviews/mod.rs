@@ -387,8 +387,32 @@ fn repo_of_target(env: &Env, target: &Target) -> Result<Repo, String> {
     })
 }
 
+const REVIEW_REFUSAL: &str =
+    "this is a review environment. Do not post anything on GitHub. The user posts the feedback";
+
+fn held_for_review(state: Option<&str>, ws: &str) -> bool {
+    state
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .is_none_or(|state| {
+            state
+                .get("workspaces")
+                .and_then(|all| all.get(ws))
+                .and_then(|found| found.get("review"))
+                .is_some_and(|review| !review.is_null())
+        })
+}
+
 fn answer(env: &Env, git: &dyn Git, args: &[&str], now: Timestamp) -> Result<Report, String> {
     let flags = parse_flags(args, &[]).map_err(|Refusal(message)| message)?;
+    let state = std::fs::read_to_string(env.meta().join("state.json")).ok();
+
+    if [env.name.as_deref(), flags.ws.as_deref()]
+        .into_iter()
+        .flatten()
+        .any(|ws| held_for_review(state.as_deref(), ws))
+    {
+        return Err(REVIEW_REFUSAL.to_owned());
+    }
     let target = resolve(env, git, &flags).map_err(|Refusal(message)| message)?;
     let repo = repo_of_target(env, &target)?;
     let gh = GhProc {
