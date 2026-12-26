@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "Component": {
+      "description": "One long-lived overbridge process and the build it runs; no `version` when it recorded none.",
+      "properties": {
+        "buildTime": {
+          "description": "Seconds since epoch.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The workspace of an MCP server, the session of a holder; `obd` for the server.",
+          "type": "string"
+        },
+        "startedAtMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/components`: what is running and on which build.",
+  "properties": {
+    "holders": {
+      "items": {
+        "$ref": "#/$defs/Component"
+      },
+      "type": "array"
+    },
+    "mcp": {
+      "items": {
+        "$ref": "#/$defs/Component"
+      },
+      "type": "array"
+    },
+    "server": {
+      "$ref": "#/$defs/Component"
+    }
+  },
+  "required": [
+    "server",
+    "mcp",
+    "holders"
+  ],
+  "title": "Components",
+  "type": "object"
+}

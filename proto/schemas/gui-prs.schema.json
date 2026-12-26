@@ -197,6 +197,13 @@
             "null"
           ]
         },
+        "gated": {
+          "description": "The pending checks are all gates, so `ci` reads as passing though the PR cannot merge yet.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "group": {
           "description": "Reviews list: `direct` when the review was asked of you, `team` when of a team of yours.",
           "type": [

@@ -84,13 +84,112 @@
       ],
       "type": "object"
     },
+    "MainCheck": {
+      "description": "One check on a default branch's head; times are epoch ms.",
+      "properties": {
+        "completedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/MainCheckResult"
+        },
+        "startedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow": {
+          "description": "Absent for a commit status and a check no workflow ran.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "result"
+      ],
+      "type": "object"
+    },
+    "MainCheckResult": {
+      "examples": [
+        "passed",
+        "failed",
+        "running",
+        "skipped",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "MainCi": {
       "properties": {
+        "at": {
+          "description": "Epoch ms the checks were read.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/MainCheck"
+          },
+          "type": "array"
+        },
+        "head": {
+          "description": "The commit the checks ran on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "repo": {
           "type": "string"
         },
         "state": {
           "$ref": "#/$defs/MainCiState"
+        },
+        "unread": {
+          "description": "Checks past the first page, which were not read.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "The head commit's page.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

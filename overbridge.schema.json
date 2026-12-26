@@ -37,7 +37,7 @@
         "issue-type": { "type": "string", "minLength": 1, "description": "Issue type for new items (Jira). Default: Task." },
         "worklist-scope": {
           "enum": ["assigned", "unassigned", "all"],
-          "description": "GitHub only: whose open issues the work list shows. assigned (default): yours; unassigned: nobody's, on a project board; all: both."
+          "description": "GitHub only: whose open issues the work list shows. assigned (default): yours; unassigned: nobody's; all: every open issue."
         },
         "worklist-jql": {
           "type": "string",

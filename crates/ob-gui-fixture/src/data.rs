@@ -47,6 +47,7 @@ const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.jso
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
 const APPS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-apps.empty.json");
+const COMPONENTS: &str = include_str!("../../../proto/fixtures/gui/gui-components.full.json");
 const CHECKS_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
 const CHECKS_RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
 const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
@@ -374,6 +375,7 @@ fn serve(views: &Views) -> Table {
     );
     put("/view/sidebar".to_owned(), &views.sidebar);
     put("/view/apps".to_owned(), &views.apps);
+    put("/view/components".to_owned(), &load(COMPONENTS));
     put("/view/worklist".to_owned(), &views.worklist);
     put("/view/bindings".to_owned(), &load(BINDINGS));
     put("/view/prs/prs".to_owned(), &views.prs);
@@ -469,6 +471,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/sidebar",
         "/view/apps",
         "/view/apps-usage",
+        "/view/components",
         "/view/worklist",
         "/view/bindings",
         "/view/prs/prs",
@@ -605,6 +608,7 @@ mod tests {
                 "/view/checks/repl",
                 "/view/checks/runs",
                 "/view/checks/tools",
+                "/view/components",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
                 "/view/held/app-review-7",
@@ -687,8 +691,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 26]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 26]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 27]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 27]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 
