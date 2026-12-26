@@ -56,7 +56,7 @@ impl fmt::Display for Cursor {
     }
 }
 
-/// What to read. Every field narrows; the default is the newest 50.
+/// What to read. Every field narrows.
 #[derive(Debug, Clone, Default)]
 pub struct Query {
     pub since: Option<Millis>,
@@ -64,7 +64,7 @@ pub struct Query {
     pub workspace: Option<String>,
     pub action: Option<String>,
     pub outcome: Option<Outcome>,
-    /// 50 when absent, at most 500.
+    /// `DEFAULT_LIMIT` when absent, capped at `MAX_LIMIT`.
     pub limit: Option<usize>,
     pub cursor: Option<Cursor>,
 }
@@ -85,7 +85,9 @@ impl Query {
 
     fn matches(&self, entry: &Entry, floor: u64) -> bool {
         entry.at >= floor
-            && self.until.is_none_or(|until| entry.at <= u64::from(until))
+            && self
+                .until
+                .is_none_or(|until| entry.began() <= u64::from(until))
             && self
                 .workspace
                 .as_ref()
@@ -98,7 +100,7 @@ impl Query {
             && self
                 .cursor
                 .as_ref()
-                .is_none_or(|cursor| (entry.at, &entry.id) < (cursor.at, &cursor.id))
+                .is_none_or(|cursor| (entry.began(), &entry.id) < (cursor.at, &cursor.id))
     }
 
     /// The newest time a wanted entry can have.
@@ -111,7 +113,7 @@ impl Query {
     }
 }
 
-/// Entries newest first, and the cursor of the older ones when there are any.
+/// Entries newest first by when each began, and the cursor of the older ones when there are any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     pub entries: Vec<Entry>,
@@ -126,7 +128,7 @@ struct Newest {
 
 impl Newest {
     fn offer(&mut self, entry: Entry) {
-        self.kept.insert((entry.at, entry.id.clone()), entry);
+        self.kept.insert((entry.began(), entry.id.clone()), entry);
 
         if self.kept.len() > self.room {
             self.kept.pop_first();
@@ -164,7 +166,7 @@ pub(crate) fn page(log: &Log, query: &Query, at: Millis) -> Page {
     let more = entries.len() > limit;
     entries.truncate(limit);
     let next = entries.last().filter(|_| more).map(|last| Cursor {
-        at: last.at,
+        at: last.began(),
         id: last.id.clone(),
     });
 
@@ -208,7 +210,7 @@ fn starts_after(path: &Path, ceiling: u64) -> bool {
         .is_some_and(|first| first.at > ceiling.saturating_add(SLACK_MS))
 }
 
-/// The file's last write, or "now" when it cannot be told, so it is read.
+/// The file's last write, or `u64::MAX` when it cannot be told, so the segment is still read.
 fn written_ms(path: &Path) -> u64 {
     fs::metadata(path)
         .and_then(|meta| meta.modified())

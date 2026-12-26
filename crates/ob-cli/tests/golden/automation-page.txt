@@ -1,2 +1,2 @@
-2100-01-01T00:02:00Z  no-op  watch/scan  x6 since 2099-12-31T23:57:00Z  nothing new
-older: --cursor 4102444920000:c
+2100-01-01T00:01:00Z  done  sweep/merge  repo=app  PR #7  checks green
+older: --cursor 4102444860000:b

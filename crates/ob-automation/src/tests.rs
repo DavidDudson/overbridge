@@ -126,6 +126,27 @@ fn identical_scans_collapse_until_something_else_happens() {
 }
 
 #[test]
+fn a_run_stays_where_it_began() {
+    let (_dir, log) = log();
+    let scan = record("scan", Outcome::NoOp, "nothing new");
+    log.record_at(&scan, at(1));
+    log.record_at(&record("merge", Outcome::Done, "green"), at(2));
+    log.record_at(&scan, at(3));
+    let until = Query {
+        until: Some(at(1)),
+        ..Query::default()
+    };
+
+    assert_eq!(
+        (
+            actions(&all(&log, &Query::default())),
+            actions(&all(&log, &until))
+        ),
+        (vec!["merge", "scan"], vec!["scan"])
+    );
+}
+
+#[test]
 fn a_flood_of_scans_stays_bounded_and_leaves_actions() {
     let dir = tempfile::tempdir().unwrap();
     let limits = AutomationSection {

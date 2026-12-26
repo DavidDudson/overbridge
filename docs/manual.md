@@ -2492,7 +2492,7 @@ The Perf tab's **errors** view (`v`) lists one row per fingerprint (component, c
 
 ### Automation log (`overbridge automation`)
 
-What overbridge does on its own goes to one log for all workspaces, under `<meta>/automation/`, which removing a workspace leaves alone. Each entry has the time, the trigger, the action, the workspace, repo and target when there is one, the outcome (`done`, `failed`, `skipped`, `no-op`) and a short reason. Identical no-op scans collapse into one entry with a count and a first time.
+What overbridge does on its own goes to one log for all workspaces, under `<meta>/automation/`, which removing a workspace leaves alone. Each entry has the time, the trigger, the action, the workspace, repo and target when there is one, the outcome (`done`, `failed`, `skipped`, `no-op`) and a short reason. Identical no-op scans collapse into one entry with a count, listed where the run began.
 
 ```sh
 overbridge automation [--since 1d] [--until 1h] [--ws w] [--action a] [--outcome failed] [--limit 50] [--cursor c] [--json]
@@ -2502,7 +2502,7 @@ overbridge automation [--since 1d] [--until 1h] [--ws w] [--action a] [--outcome
 # <root>/config.yml (root-only)
 automation:
   max-age: 30d     # older entries are dropped
-  max-size: 16MiB  # on disk; a quarter holds no-op scans, so they cannot push out actions
+  max-size: 16MiB  # log files; a quarter holds no-op scans, so they cannot push out actions
 ```
 
 ### Bulk GitHub reads (`overbridge gh`)

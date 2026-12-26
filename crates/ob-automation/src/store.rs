@@ -74,7 +74,7 @@ impl Log {
     pub(crate) fn record_at(&self, record: &Record<'_>, at: Millis) {
         static SEQ: AtomicU64 = AtomicU64::new(0);
         let id = format!(
-            "{}-{}-{}",
+            "{}-{}-{:010}",
             u64::from(at),
             std::process::id(),
             SEQ.fetch_add(1, Ordering::Relaxed)
@@ -214,7 +214,7 @@ impl Log {
         if entries.is_empty() {
             return;
         }
-        let full = Bytes::from(
+        let segment_limit = Bytes::from(
             stream
                 .budget(self.limits)
                 .checked_div(SEGMENTS)
@@ -223,7 +223,7 @@ impl Log {
         let seq = self.segments(stream).last().map_or(1, |(seq, path)| {
             let size = fs::metadata(path).map_or(0, |meta| meta.len());
 
-            if Bytes::from(size) < full {
+            if Bytes::from(size) < segment_limit {
                 *seq
             } else {
                 seq.saturating_add(1)

@@ -159,12 +159,10 @@ fn text(page: &Page) -> String {
 }
 
 fn row(entry: &Entry) -> String {
-    let times = (entry.times() > Count::from(1)).then(|| {
-        let first = entry.first.unwrap_or(entry.at);
-        format!("x{} since {}", entry.times(), stamp(first))
-    });
+    let times = (entry.times() > Count::from(1))
+        .then(|| format!("x{} until {}", entry.times(), stamp(entry.at)));
     let parts = [
-        Some(stamp(entry.at)),
+        Some(stamp(entry.first.unwrap_or(entry.at))),
         Some(entry.outcome.word().to_owned()),
         Some(format!("{}/{}", entry.trigger, entry.action)),
         entry.workspace.as_ref().map(|ws| format!("ws={ws}")),

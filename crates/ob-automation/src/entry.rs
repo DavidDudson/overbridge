@@ -97,6 +97,11 @@ impl Entry {
         }
     }
 
+    /// When it started: a run's first scan, else its own time. It orders pages and never moves.
+    pub(crate) fn began(&self) -> u64 {
+        self.first.unwrap_or(self.at)
+    }
+
     /// How many scans this stands for.
     #[must_use]
     pub fn times(&self) -> Count {

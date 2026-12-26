@@ -2,6 +2,10 @@
 paths:
   - "crates/ob-automation/**"
   - "crates/ob-cli/src/automation.rs"
+  - "crates/ob-watch/**"
+  - "crates/ob-sweep/**"
+  - "crates/ob-life/src/armada/**"
+  - "crates/obd/src/watch_*.rs"
 ---
 
 - Record every action overbridge takes on its own through `ob_automation::Log::record`, at the action site. Load `AutomationSection` from the root config and pass it in.
