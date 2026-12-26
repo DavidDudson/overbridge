@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, InteractiveElement as _, IntoElement as _, ParentElement as _,
     PathBuilder, Pixels, Point, Rgba, StatefulInteractiveElement as _, Styled as _, Window, canvas,
-    div, point, px, rgb,
+    div, point, px, relative, rgb,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -75,6 +75,8 @@ fn rule(
 
 fn columns(at: usize, samples: usize, on_hover: &OnHover) -> impl Iterator<Item = AnyElement> {
     let on_hover = Rc::clone(on_hover);
+    let last = samples.saturating_sub(1);
+    let step = f32::from(u16::try_from(last.max(1)).unwrap_or(u16::MAX)).recip();
 
     (0..samples).map(move |sample| {
         let on_hover = Rc::clone(&on_hover);
@@ -83,7 +85,12 @@ fn columns(at: usize, samples: usize, on_hover: &OnHover) -> impl Iterator<Item 
                 "perf-sample",
                 at.saturating_mul(samples).saturating_add(sample),
             ))
-            .flex_1()
+            .flex_none()
+            .w(relative(if sample == 0 || sample == last {
+                step / 2.0
+            } else {
+                step
+            }))
             .h_full()
             .on_hover(move |entered, window, cx| on_hover(at, sample, *entered, window, cx))
             .into_any_element()
@@ -91,13 +98,10 @@ fn columns(at: usize, samples: usize, on_hover: &OnHover) -> impl Iterator<Item 
 }
 
 fn level(found: &Level, theme: &Theme) -> AnyElement {
-    let height = f32::from(size::PERF_GRAPH);
-    let label = f32::from(text::CAPTION.line_height);
-
     div()
         .absolute()
         .right_0()
-        .top(px((1.0 - found.up).mul_add(height, -label).max(0.0)))
+        .top(px(found.label_top))
         .typeset(text::CAPTION)
         .text_color(rgb(theme.color(Token::InkMuted).hex()))
         .child(found.label.clone())

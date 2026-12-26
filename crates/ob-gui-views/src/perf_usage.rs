@@ -67,11 +67,11 @@ fn outlook(found: PerfLimit, now: i64) -> Option<String> {
         .projected_pct
         .filter(|_| found.last_pct.get() < 100.0)
         .map_or_else(String::new, |pct| {
-            let pct = pct.get().round();
-            if pct >= 100.0 {
+            let pct = pct.get();
+            if pct > 100.0 {
                 " At this rate you hit the limit before then.".to_owned()
             } else {
-                format!(" At this rate you reach {pct:.0}% by then.")
+                format!(" At this rate you reach {:.0}% by then.", pct.round())
             }
         });
 
@@ -234,6 +234,12 @@ mod tests {
         130.0,
         7800,
         Some("Resets in 2h10m. At this rate you hit the limit before then.")
+    )]
+    #[case::just_short(
+        48.0,
+        99.6,
+        7800,
+        Some("Resets in 2h10m. At this rate you reach 100% by then.")
     )]
     #[case::already_full(100.0, 130.0, 7800, Some("Resets in 2h10m."))]
     #[case::closed(48.0, 80.0, -1, None)]

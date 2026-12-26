@@ -213,11 +213,13 @@ impl PerfPane {
     pub fn show(&mut self, view: PerfView) {
         self.stale();
         self.view = view;
+        self.hovered = None;
     }
 
     pub fn set_window(&mut self, window: PerfWindow) {
         if self.window != window {
             self.stale();
+            self.hovered = None;
             self.window = window;
             self.perf = Slot::new();
         }
@@ -867,6 +869,22 @@ mod tests {
         pane.hover(0, 1, false);
 
         assert_eq!((kept, cursor(&pane)), (Some(1.0), None));
+    }
+
+    #[test]
+    fn leaving_the_view_drops_the_readout() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Machine);
+        pane.refresh(&Canned(PERF.to_owned()), &ViewKey::Perf(pane.window()));
+        pane.hover(0, 0, true);
+
+        pane.show(PerfView::Dashboard);
+        pane.show(PerfView::Machine);
+
+        assert_eq!(
+            pane.machine().and_then(|panel| panel.graphs[0].cursor),
+            None
+        );
     }
 
     #[test]

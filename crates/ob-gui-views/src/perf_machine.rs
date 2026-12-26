@@ -1,3 +1,4 @@
+use ob_gui_api::metrics::{size, text};
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfGraph, PerfMachine, PerfStat, PerfThresholdKind};
 
@@ -9,6 +10,7 @@ use crate::perf_usage::size;
 pub struct Level {
     pub up: f32,
     pub label: String,
+    pub label_top: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -136,25 +138,47 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
         samples: series.len(),
         summary,
         top: show(top),
-        levels: found
-            .thresholds
-            .iter()
-            .filter(|line| line.graph == graph)
-            .map(|line| Level {
-                up: (line.at.get() / top).clamp(0.0, 1.0) as f32,
-                label: match line.kind {
-                    PerfThresholdKind::QueuePauses => {
-                        format!("Queue pauses at {}", show(line.at.get()))
-                    }
-                    PerfThresholdKind::ChecksSlow => {
-                        format!("Checks slowed at {}", show(line.at.get()))
-                    }
-                    PerfThresholdKind::Unknown => show(line.at.get()),
-                },
-            })
-            .collect(),
+        levels: labelled(
+            found
+                .thresholds
+                .iter()
+                .filter(|line| line.graph == graph)
+                .map(|line| Level {
+                    up: (line.at.get() / top).clamp(0.0, 1.0) as f32,
+                    label_top: 0.0,
+                    label: match line.kind {
+                        PerfThresholdKind::QueuePauses => {
+                            format!("Queue pauses at {}", show(line.at.get()))
+                        }
+                        PerfThresholdKind::ChecksSlow => {
+                            format!("Checks slowed at {}", show(line.at.get()))
+                        }
+                        PerfThresholdKind::Unknown => show(line.at.get()),
+                    },
+                })
+                .collect(),
+        ),
         runs: runs(series, top),
     }
+}
+
+fn labelled(mut levels: Vec<Level>) -> Vec<Level> {
+    let height = f32::from(size::PERF_GRAPH);
+    let line = f32::from(text::CAPTION.line_height);
+    let mut floor = 0.0_f32;
+    levels.sort_by(|one, other| other.up.total_cmp(&one.up));
+
+    levels
+        .into_iter()
+        .map(|level| {
+            let at = (1.0 - level.up) * height;
+            let above = at - line;
+            let label_top = if above >= floor { above } else { at.max(floor) };
+            floor = label_top + line;
+
+            Level { label_top, ..level }
+        })
+        .collect()
 }
 
 #[expect(
@@ -398,12 +422,29 @@ mod tests {
             (
                 "8.0",
                 &vec![Level {
+                    label_top: 0.0,
                     up: 1.0,
                     label: "Queue pauses at 8.0".to_owned()
                 }],
                 &Vec::new()
             )
         );
+    }
+
+    #[test]
+    fn labels_near_the_top_drop_below_their_lines_and_never_overlap() {
+        let level = |up: f32| Level {
+            up,
+            label: String::new(),
+            label_top: 0.0,
+        };
+
+        let tops: Vec<f32> = labelled(vec![level(0.25), level(0.95), level(1.0)])
+            .into_iter()
+            .map(|level| level.label_top.round())
+            .collect();
+
+        assert_eq!(tops, [0.0, 16.0, 89.0]);
     }
 
     #[rstest]
