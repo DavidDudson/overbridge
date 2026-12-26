@@ -1,5 +1,6 @@
 //! The text of `findings ls` and `findings stats`.
 
+use crate::cluster::party;
 use crate::fields::{number, shown, text, truthy};
 use crate::js;
 use crate::resolve::Resolved;
@@ -108,19 +109,14 @@ fn overlap_lines(stats: &Stats) -> Vec<String> {
         return Vec::new();
     }
     let head: Vec<String> = std::iter::once(String::new())
-        .chain(
-            stats
-                .matrix_sources
-                .iter()
-                .map(|source| (*source).to_owned()),
-        )
+        .chain(stats.matrix_sources.iter().cloned())
         .collect();
     let rows: Vec<Vec<String>> = stats
         .matrix_sources
         .iter()
         .zip(&stats.cells)
         .map(|(source, cells)| {
-            std::iter::once((*source).to_owned())
+            std::iter::once(source.clone())
                 .chain(cells.iter().map(ToString::to_string))
                 .collect()
         })
@@ -210,11 +206,14 @@ pub(crate) fn render_finding(found: &Resolved, full: bool) -> String {
     } else {
         shown(record, "file")
     };
+    let who = if text(record, "source") == Some("other-bot") {
+        party(record)
+    } else {
+        format!("{}/{}", shown(record, "source"), shown(record, "reviewer"))
+    };
     let head = format!(
-        "{}  {}/{}  {place}  {}  [{state}]  {}",
+        "{}  {who}  {place}  {}  [{state}]  {}",
         shown(record, "id"),
-        shown(record, "source"),
-        shown(record, "reviewer"),
         shown(record, "severity"),
         shown(record, "summary"),
     );
@@ -259,6 +258,20 @@ mod tests {
         for (count, of, want) in table {
             assert_eq!(percent(count, of), want, "{count}/{of}");
         }
+    }
+
+    #[test]
+    fn a_listed_finding_names_another_bot_by_its_login() {
+        let record = serde_json::json!({"id": "b-1", "source": "other-bot", "reviewer": "dependabot[bot]", "file": "a.ts", "line": 3, "severity": "nit", "summary": "Bump x"});
+        let found = Resolved {
+            record: record.as_object().cloned().unwrap_or_default(),
+            disposition: None,
+        };
+
+        assert_eq!(
+            render_finding(&found, false),
+            "b-1  dependabot[bot]  a.ts:3  nit  [open]  Bump x"
+        );
     }
 
     #[test]
