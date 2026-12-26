@@ -1,6 +1,6 @@
 //! The links of a claimed workspace, as `overbridge history --by prs` reads them.
 //!
-//! Merges the claims in `state.json`, the top panel's cache (`<meta>/top/<ws>.json`), the previous snapshot, each claimed worktree's git remote and the recorded first-green times.
+//! Merges the claims in `state.json`, the top panel's data obd holds, the previous snapshot, each claimed worktree's git remote and the recorded first-green times.
 
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;

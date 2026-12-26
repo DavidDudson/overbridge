@@ -2,8 +2,8 @@
 //!
 //! Three things say a PR changed state before the poll does: a fresh @prs list read that no longer holds an open PR of a
 //! workspace (merged, closed), a `gh` write the hook reported for a workspace (`POST /gh/invalidate?ws=`), and a webhook
-//! (which expires the list, so the next list read is the first case). Each one force-refreshes `top:<ws>`, which rewrites
-//! `<meta>/top/<ws>.json` and publishes `top:<ws>`, so the sidebar and the GUI redraw on that event.
+//! (which expires the list, so the next list read is the first case). Each one force-refreshes `top:<ws>`, which replaces
+//! obd's held top data and publishes `top:<ws>`, so the sidebar and the GUI redraw on that event.
 //! `watch.landed-refresh` (root config, default true) turns it off.
 
 use std::path::Path;

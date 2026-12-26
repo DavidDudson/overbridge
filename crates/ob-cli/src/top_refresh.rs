@@ -1,7 +1,7 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
 //! Reads the claimed PRs (through an injected `gh`), the work item provider (GitHub or Jira),
-//! buttons and check-queue priority rules, and writes `<meta>/top/<ws>.json`.
+//! buttons and check-queue priority rules, and hands the result to obd.
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 

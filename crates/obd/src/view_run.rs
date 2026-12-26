@@ -2,7 +2,7 @@
 //!
 //! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`,
 //! `top/<ws>`, `worklist`, `prs/<kind>`, `held/<ws>`) are read on a blocking thread from the meta
-//! directory; `stats` and `review` are built by `view_extra`, `apps` from `view_apps`'s reads.
+//! directory, with top data from obd's memory; `stats` and `review` are built by `view_extra`, `apps` from `view_apps`'s reads.
 //! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502
 //! `{error}`.
 
