@@ -122,10 +122,13 @@ fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> 
             stdout: String::new(),
             stderr: format!("{program} timed out after {}s", LIMIT.as_secs()),
         },
-        |done| Ran {
-            ok: done.success(),
-            stdout,
-            stderr,
+        |done| {
+            ob_meter::gh::spawned(program, args, done.success(), &stderr);
+            Ran {
+                ok: done.success(),
+                stdout,
+                stderr,
+            }
         },
     )
 }

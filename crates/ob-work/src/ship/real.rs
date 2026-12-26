@@ -218,7 +218,9 @@ impl Run for Real<'_> {
     }
 
     fn gh(&self, args: &[&str]) -> Said {
-        spawn("gh", self.dir, args)
+        let said = spawn("gh", self.dir, args);
+        ob_meter::gh::spawned("gh", args, said.ok, &said.stderr);
+        said
     }
 
     fn pre_commit(&self, base: &str) -> Option<String> {

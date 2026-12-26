@@ -88,7 +88,7 @@ pub(crate) fn warnings(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Fa
 
 /// Run `gh` with `args` under its time limit; its stdout, else why not.
 fn gh(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<String, String> {
-    let done = gh_ran(ctx, dir, args)?;
+    let done = ran(ctx, dir, args)?;
 
     if done.success {
         Ok(done.stdout)
@@ -97,7 +97,7 @@ fn gh(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn gh_ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured, String> {
+fn ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured, String> {
     let mut command = Command::new("gh");
 
     command.args(args).current_dir(dir);
@@ -105,6 +105,7 @@ fn gh_ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured
         command.env("PATH", path);
     }
     ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
+        .inspect(|done| ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str())))
         .map_err(|fault| fault.to_string())
 }
 
@@ -136,7 +137,7 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
     };
     let slug = slug_of(ctx, repo)?;
     let (owner, name) = slug.split_once('/').unwrap_or((&slug, ""));
-    let done = gh_ran(
+    let done = ran(
         ctx,
         &ctx.env.root,
         &[

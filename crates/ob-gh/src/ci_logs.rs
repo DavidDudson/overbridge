@@ -289,11 +289,14 @@ pub fn gh_run_within(dir: Option<&Path>, args: &[&str], limit: Duration) -> GhOu
 
     status.map_or_else(
         || failed("gh timed out".to_owned()),
-        |done| GhOut {
-            ok: done.success(),
-            code: done.code(),
-            stdout,
-            stderr,
+        |done| {
+            ob_meter::gh::ran(args, (!done.success()).then_some(stderr.as_str()));
+            GhOut {
+                ok: done.success(),
+                code: done.code(),
+                stdout,
+                stderr,
+            }
         },
     )
 }

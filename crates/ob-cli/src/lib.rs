@@ -23,6 +23,7 @@ mod prlist_rows_tests;
 pub mod prlist_status;
 pub mod refresh;
 pub mod repos;
+pub mod shared_read;
 pub mod stack;
 mod status;
 mod status_facts;

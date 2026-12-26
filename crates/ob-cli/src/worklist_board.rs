@@ -104,11 +104,13 @@ impl Runner for CommandRunner {
         }
         let code = child.wait().ok().and_then(|string| string.code());
 
-        Out {
+        let out = Out {
             ok: code == Some(0),
             stdout: String::from_utf8_lossy(&stdout).trim().to_owned(),
             stderr: String::from_utf8_lossy(&stderr).trim().to_owned(),
-        }
+        };
+        ob_meter::gh::spawned(program, args, out.ok, &out.stderr);
+        out
     }
 }
 

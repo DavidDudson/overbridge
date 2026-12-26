@@ -128,6 +128,19 @@ fn ranked(sources: &BTreeMap<String, Tally>) -> (String, u64) {
     (top.join(", "), metered)
 }
 
+/// Write what the daemon has spent of GitHub's budgets since the last call; nothing when it spent nothing.
+pub(crate) fn write_spend(meta: &std::path::Path) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default();
+
+    if let Err(err) = ob_job::append_spend(meta, ob_meter::gh::ledger(), now) {
+        tracing::warn!("could not record the GitHub spend: {err}");
+    }
+}
+
 /// Write the `io` line once per [`WINDOW`].
 pub(crate) fn summarize() {
     let mut window = WINDOW_NOW.lock().unwrap_or_else(PoisonError::into_inner);
