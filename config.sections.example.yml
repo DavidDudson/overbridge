@@ -154,7 +154,7 @@ gui-views:
   # Whether the cursor of the focused terminal pane blinks.
   cursor-blink: true
   # How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first.
-  pane-cap: 8
+  pane-cap: 1
   # The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.
   list-width: 360
   # The tallest the top pane above the terminal pane gets, in logical pixels; it takes at most 45% of the window's height.

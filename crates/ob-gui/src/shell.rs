@@ -807,6 +807,36 @@ impl Shell {
         self.reload_diff(workspace, cx);
     }
 
+    /// The terminal about to be drawn may have been dropped by the cap. A slot that failed is left to the paths that
+    /// retry it, so a frame never does.
+    fn attach_visible_terminal(&mut self, cx: &mut Context<'_, Self>) {
+        match self.overlay {
+            Overlay::Tab(Tab::Orchestrator) => {
+                if !self.terminals.has(&Terminals::orchestrator_id()) {
+                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                }
+                return;
+            }
+            Overlay::Composer | Overlay::Review | Overlay::Tab(_) => return,
+            Overlay::None | Overlay::Requests | Overlay::Proposals => {}
+        }
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if self.placement(&workspace) == Placement::Full
+            || self
+                .editors
+                .get(&workspace)
+                .is_some_and(|stack| !stack.is_empty())
+        {
+            return;
+        }
+        let kind = self.kind_of(&workspace);
+        if !self.terminals.has(&session_id(&workspace, kind)) {
+            self.terminals.ensure(&workspace, kind, cx);
+        }
+    }
+
     /// A full pane left open on a workspace whose diff the cap dropped.
     fn reopen_evicted_diff(&mut self, cx: &Context<'_, Self>) {
         let Some(workspace) = self.diff_on_screen().filter(|workspace| {
@@ -2833,26 +2863,16 @@ impl Shell {
     }
 
     fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
-        let before = self.controller.workspaces().focused().map(str::to_owned);
         let changed = self
             .controller
             .apply_sidebar(body)
             .map_err(|error| format!("bad workspace list: {error}"))?;
         if changed {
             self.forget_unlisted();
-            self.attach_moved_focus(before.as_deref(), cx);
             cx.notify();
         }
 
         Ok(())
-    }
-
-    /// The tab focus moves to may have had its terminal dropped by the cap.
-    fn attach_moved_focus(&mut self, before: Option<&str>, cx: &mut Context<'_, Self>) {
-        let focused = self.controller.workspaces().focused();
-        if let Some(workspace) = focused.filter(|ws| Some(*ws) != before).map(str::to_owned) {
-            self.session_of(&workspace, cx);
-        }
     }
 
     /// Drops what is held for a workspace the list no longer names.
@@ -5762,6 +5782,7 @@ impl Shell {
         panel_host::settle_panel_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_screen();
+        self.attach_visible_terminal(cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -7165,6 +7186,7 @@ mod tests {
         let held = shell.update(cx, |shell, cx| {
             shell.take_sidebar(SIDEBAR, cx).expect("reads");
             let listed = shell.controller.workspaces().cards()[0].ws.clone();
+            shell.diffs.set_cap(2);
             for ws in [listed.as_str(), "gone"] {
                 shell.shells.insert(ws.to_owned());
                 shell.diffs.ensure(ws);
@@ -7192,17 +7214,48 @@ mod tests {
             .retain(|row| row["ws"] != "ws2");
         let (shell, cx) = bare_shell(cx);
 
-        let started = shell.update(cx, |shell, cx| {
+        shell.update(cx, |shell, cx| {
             shell.take_sidebar(SIDEBAR, cx).expect("reads");
             shell.controller.open_workspace("ws1");
             shell.controller.open_workspace("ws2");
             shell.take_sidebar(&without.to_string(), cx).expect("reads");
+        });
+        cx.run_until_parked();
+        let started = shell.update(cx, |shell, _| {
             let id = session_id("ws1", shell.kind_of("ws1"));
 
             !matches!(shell.terminals.view(&id), Err(message) if message == "Not started")
         });
 
         assert!(started);
+    }
+
+    #[gpui::test]
+    fn a_focus_move_on_the_orchestrator_screen_attaches_no_workspace_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+        without["workspaces"]
+            .as_array_mut()
+            .expect("rows")
+            .retain(|row| row["ws"] != "ws2");
+        let (shell, cx) = bare_shell(cx);
+
+        shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.controller.open_workspace("ws2");
+            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.take_sidebar(&without.to_string(), cx).expect("reads");
+        });
+        cx.run_until_parked();
+        let attached = shell.update(cx, |shell, _| {
+            let id = session_id("ws1", shell.kind_of("ws1"));
+            shell.terminals.has(&id)
+        });
+
+        assert!(!attached);
     }
 
     #[gpui::test]
