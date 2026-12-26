@@ -6,6 +6,7 @@ paths:
   - "crates/ob-work/src/viewer/**"
   - "crates/ob-work/src/turns/**"
   - "crates/ob-work/src/local_review/**"
+  - "crates/ob-localreview/**"
 ---
 
 - Keep `ob-diff` pure and deterministic: no I/O, no async. Match paths through `ob_glob::Paths`, never a regex or a hand-written matcher. It is the one diff crate; GUI diff views take `AnalyzedFile`/`SideRow` from it.
@@ -29,6 +30,7 @@ paths:
 - Never write `diff-view` or `diff-focus` state from the targeted diff panel. A test enforces this.
 - Add a noise rule in `ob-diff` (`rules`, `analyze`) with a case in `crates/ob-diff/tests/golden/cases.json`. Show what you cannot prove is noise, never trust a marker the diff itself adds, and keep `Noise` in step with the README.
 - Keep both paths working in `ob-diff`: token facts and the line-pattern fallback.
+- Decide what the Local review tab lists only in `ob_localreview::review_row`: the terminal tab, the GUI list and `local_review_status` share it, and a new drop is an `Unlisted` variant.
 - Keep the local review pane's frames and key steps equal to `crates/ob-work/tests/golden/local-review.json`; edit that golden by hand with a behaviour change.
 - `diff.context`, `diff.relaxed-context` and `diff.generated` are root-only config.
 - Keep pure viewer modules (`term`, `words`, `rows`, `input`, `select`, `step`, `view`, `marks`) free of I/O. Drive `session` with the fake `Term` in `session_tests.rs`.

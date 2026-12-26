@@ -1,0 +1,171 @@
+//! `overbridge migrate`: apply, in order, every migration not yet recorded in `<root>/.overbridge/migrations.json`.
+//! A migration only plans [`Change`]s; this crate previews or applies them, all of one migration or none of it.
+
+mod apply;
+mod error;
+mod registry;
+
+use std::path::PathBuf;
+
+use ob_fs::{LockPolicy, MetaDir, StateLock, SystemPace};
+use serde::{Deserialize, Serialize};
+
+pub use crate::error::MigrateError;
+pub use crate::registry::MIGRATIONS;
+
+pub const ROUTES: &[&[&str]] = &[&["migrate"]];
+
+#[derive(Debug, Clone, Copy)]
+pub struct Migration {
+    /// Recorded once applied, so it never changes.
+    pub id: &'static str,
+    pub summary: &'static str,
+    pub guide: &'static str,
+    /// Serves a breaking change behind `ob_proc::next_major`: skipped, and not recorded, while the gate is off.
+    pub gated: bool,
+    /// Reads only. It may run again after an interrupted apply, so it plans nothing for data already migrated.
+    pub plan: fn(&Paths) -> Result<Vec<Change>, MigrateError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    Write {
+        path: PathBuf,
+        contents: String,
+    },
+    Remove {
+        path: PathBuf,
+    },
+    /// What the user must do by hand.
+    Manual {
+        step: String,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct Paths {
+    pub root: PathBuf,
+    pub home: PathBuf,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Gates {
+    pub next_major: bool,
+    pub under_agent: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct Io<'io> {
+    pub out: &'io dyn Fn(&str),
+    pub err: &'io dyn Fn(&str),
+}
+
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Io").finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Record {
+    applied: Vec<String>,
+}
+
+#[must_use]
+/// `words` start with `migrate`; returns the exit code.
+pub fn run(
+    paths: &Paths,
+    migrations: &[Migration],
+    gates: Gates,
+    io: &Io<'_>,
+    words: &[String],
+) -> i32 {
+    let dry_run = match words.get(1..).unwrap_or_default() {
+        [] => Ok(false),
+        [flag] if flag == "--dry-run" => Ok(true),
+        _ => Err(MigrateError::Usage),
+    };
+
+    dry_run
+        .and_then(|dry| migrate(paths, migrations, gates, io, dry))
+        .map_or_else(
+            |fail| {
+                (io.err)(&format!("overbridge: {fail}"));
+
+                1
+            },
+            |()| 0,
+        )
+}
+
+fn migrate(
+    paths: &Paths,
+    migrations: &[Migration],
+    gates: Gates,
+    io: &Io<'_>,
+    dry_run: bool,
+) -> Result<(), MigrateError> {
+    let meta = MetaDir::open(&paths.root)?;
+    let file = meta.as_ref().join("migrations.json");
+    let pending = |record: &Record| -> Vec<&Migration> {
+        migrations
+            .iter()
+            .filter(|one| !one.gated || gates.next_major)
+            .filter(|one| !record.applied.iter().any(|id| id == one.id))
+            .collect()
+    };
+    let read =
+        || -> Result<Record, MigrateError> { Ok(ob_fs::read_json(&file)?.unwrap_or_default()) };
+
+    if pending(&read()?).is_empty() {
+        (io.out)("nothing to migrate");
+
+        return Ok(());
+    }
+    if dry_run {
+        return pending(&read()?)
+            .iter()
+            .try_for_each(|one| preview(paths, one, io));
+    }
+    if gates.under_agent {
+        return Err(MigrateError::AgentRefused);
+    }
+    let _lock = StateLock::acquire(&meta.state_lock(), LockPolicy::default(), &SystemPace)?;
+    // Read again under the lock: another run may have applied some.
+    let mut record = read()?;
+
+    pending(&record).into_iter().try_for_each(|one| {
+        let changes = (one.plan)(paths).map_err(|why| why.during(one))?;
+
+        record.applied.push(one.id.to_owned());
+        apply::apply(&changes, || Ok(ob_fs::write_json(&file, &record)?))
+            .map_err(|why| why.during(one))?;
+        (io.out)(&format!("applied {}: {}", one.id, one.summary));
+        for change in &changes {
+            if let Change::Manual { step } = change {
+                (io.out)(&manual(one, step));
+            }
+        }
+
+        Ok(())
+    })
+}
+
+fn preview(paths: &Paths, one: &Migration, io: &Io<'_>) -> Result<(), MigrateError> {
+    let changes = (one.plan)(paths).map_err(|why| why.during(one))?;
+
+    (io.out)(&format!("pending {}: {}", one.id, one.summary));
+    for change in &changes {
+        (io.out)(&match change {
+            Change::Write { path, .. } => format!("  would write {}", path.display()),
+            Change::Remove { path } => format!("  would remove {}", path.display()),
+            Change::Manual { step } => manual(one, step),
+        });
+    }
+
+    Ok(())
+}
+
+fn manual(one: &Migration, step: &str) -> String {
+    format!("  manual step: {step}\n  guide: {}", one.guide)
+}

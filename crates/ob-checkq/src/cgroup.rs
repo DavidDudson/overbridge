@@ -1,20 +1,21 @@
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 const PROBE_LIMIT: Duration = Duration::from_secs(5);
 
 const WRAPPER: &str = r#"trap : TERM INT HUP
-"$@"
-code=$?
 cg=
 while IFS= read -r line; do
   case $line in 0::*) cg=${line#0::} ;; esac
 done </proc/self/cgroup
 dir=/sys/fs/cgroup$cg
+case $dir in *.scope) printf '%s\n' "$dir" >"$0.scope" ;; esac
+"$@"
+code=$?
 if [ -r "$dir/memory.peak" ] && [ -r "$dir/cpu.stat" ]; then
   read -r peak <"$dir/memory.peak"
   while read -r key value; do
@@ -62,6 +63,27 @@ fn wrap(cmd: &[String], report: &Path) -> Vec<String> {
         .chain([report.to_string_lossy().into_owned()])
         .chain(cmd.iter().cloned())
         .collect()
+}
+
+/// The cgroup of a scoped run, read back from beside its usage report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope(PathBuf);
+
+impl Scope {
+    /// `SIGKILL` everything left in the scope, such as a child that left the process group.
+    /// A scope that is already gone is not an error.
+    pub fn kill(&self) {
+        drop(fs::write(self.0.join("cgroup.kill"), "1"));
+    }
+}
+
+pub(crate) fn take_scope(report: &Path) -> Option<Scope> {
+    let mut name = report.as_os_str().to_owned();
+    name.push(".scope");
+    let text = fs::read_to_string(&name).ok()?;
+    drop(fs::remove_file(&name));
+
+    Some(Scope(PathBuf::from(text.trim_end())))
 }
 
 pub(crate) fn take(report: &Path) -> Option<Usage> {
@@ -115,6 +137,8 @@ fn probe(report: &Path) -> bool {
         return false;
     };
     let ran = ob_spawn::capture(Command::new(program).args(args), PROBE_LIMIT);
+
+    drop(take_scope(report));
 
     ran.is_ok() && take(report).is_some()
 }

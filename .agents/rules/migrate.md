@@ -1,0 +1,15 @@
+---
+paths:
+  - "crates/ob-migrate/**"
+  - "crates/ob-mods/src/upgrade.rs"
+  - "crates/ob-mods/src/release.rs"
+---
+
+- Change the shape of a user's config, workspace state or generated files only with a migration: one row at the end of `MIGRATIONS` in `crates/ob-migrate/src/registry.rs`, with a guide URL. Never reorder, rename or delete a row.
+- A `plan` only reads. It returns `Change`s (`Write`, `Remove`, `Manual`) and never writes, so `--dry-run` and rollback hold.
+- Plan nothing for data already migrated: an interrupted run applies the migration again.
+- A migration for a breaking change behind `ob_proc::next_major` sets `gated: true`, so it neither runs nor is recorded while the gate is off. The change that removes the gate sets it to `false`.
+- `upgrade` runs `migrate` as the newly installed binary, never in process.
+- Do not add `ob-migrate` to anything `ob hook` or `guard --record` loads.
+- Keep agents to `--dry-run`: add no `migrate` row to `proto/native-tools.json` or `proto/mcp-tools.json`.
+- `upgrade` replaces the parts listed in `release.rs` `PARTS`. Keep that list equal to what `release.yml` packs.

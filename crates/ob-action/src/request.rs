@@ -73,10 +73,11 @@ pub enum Action {
     SilenceToggle,
     CheckMove,
     CheckKill,
+    GuessDecide,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 47] = [
+const ALL: [Action; 48] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -124,6 +125,7 @@ const ALL: [Action; 47] = [
     Action::SilenceToggle,
     Action::CheckMove,
     Action::CheckKill,
+    Action::GuessDecide,
 ];
 
 impl Action {
@@ -183,6 +185,7 @@ impl Action {
             Self::SilenceToggle => "silence-toggle",
             Self::CheckMove => "check-move",
             Self::CheckKill => "check-kill",
+            Self::GuessDecide => "guess-decide",
         }
     }
 
@@ -203,6 +206,7 @@ impl Action {
                 | Self::ThreadReply
                 | Self::ThreadResolve
                 | Self::ProposalDecide
+                | Self::GuessDecide
                 | Self::ReviewApprove
                 | Self::CheckMove
                 | Self::CheckKill
@@ -559,7 +563,8 @@ fn top_args(
         | Action::Next
         | Action::DiffPatch
         | Action::CheckMove
-        | Action::CheckKill => {}
+        | Action::CheckKill
+        | Action::GuessDecide => {}
     }
     Ok(())
 }
@@ -864,6 +869,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::WatchWake => vec!["watch".to_owned(), "wake".to_owned()],
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
         Action::SilenceToggle => vec!["silence".to_owned(), "toggle".to_owned()],
+        Action::GuessDecide => vec!["worklist".to_owned(), "guess".to_owned()],
     }
 }
 
@@ -915,6 +921,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
         Action::Next | Action::FitWidths => only(args, &[])?,
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
+        Action::GuessDecide => guess_args(args, &mut line)?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::Model => model_args(args, &mut line)?,
@@ -981,16 +988,33 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         | Action::PrNoAuto
         | Action::WatchWake
         | Action::ProposalDecide => top_args(action, args, &mut line)?,
-        Action::Start => {
-            only(args, &["repo", "id", "prompt"])?;
-            line.push(word(args, "repo")?.to_owned());
-            line.push(word(args, "id")?.to_owned());
-            if args.contains_key("prompt") {
-                line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
-            }
-        }
+        Action::Start => start_args(args, &mut line)?,
     }
     Ok(line)
+}
+
+fn guess_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["blocked", "blocker", "verdict"])?;
+    let verdict = word(args, "verdict")?;
+    if !matches!(verdict, "link" | "not-blocked") {
+        return Err(refused(400, format!("unknown verdict {verdict}")));
+    }
+    for name in ["blocked", "blocker", "verdict"] {
+        line.push(word(args, name)?.to_owned());
+    }
+
+    Ok(())
+}
+
+fn start_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["repo", "id", "prompt"])?;
+    line.push(word(args, "repo")?.to_owned());
+    line.push(word(args, "id")?.to_owned());
+    if args.contains_key("prompt") {
+        line.extend(["--prompt".to_owned(), text(args, "prompt")?.to_owned()]);
+    }
+
+    Ok(())
 }
 
 fn check_args(
@@ -1279,6 +1303,7 @@ mod tests {
     #[case("model", json!({"workspace": "w1", "model": "default", "effort": "low"}), &["model", "w1", "default", "--effort", "low", "--when-idle"])]
     #[case("next", json!({}), &["next"])]
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
+    #[case("guess-decide", json!({"blocked": "app#1", "blocker": "ENG-2", "verdict": "link"}), &["worklist", "guess", "app#1", "ENG-2", "link"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("review-send", json!({"workspace": "w1", "event": "comment", "at": "t"}), &["review", "post", "--ws", "w1", "--at", "t"])]
@@ -1388,6 +1413,8 @@ mod tests {
     #[case("next", json!({"workspace": "w1"}), 400)]
     #[case("silence-toggle", json!({}), 400)]
     #[case("silence-toggle", json!({"url": "--all"}), 400)]
+    #[case("guess-decide", json!({"blocked": "app#1", "verdict": "link"}), 400)]
+    #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "maybe"}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]

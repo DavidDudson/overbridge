@@ -132,6 +132,7 @@ impl InProcess {
                 meta: &meta,
                 name: env.name.as_deref(),
                 now_ms,
+                alive: ob_view::read::pid_alive,
             },
         );
 
@@ -547,6 +548,10 @@ mod tests {
                 stdout: String::new(),
                 stderr: "w is no longer awaiting local review\n".to_owned()
             }
+        );
+        assert_eq!(
+            exec.run(&words("local-review status")).stdout,
+            "w is not listed in the Local review tab: it has no local-review mark. Run local_review_ready.\n"
         );
     }
 

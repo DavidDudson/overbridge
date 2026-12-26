@@ -24,6 +24,9 @@ pub struct AgentFacts {
     /// under way). Watching or tidying after a merge does not count.
     #[serde(default)]
     pub working: bool,
+    /// A turn or subagent is running, with or without edits.
+    #[serde(default)]
+    pub mid_turn: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,7 +277,7 @@ fn check_marked(
     if error_holds(workspace, now) {
         return Ok(Verdict::Keep);
     }
-    Ok(if !facts.agent(ws)?.working && facts.rm_ok(ws)? {
+    Ok(if !facts.agent(ws)?.mid_turn && facts.rm_ok(ws)? {
         Verdict::Remove
     } else {
         Verdict::Keep
@@ -567,8 +570,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::building(AgentFacts { working: true }, true)]
-    #[case::watching_or_tidying(AgentFacts { working: false }, false)]
+    #[case::building(AgentFacts { working: true, mid_turn: true }, true)]
+    #[case::watching_or_tidying(AgentFacts { working: false, mid_turn: true }, false)]
     fn only_an_agent_building_something_keeps_a_merged_clean_workspace(
         #[case] agent: AgentFacts,
         #[case] kept: bool,
@@ -779,7 +782,7 @@ mod tests {
     }
 
     #[test]
-    fn a_working_agent_keeps_its_marked_workspace() {
+    fn a_mid_turn_agent_keeps_its_marked_workspace() {
         let snap = state(&workspaces());
         let out = sweep_merged(
             &snap,
@@ -789,7 +792,10 @@ mod tests {
                 merged: true,
                 clean: true,
                 rm_ok: true,
-                agent: AgentFacts { working: true },
+                agent: AgentFacts {
+                    working: false,
+                    mid_turn: true,
+                },
             },
             &mut Refreshed::default(),
         );
