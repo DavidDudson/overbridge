@@ -173,7 +173,6 @@ pub struct PerfPane {
     runs: Slot<Checks>,
     slow: Slow,
     /// The shown view asks for a read the tab has not made.
-    read: bool,
     hovered: Hovered,
     /// The table as last built; anything that changes what it shows clears it.
     built: OnceCell<Option<Rc<Table>>>,
@@ -201,27 +200,20 @@ impl PerfPane {
     }
 
     #[must_use]
-    pub fn view_keys(&self) -> Vec<ViewKey> {
+    pub fn view_keys(&self) -> [ViewKey; 5] {
         [
             ViewKey::Perf(self.window),
             ViewKey::Stats,
             ViewKey::Procs,
             ViewKey::Checks,
+            self.runs_key(),
         ]
-        .into_iter()
-        .chain((self.view == PerfView::CheckRuns).then(|| self.runs_key()))
-        .collect()
     }
 
     /// Where the daemon serves the finished checks of the picked window.
     #[must_use]
     pub fn runs_key(&self) -> ViewKey {
         ViewKey::CheckViews(format!("runs/{}", self.window.name()))
-    }
-
-    /// Whether the view shown needs a read its switch did not make.
-    pub const fn take_read(&mut self) -> bool {
-        std::mem::replace(&mut self.read, false)
     }
 
     #[must_use]
@@ -238,7 +230,6 @@ impl PerfPane {
         self.stale();
         if view != self.view {
             self.clear_filters();
-            self.read = view == PerfView::CheckRuns;
         }
         self.view = view;
         self.hovered = None;
@@ -1623,28 +1614,17 @@ mod tests {
     }
 
     #[test]
-    fn check_runs_are_read_for_the_picked_window_only_while_shown() {
+    fn check_runs_are_read_for_the_picked_window_before_their_view_is_opened() {
         let mut pane = PerfPane::default();
-        let paths = |pane: &PerfPane| -> Vec<String> {
-            pane.view_keys()
-                .iter()
-                .map(ViewKey::path)
-                .filter(|path| path.contains("runs"))
-                .collect()
-        };
-        let hidden = paths(&pane);
 
-        pane.show(PerfView::CheckRuns);
-        let asked = (pane.take_read(), pane.take_read());
         press(&mut pane, "w");
+        let paths: Vec<String> = pane
+            .view_keys()
+            .iter()
+            .map(ViewKey::path)
+            .filter(|path| path.contains("runs"))
+            .collect();
 
-        assert_eq!(
-            (hidden, asked, paths(&pane)),
-            (
-                Vec::new(),
-                (true, false),
-                vec!["/view/checks/runs/7d".to_owned()]
-            )
-        );
+        assert_eq!(paths, ["/view/checks/runs/7d"]);
     }
 }

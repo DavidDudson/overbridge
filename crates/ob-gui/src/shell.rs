@@ -30,8 +30,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TurnsIntent,
-    ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent, ViewLine,
+    WorklistScope, cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -2563,9 +2563,6 @@ impl Shell {
         if self.tabs.perf().take_reload() {
             self.reload_perf(cx);
         }
-        if self.tabs.perf().take_read() {
-            self.read_tab(Tab::Perf, cx);
-        }
     }
 
     fn reload_perf(&mut self, cx: &Context<'_, Self>) {
@@ -2617,10 +2614,7 @@ impl Shell {
                     self.read_tab(Tab::Checks, cx);
                 }
                 let perf = self.tabs.perf_shown();
-                if !queue
-                    && self.overlay == Overlay::Tab(Tab::Perf)
-                    && perf.view_shown() == PerfView::CheckRuns
-                {
+                if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
                     self.read_view(perf.runs_key(), cx);
                 }
                 false

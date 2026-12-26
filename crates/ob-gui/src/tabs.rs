@@ -224,7 +224,7 @@ impl Tabs {
 
     pub(crate) fn views(&self, tab: Tab) -> Vec<ViewKey> {
         match tab {
-            Tab::Perf => self.perf.view_keys(),
+            Tab::Perf => self.perf.view_keys().to_vec(),
             Tab::Checks => vec![self.checks.view_key()],
             Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
             Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
