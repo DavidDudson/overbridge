@@ -293,12 +293,12 @@ fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
     div()
         .absolute()
         .right(px(PAD))
-        .top(px(PAD))
+        .bottom(px(PAD))
         .flex()
         .items_center()
         .gap(px(f32::from(space::S6)))
         .child(button(
-            "-",
+            "Zoom out",
             "-",
             GraphInput::Zoom(ZOOM_STEP.recip(), centre),
         ))
@@ -307,7 +307,7 @@ fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
                 .text_color(paint(Token::InkMuted))
                 .child(format!("{:.0}%", view.zoom() * 100.0)),
         )
-        .child(button("+", "+", GraphInput::Zoom(ZOOM_STEP, centre)))
+        .child(button("Zoom in", "+", GraphInput::Zoom(ZOOM_STEP, centre)))
         .child(button("Fit", "0", GraphInput::Fit))
 }
 
