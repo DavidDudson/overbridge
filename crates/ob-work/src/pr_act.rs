@@ -80,10 +80,13 @@ impl Gh for GhProc<'_> {
 
         status.map_or_else(
             || failed(124, format!("gh timed out after {}s", self.limit.as_secs())),
-            |done| Reply {
-                code: done.code().unwrap_or(1),
-                stdout,
-                stderr,
+            |done| {
+                ob_meter::gh::ran(args, (!done.success()).then_some(stderr.as_str()));
+                Reply {
+                    code: done.code().unwrap_or(1),
+                    stdout,
+                    stderr,
+                }
             },
         )
     }

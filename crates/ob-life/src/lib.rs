@@ -23,6 +23,7 @@ mod branches_remote;
 mod branches_remote_run;
 mod branches_run;
 mod caller;
+mod capacity;
 mod checkout;
 mod checkout_pr;
 mod claude;

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use ob_meter::gh::{Resource, Spend, ledger};
 use serde_json::{Value, json};
 use tokio::process::Command;
 
@@ -100,6 +101,8 @@ struct Inner {
 #[derive(Debug, Clone)]
 pub struct GhClient {
     inner: Arc<Inner>,
+    /// Who the ledger charges; the process's name when unset.
+    caller: Option<&'static str>,
 }
 
 struct Raw {
@@ -171,6 +174,7 @@ impl GhClient {
             .build()
             .map_err(|entry| GhError::Transport(entry.to_string()))?;
         Ok(Self {
+            caller: None,
             inner: Arc::new(Inner {
                 http,
                 base: config.api_base.trim_end_matches('/').to_owned(),
@@ -188,6 +192,37 @@ impl GhClient {
         &self.inner.gate
     }
 
+    /// The same client, its requests charged to `caller`.
+    #[must_use]
+    pub fn for_caller(&self, caller: &'static str) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            caller: Some(caller),
+        }
+    }
+
+    fn charge(&self, resource: Resource, raw: &Raw) {
+        let searched = raw
+            .headers
+            .iter()
+            .any(|(key, val)| key == "x-ratelimit-resource" && val == "search");
+        let points = match resource {
+            Resource::GraphQl => serde_json::from_str::<Value>(&raw.body)
+                .ok()
+                .and_then(|reply| reply.pointer("/data/rateLimit/cost")?.as_u64())
+                .unwrap_or(1),
+            Resource::Core | Resource::Search => u64::from(raw.status != 304),
+        };
+        ledger().add(
+            self.caller.unwrap_or_else(ob_meter::gh::caller),
+            if searched { Resource::Search } else { resource },
+            Spend {
+                requests: 1,
+                points,
+            },
+        );
+    }
+
     /// What the client has spent so far.
     #[must_use]
     pub fn stats(&self) -> ClientStats {
@@ -197,7 +232,12 @@ impl GhClient {
         }
     }
 
-    async fn send(&self, req: reqwest::RequestBuilder) -> Result<Raw, GhError> {
+    /// `spends` is the budget the request is charged to; `None` for one GitHub does not count.
+    async fn send(
+        &self,
+        req: reqwest::RequestBuilder,
+        spends: Option<Resource>,
+    ) -> Result<Raw, GhError> {
         self.inner.requests.fetch_add(1, Ordering::Relaxed);
         let res = req
             .bearer_auth(&self.inner.token)
@@ -214,11 +254,15 @@ impl GhClient {
             .text()
             .await
             .map_err(|entry| GhError::Transport(entry.to_string()))?;
-        Ok(Raw {
+        let raw = Raw {
             status,
             headers,
             body,
-        })
+        };
+        if let Some(resource) = spends {
+            self.charge(resource, &raw);
+        }
+        Ok(raw)
     }
 
     /// Refuse while the gate holds this budget back, unless this is the one forced refresh a pause lets through.
@@ -286,7 +330,7 @@ impl GhClient {
             .http
             .post(format!("{}/graphql", self.inner.base))
             .json(&json!({ "query": query, "variables": variables }));
-        let raw = self.send(req).await?;
+        let raw = self.send(req, Some(Resource::GraphQl)).await?;
         self.note_headers(&raw);
         if let Some(limited) = self.observe(&raw, RateBudget::GraphQl).await {
             return Err(limited);
@@ -346,7 +390,7 @@ impl GhClient {
         for (key, val) in headers {
             req = req.header(*key, *val);
         }
-        let raw = self.send(req).await?;
+        let raw = self.send(req, Some(Resource::Core)).await?;
         if let Some(limited) = self.observe(&raw, RateBudget::Core).await {
             return Err(limited);
         }
@@ -370,7 +414,7 @@ impl GhClient {
             .http
             .post(format!("{}/graphql", self.inner.base))
             .json(&json!({ "query": RATE_LIMIT_QUERY }));
-        let raw = self.send(req).await.ok()?;
+        let raw = self.send(req, Some(Resource::GraphQl)).await.ok()?;
         let val: Value = serde_json::from_str(&raw.body).ok()?;
         let rate = val.pointer("/data/rateLimit")?;
         (rate.get("remaining")?.as_u64()? == 0)
@@ -383,7 +427,7 @@ impl GhClient {
             .inner
             .http
             .get(format!("{}/rate_limit", self.inner.base));
-        let raw = self.send(req).await.ok()?;
+        let raw = self.send(req, None).await.ok()?;
         let val: Value = serde_json::from_str(&raw.body).ok()?;
         val.get("resources")?
             .as_object()?
@@ -488,6 +532,26 @@ mod tests {
             stub.requests()[0].header("authorization"),
             Some("Bearer tok")
         );
+    }
+
+    #[tokio::test]
+    async fn each_read_is_charged_to_its_caller_and_resource() {
+        let stub = Stub::start(|_| ok_data()).await;
+        let ch = client(&stub, gate(&Arc::new(AtomicU64::new(1))))
+            .await
+            .for_caller("charge test");
+
+        ch.graphql("q", &json!({}), false).await.unwrap();
+        ch.graphql("q", &json!({}), false).await.unwrap();
+        ch.rest_get("/repos/a/b", &[], false).await.unwrap();
+
+        let rows: Vec<_> = ledger()
+            .drain()
+            .into_iter()
+            .filter(|row| row.caller == "charge test")
+            .map(|row| (row.resource, row.spend.requests, row.spend.points))
+            .collect();
+        assert_eq!(rows, [(Resource::GraphQl, 2, 2), (Resource::Core, 1, 1)]);
     }
 
     #[tokio::test]

@@ -36,7 +36,7 @@ mcp__overbridge__config_get {"key": "project-management.name"}
 
 Item AC: `item view` carries only `{id,title,url}`, so read the body (acceptance criteria, Background/Goal for intent, comments) with the provider CLI picked by `project-management.name`:
 
-- `github`: `gh issue view <id> --comments`
+- `github`: `overbridge gh issues <id> --body --comments`
 - `jira`: `jira issue view <id> --comments 20`
 
 If the provider CLI is missing or fails, say so and stop.

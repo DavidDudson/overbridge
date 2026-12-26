@@ -7,6 +7,7 @@
 mod analyze;
 mod error;
 mod facts;
+mod grammar;
 mod js;
 mod lexer;
 mod parse;
@@ -19,6 +20,7 @@ mod types;
 
 pub use analyze::analyze;
 pub use error::DiffError;
+pub use grammar::{Grammar, MAX_WHOLE_BYTES};
 pub use parse::parse_diff;
 pub use render::{
     MAX_WHOLE_FILE_LINES, SideRow, SideText, focused_diff, full_rows, import_target,

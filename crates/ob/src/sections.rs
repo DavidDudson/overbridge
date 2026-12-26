@@ -2,6 +2,7 @@
 //! (`docs/config-sections.md`).
 
 use ob_armada::ArmadaSection;
+use ob_automation::AutomationSection;
 use ob_checkq::config::CheckqSection;
 use ob_cli::{Registry, SectionInfo};
 use ob_gui_chat::ChatSection;
@@ -29,6 +30,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<MuxSection>(),
         SectionInfo::of::<SidebarRunSection>(),
         SectionInfo::of::<ArmadaSection>(),
+        SectionInfo::of::<AutomationSection>(),
     ]
 }
 

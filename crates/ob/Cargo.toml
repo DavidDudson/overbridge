@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 ob-armada = { path = "../ob-armada" }
+ob-automation = { path = "../ob-automation" }
 ob-action = { path = "../ob-action" }
 ob-inbox = { path = "../ob-inbox" }
 ob-ws = { path = "../ob-ws" }
@@ -35,6 +36,7 @@ ob-job = { path = "../ob-job" }
 ob-gui-chat = { path = "../ob-gui-chat" }
 ob-gui-views = { path = "../ob-gui-views" }
 ob-life = { path = "../ob-life" }
+ob-meter = { path = "../ob-meter" }
 ob-lsp = { path = "../ob-lsp" }
 ob-mux = { path = "../ob-mux" }
 ob-stack = { path = "../ob-stack" }

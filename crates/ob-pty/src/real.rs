@@ -3,9 +3,11 @@
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use rustix::process::{Pid, Signal as Sig, kill_process_group};
+use std::io::BufReader;
 
 use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 use crate::error::Failure;
+use crate::session::READ_CHUNK;
 use crate::spec::{Size, Spawn};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -119,7 +121,7 @@ impl Backend for NativePty {
 
         Ok(Spawned {
             pid,
-            reader,
+            reader: Box::new(BufReader::with_capacity(READ_CHUNK, reader)),
             writer,
             control: Box::new(Native {
                 master: pair.master,

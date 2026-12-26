@@ -45,15 +45,34 @@ pub struct PerfCheckGroup {
     pub queued_ms: Figure,
 }
 
+/// The input plus output tokens of a `total` that includes `cache`.
+#[must_use]
+pub fn real_part(total: f64, cache: f64) -> f64 {
+    (total - cache).max(0.0)
+}
+
 /// What the turns that invoked a skill spent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfSkill {
     pub name: String,
     pub turns: Figure,
+    /// Input, cache and output tokens.
     pub tokens: Figure,
+    /// The cache write and read part of `tokens`, absent when it was not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_tokens: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usd: Option<Figure>,
+}
+
+impl PerfSkill {
+    /// Input plus output tokens, none when the cache part was not recorded.
+    #[must_use]
+    pub fn real_tokens(&self) -> Option<f64> {
+        self.cache_tokens
+            .map(|cache| real_part(self.tokens.get(), cache.get()))
+    }
 }
 
 /// Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.
@@ -107,8 +126,21 @@ pub struct PerfSubagents {
     pub count: Figure,
     pub ms: Figure,
     pub measured: Figure,
+    /// Input, cache and output tokens.
     pub tokens: Figure,
+    /// The cache write and read part of `tokens`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_tokens: Option<Figure>,
     pub cost: PerfCost,
+}
+
+impl PerfSubagents {
+    /// Input plus output tokens, none when the cache part was not sent.
+    #[must_use]
+    pub fn real_tokens(&self) -> Option<f64> {
+        self.cache_tokens
+            .map(|cache| real_part(self.tokens.get(), cache.get()))
+    }
 }
 
 /// What the person typed and answered.
@@ -177,14 +209,42 @@ pub struct PerfStage {
     pub wall_ms: Figure,
     pub turns: Figure,
     pub turn_ms: Figure,
+    /// Input including cache write and read.
     pub input_tokens: Figure,
     pub output_tokens: Figure,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_read_tokens: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_create_tokens: Option<Figure>,
+    /// Input, cache and output tokens of the subagents.
     pub subagent_tokens: Figure,
+    /// The cache part of `subagent_tokens`, absent when it was not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_cache_tokens: Option<Figure>,
     pub cost_usd: Figure,
     pub subagent_cost_usd: Figure,
     pub checks: Figure,
     pub check_failures: Figure,
     pub external_wait_ms: Figure,
+}
+
+impl PerfStage {
+    /// Cache write and read tokens of the turns and subagents, none when any part was not recorded.
+    #[must_use]
+    pub fn cache_tokens(&self) -> Option<f64> {
+        let subagents = self.subagent_cache_tokens.map_or_else(
+            || (self.subagent_tokens.get() <= 0.0).then_some(0.0),
+            |cache| Some(cache.get()),
+        );
+        Some(self.cache_read_tokens?.get() + self.cache_create_tokens?.get() + subagents?)
+    }
+
+    /// Input plus output tokens of the turns and subagents, none when they cannot be split.
+    #[must_use]
+    pub fn real_tokens(&self) -> Option<f64> {
+        let total = self.input_tokens.get() + self.output_tokens.get() + self.subagent_tokens.get();
+        self.cache_tokens().map(|cache| real_part(total, cache))
+    }
 }
 
 /// A workspace whose processes the reclaimer stopped.
@@ -294,6 +354,50 @@ pub struct PerfPressure {
     pub hours: Vec<PerfHour>,
 }
 
+wire_enum! {
+    PerfChip {
+        WaitedOnYou => "waited-on-you",
+        LowCacheHits => "low-cache-hits",
+        ContextFull => "context-full",
+        BusyNow => "busy-now",
+        OverMemory => "over-memory",
+        Failing => "failing",
+        Spiky => "spiky",
+        Test => "test",
+        Build => "build",
+        Lint => "lint",
+        Slow => "slow",
+        Failed => "failed",
+        Retried => "retried",
+        Large => "large",
+        Bash => "bash",
+        Repl => "repl",
+        Guard => "guard",
+        PermissionCheck => "permission-check",
+        New => "new",
+        LastHour => "last-hour",
+        Running => "running",
+        Waiting => "waiting",
+    }
+}
+
+/// Why a row stands out, and the chips it matches.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfMarks {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chips: Vec<PerfChip>,
+}
+
+impl PerfMarks {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.problem.is_none() && self.chips.is_empty()
+    }
+}
+
 /// A command by how long it took.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -311,6 +415,8 @@ pub struct PerfCommand {
     pub fulls: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mean_context: Option<i64>,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -334,6 +440,8 @@ pub struct PerfCall {
     pub slow: bool,
     pub retried: bool,
     pub large: bool,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// A claim with no turn in a while.
@@ -382,6 +490,8 @@ pub struct PerfWorkspace {
     pub ws: String,
     pub summary: PerfSummary,
     pub stages: Vec<PerfStage>,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// One check group of a repo, with the commands it ran.
@@ -421,6 +531,8 @@ pub struct PerfDenial {
     pub command_classes: Vec<String>,
     pub first_at: i64,
     pub last_at: i64,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// Average, 95th percentile and maximum.
@@ -446,6 +558,8 @@ pub struct PerfUsage {
     pub last_mem_kb: Figure,
     pub last_cpu: Figure,
     pub last_procs: i64,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// One of Claude's usage limit windows.
@@ -456,6 +570,10 @@ pub struct PerfLimit {
     pub last_pct: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burn_per_hour: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_pct: Option<Figure>,
 }
 
 /// Claude's usage limits.
@@ -496,6 +614,36 @@ pub struct PerfMachine {
     pub mem: Vec<Option<Figure>>,
     pub load: Vec<Option<Figure>>,
     pub stall: Vec<Option<Figure>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thresholds: Vec<PerfThreshold>,
+}
+
+wire_enum! {
+    PerfGraph {
+        Cpu => "cpu",
+        Memory => "memory",
+        Load => "load",
+        Pressure => "pressure",
+    }
+}
+
+wire_enum! {
+    PerfThresholdKind {
+        QueuePauses => "queue-pauses",
+        ChecksSlow => "checks-slow",
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfThreshold {
+    pub graph: PerfGraph,
+    pub kind: PerfThresholdKind,
+    pub at: Figure,
 }
 
 /// The operation an error failed in.
@@ -531,6 +679,8 @@ pub struct PerfError {
     pub fatal: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub op: Option<PerfErrorOp>,
+    #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
+    pub marks: PerfMarks,
 }
 
 /// The most rows one Perf list carries, so a reply stays under the window's size limit.

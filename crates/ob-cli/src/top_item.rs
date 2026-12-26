@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::prlist_refresh::Gh;
+use crate::shared_read::{self, Shared};
 use crate::top_json::{Json, Unserved, parse};
 
 /// A refetch waits until the stored title or lineage is this old (ms).
@@ -228,6 +229,8 @@ struct Provider<'a> {
     gh: &'a dyn Gh,
     dir: &'a Path,
     repo: Option<String>,
+    shared: Shared<'a>,
+    fresh: bool,
 }
 
 impl Provider<'_> {
@@ -279,9 +282,22 @@ impl Provider<'_> {
         }
     }
 
+    fn shared_item(&self, repo: &str, number: &str, fresh: bool) -> shared_read::Item {
+        number
+            .parse()
+            .map_or(shared_read::Item::Unserved, |number| {
+                shared_read::item(self.shared, repo, number, fresh)
+            })
+    }
+
     fn title(&mut self, id: &str) -> Option<String> {
         if self.pm.github {
             let repo = self.repo()?;
+            match self.shared_item(&repo, &self.pm.normalize(id), false) {
+                shared_read::Item::Found(item) => return Some(item.title),
+                shared_read::Item::Unread => return None,
+                shared_read::Item::Unserved => {}
+            }
 
             self.out(&[
                 "gh",
@@ -336,6 +352,22 @@ impl Provider<'_> {
             return Some(Vec::new());
         }
         let repo = self.repo()?;
+        match self.shared_item(&repo, &number, self.fresh) {
+            shared_read::Item::Found(item) => {
+                return Some(if item.pull {
+                    Vec::new()
+                } else {
+                    vec![Node {
+                        id: number,
+                        title: item.title,
+                        status: item.state.to_lowercase(),
+                        url: item.url,
+                    }]
+                });
+            }
+            shared_read::Item::Unread => return Some(Vec::new()),
+            shared_read::Item::Unserved => {}
+        }
         let issue = self
             .out(&["gh", "api", &format!("repos/{repo}/issues/{number}")])
             .and_then(|text| parse(&text));
@@ -443,6 +475,7 @@ pub(crate) struct Read<'a> {
     pub(crate) meta: &'a Path,
     pub(crate) dir: &'a Path,
     pub(crate) force: bool,
+    pub(crate) shared: Shared<'a>,
 }
 
 /// The stored title while it is fresh, else the fetched one (stored); the old one when the fetch yields nothing.
@@ -545,6 +578,8 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>,
         gh: rd.gh,
         dir: rd.dir,
         repo: None,
+        shared: rd.shared,
+        fresh: rd.force,
     };
     let now = rd.gh.now();
     let key = format!("{}:{}:{id}", pm.name(), pm.project);

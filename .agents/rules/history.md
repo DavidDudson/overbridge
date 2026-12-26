@@ -13,6 +13,7 @@ paths:
 - Deny `as_conversions` and `wildcard_enum_match_arm` in `ob-history`. Cast through the checked helpers in `num.rs`. Print numbers the way JavaScript does.
 - Keep output byte-identical to the goldens in `crates/ob-history/tests/golden` (`views`, `edge`, `rec`, `idle`, `perf`, `claimed`, `export`). Change a golden only with a deliberate output change, by hand or re-recorded from `ob history`; never edit output to fit a golden.
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
+- Keep the capacity rule pure in `capacity.rs` and the active count in `ob-fs/src/capacity.rs`. `<meta>/capacity.json` is derived from the history and safe to delete.
 - Fold the perf views from per-source parts (`parts.rs`), with a stored log or the files alike. A part must answer for any later `now` without its lines, keeping whole records only for the longest bounded window and compact projections for all time. Bake only prices into a part and drop the parts when they change. Parse at most `WIDTH` sources at once.
 - Keep `Logs::stamp` changing on every append and prune, and answer none when the source cannot tell without reading; hold no part without a stamp. Keep `tests/perf_parts.rs` green.
 - Read a windowed view through `Logs::lines_since` (`store::records_since`); a fold that looks further back than `LOOKBACK_MS`, a `stage` record or the oldest row asks for that reach itself. The perf parts fold all of history, so they read `Logs::lines`.

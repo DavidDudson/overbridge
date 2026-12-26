@@ -43,11 +43,15 @@ pub struct LimitStats {
     pub last: LimitLast,
     #[serde(rename = "burnPerHour")]
     pub burn_per_hour: Option<f64>,
+    #[serde(rename = "projectedPct", default)]
+    pub projected_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct LimitLast {
     pub pct: f64,
+    #[serde(rename = "resetsAt", default)]
+    pub resets_at: Option<f64>,
 }
 
 /// A window with no samples is absent.

@@ -77,3 +77,39 @@ fn javascript_prints_floats_and_array_index_keys_differently() {
         [true, false, false, false]
     );
 }
+
+/// `gh` that refuses every call with `stderr`, counting them.
+struct Refusing(&'static str, std::sync::atomic::AtomicUsize);
+
+impl Gh for Refusing {
+    fn run(&self, _cmd: &[String], _limit: Duration) -> Option<Done> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some(Done {
+            ok: false,
+            code: Some(1),
+            stdout: String::new(),
+            stderr: self.0.to_owned(),
+        })
+    }
+
+    fn var(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn now(&self) -> i64 {
+        0
+    }
+}
+
+#[rstest::rstest]
+#[case::a_rate_limit_is_not_retried("API rate limit exceeded", 1)]
+#[case::another_failure_is_retried_once("HTTP 502", 2)]
+fn a_failed_detail_read(#[case] stderr: &'static str, #[case] calls: usize) {
+    let gh = Refusing(stderr, std::sync::atomic::AtomicUsize::new(0));
+
+    assert!(matches!(
+        detail_rows(&gh, &["PR_1".to_owned()]),
+        Err(Bad::Error(_))
+    ));
+    assert_eq!(gh.1.load(std::sync::atomic::Ordering::SeqCst), calls);
+}

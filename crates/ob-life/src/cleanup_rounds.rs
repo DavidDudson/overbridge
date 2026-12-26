@@ -131,12 +131,15 @@ impl Runner for Processes {
         }
 
         match capture(&mut command, limit) {
-            Ok(done) => Ran {
-                ok: done.success,
-                stdout: done.stdout,
-                stderr: done.stderr,
-                pending: false,
-            },
+            Ok(done) => {
+                ob_meter::gh::spawned(program, args, done.success, &done.stderr);
+                Ran {
+                    ok: done.success,
+                    stdout: done.stdout,
+                    stderr: done.stderr,
+                    pending: false,
+                }
+            }
             Err(why) if why.kind() == std::io::ErrorKind::TimedOut => {
                 Ran::failed(&format!("{program} timed out after {}s", limit.as_secs()))
             }

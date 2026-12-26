@@ -234,6 +234,10 @@ fn read_repo_roles(root: &Path, ws: &str, repos: &[String]) {
             .current_dir(root.join(ws).join(repo));
         let role = ob_spawn::capture(&mut gh, ROLE_LIMIT)
             .ok()
+            .inspect(|done| {
+                let failure = (!done.success).then_some(done.stderr.as_str());
+                ob_meter::gh::ran(&["repo", "view"], failure);
+            })
             .filter(|done| done.success)
             .map(|done| done.stdout);
         ob_ws::record_repo_role(root, repo, role.as_deref());

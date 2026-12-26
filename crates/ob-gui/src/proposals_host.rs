@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
+use ob_gui_diff_gpui::{DiffConfig, Painter};
 use ob_gui_views::{ActionCall, EditTarget, FetchError, ProposalsPane, ViewKey, ViewLine};
 use serde_json::Value;
 
@@ -136,7 +137,9 @@ impl ProposalsHost {
     /// `under_agent`: an agent runs this process.
     pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, under_agent: bool) -> Self {
         Self {
-            pane: ProposalsPane::new(under_agent),
+            pane: ProposalsPane::new(under_agent).with_highlight(Box::new(Painter::new(
+                DiffConfig::default().syntax_max_bytes,
+            ))),
             actions: Arc::new(Mutex::new(Actions::new(root, daemon.clone()))),
             daemon,
             note: None,

@@ -486,7 +486,7 @@
           },
           {
             "name": "armada_retry",
-            "description": "Put a stalled item back to pending.",
+            "description": "Put a stalled item back to pending, or skip the wait of one being retried.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1522,7 +1522,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -1626,6 +1626,52 @@
                 "component": {
                   "type": "string",
                   "description": "A component name [string]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "automation",
+            "description": "What overbridge did on its own (scans, merges, wakes, sweeps), newest first, across all workspaces, removed ones included.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "since": {
+                  "type": "string",
+                  "description": "Only entries younger than this age [string, e.g. \"1d\"]"
+                },
+                "until": {
+                  "type": "string",
+                  "description": "Only entries older than this age [string, e.g. \"1h\"]"
+                },
+                "ws": {
+                  "type": "string",
+                  "description": "Only this workspace's entries [string, e.g. \"my-workspace\"]"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Only this action [string, e.g. \"merge\"]"
+                },
+                "outcome": {
+                  "type": "string",
+                  "description": "done, failed, skipped or no-op [string, e.g. \"failed\"]"
+                },
+                "limit": {
+                  "type": "string",
+                  "description": "Most to return; default 50, at most 500 [string, e.g. \"20\"]"
+                },
+                "cursor": {
+                  "type": "string",
+                  "description": "The next value of the page before, for older entries [string]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
                 }
               },
               "required": [],

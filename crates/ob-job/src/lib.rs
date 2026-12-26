@@ -3,14 +3,16 @@
 
 pub mod calls;
 
+use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
+use ob_meter::gh::Ledger;
 use ob_meter::{JobUse, clear_failed, failed};
 use ob_proto::history::{HistoryRecord, HookImpl, JobOutcome, JobRecord};
-use serde_json::Number;
+use serde_json::{Number, json};
 
 pub const JOB_HISTORY_MAX_BYTES: u64 = 1024 * 1024;
 
@@ -45,29 +47,65 @@ pub fn record(job: &str, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord 
 /// # Errors
 /// Returns the I/O error when the directory cannot be created, the record cannot be serialised or written, or the trimmed file cannot be rewritten.
 pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> {
-    let file = path(meta);
+    let mut line = serde_json::to_string(&HistoryRecord::Job(Box::new(record)))?;
+    line.push('\n');
+    append_lines(&path(meta), &line, max_bytes)
+}
+
+/// Where the GitHub spend rows go.
+#[must_use]
+pub fn spend_path(meta: &Path) -> PathBuf {
+    meta.join("gh-spend").join("server.jsonl")
+}
+
+/// Writes down, and forgets, what this process has spent of GitHub's budgets, one row per caller and resource.
+///
+/// # Errors
+/// As [`append`]; the rows are lost then.
+pub fn append_spend(meta: &Path, ledger: &Ledger, at: u64) -> io::Result<()> {
+    let lines = ledger
+        .drain()
+        .into_iter()
+        .fold(String::new(), |mut lines, row| {
+            let line = json!({
+                "at": at,
+                "caller": row.caller,
+                "resource": row.resource.name(),
+                "requests": row.spend.requests,
+                "points": row.spend.points,
+            });
+            // writing into a String cannot fail
+            writeln!(lines, "{line}").unwrap_or_default();
+            lines
+        });
+
+    if lines.is_empty() {
+        return Ok(());
+    }
+    append_lines(&spend_path(meta), &lines, JOB_HISTORY_MAX_BYTES)
+}
+
+fn append_lines(file: &Path, lines: &str, max_bytes: u64) -> io::Result<()> {
     if let Some(dir) = file.parent() {
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(dir)?;
     }
-    let mut line = serde_json::to_string(&HistoryRecord::Job(Box::new(record)))?;
-    line.push('\n');
     OpenOptions::new()
         .create(true)
         .append(true)
         .mode(0o600)
-        .open(&file)?
-        .write_all(line.as_bytes())?;
+        .open(file)?
+        .write_all(lines.as_bytes())?;
 
-    if fs::metadata(&file)?.len() > max_bytes {
-        let text = fs::read_to_string(&file)?;
-        let lines: Vec<&str> = text.lines().filter(|left| !left.is_empty()).collect();
-        let kept = lines.get(lines.len() / 2..).unwrap_or_default();
+    if fs::metadata(file)?.len() > max_bytes {
+        let text = fs::read_to_string(file)?;
+        let all: Vec<&str> = text.lines().filter(|left| !left.is_empty()).collect();
+        let kept = all.get(all.len() / 2..).unwrap_or_default();
         let mut out = kept.join("\n");
         out.push('\n');
-        ob_fs::write_atomic_mode(&file, out.as_bytes(), 0o600)?;
+        ob_fs::write_atomic_mode(file, out.as_bytes(), 0o600)?;
     }
     Ok(())
 }
@@ -111,12 +149,32 @@ pub fn timed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_meter::gh::{Resource, Spend};
     use ob_meter::{count_gh, mark_failed};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use std::cell::Cell;
 
     type Run = fn() -> Option<i32>;
+
+    #[test]
+    fn spend_is_written_once_as_one_row_a_caller_and_resource() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = Ledger::new();
+        let spend = Spend {
+            requests: 2,
+            points: 5,
+        };
+        ledger.add("top refresh", Resource::GraphQl, spend);
+
+        append_spend(dir.path(), &ledger, 99).unwrap();
+        append_spend(dir.path(), &ledger, 100).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(spend_path(dir.path())).unwrap(),
+            "{\"at\":99,\"caller\":\"top refresh\",\"resource\":\"graphql\",\"requests\":2,\"points\":5}\n"
+        );
+    }
 
     const USED: JobUse = JobUse {
         cpu_ms: 12,

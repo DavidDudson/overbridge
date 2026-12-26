@@ -27,6 +27,41 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
     })
 }
 
+/// The command's words as a route table names them, so no argument value (a repo, a branch) becomes part of the
+/// caller in `history --by gh`. A command in no table is its first word.
+#[must_use]
+pub fn caller_name(args: &[OsString]) -> String {
+    let tables = [
+        PORTED, FIND, CLIENTS, WORK, LIFE, REQUEST, EXPLORE, PERF, SIDEBAR, WORKLIST, PRS, TOP,
+        GUARD, PROPOSE, PROPOSE_UI, MODS, MIGRATE, DAEMON, SANDBOX, SERVER,
+    ];
+    // `gh` is one route; its reads are named too, so the ledger tells them apart
+    let reads: &[Ported] = &[
+        &["gh", "issues"],
+        &["gh", "pr-state"],
+        &["gh", "linked"],
+        &["gh", "prs"],
+        &["gh", "search"],
+    ];
+    let words = tables
+        .into_iter()
+        .chain([reads])
+        .flatten()
+        // the empty row is a bare `ob`, which every command would match
+        .filter(|words| {
+            !words.is_empty() && args.len() >= words.len() && words.iter().zip(args).all(|(word, arg)| arg == word)
+        })
+        .map(|words| words.len())
+        .max()
+        .unwrap_or(1);
+
+    args.iter()
+        .take(words)
+        .filter_map(|arg| arg.to_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// `External` is an external subcommand or an unknown one.
 #[must_use]
 pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
@@ -113,6 +148,17 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    #[rstest]
+    #[case::a_grouped_command(&["pr", "checks", "web"], "pr checks")]
+    #[case::an_argument_is_not_a_word(&["checkout", "web", "main"], "checkout")]
+    #[case::an_unlisted_command_is_its_first_word(&["nope", "x"], "nope")]
+    #[case::a_gh_read_keeps_its_name(&["gh", "pr-state", "12"], "gh pr-state")]
+    fn a_caller_is_named_by_its_route(#[case] args: &[&str], #[case] expected: &str) {
+        let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+
+        assert_eq!(caller_name(&args), expected);
+    }
 
     fn args(words: &[&str]) -> Vec<OsString> {
         words.iter().map(OsString::from).collect()

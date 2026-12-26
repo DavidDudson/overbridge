@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::history::History;
+use crate::steps::StepList;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Activity {
@@ -95,6 +96,8 @@ pub struct Face {
     /// The longest-waiting one.
     pub ask: Option<String>,
     pub progress: Option<Progress>,
+    /// None from a server that predates the step list.
+    pub steps: Option<StepList>,
     pub errors: u64,
     /// Why the last removal failed.
     pub remove_error: Option<String>,

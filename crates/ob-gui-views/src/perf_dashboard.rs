@@ -2,7 +2,9 @@ use ob_proto::gui::perf::{
     Perf, PerfCommand, PerfDashboard, PerfPressure, PerfStage, PerfSummary, PerfTally,
 };
 
-use crate::perf_fmt::{ago, counted, duration, number, percent, tokens, usd};
+use ob_proto::gui::Figure;
+
+use crate::perf_fmt::{ago, counted, duration, number, percent, split_tokens, tokens, usd};
 use crate::perf_pane::PerfView;
 
 const TOOLS: usize = 10;
@@ -127,8 +129,6 @@ fn tallies(rows: &[PerfTally], limit: usize) -> Vec<DashItem> {
 fn tiles(summary: &PerfSummary, workspaces: usize) -> Vec<Tile> {
     let tile = |label, value, note| Tile { label, value, note };
     let found = &summary.tokens;
-    let spent =
-        found.input.get() + found.output.get() + found.cache_create.get() + found.cache_read.get();
     let cached = found.hit_pct.map_or_else(
         || "none read from cache".to_owned(),
         |hit| format!("{}% read from cache", number(hit.get())),
@@ -156,7 +156,20 @@ fn tiles(summary: &PerfSummary, workspaces: usize) -> Vec<Tile> {
             number(summary.check_runs.get()),
             duration(summary.check_ms.get()),
         ),
-        tile("Tokens", tokens(spent), cached),
+        tile(
+            "Real tokens",
+            tokens(found.input.get() + found.output.get()),
+            format!(
+                "in {} · out {}",
+                tokens(found.input.get()),
+                tokens(found.output.get())
+            ),
+        ),
+        tile(
+            "Cache tokens",
+            tokens(found.cache_create.get() + found.cache_read.get()),
+            cached,
+        ),
     ]
 }
 
@@ -309,7 +322,7 @@ fn costs(summary: &PerfSummary) -> Option<DashSection> {
         .as_ref()
         .filter(|found| found.count.get() > 0.0)
     {
-        let mean = |value: Option<ob_proto::gui::Figure>| {
+        let mean = |value: Option<Figure>| {
             value.map_or_else(|| "n/a".to_owned(), |value| tokens(value.get()))
         };
         let gap = found.turns_between.map_or_else(
@@ -337,9 +350,10 @@ fn costs(summary: &PerfSummary) -> Option<DashSection> {
             "Subagents",
             counted(found.count.get(), "run"),
             format!(
-                "{} side by side, {} tokens over {} measured, cost {}",
+                "{} side by side, {} real · {} cache tokens over {} measured, cost {}",
                 duration(found.ms.get()),
-                tokens(found.tokens.get()),
+                split_tokens(found.real_tokens()),
+                split_tokens(found.cache_tokens.map(Figure::get)),
                 number(found.measured.get()),
                 money(
                     found.cost.priced.get(),
@@ -397,8 +411,6 @@ fn stages(rows: &[PerfStage]) -> DashSection {
             } else {
                 String::new()
             };
-            let used = row.input_tokens.get() + row.output_tokens.get() + row.subagent_tokens.get();
-
             DashItem {
                 share: share_of(row.wall_ms.get(), wall),
                 failed,
@@ -406,12 +418,13 @@ fn stages(rows: &[PerfStage]) -> DashSection {
                     stage_label(&row.stage),
                     duration(row.wall_ms.get()),
                     format!(
-                        "{}×{again} · {} · {} turns {} · {} tok{spent}{checks} · wait {}",
+                        "{}×{again} · {} · {} turns {} · {} real · {} cache{spent}{checks} · wait {}",
                         number(row.entries.get()),
                         percent(row.wall_ms.get(), wall),
                         number(row.turns.get()),
                         duration(row.turn_ms.get()),
-                        tokens(used),
+                        split_tokens(row.real_tokens()),
+                        split_tokens(row.cache_tokens()),
                         duration(row.external_wait_ms.get()),
                     ),
                 )
@@ -549,7 +562,7 @@ fn slowest(rows: &[PerfCommand]) -> DashSection {
     )
 }
 
-fn span(value: Option<ob_proto::gui::Figure>) -> String {
+fn span(value: Option<Figure>) -> String {
     value.map_or_else(|| "n/a".to_owned(), |value| duration(value.get()))
 }
 
@@ -777,10 +790,11 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
         .map(|row| {
             item(
                 &row.name,
-                tokens(row.tokens.get()),
+                split_tokens(row.real_tokens()),
                 format!(
-                    "{} turns · {}",
+                    "{} turns · {} cache · {}",
                     number(row.turns.get()),
+                    split_tokens(row.cache_tokens.map(Figure::get)),
                     row.usd
                         .map_or_else(|| "n/a".to_owned(), |cost| usd(cost.get()))
                 ),
@@ -820,7 +834,7 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
         Some(time(summary)),
         token_section(summary),
         costs(summary),
-        Some(section("Top skills by tokens", None, skill_tokens)),
+        Some(section("Top skills by real tokens", None, skill_tokens)),
         Some(tool_time(summary)),
         Some(section(
             "Bash by kind",
@@ -856,6 +870,24 @@ mod tests {
     }
 
     #[test]
+    fn the_tiles_count_cache_tokens_apart_from_real_ones() {
+        let tiles: Vec<(&str, String)> = built(FULL)
+            .tiles
+            .into_iter()
+            .filter(|tile| tile.label.ends_with("tokens"))
+            .map(|tile| (tile.label, tile.value))
+            .collect();
+
+        assert_eq!(
+            tiles,
+            [
+                ("Real tokens", "150".into()),
+                ("Cache tokens", "900".into())
+            ]
+        );
+    }
+
+    #[test]
     fn every_section_of_the_pane_is_drawn_and_headed_to_its_full_view() {
         let found = built(FULL);
         let heads: Vec<(&str, Option<PerfView>)> = found
@@ -870,7 +902,7 @@ mod tests {
                 ("Claude's time", Some(PerfView::Sessions)),
                 ("Tokens", None),
                 ("Cost, compaction, subagents", None),
-                ("Top skills by tokens", None),
+                ("Top skills by real tokens", None),
                 ("Time per tool", Some(PerfView::Calls)),
                 ("Bash by kind", Some(PerfView::Commands)),
                 ("Checks", Some(PerfView::CheckRuns)),

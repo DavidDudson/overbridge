@@ -6,12 +6,11 @@ use gpui::{
     div, px, svg,
 };
 use gpui_component::TitleBar as Bar;
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
-use crate::fonts::Typeset as _;
 use crate::icon::FULL_PATH;
 use crate::lucide::Lucide;
 use crate::tab_strip::{TabItem, TabStrip};
@@ -134,15 +133,8 @@ impl RenderOnce for TitleBar {
                             .path(FULL_PATH)
                             .flex_none()
                             .size(px(f32::from(size::APP_ICON)))
+                            .mr(px(f32::from(space::S8)))
                             .text_color(paint(&theme, Some(Token::InkBright))),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(f32::from(space::S8)))
-                            .typeset(text::LABEL_STRONG)
-                            .text_color(paint(&theme, Some(Token::InkBright)))
-                            .child("overbridge"),
                     )
                     .child(div().flex_1().min_w_0().h_full().child(screens))
                     .children(self.trailing)

@@ -10,6 +10,7 @@ pub mod holder;
 pub mod host;
 pub mod modes;
 pub mod policy;
+mod quiet;
 pub mod real;
 pub mod scrollback;
 pub mod serve;
@@ -20,7 +21,9 @@ pub mod supervise;
 
 pub use backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 pub use error::Failure;
-pub use host::{Host, SOCKET_NAME, SessionInfo, agent_id, belongs_to, propose_id};
+pub use host::{
+    Host, SOCKET_NAME, SessionInfo, agent_id, belongs_to, orchestration_id, propose_id,
+};
 pub use modes::Modes;
 pub use ob_frame as frame;
 pub use real::NativePty;

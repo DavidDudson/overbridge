@@ -8,7 +8,7 @@ all 4 workspaces: 131 turns, 3h12m in turns
   context  mean 93.1k per turn, peak 189.7k; 682 API calls in 131 turns, 140 by subagents
   cost     $3.20 (+94 unpriced) over 131 turns, $0.087 per priced turn
   compact  11× (11 auto, 0 manual), context 170.0k → 24.0k mean, 9.0 turns between
-  subagent 29 runs, 27m49s (side by side), 1.8M tokens over 29 measured, cost $0.47 (+22 unpriced)
+  subagent 29 runs, 27m49s (side by side), 74.5k real and 1.7M cache tokens over 29 measured, cost $0.47 (+22 unpriced)
   tools    Bash 112× 53m05s  REPL 28× 15m33s  Edit 24× 12m46s  Grep 27× 12m44s  Skill 24× 11m49s
   check    test 19× 1h42m (48.2%) (4 failed), queued 10m38s
   check    cargo clippy 13× 56m46s (26.8%) (1 failed), queued 11m38s
