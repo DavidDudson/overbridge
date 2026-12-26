@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::chosen::chosen_orchestrator;
+use crate::chosen::{Chosen, chosen_orchestrator};
 use crate::invocation::hyperlink_default;
 use ob_cli::load_root_layers;
 use ob_proc::tree::ORCHESTRATION_ENV;
@@ -74,10 +74,11 @@ pub fn process_env() -> Vars {
 
 /// What the user picked for the orchestrator, which no other tab takes.
 fn chosen_for(meta: &Path, tab: &str) -> AgentLaunch {
-    (tab == ROOT_TAB)
-        .then(|| chosen_orchestrator(meta))
-        .unwrap_or_default()
-        .own()
+    if tab == ROOT_TAB {
+        chosen_orchestrator(meta).own()
+    } else {
+        Chosen::default().own()
+    }
 }
 
 /// Writes the settings file.
