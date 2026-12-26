@@ -202,6 +202,8 @@ const DIFF: &[Row] = &[
     row(&["l"], "File list; enter jumps, esc closes"),
     row(&["D"], "Full diff; D, q or esc closes it"),
     row(&["h"], "Show or hide the PR's review threads"),
+    row(&["r"], "Reply to the thread under the cursor"),
+    row(&["S"], "Resolve the thread under the cursor"),
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),

@@ -36,6 +36,8 @@ pub enum Action {
     /// The `run` of a button, by its id in the repo config. A human decision: a button may deploy.
     ButtonRun,
     BindingRun,
+    ThreadReply,
+    ThreadResolve,
     WatchToggle,
     PrReady,
     PrDraft,
@@ -93,6 +95,8 @@ const ALL: [Action; 45] = [
     Action::ButtonPress,
     Action::ButtonRun,
     Action::BindingRun,
+    Action::ThreadReply,
+    Action::ThreadResolve,
     Action::WatchToggle,
     Action::PrReady,
     Action::PrDraft,
@@ -150,6 +154,8 @@ impl Action {
             Self::ButtonPress => "button-press",
             Self::ButtonRun => "button-run",
             Self::BindingRun => "binding-run",
+            Self::ThreadReply => "thread-reply",
+            Self::ThreadResolve => "thread-resolve",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
             Self::PrDraft => "pr-draft",
@@ -194,6 +200,8 @@ impl Action {
                 | Self::PrAuto
                 | Self::ButtonRun
                 | Self::BindingRun
+                | Self::ThreadReply
+                | Self::ThreadResolve
                 | Self::ProposalDecide
                 | Self::ReviewApprove
                 | Self::CheckMove
@@ -530,6 +538,8 @@ fn top_args(
         | Action::Send
         | Action::ShipRequest
         | Action::BindingRun
+        | Action::ThreadReply
+        | Action::ThreadResolve
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
@@ -638,6 +648,27 @@ fn binding_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(),
     }
     if args.contains_key("text") {
         line.push(free_text(args, "text")?.to_owned());
+    }
+    Ok(())
+}
+
+fn thread_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    let replies = action == Action::ThreadReply;
+    only(
+        args,
+        if replies {
+            &["thread", "body"]
+        } else {
+            &["thread"]
+        },
+    )?;
+    line.push(word(args, "thread")?.to_owned());
+    if replies {
+        line.push(free_text(args, "body")?.to_owned());
     }
     Ok(())
 }
@@ -812,14 +843,16 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::Send
         | Action::ShipRequest
         | Action::Model
-        | Action::Next => {
+        | Action::Next
+        | Action::BindingRun
+        | Action::ThreadReply
+        | Action::ThreadResolve => {
             vec![action.name().to_owned()]
         }
         Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop | Action::AppRestart => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
         Action::ButtonRun => vec!["top".to_owned(), "run".to_owned()],
-        Action::BindingRun => vec![action.name().to_owned()],
         Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
         Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
         Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
@@ -889,6 +922,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::FitHeights => fit_heights_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::BindingRun => binding_args(args, &mut line)?,
+        Action::ThreadReply | Action::ThreadResolve => thread_args(action, args, &mut line)?,
         Action::ShipRequest => {
             only(args, &["workspace"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -1280,6 +1314,8 @@ mod tests {
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), &["propose-ui", "decide", "3", "2", "edit", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "rewrite", "note": "fixed"}), &["propose-ui", "decide", "3", "2", "rewrite", "--note", "fixed", "--ws", "w1"])]
     #[case("pr-draft", json!({"ref": "acme/app#12"}), &["prs", "act", "draft", "acme/app#12"])]
+    #[case("thread-reply", json!({"thread": "PRRT_a1", "body": "- done"}), &["thread-reply", "PRRT_a1", "- done"])]
+    #[case("thread-resolve", json!({"thread": "PRRT_a1"}), &["thread-resolve", "PRRT_a1"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
@@ -1320,6 +1356,10 @@ mod tests {
     #[case("binding-run", json!({"key": "NN", "digest": "d1", "id": "12", "url": "u", "repo": "app"}), 400)]
     #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "--all", "url": "u", "repo": "app"}), 400)]
     #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "12", "url": "u", "repo": "app", "run": "rm -rf /"}), 400)]
+    #[case("thread-reply", json!({"thread": "PRRT_a1", "body": " "}), 400)]
+    #[case("thread-reply", json!({"thread": "--all", "body": "x"}), 400)]
+    #[case("thread-resolve", json!({"thread": "PRRT_a1", "body": "x"}), 400)]
+    #[case("thread-resolve", json!({"thread": "PRRT_a1"}), 403)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]

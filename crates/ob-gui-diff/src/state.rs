@@ -14,6 +14,7 @@ use crate::list::{ListRow, RepoSection, list_rows};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 use crate::risks::Risks;
+use crate::threads::Thread;
 use crate::threads::{Placed, Threads};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,6 +342,14 @@ impl DiffState {
     #[must_use]
     pub fn thread_open(&self, index: usize) -> bool {
         self.threads.is_open(index, &self.toggled_threads)
+    }
+
+    #[must_use]
+    pub fn thread_at_cursor(&self) -> Option<&Thread> {
+        match self.layout.row(self.cursor) {
+            Some(Row::Thread { thread, .. }) => self.threads.item(*thread),
+            _ => None,
+        }
     }
 
     #[must_use]

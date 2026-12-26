@@ -57,6 +57,10 @@ impl Threads {
         self.items.is_empty()
     }
 
+    pub(crate) fn item(&self, index: usize) -> Option<&Thread> {
+        self.items.get(index)
+    }
+
     #[must_use]
     pub fn get(&self, index: usize) -> Option<&PrThread> {
         self.items.get(index).map(|item| &item.thread)

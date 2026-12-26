@@ -175,7 +175,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     if !cli.action_arg.is_empty() {
         daemon
             .core()
-            .set_actions(action_host(&cfg.root, cli.action_arg));
+            .set_actions(action_host(&daemon.core(), &cfg.root, cli.action_arg));
     }
     tokio::spawn(restore_sessions(
         daemon.core(),
@@ -257,11 +257,17 @@ async fn restore_sessions(
 
 /// Host language servers when the root config turns `lsp.enabled` on. A section that does not load leaves them off.
 /// The action host, which also serves human decisions when its token file can be made.
-fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::ActionHandle {
+fn action_host(
+    core: &std::sync::Arc<obd::handler::Core>,
+    root: &std::path::Path,
+    base: Vec<String>,
+) -> obd::action_run::ActionHandle {
     let meta = obd::files::meta_dir(root);
     let runner = obd::action_run::command_runner(base.clone());
     let runner = obd::action_run::with_ship_requests(meta.clone(), runner);
     let runner = obd::action_run::with_binding_runs(root.to_path_buf(), base, runner);
+    let writer = obd::pr_threads_run::writer(std::sync::Arc::clone(core));
+    let runner = obd::action_run::with_thread_writes(writer, runner);
     let host = obd::action_run::ActionHandle::new(runner)
         .with_ledger_file(meta.join(ob_action::LEDGER_FILE));
     let path = meta.join(ob_action::HUMAN_TOKEN_FILE);

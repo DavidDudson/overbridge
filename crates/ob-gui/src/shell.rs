@@ -79,6 +79,7 @@ use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
+use crate::overlays::dialog::Dialog as ConfirmDialog;
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
@@ -872,7 +873,7 @@ impl Shell {
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
-                Effect::None => {}
+                Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
             }
         }
         full
@@ -1574,9 +1575,20 @@ impl Shell {
             .filter(|workspace| open && self.diffs.writing(workspace))
     }
 
+    fn writing_reply(&self) -> bool {
+        self.open_tab() == Some(Tab::Prs)
+            && self.cover == Cover::None
+            && self.controller.prompt().is_none()
+            && self.review_diff.writing()
+    }
+
     fn write_comment(&mut self, key: &Key, text: Option<&str>) -> bool {
         let chord =
             key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
+        if !chord && self.writing_reply() {
+            self.review_diff.write(&key.name, text);
+            return true;
+        }
         let Some(workspace) = self.comment_workspace().filter(|_| !chord) else {
             return false;
         };
@@ -1597,7 +1609,10 @@ impl Shell {
             (self.proposals.writing(), Field::Change),
             (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
-            (self.comment_workspace().is_some(), Field::Comment),
+            (
+                self.comment_workspace().is_some() || self.writing_reply(),
+                Field::Comment,
+            ),
         ]
         .into_iter()
         .filter_map(|(is_open, field)| is_open.then_some(field))
@@ -2165,6 +2180,7 @@ impl Shell {
             return true;
         }
         if tab == Tab::Prs && self.review_diff_key(key, cx) {
+            self.ask_thread_write(window, cx);
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
@@ -4008,6 +4024,47 @@ impl Shell {
             dialog = dialog.other(lose.label, answer(lose.call));
         }
         dialog.open(&self.theme, window, cx);
+    }
+
+    fn ask_thread_write(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ask) = self.review_diff.take_ask() else {
+            return;
+        };
+        let shell = cx.entity().downgrade();
+        let call = ask.call;
+        let said = SharedString::from(ask.said);
+        ConfirmDialog::new(ask.title, "It is posted as you.", ask.confirm)
+            .body(move || div().child(said.clone()).into_any_element())
+            .on_confirm(move |_, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.send_thread_write(&call, cx));
+            })
+            .open(&self.theme, window, cx);
+    }
+
+    fn send_thread_write(&mut self, call: &ActionCall, cx: &mut Context<'_, Self>) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                cx.notify();
+                return;
+            }
+        };
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                match sent {
+                    Ok(()) => shell.review_diff.stale(),
+                    Err(message) => shell.notice = Some(message),
+                }
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
     }
 
     fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
