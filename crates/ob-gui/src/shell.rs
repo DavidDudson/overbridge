@@ -403,7 +403,6 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = chat_section(launch.settings.sock.as_deref());
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -448,7 +447,7 @@ impl Shell {
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
             thread: OrchestratorThread::default(),
-            chat,
+            chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
             actions: Actions::new(root.clone(), daemon.clone()),
