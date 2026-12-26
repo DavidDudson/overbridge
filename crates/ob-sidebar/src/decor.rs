@@ -99,7 +99,7 @@ pub fn decor_input(list: &[Entry], claims: &BTreeMap<String, Vec<Claim>>) -> Vec
                 .as_ref()
                 .and_then(|state| serde_json::to_value(state).ok())
                 .and_then(|value| value.as_str().map(str::to_owned)),
-            lane: lane_of(entry).map(|lane| lane.label().to_owned()),
+            lane: lane_of(entry).map(|lane| lane.decorator_value().to_owned()),
             repos: repos_of(claims.get(&entry.tab)),
         })
         .collect();

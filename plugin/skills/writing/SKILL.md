@@ -28,7 +28,7 @@ STE (ASD-STE100) helps a reader who must act on the text exactly. It makes an ar
 
 | Text | STE |
 |---|---|
-| Runbooks, repro and migration steps, acceptance criteria, error messages, agent instructions | Apply |
+| Runbooks, repro and migration steps, acceptance criteria, error messages not shown on screen, agent instructions | Apply |
 | Tickets and PR descriptions | Global English, below |
 | Spikes, design pages, code comments that explain why, chat, copy | Don't apply |
 | UI text | UI text, below |
@@ -73,7 +73,7 @@ Write a rule as a plain imperative with its trigger. Leave out what the model do
 
 ## UI text
 
-Every string an app, CLI screen or mod shows: headings, labels, buttons, tooltips, empty states, errors, status. The reader is a power user who knows the product, so name things and skip the teaching.
+Every string an app, CLI screen or mod shows: headings, labels, buttons, tooltips, empty states, errors, status. These rules, not Simplified Technical English, govern every on-screen string, errors included. The reader is a power user who knows the product, so name things and skip the teaching.
 
 | Element | Rule | Write | Not |
 |---|---|---|---|

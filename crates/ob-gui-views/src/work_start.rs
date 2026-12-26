@@ -125,8 +125,8 @@ impl Starts {
     fn line(repo: &str, run: &Run) -> ViewLine {
         let key = &run.key;
         run.refused.as_ref().map_or_else(
-            || ViewLine::plain(format!("starting {key} in {repo}…"), Token::InkMuted),
-            |error| error_line(&format!("could not start {key} in {repo}: {error}")),
+            || ViewLine::plain(format!("Starting {key} in {repo}…"), Token::InkMuted),
+            |error| error_line(&format!("Could not start {key} in {repo}: {error}")),
         )
     }
 

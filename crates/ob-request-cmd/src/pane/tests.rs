@@ -175,7 +175,7 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             Verdict::Workspace,
             true,
             true,
-            "allowed once: the agent's tool call goes ahead",
+            "approved once: the agent's tool call goes ahead",
         ),
         (Verdict::Once, false, false, "failed: changed since shown"),
         (

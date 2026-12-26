@@ -201,7 +201,7 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
     out.push(fact("request", row.id.clone(), Token::InkMuted));
     if row.status == RequestStatus::Manual {
         out.push(ViewLine::plain(
-            "a sudo command is never run here. Run it yourself, then deny to clear it",
+            "A sudo command is never run here. Run it yourself, then deny to clear it",
             Token::StatusAttention,
         ));
     }
@@ -252,19 +252,19 @@ pub struct RequestsPane {
 
 const fn refusal_text(refusal: Refusal) -> &'static str {
     match refusal {
-        Refusal::UnderAgent => "an agent runs this window: requests are for the user",
-        Refusal::NotAsked => "pick a choice first",
-        Refusal::Stale => "the request changed or is gone: read it again",
-        Refusal::Expired => "the request expired",
-        Refusal::Sudo => "a sudo command is never run here. Run it yourself, then deny to clear it",
+        Refusal::UnderAgent => "An agent runs this window: requests are for the user",
+        Refusal::NotAsked => "Pick a choice first",
+        Refusal::Stale => "The request changed or is gone: read it again",
+        Refusal::Expired => "The request expired",
+        Refusal::Sudo => "A sudo command is never run here. Run it yourself, then deny to clear it",
         Refusal::NoText => {
             "The server sent no text for this request: restart the server to approve"
         }
         Refusal::NotWhole => {
-            "the whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
+            "The whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
         }
-        Refusal::PermissionOnce => "a permission prompt can only be allowed once",
-        Refusal::TaintedOnce => "a request from a turn with outside text can only be approved once",
+        Refusal::PermissionOnce => "A permission prompt can only be approved once",
+        Refusal::TaintedOnce => "A request from a turn with outside text can only be approved once",
     }
 }
 
@@ -423,7 +423,7 @@ impl RequestsPane {
             return;
         };
         if text.trim().is_empty() {
-            self.note = Some("write why you deny it first");
+            self.note = Some("Write why you deny it first");
             self.noting = Some(text);
             return;
         }

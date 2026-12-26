@@ -36,11 +36,7 @@ impl Job {
             )
         });
         let body = self.daemon.as_ref().map_or_else(
-            || {
-                Err(FetchError::Unavailable(
-                    "No server: view unavailable".to_owned(),
-                ))
-            },
+            || Err(FetchError::Unavailable("no server socket".to_owned())),
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Requests.path()),
         );
 

@@ -71,7 +71,7 @@ fn joined(row: ViewLine) -> ViewLine {
 }
 
 /// Ranked by the server.
-const HIDDEN: &str = "that ticket is hidden by a filter or a fold";
+const HIDDEN: &str = "That ticket is hidden by a filter or a fold";
 
 #[derive(Debug)]
 pub struct WorklistPane {
@@ -878,7 +878,7 @@ impl PrsPane {
             "x" => self.call = Some(silence_toggle_call(&url)),
             _enter => match ws {
                 Some(ws) => self.open = Some(Goto::Workspace(ws)),
-                None => self.refused = Some("this PR has no review workspace".to_owned()),
+                None => self.refused = Some("This PR has no review workspace".to_owned()),
             },
         }
 
@@ -1715,7 +1715,7 @@ mod tests {
         press(&mut pane, &["n"]);
 
         assert_eq!(pane.take_call(), None);
-        assert_eq!(above(&pane), ["starting app#7 in app…"]);
+        assert_eq!(above(&pane), ["Starting app#7 in app…"]);
         assert_eq!(
             pane.detail().map(|detail| detail.start),
             Some(vec![StartButton {

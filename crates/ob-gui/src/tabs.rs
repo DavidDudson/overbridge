@@ -97,11 +97,7 @@ impl Reader {
 
     pub(crate) fn run(self) -> (ViewKey, Result<String, FetchError>) {
         let body = self.daemon.as_ref().map_or_else(
-            || {
-                Err(FetchError::Unavailable(
-                    "No server: view unavailable".to_owned(),
-                ))
-            },
+            || Err(FetchError::Unavailable("no server socket".to_owned())),
             |daemon| daemon.get(&self.key.path()),
         );
 

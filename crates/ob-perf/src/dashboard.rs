@@ -744,7 +744,7 @@ pub fn render_dashboard(lines: &[String], offset: usize, frame: &ViewFrame<'_>) 
     let inner = frame.width.saturating_sub(4);
     let body = frame.height.saturating_sub(DASHBOARD_CHROME).max(1);
     let mut rows = vec![box_top(
-        &format!("Stats dashboard · {}", frame.window_label),
+        &format!("Perf dashboard · {}", frame.window_label),
         frame.width,
     )];
 

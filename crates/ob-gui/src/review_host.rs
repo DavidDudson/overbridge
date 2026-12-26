@@ -55,11 +55,7 @@ fn no_obd() -> String {
 
 fn read_list(daemon: Option<&Daemon>) -> Result<String, FetchError> {
     daemon.map_or_else(
-        || {
-            Err(FetchError::Unavailable(
-                "No server: view unavailable".to_owned(),
-            ))
-        },
+        || Err(FetchError::Unavailable("no server socket".to_owned())),
         |daemon| daemon.get(&ViewKey::Review.path()),
     )
 }

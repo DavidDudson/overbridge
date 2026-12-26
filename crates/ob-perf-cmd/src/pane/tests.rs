@@ -117,7 +117,7 @@ fn opens_on_the_day_dashboard() {
     host.perf = dir.path().join("perf.json");
     let pane = PerfPane::new(&mut host);
 
-    assert!(screen(&pane).contains("Stats dashboard · 24h"));
+    assert!(screen(&pane).contains("Perf dashboard · 24h"));
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn v_shows_sessions_by_time_in_turns_and_b_the_repos() {
     press(&mut pane, &["v"]);
     let sessions = screen(&pane);
 
-    assert!(sessions.contains("Stats · 24h · by in turns ▼"));
+    assert!(sessions.contains("Perf · 24h · by in turns ▼"));
     assert!(sessions.find("beta") < sessions.find("alpha"));
 
     press(&mut pane, &["b"]);
@@ -235,7 +235,7 @@ fn w_steps_the_window_and_an_empty_window_says_so() {
 
     let sessions = screen(&pane);
 
-    assert!(sessions.contains("Stats · 7d"));
+    assert!(sessions.contains("Perf · 7d"));
     assert!(sessions.contains("no history yet"));
 }
 
@@ -286,7 +286,7 @@ fn an_unreadable_file_keeps_the_last_views_and_says_so() {
     assert!(
         shown.contains("perf views unreadable: EOF while parsing an object at line 1 column 1")
     );
-    assert!(shown.contains("Stats dashboard · 24h"));
+    assert!(shown.contains("Perf dashboard · 24h"));
 
     // A later successful rebuild must not clear it while there is nothing better to show.
     std::fs::remove_file(dir.path().join("perf.json")).unwrap_or_else(|err| panic!("{err}"));

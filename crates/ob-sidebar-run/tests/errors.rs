@@ -32,7 +32,7 @@ mod cases {
 
         assert_eq!(
             hint.read().as_deref(),
-            Some("3 new internal errors: overbridge history --by errors, or the Stats errors view")
+            Some("3 new internal errors: overbridge history --by errors, or the Perf errors view")
         );
         std::fs::write(
             dir.path().join("engine-errors.seen"),
@@ -41,7 +41,7 @@ mod cases {
         .expect("seen");
         assert_eq!(
             hint.read().as_deref(),
-            Some("1 new internal error: overbridge history --by errors, or the Stats errors view")
+            Some("1 new internal error: overbridge history --by errors, or the Perf errors view")
         );
         std::fs::write(dir.path().join("engine-errors.seen"), format!("{NOW}")).expect("seen");
         assert_eq!(hint.read(), None);

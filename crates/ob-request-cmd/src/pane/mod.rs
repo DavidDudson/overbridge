@@ -149,7 +149,7 @@ fn reload(model: Model, records: &[Record], now: i64) -> Model {
 fn confirm_prompt(record: &Record, scope: Option<Scope>) -> String {
     let what = match (record.permission, scope) {
         (true, None) => "Deny this permission prompt",
-        (true, Some(_)) => "Allow this tool call once",
+        (true, Some(_)) => "Approve this tool call once",
         (false, None) => "Deny",
         (false, Some(Scope::Once)) => "Run exactly as shown",
         (false, Some(Scope::Workspace)) => {
@@ -176,7 +176,7 @@ fn arm(model: &mut Model, scope: Option<Scope>) {
     } else if approving && model.fits == Some(false) {
         Some("the whole request does not fit. Enlarge the pane to approve (deny still works)")
     } else if scope == Some(Scope::Workspace) && selected.permission {
-        Some("a permission prompt can only be allowed once")
+        Some("a permission prompt can only be approved once")
     } else if scope == Some(Scope::Workspace) && selected.tainted {
         Some("a request from a turn with outside text can only be approved once")
     } else {
@@ -420,9 +420,9 @@ fn decide(action: &Action, facts: &Facts<'_>, forward: Forward<'_>) -> String {
             };
 
             match run::approve(id, decision, digest, facts.runner, facts.now) {
-                Err(reason) if permission => format!("not allowed: {reason}"),
+                Err(reason) if permission => format!("not approved: {reason}"),
                 Err(reason) => format!("not run: {reason}"),
-                Ok(_) if permission => "allowed once: the agent's tool call goes ahead".to_owned(),
+                Ok(_) if permission => "approved once: the agent's tool call goes ahead".to_owned(),
                 Ok(record) => {
                     let how = record
                         .result
@@ -442,7 +442,7 @@ fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> S
     match (verdict, outcome) {
         (Verdict::Deny, Ok(())) if permission => "denied. The agent is told to continue with other work".to_owned(),
         (Verdict::Deny, Ok(())) => "denied. The agent is told, and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
-        (Verdict::Once | Verdict::Workspace, Ok(())) if permission => "allowed once: the agent's tool call goes ahead".to_owned(),
+        (Verdict::Once | Verdict::Workspace, Ok(())) if permission => "approved once: the agent's tool call goes ahead".to_owned(),
         (Verdict::Workspace, Ok(())) => "running in the server, and again for this workspace. The output goes to the agent".to_owned(),
         (Verdict::Once, Ok(())) => "running in the server. The output goes to the agent".to_owned(),
         (_, Err(text)) => {
@@ -450,7 +450,7 @@ fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> S
             let what = match (denied, allowed) {
                 (true, _) => "not denied",
                 (false, true) => "failed",
-                (false, false) => "not allowed",
+                (false, false) => "not approved",
             };
 
             format!("{what}: {first}")

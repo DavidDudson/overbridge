@@ -23,7 +23,7 @@ impl Block {
             Self::NeedsYou => "needs you",
             Self::Active => "active",
             Self::Quiet => "quiet",
-            Self::Frozen => "frozen",
+            Self::Frozen => "iceboxed",
         }
     }
 }

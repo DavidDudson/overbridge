@@ -38,7 +38,7 @@ fn otherwise(key: &str, why: &str) -> Pressed {
         .map(Outcome::Header)
         .or_else(|| More::of_leader_key(key).map(Outcome::Menu))
         .map_or_else(
-            || Pressed::Nothing(format!("leader {key}: {why}")),
+            || Pressed::Nothing(format!("Leader {key}: {why}")),
             Pressed::Window,
         )
 }
@@ -129,12 +129,12 @@ mod tests {
                     call: app_call("w1", "api", "db", false),
                     told: "stopping db".to_owned(),
                 },
-                Pressed::Nothing("leader 9: no action".to_owned()),
+                Pressed::Nothing("Leader 9: no action".to_owned()),
             ]
         );
         assert_eq!(
             resolve(Err("obd is down".to_owned()), "1"),
-            Pressed::Nothing("leader 1: obd is down".to_owned())
+            Pressed::Nothing("Leader 1: obd is down".to_owned())
         );
     }
 }

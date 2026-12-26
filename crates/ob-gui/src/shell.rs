@@ -4112,7 +4112,7 @@ impl Shell {
             return;
         }
         if self.agent_pane_hidden() || editing {
-            self.notice = Some(format!("leader {DIFF_KEY}: no agent pane is showing"));
+            self.notice = Some(format!("Leader {DIFF_KEY}: no agent pane is showing"));
             return;
         }
         self.toggle_diff(window, cx);
@@ -4120,7 +4120,7 @@ impl Shell {
 
     fn leader_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.agent_pane_hidden() {
-            self.notice = Some(format!("leader {SHELL_KEY}: no agent pane is showing"));
+            self.notice = Some(format!("Leader {SHELL_KEY}: no agent pane is showing"));
             return;
         }
         self.over.full = None;

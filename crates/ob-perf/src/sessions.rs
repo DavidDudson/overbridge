@@ -505,7 +505,7 @@ pub fn render_sessions(
 
     render(
         &Page {
-            title: sorted_title("Stats", frame.window_label, &title),
+            title: sorted_title("Perf", frame.window_label, &title),
             header,
             lines: list
                 .iter()
@@ -546,7 +546,7 @@ pub fn render_repos(
 
     render(
         &Page {
-            title: sorted_title("Stats by repo", frame.window_label, &title),
+            title: sorted_title("Perf by repo", frame.window_label, &title),
             header,
             lines: list
                 .iter()

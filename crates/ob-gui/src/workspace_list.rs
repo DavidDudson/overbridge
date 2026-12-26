@@ -324,7 +324,7 @@ mod tests {
             ("needs you", Token::StatusAttention),
             ("active", Token::StatusRunning),
             ("quiet", Token::InkMuted),
-            ("frozen", Token::InkMuted),
+            ("iceboxed", Token::InkMuted),
             ("web", Token::InkBright),
         ];
 

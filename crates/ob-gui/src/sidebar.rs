@@ -615,7 +615,7 @@ mod tests {
                 ("needs you", "asks".to_owned()),
                 ("active", "busy".to_owned()),
                 ("quiet", "idle".to_owned()),
-                ("frozen", "frozen".to_owned()),
+                ("iceboxed", "frozen".to_owned()),
             ]
         );
     }
@@ -892,7 +892,7 @@ mod tests {
                 "Active",
                 "Active",
                 "Quiet",
-                "Frozen"
+                "Iceboxed"
             ]
         );
     }

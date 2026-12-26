@@ -11,7 +11,7 @@ use crate::pr_header;
 
 pub(crate) const PATH: &str = "/ci/logs";
 pub(crate) const LIMIT: Duration = Duration::from_secs(110);
-pub(crate) const NOTHING_FAILED: &str = "no failed check";
+pub(crate) const NOTHING_FAILED: &str = "No failed check";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Target {

@@ -136,7 +136,7 @@ pub(crate) fn outcome(
             (done.success, said)
         }
         Err(fault) if fault.kind() == std::io::ErrorKind::TimedOut => {
-            let advice = if words.starts_with(&["prs".to_owned(), "act".to_owned()]) {
+            let advice = if matches!(words, [a, b, ..] if a == "prs" && b == "act") {
                 ". Check the PR before retrying"
             } else {
                 ""

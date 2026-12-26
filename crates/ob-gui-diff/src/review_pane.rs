@@ -184,7 +184,7 @@ impl ReviewPane {
             }
             Err(why) => {
                 open.chunks = Vec::new();
-                open.failed = Some(format!("could not load the branch diff of {ws}: {why}"));
+                open.failed = Some(format!("Could not load the branch diff of {ws}: {why}"));
             }
         }
     }
@@ -216,7 +216,7 @@ impl ReviewPane {
         }
         match pending {
             Pending::Approve { ws, since } => {
-                self.notice = format!("approved: {ws} runs {}", crate::review::SHIP_PROMPT);
+                self.notice = format!("Approved: {ws} runs {}", crate::review::SHIP_PROMPT);
                 self.pending = Some(Pending::Hide);
                 self.effects
                     .push(Effect::Run(Outbound::Approve { ws, since }));
@@ -228,7 +228,7 @@ impl ReviewPane {
                 if let Some(open) = self.open.as_mut() {
                     open.notes.retain(|key, _| !keys.contains(key));
                     self.list.keep_notes(&open.ws, open.notes.clone());
-                    self.notice = format!("sent {} to {}", plural(keys.len(), "note"), open.ws);
+                    self.notice = format!("Sent {} to {}", plural(keys.len(), "note"), open.ws);
                 }
             }
         }
@@ -383,7 +383,7 @@ impl ReviewPane {
         };
         match found.map(|(index, _)| index) {
             Some(index) => open.go_to(index),
-            None => self.say("no more risky chunks that way"),
+            None => self.say("No more risky chunks that way"),
         }
     }
 
@@ -403,7 +403,7 @@ impl ReviewPane {
         if open.loading {
             self.say(LOADING_WAIT);
         } else if open.failed.is_some() {
-            self.say("part of the diff did not load, so it cannot be approved: r refreshes");
+            self.say("Part of the diff did not load, so it cannot be approved: r refreshes");
         } else if unsent > 0 {
             self.notice = format!(
                 "{}: s sends them, or clear each with c and an empty line",
@@ -429,7 +429,7 @@ impl ReviewPane {
         };
         let notes = notes_in(&open.chunks, &open.notes);
         if notes.is_empty() {
-            self.say("no notes to send: c adds one to this chunk");
+            self.say("No notes to send: c adds one to this chunk");
         } else if self.stale() {
             self.notice = format!(
                 "{} changed since this review opened: r refreshes the diff",
@@ -487,7 +487,7 @@ impl ReviewPane {
         match open.chunk().map(Chunk::key) {
             Some(key) => open.input = Some(open.notes.get(&key).cloned().unwrap_or_default()),
             None => {
-                self.say("a note needs a chunk of the diff, not a failed load: r refreshes");
+                self.say("A note needs a chunk of the diff, not a failed load: r refreshes");
             }
         }
     }
@@ -748,7 +748,7 @@ mod tests {
             ReviewView::List {
                 lines: Vec::new(),
                 selected: 0,
-                notice: "approved: w1 runs /ship-pr".to_owned(),
+                notice: "Approved: w1 runs /ship-pr".to_owned(),
             }
         );
     }

@@ -294,7 +294,7 @@ impl Terminals {
     /// Without Enter, so the user sees it first. Says why when there is no shell pane or no session on record.
     pub(crate) fn resume_in_shell(&self, workspace: &str) -> Result<(), String> {
         let Some(Slot::Live(pane)) = self.slots.get(&session_id(workspace, PaneKind::Shell)) else {
-            return Err("no shell pane".to_owned());
+            return Err("No shell pane".to_owned());
         };
         let line = if self.agents.is_some() {
             self.resumes
@@ -310,7 +310,7 @@ impl Terminals {
                 .map_err(|error| format!("{}: {error}", origin.display()))?;
             resume_line(workspace, &text)
         }
-        .ok_or_else(|| "no session recorded yet".to_owned())?;
+        .ok_or_else(|| "No session recorded yet".to_owned())?;
         pane.paste(&line);
         Ok(())
     }

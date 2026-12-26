@@ -734,7 +734,7 @@ fn extras(perf: &Perf) -> Vec<DashSection> {
             Some(PerfView::Denials),
             denials(perf),
         ))),
-        Some(wide(section("Pull requests", None, prs(found)))),
+        Some(wide(section("PRs", None, prs(found)))),
         Some(wide(section("Cycle time per item", None, cycles(found)))),
         pressure(&found.pressure),
         Some(section(
@@ -882,7 +882,7 @@ mod tests {
                     None
                 ),
                 ("Tool denials", Some(PerfView::Denials)),
-                ("Pull requests", None),
+                ("PRs", None),
                 ("Cycle time per item", None),
                 ("Check queue pressure", Some(PerfView::Checks)),
                 ("Idle claims (no turn in 3+ days): icebox candidates", None),
