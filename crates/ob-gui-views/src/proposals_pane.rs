@@ -56,6 +56,8 @@ pub struct ProposalsPane {
     wanted: Option<String>,
     syntax: Option<Box<dyn Highlight>>,
     drawn: RefCell<Drawn>,
+    /// The text a line note is being typed against.
+    frozen: Option<String>,
 }
 
 /// The last text coloured, since a whole file is too much to colour on every draw.
@@ -84,6 +86,7 @@ impl ProposalsPane {
             wanted: None,
             syntax: None,
             drawn: RefCell::default(),
+            frozen: None,
         }
     }
 
@@ -233,6 +236,9 @@ impl ProposalsPane {
 
     /// What the proposal is drawn and noted from: the text its notes were taken on, else the whole file, else the hunks.
     fn text_of<'a>(&'a self, row: &'a ProposalRow) -> &'a str {
+        if let (Some((_picked, Some(_), _text)), Some(frozen)) = (&self.noting, &self.frozen) {
+            return frozen;
+        }
         self.notes
             .get(&(row.ws.clone(), row.id, row.rev))
             .and_then(LineNotes::seen)
@@ -406,6 +412,7 @@ impl ProposalsPane {
         self.note = None;
         self.picked = None;
         self.all = None;
+        self.frozen = Some(self.text().to_owned());
         self.noting = self
             .pick(Verdict::Change(String::new()))
             .map(|picked| (picked, Some(at), text));
@@ -540,7 +547,7 @@ impl ProposalsPane {
         };
         let rewrite = matches!(picked.verdict, Verdict::Rewrite(_));
         if let Some(row) = row {
-            let seen = self.text().to_owned();
+            let seen = self.frozen.take().unwrap_or_else(|| self.text().to_owned());
             let key = (picked.ws, picked.id, picked.rev);
             self.notes.entry(key).or_default().keep(row, &text, &seen);
             return;
@@ -1067,6 +1074,24 @@ mod tests {
         press(&mut pane, &["enter"]);
         serve(&mut pane, vec![in_file("@@ -1,2 +1,3 @@\n new\n a\n+f")]);
         press(&mut pane, &["a", "y"]);
+
+        let sent = pane.take_call();
+        assert_eq!(
+            sent.first().map(|call| &call.args["note"]),
+            Some(&"line 6: why".into())
+        );
+    }
+
+    #[test]
+    fn a_note_typed_while_the_file_moves_keeps_the_line_it_was_opened_on() {
+        let mut pane = pane_with(vec![in_file(WHOLE)], false);
+
+        press(&mut pane, &["n"]);
+        pane.insert("why");
+        let drawn = pane.body();
+        serve(&mut pane, vec![in_file("@@ -1,2 +1,3 @@\n new\n a\n+f")]);
+        assert_eq!(pane.body(), drawn);
+        press(&mut pane, &["enter", "a", "y"]);
 
         let sent = pane.take_call();
         assert_eq!(

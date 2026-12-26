@@ -4,6 +4,8 @@
 struct Hunk {
     old: usize,
     new: usize,
+    old_len: usize,
+    new_len: usize,
     rows: Vec<String>,
 }
 
@@ -80,10 +82,12 @@ fn hunks(diff: &str) -> Result<Vec<Hunk>, &'static str> {
     let mut lines = diff.lines().peekable();
 
     while let Some(line) = lines.next() {
-        if let Some((old, new)) = starts(line) {
+        if let Some(((old, old_len), (new, new_len))) = ranges(line) {
             out.push(Hunk {
                 old,
                 new,
+                old_len,
+                new_len,
                 rows: Vec::new(),
             });
             continue;
@@ -104,7 +108,10 @@ fn hunks(diff: &str) -> Result<Vec<Hunk>, &'static str> {
         }
     }
     if let Some(last) = out.last_mut() {
-        while last.rows.last().is_some_and(|row| row == " ") {
+        while last.rows.last().is_some_and(|row| row == " ")
+            && Side::Old.lines(last).len() > last.old_len
+            && Side::New.lines(last).len() > last.new_len
+        {
             last.rows.pop();
         }
     }
@@ -114,14 +121,15 @@ fn hunks(diff: &str) -> Result<Vec<Hunk>, &'static str> {
         .ok_or("the diff has no hunks")
 }
 
-fn starts(header: &str) -> Option<(usize, usize)> {
+fn ranges(header: &str) -> Option<((usize, usize), (usize, usize))> {
     let mut words = header.strip_prefix("@@ ")?.split_whitespace();
-    let mut start = |sign: char| {
+    let mut range = |sign: char| {
         let range = words.next()?.strip_prefix(sign)?;
-        range.split(',').next()?.parse::<usize>().ok()
+        let (start, len) = range.split_once(',').unwrap_or((range, "1"));
+        Some((start.parse::<usize>().ok()?, len.parse::<usize>().ok()?))
     };
 
-    Some((start('-')?, start('+')?))
+    Some((range('-')?, range('+')?))
 }
 
 /// Each side in order, each at its match nearest to where it says it starts.
@@ -136,6 +144,10 @@ fn place(lines: &[&str], hunks: &[Hunk], side: Side) -> Option<Placed> {
 
     for hunk in hunks {
         let wanted = side.lines(hunk);
+        let creates = matches!(side, Side::Old) && hunk.old == 0 && hunk.old_len == 0;
+        if creates && !lines.is_empty() {
+            return None;
+        }
         let start = side.start(hunk);
         // a side with no lines names the line it follows
         let said = if wanted.is_empty() {
@@ -219,6 +231,11 @@ mod tests {
     #[case::cut_applied(CUT, "a\n", "@@ -1,2 +1,1 @@\n a\n-b")]
     #[case::two_hunks(TWO, "a\nb\nc\nd\n", "@@ -1,4 +1,4 @@\n-a\n+A\n b\n c\n-d\n+D")]
     #[case::a_new_file("@@ -0,0 +1 @@\n+a\n", "", "@@ -0,0 +1,1 @@\n+a")]
+    #[case::blank_context_keeps_its_side(
+        "@@ -2 +2,2 @@\n+x\n \n",
+        "a\n\nb\n",
+        "@@ -1,3 +1,4 @@\n a\n+x\n \n b"
+    )]
     fn the_change_sits_once_in_the_whole_file(
         #[case] diff: &str,
         #[case] text: &str,
@@ -232,6 +249,11 @@ mod tests {
 
     #[rstest]
     #[case::gone(EDIT, "a\nb\nz\nd\n", "the change no longer applies to the file")]
+    #[case::new_over_old(
+        "@@ -0,0 +1 @@\n+a\n",
+        "z\n",
+        "the change no longer applies to the file"
+    )]
     #[case::no_hunk("+a\n", "a\n", "the diff has no hunks")]
     #[case::two_files(
         "@@ -1 +1 @@\n-a\n+b\n--- a/z\n+++ b/z\n@@ -1 +1 @@\n-a\n+b\n",

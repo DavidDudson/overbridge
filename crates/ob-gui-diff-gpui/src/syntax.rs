@@ -322,7 +322,7 @@ impl Painter {
     #[must_use]
     pub fn new(max_bytes: usize) -> Self {
         Self(RefCell::new(Painted {
-            syntax: Syntax::new(max_bytes),
+            syntax: Syntax::new(max_bytes.min(MAX_WHOLE_BYTES)),
             last: HashMap::new(),
         }))
     }
@@ -455,6 +455,16 @@ mod tests {
     fn every_grammar_colours_its_own_text() {
         use Token::{SyntaxComment as Comment, SyntaxKeyword as Keyword, SyntaxString as Text};
         let painter = Painter::new(10_000);
+        let long = "let a = 1;\n".repeat(7_000);
+        let lines: Vec<&str> = long.lines().collect();
+        assert_eq!(
+            Painter::new(usize::MAX)
+                .highlight("a.rs", &lines)
+                .into_iter()
+                .flatten()
+                .count(),
+            0
+        );
         let cases = [
             ("a.rs", "let a = 1;", Keyword),
             ("a.ts", "const a: string = 'x';", Keyword),

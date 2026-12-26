@@ -271,6 +271,8 @@ struct PanelScroll {
     anchor: Option<(&'static str, usize, usize)>,
     /// The proposal's text, drawn only where it is on screen since it can be a whole file.
     proposal: VirtualList,
+    foot: ScrollHandle,
+    said: Vec<ViewLine>,
     text: Rc<[ViewLine]>,
 }
 
@@ -282,6 +284,8 @@ impl Default for PanelScroll {
         Self {
             handle: ScrollHandle::default(),
             anchor: None,
+            foot: ScrollHandle::new(),
+            said: Vec::new(),
             proposal: VirtualList::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
             text: Rc::from([]),
         }
@@ -4460,14 +4464,26 @@ impl Shell {
                 .into_any_element()
         });
 
+        let said = self.proposals.foot();
+        if self.panel.said != said {
+            self.panel.foot.scroll_to_bottom();
+            self.panel.said.clone_from(&said);
+        }
+
+        let head = self.proposals.head();
+        let shown: String = head.iter().take(2).map(ViewLine::text).collect();
+
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(lines_view::wrapped_block(
-                &self.proposals.head(),
-                &self.theme,
-            ))
+            .child(
+                div()
+                    .id(SharedString::from(shown))
+                    .max_h(relative(0.3))
+                    .overflow_y_scroll()
+                    .child(lines_view::wrapped_block(&head, &self.theme)),
+            )
             .child(
                 div()
                     .flex_1()
@@ -4475,10 +4491,14 @@ impl Shell {
                     .px(px(f32::from(size::DRAWER_PAD)))
                     .child(text.size_full()),
             )
-            .child(lines_view::wrapped_block(
-                &self.proposals.foot(),
-                &self.theme,
-            ))
+            .child(
+                div()
+                    .id("proposal-foot")
+                    .max_h(relative(0.5))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.panel.foot)
+                    .child(lines_view::wrapped_block(&said, &self.theme)),
+            )
             .into_any_element()
     }
 

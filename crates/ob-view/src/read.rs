@@ -713,13 +713,19 @@ fn proposed_files<'a>(
 /// None when there is no such file. One that leads out of `dir` is not read.
 fn proposed_file(dir: &Path, file: &str) -> Option<proposals::Source> {
     let unreadable = |why: &str| Some(proposals::Source::Unreadable(why.to_owned()));
-    let found = fs::canonicalize(dir.join(file)).ok()?;
+    let failed = |err: &std::io::Error| unreadable(&format!("the file cannot be read: {err}"));
+    let found = match fs::canonicalize(dir.join(file)) {
+        Ok(found) => found,
+        Err(err) if err.kind() == ErrorKind::NotFound => return None,
+        Err(err) => return failed(&err),
+    };
     let inside = fs::canonicalize(dir).is_ok_and(|dir| found.starts_with(dir));
     if !inside {
         return unreadable("the file is outside the proposal's folder");
     }
-    let Ok(meta) = fs::metadata(&found) else {
-        return unreadable("the file cannot be read");
+    let meta = match fs::metadata(&found) {
+        Ok(meta) => meta,
+        Err(err) => return failed(&err),
     };
     if !meta.is_file() {
         return unreadable("the path is not a file");
@@ -728,10 +734,11 @@ fn proposed_file(dir: &Path, file: &str) -> Option<proposals::Source> {
         return unreadable("the file is over 1 MiB");
     }
 
-    fs::read_to_string(found).map_or_else(
-        |_| unreadable("the file is not text"),
-        |text| Some(proposals::Source::Text(text)),
-    )
+    match fs::read_to_string(found) {
+        Ok(text) => Some(proposals::Source::Text(text)),
+        Err(err) if err.kind() == ErrorKind::InvalidData => unreadable("the file is not text"),
+        Err(err) => failed(&err),
+    }
 }
 
 /// None when not a review environment.

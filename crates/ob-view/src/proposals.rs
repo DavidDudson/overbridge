@@ -101,7 +101,31 @@ pub fn proposals(input: Input) -> Proposals {
 
     rows.sort_by(|left, right| (&left.ws, left.id).cmp(&(&right.ws, right.id)));
 
-    Proposals { rows }
+    Proposals {
+        rows: within_reply(rows),
+    }
+}
+
+/// What every row's whole file may take of the reply together; the window refuses one over 4 MiB.
+const WHOLE_BUDGET: usize = 2 << 20;
+
+fn within_reply(rows: Vec<ProposalRow>) -> Vec<ProposalRow> {
+    rows.into_iter()
+        .scan(WHOLE_BUDGET, |left, mut row| {
+            let size = row
+                .whole
+                .as_deref()
+                .and_then(|whole| serde_json::to_string(whole).ok())
+                .map_or(0, |sent| sent.len());
+            if let Some(rest) = left.checked_sub(size) {
+                *left = rest;
+            } else {
+                row.whole = None;
+                row.unshown = Some("too much is waiting to show this file whole".to_owned());
+            }
+            Some(row)
+        })
+        .collect()
 }
 
 fn row(ws: String, proposal: Stored, files: &BTreeMap<String, Source>) -> ProposalRow {
@@ -125,5 +149,37 @@ fn row(ws: String, proposal: Stored, files: &BTreeMap<String, Source>) -> Propos
         error: proposal.error,
         whole,
         unshown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_past_the_reply_budget_fall_back_to_hunks() {
+        let row = |id: u64| ProposalRow {
+            ws: "ws1".to_owned(),
+            id,
+            rev: 1,
+            dir: None,
+            file: "a".to_owned(),
+            kind: "docs".to_owned(),
+            why: String::new(),
+            diff: String::new(),
+            status: "pending".into(),
+            note: None,
+            applied: false,
+            error: None,
+            whole: Some("x".repeat(900 << 10)),
+            unshown: None,
+        };
+
+        let kept: Vec<bool> = within_reply(vec![row(1), row(2), row(3)])
+            .iter()
+            .map(|row| row.whole.is_some())
+            .collect();
+
+        assert_eq!(kept, [true, true, false]);
     }
 }
