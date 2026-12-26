@@ -686,6 +686,7 @@ fn previous_rows(previous: Option<&Value>) -> Vec<Value> {
         .iter()
         .filter(|result| is_work_row(result))
         .cloned()
+        .map(without_numbered_initiative)
         .collect();
 
     // a row that cannot be rewritten byte for byte is not carried over, so the refresh that replaces it can run
@@ -694,6 +695,19 @@ fn previous_rows(previous: Option<&Value>) -> Vec<Value> {
     }
 
     kept
+}
+
+/// A bare number is ambiguous across owners and would split from the path-keyed rows.
+fn without_numbered_initiative(mut row: Value) -> Value {
+    let numbered = row
+        .get("initiative")
+        .and_then(Value::as_str)
+        .is_some_and(|key| key.bytes().all(|byte| byte.is_ascii_digit()));
+
+    if let Some(fields) = row.as_object_mut().filter(|_| numbered) {
+        fields.retain(|name, _| name != "initiative" && name != "initiativeTitle");
+    }
+    row
 }
 
 fn row_key(row: &Value) -> String {
@@ -1523,6 +1537,31 @@ mod tests {
             [complete, incomplete, no_login]
                 .map(|read| merge(Some(&held), &[], vec![read], 5)["viewers"].clone()),
             [json!(["ann"]), json!(["Ann B", "ann"]), json!(["Ann B"])]
+        );
+    }
+
+    #[test]
+    fn a_held_row_drops_an_initiative_keyed_by_bare_number() {
+        let row = |id: &str, initiative: Option<&str>| {
+            let mut row = json!({"repo":"app","id":id,"title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""});
+
+            if let Some(key) = initiative {
+                row["initiative"] = json!(key);
+                row["initiativeTitle"] = json!("Goal");
+            }
+            row
+        };
+        let held = json!({"at":1,"rows":[row("1", Some("3")),row("2", Some("ENG-3"))],"notes":[]});
+        let failed = Read {
+            failed: vec!["app".to_owned()],
+            ..Read::default()
+        };
+
+        let list = merge(Some(&held), &[], vec![failed], 5);
+
+        assert_eq!(
+            list["rows"],
+            json!([row("1", None), row("2", Some("ENG-3"))])
         );
     }
 
