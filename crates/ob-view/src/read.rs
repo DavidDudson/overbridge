@@ -883,6 +883,49 @@ fn prs_view(meta: &Path, kind: &str, settings: &Settings) -> Result<Value, ViewE
     model(&prs::prs(input))
 }
 
+fn agent_view(
+    meta: &Path,
+    ws: String,
+    probe: Probe<'_>,
+    draw: &Draw<'_>,
+) -> Result<Value, ViewError> {
+    let context = (ws == ORCHESTRATOR)
+        .then(|| context_of(meta, &ws, probe.now_ms))
+        .flatten()
+        .map(|read| ContextUse {
+            pct: read.pct,
+            compacted: read.compacted,
+        });
+    let agent = agent_detail(meta, &ws, probe);
+    let read = state_in(meta)?;
+    let asked = waiting_requests(meta, probe.now_ms)
+        .get(&ws)
+        .copied()
+        .unwrap_or(0);
+    let seen = facts::gather(
+        meta,
+        &ws,
+        agent.as_ref(),
+        &read,
+        facts::Live {
+            requests: asked,
+            alive: probe.alive,
+        },
+    );
+
+    let drawn = card_of(draw, &ws, agent.as_ref(), &seen);
+
+    model(&sidebar::agent(AgentInput {
+        context,
+        settings: None,
+        browser: browser_card(meta, &ws, probe.alive),
+        agent,
+        turn: turn_summary(meta, &ws),
+        state: Some(drawn),
+        ws,
+    }))
+}
+
 /// [`view`] with the card rows and decorators of `settings`.
 ///
 /// # Errors
@@ -924,48 +967,13 @@ pub fn view_with(
     match (name, arg) {
         ("sidebar", None) => sidebar_view(meta, probe, &draw, settings),
         ("agent", _) => {
-            let orchestrator = arg == Some(ORCHESTRATOR);
-            let ws = if orchestrator {
+            let ws = if arg == Some(ORCHESTRATOR) {
                 ORCHESTRATOR.to_owned()
             } else {
                 for_ws()?
             };
-            let context = orchestrator
-                .then(|| context_of(meta, &ws, probe.now_ms))
-                .flatten()
-                .map(|read| ContextUse {
-                    pct: read.pct,
-                    compacted: read.compacted,
-                });
 
-            let agent = agent_detail(meta, &ws, probe);
-            let read = state_in(meta)?;
-            let asked = waiting_requests(meta, probe.now_ms)
-                .get(&ws)
-                .copied()
-                .unwrap_or(0);
-            let seen = facts::gather(
-                meta,
-                &ws,
-                agent.as_ref(),
-                &read,
-                facts::Live {
-                    requests: asked,
-                    alive: probe.alive,
-                },
-            );
-
-            let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
-
-            model(&sidebar::agent(AgentInput {
-                context,
-                settings: None,
-                browser: browser_card(meta, &ws, probe.alive),
-                agent,
-                turn: turn_summary(meta, &ws),
-                state: Some(drawn),
-                ws,
-            }))
+            agent_view(meta, ws, probe, &draw)
         }
         ("turns", _) => {
             let ws = for_ws()?;
