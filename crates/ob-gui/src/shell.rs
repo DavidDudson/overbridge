@@ -116,6 +116,7 @@ use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::{group_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
+use crate::work_picks::{PickActions, work_picks};
 use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
@@ -1962,6 +1963,14 @@ impl Shell {
         cx.notify();
     }
 
+    fn start_pick(&mut self, key: &str, repo: &str, cx: &mut Context<'_, Self>) {
+        self.tabs.work().start_pick(key, repo);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
+    }
+
     fn refresh_worklist(&self, cx: &Context<'_, Self>) {
         let daemon = self.daemon.clone().filter(|_| !self.link.down());
         cx.spawn(async move |this, cx| {
@@ -2975,6 +2984,7 @@ impl Shell {
             .work()
             .set_needs_you(self.controller.needs_you().clone());
         let table = self.work_rows(cx);
+        let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
         let grouper = shell.clone();
         let panel = detail_width.and_then(|width| self.work_panel(width, cx));
@@ -3019,16 +3029,46 @@ impl Shell {
                         .min_h_0()
                         .child(
                             div()
+                                .flex()
+                                .flex_col()
                                 .flex_1()
                                 .min_w_0()
                                 .h_full()
                                 .overflow_hidden()
-                                .child(table),
+                                .children(picks)
+                                .child(div().flex_1().min_h_0().child(table)),
                         )
                         .children(panel),
                 )
                 .into_any_element(),
         )
+    }
+
+    fn work_picks_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let picks = self.tabs.work().picks()?;
+        let opener = cx.entity().downgrade();
+        let starter = opener.clone();
+
+        Some(work_picks(
+            picks,
+            &self.theme,
+            PickActions {
+                open: move |key: &str, _: &mut Window, cx: &mut App| {
+                    opener
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().select_key(key);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                start: move |key: &str, repo: &str, _: &mut Window, cx: &mut App| {
+                    let _gone = starter.update(cx, |shell, cx| shell.start_pick(key, repo, cx));
+                },
+            },
+        ))
     }
 
     fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {

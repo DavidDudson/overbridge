@@ -33,6 +33,7 @@ mod turns_pane;
 mod work_decor;
 mod work_detail;
 mod work_people;
+mod work_picks;
 mod work_relations;
 mod work_start;
 mod work_table;
@@ -69,6 +70,7 @@ pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use work_detail::{DetailLine, WorkDetail};
+pub use work_picks::{Pick, Picks};
 pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};
 pub use worklist::{
