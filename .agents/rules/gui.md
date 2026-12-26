@@ -3,6 +3,9 @@ paths:
   - "crates/ob-gui*/**"
   - "crates/ob-terminal*/**"
   - "deny.gui.toml"
+  - ".github/scripts/gui-*.sh"
+  - "proto/fixtures/gui/**"
+  - "proto/fixtures/gui-input/**"
 ---
 
 - Keep toolkit types out of `ob-gui-api`, `ob-gui-diff` and `ob-terminal`. Only `ob-gui` and the `*-gpui` crates name GPUI. A toolkit change must touch only the renderers.
