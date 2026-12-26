@@ -5,6 +5,9 @@
 //! or `PR_SETTLED_TTL_MS` once nothing in it is moving (`ob_gh::ttl_for`). The reply is `{view}`,
 //! `{view: null}` for a PR GitHub does not return, or `{}` for one the batch cut short (the client
 //! reads it itself), with `error` added when a stale reply is served after a failure.
+//!
+//! `prs=<n>,<n>` in place of `pr=` answers `{prs: {<n>: {view}|{view: null}|{}}, error?}` from the same
+//! one call, and `force=1` reads past the held reply and a pause.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -209,10 +212,25 @@ impl<Gql: GraphQl> Batcher<Gql> {
     }
 }
 
+/// What one request asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Ask {
+    repo: String,
+    wanted: Wanted,
+    force: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Wanted {
+    One(u64, Option<String>),
+    Many(Vec<u64>),
+}
+
 /// A batcher with its client erased, so `Core` holds one type.
 #[derive(Clone)]
 pub(crate) struct BatchHandle {
-    get: Arc<dyn Fn(String, u64, Option<String>) -> Answering + Send + Sync>,
+    get: Arc<dyn Fn(Ask) -> Answering + Send + Sync>,
+    forget: Arc<dyn Fn(&str) + Send + Sync>,
 }
 
 type Answering = std::pin::Pin<Box<dyn Future<Output = Reply> + Send>>;
@@ -244,34 +262,75 @@ fn body_of(prs: &BTreeMap<u64, BatchPr>, number: u64, error: Option<String>) -> 
 
 impl BatchHandle {
     pub(crate) fn read(&self, repo: String, number: u64) -> Answering {
-        (self.get)(repo, number, None)
+        (self.get)(Ask {
+            repo,
+            wanted: Wanted::One(number, None),
+            force: false,
+        })
+    }
+
+    /// Drop the held reply of `repo`, after a write to it.
+    pub(crate) fn forget(&self, repo: &str) {
+        (self.forget)(repo);
     }
 
     #[cfg(test)]
     pub(crate) fn answering(body: Value) -> Self {
         Self {
-            get: Arc::new(move |_, _, _| {
+            get: Arc::new(move |_| {
                 let reply = Reply::json(200, &body);
                 Box::pin(async move { reply })
             }),
+            forget: Arc::new(|_| {}),
         }
     }
 
     #[must_use]
     pub(crate) fn new<Gql: GraphQl>(batcher: Arc<Batcher<Gql>>) -> Self {
-        Self {
-            get: Arc::new(move |repo, number, head| {
-                let batcher = Arc::clone(&batcher);
-                Box::pin(async move {
-                    let heads: BTreeMap<u64, String> =
-                        head.map(|sha| (number, sha)).into_iter().collect();
+        let held = Arc::clone(&batcher);
 
-                    match batcher.get(&repo, &[number], false, &heads).await {
-                        Ok(got) => Reply::json(200, &body_of(&got.prs, number, got.error)),
-                        Err(text) => Reply::json(502, &json!({ "error": text })),
-                    }
-                })
+        Self {
+            get: Arc::new(move |ask| {
+                let batcher = Arc::clone(&batcher);
+                Box::pin(async move { reply_to(&batcher, ask).await })
             }),
+            forget: Arc::new(move |repo| held.cache.forget(&key_of(repo))),
+        }
+    }
+}
+
+async fn reply_to<Gql: GraphQl>(batcher: &Arc<Batcher<Gql>>, ask: Ask) -> Reply {
+    let Ask {
+        repo,
+        wanted,
+        force,
+    } = ask;
+    let numbers = match &wanted {
+        Wanted::One(number, _) => std::slice::from_ref(number),
+        Wanted::Many(numbers) => numbers.as_slice(),
+    };
+    let heads: BTreeMap<u64, String> = match &wanted {
+        Wanted::One(number, Some(sha)) => [(*number, sha.clone())].into(),
+        Wanted::One(_, None) | Wanted::Many(_) => BTreeMap::new(),
+    };
+    let got = match batcher.get(&repo, numbers, force, &heads).await {
+        Ok(got) => got,
+        Err(text) => return Reply::json(502, &json!({ "error": text })),
+    };
+
+    match &wanted {
+        Wanted::One(number, _) => Reply::json(200, &body_of(&got.prs, *number, got.error)),
+        Wanted::Many(numbers) => {
+            let prs: serde_json::Map<String, Value> = numbers
+                .iter()
+                .map(|number| (number.to_string(), body_of(&got.prs, *number, None)))
+                .collect();
+            let mut body = json!({ "prs": prs });
+            if let (Some(text), Some(fields)) = (got.error, body.as_object_mut()) {
+                fields.insert("error".into(), Value::from(text));
+            }
+
+            Reply::json(200, &body)
         }
     }
 }
@@ -315,25 +374,33 @@ fn is_sha(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
 }
 
-/// None when the repo, PR number or head of a query is not valid.
-fn parse(query: Option<&str>) -> Option<(String, u64, Option<String>)> {
+/// None when the repo, a PR number or the head of a query is not valid.
+fn parse(query: Option<&str>) -> Option<Ask> {
     let repo = query_value(query, "repo").filter(|text| is_slug(text))?;
-    let number = query_value(query, "pr")?
-        .parse::<u64>()
-        .ok()
-        .filter(|found| *found > 0)?;
-    let head = match query_value(query, "head") {
-        Some(sha) if is_sha(&sha) => Some(sha),
-        Some(_) => return None,
-        None => None,
-    };
+    let number = |text: &str| text.parse::<u64>().ok().filter(|found| *found > 0);
+    let wanted = if let Some(list) = query_value(query, "prs") {
+        Wanted::Many(list.split(',').map(number).collect::<Option<_>>()?)
+    } else {
+        let head = match query_value(query, "head") {
+            Some(sha) if is_sha(&sha) => Some(sha),
+            Some(_) => return None,
+            None => None,
+        };
 
-    Some((repo, number, head))
+        Wanted::One(number(&query_value(query, "pr")?)?, head)
+    };
+    let force = query_value(query, "force").as_deref() == Some("1");
+
+    Some(Ask {
+        repo,
+        wanted,
+        force,
+    })
 }
 
 pub(crate) async fn answer(handle: &BatchHandle, query: Option<&str>) -> Reply {
     match parse(query) {
-        Some((repo, number, head)) => (handle.get)(repo, number, head).await,
+        Some(ask) => (handle.get)(ask).await,
         None => Reply::json(
             400,
             &json!({ "error": "pass repo=<owner/name>, pr=<number> and optionally head=<commit sha>" }),
@@ -472,7 +539,45 @@ mod tests {
         assert_eq!(idle.sent(), Vec::<String>::new());
     }
 
+    #[tokio::test]
+    async fn a_list_of_prs_and_the_claimed_ones_are_one_call() {
+        let gql = Scripted::new(vec![Ok(reply())]);
+        let handle = batcher(&gql, vec![8, 9, 10, 11, 12], None);
+
+        let (status, got) = body(&handle, "repo=o/r&prs=7,9,10").await;
+
+        assert_eq!(status, 200);
+        assert_eq!(
+            got,
+            json!({ "prs": {
+                "7": { "view": golden()["parsed"]["prs"]["7"] },
+                "9": { "view": null },
+                "10": {},
+            } })
+        );
+        assert_eq!(gql.sent(), vec![batch_query(&[7, 8, 9, 10, 11, 12])]);
+    }
+
     #[rstest]
+    #[case::forced("&force=1", false)]
+    #[case::after_a_write("", true)]
+    #[tokio::test]
+    async fn a_held_reply_is_read_again(#[case] suffix: &str, #[case] wrote: bool) {
+        let gql = Scripted::new(vec![Ok(reply()), Ok(reply())]);
+        let handle = batcher(&gql, vec![8, 9, 10, 11, 12], None);
+        body(&handle, "repo=o/r&prs=7").await;
+        if wrote {
+            handle.forget("o/r");
+        }
+
+        body(&handle, &format!("repo=o/r&prs=7{suffix}")).await;
+
+        assert_eq!(gql.sent().len(), 2);
+    }
+
+    #[rstest]
+    #[case("repo=o/r&prs=")]
+    #[case("repo=o/r&prs=7,0")]
     #[case("pr=7")]
     #[case("repo=o/r")]
     #[case("repo=o/r&pr=0")]

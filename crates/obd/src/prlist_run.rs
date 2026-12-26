@@ -448,6 +448,12 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
+    let batch = live(
+        Arc::new(gh.for_caller("pr batch")),
+        Arc::clone(&gate),
+        &cfg.root,
+    );
+    core.set_batch(batch.clone());
     core.set_pr_diff(PrDiffHandle::new(gh.for_caller("pr diff")));
     core.set_top(TopHandle::live(
         &cfg.root,
@@ -456,11 +462,6 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     ));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
-    core.set_batch(live(
-        Arc::new(gh.for_caller("pr batch")),
-        Arc::clone(&gate),
-        &cfg.root,
-    ));
     core.set_gh(GhHandle::new(
         bulk(gh.for_caller("gh reads")),
         {
@@ -471,7 +472,10 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         Links {
             root: cfg.root.clone(),
             upstream: up.clone(),
-            also: Arc::new(move |repo, numbers| context.invalidate(repo, numbers)),
+            also: Arc::new(move |repo, numbers| {
+                batch.forget(repo);
+                context.invalidate(repo, numbers)
+            }),
         },
     ));
     let lists = core.prlists().clone();

@@ -33,6 +33,17 @@ fn held(answer: Option<(u16, String)>) -> Option<Value> {
     serde_json::from_str(&body).ok().filter(|_| status == 200)
 }
 
+/// A batch of PRs waits on GitHub, so it gets longer than a held view.
+const SHARED: Duration = Duration::from_secs(30);
+
+pub(crate) fn shared_get(path: &str) -> Option<(u16, String)> {
+    call("GET", path, None, SHARED)
+}
+
+pub(crate) fn shared_post(path: &str, body: &str) -> Option<(u16, String)> {
+    call("POST", path, Some(body.to_owned()), SHARED)
+}
+
 pub(crate) fn fetch() -> Option<Value> {
     held(call("GET", "/view/worklist/rows", None, READ))
 }
