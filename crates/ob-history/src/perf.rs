@@ -265,6 +265,7 @@ fn window(
 pub(crate) fn read_all(
     logs: &dyn Logs,
     dir: &str,
+    since: f64,
 ) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     let names = logs.workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
@@ -274,7 +275,7 @@ pub(crate) fn read_all(
         for part in names.chunks(chunk) {
             handles.push(scope.spawn(move || {
                 part.iter()
-                    .map(|ws| (ws.clone(), store::records_in(logs, dir, ws)))
+                    .map(|ws| (ws.clone(), store::records_since(logs, dir, ws, since)))
                     .collect::<Vec<_>>()
             }));
         }
@@ -297,9 +298,9 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Result<Value, HistoryError
 /// # Errors
 /// A reader or window thread panicked.
 pub fn compute_from(logs: &dyn Logs, deps: &Deps, now: f64) -> Result<Value, HistoryError> {
-    let all = read_all(logs, "history")?;
+    let all = read_all(logs, "history", 0.0)?;
     let errors = store::records_in(logs, "engine-errors", ENGINE_KEY);
-    let series = series::read_from(logs, "usage-history");
+    let series = series::read_from(logs, "usage-history", 0.0);
 
     let views: Vec<Value> = std::thread::scope(|scope| {
         let (all_ref, errors_ref, series_ref) = (&all, &errors, &series);

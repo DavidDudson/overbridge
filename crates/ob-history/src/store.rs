@@ -119,7 +119,16 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
 pub trait Logs: Sync + std::fmt::Debug {
     fn workspaces(&self, dir: &str) -> Vec<String>;
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
+
+    /// The lines at or after `since` (epoch ms), in file order. It may hold older ones too, so filter what
+    /// must not count; it keeps every older `stage` record and the oldest one.
+    fn lines_since(&self, dir: &str, ws: &str, _since: f64) -> Vec<u8> {
+        self.lines(dir, ws)
+    }
 }
+
+/// How far before its window a view reads: a turn, a tool call or a review panel may begin that early.
+pub const LOOKBACK_MS: f64 = 4.0 * 3_600_000.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Files<'a>(pub &'a Path);
@@ -136,7 +145,17 @@ impl Logs for Files<'_> {
 
 #[must_use]
 pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
-    logs.lines(dir, ws)
+    parsed(&logs.lines(dir, ws))
+}
+
+/// The records a view over the window from `since` folds, with what [`Logs::lines_since`] keeps before it.
+#[must_use]
+pub fn records_since(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
+    parsed(&logs.lines_since(dir, ws, since - LOOKBACK_MS))
+}
+
+fn parsed(lines: &[u8]) -> Vec<Record> {
+    lines
         .split(|byte| *byte == b'\n')
         .filter_map(|line| serde_json::from_str(String::from_utf8_lossy(line).trim_end()).ok())
         .collect()
@@ -144,7 +163,7 @@ pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
 
 #[must_use]
 pub fn read_records_in(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
-    let mut records = records_in(logs, dir, ws);
+    let mut records = parsed(&logs.lines_since(dir, ws, since));
     records.retain(|record| record.at() >= since);
     records
 }
@@ -156,7 +175,12 @@ pub fn for_each_in(
     needle: Option<&str>,
     func: impl FnMut(&Line<'_>),
 ) {
-    scan(logs.lines(dir, ws).as_slice(), since, needle, func);
+    scan(
+        logs.lines_since(dir, ws, since).as_slice(),
+        since,
+        needle,
+        func,
+    );
 }
 
 /// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first.

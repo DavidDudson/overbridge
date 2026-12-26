@@ -114,6 +114,19 @@ impl Store {
         schema::create_private(path)?;
         let mut db = rusqlite::Connection::open(path)?;
         schema::migrate(&mut db)?;
+        // readers on their own connection go on while a log is ingested
+        db.pragma_update(None, "journal_mode", "WAL")?;
+        Ok(Self { db })
+    }
+
+    /// A read-only connection to a database [`Store::open`] made, apart from the one that ingests.
+    ///
+    /// # Errors
+    /// The database cannot be opened.
+    pub fn reader(path: &Path) -> Result<Self, AnalyticsError> {
+        let flags =
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let db = rusqlite::Connection::open_with_flags(path, flags)?;
         Ok(Self { db })
     }
 
@@ -127,6 +140,15 @@ impl Store {
     /// The database cannot be read.
     pub fn lines(&self, dir: &str, ws: &str) -> Result<Vec<u8>, AnalyticsError> {
         read::lines(&self.db, dir, ws)
+    }
+
+    /// The lines at or after `since` (epoch ms), every older `stage` line and the oldest line, in the
+    /// order they were stored.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub fn lines_since(&self, dir: &str, ws: &str, since: f64) -> Result<Vec<u8>, AnalyticsError> {
+        read::lines_since(&self.db, dir, ws, since)
     }
 
     /// # Errors

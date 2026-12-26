@@ -289,7 +289,10 @@ fn fold_events(logs: &dyn store::Logs, names: &[String], since: f64, now: f64) -
     let mut out = Folded::default();
 
     for name in names {
-        each_line(&logs.lines("lsp-rules", name), |row: RuleLine| {
+        // the verdicts judge the last week, whatever window is shown
+        let lines = logs.lines_since("lsp-rules", name, since.min(now - WINDOW_MS));
+
+        each_line(&lines, |row: RuleLine| {
             let (Some("lsp-rule"), Some(at), Some(rule), Some(event)) =
                 (row.kind.as_deref(), row.at, row.rule, row.event)
             else {
@@ -343,7 +346,9 @@ fn weekly(logs: &dyn store::Logs, names: &[String], now: f64) -> (Week, Week) {
     let (mut before, mut after) = (Week::default(), Week::default());
 
     for name in names {
-        each_line(&logs.lines("history", name), |call: CallLine| {
+        let lines = logs.lines_since("history", name, 2.0_f64.mul_add(-WINDOW_MS, now));
+
+        each_line(&lines, |call: CallLine| {
             let (Some("claude"), Some("PostToolUse"), Some(at)) =
                 (call.kind.as_deref(), call.event.as_deref(), call.at)
             else {
