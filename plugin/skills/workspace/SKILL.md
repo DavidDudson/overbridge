@@ -65,7 +65,7 @@ overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or 
 ```text
 mcp__overbridge__pr_receipts {"repo": "<repo>", "manifest": "receipts.json", "check": true}  # check, or drop "check" to publish a PR's evidence (pr-artifacts: true)
 mcp__overbridge__pr_body {"check": true, "type": "fix", "body": "<body>"}     # validate a PR body against the template
-mcp__overbridge__pr_request_reviews {"repo": "<repo>"}                        # repo optional; ask Copilot and CodeRabbit once; prints what was requested or why not
+mcp__overbridge__pr_request_reviews {"repo": "<repo>"}                        # repo optional; ask Copilot (once per head) and CodeRabbit (once); never POST requested_reviewers by hand
 mcp__overbridge__handoff_latest {}                                            # "list": true for the last five; newest handoff and drift per repo; also handoff new, handoff picked-up
 mcp__overbridge__pr_reply {"thread": "<thread-id>", "body": "t"}              # a bot's review thread on your PR (see pickup); `pr resolve <thread-id>`
 ```

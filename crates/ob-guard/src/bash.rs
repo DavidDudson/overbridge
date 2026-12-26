@@ -228,15 +228,8 @@ fn shell_reason(
         return block(reason);
     }
 
-    if ctx.next_major && ctx.gh_nudge != GhNudge::Off {
-        let reads: Vec<_> = crate::log_reads::log_reads(&view)
-            .into_iter()
-            .filter(|read| crate::log_reads::served(read, &scope.ws_path, ctx.repos.as_deref()))
-            .collect();
-
-        if !reads.is_empty() {
-            return block(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
-        }
+    if let Some(reason) = raw_gh_reason(&view, cmd, scope, cwd, advice) {
+        return block(reason);
     }
 
     // last, so a blocked call is not recorded as a read
@@ -248,6 +241,46 @@ fn shell_reason(
             crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name).map(Verdict::Block)
         }
     }
+}
+
+/// Raw `gh` calls a native command answers, unless `gh-bulk.nudge` is off: refused on the next
+/// major, except that a Copilot review request is only advised against on stable.
+fn raw_gh_reason(
+    view: &str,
+    cmd: &str,
+    scope: &Scope<'_>,
+    cwd: &Path,
+    advice: &mut Vec<String>,
+) -> Option<String> {
+    let ctx = scope.ctx;
+
+    if ctx.gh_nudge == GhNudge::Off {
+        return None;
+    }
+    let repos = ctx.repos.as_deref();
+
+    if ctx.next_major {
+        let reads: Vec<_> = crate::log_reads::log_reads(view)
+            .into_iter()
+            .filter(|read| crate::log_reads::served(read, &scope.ws_path, repos))
+            .collect();
+
+        if !reads.is_empty() {
+            return Some(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
+        }
+    }
+    let posts: Vec<_> = crate::review_posts::review_posts(cmd)
+        .into_iter()
+        .filter(|post| crate::log_reads::held(post.repo.as_deref(), &scope.ws_path, repos))
+        .collect();
+    let said =
+        (!posts.is_empty()).then(|| crate::review_posts::advice(&posts, &repo_of(scope, cwd)))?;
+
+    if ctx.next_major {
+        return Some(said);
+    }
+    advice.push(said);
+    None
 }
 
 /// A relative path is read after the earlier `cd`s; a `cd` that may have failed (`cd x || ...`, `cd x; ...`) leaves both folders in play.
