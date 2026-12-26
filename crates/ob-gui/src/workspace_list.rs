@@ -27,10 +27,12 @@ type Toggle = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 type Hover = Rc<dyn Fn(&str, bool, &mut Window, &mut App)>;
 type Choose = Rc<dyn Fn(&str, Action, &mut Window, &mut App)>;
 type Listed = Rc<dyn Fn(&str, u64) -> bool>;
+type Open = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 #[derive(Clone)]
 pub(crate) struct Pointer {
     pub(crate) toggle: Toggle,
+    pub(crate) open: Open,
     /// `true` when the pointer came onto a card, `false` when it left.
     pub(crate) hover: Hover,
     pub(crate) choose: Choose,
@@ -283,13 +285,20 @@ pub(crate) fn list(
                 };
                 let hover = Rc::clone(&pointer.hover);
                 let name = card.ws.clone();
+                let open = Rc::clone(&pointer.open);
+                let opened = card.ws.clone();
                 let shown = (view.peek == Some(card.ws.as_str()))
                     .then(|| beside(hover_card(HoverLook::of(card), theme)));
 
                 let face = div()
                     .id(SharedString::from(format!("card-{}", card.ws)))
+                    .debug_selector({
+                        let ws = card.ws.clone();
+                        move || format!("card-{ws}")
+                    })
                     .relative()
                     .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
+                    .on_click(move |_, window, cx| open(&opened, window, cx))
                     .flex_none()
                     .child(workspace_card::card(&card.ws, look, marks, theme))
                     .children(shown);
