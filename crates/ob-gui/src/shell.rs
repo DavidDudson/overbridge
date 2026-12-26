@@ -5870,6 +5870,8 @@ impl Shell {
             .flex()
             .flex_col()
             .flex_none()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
             .children(self.list_status())
             .child(
                 div()
