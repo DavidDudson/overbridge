@@ -1,6 +1,6 @@
 use std::path::Path;
 
-pub(crate) const USAGE: &str = "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]";
+pub(crate) const USAGE: &str = "usage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]";
 
 pub(crate) const USER_USAGE: &str = "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>";
 

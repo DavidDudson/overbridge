@@ -13,7 +13,9 @@ use ob_proto::state::State;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
-const KINDS: [&str; 6] = ["rules", "docs", "markdown", "comments", "code", "other"];
+const KINDS: [&str; 7] = [
+    "rules", "docs", "markdown", "comments", "code", "other", "reply",
+];
 
 const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited"];
 

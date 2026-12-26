@@ -533,6 +533,8 @@ pub struct PerfProc {
     pub label: String,
     pub cpu_pct: Figure,
     pub rss_kb: Figure,
+    #[serde(default)]
+    pub elapsed_seconds: Figure,
     pub children: Vec<Self>,
 }
 

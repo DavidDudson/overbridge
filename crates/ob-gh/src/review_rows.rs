@@ -1,7 +1,7 @@
 //! The reviews list: one GraphQL search per owner, a row per result. Who a request names (me or my team) tells direct from team;
 //! rows carry Copilot, `CodeRabbit`, CI and merge state.
 
-use ob_prlist::insert_refs;
+use ob_prlist::{Lookup, insert_refs};
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
@@ -347,12 +347,82 @@ pub async fn read_reviews<Gql: GraphQl>(
             .map_err(|err| format!("gh api graphql failed: {err}"))?;
         lists.push(rows_from_reviews(&reply, login));
     }
-    Ok(filter_orgs(merge_rows(lists), orgs))
+    let mut rows = filter_orgs(merge_rows(lists), orgs);
+    add_linked(gql, &mut rows, forced).await;
+    Ok(rows)
+}
+
+async fn add_linked<Gql: GraphQl>(gql: &Gql, rows: &mut [Value], forced: bool) {
+    let mut lookup = Lookup::new(rows);
+    let none = Value::Object(Map::new());
+    while let Some(query) = lookup.query() {
+        let reply = gql.query(&query, &none, forced).await.unwrap_or_default();
+        lookup.read(&reply);
+    }
+    lookup.attach(rows, &checks_of_node);
+}
+
+fn checks_of_node(node: &Value) -> (String, Vec<String>) {
+    let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
+    let checks: Vec<Check> = nodes_of(rollup.and_then(|node| node.get("contexts")))
+        .into_iter()
+        .map(Check::of)
+        .collect();
+    let state = rollup.and_then(|node| str_of(node, "state"));
+    let ci = ci_of_checks(state, &checks).to_owned();
+    let pending = if ci == "pending" && state == Some("PENDING") {
+        pending_checks(&checks)
+    } else {
+        Vec::new()
+    };
+    (ci, pending)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Scripted(std::sync::Mutex<Vec<Value>>);
+
+    impl GraphQl for Scripted {
+        fn query(
+            &self,
+            _: &str,
+            _: &Value,
+            _: bool,
+        ) -> impl Future<Output = Result<Value, crate::GhError>> + Send {
+            let mut replies = self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            std::future::ready(Ok(replies.pop().unwrap_or_default()))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_listed_review_carries_the_prs_of_its_item_with_their_ci() {
+        let linked = serde_json::json!({
+            "number": 3, "url": "w", "state": "OPEN", "body": "Refs acme/api#2",
+            "repository": { "nameWithOwner": "acme/web" },
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE" } } }] }
+        });
+        let search = serde_json::json!({ "data": { "search": { "nodes": [{
+            "number": 1, "url": "a", "body": "Closes #2",
+            "repository": { "nameWithOwner": "acme/api" }
+        }] } } });
+        let found = serde_json::json!({ "data": { "i0": { "issueOrPullRequest": {
+            "timelineItems": { "nodes": [{ "source": linked }] }
+        } } } });
+        let details = serde_json::json!({ "data": { "d0": { "issueOrPullRequest": linked } } });
+        let gql = Scripted(std::sync::Mutex::new(vec![details, found, search]));
+
+        let rows = read_reviews(&gql, &[], &[], "me", false)
+            .await
+            .unwrap_or_default();
+
+        assert_eq!(rows[0]["linked"][0]["repo"], "acme/web");
+        assert_eq!(rows[0]["linked"][0]["ci"], "failure");
+    }
 
     #[test]
     fn a_row_carries_the_items_and_dependencies_its_body_names() {

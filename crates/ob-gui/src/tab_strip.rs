@@ -240,7 +240,13 @@ impl Draw<'_> {
             }))
             .children(self.close(item.closable, &item.title, on_close))
             .children((self.index == self.active).then(|| self.underline()));
+        let height = if self.large {
+            size::TITLE_BAR
+        } else {
+            size::PANE_HEADER
+        };
         Tab::new()
+            .h(px(f32::from(height)))
             .group(self.group.clone())
             .aria_label(item.title)
             .child(content)

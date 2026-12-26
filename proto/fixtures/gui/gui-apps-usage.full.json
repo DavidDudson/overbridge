@@ -1,0 +1,28 @@
+{
+  "rows": [
+    {
+      "workspace": "w1",
+      "repo": "web",
+      "id": "site",
+      "cpuPct": 37.5,
+      "memoryKb": 153600,
+      "upSeconds": 600
+    },
+    {
+      "workspace": "w1",
+      "repo": "web",
+      "id": "docs",
+      "cpuPct": 12.5,
+      "memoryKb": 1572864,
+      "upSeconds": 45
+    },
+    {
+      "workspace": "review-7",
+      "repo": "web",
+      "id": "docs",
+      "cpuPct": 0,
+      "memoryKb": 512,
+      "upSeconds": 900
+    }
+  ]
+}

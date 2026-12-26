@@ -81,7 +81,9 @@ fn is_proposal(value: &Value) -> bool {
             && has_text(map, "file")
             && word(
                 "kind",
-                &["rules", "docs", "markdown", "comments", "code", "other"],
+                &[
+                    "rules", "docs", "markdown", "comments", "code", "other", "reply",
+                ],
             )
             && has_text(map, "why")
             && has_text(map, "diff")

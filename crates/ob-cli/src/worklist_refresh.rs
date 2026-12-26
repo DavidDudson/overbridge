@@ -2,7 +2,7 @@
 //!
 //! Input that cannot be judged (an odd config, a reply of an unexpected shape, a `gh` token in the environment) is refused before the list is handed over.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
@@ -14,8 +14,8 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::refresh::{Exit, Server};
 use crate::worklist_board::{
-    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_rows,
-    is_word_char, key_of, parse_project, project_rows, pull_rows,
+    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_login,
+    github_rows, is_word_char, key_of, parse_project, project_rows, pull_rows,
 };
 use crate::worklist_jira::{follow_blocked, jira_rows};
 use crate::worklist_join::{carry_joined, join_rows};
@@ -234,6 +234,10 @@ pub struct Read {
     pub waits: Vec<Value>,
     pub stale_waits: Vec<String>,
     pub reread_blockers: Vec<String>,
+    #[serde(default)]
+    pub viewers: Vec<String>,
+    #[serde(default)]
+    pub viewers_unread: bool,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -339,7 +343,14 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
         read.waits.extend(part.waits);
         read.stale_waits.extend(part.stale_waits);
         read.reread_blockers.extend(part.reread_blockers);
+        read.viewers.extend(part.viewers);
+        read.viewers_unread |= part.viewers_unread;
     }
+    let viewers = viewers_of(
+        previous,
+        read.viewers,
+        read.viewers_unread || !read.failed.is_empty() || !read.stale_facts.is_empty(),
+    );
     let mut fresh = read.rows;
 
     keep_facts(&last, &mut fresh, &read.stale_facts);
@@ -356,6 +367,12 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
 
     notes.extend(read.notes);
     let mut cache = json!({ "at": now, "rows": rows, "notes": notes });
+
+    if !viewers.is_empty()
+        && let Some(fields) = cache.as_object_mut()
+    {
+        fields.insert("viewers".to_owned(), json!(viewers));
+    }
 
     if !waits.is_empty()
         && let Some(fields) = cache.as_object_mut()
@@ -385,6 +402,46 @@ fn lacks_rows(last: &[Value], reads: &[Read]) -> bool {
         (!part.failed.is_empty() && !last.iter().any(|row| of_failed(row, &part.failed)))
             || part.unread.iter().any(|name| !held(name))
     })
+}
+
+fn viewers_of(previous: Option<&Value>, fresh: Vec<String>, incomplete: bool) -> BTreeSet<String> {
+    let mut viewers: BTreeSet<String> = fresh.into_iter().collect();
+
+    if incomplete && let Some(Value::Array(last)) = previous.and_then(|cache| cache.get("viewers"))
+    {
+        viewers.extend(last.iter().filter_map(Value::as_str).map(str::to_owned));
+    }
+
+    viewers
+}
+
+fn source_viewers(
+    ctx: &Ctx<'_>,
+    source: &Source,
+    rows: &[Value],
+    facts: bool,
+) -> (Vec<String>, bool) {
+    let (mut viewers, on_github): (Vec<String>, bool) = match source {
+        Source::Github { .. } => (Vec::new(), true),
+        Source::Jira { slugs, .. } => (
+            rows.iter()
+                .filter_map(|row| row.get("owner").and_then(Value::as_str))
+                .map(str::to_owned)
+                .collect(),
+            !slugs.is_empty(),
+        ),
+    };
+
+    let mut unread = false;
+
+    if facts && on_github {
+        match github_login(ctx) {
+            Ok(login) => viewers.push(login),
+            Err(_) => unread = true,
+        }
+    }
+
+    (viewers, unread)
 }
 
 /// A source that fails adds a note and no rows.
@@ -453,7 +510,11 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
 
     match rows {
         Ok(rows) => {
+            let (viewers, viewers_unread) = source_viewers(ctx, state, &rows, facts);
             let mut read = read_beside(ctx, state, rows, facts);
+
+            read.viewers = viewers;
+            read.viewers_unread = viewers_unread;
 
             if !facts || unread.is_some() {
                 read.stale_facts = repos_of(state);
@@ -1435,6 +1496,31 @@ mod tests {
                 stale.into_iter().map(str::to_owned).collect::<Vec<_>>(),
                 partial
             )
+        );
+    }
+
+    #[test]
+    fn viewers_are_the_names_read_and_an_incomplete_refresh_keeps_the_last_ones() {
+        let held = json!({"at":1,"rows":[],"notes":[],"viewers":["Ann B"]});
+        let complete = Read {
+            viewers: vec!["ann".to_owned(), "ann".to_owned()],
+            ..Read::default()
+        };
+        let incomplete = Read {
+            viewers: vec!["ann".to_owned()],
+            failed: vec!["ENG".to_owned()],
+            ..Read::default()
+        };
+
+        let no_login = Read {
+            viewers_unread: true,
+            ..Read::default()
+        };
+
+        assert_eq!(
+            [complete, incomplete, no_login]
+                .map(|read| merge(Some(&held), &[], vec![read], 5)["viewers"].clone()),
+            [json!(["ann"]), json!(["Ann B", "ann"]), json!(["Ann B"])]
         );
     }
 

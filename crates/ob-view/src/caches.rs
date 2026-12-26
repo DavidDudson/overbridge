@@ -73,21 +73,15 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
                 at: 0,
                 rows: Vec::new(),
                 columns: Vec::new(),
+                viewers: Vec::new(),
                 notes: Vec::new(),
             },
             |raw| Worklist {
                 at: raw.get("at").and_then(Value::as_u64).unwrap_or(0),
                 rows: rows_of::<WorkRow>(&raw),
                 columns: Vec::new(),
-                notes: raw
-                    .get("notes")
-                    .and_then(Value::as_array)
-                    .map_or_else(Vec::new, |notes| {
-                        notes
-                            .iter()
-                            .filter_map(|note| note.as_str().map(str::to_owned))
-                            .collect()
-                    }),
+                viewers: strings_of(&raw, "viewers"),
+                notes: strings_of(&raw, "notes"),
             },
         );
 
@@ -96,6 +90,17 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
         facts: worklist::Facts::default(),
         waits,
     }
+}
+
+fn strings_of(raw: &Value, key: &str) -> Vec<String> {
+    raw.get(key)
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect()
+        })
 }
 
 /// The review list's row, with the time the list was read.

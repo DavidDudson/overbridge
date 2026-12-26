@@ -393,3 +393,41 @@ fn a_cached_scan_matches_a_plain_one_and_rereads_only_a_new_process() {
         Some("other")
     );
 }
+
+#[test]
+fn a_group_sample_line_reads_memory_and_skips_zombies() {
+    let lines = [
+        "  101   100 S    2048 00:01:02",
+        "  102   100 Z       0 00:00:01",
+        "  103   100 S    bad  00:00:01",
+    ];
+
+    assert_eq!(
+        lines.map(ob_proc::parse::group_sample_line),
+        [
+            Some(ob_proc::GroupSample {
+                pid: 101,
+                pgid: 100,
+                rss_kb: 2048,
+                cpu_seconds: 62.0,
+            }),
+            None,
+            None,
+        ]
+    );
+}
+
+#[test]
+fn a_group_sample_from_stat_counts_resident_pages() {
+    let stat = "11 (no de) S 1 10 10 0 -1 0 0 0 0 0 150 50 0 0 20 0 1 0 500 1000000 300 0";
+
+    assert_eq!(
+        ob_proc::parse::group_sample_stat(11, stat, 4),
+        Some(ob_proc::GroupSample {
+            pid: 11,
+            pgid: 10,
+            rss_kb: 1200,
+            cpu_seconds: 2.0,
+        })
+    );
+}

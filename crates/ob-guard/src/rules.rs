@@ -90,6 +90,10 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
             r"\b(?:overbridge|ob|ws)\s+guard\s+(?:apply|reject)\b".to_owned(),
             format!("applying or rejecting a rule change is the user's: propose it with {PROPOSE_CALL} and the user decides"),
         ),
+        (
+            r"\b(?:overbridge|ob|ws)\s+propose-ui\b".to_owned(),
+            "deciding a proposal is the user's: submit it and call `propose_review`".to_owned(),
+        ),
         (r"\b(?:overbridge|ob|ws)\s+admin\b".to_owned(), "an admin workspace is started by the user, not by an agent".to_owned()),
         (
             r"\b(?:overbridge|ob|ws)\s+request\s+(?:approve|deny|revoke|ls|show|grants)\b".to_owned(),

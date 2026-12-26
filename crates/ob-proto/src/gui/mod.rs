@@ -983,6 +983,8 @@ pub struct Worklist {
     pub rows: Vec<WorkRow>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub viewers: Vec<String>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
 }
@@ -1170,6 +1172,13 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    AppStarter {
+        User => "user",
+        Agent => "agent",
+    }
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1192,6 +1201,12 @@ pub struct AppRow {
     pub log: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_over: Option<LeftOver>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_by: Option<AppStarter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_port: Option<u16>,
 }
 
 /// A checkout whose apps cannot be read, and why.
@@ -1201,6 +1216,23 @@ pub struct AppProblem {
     pub workspace: String,
     pub repo: String,
     pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUsage {
+    pub workspace: String,
+    pub repo: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_pct: Option<Figure>,
+    pub memory_kb: u64,
+    pub up_seconds: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AppsUsage {
+    pub rows: Vec<AppUsage>,
 }
 
 /// `GET /view/apps`: the apps of every workspace and Explore checkout.
@@ -1375,6 +1407,27 @@ pub struct RequestShown {
     pub origin: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaches: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<RequestScript>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestScript {
+    pub path: String,
+    pub warning: String,
+    pub lines: Vec<ScriptLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ScriptLine {
+    pub text: String,
+    pub outside: bool,
 }
 
 /// `GET /gui/requests`: what waits on the user, oldest first.

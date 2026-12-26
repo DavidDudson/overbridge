@@ -271,12 +271,12 @@ impl ToolCall {
             .take()
             .filter(|_| self.outcome.live())
             .map(|handler| {
-                Button::new(self.child("stop"), "Stop", &self.theme).on_click(
-                    move |event, window, cx| {
+                Button::new(self.child("stop"), "Stop", &self.theme)
+                    .in_bar()
+                    .on_click(move |event, window, cx| {
                         cx.stop_propagation();
                         handler(event, window, cx);
-                    },
-                )
+                    })
             });
         let what = div()
             .flex()
@@ -307,8 +307,8 @@ impl ToolCall {
             .flex()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .min_h(px(f32::from(size::TOOL_ROW)))
-            .px(px(f32::from(space::S8)))
+            .min_h(px(f32::from(size::PANE_HEADER)))
+            .px(px(f32::from(space::S12)))
             .border_1()
             .border_color(paint(&self.theme, None))
             .hover(move |style| style.bg(hull))
@@ -327,14 +327,7 @@ impl ToolCall {
                     .child(words)
             }))
             .children(changed)
-            // The button is taller than the row; holding it to the row's height keeps the rows below still.
-            .children(stop.map(|stop| {
-                div()
-                    .flex()
-                    .items_center()
-                    .h(px(f32::from(size::TOOL_ROW)))
-                    .child(stop)
-            }))
+            .children(stop)
             .when_some(self.on_toggle.take(), |row, handler| {
                 row.tab_index(0)
                     .focus_visible(move |style| style.border_color(focus))

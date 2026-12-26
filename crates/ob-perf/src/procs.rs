@@ -44,6 +44,8 @@ pub struct ProcNode {
     pub cpu_percent: f64,
     #[serde(rename = "rssKb")]
     pub rss_kb: f64,
+    #[serde(rename = "elapsedSeconds", default)]
+    pub elapsed_seconds: f64,
     pub children: Vec<Self>,
 }
 

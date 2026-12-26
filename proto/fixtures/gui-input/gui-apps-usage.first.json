@@ -1,0 +1,41 @@
+{
+  "nowMs": 1000000,
+  "apps": [
+    {
+      "workspace": "w1",
+      "repo": "web",
+      "id": "site",
+      "pid": 100,
+      "startedAtMs": 400000
+    },
+    {
+      "workspace": "w1",
+      "repo": "web",
+      "id": "docs",
+      "pid": 200,
+      "startedAtMs": 955000
+    },
+    {
+      "workspace": "review-7",
+      "repo": "web",
+      "id": "docs",
+      "pid": 300,
+      "startedAtMs": 100000
+    },
+    {
+      "workspace": "w1",
+      "repo": "web",
+      "id": "worker",
+      "pid": 400,
+      "startedAtMs": 100000
+    }
+  ],
+  "samples": [
+    {
+      "pid": 100,
+      "pgid": 100,
+      "rssKb": 2048,
+      "cpuSeconds": 5.5
+    }
+  ]
+}

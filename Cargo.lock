@@ -6391,6 +6391,7 @@ name = "ob-work"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-action",
  "ob-apps",
  "ob-argv",
  "ob-browser",

@@ -3,6 +3,7 @@ use gpui::{
 };
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Claim, ContextUse, Theme, Token};
+use ob_gui_views::{cpu_text, memory_text};
 use ob_proto::gui::perf::{PerfProcGroup, ProcKind, Procs};
 use ob_proto::gui::{Agent, AgentSettings};
 
@@ -109,20 +110,8 @@ fn branch(claims: &[Claim]) -> Option<String> {
 }
 
 fn usage(group: &PerfProcGroup) -> String {
-    let cpu = group.cpu_pct.get();
-    let kb = group.rss_kb.get();
-    let cpu = if cpu >= 10.0 {
-        format!("{cpu:.0}%")
-    } else {
-        format!("{cpu:.1}%")
-    };
-    let memory = if kb >= 1024.0 * 1024.0 {
-        format!("{:.1}G", kb / 1024.0 / 1024.0)
-    } else if kb >= 1024.0 {
-        format!("{:.0}M", kb / 1024.0)
-    } else {
-        format!("{kb:.0}K")
-    };
+    let cpu = cpu_text(group.cpu_pct.get());
+    let memory = memory_text(group.rss_kb.get());
 
     format!("cpu {cpu} \u{b7} {memory} \u{b7} {} procs", group.procs)
 }

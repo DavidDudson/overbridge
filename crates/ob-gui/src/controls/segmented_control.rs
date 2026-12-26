@@ -41,6 +41,7 @@ pub(crate) struct SegmentedControl {
     selected: usize,
     theme: Theme,
     show_focus: bool,
+    bar: bool,
     on_select: Option<OnSelect>,
 }
 
@@ -58,8 +59,14 @@ impl SegmentedControl {
             selected,
             theme: theme.clone(),
             show_focus: false,
+            bar: false,
             on_select: None,
         }
+    }
+
+    pub(crate) const fn in_bar(mut self) -> Self {
+        self.bar = true;
+        self
     }
 
     /// For the gallery.
@@ -82,7 +89,12 @@ impl RenderOnce for SegmentedControl {
         let (focus, focused) = focus_within(ElementId::from(self.id.clone()), window, cx);
         let colour = |token| paint(&self.theme, Some(token));
         let (selected, count) = (self.selected, self.options.len());
-        let height = px(f32::from(size::CONTROL - 2 * OUTLINE));
+        let (control, pad) = if self.bar {
+            (size::CONTROL_BAR, space::S12)
+        } else {
+            (size::CONTROL, space::S16)
+        };
+        let height = px(f32::from(control.saturating_sub(2 * OUTLINE)));
         let items = self.options.into_iter().enumerate().map(|(index, label)| {
             let on = index == selected;
             let (fill, ink) = if on {
@@ -94,7 +106,7 @@ impl RenderOnce for SegmentedControl {
                 .label(label)
                 .checked(on)
                 .h(height)
-                .px(px(f32::from(space::S12)))
+                .px(px(f32::from(pad)))
                 .rounded_none()
                 .text_size(px(f32::from(text::LABEL.size)))
                 .bg(colour(fill))
