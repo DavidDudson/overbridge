@@ -23,6 +23,7 @@ const CAUSES: [&str; 9] = [
 type Waits = [f64; 9];
 
 /// One run's intervals, in epoch ms.
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Span<'a> {
     pub start: f64,
     pub run_start: f64,
@@ -155,7 +156,16 @@ pub(crate) fn compute(
             })
         })
         .collect();
+    of_spans(&spans, max_parallel, hour_offset_minutes)
+}
 
+/// [`compute`] over runs already read, in workspace order.
+#[must_use]
+pub(crate) fn of_spans(
+    spans: &[Span<'_>],
+    max_parallel: Option<f64>,
+    hour_offset_minutes: f64,
+) -> Value {
     let mut hours: Vec<(i64, Tally)> = Vec::new();
     let mut total = Tally::default();
     for (idx, run) in spans.iter().enumerate() {
@@ -173,7 +183,7 @@ pub(crate) fn compute(
         head.runs += 1.0;
         total.runs += 1.0;
         if run.run_start > run.start {
-            let (depth, waited, cap) = wait_facts(&spans, idx, run, max_parallel);
+            let (depth, waited, cap) = wait_facts(spans, idx, run, max_parallel);
             let cap_ms = cap.unwrap_or(0.0);
             let gate_ms = cap.map_or(0.0, |ch| (waited - ch).max(0.0));
             let rest = (waited - run.waits.map_or(0.0, total_wait)).max(0.0);

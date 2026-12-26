@@ -430,6 +430,17 @@ An armada runs an epic or a set of tickets: a list of items and what each waits 
 - `pr` mode: an item starts once its blocker's PR is up, on top of that branch. `stack.style: gh-stack` also links the PRs with `gh stack link`; `branch` only bases them; `none` follows merge rules. A stack is linear and at most `stack.max-depth` deep.
 - The watch runs it (`watch.enabled`). Root `config.yml` holds `armada.mode` and `armada.max-parallel`.
 
+## How many workspaces
+
+Past some number of active workspaces, checks mostly wait in the queue and no more get done. overbridge learns that number for each repo on this machine from the last 7 days of checks: the ideal is the most workspaces at which a check waited under 10 s on average, and the max the most under 30 s. With too little history both are 8. `overbridge history --by capacity` shows the figures.
+
+A workspace is active when it ran or queued a check, or was created, in the last 30 minutes, and is not exited, iceboxed, admin or a review.
+
+- Over the ideal, `start` and `new` warn, and armadas start and thaw nothing.
+- Over the max, an agent's `start` or `new` asks you for permission. Your own are never blocked.
+
+Root `config.yml`: `max-workspaces: dynamic` (default), a number that sets both, or `off`.
+
 ## Claude Code plugin
 
 `plugin/` skills:
@@ -1125,6 +1136,7 @@ commit an `overbridge.yml` to, and for your own settings rather than the repo's.
 ```yaml
 version: 1
 agent: claude         # the agent a new workspace runs: claude (see Agent)
+max-workspaces: dynamic # or a number, or off (see How many workspaces)
 defaults:             # under every repo's overbridge.yml
   ide: zed
   project-management:
@@ -1726,7 +1738,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`. On a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` folds the history into time totals. Flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|asks|cache|blocked|hooks|jobs|calls|context`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`.
+`overbridge history` folds the history into time totals. Flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|asks|cache|blocked|hooks|jobs|calls|context|capacity`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`.
 
 Turn time splits into model, tool time, time **blocked on the user**, **idle** time, and the checks by group.
 
@@ -1887,6 +1899,18 @@ The format is versioned and documented in [docs/stats-export.md](stats-export.md
 - `overbridge artifacts view <id> [--raw]`: the artifact rendered for the terminal; `<ws>:<id>` reaches another workspace's.
 - `overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title t] [file|-]`: register content that has no file of its own (the `ship-pr` skill registers each PR body). A title with no heading in the text is added as one.
 - `overbridge artifacts viewer [--ws name | --all]`: the overlay a sidebar's `A` opens: a list on the left, the chosen artifact rendered on the right. `j/k`, space/`b` and the wheel scroll, `n/p` pick another, `w` flips between this workspace and all of them, `r` refreshes, `q` closes. On an orchestration tab `A` opens it over every workspace.
+
+### Workspace steps
+
+Each workspace's step list follows the kind of its item: spike, performance, bug or feature, read from the item's labels and
+the type of its title (`perf(x): …`). A spike ends at its posted outcome and filed follow-ups; a performance item owes a
+before and an after benchmark. The root `config.yml` adds more words per kind:
+
+```yaml
+state:
+  kinds:
+    - { kind: performance, words: [speed] }
+```
 
 ### Tab sidebar
 

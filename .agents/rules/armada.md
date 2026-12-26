@@ -12,6 +12,7 @@ paths:
 - Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
 - Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
 - Keep a gh-stack chain linear: one workspace a ticket, joined with `gh stack link`.
+- Start and thaw no item while the active workspaces are at or over the ideal (`ob-life/src/capacity.rs`). An armada never asks.
 - Freeze a blocked item's workspace, never remove it. Thaw it only with an inbox message.
 - Keep the `armada` config section root-only: it starts agents unattended.
 - Let a workspace's agent run only `armada ls`, `status` and `blocked`.

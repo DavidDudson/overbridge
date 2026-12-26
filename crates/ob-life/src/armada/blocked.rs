@@ -54,6 +54,7 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     store::change(ctx, &name, |armada| {
         let limits = Limits {
             max_parallel: usize::MAX,
+            open: usize::MAX,
             repo: &repo,
         };
 

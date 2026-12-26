@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 const ROOT_KEYS: &[&str] = &[
     "version",
+    "max-workspaces",
     "defaults",
     "owners",
     "repos",
@@ -377,6 +378,24 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     Ok(assemble(file, out, defaults, owners, repos))
 }
 
+/// `max-workspaces` is kept only when set: unset reads as `dynamic`.
+fn parse_max_workspaces(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
+    let Some(val) = def(raw, "max-workspaces") else {
+        return;
+    };
+    let valid = matches!(val.as_str(), Some("dynamic" | "off"))
+        || val.as_u64().is_some_and(|count| count > 0);
+
+    if valid {
+        out.insert("maxWorkspaces".into(), val.clone());
+    } else {
+        pred.add(
+            "max-workspaces",
+            "expected dynamic, off or a positive integer",
+        );
+    }
+}
+
 /// Returns the priority classes.
 fn parse_root_agent_settings(pred: &mut Problems, raw: &Obj, out: &mut Obj) -> Option<Vec<Value>> {
     out.insert(
@@ -397,6 +416,7 @@ fn parse_root_agent_settings(pred: &mut Problems, raw: &Obj, out: &mut Obj) -> O
         "githubOrgs".into(),
         json!(pred.string_list(raw, "github-orgs", "").unwrap_or_default()),
     );
+    parse_max_workspaces(pred, raw, out);
     let classes = parse_classes(pred, raw);
     let agent_text = pred.string(raw, "agent", "", false);
     out.insert(

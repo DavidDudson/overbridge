@@ -1,15 +1,20 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
 use std::collections::{BTreeSet, HashSet};
+use std::ops::{Range, RangeInclusive};
 
-use ob_diff::FileDiff;
+use ob_diff::{FileDiff, LineKind};
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
+use ob_proto::gui::{ItemNote, ItemStatus};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comment, Comments, Side};
 use crate::copy::rows_text;
 use crate::findings::Findings;
-use crate::focus::{FileFocus, hidden, hides_change, reasons, safe_to_skip, shown};
+use crate::focus::{
+    FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
+};
+use crate::fold::{Own, pad, places};
 use crate::list::{ListRow, RepoSection, list_rows};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
@@ -25,7 +30,12 @@ pub enum Move {
 
 #[derive(Debug, Clone)]
 pub struct DiffState {
+    /// As drawn: a file focused by function has its hunks padded with unchanged lines.
     files: Vec<FileDiff>,
+    /// As the diff reads; patches are built from these.
+    source: Vec<FileDiff>,
+    padded: Vec<Option<Own>>,
+    opened_lines: Opened,
     mode: Mode,
     folds: Folds,
     /// In file order; a file without one is drawn whole.
@@ -54,6 +64,9 @@ impl DiffState {
         let folds = Folds::new();
         let layout = Layout::build(&files, mode, &folds);
         Self {
+            source: files.clone(),
+            padded: Vec::new(),
+            opened_lines: Opened::new(),
             files,
             mode,
             folds,
@@ -83,6 +96,7 @@ impl DiffState {
         next.everything = self.everything;
         next.relaxed = self.relaxed;
         next.opened.clone_from(&self.opened);
+        next.opened_lines.clone_from(&self.opened_lines);
         next.comments.clone_from(&self.comments);
         next.repos.clone_from(&self.repos);
         next.threads_hidden = self.threads_hidden;
@@ -95,9 +109,107 @@ impl DiffState {
 
     pub fn set_focus(&mut self, focus: Vec<Option<FileFocus>>, height: usize) {
         if focus != self.focus {
+            let on = self.cursor_line();
             self.focus = focus;
+            self.repad();
             self.relayout(height);
+            if let Some((id, no, kind)) = on {
+                self.goto_line_of(id, no, kind, height);
+            }
         }
+    }
+
+    /// The hunk line under the cursor by what it says, which outlives a change of padding.
+    fn cursor_line(&self) -> Option<(HunkId, usize, LineKind)> {
+        let Anchor::Line(id, line) = anchor_of(self.layout.row(self.cursor)?) else {
+            return None;
+        };
+        let text = line_of(&self.files, id, line)?;
+        Some((id, text.no, text.kind))
+    }
+
+    fn goto_line_of(&mut self, id: HunkId, no: usize, kind: LineKind, height: usize) {
+        let hunk = self
+            .files
+            .get(id.file)
+            .and_then(|file| file.hunks.get(id.hunk));
+        let line = hunk.and_then(|hunk| {
+            hunk.lines
+                .iter()
+                .position(|text| text.no == no && text.kind == kind)
+        });
+        let rows = self.layout.window(0, self.layout.len());
+        if let Some(row) = line.and_then(|line| anchor::find(rows, Anchor::Line(id, line))) {
+            self.cursor = row;
+            self.reveal(height);
+        }
+    }
+
+    fn repad(&mut self) {
+        let (files, padded) = self
+            .source
+            .iter()
+            .enumerate()
+            .map(|(at, file)| {
+                let source = self.focus.get(at).and_then(Option::as_ref);
+                source
+                    .and_then(|focus| focus.note.source.as_ref())
+                    .and_then(|source| pad(file, source))
+                    .map_or_else(|| (file.clone(), None), |(file, own)| (file, Some(own)))
+            })
+            .unzip();
+        self.files = files;
+        self.padded = padded;
+    }
+
+    /// The diff as it was read, without the lines padding added.
+    #[must_use]
+    pub fn source_files(&self) -> &[FileDiff] {
+        &self.source
+    }
+
+    /// The lines of a hunk that the diff itself holds.
+    fn own(&self, id: HunkId) -> Option<Range<usize>> {
+        let lines = self.files.get(id.file)?.hunks.get(id.hunk)?.lines.len();
+        let own = self.padded.get(id.file).and_then(Option::as_ref);
+        Some(
+            own.and_then(|own| own.get(id.hunk).cloned())
+                .unwrap_or(0..lines),
+        )
+    }
+
+    /// Opens the lines a gap row left out. False off a gap row.
+    pub fn open_gap(&mut self, height: usize) -> bool {
+        let Some(&Row::Gap { id, from, lines }) = self.layout.row(self.cursor) else {
+            return false;
+        };
+        let Some(file) = self.files.get(id.file) else {
+            return false;
+        };
+        let Some(hunk) = file.hunks.get(id.hunk) else {
+            return false;
+        };
+        let first = hunk.lines.first().map_or(1, |text| text.no);
+        let mut places = places(first, &hunk.lines).skip(from).take(lines);
+        let Some(start) = places.next() else {
+            return false;
+        };
+        let end = places.last().unwrap_or(start);
+        let Some(key) = self.open_key(id.file) else {
+            return false;
+        };
+        self.opened_lines.insert((key, start, end));
+        self.relayout(height);
+        true
+    }
+
+    /// Why the changes a gap leaves out are hidden.
+    #[must_use]
+    pub fn gap_reason(&self, id: HunkId, from: usize, lines: usize) -> Option<&'static str> {
+        let note = &self.focus.get(id.file)?.as_ref()?.note;
+        let hunk = self.files.get(id.file)?.hunks.get(id.hunk)?;
+        let left_out = from..from.saturating_add(lines);
+        safe_to_skip(reason_in(hunk, note.hunks.get(id.hunk)?, left_out)?)
     }
 
     #[must_use]
@@ -182,6 +294,127 @@ impl DiffState {
             self.open_file(file, height);
         }
         true
+    }
+
+    #[must_use]
+    pub fn on_gap(&self) -> bool {
+        matches!(self.layout.row(self.cursor), Some(Row::Gap { .. }))
+    }
+
+    #[must_use]
+    pub fn on_item(&self) -> bool {
+        matches!(self.layout.row(self.cursor), Some(Row::Item { .. }))
+    }
+
+    #[must_use]
+    pub fn item(&self, file: usize, item: usize) -> Option<&ItemNote> {
+        self.focus.get(file)?.as_ref()?.note.items.get(item)
+    }
+
+    /// From an item row to the item's first changed line, showing the whole file when the focused view or a fold left
+    /// it out. False off an item row, or when the diff holds no line of the item.
+    pub fn goto_item(&mut self, height: usize) -> bool {
+        let Some(&Row::Item { file, item }) = self.layout.row(self.cursor) else {
+            return false;
+        };
+        let Some(item) = self.item(file, item) else {
+            return false;
+        };
+        let old = item.status == ItemStatus::Removed;
+        let line = |at: u32| usize::try_from(at).unwrap_or(usize::MAX);
+        let lines = line(item.start)..=line(item.end);
+        if let Some(row) = self.changed_row(file, &lines, old) {
+            return self.jump(Some(row), height);
+        }
+        self.folds.retain(|id| id.file != file);
+        if !self.is_open(file) {
+            self.set_open(file, true, height);
+        }
+        self.relayout(height);
+        let row = self.item_row(file, &lines, old);
+        self.jump(row, height)
+    }
+
+    /// The first drawn row of `file` that changes one of `lines` on a side, else the first that shows one.
+    fn item_row(&self, file: usize, lines: &RangeInclusive<usize>, old: bool) -> Option<usize> {
+        self.changed_row(file, lines, old).or_else(|| {
+            self.layout
+                .window(0, self.layout.len())
+                .iter()
+                .position(|row| {
+                    self.row_line(row, old)
+                        .is_some_and(|(id, no, _)| id.file == file && lines.contains(&no))
+                })
+        })
+    }
+
+    /// As `item_row`, but only a row that changes the item. On the new side that includes a line removed inside it.
+    fn changed_row(&self, file: usize, lines: &RangeInclusive<usize>, old: bool) -> Option<usize> {
+        self.layout
+            .window(0, self.layout.len())
+            .iter()
+            .position(|row| {
+                let changed = self.row_line(row, old).is_some_and(|(id, no, kind)| {
+                    id.file == file && lines.contains(&no) && kind != LineKind::Context
+                });
+                changed || (!old && self.removes_inside(row, file, lines))
+            })
+    }
+
+    fn removes_inside(&self, row: &Row, file: usize, lines: &RangeInclusive<usize>) -> bool {
+        let (id, at) = match *row {
+            Row::Removed { id, line }
+            | Row::Pair {
+                id,
+                removed: Some(line),
+                ..
+            } => (id, line),
+            Row::File { .. }
+            | Row::Item { .. }
+            | Row::Note { .. }
+            | Row::Loose { .. }
+            | Row::Thread { .. }
+            | Row::Hidden { .. }
+            | Row::Why { .. }
+            | Row::Risk { .. }
+            | Row::Hunk { .. }
+            | Row::Context { .. }
+            | Row::Added { .. }
+            | Row::Pair { removed: None, .. }
+            | Row::Gap { .. } => return false,
+        };
+        let before = (0..at)
+            .rev()
+            .filter_map(|line| line_of(&self.files, id, line))
+            .find(|line| line.kind != LineKind::Removed);
+        id.file == file
+            && before.is_some_and(|line| lines.contains(&line.no) && line.no < *lines.end())
+    }
+
+    /// The line a row shows of one side: its hunk, its number on that side and its kind.
+    fn row_line(&self, row: &Row, old: bool) -> Option<(HunkId, usize, LineKind)> {
+        let (id, at, was) = match *row {
+            Row::Removed { id, line } | Row::Added { id, line } => (id, Some(line), None),
+            Row::Pair { id, removed, added } => (id, if old { removed } else { added }, None),
+            Row::Context { id, line, old: was } => (id, Some(line), old.then_some(was)),
+            Row::File { .. }
+            | Row::Item { .. }
+            | Row::Note { .. }
+            | Row::Loose { .. }
+            | Row::Thread { .. }
+            | Row::Hidden { .. }
+            | Row::Why { .. }
+            | Row::Risk { .. }
+            | Row::Hunk { .. }
+            | Row::Gap { .. } => return None,
+        };
+        let line = line_of(&self.files, id, at?)?;
+        let side = match line.kind {
+            LineKind::Added => !old,
+            LineKind::Removed => old,
+            LineKind::Context => true,
+        };
+        side.then_some((id, was.unwrap_or(line.no), line.kind))
     }
 
     pub fn open_file(&mut self, file: usize, height: usize) -> bool {
@@ -479,7 +712,8 @@ impl DiffState {
             Row::File { file }
             | Row::Note { file, .. }
             | Row::Why { file }
-            | Row::Risk { file, .. } => Some(*file),
+            | Row::Risk { file, .. }
+            | Row::Item { file, .. } => Some(*file),
             Row::Hidden { file } | Row::Thread { file, .. } => *file,
             Row::Hunk { id, .. }
             | Row::Context { id, .. }
@@ -583,6 +817,7 @@ impl DiffState {
     pub fn draft_comment(&self, side: Side) -> Option<Comment> {
         let row = self.layout.row(self.cursor)?;
         let line = match (row, anchor_of(row)) {
+            (Row::Gap { .. }, _) => return None,
             (
                 Row::Pair {
                     removed: Some(removed),
@@ -677,8 +912,31 @@ impl DiffState {
     /// For `PatchAction`. `None` on a file header or a file that cannot be patched by hunk.
     #[must_use]
     pub fn cursor_hunk_patch(&self) -> Option<String> {
-        let id = hunk_of(self.layout.row(self.cursor)?)?;
-        hunk_patch(self.files.get(id.file)?, id.hunk)
+        let row = self.layout.row(self.cursor)?;
+        let id = hunk_of(row)?;
+        let own = self.own(id)?;
+        let held = |line: Option<usize>| line.is_some_and(|line| own.contains(&line));
+        let on_hunk = match *row {
+            Row::Context { line, .. } | Row::Removed { line, .. } | Row::Added { line, .. } => {
+                held(Some(line))
+            }
+            Row::Pair { removed, added, .. } => held(removed) || held(added),
+            Row::Gap { from, lines, .. } => {
+                from < own.end && from.saturating_add(lines) > own.start
+            }
+            Row::File { .. }
+            | Row::Item { .. }
+            | Row::Note { .. }
+            | Row::Loose { .. }
+            | Row::Thread { .. }
+            | Row::Hidden { .. }
+            | Row::Why { .. }
+            | Row::Risk { .. }
+            | Row::Hunk { .. } => true,
+        };
+        on_hunk
+            .then(|| hunk_patch(self.source.get(id.file)?, id.hunk))
+            .flatten()
     }
 
     /// New-file line of a context or added row, first line of a header's hunk, none on a file header. A removed row gives its old number, the nearest place the file still has.
@@ -692,13 +950,26 @@ impl DiffState {
                 Some((file?, line.and_then(|line| usize::try_from(line).ok())))
             }
             Anchor::File(file) => Some((file, None)),
+            Anchor::Item(file, item) => {
+                let item = self.item(file, item);
+                let line = item
+                    .filter(|item| item.status != ItemStatus::Removed)
+                    .and_then(|item| usize::try_from(item.start).ok());
+                Some((file, line))
+            }
             Anchor::Risk(file, risk) => {
                 let lines = self.risks.get(risk).and_then(|risk| risk.lines);
                 Some((file, lines.and_then(|(from, _)| usize::try_from(from).ok())))
             }
             Anchor::Note(file, note) => Some((file, self.findings.get(note).map(|held| held.line))),
             Anchor::Hunk(id) => {
-                let first = self.files.get(id.file)?.hunks.get(id.hunk)?.lines.first()?;
+                let first = self
+                    .source
+                    .get(id.file)?
+                    .hunks
+                    .get(id.hunk)?
+                    .lines
+                    .first()?;
                 Some((id.file, Some(first.no)))
             }
             Anchor::Line(id, line) => Some((id.file, Some(line_of(&self.files, id, line)?.no))),
@@ -724,16 +995,42 @@ impl DiffState {
         }
     }
 
+    /// A comment stays on screen where its line is one the padding brought.
+    fn reveal_commented(&self, plain: &mut [Shown]) {
+        let commented = self.comments.locate_all(&self.files, &self.repos);
+        for (id, line) in commented.into_iter().flatten() {
+            if let Some(Shown::Lines(hunks)) = plain.get_mut(id.file)
+                && let Some(shown) = hunks.get_mut(id.hunk).and_then(|lines| lines.get_mut(line))
+            {
+                *shown = true;
+            }
+        }
+    }
+
     fn relayout(&mut self, height: usize) {
         let anchor = self.layout.row(self.cursor).map(anchor_of);
         let notes = self.findings.notes(&self.files);
         let loose = self.findings.loose(&self.files);
-        let mut mask = shown(&self.files, &self.focus, self.relaxed);
-        // A file with a held finding is drawn whole: focus must not hide what a review flagged.
+        let mut mask = shown(
+            &self.files,
+            &self.focus,
+            &self.padded,
+            self.relaxed,
+            &self.opened_lines,
+        );
+        let mut plain: Vec<Shown> = self
+            .files
+            .iter()
+            .enumerate()
+            .map(|(at, file)| unpadded(file, self.padded.get(at).and_then(Option::as_ref)))
+            .collect();
+        self.reveal_commented(&mut plain);
+        // A file with a held finding shows every line of the diff: focus must not hide what a review flagged.
         let risks = self.risks.placed(&self.files);
-        for ((file, under), flagged) in mask.iter_mut().zip(&notes).zip(&risks) {
+        for (((file, under), flagged), plain) in mask.iter_mut().zip(&notes).zip(&risks).zip(&plain)
+        {
             if !under.is_empty() || !flagged.is_empty() {
-                *file = Shown::All;
+                reveal_diff(file, plain);
             }
         }
         let threads = if self.threads_hidden {
@@ -741,24 +1038,32 @@ impl DiffState {
         } else {
             self.threads.placed(&self.files, &self.toggled_threads)
         };
-        for (file, spots) in mask.iter_mut().zip(&threads.files) {
+        for ((file, spots), plain) in mask.iter_mut().zip(&threads.files).zip(&plain) {
             if !spots.is_empty() {
-                *file = Shown::All;
+                reveal_diff(file, plain);
             }
         }
         let listed = self.hidden_files(&mask);
         for (file, shown) in mask.iter_mut().enumerate() {
-            if self.is_open(file) {
-                *shown = Shown::All;
+            if self.is_open(file)
+                && let Some(plain) = plain.get(file)
+            {
+                shown.clone_from(plain);
             }
         }
         self.mask = mask;
         let (applied, listed): (&[Shown], &[usize]) = if self.everything {
-            (&[], &[])
+            (&plain, &[])
         } else {
             (&self.mask, &listed)
         };
+        let items: Vec<usize> = self
+            .focus
+            .iter()
+            .map(|focus| focus.as_ref().map_or(0, |focus| focus.note.items.len()))
+            .collect();
         let extras = Extras {
+            items: &items,
             shown: applied,
             notes: &notes,
             loose: &loose,
@@ -820,10 +1125,25 @@ pub(crate) fn shifted(from: usize, step: Move, max: usize) -> usize {
     }
 }
 
+/// Adds the diff's own lines to a mask drawn by function; any other file is drawn whole.
+fn reveal_diff(mask: &mut Shown, plain: &Shown) {
+    match (mask, plain) {
+        (Shown::Folded(mask), Shown::Lines(own)) => {
+            for (shown, own) in mask.iter_mut().zip(own) {
+                for (shown, own) in shown.iter_mut().zip(own) {
+                    *shown |= *own;
+                }
+            }
+        }
+        (mask, plain) => mask.clone_from(plain),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ob_action::{HeldMark, Tier};
     use ob_diff::parse_diff;
+    use ob_proto::gui::FileNote;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -854,6 +1174,80 @@ diff --git a/b.rs b/b.rs
 
     fn state() -> DiffState {
         DiffState::new(parse_diff(DIFF).unwrap_or_default(), Mode::Split)
+    }
+
+    fn listed(status: ItemStatus, start: u32) -> ItemNote {
+        ItemNote {
+            status,
+            name: "f".to_owned(),
+            from: None,
+            signature: false,
+            guess: false,
+            start,
+            end: start,
+        }
+    }
+
+    #[test]
+    fn an_item_row_goes_to_the_items_changed_line_on_its_side() {
+        let mut diff = state();
+        let focus = FileFocus {
+            note: FileNote {
+                path: "a.rs".to_owned(),
+                hidden: false,
+                reason: None,
+                same_as: None,
+                hunks: Vec::new(),
+                items: vec![
+                    listed(ItemStatus::Added, 21),
+                    listed(ItemStatus::Removed, 3),
+                ],
+                source: None,
+            },
+            context: 3,
+            relaxed_context: 3,
+        };
+        diff.set_focus(vec![Some(focus), None], 20);
+
+        // Rows 1 and 2 are the two items, under the file header at row 0.
+        let got: Vec<Option<(usize, Option<usize>)>> = [1, 2]
+            .into_iter()
+            .map(|row| {
+                diff.pick_row(row, 20);
+                assert!(diff.goto_item(20), "row {row}");
+                diff.cursor_target()
+            })
+            .collect();
+
+        assert_eq!(got, vec![Some((0, Some(21))), Some((0, Some(3)))]);
+    }
+
+    #[test]
+    fn an_item_that_only_lost_a_line_goes_to_that_line() {
+        let text =
+            "diff --git a/c.rs b/c.rs\n--- a/c.rs\n+++ b/c.rs\n@@ -1,3 +1,2 @@\n a\n-b\n c\n";
+        let mut diff = DiffState::new(parse_diff(text).unwrap_or_default(), Mode::Inline);
+        let focus = FileFocus {
+            note: FileNote {
+                path: "c.rs".to_owned(),
+                hidden: false,
+                reason: None,
+                same_as: None,
+                hunks: Vec::new(),
+                items: vec![ItemNote {
+                    end: 2,
+                    ..listed(ItemStatus::Changed, 1)
+                }],
+                source: None,
+            },
+            context: 3,
+            relaxed_context: 3,
+        };
+        diff.set_focus(vec![Some(focus)], 20);
+        diff.pick_row(1, 20);
+
+        assert!(diff.goto_item(20));
+        assert_eq!(diff.cursor_target(), Some((0, Some(2))));
     }
 
     #[test]

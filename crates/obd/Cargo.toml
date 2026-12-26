@@ -42,6 +42,8 @@ ob-bindings = { path = "../ob-bindings" }
 ob-bindings-run = { path = "../ob-bindings-run" }
 ob-config = { path = "../ob-config" }
 ob-diff = { path = "../ob-diff" }
+ob-items = { path = "../ob-items" }
+ob-units = { path = "../ob-units" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
 getrandom.workspace = true

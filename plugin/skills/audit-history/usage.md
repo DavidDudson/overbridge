@@ -8,6 +8,7 @@ Run as tool calls in one script. Big replies are saved to a file: read it with `
 
 ```text
 mcp__overbridge__history {"hours": "168", "by": "total"}     # time split, tools, bash classes, skills, checks, groups, tokens, compaction, subagents
+mcp__overbridge__history {"by": "capacity"}                    # active workspaces each repo runs well (ideal, max, wait by count)
 mcp__overbridge__history {"hours": "168", "by": "queue"}     # check-queue wait by cause (queue, headOfLine, heavy, cpu, memory), per hour, maxParallel
 mcp__overbridge__history {"hours": "168", "by": "context"}   # context added per tool and per load source (skill/agent listings, memory, nested rules, hooks)
 mcp__overbridge__history {"hours": "168", "by": "commands"}  # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls

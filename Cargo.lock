@@ -5580,6 +5580,7 @@ dependencies = [
  "ob-gui-api",
  "ob-proto",
  "pretty_assertions",
+ "rstest",
  "tempfile",
 ]
 
@@ -5722,6 +5723,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-items"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-units",
+ "pretty_assertions",
+ "rstest",
+ "tree-sitter",
+ "tree-sitter-rust",
+ "tree-sitter-typescript",
+]
+
+[[package]]
 name = "ob-job"
 version = "0.1.0-dev"
 dependencies = [
@@ -5769,6 +5782,7 @@ dependencies = [
  "ob-git",
  "ob-glob",
  "ob-guard",
+ "ob-history",
  "ob-history-native",
  "ob-ids",
  "ob-inbox",
@@ -5989,6 +6003,7 @@ dependencies = [
  "ob-mux",
  "ob-recommend",
  "ob-spawn",
+ "ob-state",
  "ob-ws",
  "pretty_assertions",
  "regex",
@@ -6448,6 +6463,7 @@ dependencies = [
  "ob-prlist",
  "ob-proto",
  "ob-request",
+ "ob-section",
  "ob-shellview",
  "ob-stacks",
  "ob-state",
@@ -6514,6 +6530,7 @@ dependencies = [
  "ob-spawn",
  "ob-stack",
  "ob-stacks",
+ "ob-state",
  "ob-task",
  "ob-termtext",
  "ob-turn",
@@ -6640,6 +6657,7 @@ dependencies = [
  "ob-history-native",
  "ob-ids",
  "ob-inbox",
+ "ob-items",
  "ob-job",
  "ob-launch",
  "ob-localreview",
@@ -6660,6 +6678,7 @@ dependencies = [
  "ob-sweep",
  "ob-task",
  "ob-turn",
+ "ob-units",
  "ob-view",
  "ob-watch",
  "ob-work",
@@ -9669,6 +9688,16 @@ name = "tree-sitter-rust"
 version = "0.24.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-typescript"
+version = "0.23.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
 dependencies = [
  "cc",
  "tree-sitter-language",

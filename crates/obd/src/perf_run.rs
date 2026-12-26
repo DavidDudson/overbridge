@@ -33,6 +33,7 @@ struct Inner {
     last_error: Mutex<Option<String>>,
     views: PerfViews,
     analytics: OnceLock<AnalyticsHandle>,
+    parts: ob_history_native::Parts,
     tops: OnceLock<TopStore>,
 }
 
@@ -60,6 +61,7 @@ impl PerfHandle {
                 last_error: Mutex::new(None),
                 views: PerfViews::default(),
                 analytics: OnceLock::new(),
+                parts: ob_history_native::Parts::default(),
                 tops: OnceLock::new(),
             }),
         }
@@ -139,7 +141,13 @@ impl Inner {
             .map_or_else(
                 || ob_history_native::fold_perf(&self.meta, ob_task::counts_of, &tops),
                 |logs| {
-                    ob_history_native::fold_perf_from(&self.meta, logs, ob_task::counts_of, &tops)
+                    ob_history_native::fold_perf_held(
+                        &self.meta,
+                        logs,
+                        &self.parts,
+                        ob_task::counts_of,
+                        &tops,
+                    )
                 },
             )
             .map_err(|why| why.0)?;
