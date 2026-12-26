@@ -194,6 +194,39 @@ fn a_user_only_setting_or_a_bad_pair_is_refused_before_anything_is_written() -> 
 }
 
 #[test]
+fn the_orchestrators_effort_is_stored_for_the_user_and_refused_to_an_agent() -> Res<()> {
+    let server = Server::start("rootmodel");
+    session(&server)?;
+    let world = world("go")?;
+
+    let refused = run_as(
+        &server,
+        &world,
+        &["model", "@root", "--effort", "low"],
+        &[("CLAUDECODE", "1")],
+    )?;
+    let set = run(&server, &world, &["model", "@root", "--effort", "low"])?;
+
+    assert_eq!(
+        (refused.code, refused.err.as_str()),
+        (
+            1,
+            "overbridge: only the user can change the orchestrator's model or effort"
+        )
+    );
+    assert_eq!(
+        (set.code, set.out.as_str()),
+        (0, "@root set. It applies at the orchestrator's next start")
+    );
+    assert_eq!(
+        state(&world)?["orchestrator"]["launch"],
+        json!({"env": {}, "args": ["--effort", "low"]})
+    );
+
+    Ok(())
+}
+
+#[test]
 fn keep_launch_restarts_on_the_stored_settings() -> Res<()> {
     let server = Server::start("keeplaunch");
     session(&server)?;

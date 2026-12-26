@@ -5,6 +5,7 @@ use ob_ws::LaunchRole;
 use crate::Failure;
 use crate::invocation::{Vars, invoke};
 use crate::locked::locked;
+use crate::orchestration::launch_of;
 use crate::site::{Site, own_command};
 
 /// Marks where the supervisor changes the argv, to find it again in an invocation built around it.
@@ -38,6 +39,9 @@ pub fn supervised(
     ws: &str,
     process_env: &Vars,
 ) -> Result<Supervised, Failure> {
+    if ws == "@root" {
+        return orchestrator(site, ws, process_env);
+    }
     let role = LaunchRole::Implementer;
     let extra = [EXTRA_MARKER.to_owned()];
     let built = invoke(site, ws, role, &extra, process_env)?;
@@ -51,4 +55,17 @@ pub fn supervised(
         .collect();
 
     Ok(Supervised { head, tail, env })
+}
+
+fn orchestrator(site: &mut Site<'_>, tab: &str, process_env: &Vars) -> Result<Supervised, Failure> {
+    let launch = launch_of(site, tab, vec![EXTRA_MARKER.to_owned()], process_env)?;
+    let argv = locked(&own_command(site.var), tab, &launch.argv);
+    let (head, tail) = split_marker(&argv)
+        .ok_or_else(|| Failure::say("the launch command hides the agent's arguments".to_owned()))?;
+
+    Ok(Supervised {
+        head,
+        tail,
+        env: launch.env,
+    })
 }

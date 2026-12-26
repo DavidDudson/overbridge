@@ -961,6 +961,9 @@ pub struct AgentSettings {
     /// A change waits for the turn in progress to end.
     #[serde(default)]
     pub pending: bool,
+    /// Why the last change was undone, for the orchestrator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// A workspace's agent file and last turn receipt.

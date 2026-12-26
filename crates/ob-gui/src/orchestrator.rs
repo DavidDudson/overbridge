@@ -1,21 +1,16 @@
 use gpui::{
-    AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _, div,
-    px, rgb,
+    AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _, div, px,
 };
-use ob_gui_api::metrics::{space, text};
-use ob_gui_api::{ContextUse, Theme, Token};
-use ob_proto::gui::{Agent, AgentState};
+use ob_gui_api::metrics::space;
+use ob_gui_api::{ContextUse, Theme};
+use ob_proto::gui::{Agent, AgentSettings, AgentState};
 
 use crate::agent_heading::context_fact;
-use crate::agent_picker;
-use crate::fonts::Typeset as _;
 use crate::pane_frame::PaneFrame;
-
-const HEADING: &str = "Orchestrator";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Facts {
-    model: Option<String>,
+    settings: Option<AgentSettings>,
     context: Option<ContextUse>,
     waits: Option<String>,
 }
@@ -24,6 +19,10 @@ impl Facts {
     /// Why the orchestrator waits on you, when it does; read without the chat thread.
     pub(crate) fn waits(&self) -> Option<&str> {
         self.waits.as_deref()
+    }
+
+    pub(crate) const fn settings(&self) -> Option<&AgentSettings> {
+        self.settings.as_ref()
     }
 
     pub(crate) fn apply(&mut self, body: &str) -> bool {
@@ -38,9 +37,7 @@ impl Facts {
         });
         let read = Self {
             waits,
-            model: agent
-                .settings
-                .map(|settings| agent_picker::picker(&settings, None).words()),
+            settings: agent.settings,
             context: agent.context.map(|found| ContextUse {
                 pct: found.pct,
                 compacted: found.compacted,
@@ -58,14 +55,8 @@ pub(crate) fn screen(
     content: AnyElement,
     keyboard: bool,
     facts: &Facts,
+    picker: Option<AnyElement>,
 ) -> AnyElement {
-    let model = facts.model.clone().map(|words| {
-        div()
-            .flex_none()
-            .typeset(text::LABEL)
-            .text_color(rgb(theme.color(Token::InkMuted).hex()))
-            .child(words)
-    });
     let gauge = facts.context.map(|used| context_fact(theme, used));
 
     let header = div()
@@ -73,15 +64,9 @@ pub(crate) fn screen(
         .w_full()
         .items_center()
         .gap(px(f32::from(space::S8)))
-        .child(
-            div()
-                .typeset(text::TITLE)
-                .text_color(rgb(theme.color(Token::InkBright).hex()))
-                .child(HEADING),
-        )
         .child(div().flex_1())
-        .children(model)
-        .children(gauge);
+        .children(gauge)
+        .children(picker);
 
     div()
         .size_full()
@@ -110,16 +95,19 @@ mod tests {
         let changes = [facts.apply(body), facts.apply(body), facts.apply("{}")];
 
         assert_eq!(changes, [true, false, false]);
+        let model = facts
+            .settings()
+            .and_then(|found| found.model.value.as_deref());
         assert_eq!(
-            facts,
-            Facts {
-                model: Some("Opus, High".to_owned()),
-                context: Some(ContextUse {
+            (model, facts.context, facts.waits()),
+            (
+                Some("opus"),
+                Some(ContextUse {
                     pct: 31,
                     compacted: false
                 }),
-                waits: None,
-            }
+                None
+            )
         );
     }
 

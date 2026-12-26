@@ -33,7 +33,7 @@ use ob_gui_views::{
     ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
     TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
 };
-use ob_proto::gui::{Components, LocalWork, TopMenu, WorkRow};
+use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -2830,7 +2830,14 @@ impl Shell {
     }
 
     fn apply_orchestrator(&mut self, view: &str, cx: &mut Context<'_, Self>) {
+        let undone = |facts: &orchestrator::Facts| facts.settings()?.error.clone();
+        let before = undone(&self.thread.facts);
         if self.thread.facts.apply(view) {
+            if let Some(why) = undone(&self.thread.facts)
+                && before.as_ref() != Some(&why)
+            {
+                self.report(why);
+            }
             cx.notify();
         }
     }
@@ -4211,7 +4218,29 @@ impl Shell {
             content
         };
 
-        orchestrator::screen(&self.theme, content, keyboard, &self.thread.facts)
+        let button = self.picker_button(ORCHESTRATOR, cx);
+        let panel = self.picker_panel(ORCHESTRATOR, cx);
+
+        let picker = button.map(|button| {
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .items_end()
+                .child(button)
+                .children(panel)
+                .into_any_element()
+        });
+
+        orchestrator::screen(&self.theme, content, keyboard, &self.thread.facts, picker)
+    }
+
+    fn settings_of(&self, ws: &str) -> Option<&AgentSettings> {
+        if ws == ORCHESTRATOR {
+            self.thread.facts.settings()
+        } else {
+            self.heading.settings(ws)
+        }
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
@@ -5065,7 +5094,17 @@ impl Shell {
     }
 
     fn drop_hidden_picker(&mut self) {
-        if self.agent_pane_hidden() {
+        let orchestrators = self
+            .picker
+            .open
+            .as_ref()
+            .is_some_and(|(ws, _)| ws == ORCHESTRATOR);
+        let hidden = if orchestrators {
+            self.overlay != Overlay::Tab(Tab::Orchestrator) || self.cover != Cover::None
+        } else {
+            self.agent_pane_hidden()
+        };
+        if hidden {
             self.picker.open = None;
         }
     }
@@ -5203,9 +5242,15 @@ impl Shell {
         cx.notify();
     }
 
-    fn click_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn click_picker(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !std::mem::take(&mut self.picker.was_open) {
-            self.open_picker(window, cx);
+            if ws == ORCHESTRATOR {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                self.picker.open = Some((ws.to_owned(), focus));
+            } else {
+                self.open_picker(window, cx);
+            }
         }
         cx.notify();
     }
@@ -5222,8 +5267,7 @@ impl Shell {
         let ws = ws.clone();
         let call = match press {
             PickerPress::Choose(field, value) => self
-                .heading
-                .settings(&ws)
+                .settings_of(&ws)
                 .and_then(|settings| agent_picker::choose(&ws, settings, field, value)),
             PickerPress::GoBack => Some(agent_picker::go_back(&ws)),
             PickerPress::Close => {
@@ -5232,23 +5276,67 @@ impl Shell {
                 None
             }
         };
-        if let Some(call) = call
-            && let Err(message) = self.actions.post(&call)
-        {
-            self.report(message);
+        match call {
+            Some(call) if ws == ORCHESTRATOR => {
+                self.picker.open = None;
+                self.ask_orchestrator_restart(call, window, cx);
+            }
+            Some(call) => self.send_model(&call),
+            None => {}
         }
         cx.notify();
     }
 
-    fn picker_button(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let shown = agent_picker::picker(self.heading.settings(ws)?, None);
+    fn send_model(&mut self, call: &ActionCall) {
+        if let Err(message) = self.actions.post(call) {
+            self.report(message);
+        }
+    }
+
+    fn ask_orchestrator_restart(
+        &self,
+        call: ActionCall,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(words) = self
+            .thread
+            .facts
+            .settings()
+            .map(|settings| agent_picker::after(settings, &call))
+        else {
+            return;
+        };
         let shell = cx.entity().downgrade();
+        ConfirmDialog::new(
+            format!("Restart the orchestrator on {words}?"),
+            "It keeps this conversation and restarts once the current turn ends, so a pending question is answered first.",
+            "Restart",
+        )
+        .body(|| {
+            div()
+                .child("Running workspaces are not affected. The new setting re-reads the context without the prompt cache, so a long session costs more.")
+                .into_any_element()
+        })
+        .on_confirm(move |_, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.send_model(&call);
+                cx.notify();
+            });
+        })
+        .open(&self.theme, window, cx);
+    }
+
+    fn picker_button(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let shown = agent_picker::picker(self.settings_of(ws)?, None);
+        let shell = cx.entity().downgrade();
+        let owner = ws.to_owned();
         let button = Button::new("agent-model", shown.words(), &self.theme)
             .in_bar()
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_click(move |_, window, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.click_picker(window, cx));
+                let _gone = shell.update(cx, |shell, cx| shell.click_picker(&owner, window, cx));
             });
         let pressed = cx.weak_entity();
         let own = shown.own.then(|| {
@@ -5284,7 +5372,12 @@ impl Shell {
             .find(|card| card.ws == ws)
             .and_then(|card| card.claims.first())
             .map(|claim| claim.repo.clone());
-        let shown = agent_picker::picker(self.heading.settings(ws)?, repo.as_deref());
+        let settings = self.settings_of(ws)?;
+        let shown = if ws == ORCHESTRATOR {
+            agent_picker::orchestrator(settings)
+        } else {
+            agent_picker::picker(settings, repo.as_deref())
+        };
         let shell = cx.weak_entity();
         let on_press: agent_picker_view::OnPress = Rc::new(move |press, window, cx| {
             let _gone = shell.update(cx, |shell, cx| shell.picker_press(press, window, cx));

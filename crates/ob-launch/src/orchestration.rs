@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::chosen::chosen_orchestrator;
 use crate::invocation::hyperlink_default;
 use ob_cli::load_root_layers;
 use ob_proc::tree::ORCHESTRATION_ENV;
@@ -115,10 +116,10 @@ pub fn launch_of(
     for line in warned.take() {
         drop(writeln!(site.err, "{line}"));
     }
-    let flags = role_of(layers.to_json(), "orchestrator").map_or_else(
-        || first.clone(),
-        |role| layer_role(&role, &ob_ws::launch_of(BTreeMap::new(), first.clone())).args,
-    );
+    let chosen = chosen_orchestrator(&site.env.meta()).own();
+    let role = role_of(layers.to_json(), "orchestrator")
+        .map_or_else(|| chosen.clone(), |role| layer_role(&role, &chosen));
+    let flags = layer_role(&role, &ob_ws::launch_of(BTreeMap::new(), first.clone())).args;
     let argv = orchestration_args(
         &settings.display().to_string(),
         &mcp_json(site),
