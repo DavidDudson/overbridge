@@ -294,7 +294,12 @@ fn oldest_key(held: &HashMap<(String, u64), Entry>, only_mutable: bool) -> Optio
 
 /// Whether a write to `repo` may change the list under `key`: `<kind>:<repo>:...`, or a search, which may name any repo.
 fn list_reads(key: &str, repo: &str) -> bool {
-    key.starts_with("search:") || key.split(':').nth(1) == Some(repo)
+    // callers differ in the case of a slug, and GitHub does not
+    key.starts_with("search:")
+        || key
+            .split(':')
+            .nth(1)
+            .is_some_and(|named| named.eq_ignore_ascii_case(repo))
 }
 
 /// Drop the oldest-inserted lists until at most 200 remain.
@@ -797,13 +802,15 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     pub async fn raw(
         &self,
         key: &str,
-        query: &str,
-        variables: &Value,
+        (query, variables): (&str, &Value),
         fresh: bool,
+        check: impl Fn(&Value) -> Result<(), String> + Send + Sync,
     ) -> Result<ListRead, String> {
         self.list(key, fresh, || async move {
             let parsed = self
                 .query(query, variables, fresh, |reply| {
+                    // a reply its caller cannot use is never held over the last good one
+                    check(reply)?;
                     Ok(finish(
                         reply.clone(),
                         reply.get("data").unwrap_or(&Value::Null),

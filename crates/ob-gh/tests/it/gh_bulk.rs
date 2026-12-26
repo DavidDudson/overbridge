@@ -440,6 +440,7 @@ async fn list_reads_started_together_share_one_query() {
 
 #[rstest]
 #[case::its_repo("o/r", 2)]
+#[case::its_repo_in_another_case("O/R", 2)]
 #[case::another_repo("o/other", 1)]
 #[tokio::test(start_paused = true)]
 async fn a_write_makes_the_lists_of_its_repo_read_again(#[case] wrote: &str, #[case] calls: usize) {
@@ -474,6 +475,23 @@ async fn a_light_read_is_cached_and_never_answers_a_full_one() {
         (200, &json!("OPEN"), 1)
     );
     assert_eq!(rig.bulk.peek("o/r", 7), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_light_reply_with_a_failed_alias_is_not_kept() {
+    let rig = rig_with(
+        |_, _| {
+            Ok(json!({ "data": { "repository": { "i7": null } },
+                "errors": [{ "path": ["repository", "i7"], "message": "Something went wrong" }] }))
+        },
+        GhBulkPolicy::default(),
+    );
+    let body = r#"{"op":"light","repo":"o/r","numbers":[7],"branches":[],"fresh":false}"#;
+
+    let first = read(&rig, body).await;
+    let second = read(&rig, body).await;
+
+    assert_eq!((first.0, second.0, rig.fake.count()), (500, 500, 2));
 }
 
 #[tokio::test(start_paused = true)]

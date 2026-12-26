@@ -507,7 +507,11 @@ async fn read_light<Transport: GraphQl>(
 
     for query in build_light_queries(numbers, branches) {
         let key = format!("light:{repo}:{query}");
-        let got = bulk.raw(&key, &query, &vars, fresh).await?;
+        let got = bulk
+            .raw(&key, (&query, &vars), fresh, |reply| {
+                light_repository(reply).map(drop)
+            })
+            .await?;
         let ListValue::Raw(reply) = got.value else {
             return Err("list read returned another kind".into());
         };

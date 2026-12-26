@@ -317,7 +317,15 @@ async fn raw_reply<Transport: GraphQl>(
     live_read: bool,
 ) -> String {
     let key = format!("raw::{query}");
-    match bulk.raw(&key, &query, &json!({}), live_read).await {
+    let has_data = |reply: &Value| {
+        let data = reply.get("data").filter(|data| data.is_object());
+        data.map(drop)
+            .ok_or_else(|| "the reply holds no data".to_owned())
+    };
+    match bulk
+        .raw(&key, (&query, &json!({})), live_read, has_data)
+        .await
+    {
         Ok(ListRead {
             value: ListValue::Raw(reply),
             error: None,
