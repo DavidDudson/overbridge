@@ -582,8 +582,8 @@ fn a_write_the_child_does_not_read_does_not_hold_up_the_redial() -> io::Result<(
         .lock()
         .map_err(|err| io::Error::other(err.to_string()))?;
     // more than the socket holds
-    let paste =
-        thread::spawn(move || (0..64).try_for_each(|_| writer.write_all(&[b'p'; 64 * 1024])));
+    let frame = vec![b'p'; 64 * 1024];
+    let paste = thread::spawn(move || (0..64).try_for_each(|_| writer.write_all(&frame)));
     for _ in 0..2000 {
         fake.emit(&[b'x'; 4096]).map_err(io::Error::other)?;
     }
