@@ -454,6 +454,11 @@ pub(crate) struct SkillCost {
 }
 
 impl SkillCost {
+    /// Input plus output tokens, without cache.
+    pub(crate) fn real_tokens(self) -> f64 {
+        (self.tokens - self.cache_tokens).max(0.0)
+    }
+
     fn to_json(self) -> Value {
         obj([
             ("turns", num(self.turns)),
