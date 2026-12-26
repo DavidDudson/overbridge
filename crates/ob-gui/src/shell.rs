@@ -8,9 +8,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
-    Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle,
-    ScrollStrategy, SharedString, Stateful, Subscription, Task, WeakEntity, Window, deferred, div,
-    px, relative, rgb,
+    Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent, ListAlignment, ListOffset,
+    ListState as VirtualList, Render, ScrollHandle, ScrollStrategy, SharedString, Stateful,
+    Subscription, Task, WeakEntity, Window, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -266,10 +266,46 @@ impl Overlay {
     }
 }
 
-#[derive(Default)]
 struct PanelScroll {
     handle: ScrollHandle,
     anchor: Option<(&'static str, usize, usize)>,
+    /// The proposal's text, drawn only where it is on screen since it can be a whole file.
+    proposal: VirtualList,
+    foot: ScrollHandle,
+    said: Vec<ViewLine>,
+    text: Rc<[ViewLine]>,
+}
+
+/// Drawn past each edge of the list, so a scroll shows no gap.
+const LIST_OVERDRAW: f32 = 200.0;
+
+impl Default for PanelScroll {
+    fn default() -> Self {
+        Self {
+            handle: ScrollHandle::default(),
+            anchor: None,
+            foot: ScrollHandle::new(),
+            said: Vec::new(),
+            proposal: VirtualList::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
+            text: Rc::from([]),
+        }
+    }
+}
+
+impl PanelScroll {
+    /// Take in the text to draw. A changed text is measured again and scrolled to afresh.
+    fn show(&mut self, rows: Vec<ViewLine>) {
+        let same = rows.len() == self.text.len()
+            && rows
+                .iter()
+                .zip(self.text.iter())
+                .all(|(new, old)| new.spans == old.spans);
+        if !same {
+            self.proposal.reset(rows.len());
+            self.anchor = None;
+        }
+        self.text = rows.into();
+    }
 }
 
 struct PaletteState {
@@ -4373,7 +4409,9 @@ impl Shell {
             return Some(rows);
         }
         let main = self.main_area(cx);
-        let Some(panel) = self.side_panel(sizes.panel, keyboard, cx) else {
+        let whole = self.overlay == Overlay::Proposals && self.proposals.whole();
+        let width = if whole { sizes.wide } else { sizes.panel };
+        let Some(panel) = self.side_panel(width, keyboard, cx) else {
             return main;
         };
 
@@ -4403,6 +4441,67 @@ impl Shell {
         }
     }
 
+    /// The proposal's head and question stay put around its scrolled text.
+    fn proposal_panel(&mut self) -> AnyElement {
+        self.panel.show(self.proposals.body());
+        let at = (
+            "Proposals",
+            self.proposals.anchor(),
+            self.proposals.cursor(),
+        );
+        if self.panel.anchor != Some(at) {
+            self.panel.anchor = Some(at);
+            self.panel.proposal.scroll_to(ListOffset {
+                item_ix: at.1,
+                offset_in_item: px(0.0),
+            });
+        }
+        let rows = Rc::clone(&self.panel.text);
+        let theme = self.theme.clone();
+        let text = list(self.panel.proposal.clone(), move |index, _, _| {
+            rows.get(index)
+                .map_or_else(div, |row| lines_view::wrapped_row(row, &theme).w_full())
+                .into_any_element()
+        });
+
+        let said = self.proposals.foot();
+        if self.panel.said != said {
+            self.panel.foot.scroll_to_bottom();
+            self.panel.said.clone_from(&said);
+        }
+
+        let head = self.proposals.head();
+        let shown: String = head.iter().take(2).map(ViewLine::text).collect();
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id(SharedString::from(shown))
+                    .max_h(relative(0.3))
+                    .overflow_y_scroll()
+                    .child(lines_view::wrapped_block(&head, &self.theme)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .px(px(f32::from(size::DRAWER_PAD)))
+                    .child(text.size_full()),
+            )
+            .child(
+                div()
+                    .id("proposal-foot")
+                    .max_h(relative(0.5))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.panel.foot)
+                    .child(lines_view::wrapped_block(&said, &self.theme)),
+            )
+            .into_any_element()
+    }
+
     fn side_panel(
         &mut self,
         width: f32,
@@ -4418,16 +4517,7 @@ impl Shell {
                     requests_view::panel(&sections, &self.theme, &self.panel.handle, &on_press);
                 ("Requests", content)
             }
-            Overlay::Proposals => {
-                let rows = self.proposals.lines();
-                self.scroll_panel(
-                    "Proposals",
-                    self.proposals.anchor(),
-                    self.proposals.cursor(),
-                );
-                let content = lines_view::wrapped(&rows, &self.theme, &self.panel.handle);
-                ("Proposals", content.into_any_element())
-            }
+            Overlay::Proposals => ("Proposals", self.proposal_panel()),
             Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
         };
 

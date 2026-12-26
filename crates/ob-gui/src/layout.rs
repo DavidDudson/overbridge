@@ -10,6 +10,8 @@ pub(crate) struct Layout {
     pub(crate) top: f32,
     pub(crate) diff: Option<f32>,
     pub(crate) panel: f32,
+    /// The side panel while it shows a whole file.
+    pub(crate) wide: f32,
     pub(crate) detail: Option<f32>,
 }
 
@@ -88,6 +90,7 @@ pub(crate) fn layout(
         top: f32::from(top_height).min(height * TOP_SHARE),
         diff: (!narrow).then(|| f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0)),
         panel: f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0),
+        wide: f32::from(size::DIFF_PANEL * 2).min((width - sidebar) * 2.0 / 3.0),
         detail: (!narrow).then(|| f32::from(size::DETAIL_PANEL).min((width - sidebar) / 3.0)),
     }
 }
@@ -123,19 +126,31 @@ mod tests {
         let cases = [
             (
                 (1280.0, 720.0, 360, 300),
-                (360.0, 300.0, Some(432.0), 432.0, Some(300.0)),
+                (360.0, 300.0, Some(432.0), 432.0, 613.3333, Some(300.0)),
             ),
             (
                 (1101.0, 800.0, 360, 300),
-                (360.0, 300.0, Some(370.5), 370.5, Some(247.0)),
+                (360.0, 300.0, Some(370.5), 370.5, 494.0, Some(247.0)),
             ),
-            ((1100.0, 800.0, 360, 300), (272.0, 300.0, None, 414.0, None)),
-            ((800.0, 500.0, 360, 300), (272.0, 225.0, None, 264.0, None)),
-            ((900.0, 800.0, 240, 200), (240.0, 200.0, None, 330.0, None)),
+            (
+                (1100.0, 800.0, 360, 300),
+                (272.0, 300.0, None, 414.0, 552.0, None),
+            ),
+            (
+                (800.0, 500.0, 360, 300),
+                (272.0, 225.0, None, 264.0, 352.0, None),
+            ),
+            (
+                (900.0, 800.0, 240, 200),
+                (240.0, 200.0, None, 330.0, 440.0, None),
+            ),
         ];
-        for ((width, height, list, top), (sidebar, height_of_top, diff, panel, detail)) in cases {
+        for ((width, height, list, top), (sidebar, height_of_top, diff, panel, wide, detail)) in
+            cases
+        {
             let expected = Layout {
                 panel,
+                wide,
                 detail,
                 sidebar,
                 top: height_of_top,

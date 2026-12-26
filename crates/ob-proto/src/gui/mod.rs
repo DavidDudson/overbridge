@@ -1808,6 +1808,12 @@ pub struct ProposalRow {
     pub applied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// `diff` with the rest of the file around it, as one hunk over every line. Absent from an older server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<String>,
+    /// Why there is no `whole`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unshown: Option<String>,
 }
 
 /// `GET /gui/proposals`: the proposals open for a decision (pending, or sent back with a change), by workspace and number.

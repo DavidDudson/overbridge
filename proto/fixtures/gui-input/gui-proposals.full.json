@@ -39,5 +39,9 @@
         "rev": 2
       }
     ]
+  },
+  "files": {
+    "/w/ws1/app/README.md": { "text": "# Flags\n\nSet the flag to turn it on.\n\nSee the guide.\n" },
+    "/w/ws1/app/CLAUDE.md": { "unreadable": "the file is not text" }
   }
 }

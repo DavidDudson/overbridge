@@ -48,6 +48,20 @@
         "status": {
           "type": "string"
         },
+        "unshown": {
+          "description": "Why there is no `whole`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "whole": {
+          "description": "`diff` with the rest of the file around it, as one hunk over every line. Absent from an older server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "why": {
           "type": "string"
         },

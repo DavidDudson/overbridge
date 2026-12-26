@@ -127,6 +127,8 @@ pub enum Token {
     FailedGround,
     /// Added line background.
     DiffAdded,
+    /// Removed line background.
+    DiffRemoved,
     /// Changed words of an added line.
     DiffChanged,
     SyntaxKeyword,
@@ -146,9 +148,9 @@ pub enum Token {
 }
 
 const ANSI_COUNT: u8 = 16;
-const TOKEN_COUNT: usize = 50;
+const TOKEN_COUNT: usize = 51;
 
-const NAMED: [(Token, &str); 34] = [
+const NAMED: [(Token, &str); 35] = [
     (Token::Deck, "deck"),
     (Token::Hull, "hull"),
     (Token::Line, "line"),
@@ -170,6 +172,7 @@ const NAMED: [(Token, &str); 34] = [
     (Token::AttentionGround, "attention_ground"),
     (Token::FailedGround, "failed_ground"),
     (Token::DiffAdded, "diff_added"),
+    (Token::DiffRemoved, "diff_removed"),
     (Token::DiffChanged, "diff_changed"),
     (Token::SyntaxKeyword, "syntax_keyword"),
     (Token::SyntaxString, "syntax_string"),
@@ -270,6 +273,7 @@ const DARCULA: [u32; TOKEN_COUNT] = [
     0x0052_503a, // attention_ground
     0x0045_302b, // failed_ground
     0x0029_4436, // diff_added
+    0x004a_2e30, // diff_removed
     0x0038_5570, // diff_changed
     0x00cc_7832, // syntax_keyword
     0x006a_8759, // syntax_string
@@ -324,6 +328,7 @@ const DAYLIGHT: [u32; TOKEN_COUNT] = [
     0x00f0_e2c4, // attention_ground
     0x00f6_ded7, // failed_ground
     0x00d8_e8d2, // diff_added
+    0x00f6_dada, // diff_removed
     0x00b9_d4ea, // diff_changed
     0x0000_33b3, // syntax_keyword
     0x0006_7d17, // syntax_string
@@ -378,6 +383,7 @@ const CONTRAST: [u32; TOKEN_COUNT] = [
     0x0026_2626, // attention_ground
     0x0026_2626, // failed_ground
     0x0026_2626, // diff_added
+    0x0026_2626, // diff_removed
     0x0059_5959, // diff_changed
     0x006c_b8ff, // syntax_keyword
     0x007d_ff8a, // syntax_string
@@ -557,6 +563,7 @@ impl Theme {
             Token::AttentionGround,
             Token::FailedGround,
             Token::DiffAdded,
+            Token::DiffRemoved,
             Token::DiffChanged,
         ] {
             checks.push(check("label on a fill", Token::InkBright, surface, 4.5));
@@ -693,7 +700,7 @@ mod tests {
                 count("syntax"),
                 count("ansi")
             ),
-            (67, 9, 18, 5, 4, 8, 14)
+            (68, 9, 18, 6, 4, 8, 14)
         );
     }
 
@@ -721,6 +728,7 @@ mod tests {
             (Token::AttentionGround, 0x0052_503a),
             (Token::FailedGround, 0x0045_302b),
             (Token::DiffAdded, 0x0029_4436),
+            (Token::DiffRemoved, 0x004a_2e30),
             (Token::DiffChanged, 0x0038_5570),
         ];
         for (token, hex) in cases {

@@ -226,12 +226,13 @@ impl ProposalsHost {
         self.pane.cursor()
     }
 
+    /// The row of [`Self::body`] to scroll to.
     pub(crate) fn anchor(&self) -> usize {
-        if self.note.is_some() {
-            return self.pane.lines().len();
-        }
-
         self.pane.anchor()
+    }
+
+    pub(crate) fn whole(&self) -> bool {
+        self.pane.whole()
     }
 
     /// Returns whether to redraw.
@@ -253,13 +254,26 @@ impl ProposalsHost {
         done.edit
     }
 
-    pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
-        let mut lines = self.pane.view();
+    pub(crate) fn head(&self) -> Vec<ViewLine> {
+        self.pane.head()
+    }
+
+    pub(crate) fn body(&self) -> Vec<ViewLine> {
+        self.pane.body()
+    }
+
+    pub(crate) fn foot(&self) -> Vec<ViewLine> {
+        let mut lines = self.pane.foot();
         if let Some(note) = &self.note {
             lines.push(ViewLine::fault(note));
         }
 
         lines
+    }
+
+    #[cfg(test)]
+    fn lines(&self) -> Vec<ViewLine> {
+        [self.head(), self.body(), self.foot()].concat()
     }
 }
 

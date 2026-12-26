@@ -185,6 +185,8 @@ const PROPOSALS: &[Row] = &[
     row(&["]"], "Next proposal"),
     row(&["j", "down"], "Scroll the diff down"),
     row(&["k", "up"], "Scroll the diff up"),
+    row(&["J"], "Next change"),
+    row(&["K"], "Previous change"),
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),

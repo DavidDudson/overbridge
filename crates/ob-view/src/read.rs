@@ -688,8 +688,57 @@ fn proposals_view(meta: &Path) -> Result<Value, ViewError> {
 
         batches.insert(ws.to_owned(), stored);
     }
+    let files = proposed_files(batches.values().flatten());
 
-    model(&proposals::proposals(proposals::Input { batches }))
+    model(&proposals::proposals(proposals::Input { batches, files }))
+}
+
+/// A larger file is shown as hunks.
+const PROPOSED_MAX_BYTES: u64 = 1 << 20;
+
+fn proposed_files<'a>(
+    stored: impl Iterator<Item = &'a proposals::Stored>,
+) -> BTreeMap<String, proposals::Source> {
+    stored
+        .filter(|proposal| proposal.is_open() && proposal.kind != "reply")
+        .filter_map(|proposal| {
+            let dir = proposal.dir.as_deref()?;
+            let source = proposed_file(Path::new(dir), &proposal.file)?;
+
+            Some((proposals::path_of(dir, &proposal.file), source))
+        })
+        .collect()
+}
+
+/// None when there is no such file. One that leads out of `dir` is not read.
+fn proposed_file(dir: &Path, file: &str) -> Option<proposals::Source> {
+    let unreadable = |why: &str| Some(proposals::Source::Unreadable(why.to_owned()));
+    let failed = |err: &std::io::Error| unreadable(&format!("the file cannot be read: {err}"));
+    let found = match fs::canonicalize(dir.join(file)) {
+        Ok(found) => found,
+        Err(err) if err.kind() == ErrorKind::NotFound => return None,
+        Err(err) => return failed(&err),
+    };
+    let inside = fs::canonicalize(dir).is_ok_and(|dir| found.starts_with(dir));
+    if !inside {
+        return unreadable("the file is outside the proposal's folder");
+    }
+    let meta = match fs::metadata(&found) {
+        Ok(meta) => meta,
+        Err(err) => return failed(&err),
+    };
+    if !meta.is_file() {
+        return unreadable("the path is not a file");
+    }
+    if meta.len() > PROPOSED_MAX_BYTES {
+        return unreadable("the file is over 1 MiB");
+    }
+
+    match fs::read_to_string(found) {
+        Ok(text) => Some(proposals::Source::Text(text)),
+        Err(err) if err.kind() == ErrorKind::InvalidData => unreadable("the file is not text"),
+        Err(err) => failed(&err),
+    }
 }
 
 /// None when not a review environment.
