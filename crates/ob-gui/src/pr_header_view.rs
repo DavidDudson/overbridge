@@ -21,6 +21,7 @@ use crate::pr_log::{PrLog, State};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Press {
+    Collapse,
     Toggle,
     Close,
     OverDetails(bool),
@@ -54,16 +55,14 @@ pub(crate) struct MergeButton {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
+    /// The panel under the header is folded away.
+    pub(crate) collapsed: bool,
+    /// Said when neither the item nor a PR has a title.
+    pub(crate) fallback: Option<&'a str>,
     pub(crate) merge: Option<MergeButton>,
     pub(crate) failed_log: bool,
     pub(crate) log: Option<&'a PrLog>,
     pub(crate) apps: AppsBar<'a>,
-}
-
-impl AppsBar<'_> {
-    pub(crate) const fn present(&self) -> bool {
-        self.open || !self.menu.rows.is_empty()
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -111,13 +110,25 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
             .child(button)
     });
 
+    let (chevron, label) = if bar.collapsed {
+        (Lucide::ChevronRight, "Expand panel")
+    } else {
+        (Lucide::ChevronDown, "Collapse panel")
+    };
+    let collapse = {
+        let on_press = Rc::clone(on_press);
+        IconButton::new("top-collapse", chevron, label, theme)
+            .on_click(move |_, window, cx| on_press(Press::Collapse, window, cx))
+    };
+
     div()
         .flex()
         .items_center()
         .gap(px(f32::from(space::S8)))
         .h(px(f32::from(ROW)))
-        .pl(px(f32::from(space::S12)))
+        .pl(px(f32::from(space::S8)))
         .pr(px(f32::from(space::S8)))
+        .child(collapse)
         .children(
             header
                 .item
@@ -130,7 +141,12 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
                 .min_w_0()
                 .truncate()
                 .typeset(text::LABEL_STRONG)
-                .child(pr_header::title(header).unwrap_or_default().to_owned()),
+                .child(
+                    pr_header::title(header)
+                        .or(bar.fallback)
+                        .unwrap_or_default()
+                        .to_owned(),
+                ),
         )
         .children(
             header
@@ -138,7 +154,8 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
                 .as_ref()
                 .map(|priority| words(priority.name.clone(), Token::InkMuted, theme)),
         )
-        .children(lead.map(|pr| {
+        // Expanded, the lineage row under the header says each PR's state.
+        .children(lead.filter(|_| bar.collapsed).map(|pr| {
             let (word, token) = pr_header::state_word(pr);
             words(word, token, theme)
         }))
@@ -320,10 +337,7 @@ pub(crate) fn header(
     bar: Bar<'_>,
     theme: &Theme,
     on_press: &OnPress,
-) -> Option<AnyElement> {
-    if !pr_header::drawn(header, bar.apps.present()) && bar.log.is_none() {
-        return None;
-    }
+) -> AnyElement {
     let card = pr_header::card_line(header).map(|line| {
         div()
             .h(px(f32::from(CARD_ROW)))
@@ -367,20 +381,18 @@ pub(crate) fn header(
         )
     });
 
-    Some(
-        div()
-            .relative()
-            .flex_none()
-            .w_full()
-            .flex()
-            .flex_col()
-            .border_b_1()
-            .border_color(paint(theme, Some(Token::Line)))
-            .child(title_row(header, bar, theme, on_press))
-            .children(card)
-            .children(popover)
-            .children(panel)
-            .children(apps)
-            .into_any_element(),
-    )
+    div()
+        .relative()
+        .flex_none()
+        .w_full()
+        .flex()
+        .flex_col()
+        .border_b_1()
+        .border_color(paint(theme, Some(Token::Line)))
+        .child(title_row(header, bar, theme, on_press))
+        .children(card)
+        .children(popover)
+        .children(panel)
+        .children(apps)
+        .into_any_element()
 }

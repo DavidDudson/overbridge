@@ -30,8 +30,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TurnsIntent,
-    ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
+    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
+    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -113,6 +113,7 @@ use crate::table_view;
 use crate::tabs::{Reader, Tab, Tabs};
 use crate::terminals::{ORCHESTRATOR, Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
+use crate::top_host::Click;
 use crate::top_host::TopHost;
 use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
@@ -296,6 +297,28 @@ struct Removals {
     leaving: HashMap<String, Option<String>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fold {
+    Open,
+    Folded,
+}
+
+impl Fold {
+    const fn toggled(self) -> Self {
+        match self {
+            Self::Open => Self::Folded,
+            Self::Folded => Self::Open,
+        }
+    }
+}
+
+/// The panel under the context header. It folds on every workspace at once.
+struct ContextPanel {
+    /// The ticket filter; its text follows the pane's.
+    filter: Entity<InputState>,
+    fold: Fold,
+}
+
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
@@ -372,6 +395,7 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
+    context: ContextPanel,
     work_scroll: ScrollHandle,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
@@ -440,6 +464,10 @@ impl Shell {
         Self {
             needed: needed::Menu::default(),
             work_filter: Self::work_filter_field(window, cx),
+            context: ContextPanel {
+                filter: Self::top_filter_field(window, cx),
+                fold: Fold::Open,
+            },
             work_scroll: ScrollHandle::new(),
             palette: None,
             recents: Vec::new(),
@@ -475,11 +503,7 @@ impl Shell {
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
-            diffs: {
-                let mut diffs = Diffs::new(root.clone(), launch.theme.clone(), daemon.clone());
-                diffs.set_cap(pane_cap);
-                diffs
-            },
+            diffs: capped_diffs(&root, &launch.theme, daemon.clone(), pane_cap),
             actions: Actions::new(root.clone(), daemon.clone()),
             root,
             daemon,
@@ -1193,6 +1217,7 @@ impl Shell {
             self.focus_top(false);
             self.focus_tab(window, cx);
         } else {
+            self.context.fold = Fold::Open;
             self.focus_top(true);
             window.focus(&self.focus, cx);
         }
@@ -5319,13 +5344,6 @@ impl Shell {
             .map_or_else(Header::default, |top| top.host.header())
     }
 
-    fn apps_present(&self) -> bool {
-        self.controller
-            .workspaces()
-            .focused()
-            .is_some_and(|ws| self.apps.is_open(ws) || !self.apps.menu(ws).rows.is_empty())
-    }
-
     fn header_entries(&self) -> Vec<HeaderEntry> {
         let header = self.header();
         let focused = self.controller.panel_workspace().is_some();
@@ -5546,6 +5564,12 @@ impl Shell {
 
     fn header_press(&mut self, press: Press, cx: &mut Context<'_, Self>) {
         match press {
+            Press::Collapse => {
+                self.context.fold = self.context.fold.toggled();
+                if self.context.fold == Fold::Folded {
+                    self.focus_top(false);
+                }
+            }
             Press::Toggle => self.header_action(HeaderAction::Details, cx),
             Press::Merge => self.header_action(HeaderAction::Merge, cx),
             Press::FailedLog => self.header_action(HeaderAction::FailedLog, cx),
@@ -5601,8 +5625,11 @@ impl Shell {
 
         let menu = self.apps.menu(workspace);
         let uses = self.apps.uses(workspace);
+        let fallback = top.host.headline().unwrap_or_else(|| workspace.to_owned());
         let bar = Bar {
             open: top.details_open,
+            collapsed: self.context.fold == Fold::Folded,
+            fallback: Some(&fallback),
             merge,
             failed_log,
             log: top.log.as_ref(),
@@ -5614,7 +5641,7 @@ impl Shell {
                 note: self.apps.note(&menu),
             },
         };
-        pr_header_view::header(&header, bar, &self.theme, &on_press)
+        Some(pr_header_view::header(&header, bar, &self.theme, &on_press))
     }
 
     /// Taken before any pane so a focused terminal never sees them; true when the key was part of the chord.
@@ -5679,6 +5706,121 @@ impl Shell {
         field
     }
 
+    fn top_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tickets"));
+        cx.subscribe_in(&field, window, |shell, _, event, window, cx| {
+            shell.top_filter_event(event, window, cx);
+        })
+        .detach();
+
+        field
+    }
+
+    fn top_filter_event(
+        &mut self,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(event, InputEvent::Focus) {
+            self.focus_top(true);
+        }
+        let text = self.context.filter.read(cx).value();
+        let Some(top) = self.top.as_mut() else {
+            return;
+        };
+        match event {
+            InputEvent::Change => top.host.set_filter(&text),
+            InputEvent::PressEnter { .. } => window.focus(&self.focus, cx),
+            InputEvent::Focus => top.host.start_filter(),
+            InputEvent::Blur => top.host.end_filter(),
+        }
+        cx.notify();
+    }
+
+    /// Escape in any filter field; true when one took it.
+    fn leave_filter(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        self.leave_work_filter(keystroke, window, cx)
+            || self.leave_perf_filter(keystroke, window, cx)
+            || self.leave_top_filter(keystroke, window, cx)
+    }
+
+    /// Escape leaves the field and keeps its text, as it does when the pane takes the keys.
+    fn leave_top_filter(
+        &self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let typing = self.context.filter.focus_handle(cx).is_focused(window);
+        if !typing || keystroke.key != "escape" {
+            return false;
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+
+        true
+    }
+
+    fn hand_to_filter(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.top.as_ref().is_some_and(|top| top.host.editing()) {
+            self.sync_top_filter(window, cx);
+            let field = self.context.filter.focus_handle(cx);
+            window.focus(&field, cx);
+            // Or the key that asked for the field is typed into it.
+            cx.stop_propagation();
+        }
+    }
+
+    /// The pane asked for its filter, or changed it under the field.
+    fn sync_top_filter(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(top) = self.top.as_ref() else {
+            return;
+        };
+        let text = top.host.filter().to_owned();
+        let focused = self.context.filter.focus_handle(cx).is_focused(window);
+        let typed = self.context.filter.read(cx).value().to_string();
+        if !focused && typed != text {
+            self.context
+                .filter
+                .update(cx, |field, cx| field.set_value(text, window, cx));
+        }
+    }
+
+    fn click_top(&mut self, click: Click, cx: &mut Context<'_, Self>) {
+        if let Some(top) = self.top.as_mut() {
+            top.host.click(click);
+        }
+        cx.notify();
+    }
+
+    /// The panel under the header takes only what it shows, and nothing when folded.
+    fn fit_top(&self, sizes: Layout) -> Layout {
+        let wanted = self
+            .top
+            .as_ref()
+            .filter(|_| self.context.fold == Fold::Open)
+            .map_or(0.0, |top| {
+                let steps = self
+                    .header()
+                    .card
+                    .and_then(|card| card.steps)
+                    .map_or(0, |steps| steps.rows.len());
+
+                f32::from(top_view::height(top.host.extent(), steps))
+            });
+
+        Layout {
+            top: sizes.top.min(wanted),
+            ..sizes
+        }
+    }
+
     fn perf_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
         let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter rows"));
         cx.subscribe_in(&field, window, |shell, field, event, _, cx| {
@@ -5736,9 +5878,7 @@ impl Shell {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.leave_work_filter(&event.keystroke, window, cx)
-            || self.leave_perf_filter(&event.keystroke, window, cx)
-        {
+        if self.leave_filter(&event.keystroke, window, cx) {
             return;
         }
         if !self.focus.is_focused(window) {
@@ -5814,6 +5954,7 @@ impl Shell {
             return;
         }
         if self.route_to_top(&key) {
+            self.hand_to_filter(window, cx);
             cx.notify();
             return;
         }
@@ -5967,6 +6108,8 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        self.sync_top_filter(window, cx);
+        let sizes = self.fit_top(sizes);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let above = self.above_pane(sizes, f32::from(viewport.height));
         self.diff_column.fit(sizes.diff);
@@ -6014,7 +6157,7 @@ impl Shell {
         if shut {
             return sizes;
         }
-        let header = pr_header::height(&self.header(), self.apps_present());
+        let header = pr_header::height(&self.header());
 
         Layout {
             top: top_beside_drawer(height, sizes.top, header),
@@ -6026,7 +6169,7 @@ impl Shell {
         let Some(top) = self.top.as_ref().filter(|_| self.full_diff().is_none()) else {
             return 0.0;
         };
-        let header = pr_header::height(&self.header(), self.apps_present());
+        let header = pr_header::height(&self.header());
         let budget = drawer_budget(height, sizes.top, header);
         let rows = (top.drawer != Drawer::Shut).then(|| top.turns.lines().len());
 
@@ -6330,6 +6473,31 @@ impl Shell {
         })
     }
 
+    /// Lineage, steps and tickets under the context header; none when folded.
+    fn panel_body(
+        &self,
+        prepared: Option<&(TopView, Option<String>, ScrollHandle)>,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        let (view, note, scroll) = prepared.filter(|_| self.context.fold == Fold::Open)?;
+        let steps = self.header().card.and_then(|card| card.steps);
+        let clicked = cx.weak_entity();
+        let on_click: top_view::OnClick = Rc::new(move |click, _, cx| {
+            clicked
+                .update(cx, |shell, cx| shell.click_top(click, cx))
+                .unwrap_or_default();
+        });
+        let around = top_view::Around {
+            steps: steps.as_ref(),
+            note: note.as_deref(),
+            filter: &self.context.filter,
+            down: self.link.down(),
+            on_click: &on_click,
+        };
+
+        Some(top_view::top(view, around, scroll, &self.theme).into_any_element())
+    }
+
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let orchestrating = self.overlay == Overlay::Tab(Tab::Orchestrator);
         let header = self.header_bar(cx);
@@ -6341,6 +6509,7 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        let sizes = self.fit_top(sizes);
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
@@ -6364,7 +6533,7 @@ impl Shell {
             let budget = drawer_budget(
                 f32::from(viewport.height),
                 sizes.top,
-                pr_header::height(&self.header(), self.apps_present()),
+                pr_header::height(&self.header()),
             );
             let shell = cx.entity().downgrade();
             let theme = &self.theme;
@@ -6391,15 +6560,7 @@ impl Shell {
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
             )
         });
-        let down = self.link.down();
-        let steps = self.header().card.and_then(|card| card.steps);
-        let top = prepared.as_ref().map(|(view, note, scroll)| {
-            let around = top_view::Around {
-                steps: steps.as_ref(),
-                note: note.as_deref(),
-            };
-            top_view::top(view, around, down, scroll, &self.theme).into_any_element()
-        });
+        let top = self.panel_body(prepared.as_ref(), cx);
         div()
             .flex_1()
             .min_h_0()
@@ -6419,10 +6580,10 @@ impl Shell {
                     .h_full()
                     .flex()
                     .flex_col()
+                    .children(header)
                     .children(
                         top.map(|element| top_row(&self.theme, sizes, element, self.top_focused)),
                     )
-                    .children(header)
                     .children(orchestrating.then(|| self.list_status()).flatten())
                     .children(turns)
                     .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
@@ -6843,6 +7004,12 @@ fn request_daemon(settings: &Settings) -> Option<Daemon> {
     })
 }
 
+fn capped_diffs(root: &Path, theme: &Theme, daemon: Option<Daemon>, cap: u16) -> Diffs {
+    let mut diffs = Diffs::new(root.to_path_buf(), theme.clone(), daemon);
+    diffs.set_cap(cap);
+    diffs
+}
+
 fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
     Rc::new(move |name, _, cx| {
         shell
@@ -7005,6 +7172,64 @@ mod tests {
             since: None,
             background: false,
         }
+    }
+
+    #[gpui::test]
+    fn the_filter_key_types_into_the_field_and_alt_t_unfolds_the_panel(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        let mut after = |keys: &str| {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                let shell = shell.read(cx);
+                (
+                    shell.context.filter.focus_handle(cx).is_focused(window),
+                    shell.context.filter.read(cx).value().to_string(),
+                    shell.top.as_ref().map(|top| top.host.filter().to_owned()),
+                )
+            })
+        };
+        let typed = |focused, text: &str| (focused, text.to_owned(), Some(text.to_owned()));
+
+        assert_eq!(after("alt-t /"), typed(true, ""));
+        assert_eq!(after("a b"), typed(true, "ab"));
+        assert_eq!(after("escape"), typed(false, "ab"));
+        assert_eq!(after("escape"), typed(false, "ab"), "first closes the diff panel");
+        assert_eq!(after("escape"), typed(false, ""));
+
+        shell.update(cx, |shell, cx| shell.header_press(Press::Collapse, cx));
+        assert!(shell.read_with(cx, |shell, _| {
+            shell.context.fold == Fold::Folded && !shell.top_focused
+        }));
+        cx.simulate_keystrokes("alt-t");
+        assert!(shell.read_with(cx, |shell, _| {
+            shell.context.fold == Fold::Open && shell.top_focused
+        }));
     }
 
     #[gpui::test]

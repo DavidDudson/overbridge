@@ -42,6 +42,8 @@ pub struct LineView {
     pub subject: Subject,
     pub label: String,
     pub tone: Tone,
+    /// A PR's status in a word.
+    pub state: Option<&'static str>,
     pub badges: Vec<String>,
     /// Opens a link.
     pub openable: bool,
@@ -81,8 +83,19 @@ pub struct TopView {
     /// Keys type into the filter.
     pub editing: bool,
     pub sort: Sort,
+    /// The sorts on offer: by epic only when some ticket has one.
+    pub sorts: Vec<Sort>,
     /// What the server could not read, then the newest read errors.
     pub notes: Vec<String>,
+}
+
+/// How much the pane has to show, so the shell can give it only that height.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    /// Lineage or buttons.
+    pub links: bool,
+    pub tickets: usize,
+    pub notes: usize,
 }
 
 #[derive(Debug)]
@@ -150,6 +163,83 @@ impl TopPane {
     /// A request is held until taken and a newer one replaces it, so the shell takes it after every key.
     pub const fn take_intent(&mut self) -> Option<Intent> {
         self.intent.take()
+    }
+
+    /// The server's line about the workspace, for a header with no title of its own.
+    #[must_use]
+    pub fn headline(&self) -> Option<String> {
+        self.top.model().and_then(|model| model.headline.clone())
+    }
+
+    #[must_use]
+    pub fn filter(&self) -> &str {
+        &self.query.filter
+    }
+
+    #[must_use]
+    pub fn extent(&self) -> Extent {
+        Extent {
+            links: self
+                .top
+                .model()
+                .is_some_and(|top| !top.links.is_empty() || !top.buttons.is_empty()),
+            tickets: self.rows().len(),
+            notes: self.notes().count(),
+        }
+    }
+
+    /// A click on a ticket row: select it and open it.
+    pub fn pick(&mut self, index: usize) {
+        self.cursor = index;
+        self.cursor_key = None;
+        self.keep_cursor();
+        self.open_selected();
+    }
+
+    /// A click on a lineage line.
+    pub fn open_line(&mut self, index: usize) {
+        let url = self.top.model().and_then(|model| {
+            top::lines(model)
+                .get(index)
+                .and_then(|line| line.url.map(str::to_owned))
+        });
+        if let Some(url) = url {
+            self.intent = Some(Intent::Open(url));
+        }
+    }
+
+    /// A click on a configured button.
+    pub fn press(&mut self, index: usize) {
+        self.press_digit(index.saturating_add(1));
+    }
+
+    pub fn sort_by(&mut self, sort: Sort) {
+        self.query.sort = sort;
+        self.keep_cursor();
+    }
+
+    pub const fn start_filter(&mut self) {
+        self.editing = true;
+    }
+
+    pub const fn end_filter(&mut self) {
+        self.editing = false;
+    }
+
+    /// The whole text of a filter field.
+    pub fn set_filter(&mut self, text: &str) {
+        text.clone_into(&mut self.query.filter);
+        self.keep_cursor();
+    }
+
+    fn notes(&self) -> impl Iterator<Item = String> + '_ {
+        self.work
+            .model()
+            .into_iter()
+            .flat_map(|list| list.notes.iter().cloned())
+            .chain(self.top.model().and_then(|model| model.message.clone()))
+            .chain(self.top.error().map(str::to_owned))
+            .chain(self.work.error().map(str::to_owned))
     }
 
     fn rows(&self) -> Vec<Row<'_>> {
@@ -304,14 +394,11 @@ impl Pane<TopView> for TopPane {
         let model = self.top.model();
         let lines = model.map_or_default(top::lines);
         let buttons = model.map_or_default(top::buttons);
-        let notes = self
-            .work
-            .model()
-            .map_or_default(|list| list.notes.clone())
+        let notes = self.notes().collect();
+        let has_epic = self.work.model().is_some_and(worklist::has_epic);
+        let sorts = [Sort::Ranked, Sort::Epic, Sort::Priority, Sort::Item]
             .into_iter()
-            .chain(model.and_then(|model| model.message.clone()))
-            .chain(self.top.error().map(str::to_owned))
-            .chain(self.work.error().map(str::to_owned))
+            .filter(|sort| has_epic || *sort != Sort::Epic)
             .collect();
 
         TopView {
@@ -322,6 +409,7 @@ impl Pane<TopView> for TopPane {
                     subject: line.subject,
                     label: line.label,
                     tone: line.tone,
+                    state: line.state,
                     badges: line.badges,
                     openable: line.url.is_some(),
                 })
@@ -340,6 +428,7 @@ impl Pane<TopView> for TopPane {
             filter: self.query.filter.clone(),
             editing: self.editing,
             sort: self.query.sort,
+            sorts,
             notes,
         }
     }
@@ -442,6 +531,42 @@ mod tests {
         );
         assert_eq!(view.selected, Some(0));
         assert_eq!(view.notes, ["lib: not readable", "gh slow"]);
+    }
+
+    #[test]
+    fn a_click_opens_its_row_presses_its_button_or_sorts() {
+        let mut pane = loaded();
+
+        pane.pick(1);
+        assert_eq!(pane.view().selected, Some(1));
+        assert_eq!(
+            pane.take_intent(),
+            Some(Intent::Open("https://example.test/2".to_owned()))
+        );
+        pane.open_line(9);
+        assert_eq!(pane.take_intent(), None);
+        pane.press(9);
+        assert_eq!(pane.take_intent(), None);
+        pane.press(0);
+        assert!(matches!(pane.take_intent(), Some(Intent::Press(_))));
+        pane.open_line(1);
+        assert!(matches!(pane.take_intent(), Some(Intent::Open(_))));
+        pane.sort_by(Sort::Item);
+        assert_eq!(pane.view().sort, Sort::Item);
+    }
+
+    #[test]
+    fn the_extent_counts_what_the_filter_leaves() {
+        let mut pane = loaded();
+        let shown = |pane: &TopPane| {
+            let extent = pane.extent();
+            (extent.links, extent.tickets, extent.notes)
+        };
+
+        assert_eq!(shown(&pane), (true, 2, 2));
+        pane.set_filter("second");
+        assert_eq!(shown(&pane), (true, 1, 2));
+        assert_eq!(pane.view().sorts.len(), 4);
     }
 
     #[test]
