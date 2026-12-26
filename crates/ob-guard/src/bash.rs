@@ -13,6 +13,7 @@ use ob_shellview::{
 };
 use regress::Regex;
 
+use crate::gh_issue::GhIssue;
 use crate::deny;
 use crate::refusals::{
     CI_WAIT_REASON, check_wait_refusal, runner_refusal, runs_check, title_refusal, wrapper_refusal,
@@ -163,6 +164,12 @@ fn shell_reason(
 
     if let Some(title) = title_refusal(&calls) {
         return block(title);
+    }
+
+    if ctx.gh_issue == GhIssue::Refused
+        && let Some(reason) = crate::gh_issue::refusal(&calls)
+    {
+        return block(reason);
     }
 
     if let Some(ticks) = backticked_data(cmd) {

@@ -723,6 +723,38 @@ fn gui_colours_come_from_the_token_module() -> Result<(), String> {
 
 const SHELL_PROGRAMS: [&str; 4] = ["overbridge ", "gh ", "git ", "jira "];
 
+/// Lines that still need a read overbridge lacks: sub-issue and blocker links.
+const GH_ISSUE_EXCEPTIONS: [&str; 1] = ["plugin/skills/armada/SKILL.md"];
+
+#[test]
+fn no_text_for_agents_says_to_run_gh_issue() -> Result<(), String> {
+    let root = repo();
+    let mut files = vec![
+        root.join("crates/ob-ws/src/brief.md"),
+        root.join("crates/ob-ws/src/orchestrator.md"),
+    ];
+
+    for dir in ["plugin/skills", "plugin-review/skills"] {
+        markdown_under(&root.join(dir), &mut files)?;
+    }
+
+    let mut told = Vec::new();
+
+    for path in files {
+        let text = fs::read_to_string(&path).map_err(|err| format!("{path:?}: {err}"))?;
+        let excepted = GH_ISSUE_EXCEPTIONS.iter().any(|end| path.ends_with(end));
+
+        told.extend(
+            text.lines()
+                .filter(|line| !excepted && line.contains("gh issue "))
+                .map(|line| format!("{}: {line}", path.display())),
+        );
+    }
+
+    assert_eq!(told, Vec::<String>::new());
+    Ok(())
+}
+
 const GUARD_EXCEPTIONS: [(&str, &str); 1] = [("plugin/skills/ship-pr/stacked.md", "gh stack link")];
 
 fn markdown_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -816,6 +848,7 @@ fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String
                 native: ob_guard::NativeMode::Off,
                 native_allow: Vec::new(),
                 native_loaded: false,
+                gh_issue: ob_guard::gh_issue::GhIssue::Refused,
             },
         )
     } else {
@@ -826,6 +859,7 @@ fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String
                 ws: "w1".to_owned(),
                 home: PathBuf::from("/home/u"),
                 repos: Some(vec!["app".to_owned()]),
+                gh_issue: ob_guard::gh_issue::GhIssue::Refused,
                 ..Ctx::default()
             },
         )

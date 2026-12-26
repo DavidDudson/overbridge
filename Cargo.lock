@@ -5482,6 +5482,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-proc",
  "ob-proto",
  "ob-shellview",
  "ob-testkit",

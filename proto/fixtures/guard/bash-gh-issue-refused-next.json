@@ -1,0 +1,24 @@
+{
+  "name": "bash-gh-issue-refused-next",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh issue reopen 3"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "nextMajor": true,
+    "extra": {
+      "readPaths": []
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "`gh issue reopen` is refused: use `overbridge item reopen <id>` (comment with `overbridge item comment`). It keeps the server's cached reads current. It works on the project this worktree configures; for another repository run `overbridge request`"
+  }
+}

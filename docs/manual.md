@@ -2464,7 +2464,7 @@ The Perf tab's **errors** view (`v`) lists one row per fingerprint (component, c
 
 ### Bulk GitHub reads (`overbridge gh`)
 
-Reading GitHub one item at a time costs one call per item: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each costing a round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
+Reading GitHub one item at a time costs one call per item: a dozen `gh pr view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each costing a round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
 server's shared cache, and says how old each answer is.
 
 ```nu
@@ -2507,6 +2507,8 @@ claimed PR often costs no call at all. Entries are capped (`max-entries`); a mut
 While paused, held items are served with the reason on stderr and nothing is called (`--fresh` is let through once to learn whether the limit
 is over). Each query asks for `rateLimit { cost remaining resetAt }`; below `low-remaining` points (default 300) only items not held are read
 and held ones are served until the reset. `overbridge server status` shows the calls, points, hits, stale serves and points left under `ghBulk`.
+
+**`gh issue`.** From the next major release (`OVERBRIDGE_NEXT=1` or a nightly build) the guard refuses `gh issue view|list|create|edit|comment|close|reopen|status` and names the overbridge command. A form overbridge cannot do (`--web`, `--milestone`, a `--json` field it does not print, `delete`, `transfer`) still runs.
 
 **Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view`, `gh pr checks`, `gh pr diff`, `gh run view` or `gh api` issue and PR reads in one command (also inside `bash -c`) is refused with the command to run instead. A second read of those kinds, `pr list`, `issue list` or `run list`, of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
 
