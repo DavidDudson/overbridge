@@ -17,7 +17,12 @@ impl Host for Fake {
     fn gh(&self, args: &[&str]) -> GhOut {
         self.calls.borrow_mut().push(args.join(" "));
         let stdout = match args {
-            ["pr-artifact", "list", ..] => r#"[{"name":"receipts","number":3}]"#,
+            ["pr-artifact", "list", ..] => {
+                r#"[{"name":"receipts","number":3},{"name":"receipts-interactive","number":4}]"#
+            }
+            ["pr-artifact", "view", _, "4", ..] => {
+                r#"{"body":"<!doctype html>","url":"https://github.test/art/4"}"#
+            }
             ["pr-artifact", "view", ..] => {
                 r#"{"body":"<!-- receipts-inline:start -->\nshown\n<!-- receipts-inline:end -->\nmore","url":"https://github.test/art/3"}"#
             }
@@ -108,16 +113,16 @@ fn one(entry: &str) -> String {
 }
 
 #[test]
-fn publishes_the_report_and_the_slider_then_fills_the_marker() {
+fn publishes_the_diff_page_and_the_report_then_fills_the_marker() {
     let manifest = one(r#""kind":"screenshot","changed":true,"before":"b.png","after":"a.png""#);
     let (exit, err, calls) = call("pr-artifacts: true\n", &manifest, &["app", "r.json"]);
 
     assert_eq!(exit, Exit::Code(0), "{err}");
-    assert!(calls[0].starts_with("pr-artifact publish 7 -R acme/app --name receipts --body-file"));
-    assert_eq!(calls[0].matches("--attach").count(), 2);
-    assert!(calls[5].contains("--name receipts-interactive"));
+    assert!(calls[0].contains("--name receipts-interactive"));
+    assert!(calls[3].starts_with("pr-artifact publish 7 -R acme/app --name receipts --body-file"));
+    assert_eq!(calls[3].matches("--attach").count(), 2);
     assert_eq!(
-        calls[4],
+        calls[7],
         "api -X PATCH repos/acme/app/pulls/7 -f body=intro\n<!-- receipts:start -->\nshown\n<!-- receipts:end -->"
     );
 }
@@ -253,15 +258,18 @@ fn a_benchmark_of_one_number_renders_a_table_and_no_chart() {
         r#"{"id":"P","title":"Load","kind":"perf","setup":"10k rows","metrics":[{"name":"load","unit":"ms","better":"lower","before":[210,200,190],"after":[100,90,110]}]}"#,
     )
     .expect("receipt");
-    let document = markdown(&[Section {
-        title: &receipt.title,
-        kind: receipt.kind,
-        evidence: Evidence::Perf {
-            setup: "10k rows",
-            metrics: &receipt.metrics,
-            chart: None,
-        },
-    }]);
+    let document = markdown(
+        &[Section {
+            title: &receipt.title,
+            kind: receipt.kind,
+            evidence: Evidence::Perf {
+                setup: "10k rows",
+                metrics: &receipt.metrics,
+                chart: None,
+            },
+        }],
+        None,
+    );
 
     assert!(
         document.contains(
@@ -297,15 +305,18 @@ fn a_benchmark_charts_only_what_the_table_cannot_show(
             .expect("metric")
         })
         .collect();
-    let document = markdown(&[Section {
-        title: "Load",
-        kind: Kind::Perf,
-        evidence: Evidence::Perf {
-            setup: "10k rows",
-            metrics: &metrics,
-            chart: own.map(str::to_owned),
-        },
-    }]);
+    let document = markdown(
+        &[Section {
+            title: "Load",
+            kind: Kind::Perf,
+            evidence: Evidence::Perf {
+                setup: "10k rows",
+                metrics: &metrics,
+                chart: own.map(str::to_owned),
+            },
+        }],
+        None,
+    );
 
     match shown {
         Some(shown) => assert!(document.contains(shown), "{document}"),
@@ -342,5 +353,37 @@ fn nothing_inline_keeps_the_place_for_a_later_run() {
     assert_eq!(
         spliced(&first, "one"),
         "a\n<!-- receipts:start -->\none\n<!-- receipts:end -->\nz"
+    );
+}
+
+#[test]
+fn a_compared_still_shows_only_its_new_picture_in_the_body() {
+    let picture = |path: &str| Media {
+        path: path.to_owned(),
+        video: false,
+    };
+    let sections = [Section {
+        title: "Menu",
+        kind: Kind::Screenshot,
+        evidence: Evidence::Media {
+            before: Some(picture("b.png")),
+            after: picture("a.png"),
+        },
+    }];
+    let compared = Compared {
+        url: "https://github.test/art/4".to_owned(),
+        titles: vec!["Menu"],
+    };
+    let document = markdown(&sections, Some(&compared));
+
+    assert_eq!(
+        inline_part(&document),
+        Some(
+            "[Screenshot diff](https://github.test/art/4): side by side, swipe, fade and highlighted changes\n\n**Menu**\n\n![Menu](a.png)"
+        )
+    );
+    assert!(
+        document.ends_with("**Menu: baseline**\n\n![Menu baseline](b.png)"),
+        "{document}"
     );
 }

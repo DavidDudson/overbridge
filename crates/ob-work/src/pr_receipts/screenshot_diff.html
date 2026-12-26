@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Screenshot diff</title>
+<style>
+:root{color-scheme:dark;
+  --deck:#2b2b2b;--hull:#3c3f41;--line:#505050;--edge:#949799;--ink:#bbb;--ink-bright:#dfe1e5;--primary:#365880;--selected:#113a5c;--focus:#589df6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--deck);color:var(--ink);font:13px/20px system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+
+/* Bar */
+.bar{position:sticky;top:0;z-index:4;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:8px 16px;background:var(--deck);border-bottom:1px solid var(--line)}
+.seg{display:flex;margin:0;padding:0;border:1px solid var(--edge);border-radius:3px}
+.seg label{position:relative;padding:3px 14px;border-left:1px solid var(--line);white-space:nowrap}
+.seg label:first-child{border:0}
+.seg label:hover{background:var(--hull)}
+.seg label:has(:checked){background:var(--selected);color:var(--ink-bright)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(:focus-visible){box-shadow:0 0 0 2px var(--focus);border-radius:3px;z-index:1}
+.chk{display:flex;align-items:center;gap:8px;min-height:28px}
+.chk:hover{color:var(--ink-bright)}
+.chk input{appearance:none;width:16px;height:16px;margin:0;border:1px solid var(--edge);border-radius:3px;background:center/12px no-repeat}
+.chk input:checked{background-color:var(--primary);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dfe1e5' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")}
+.chk input:focus-visible{outline:0;box-shadow:0 0 0 2px var(--focus)}
+
+/* Shots */
+.sheet{--pos:.5;--thumb:32px;--cut:calc(var(--thumb)/2 + var(--pos)*(100% - var(--thumb)));
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;padding:0 16px 16px;margin:0 auto;max-width:calc(var(--w)*2 + 48px)}
+h1{margin:0;padding:16px 16px 0;font-size:14px;text-align:center;color:var(--ink-bright)}
+.sheet h2{margin:0;font-size:13px;line-height:36px;font-weight:600;color:var(--ink-bright)}
+.shot{grid-row:2;display:grid;background:var(--deck)}
+.base{grid-column:1}.new{grid-column:2}
+.shot>*{grid-area:1/1}
+.shot img{display:block;width:100%;height:auto;align-self:start;-webkit-user-drag:none}
+
+/* Highlight: subtract one image from the other, then turn whatever is left green */
+.diff{background:#000 0 0/100% auto no-repeat;background-blend-mode:difference;filter:url(#mark);pointer-events:none}
+body:has(#hl:not(:checked)) .diff{display:none}
+
+/* Swipe and Fade stack the two shots */
+body:has(#swipe:checked,#fade:checked) .sheet{column-gap:0;max-width:calc(var(--w) + 32px)}
+body:has(#swipe:checked,#fade:checked) .shot{grid-column:1/-1}
+body:has(#swipe:checked,#fade:checked) h2+h2{text-align:right}
+body:has(#swipe:checked) .new{clip-path:inset(0 0 0 var(--cut))}
+body:has(#fade:checked) .new{opacity:var(--pos)}
+.rule{display:none;grid-area:2/1/3/-1;position:relative;pointer-events:none}
+.rule::before{content:"";position:absolute;inset:0 auto 0 var(--cut);width:2px;margin-left:-1px;background:var(--focus)}
+body:has(#swipe:checked) .rule{display:block}
+
+/* Slider: CSS follows the thumb of a real range input and turns its place into --pos */
+@property --pos{syntax:"<number>";inherits:true;initial-value:.5}
+@keyframes pos{from{--pos:1}to{--pos:0}}
+.slide{display:none;appearance:none;grid-area:2/1/3/-1;position:sticky;top:56px;z-index:3;align-self:start;width:100%;height:var(--thumb);margin:8px 0 0;background:none;overflow:hidden;cursor:ew-resize}
+.slide::-webkit-slider-thumb{appearance:none;width:var(--thumb);height:var(--thumb);border:1px solid var(--edge);border-radius:3px;view-timeline:--thumb inline;
+  background:var(--deck) center/16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dfe1e5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 7-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E")}
+.slide:focus-visible{outline:0}
+.slide:focus-visible::-webkit-slider-thumb{border-color:var(--focus);background-color:var(--selected)}
+@supports (timeline-scope:--a) and (animation-timeline:view()){
+  .sheet{timeline-scope:--thumb;animation:pos linear both;animation-timeline:--thumb;animation-range:entry 100% exit 0%}
+  body:has(#swipe:checked,#fade:checked) .slide{display:block}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="mark" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+  <feColorMatrix values="0 0 0 0 0  0 0 0 0 .85  0 0 0 0 .37  255 255 255 0 0"/>
+  <feComponentTransfer><feFuncA type="linear" slope=".65"/></feComponentTransfer>
+</filter></svg>
+
+<div class="bar">
+  <fieldset class="seg" aria-label="View">
+    <label><input type="radio" name="view" id="side" checked>Side by side</label>
+    <label><input type="radio" name="view" id="swipe">Swipe</label>
+    <label><input type="radio" name="view" id="fade">Fade</label>
+  </fieldset>
+  <label class="chk"><input type="checkbox" id="hl" checked>Highlight changes</label>
+</div>
+
+{{SHEETS}}
+</body>
+</html>

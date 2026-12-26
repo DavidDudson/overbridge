@@ -41,6 +41,13 @@ pub(super) struct Section<'doc> {
     pub evidence: Evidence<'doc>,
 }
 
+/// The published page that compares the stills in `titles` with their baselines.
+#[derive(Debug)]
+pub(super) struct Compared<'doc> {
+    pub url: String,
+    pub titles: Vec<&'doc str>,
+}
+
 fn media(title: &str, before: Option<&Media>, after: &Media) -> String {
     let image = |when: &str, path: &str| format!("![{title}{when}]({path})");
     let Some(before) = before else {
@@ -52,7 +59,7 @@ fn media(title: &str, before: Option<&Media>, after: &Media) -> String {
     if before.video || after.video {
         format!("Before:\n\n{old}\n\nAfter:\n\n{new}")
     } else {
-        format!("| Before | After |\n| --- | --- |\n| {old} | {new} |")
+        format!("| Baseline | New |\n| --- | --- |\n| {old} | {new} |")
     }
 }
 
@@ -212,21 +219,57 @@ fn section(item: &Section<'_>) -> String {
     format!("**{}**\n\n{body}", item.title)
 }
 
-/// The `receipts` artifact: what the PR body repeats between markers, then the rest.
-pub(super) fn markdown(sections: &[Section<'_>]) -> String {
-    let part = |inline: bool| {
+/// The new picture alone, for the PR body, and the baseline, for the rest of the artifact: the page compares them.
+fn split(item: &Section<'_>) -> Option<(String, String)> {
+    let Evidence::Media {
+        before: Some(before),
+        after,
+    } = &item.evidence
+    else {
+        return None;
+    };
+    let title = item.title;
+
+    Some((
+        format!("**{title}**\n\n{}", media(title, None, after)),
+        format!(
+            "**{title}: baseline**\n\n![{title} baseline]({})",
+            before.path
+        ),
+    ))
+}
+
+/// The `receipts` artifact: what the PR body repeats between markers, then the rest. A still `compared` covers shows
+/// only its new picture in the body.
+pub(super) fn markdown(sections: &[Section<'_>], compared: Option<&Compared<'_>>) -> String {
+    let (shown, baselines): (Vec<_>, Vec<_>) = sections
+        .iter()
+        .filter(|item| item.kind.inline())
+        .map(|item| {
+            compared
+                .filter(|compared| compared.titles.contains(&item.title))
+                .and_then(|_| split(item))
+                .map_or_else(|| (section(item), None), |(new, old)| (new, Some(old)))
+        })
+        .unzip();
+    let link = compared.map(|compared| {
+        format!(
+            "[Screenshot diff]({}): side by side, swipe, fade and highlighted changes",
+            compared.url
+        )
+    });
+    let inline = link.into_iter().chain(shown).collect::<Vec<_>>();
+    let rest = baselines.into_iter().flatten().chain(
         sections
             .iter()
-            .filter(|item| item.kind.inline() == inline)
-            .map(section)
-            .collect::<Vec<_>>()
-            .join("\n\n")
-    };
+            .filter(|item| !item.kind.inline())
+            .map(section),
+    );
 
     format!(
         "{INLINE_START}\n{}\n{INLINE_END}\n\n{}",
-        part(true),
-        part(false)
+        inline.join("\n\n"),
+        rest.collect::<Vec<_>>().join("\n\n")
     )
     .trim_end()
     .to_owned()
