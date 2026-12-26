@@ -30,12 +30,17 @@ pub(crate) fn lines(db: &Connection, dir: &str, ws: &str) -> Result<Vec<u8>, Ana
 }
 
 /// The last row before the window whose event is one of `events`: a turn's gap is measured from it.
+/// Activity ends in these rows, so only the newest are searched and a log without one costs no scan.
 macro_rules! last_before {
     ($events:literal) => {
         concat!(
             "UNION ALL SELECT rowid FROM (
-                SELECT rowid FROM record
-                WHERE dir = ?1 AND ws = ?2 AND ts < CAST(?3 / 1000 AS INTEGER) AND kind = 'claude'
+                SELECT rowid FROM (
+                    SELECT rowid, ts, kind, line FROM record
+                    WHERE dir = ?1 AND ws = ?2 AND ts < CAST(?3 / 1000 AS INTEGER)
+                    ORDER BY ts DESC, rowid DESC LIMIT 1000
+                )
+                WHERE kind = 'claude'
                     AND CASE WHEN json_valid(line) THEN json_extract(line, '$.event') END IN (",
             $events,
             ") ORDER BY ts DESC, rowid DESC LIMIT 1
@@ -61,7 +66,7 @@ pub(crate) fn skill_starts(
     )
 }
 
-/// Each arm walks the `(dir, ws, ts)` index; only the first stays inside the window.
+/// Each arm walks the `(dir, ws, ts)` index.
 pub(crate) fn lines_since(
     db: &Connection,
     dir: &str,
