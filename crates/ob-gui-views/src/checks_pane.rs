@@ -104,6 +104,12 @@ fn kept(row: &ChecksRow, filter: CallFilter) -> bool {
 }
 
 #[derive(Debug)]
+struct Kill {
+    ticket: String,
+    question: String,
+}
+
+#[derive(Debug)]
 pub struct ChecksPane {
     slot: Slot<Checks>,
     view: ChecksViewName,
@@ -112,7 +118,7 @@ pub struct ChecksPane {
     filter: CallFilter,
     cursor: usize,
     selected: Option<String>,
-    confirm: Option<String>,
+    confirm: Option<Kill>,
     message: String,
     done: String,
     call: Option<ActionCall>,
@@ -344,8 +350,13 @@ impl ChecksPane {
 
         match way {
             None => {
-                self.message = format!("Kill {}?", described(&row));
-                self.confirm = Some(row.key);
+                let question = format!("Kill {}?", described(&row));
+
+                self.message.clone_from(&question);
+                self.confirm = Some(Kill {
+                    ticket: row.key,
+                    question,
+                });
             }
             Some(_) if row.running => {
                 "A running check has already started; only waiting checks move"
@@ -371,7 +382,7 @@ impl ChecksPane {
     fn press(&mut self, key: &str) -> bool {
         self.message.clear();
 
-        if let Some(ticket) = self.confirm.take() {
+        if let Some(Kill { ticket, .. }) = self.confirm.take() {
             if key == "y" {
                 self.note_kill(&ticket);
                 self.call = Some(check_kill_call(&ticket));
@@ -386,7 +397,7 @@ impl ChecksPane {
             ">" | "]" | "<" | "[" | "S" => self.resort(key),
             "r" => self.read = true,
             "v" => self.next_view(),
-            "w" if !queue => self.next_window(),
+            "w" => self.next_window(),
             "/" | "t" if !queue => self.filter_key(key),
             _ if queue => return self.queue_key(key),
             _ => return false,
@@ -533,7 +544,7 @@ impl ChecksPane {
                 .error()
                 .map(str::to_owned)
                 .or_else(|| fault.map(plain)),
-            confirming: self.confirm.as_ref().map(|_| plain(&self.message)),
+            confirming: self.confirm.as_ref().map(|kill| plain(&kill.question)),
             tiles: model
                 .filter(|_| self.shows_queue())
                 .map_or_else(Vec::new, |model| tiles(model, &rows)),
@@ -568,7 +579,11 @@ impl ChecksPane {
                 })
                 .collect(),
             empty: match model {
-                None => Some("Reading\u{2026}".to_owned()),
+                None => self
+                    .slot
+                    .error()
+                    .is_none()
+                    .then(|| "Reading\u{2026}".to_owned()),
                 Some(_) => rows.is_empty().then(|| self.empty()),
             },
         }
@@ -882,6 +897,24 @@ mod tests {
     }
 
     #[test]
+    fn the_kill_question_keeps_its_check_when_a_move_reply_lands() {
+        let mut pane = read(QUEUE, &[]);
+        let id = pane
+            .screen()
+            .rows
+            .into_iter()
+            .nth(1)
+            .map(|row| row.id)
+            .unwrap();
+
+        pane.act(&id, CheckAct::Kill);
+        let asked = pane.screen().confirming;
+        pane.posted(Ok(()));
+
+        assert_eq!(pane.screen().confirming, asked);
+    }
+
+    #[test]
     fn a_picked_window_is_read_for_the_queues_graphs() {
         let mut pane = ChecksPane::new();
 
@@ -928,6 +961,7 @@ mod tests {
     #[case::view(&["v"], "/view/checks/runs")]
     #[case::window(&["v", "w"], "/view/checks/runs/7d")]
     #[case::kept_across_views(&["v", "w", "v"], "/view/checks/bash/7d")]
+    #[case::queue_key(&["w"], "/view/checks/queue/7d")]
     #[case::queue_keeps_it(&["v", "w", "v", "v", "v", "v"], "/view/checks/queue/7d")]
     fn a_key_chooses_what_is_read(#[case] keys: &[&str], #[case] path: &str) {
         let mut pane = ChecksPane::new();

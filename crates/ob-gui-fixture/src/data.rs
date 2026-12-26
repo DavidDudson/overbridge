@@ -419,6 +419,7 @@ fn serve(views: &Views) -> Table {
         let mut runs = load(CHECKS_RUNS);
         set(&mut runs, "window", json!(window));
         put(format!("/view/checks/runs/{window}"), &runs);
+        put(format!("/view/checks/queue/{window}"), &load(CHECKS_QUEUE));
     }
     for view in ["bash", "repl", "tools"] {
         let mut calls = load(CHECKS_CALLS);
@@ -629,6 +630,10 @@ mod tests {
                 "/view/bindings",
                 "/view/checks/bash",
                 "/view/checks/queue",
+                "/view/checks/queue/1h",
+                "/view/checks/queue/24h",
+                "/view/checks/queue/7d",
+                "/view/checks/queue/all",
                 "/view/checks/repl",
                 "/view/checks/runs",
                 "/view/checks/runs/1h",

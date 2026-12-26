@@ -107,6 +107,13 @@ pub(crate) fn screen(
         .child(tabs)
         .child(controls(shown, theme, &pick))
         .children((!shown.tiles.is_empty()).then(|| tiles(shown, theme)))
+        .children(graphs.is_some().then(|| {
+            div()
+                .flex_none()
+                .px(px(f32::from(space::S12)))
+                .text_color(paint(Token::InkMuted))
+                .child("Graphs cover finished checks")
+        }))
         .children(graphs)
         .children(
             (!shown.message.is_empty() && shown.confirming.is_none()).then(|| {
@@ -318,7 +325,7 @@ fn line(
         let pick = Rc::clone(pick);
         let (id, act) = (row.id.clone(), *act);
         let variant = if act == CheckAct::Kill {
-            Variant::Danger
+            Variant::Secondary
         } else {
             Variant::Ghost
         };
