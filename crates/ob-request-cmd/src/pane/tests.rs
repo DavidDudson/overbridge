@@ -169,7 +169,7 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             Verdict::Once,
             true,
             false,
-            "running in the daemon. The output goes to the agent",
+            "running in the server. The output goes to the agent",
         ),
         (
             Verdict::Workspace,

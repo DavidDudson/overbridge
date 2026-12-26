@@ -145,7 +145,12 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
         let since = options
             .hours
             .map_or(0.0, |head| (-head).mul_add(3_600_000.0, now));
-        let text = ob_history::hooks::report(&meta, options.ws.as_deref(), since, options.json)?;
+        let text = ob_history::hooks::report(
+            &ob_history::store::Files(&meta),
+            options.ws.as_deref(),
+            since,
+            options.json,
+        )?;
         writeln!(std::io::stdout(), "{text}")?;
         return Ok(ExitCode::SUCCESS);
     }
@@ -153,7 +158,13 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
         let since = options
             .hours
             .map_or(0.0, |head| (-head).mul_add(3_600_000.0, now));
-        let text = ob_history::lsp::report(&meta, options.ws.as_deref(), since, now, options.json)?;
+        let text = ob_history::lsp::report(
+            &meta,
+            &ob_history::store::Files(&meta),
+            options.ws.as_deref(),
+            (since, now),
+            options.json,
+        )?;
         writeln!(std::io::stdout(), "{text}")?;
         return Ok(ExitCode::SUCCESS);
     }
@@ -165,6 +176,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
     };
     let env = Env {
         meta: &meta,
+        logs: &ob_history::store::Files(&meta),
         now,
         prices: deps.as_ref().and_then(|data| data.prices.as_ref()),
         max_parallel: deps.as_ref().and_then(|data| data.max_parallel),

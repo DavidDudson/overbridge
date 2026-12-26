@@ -443,8 +443,8 @@ fn answered(verdict: Verdict, permission: bool, outcome: Result<&(), &str>) -> S
         (Verdict::Deny, Ok(())) if permission => "denied. The agent is told to continue with other work".to_owned(),
         (Verdict::Deny, Ok(())) => "denied. The agent is told, and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
         (Verdict::Once | Verdict::Workspace, Ok(())) if permission => "allowed once: the agent's tool call goes ahead".to_owned(),
-        (Verdict::Workspace, Ok(())) => "running in the daemon, and again for this workspace. The output goes to the agent".to_owned(),
-        (Verdict::Once, Ok(())) => "running in the daemon. The output goes to the agent".to_owned(),
+        (Verdict::Workspace, Ok(())) => "running in the server, and again for this workspace. The output goes to the agent".to_owned(),
+        (Verdict::Once, Ok(())) => "running in the server. The output goes to the agent".to_owned(),
         (_, Err(text)) => {
             let first = text.lines().next().unwrap_or_default();
             let what = match (denied, allowed) {

@@ -313,6 +313,29 @@ pub struct PerfCommand {
     pub mean_context: Option<i64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent filter of the calls view"
+)]
+pub struct PerfCall {
+    pub id: String,
+    pub ws: String,
+    pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chars: Option<i64>,
+    pub failed: bool,
+    pub slow: bool,
+    pub retried: bool,
+    pub large: bool,
+}
+
 /// A claim with no turn in a while.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -323,12 +346,26 @@ pub struct PerfIdle {
     pub last_turn_at: Option<Figure>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTask {
+    pub ws: String,
+    pub left: Figure,
+    pub blocked: Figure,
+    pub acs_met: Figure,
+    pub acs_skipped: Figure,
+    pub acs_open: Figure,
+    pub removed: bool,
+}
+
 /// What the dashboard shows beyond the rows of the other views.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfDashboard {
     pub summary: PerfSummary,
     pub stages: Vec<PerfStage>,
+    #[serde(default)]
+    pub tasks: Vec<PerfTask>,
     pub reclaims: Vec<PerfReclaim>,
     pub prs: Vec<PerfPr>,
     pub cycles: Vec<PerfCycle>,
@@ -447,6 +484,14 @@ pub struct PerfMachine {
     pub mem_avail_min_kb: Figure,
     pub mem_total_kb: Figure,
     pub last_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_cpu: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_load: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_mem_pct: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_stall: Option<Figure>,
     pub cpu: Vec<Option<Figure>>,
     pub mem: Vec<Option<Figure>>,
     pub load: Vec<Option<Figure>>,
@@ -508,6 +553,8 @@ pub struct Perf {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<PerfMachine>,
     pub errors: Vec<PerfError>,
+    #[serde(default)]
+    pub calls: Vec<PerfCall>,
 }
 
 /// A process and the processes it started.

@@ -208,7 +208,8 @@ impl AppsMenu {
             | ViewKey::Held(_)
             | ViewKey::Diff(_)
             | ViewKey::AppsUsage
-            | ViewKey::Thread => false,
+            | ViewKey::Thread
+            | ViewKey::Checks => false,
         }
     }
 

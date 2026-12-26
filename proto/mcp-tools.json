@@ -1295,6 +1295,120 @@
       "description": "Check a receipts manifest (the evidence a PR owes), then publish it as the PR's receipts artifact and put screenshots, recordings and benchmarks in its body; publishing needs pr-artifacts: true in the repo's config. Audited."
     },
     {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "check",
+          "description": "Validate the body",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "type",
+          "description": "PR type: feat, fix, perf, refactor, deps, docs, chore, test or ci",
+          "type": "string",
+          "example": "fix"
+        },
+        {
+          "name": "body",
+          "description": "PR body text",
+          "type": "string",
+          "example": "Why, then change bullets"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "pr_body",
+      "cli": [
+        "pr",
+        "body"
+      ],
+      "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, type block, closing line. Publishes nothing."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo in this workspace",
+          "required": false,
+          "example": "app"
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "Another layer's PR number (default: the claimed PR)",
+          "type": "number",
+          "example": 7
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "pr_request_reviews",
+      "cli": [
+        "pr",
+        "request-reviews"
+      ],
+      "description": "Ask Copilot, and CodeRabbit on a draft it has not answered, to review the PR, never twice; returns what was requested or why not."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "list",
+          "description": "List the five newest instead",
+          "type": "boolean",
+          "example": true
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "handoff_latest",
+      "cli": [
+        "handoff",
+        "latest"
+      ],
+      "description": "The workspace's newest handoff and whether each repo still matches its State table."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "reason",
+          "description": "context or manual (default manual)",
+          "type": "string",
+          "example": "context"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "handoff_new",
+      "cli": [
+        "handoff",
+        "new"
+      ],
+      "description": "Create a handoff file with the State table filled from the checkouts; prints its path."
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "Handoff file name or path (default: the newest)",
+          "required": false,
+          "example": "20261226-1030-abcd1234.md"
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "handoff_picked_up",
+      "cli": [
+        "handoff",
+        "picked-up"
+      ],
+      "description": "Mark a handoff as picked up."
+    },
+    {
       "positionals": [
         {
           "name": "manifest",
@@ -1448,6 +1562,11 @@
           "name": "tech-debt",
           "description": "File under the tech-debt container",
           "type": "boolean"
+        },
+        {
+          "name": "label",
+          "description": "Labels, comma-separated",
+          "type": "string"
         }
       ],
       "readOnly": false,
@@ -2206,6 +2325,12 @@
           "name": "rebase",
           "description": "Rebase, whatever sync.strategy says",
           "type": "boolean"
+        },
+        {
+          "name": "check",
+          "description": "Only report onlyMine, staleBase and safeToForce; changes no branch",
+          "type": "boolean",
+          "example": true
         }
       ],
       "readOnly": false,
@@ -2284,6 +2409,11 @@
           "name": "check",
           "description": "Check name",
           "type": "string"
+        },
+        {
+          "name": "pr",
+          "description": "PR number, for a PR other than the branch's",
+          "type": "number"
         }
       ],
       "readOnly": false,

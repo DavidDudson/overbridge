@@ -1,16 +1,18 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ob_gui_api::{Key, KeyOutcome, Modifiers};
-use ob_gui_views::FetchError;
+use ob_gui_api::{Key, KeyOutcome, Modifiers, key_name};
+use ob_gui_views::{FetchError, TableState};
 use ob_proto::gui::{AppRow, AppStarter, AppUsage, Apps, AppsUsage, LeftOver, RunStatus};
 
 use crate::apps_menu::{self, Row};
 use crate::fleet;
 use crate::pr_log::State;
+use crate::running_list::{self, Chip};
 use crate::status_bar;
 
 pub(crate) const NO_APPS: &str = "No repo has apps to run";
+pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
@@ -20,6 +22,7 @@ pub(crate) struct Entry {
     pub(crate) goes_to: Option<String>,
     pub(crate) problem: Option<&'static str>,
     pub(crate) left_over: bool,
+    pub(crate) from_main: bool,
     pub(crate) started_by: Option<AppStarter>,
     started_at_ms: Option<u64>,
     preferred_port: Option<u16>,
@@ -76,6 +79,8 @@ pub(crate) enum Intent {
     Select(Box<Row>),
     Log(PathBuf),
     GoTo(String),
+    Filter(Chip),
+    Sort(usize),
     AskStop,
     Confirm,
     Cancel,
@@ -180,6 +185,7 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
         goes_to: (!main && app.left_over != Some(LeftOver::Gone)).then(|| app.workspace.clone()),
         problem: problem(app),
         left_over: app.left_over.is_some(),
+        from_main: main,
         started_by: app.started_by,
         started_at_ms: app.started_at_ms,
         preferred_port: app.preferred_port,
@@ -195,6 +201,8 @@ pub(crate) struct Running {
     failure: Option<String>,
     log: Option<(PathBuf, State)>,
     confirming: Vec<(String, String, String)>,
+    chip: Option<Chip>,
+    sort: TableState,
 }
 
 impl Running {
@@ -207,6 +215,9 @@ impl Running {
             return !std::mem::replace(&mut self.unreadable, true);
         };
         let changed = self.unreadable || self.apps.as_ref() != Some(&apps);
+        if self.selected.is_none() {
+            self.pin();
+        }
         self.apps = Some(apps);
         self.unreadable = false;
         if self.asking().is_empty() {
@@ -232,6 +243,9 @@ impl Running {
                 .collect()
         });
         let before = (self.entries(), self.total_memory());
+        if self.selected.is_none() {
+            self.pin();
+        }
         self.usage = usage;
 
         before != (self.entries(), self.total_memory())
@@ -247,7 +261,7 @@ impl Running {
 
     pub(crate) fn total_memory(&self) -> Option<String> {
         let used: Vec<u64> = self
-            .entries()
+            .all()
             .iter()
             .filter_map(|entry| Some(self.used(&entry.app)?.memory_kb))
             .collect();
@@ -256,6 +270,15 @@ impl Running {
     }
 
     pub(crate) fn entries(&self) -> Vec<Entry> {
+        let mut entries = self.all();
+        if let Some(chip) = self.chip {
+            entries.retain(|entry| chip.matches(entry));
+        }
+
+        running_list::sorted(&self.sort, entries, |entry| self.used(&entry.app))
+    }
+
+    fn all(&self) -> Vec<Entry> {
         let Some(apps) = &self.apps else {
             return Vec::new();
         };
@@ -269,7 +292,7 @@ impl Running {
     }
 
     pub(crate) fn left_over(&self) -> Vec<Entry> {
-        let mut entries = self.entries();
+        let mut entries = self.all();
         entries.retain(|entry| entry.left_over);
 
         entries
@@ -285,6 +308,40 @@ impl Running {
         });
 
         entries
+    }
+
+    pub(crate) fn chips(&self) -> [(Chip, usize, bool); 5] {
+        let entries = self.all();
+
+        Chip::ALL.map(|chip| {
+            let count = entries.iter().filter(|entry| chip.matches(entry)).count();
+
+            (chip, count, self.chip == Some(chip))
+        })
+    }
+
+    pub(crate) fn headings(&self) -> [(usize, String); 9] {
+        running_list::headings(&self.sort)
+    }
+
+    pub(crate) fn filter(&mut self, chip: Chip) {
+        self.pin();
+        self.chip = (self.chip != Some(chip)).then_some(chip);
+        if self.cursor().is_none() {
+            self.selected = None;
+            self.pin();
+        }
+    }
+
+    pub(crate) fn sort_by(&mut self, column: usize) {
+        self.pin();
+        running_list::sort_by(&mut self.sort, column);
+    }
+
+    fn pin(&mut self) {
+        if let Some(entry) = self.selected() {
+            self.select(&entry.app);
+        }
     }
 
     pub(crate) fn ask(&mut self) {
@@ -315,7 +372,8 @@ impl Running {
         match &self.apps {
             _ if self.unreadable => Some(apps_menu::UNREADABLE),
             None => Some(apps_menu::READING),
-            Some(apps) => apps.rows.is_empty().then_some(NO_APPS),
+            Some(apps) if apps.rows.is_empty() => Some(NO_APPS),
+            Some(_) => self.entries().is_empty().then_some(NOTHING_MATCHES),
         }
     }
 
@@ -401,7 +459,9 @@ impl Running {
     }
 
     pub(crate) fn key(&mut self, key: &Key) -> (KeyOutcome, Option<Intent>) {
-        if key.modifiers != Modifiers::NONE {
+        let sorts = matches!(key_name(key).as_str(), "S" | "<" | ">")
+            || (key.modifiers == Modifiers::SHIFT && matches!(key.name.as_str(), "," | "."));
+        if key.modifiers != Modifiers::NONE && !sorts {
             return (KeyOutcome::Ignored, None);
         }
         if !self.confirming.is_empty() {
@@ -415,6 +475,17 @@ impl Running {
             };
 
             return (KeyOutcome::Consumed, intent);
+        }
+        if sorts {
+            self.pin();
+            running_list::sort_key(&mut self.sort, key);
+
+            return (KeyOutcome::Consumed, None);
+        }
+        if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == key.name) {
+            self.filter(chip);
+
+            return (KeyOutcome::Consumed, None);
         }
         let entries = self.entries();
         let at = self.position(&entries);
@@ -776,6 +847,114 @@ mod tests {
 
         assert_eq!(running.note(), Some("Cannot read apps"));
         assert_eq!(running.entries().len(), 6);
+    }
+
+    fn shown(running: &Running) -> Vec<String> {
+        running
+            .entries()
+            .into_iter()
+            .map(|entry| format!("{} {}", entry.owner, entry.app.label))
+            .collect()
+    }
+
+    #[test]
+    fn a_chip_narrows_the_rows_and_counts_every_app() {
+        let mut running = loaded();
+        let cases: [(&str, &[&str]); 3] = [
+            ("1", &["w1 Site", "w1 Docs", "w1 worker"]),
+            ("3", &["main · web Site"]),
+            (
+                "3",
+                &[
+                    "w1 Site",
+                    "w1 Docs",
+                    "review-7 Docs",
+                    "w1 worker",
+                    "w1 Preview",
+                    "main · web Site",
+                ],
+            ),
+        ];
+
+        for (key, want) in cases {
+            press(&mut running, key);
+
+            assert_eq!(shown(&running), want, "{key}");
+            assert_eq!(
+                running.chips().map(|(_, count, _)| count)[..3],
+                [3, 5, 1],
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chip_that_matches_nothing_says_so_and_offers_no_row() {
+        let mut running = loaded();
+        let unstarted = APPS.replace("\"startedBy\": \"user\"", "\"startedBy\": \"unknown\"");
+        running.apply(&Ok(unstarted));
+
+        press(&mut running, "4");
+
+        assert_eq!(running.note(), Some("Nothing matches"));
+        assert_eq!(press(&mut running, "s"), None);
+        assert_eq!(running.left_over().len(), 2);
+    }
+
+    #[test]
+    fn a_column_sorts_both_ways_and_the_cursor_stays_on_its_app() {
+        let mut running = loaded();
+
+        running.sort_by(0);
+
+        assert_eq!(
+            shown(&running),
+            [
+                "w1 Docs",
+                "review-7 Docs",
+                "w1 Preview",
+                "w1 Site",
+                "main · web Site",
+                "w1 worker",
+            ]
+        );
+        assert_eq!(running.cursor(), Some(3));
+        assert_eq!(running.headings()[0].1, "App ↑");
+
+        running.key(&Key {
+            name: "s".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        });
+
+        assert_eq!(shown(&running)[0], "w1 worker");
+        assert_eq!(running.headings()[0].1, "App ↓");
+    }
+
+    #[test]
+    fn memory_sorts_the_largest_first_with_unmeasured_apps_last() {
+        const USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
+        let mut running = loaded();
+        running.apply_usage(&Ok(USAGE.to_owned()));
+
+        running.sort_by(5);
+
+        assert_eq!(
+            shown(&running)[..3],
+            ["w1 Docs", "w1 Site", "review-7 Docs"]
+        );
+    }
+
+    #[test]
+    fn a_usage_sample_that_reorders_the_rows_leaves_the_cursor_on_its_app() {
+        const USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
+        let mut running = loaded();
+        running.sort_by(5);
+        running.selected = None;
+
+        running.apply_usage(&Ok(USAGE.to_owned()));
+
+        assert_eq!(shown(&running)[0], "w1 Docs");
+        assert_eq!(under_cursor(&running).1, "Site");
     }
 
     #[test]

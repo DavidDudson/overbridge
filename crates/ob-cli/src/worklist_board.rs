@@ -304,10 +304,10 @@ impl Scope {
     }
 }
 
-const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{project{number title} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} blockedBy(first:20){nodes{number state}}";
+const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{project{number title} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}}";
 
 /// What an issue's place in the hierarchy, its PRs and its description are read from.
-const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
+const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssuesSummary{total completed} blockedBy(first:20){nodes{number state title url repository{nameWithOwner}}} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
 
 fn board_query(scope: Scope) -> String {
     let assigned = scope == Scope::Assigned;
@@ -544,6 +544,8 @@ fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fa
     }
     fields.extend(initiative_of(issue)?);
 
+    fields.extend(graph_fields(repo, issue)?);
+
     if let Some(body) = opt_str(issue.get("body"))?.filter(|body| !body.is_empty()) {
         fields.push(("text", json!(body)));
     }
@@ -568,6 +570,43 @@ fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fa
     }
 
     Ok(fields)
+}
+
+fn graph_fields(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
+    let mut fields = Vec::new();
+
+    if let Some(progress) = progress_of(issue) {
+        fields.push(("subtaskProgress", progress));
+    }
+    let finished = finished_blockers(repo, issue)?;
+
+    if !finished.is_empty() {
+        fields.push(("finishedBlockers", Value::Array(finished)));
+    }
+
+    Ok(fields)
+}
+
+fn finished_blockers(repo: &str, issue: &Value) -> Result<Vec<Value>, Fail> {
+    issue
+        .pointer("/blockedBy/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|node| node.get("state").and_then(Value::as_str) == Some("CLOSED"))
+        .map(|node| {
+            let other = repo_of(node)
+                .filter(|_| elsewhere(issue, node))
+                .and_then(|slug| slug.rsplit('/').next());
+            let text = |key: &str| opt_str(node.get(key)).map(Option::unwrap_or_default);
+
+            Ok(json!({
+                "id": key_of(other.unwrap_or(repo), &id_of(node.get("number"))?),
+                "title": text("title")?,
+                "url": text("url")?,
+            }))
+        })
+        .collect()
 }
 
 /// A PR as the join reads it.
@@ -1199,7 +1238,8 @@ mod tests {
             {"number":1,"title":"a","url":"u1","updatedAt":"t","assignees":{"totalCount":1},
              "projectItems":{"nodes":[{"fieldValueByName":{"name":"Done"}}]},
              "labels":{"nodes":[{"name":"blocked"}]},"parent":{"number":9},
-             "blockedBy":{"nodes":[{"number":4,"state":"OPEN"},{"number":5,"state":"CLOSED"}]}},
+             "subIssuesSummary":{"total":3,"completed":2},
+             "blockedBy":{"nodes":[{"number":4,"state":"OPEN"},{"number":5,"state":"CLOSED","title":"old","url":"u5"}]}},
             {"number":2,"title":"b","url":"u2","updatedAt":"t","projectItems":{"nodes":[null]},
              "labels":{"nodes":[{"name":"In Progress"}]},"parent":null,"blockedBy":{"nodes":[]}}
         ]}}}});
@@ -1213,6 +1253,18 @@ mod tests {
         assert_eq!(
             rows.first().and_then(|row| row.get("blockedBy")).cloned(),
             Some(json!(["app#4"]))
+        );
+        assert_eq!(
+            rows.first()
+                .and_then(|row| row.get("finishedBlockers"))
+                .cloned(),
+            Some(json!([{"id":"app#5","title":"old","url":"u5"}]))
+        );
+        assert_eq!(
+            rows.first()
+                .and_then(|row| row.get("subtaskProgress"))
+                .cloned(),
+            Some(json!({"done":2,"total":3}))
         );
         assert_eq!(
             rows.first().and_then(|row| row.get("parent")).cloned(),

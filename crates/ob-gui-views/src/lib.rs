@@ -8,15 +8,23 @@ mod call;
 mod config;
 mod epics;
 mod fetch;
+mod finish;
+mod graph_view;
+mod held;
 mod key;
 mod lines;
 mod lists;
+mod perf_checks;
+mod perf_dashboard;
+mod perf_fmt;
 mod perf_history;
+mod perf_machine;
 mod perf_pane;
 mod perf_procs;
 mod perf_sessions;
 mod perf_usage;
 mod proposal_diff;
+mod proposal_notes;
 mod proposals_pane;
 mod prs;
 mod requests;
@@ -31,7 +39,9 @@ mod turns;
 mod turns_pane;
 mod work_decor;
 mod work_detail;
+mod work_graph;
 mod work_people;
+mod work_picks;
 mod work_relations;
 mod work_start;
 mod work_table;
@@ -39,20 +49,27 @@ mod worklist;
 
 pub use call::{
     ActionCall, Verdict, app_call, cleanup_call, icebox_call, kill_call, proposal_decide_call,
-    relaunch_call, review_approve_call, rm_backup_call, rm_call, send_call, ship_request_call,
-    silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
+    relaunch_call, review_approve_call, review_dismiss_call, review_send_call, review_toggle_call,
+    rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call, start_call,
+    thaw_call, thaw_prompt_call,
 };
 pub use config::{GuiViewsSection, std_duration};
 pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
+pub use graph_view::{GraphView, wheel_factor};
+pub use held::HeldPane;
 pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
+pub use perf_checks::{PerfChecks, PickedCheck};
+pub use perf_dashboard::{DashItem, DashSection, Dashboard, Tile, dashboard};
+pub use perf_history::CallFilter;
+pub use perf_machine::{Graph, MachineFigure, MachinePanel};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use perf_procs::{cpu_text, memory_text};
 pub use perf_sessions::SessionsBy;
 pub use perf_usage::LimitRow;
-pub use proposals_pane::ProposalsPane;
+pub use proposals_pane::{EditTarget, ProposalsPane};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{RequestButton, RequestSections, RequestsPane};
@@ -68,6 +85,8 @@ pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use work_detail::{DetailLine, WorkDetail};
+pub use work_graph::{EdgeKind, GraphEdge, GraphNode, WorkGraph};
+pub use work_picks::{Pick, Picks};
 pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};
 pub use worklist::{

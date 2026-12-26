@@ -21,6 +21,7 @@ ob-inbox = { path = "../ob-inbox" }
 ob-ws = { path = "../ob-ws" }
 ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
+ob-checks = { path = "../ob-checks" }
 ob-cli = { path = "../ob-cli" }
 ob-fs = { path = "../ob-fs" }
 ob-guardprop = { path = "../ob-guardprop" }
@@ -57,6 +58,8 @@ serde_json.workspace = true
 
 [dev-dependencies]
 ob-config = { path = "../ob-config" }
+ob-guard = { path = "../ob-guard" }
+ob-proto = { path = "../ob-proto" }
 assert_cmd.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true

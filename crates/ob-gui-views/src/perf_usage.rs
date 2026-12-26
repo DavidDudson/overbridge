@@ -113,7 +113,7 @@ const fn rounded(value: f64) -> u64 {
     value.round() as u64
 }
 
-fn size(kb: f64) -> String {
+pub(crate) fn size(kb: f64) -> String {
     if kb >= 1_048_576.0 {
         format!("{:.1}G", kb / 1_048_576.0)
     } else if kb >= 1024.0 {

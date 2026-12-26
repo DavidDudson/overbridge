@@ -1,0 +1,155 @@
+use ob_gui_api::Token;
+use ob_gui_views::{Cell, Column, Kind, TableRow, TableState, Value};
+use ob_proto::gui::{AppStarter, AppUsage};
+
+use crate::running::Entry;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Chip {
+    Problems,
+    FromWorkspaces,
+    FromMain,
+    StartedByYou,
+    StartedByClaude,
+}
+
+impl Chip {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Problems,
+        Self::FromWorkspaces,
+        Self::FromMain,
+        Self::StartedByYou,
+        Self::StartedByClaude,
+    ];
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Problems => "Problems",
+            Self::FromWorkspaces => "From workspaces",
+            Self::FromMain => "From main",
+            Self::StartedByYou => "Started by you",
+            Self::StartedByClaude => "Started by Claude",
+        }
+    }
+
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Problems => "1",
+            Self::FromWorkspaces => "2",
+            Self::FromMain => "3",
+            Self::StartedByYou => "4",
+            Self::StartedByClaude => "5",
+        }
+    }
+
+    pub(crate) fn matches(self, entry: &Entry) -> bool {
+        match self {
+            Self::Problems => entry.problem.is_some(),
+            Self::FromWorkspaces => !entry.from_main,
+            Self::FromMain => entry.from_main,
+            Self::StartedByYou => entry.started_by == Some(AppStarter::User),
+            Self::StartedByClaude => entry.started_by == Some(AppStarter::Agent),
+        }
+    }
+}
+
+type Read = fn(&Entry, Option<&AppUsage>) -> Option<Value>;
+
+fn words(text: &str) -> Option<Value> {
+    (!text.is_empty()).then(|| Value::Text(text.to_lowercase()))
+}
+
+const fn text(title: &'static str) -> Column {
+    Column {
+        title,
+        kind: Kind::Text,
+    }
+}
+
+const fn number(title: &'static str) -> Column {
+    Column {
+        title,
+        kind: Kind::Number,
+    }
+}
+
+const COLUMNS: [(Column, Read); 9] = [
+    (text("App"), |entry, _| words(&entry.app.label)),
+    (text("Port"), |entry, _| {
+        entry.app.port.map(|port| Value::Number(port.into()))
+    }),
+    (text("Owner"), |entry, _| words(&entry.owner)),
+    (text("Started by"), |entry, _| {
+        crate::running::starter_name(entry.started_by).and_then(words)
+    }),
+    (number("CPU"), |_, used| {
+        let cpu = used?.cpu_pct?.get();
+
+        Some(Value::Number(cpu.max(0.0).to_bits()))
+    }),
+    (number("Memory"), |_, used| {
+        used.map(|used| Value::Number(used.memory_kb))
+    }),
+    (number("Up for"), |_, used| {
+        used.map(|used| Value::Number(used.up_seconds))
+    }),
+    (text("Status"), |entry, _| words(entry.app.state)),
+    (text("Problem"), |entry, _| entry.problem.and_then(words)),
+];
+
+fn columns() -> [Column; 9] {
+    COLUMNS.map(|(column, _)| column)
+}
+
+pub(crate) fn headings(sort: &TableState) -> [(usize, String); 9] {
+    let sorted = sort.table(&columns(), Vec::new()).sort;
+
+    std::array::from_fn(|at| {
+        let title = COLUMNS.get(at).map_or("", |(column, _)| column.title);
+        let arrow = match sorted.filter(|sort| sort.column == at) {
+            Some(sort) if sort.descending => " ↓",
+            Some(_) => " ↑",
+            None => "",
+        };
+
+        (at, format!("{title}{arrow}"))
+    })
+}
+
+pub(crate) fn sort_by(sort: &mut TableState, column: usize) {
+    sort.sort_by(&columns(), column);
+}
+
+pub(crate) fn sort_key(sort: &mut TableState, key: &ob_gui_api::Key) {
+    let shown = sort.table(&columns(), Vec::new());
+    sort.key(key, &shown);
+}
+
+pub(crate) fn sorted<'a>(
+    sort: &TableState,
+    entries: Vec<Entry>,
+    used: impl Fn(&Entry) -> Option<&'a AppUsage>,
+) -> Vec<Entry> {
+    let rows = entries
+        .iter()
+        .enumerate()
+        .map(|(at, entry)| TableRow {
+            id: at.to_string(),
+            cells: COLUMNS
+                .iter()
+                .map(|(_, read)| Cell {
+                    value: read(entry, used(entry)),
+                    text: String::new(),
+                    token: Token::Ink,
+                })
+                .collect(),
+        })
+        .collect();
+    let mut entries: Vec<Option<Entry>> = entries.into_iter().map(Some).collect();
+
+    sort.table(&columns(), rows)
+        .rows
+        .iter()
+        .filter_map(|row| entries.get_mut(row.id.parse::<usize>().ok()?)?.take())
+        .collect()
+}

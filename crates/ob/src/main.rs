@@ -12,7 +12,9 @@ use ob::{
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
 
+mod check_queue_cmd;
 mod find_cmd;
+mod history_serve;
 mod sandbox_cmd;
 mod top_cmd;
 mod worklist_cmd;
@@ -21,12 +23,13 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 22] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 23] = [
         shell_command,
         check,
         work,
         life,
         request,
+        check_queue,
         explore,
         perf,
         sidebar,
@@ -53,7 +56,7 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
     if is_mcp(&args) {
-        return ob_mcp::run_child().map_err(anyhow::Error::from);
+        return ob_mcp::run_child(history_serve::serve).map_err(anyhow::Error::from);
     }
 
     if matches!(args.as_slice(), [flag] if flag == "--version" || flag == "-V") {
@@ -525,6 +528,24 @@ fn forward_request(
         obd_client::Sent::Refused(refusal) => Forwarded::Answered(Err(refusal.error)),
         obd_client::Sent::Indeterminate(reason) => Forwarded::Answered(Err(reason)),
     }
+}
+
+fn check_queue(args: &[std::ffi::OsString]) -> Handled {
+    let (first, rest) = args.split_first()?;
+    if first != "check-queue" {
+        return None;
+    }
+    let env = Env::from_process()?;
+    let words: Vec<String> = rest
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+
+    Some(check_queue_cmd::run(
+        &env.root,
+        &words,
+        ob_proc::under_agent(),
+    ))
 }
 
 /// None when the command is not `request`.
@@ -1022,7 +1043,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let open = || {
         if api.is_none() {
             return Some(
-                "the review pane needs the daemon. Start it with `overbridge serve`".to_owned(),
+                "the review pane needs the server. Start it with `overbridge serve`".to_owned(),
             );
         }
 
@@ -1222,7 +1243,7 @@ fn host_review(env: &Env, ws: &str) -> bool {
     if hosted.is_none() {
         writeln!(
             std::io::stderr(),
-            "overbridge: the review pane needs the daemon. Start it with `overbridge serve`"
+            "overbridge: the review pane needs the server. Start it with `overbridge serve`"
         )
         .unwrap_or_default();
     }
@@ -1661,7 +1682,7 @@ fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
 
 /// None when `args` is not `history`; once it is, it always exits.
 fn history(args: &[std::ffi::OsString]) -> Option<i32> {
-    served(args, "history", ob_history_native::serve_cli)
+    served(args, "history", history_serve::serve)
 }
 
 fn stats(args: &[std::ffi::OsString]) -> Option<i32> {

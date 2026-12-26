@@ -8,6 +8,8 @@ use std::process::{Command, Stdio};
 
 use ob_checkq::pass::{InputsDeps, inputs_stamp};
 use ob_config::parse_yaml;
+use ob_guard::orchestrator::{self, OrchCtx};
+use ob_guard::{Ctx, Verdict, check};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -152,7 +154,8 @@ fn coderabbit_is_asked_once() -> Result<(), String> {
     let ask = ["gh pr comment", "@coderabbitai review"];
 
     assert_eq!(lines_with(&resolve, &ask), Vec::<&str>::new());
-    assert_eq!(lines_with(&ship, &ask).len(), 1);
+    assert_eq!(lines_with(&ship, &ask), Vec::<&str>::new());
+    assert!(ship.contains("overbridge pr request-reviews"));
     Ok(())
 }
 
@@ -691,5 +694,216 @@ fn gui_colours_come_from_the_token_module() -> Result<(), String> {
         token_module.display()
     );
 
+    Ok(())
+}
+
+const SHELL_PROGRAMS: [&str; 4] = ["overbridge ", "gh ", "git ", "jira "];
+
+const GUARD_EXCEPTIONS: [(&str, &str); 1] = [("plugin/skills/ship-pr/stacked.md", "gh stack link")];
+
+fn markdown_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.is_dir() {
+            markdown_under(&path, out)?;
+        } else if path.extension().is_some_and(|kind| kind == "md") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn without_placeholders(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some((head, tail)) = rest.split_once('<') {
+        out.push_str(head);
+        match tail.split_once('>') {
+            Some((name, after)) if !name.is_empty() && !name.starts_with(['<', ' ']) => {
+                out.push('x');
+                rest = after;
+            }
+            _ => {
+                out.push('<');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn fenced_commands(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut shell: Option<bool> = None;
+    let mut held = String::new();
+    for line in text.lines() {
+        let line = line.trim_start();
+        if let Some(language) = line.strip_prefix("```") {
+            shell = match shell {
+                Some(_) => None,
+                None => Some(matches!(language.trim(), "sh" | "bash" | "shell" | "zsh")),
+            };
+            continue;
+        }
+        let Some(tagged) = shell else { continue };
+        if let Some(head) = line.strip_suffix('\\') {
+            held.push_str(head);
+            continue;
+        }
+        let command = format!("{held}{line}");
+        held.clear();
+        let runs = tagged
+            || SHELL_PROGRAMS
+                .iter()
+                .any(|program| command.starts_with(program));
+        if runs && !command.is_empty() && !command.starts_with('#') {
+            out.push(without_placeholders(&command));
+        }
+    }
+    out
+}
+
+#[rstest]
+#[case::tagged("```sh\nls <dir>\n# note\n```\n", &["ls x"])]
+#[case::continued("```bash\ngh pr view \\\n  1\n```\n", &["gh pr view 1"])]
+#[case::untagged_keeps_known_programs("```\ngit log\n{\"a\": 1}\n```\n", &["git log"])]
+#[case::other_language("```json\n{}\n```\n", &[])]
+#[case::prose("run `git log`\n", &[])]
+#[case::redirect_kept("```sh\ncat < in > out\n```\n", &["cat < in > out"])]
+fn commands_come_from_fences(#[case] text: &str, #[case] want: &[&str]) {
+    assert_eq!(fenced_commands(text), want);
+}
+
+fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String>, String> {
+    let input = serde_json::from_value(serde_json::json!({
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "cwd": "/ob/w1/app",
+    }))
+    .map_err(|error| error.to_string())?;
+    let verdict = if orchestrator_only {
+        orchestrator::check(
+            &input,
+            &OrchCtx {
+                root: PathBuf::from("/ob"),
+                plans_dir: PathBuf::from("/ob/.overbridge/orchestration/plans"),
+                home: PathBuf::from("/home/u"),
+                native: ob_guard::NativeMode::Off,
+                native_allow: Vec::new(),
+                native_loaded: false,
+            },
+        )
+    } else {
+        check(
+            &input,
+            &Ctx {
+                root: PathBuf::from("/ob"),
+                ws: "w1".to_owned(),
+                home: PathBuf::from("/home/u"),
+                repos: Some(vec!["app".to_owned()]),
+                ..Ctx::default()
+            },
+        )
+    };
+    Ok(match verdict {
+        Verdict::Block(why) => Some(why),
+        Verdict::Allow | Verdict::Advice(_) | Verdict::Deferred(_) => None,
+    })
+}
+
+const USER_RUN_SKILL: &str = "plugin/skills/workspace-admin/";
+
+#[test]
+fn fenced_skill_commands_pass_the_guard() -> Result<(), String> {
+    let root = repo();
+    let mut files = Vec::new();
+    for dir in ["plugin/skills", "plugin-review/skills"] {
+        markdown_under(&root.join(dir), &mut files)?;
+    }
+    files.sort();
+    let mut refused = Vec::new();
+    let mut excepted = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(&root)
+            .map_err(|error| error.to_string())?
+            .to_string_lossy()
+            .into_owned();
+        if rel.starts_with(USER_RUN_SKILL) {
+            continue;
+        }
+        let skill_file = path.with_file_name("SKILL.md");
+        let orchestrator_only = fs::read_to_string(skill_file)
+            .is_ok_and(|text| text.contains("description: 'Orchestrator only"));
+        for command in fenced_commands(&read(&rel)?) {
+            let Some(why) = guard_refusal(&command, orchestrator_only)? else {
+                continue;
+            };
+            match GUARD_EXCEPTIONS
+                .iter()
+                .find(|(file, start)| rel.ends_with(file) && command.starts_with(start))
+            {
+                Some(exception) => excepted.push(*exception),
+                None => refused.push(format!("{rel}: {command}: {why}")),
+            }
+        }
+    }
+    excepted.dedup();
+
+    assert_eq!(refused, Vec::<String>::new());
+    assert_eq!(excepted, GUARD_EXCEPTIONS);
+    Ok(())
+}
+
+fn reason_words(source: &str) -> Vec<&str> {
+    source
+        .split_once("impl Reason {")
+        .and_then(|(_, body)| body.split_once("\n}"))
+        .map_or_else(Vec::new, |(body, _)| {
+            body.lines()
+                .filter_map(|line| line.trim().strip_prefix("Self::"))
+                .filter_map(|arm| arm.split('"').nth(1))
+                .collect()
+        })
+}
+
+fn missing_reasons<'a>(words: &[&'a str], table: &str) -> Vec<&'a str> {
+    let rows: Vec<&str> = table
+        .lines()
+        .filter(|line| line.starts_with('|'))
+        .filter_map(|line| line.split('|').nth(2))
+        .collect();
+    words
+        .iter()
+        .copied()
+        .filter(|word| !rows.iter().any(|cell| cell.contains(&format!("`{word}`"))))
+        .collect()
+}
+
+#[rstest]
+#[case::arms("impl Reason {\n    Self::A => \"a\",\n    Self::BeeSea => \"b-c\",\n}\n", &["a", "b-c"])]
+#[case::other_impl("impl Verdict {\n    Self::A => \"a\",\n}\n", &[])]
+fn reason_words_are_read(#[case] source: &str, #[case] want: &[&str]) {
+    assert_eq!(reason_words(source), want);
+}
+
+#[rstest]
+#[case::listed("| v | `a`, `b` | x |\n", &[])]
+#[case::absent("| v | `a` | `b` |\nprose `b`\n", &["b"])]
+fn reasons_are_looked_up_in_the_reason_column(#[case] table: &str, #[case] want: &[&str]) {
+    assert_eq!(missing_reasons(&["a", "b"], table), want);
+}
+
+#[test]
+fn the_cleanup_table_lists_every_reason() -> Result<(), String> {
+    let source = read("crates/ob-life/src/cleanup_scan.rs")?;
+    let words = reason_words(&source);
+
+    assert!(words.contains(&"merged"), "{words:?}");
+    assert_eq!(
+        missing_reasons(&words, &skill("cleanup/SKILL.md")?),
+        Vec::<&str>::new()
+    );
     Ok(())
 }

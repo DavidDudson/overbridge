@@ -73,5 +73,15 @@
         "waiting": "the agent waits on this tool call. Unanswered, it is denied and the agent continues"
       }
     }
+  ],
+  "history": [
+    {
+      "ws": "ws1",
+      "events": [
+        { "at": 1759999000000, "event": "denied", "program": "curl" },
+        { "at": 1759999500000, "event": "approved", "program": "vault", "decision": "once" },
+        { "at": 1759999501000, "event": "ran", "program": "vault", "decision": "once" }
+      ]
+    }
   ]
 }

@@ -1,5 +1,5 @@
 use ob_gui_api::Token;
-use ob_proto::gui::perf::{Perf, PerfCommand, PerfDenial, PerfError};
+use ob_proto::gui::perf::{Perf, PerfCall, PerfCommand, PerfDenial, PerfError};
 use ob_units::{Millis, ShortAge};
 
 use crate::lines::ViewLine;
@@ -32,6 +32,65 @@ const COMMANDS: [Column; 9] = [
     number("Failed"),
 ];
 
+const CALLS: [Column; 7] = [
+    number("Started"),
+    text("Tool"),
+    text("Call"),
+    text("Workspace"),
+    text("Result"),
+    number("Took"),
+    number("Output"),
+];
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum CallFilter {
+    #[default]
+    All,
+    Slow,
+    Failed,
+    Retried,
+    Large,
+}
+
+impl CallFilter {
+    pub const ALL: [Self; 5] = [
+        Self::All,
+        Self::Slow,
+        Self::Failed,
+        Self::Retried,
+        Self::Large,
+    ];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Slow => "Slow",
+            Self::Failed => "Failed",
+            Self::Retried => "Retried",
+            Self::Large => "Large",
+        }
+    }
+
+    pub(crate) fn next(self) -> Self {
+        Self::ALL
+            .into_iter()
+            .skip_while(|filter| *filter != self)
+            .nth(1)
+            .unwrap_or_default()
+    }
+
+    const fn keeps(self, call: &PerfCall) -> bool {
+        match self {
+            Self::All => true,
+            Self::Slow => call.slow,
+            Self::Failed => call.failed,
+            Self::Retried => call.retried,
+            Self::Large => call.large,
+        }
+    }
+}
+
 const DENIALS: [Column; 5] = [
     text("From"),
     text("Rule"),
@@ -51,13 +110,15 @@ const ERRORS: [Column; 5] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum History {
     Commands,
+    Calls(CallFilter),
     Denials,
     Errors,
 }
 
 impl History {
-    pub(crate) const fn of(view: PerfView) -> Option<Self> {
+    pub(crate) const fn of(view: PerfView, calls: CallFilter) -> Option<Self> {
         match view {
+            PerfView::Calls => Some(Self::Calls(calls)),
             PerfView::Commands => Some(Self::Commands),
             PerfView::Denials => Some(Self::Denials),
             PerfView::Errors => Some(Self::Errors),
@@ -68,7 +129,6 @@ impl History {
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns
-            | PerfView::Calls
             | PerfView::Findings => None,
         }
     }
@@ -76,6 +136,7 @@ impl History {
     pub(crate) const fn columns(self) -> &'static [Column] {
         match self {
             Self::Commands => &COMMANDS,
+            Self::Calls(_) => &CALLS,
             Self::Denials => &DENIALS,
             Self::Errors => &ERRORS,
         }
@@ -84,6 +145,8 @@ impl History {
     pub(crate) const fn empty(self) -> &'static str {
         match self {
             Self::Commands => "No commands in this window",
+            Self::Calls(CallFilter::All) => "No calls in this window",
+            Self::Calls(_) => "No calls match this filter",
             Self::Denials => "No denials in this window",
             Self::Errors => "No internal errors in this window",
         }
@@ -94,6 +157,12 @@ impl History {
 
         match self {
             Self::Commands => perf.commands.iter().map(command_row).collect(),
+            Self::Calls(filter) => perf
+                .calls
+                .iter()
+                .filter(|row| filter.keeps(row))
+                .map(|row| call_row(row, now))
+                .collect(),
             Self::Denials => perf
                 .denials
                 .iter()
@@ -106,6 +175,11 @@ impl History {
     pub(crate) fn detail(self, perf: &Perf, id: &str) -> Vec<ViewLine> {
         let now = now(perf);
         let lines = match self {
+            Self::Calls(_) => perf
+                .calls
+                .iter()
+                .find(|row| call_id(row) == id)
+                .map(call_detail),
             Self::Commands => perf
                 .commands
                 .iter()
@@ -127,7 +201,7 @@ impl History {
     }
 }
 
-fn now(perf: &Perf) -> i64 {
+pub(crate) fn now(perf: &Perf) -> i64 {
     perf.at
         .as_ref()
         .map_or(0, |at| format!("{:.0}", at.get()).parse().unwrap_or(0))
@@ -178,7 +252,7 @@ fn tokens(value: i64) -> String {
     }
 }
 
-fn age(now: i64, then: i64) -> String {
+pub(crate) fn age(now: i64, then: i64) -> String {
     let ms = unsigned(now.saturating_sub(then));
 
     ShortAge::from(Millis::from(ms)).to_string()
@@ -258,6 +332,84 @@ fn command_detail(row: &PerfCommand) -> Vec<ViewLine> {
             "failed",
             &format!("{} of {} runs", row.failed, row.count),
         ));
+    }
+
+    out
+}
+
+fn size(chars: i64) -> String {
+    let chars = unsigned(chars);
+
+    if chars < 1000 {
+        format!("{chars}ch")
+    } else {
+        format!("{}kch", chars.saturating_add(500) / 1000)
+    }
+}
+
+fn call_id(row: &PerfCall) -> String {
+    format!("{}\u{1f}{}", row.ws, row.id)
+}
+
+fn call_label(row: &PerfCall) -> &str {
+    row.label.as_deref().unwrap_or(&row.tool)
+}
+
+const fn call_result(row: &PerfCall) -> (&'static str, Token) {
+    if row.failed {
+        ("failed", Token::StatusFailed)
+    } else if row.ms.is_none() {
+        ("running", Token::InkMuted)
+    } else if row.retried {
+        ("retried", Token::StatusAttention)
+    } else {
+        ("ok", Token::InkMuted)
+    }
+}
+
+const fn marked(marked: bool) -> Token {
+    if marked {
+        Token::StatusAttention
+    } else {
+        Token::InkMuted
+    }
+}
+
+fn call_row(row: &PerfCall, now: i64) -> Row {
+    let (word, token) = call_result(row);
+    let output = row.chars.map_or_else(|| "-".to_owned(), size);
+    let took = row.ms.map_or_else(|| "-".to_owned(), duration);
+
+    Row {
+        id: call_id(row),
+        cells: vec![
+            figure(Some(row.at), age(now, row.at), Token::InkMuted),
+            name(&row.tool),
+            name(call_label(row)),
+            name(&row.ws),
+            Cell {
+                token,
+                ..name(word)
+            },
+            figure(row.ms, took, marked(row.slow)),
+            figure(row.chars, output, marked(row.large)),
+        ],
+    }
+}
+
+fn call_detail(row: &PerfCall) -> Vec<ViewLine> {
+    let flags: Vec<&str> = CallFilter::ALL
+        .into_iter()
+        .filter(|filter| *filter != CallFilter::All && filter.keeps(row))
+        .map(CallFilter::label)
+        .collect();
+    let mut out = vec![
+        line("call", call_label(row)),
+        line("tool", &row.tool),
+        line("in", &row.ws),
+    ];
+    if !flags.is_empty() {
+        out.push(line("why", &flags.join(", ")));
     }
 
     out
@@ -394,6 +546,25 @@ mod tests {
         let detail = list.detail(&perf, &row.id);
 
         (cells, detail.iter().map(ViewLine::text).collect())
+    }
+
+    #[rstest::rstest]
+    #[case(CallFilter::All, &["cargo test", "Read"])]
+    #[case(CallFilter::Slow, &["cargo test"])]
+    #[case(CallFilter::Failed, &["cargo test"])]
+    #[case(CallFilter::Retried, &["Read"])]
+    #[case(CallFilter::Large, &["cargo test"])]
+    fn calls_keep_their_order_under_each_filter(
+        #[case] filter: CallFilter,
+        #[case] shown: &[&str],
+    ) {
+        let calls: Vec<String> = History::Calls(filter)
+            .rows(&perf())
+            .iter()
+            .map(|row| row.cells[2].text.clone())
+            .collect();
+
+        assert_eq!(calls, shown);
     }
 
     #[test]

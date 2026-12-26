@@ -5,17 +5,20 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::{
-    Theme, Token,
+    Key, Modifiers, Pane as _, Theme, Token,
     metrics::{size, space, text},
 };
-use ob_gui_views::{FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy};
+use ob_gui_views::{
+    CallFilter, FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy,
+};
 
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
+use crate::perf_machine;
 use crate::table_view::Scrolls;
-use crate::{lines_view, table_view};
+use crate::{lines_view, perf_checks_view, perf_dashboard_view, table_view};
 
 const FOOTER_SHARE: f32 = 0.4;
 
@@ -27,8 +30,10 @@ pub(crate) enum Pick {
     ToggleAll,
     Findings(usize),
     Sessions(SessionsBy),
+    Calls(CallFilter),
     Column(usize),
     Row(String),
+    Key(&'static str, bool),
 }
 
 impl Pick {
@@ -40,13 +45,24 @@ impl Pick {
             Self::ToggleAll => pane.toggle_all(),
             Self::Findings(tab) => pane.pick_findings(*tab),
             Self::Sessions(by) => pane.group_sessions(*by),
+            Self::Calls(filter) => pane.filter_calls(*filter),
             Self::Column(column) => pane.sort_by(*column),
             Self::Row(id) => pane.select(id),
+            Self::Key(name, shift) => {
+                pane.key(&Key {
+                    name: (*name).to_owned(),
+                    modifiers: if *shift {
+                        Modifiers::SHIFT
+                    } else {
+                        Modifiers::NONE
+                    },
+                });
+            }
         }
     }
 }
 
-type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
+pub(crate) type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
 
 fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
@@ -98,6 +114,26 @@ fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
                 }))
         }))
         .into_any_element()
+}
+
+fn call_filters(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
+    let selected = CallFilter::ALL
+        .iter()
+        .position(|filter| *filter == pane.call_filter())
+        .unwrap_or_default();
+    let pick = Rc::clone(pick);
+    SegmentedControl::new(
+        "perf-calls",
+        CallFilter::ALL.map(CallFilter::label),
+        selected,
+        theme,
+    )
+    .on_select(move |index, window, cx| {
+        if let Some(filter) = CallFilter::ALL.get(index) {
+            pick(Pick::Calls(*filter), window, cx);
+        }
+    })
+    .into_any_element()
 }
 
 fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
@@ -157,6 +193,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
             }
         })
     });
+    let filtering = (view == PerfView::Calls).then(|| call_filters(pane, theme, pick));
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Refresh", theme)
@@ -168,6 +205,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     div()
         .flex()
         .flex_none()
+        .flex_wrap()
         .items_center()
         .gap(px(f32::from(space::S8)))
         .p(px(f32::from(space::S8)))
@@ -182,6 +220,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .children(tabs)
         .children(grouping)
+        .children(filtering)
         .children(windows)
         .children(toggle)
         .child(reload)
@@ -233,6 +272,9 @@ pub(crate) fn screen(
     let notes = pane.notes();
     let footer = pane.footer();
     let gauges = pane.limits();
+    let machine = pane
+        .machine()
+        .map(|panel| perf_machine::machine(&panel, theme));
     let table = pane.table().map(|table| {
         let column = Rc::clone(&pick);
         let row = Rc::clone(&pick);
@@ -244,6 +286,20 @@ pub(crate) fn screen(
             move |id, window, cx| row(Pick::Row(id.to_owned()), window, cx),
         )
     });
+
+    let dashboard = pane
+        .dashboard()
+        .filter(|found| !found.tiles.is_empty())
+        .map(|found| {
+            let open = Rc::clone(&pick);
+            perf_dashboard_view::dashboard(
+                &found,
+                pane.section(),
+                theme,
+                &scrolls.rows,
+                move |view, window, cx| open(Pick::View(view), window, cx),
+            )
+        });
 
     div()
         .size_full()
@@ -259,7 +315,14 @@ pub(crate) fn screen(
                 .child(header(pane, theme, &pick))
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
+                .children(machine)
+                .children(dashboard)
                 .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
+                .children(
+                    (pane.view_shown() == PerfView::Checks)
+                        .then(|| perf_checks_view::bar(pane.checks(), theme, &pick))
+                        .flatten(),
+                )
                 .children((!footer.is_empty()).then(|| {
                     div()
                         .id("perf-footer")

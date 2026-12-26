@@ -703,6 +703,42 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
 }
 
 #[test]
+fn decisions_are_read_from_the_history_of_the_workspaces_in_state() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let decided = |program: &str| json!({"kind": "request", "at": 5, "event": "denied", "program": program, "tainted": false});
+    let other = json!({"kind": "tool", "at": 6, "label": "\"request\""});
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    fs::create_dir_all(meta.join("history")).map_err(|err| err.to_string())?;
+    fs::write(
+        meta.join("history/ws1.jsonl"),
+        format!("not json\n{other}\n{}\n", decided("curl")),
+    )
+    .map_err(|err| err.to_string())?;
+    fs::write(
+        meta.join("history/gone.jsonl"),
+        format!("{}\n", decided("rm")),
+    )
+    .map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        get(meta, "requests").map_err(|err| err.to_string())?,
+        json!({"rows": [], "decided": [{"ws": "ws1", "program": "curl", "outcome": "denied", "at": 5}]})
+    );
+    fs::write(meta.join("state.json"), "not json").map_err(|err| err.to_string())?;
+    assert_eq!(
+        get(meta, "requests").map_err(|err| err.to_string())?,
+        json!({"rows": []})
+    );
+    Ok(())
+}
+
+#[test]
 fn proposals_list_the_open_ones_of_every_batch_and_skip_what_does_not_read() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();

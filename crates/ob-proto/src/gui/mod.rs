@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::TurnSummary;
 
+pub mod check_queue;
 mod figure;
 pub mod perf;
 
@@ -796,6 +797,13 @@ pub struct Top {
     pub state: Option<StateCard>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedBlocker {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+}
+
 /// One work item of the worklist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -809,6 +817,10 @@ pub struct WorkRow {
     pub status: WorkStatus,
     pub labels: Vec<String>,
     pub blocked_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finished_blockers: Vec<FinishedBlocker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtask_progress: Option<EpicProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1030,6 +1042,12 @@ pub struct PrReviewEnv {
     pub held: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reapproval {
+    pub commit: String,
+    pub dismissed: bool,
+}
+
 /// One PR of a triage list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1081,6 +1099,8 @@ pub struct PrRow {
     /// Present only when the row is silenced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silenced: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reapproval: Option<Reapproval>,
     /// Reviews list: the review environment opened for this PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<PrReviewEnv>,
@@ -1430,10 +1450,28 @@ pub struct ScriptLine {
     pub outside: bool,
 }
 
+wire_enum! {
+    RequestOutcome {
+        Approved => "approved",
+        Denied => "denied",
+        Refused => "refused",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DecidedRow {
+    pub ws: String,
+    pub program: String,
+    pub outcome: RequestOutcome,
+    pub at: u64,
+}
+
 /// `GET /gui/requests`: what waits on the user, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Requests {
     pub rows: Vec<RequestRow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided: Vec<DecidedRow>,
 }
 
 /// One change the agent proposed to the user. `why` and `diff` are the agent's own text, never trusted; a decision names `rev`.

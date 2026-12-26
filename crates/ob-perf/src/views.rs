@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::{
-    CheckPressure, CommandRow, CycleRow, DenialRow, ErrorRow, IdleWorkspace, LimitsView,
+    CallRow, CheckPressure, CommandRow, CycleRow, DenialRow, ErrorRow, IdleWorkspace, LimitsView,
     MachineView, PrRow, ReclaimRow, RepoSummary, StageTally, Summary, TaskRow, UsageRow,
     WorkspaceSummary,
 };
@@ -29,6 +29,7 @@ pub struct Window {
     pub machine: Option<MachineView>,
     pub limits: Option<LimitsView>,
     pub errors: Vec<ErrorRow>,
+    pub calls: Vec<CallRow>,
 }
 
 /// `<meta>/perf.json`, computed by obd.

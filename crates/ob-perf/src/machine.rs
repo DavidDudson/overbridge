@@ -17,6 +17,14 @@ const LEGEND: &str = "j/k move   g/G ends   v view   r refresh   q quit   w wind
 pub struct MachineLast {
     #[serde(rename = "memTotalKb")]
     pub mem_total_kb: f64,
+    #[serde(default)]
+    pub cpu: Option<f64>,
+    #[serde(default)]
+    pub load1: Option<f64>,
+    #[serde(rename = "memUsedPercent", default)]
+    pub mem_used_percent: Option<f64>,
+    #[serde(rename = "psiMemory", default)]
+    pub psi_memory: Option<f64>,
     #[serde(deserialize_with = "crate::whole::whole")]
     pub at: i64,
 }

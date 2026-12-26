@@ -397,3 +397,75 @@ fn a_folder_symlink_is_not_followed() {
         (0, "skills lint: 1 files clean\n".to_owned(), Vec::new())
     );
 }
+
+fn front(name: &str, description: &str) -> String {
+    format!("---\nname: {name}\ndescription: {description}\n---\n")
+}
+
+#[rstest::rstest]
+#[case::known_flag("`overbridge status --all`", &[])]
+#[case::unknown_flag("`overbridge status --nope`", &["`overbridge status` has no --nope flag"])]
+#[case::cli_only("`overbridge check app --quiet -- vitest run --changed`", &[])]
+#[case::unknown_command("`overbridge frobnicate`", &["`overbridge frobnicate` is not a command"])]
+#[case::alternatives("`overbridge item view|nope 1`", &["`overbridge item nope` is not a command"])]
+#[case::quoted_message("`overbridge agent gate: waited`", &[])]
+#[case::quoted_value("`overbridge thaw w --prompt \"--nope\"`", &[])]
+#[case::fenced_continuation("```sh\noverbridge status \\\n  --nope\n```", &["`overbridge status` has no --nope flag"])]
+#[case::fenced_comment("```\nstate # edit via overbridge commands\n```", &[])]
+#[case::prose("overbridge paces subagents", &[])]
+fn commands_and_flags_must_exist(#[case] body: &str, #[case] want: &[&str]) {
+    let got: Vec<String> = commands::problems(&commands::Commands::load(), "f.md", body)
+        .into_iter()
+        .map(|problem| problem.message)
+        .collect();
+
+    assert_eq!(got, want);
+}
+
+#[rstest::rstest]
+#[case::named_after_folder(&front("s", "x"), &[])]
+#[case::wrong_name(&front("t", "x"), &["r/skills/s/SKILL.md:2: name must be s, found t"])]
+#[case::long_description(
+    &front("s", &"x".repeat(501)),
+    &["r/skills/s/SKILL.md:1: description is 501 characters, the cap is 500"]
+)]
+#[case::phase("## Phase 1: go\nsee Phase 1, not Phase 2\n", &[
+    "r/skills/s/SKILL.md:2: Phase 2 is not defined in this skill (no \"## Phase 2\" or \"## 2.\" heading)"
+])]
+#[case::relative_path("read `../mob-review/panel.md` and `references/no.md`\n", &[
+    "r/skills/s/SKILL.md:1: path references/no.md does not exist"
+])]
+#[case::skill_names("run overbridge-review:persona-a, not overbridge-review:gone\n", &[
+    "r/skills/s/SKILL.md:1: overbridge-review:gone is not a skill"
+])]
+fn a_skill_head_and_its_references_resolve(#[case] text: &str, #[case] want: &[&str]) {
+    assert_eq!(lint_files(plus(base(), "r/skills/s/SKILL.md", text)), want);
+}
+
+#[rstest::rstest]
+#[case::good("1. **A (Nit).** see rule 1", &[])]
+#[case::duplicate("1. **A (Nit).**\n1. **B (Nit).**", &["r/skills/persona-a/SKILL.md:17: rule 1 is already defined at r/skills/persona-a/SKILL.md:16"])]
+#[case::missing("1. **A (Nit).** unlike rules 1 to 2", &["r/skills/persona-a/SKILL.md:16: rule 2 is not defined in this persona"])]
+#[case::no_severity("1. **A.**", &["r/skills/persona-a/SKILL.md:16: rule 1 has no severity"])]
+#[case::prefixed("- **K1. A (Nit).** see rule K1", &[])]
+fn persona_rules_are_unique_defined_and_rated(#[case] rules: &str, #[case] want: &[&str]) {
+    let text = persona("a", None, "").replace(
+        "## What you review\n\n",
+        &format!("## What you review\n\n{rules}\n\n"),
+    );
+
+    assert_eq!(lint_files(one(&text, PANEL)), want);
+}
+
+#[rstest::rstest]
+#[case::linked("[x](references/x.md)", &[])]
+#[case::orphan("nothing", &["r/skills/s/references/x.md:1: no file of this skill links it"])]
+fn every_reference_file_is_linked(#[case] body: &str, #[case] want: &[&str]) {
+    let files = plus(
+        plus(base(), "r/skills/s/SKILL.md", body),
+        "r/skills/s/references/x.md",
+        "text\n",
+    );
+
+    assert_eq!(lint_files(files), want);
+}

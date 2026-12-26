@@ -1,5 +1,65 @@
 {
   "$defs": {
+    "PerfCall": {
+      "properties": {
+        "at": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "chars": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "large": {
+          "type": "boolean"
+        },
+        "ms": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "retried": {
+          "type": "boolean"
+        },
+        "slow": {
+          "type": "boolean"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ws",
+        "tool",
+        "at",
+        "failed",
+        "slow",
+        "retried",
+        "large"
+      ],
+      "type": "object"
+    },
     "PerfCheckGroup": {
       "description": "The check runs of one group.",
       "properties": {
@@ -252,6 +312,13 @@
         },
         "summary": {
           "$ref": "#/$defs/PerfSummary"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PerfTask"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -643,6 +710,30 @@
         "lastAt": {
           "format": "int64",
           "type": "integer"
+        },
+        "lastCpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastLoad": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastMemPct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastStall": {
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "load": {
           "items": {
@@ -1277,6 +1368,41 @@
       ],
       "type": "object"
     },
+    "PerfTask": {
+      "properties": {
+        "acsMet": {
+          "type": "number"
+        },
+        "acsOpen": {
+          "type": "number"
+        },
+        "acsSkipped": {
+          "type": "number"
+        },
+        "blocked": {
+          "type": "number"
+        },
+        "left": {
+          "type": "number"
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "left",
+        "blocked",
+        "acsMet",
+        "acsSkipped",
+        "acsOpen",
+        "removed"
+      ],
+      "type": "object"
+    },
     "PerfTokens": {
       "description": "Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.",
       "properties": {
@@ -1462,6 +1588,13 @@
         "number",
         "null"
       ]
+    },
+    "calls": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PerfCall"
+      },
+      "type": "array"
     },
     "commands": {
       "items": {

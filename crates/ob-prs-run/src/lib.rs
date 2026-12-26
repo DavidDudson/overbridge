@@ -252,6 +252,9 @@ impl Source for Machine<'_> {
         let held = (self.list)(kind_of(table)).map(Arc::new);
         let text = held.as_deref().map_or_else(String::new, Value::to_string);
         let (mut cache, seen, login) = read_cache(&text);
+        if matches!(table, Table::Reviews) {
+            cache.rows.retain(|row| row.review_requested != Some(false));
+        }
 
         match table {
             Table::Prs => self.lists.prs = held,

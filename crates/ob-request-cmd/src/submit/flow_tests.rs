@@ -260,4 +260,5 @@ fn a_sudo_command_is_stored_for_the_user_and_never_run() {
         (stored.status, rig.calls.borrow().len()),
         (Status::Manual, 0)
     );
+    assert!(!rig.meta.join("history").join("w1.jsonl").exists());
 }

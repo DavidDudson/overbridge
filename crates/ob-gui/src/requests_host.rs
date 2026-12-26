@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Token};
 use ob_gui_views::{ActionCall, FetchError, RequestSections, RequestsPane, ViewKey, ViewLine};
 
@@ -54,6 +56,32 @@ fn now_ms() -> u64 {
         })
 }
 
+fn wall_time(at_ms: u64, now_ms: u64, zone: &TimeZone) -> String {
+    let zoned = |ms: u64| {
+        let ms = i64::try_from(ms).ok()?;
+
+        Some(
+            Timestamp::from_millisecond(ms)
+                .ok()?
+                .to_zoned_datetime(zone.clone()),
+        )
+    };
+    let (Some(at), Some(now)) = (zoned(at_ms), zoned(now_ms)) else {
+        return String::new();
+    };
+    let format = if at.date() == now.date() {
+        "%H:%M"
+    } else {
+        "%-d %b %H:%M"
+    };
+
+    at.strftime(format).to_string()
+}
+
+fn local_time(at_ms: u64, now_ms: u64) -> String {
+    wall_time(at_ms, now_ms, &TimeZone::system())
+}
+
 pub(crate) struct RequestsHost {
     pane: RequestsPane,
     actions: Arc<Mutex<Actions>>,
@@ -64,8 +92,11 @@ pub(crate) struct RequestsHost {
 impl RequestsHost {
     /// `under_agent`: an agent runs this process.
     pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, under_agent: bool) -> Self {
+        let mut pane = RequestsPane::new(under_agent);
+        pane.set_clock(local_time);
+
         Self {
-            pane: RequestsPane::new(under_agent),
+            pane,
             actions: Arc::new(Mutex::new(Actions::new(root, daemon.clone()))),
             daemon,
             note: None,
@@ -213,6 +244,19 @@ mod tests {
         assert_eq!(
             host.sections().card.first().map(ViewLine::text).as_deref(),
             Some("command")
+        );
+    }
+
+    #[test]
+    fn a_decision_time_is_dated_only_when_it_is_not_today() {
+        let noon_on_2_jan = 129_600_000;
+
+        assert_eq!(
+            [
+                wall_time(122_400_000, noon_on_2_jan, &TimeZone::UTC),
+                wall_time(36_000_000, noon_on_2_jan, &TimeZone::UTC),
+            ],
+            ["10:00", "1 Jan 10:00"]
         );
     }
 

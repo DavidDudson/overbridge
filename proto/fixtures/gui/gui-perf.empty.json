@@ -44,6 +44,7 @@
       "skillTokens": []
     },
     "stages": [],
+    "tasks": [],
     "reclaims": [],
     "prs": [],
     "cycles": [],
@@ -77,5 +78,6 @@
   "commands": [],
   "denials": [],
   "usage": [],
-  "errors": []
+  "errors": [],
+  "calls": []
 }
