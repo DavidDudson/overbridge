@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 13] = [
+const WATCHED_DIRS: [&str; 12] = [
     "",
     "agent",
     "diff-panel",
