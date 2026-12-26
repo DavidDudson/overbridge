@@ -678,12 +678,15 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 continue;
             }
             let refusal = self.port.remove(ws);
-            self.port.log(Level::INFO, &refusal.clone().unwrap_or_else(|| {
-                format!(
-                    "removing {ws}: watched and idle for {}m",
-                    self.config.idle_minutes
-                )
-            }));
+            self.port.log(
+                Level::INFO,
+                &refusal.clone().unwrap_or_else(|| {
+                    format!(
+                        "removing {ws}: watched and idle for {}m",
+                        self.config.idle_minutes
+                    )
+                }),
+            );
             if refusal.is_none() {
                 self.report.removed.push(ws.to_owned());
             }
@@ -886,9 +889,10 @@ impl<Param: WatchPort> Tick<'_, Param> {
             match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
                 Ok(owner) => owner,
                 Err(err) => {
-                    self.port.log(Level::INFO, &format!(
-                        "{key}: could not tell which workspace holds it: {err}"
-                    ));
+                    self.port.log(
+                        Level::INFO,
+                        &format!("{key}: could not tell which workspace holds it: {err}"),
+                    );
                     return None;
                 }
             }

@@ -10,13 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use ob_gh::parse_utc;
 use ob_proto::state::{NudgeRecord, State, Workspace};
 use ob_sweep::is_orchestration_tab;
-use tracing::Level;
 use ob_watch::{
     Holder, MainBreak, MainCandidate, MainRole, Need, NudgeDecision, NudgeLayer, NudgeSettings,
     WatchConfig, causes_of_layers, decide_nudge, draft_hold_of, duplicates_of, find_watch_key,
     is_paused, is_resting, main_break_of, match_watch_key, need_hash, needs_of, nudge_message,
     record_sent, route_main_fix, watch_key, without_main_only,
 };
+use tracing::Level;
 
 use crate::reclaim_run::iso;
 use crate::watch_tick::{WatchPort, WatchRows, row_of};
@@ -558,11 +558,14 @@ fn flag_stuck<Param: WatchPort>(
     if rec.is_some_and(|reply| reply.flagged.is_none()) {
         let flagged = ctx.now_iso.clone();
         flag_nudge(port, &unit.key, &flagged, prs);
-        port.log(Level::INFO, &format!(
-            "{}: still needs the same after {} nudges. Flagged in @prs, not nudged again",
-            unit.key,
-            rec.map_or(0, |reply| reply.count)
-        ));
+        port.log(
+            Level::INFO,
+            &format!(
+                "{}: still needs the same after {} nudges. Flagged in @prs, not nudged again",
+                unit.key,
+                rec.map_or(0, |reply| reply.count)
+            ),
+        );
     }
 }
 
