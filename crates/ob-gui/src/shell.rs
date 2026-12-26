@@ -144,6 +144,7 @@ const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
+const TOP_BORDER: f32 = 1.0;
 
 const fn header_height(placement: Placement) -> u16 {
     match placement {
@@ -5562,14 +5563,27 @@ impl Shell {
         cx.notify();
     }
 
-    fn header_press(&mut self, press: Press, cx: &mut Context<'_, Self>) {
+    /// The shell first, as a tab with no terminal takes no focus of its own.
+    fn leave_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        window.focus(&self.focus, cx);
+        self.focus_tab(window, cx);
+    }
+
+    fn toggle_fold(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.context.fold = self.context.fold.toggled();
+        if self.context.fold == Fold::Open {
+            return;
+        }
+        let typing = self.context.filter.focus_handle(cx).is_focused(window);
+        self.focus_top(false);
+        if typing {
+            self.leave_panel(window, cx);
+        }
+    }
+
+    fn header_press(&mut self, press: Press, window: &mut Window, cx: &mut Context<'_, Self>) {
         match press {
-            Press::Collapse => {
-                self.context.fold = self.context.fold.toggled();
-                if self.context.fold == Fold::Folded {
-                    self.focus_top(false);
-                }
-            }
+            Press::Collapse => self.toggle_fold(window, cx),
             Press::Toggle => self.header_action(HeaderAction::Details, cx),
             Press::Merge => self.header_action(HeaderAction::Merge, cx),
             Press::FailedLog => self.header_action(HeaderAction::FailedLog, cx),
@@ -5607,9 +5621,9 @@ impl Shell {
         let workspace = self.controller.workspaces().focused()?;
         let top = self.top.as_ref().filter(|top| top.host.ws() == workspace)?;
         let shell = cx.weak_entity();
-        let on_press: OnPress = Rc::new(move |press, _, cx| {
+        let on_press: OnPress = Rc::new(move |press, window, cx| {
             shell
-                .update(cx, |shell, cx| shell.header_press(press, cx))
+                .update(cx, |shell, cx| shell.header_press(press, window, cx))
                 .unwrap_or_default();
         });
 
@@ -5722,8 +5736,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if matches!(event, InputEvent::Focus) {
-            self.focus_top(true);
+        match event {
+            InputEvent::Focus => self.focus_top(true),
+            InputEvent::Blur => self.release_top(window, cx),
+            InputEvent::Change | InputEvent::PressEnter { .. } => {}
         }
         let text = self.context.filter.read(cx).value();
         let Some(top) = self.top.as_mut() else {
@@ -5736,6 +5752,15 @@ impl Shell {
             InputEvent::Blur => top.host.end_filter(),
         }
         cx.notify();
+    }
+
+    /// A blur that went to neither the shell nor back to the field takes the panel's keys along.
+    fn release_top(&mut self, window: &Window, cx: &Context<'_, Self>) {
+        let kept = self.focus.is_focused(window)
+            || self.context.filter.focus_handle(cx).is_focused(window);
+        if !kept {
+            self.focus_top(false);
+        }
     }
 
     /// Escape in any filter field; true when one took it.
@@ -5792,9 +5817,15 @@ impl Shell {
         }
     }
 
-    fn click_top(&mut self, click: Click, cx: &mut Context<'_, Self>) {
+    fn click_top(&mut self, click: Click, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(top) = self.top.as_mut() {
             top.host.click(click);
+        }
+        // The clicked control holds the focus, where the shell hears no key.
+        if self.top_focused {
+            window.focus(&self.focus, cx);
+        } else {
+            self.leave_panel(window, cx);
         }
         cx.notify();
     }
@@ -5812,7 +5843,7 @@ impl Shell {
                     .and_then(|card| card.steps)
                     .map_or(0, |steps| steps.rows.len());
 
-                f32::from(top_view::height(top.host.extent(), steps))
+                f32::from(top_view::height(top.host.extent(), steps)) + TOP_BORDER
             });
 
         Layout {
@@ -6109,9 +6140,10 @@ impl Shell {
             self.controller.collapsed(),
         );
         self.sync_top_filter(window, cx);
+        let cap = sizes.top;
         let sizes = self.fit_top(sizes);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
-        let above = self.above_pane(sizes, f32::from(viewport.height));
+        let above = self.above_pane(sizes, f32::from(viewport.height), cap);
         self.diff_column.fit(sizes.diff);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
@@ -6165,12 +6197,12 @@ impl Shell {
         }
     }
 
-    fn above_pane(&self, sizes: Layout, height: f32) -> f32 {
+    fn above_pane(&self, sizes: Layout, height: f32, cap: f32) -> f32 {
         let Some(top) = self.top.as_ref().filter(|_| self.full_diff().is_none()) else {
             return 0.0;
         };
         let header = pr_header::height(&self.header());
-        let budget = drawer_budget(height, sizes.top, header);
+        let budget = drawer_budget(height, sizes.top, cap, header);
         let rows = (top.drawer != Drawer::Shut).then(|| top.turns.lines().len());
 
         sizes.top + f32::from(header) + drawer_height(rows, budget)
@@ -6482,9 +6514,9 @@ impl Shell {
         let (view, note, scroll) = prepared.filter(|_| self.context.fold == Fold::Open)?;
         let steps = self.header().card.and_then(|card| card.steps);
         let clicked = cx.weak_entity();
-        let on_click: top_view::OnClick = Rc::new(move |click, _, cx| {
+        let on_click: top_view::OnClick = Rc::new(move |click, window, cx| {
             clicked
-                .update(cx, |shell, cx| shell.click_top(click, cx))
+                .update(cx, |shell, cx| shell.click_top(click, window, cx))
                 .unwrap_or_default();
         });
         let around = top_view::Around {
@@ -6509,6 +6541,7 @@ impl Shell {
             self.section.top_height,
             self.controller.collapsed(),
         );
+        let cap = sizes.top;
         let sizes = self.fit_top(sizes);
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
@@ -6533,6 +6566,7 @@ impl Shell {
             let budget = drawer_budget(
                 f32::from(viewport.height),
                 sizes.top,
+                cap,
                 pr_header::height(&self.header()),
             );
             let shell = cx.entity().downgrade();
@@ -7219,12 +7253,33 @@ mod tests {
         assert_eq!(after("alt-t /"), typed(true, ""));
         assert_eq!(after("a b"), typed(true, "ab"));
         assert_eq!(after("escape"), typed(false, "ab"));
-        assert_eq!(after("escape"), typed(false, "ab"), "first closes the diff panel");
+        assert_eq!(
+            after("escape"),
+            typed(false, "ab"),
+            "first closes the diff panel"
+        );
         assert_eq!(after("escape"), typed(false, ""));
 
-        shell.update(cx, |shell, cx| shell.header_press(Press::Collapse, cx));
-        assert!(shell.read_with(cx, |shell, _| {
-            shell.context.fold == Fold::Folded && !shell.top_focused
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.click_top(Click::Sort(ob_gui_views::Sort::Priority), window, cx);
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+
+        cx.simulate_keystrokes("/");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.header_press(Press::Collapse, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.update(|window, cx| {
+            let shell = shell.read(cx);
+            shell.context.fold == Fold::Folded
+                && !shell.top_focused
+                && !shell.context.filter.focus_handle(cx).is_focused(window)
         }));
         cx.simulate_keystrokes("alt-t");
         assert!(shell.read_with(cx, |shell, _| {
