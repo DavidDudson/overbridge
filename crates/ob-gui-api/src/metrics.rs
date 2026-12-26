@@ -35,13 +35,13 @@ pub mod text {
     /// Transcript prose.
     pub const READING: TextStyle = style(Family::Ui, 14, 22, 400);
     /// Default for controls, rows and menu items.
-    pub const LABEL: TextStyle = style(Family::Ui, 13, 20, 400);
+    pub const LABEL: TextStyle = style(Family::Ui, 14, 20, 400);
     /// Selected tab, default button, pane title.
-    pub const LABEL_STRONG: TextStyle = style(Family::Ui, 13, 20, 600);
+    pub const LABEL_STRONG: TextStyle = style(Family::Ui, 14, 20, 600);
     /// Metadata and hints: the smallest text.
     pub const CAPTION: TextStyle = style(Family::Ui, 12, 16, 400);
     /// Diff, terminal and inline code.
-    pub const CODE: TextStyle = style(Family::Mono, 13, 20, 400);
+    pub const CODE: TextStyle = style(Family::Mono, 16, 24, 400);
     /// Live numbers, branch names, paths and key hints.
     pub const READOUT: TextStyle = style(Family::Mono, 12, 16, 500);
 
@@ -245,10 +245,10 @@ mod tests {
                 ("title", Family::Ui, 20, 28, 600),
                 ("heading", Family::Ui, 16, 24, 600),
                 ("reading", Family::Ui, 14, 22, 400),
-                ("label", Family::Ui, 13, 20, 400),
-                ("label-strong", Family::Ui, 13, 20, 600),
+                ("label", Family::Ui, 14, 20, 400),
+                ("label-strong", Family::Ui, 14, 20, 600),
                 ("caption", Family::Ui, 12, 16, 400),
-                ("code", Family::Mono, 13, 20, 400),
+                ("code", Family::Mono, 16, 24, 400),
                 ("readout", Family::Mono, 12, 16, 500),
             ]
         );

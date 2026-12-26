@@ -713,7 +713,7 @@ mod tests {
                 config.row_height,
                 config.ligatures
             ),
-            ("Fira Code", 13.0, 20, true)
+            ("Fira Code", 16.0, 24, true)
         );
     }
 
