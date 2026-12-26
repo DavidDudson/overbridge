@@ -25,12 +25,19 @@ fn line() -> Div {
         .py(px(f32::from(space::S6)))
 }
 
-fn cells([app, port, owner, started, status, problem, actions]: [Div; 7]) -> Div {
+fn cells(
+    [app, port, owner, started, status, problem, actions]: [Div; 7],
+    figures: [Div; 3],
+) -> Div {
+    let [cpu, memory, up] = figures;
     line()
         .child(app.flex_1().min_w(px(running::APP_MIN)).truncate())
         .child(port.w(px(running::PORT)))
         .child(owner.w(px(running::OWNER)).min_w_0().truncate())
         .child(started.w(px(running::STARTED)).flex_none().truncate())
+        .child(cpu.w(px(running::CPU)).flex_none())
+        .child(memory.w(px(running::MEMORY)).flex_none())
+        .child(up.w(px(running::UP)).flex_none())
         .child(status.w(px(running::STATUS)).min_w_0().truncate())
         .child(problem.w(px(running::PROBLEM)).min_w_0().truncate())
         .child(
@@ -46,15 +53,18 @@ fn cells([app, port, owner, started, status, problem, actions]: [Div; 7]) -> Div
 fn headings(theme: &Theme) -> Div {
     let head = |label: &str| ink(Token::InkMuted, label, theme);
 
-    cells([
-        head("App"),
-        head("Port"),
-        head("Owner"),
-        head("Started by"),
-        head("Status"),
-        head("Problem"),
-        div(),
-    ])
+    cells(
+        [
+            head("App"),
+            head("Port"),
+            head("Owner"),
+            head("Started by"),
+            head("Status"),
+            head("Problem"),
+            div(),
+        ],
+        [head("CPU"), head("Memory"), head("Up for")],
+    )
 }
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
@@ -128,27 +138,37 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         }
     };
 
-    cells([
-        ink(Token::InkBright, app.label.clone(), theme).typeset(text::LABEL_STRONG),
-        ink(
-            Token::InkMuted,
-            app.port.map_or_else(String::new, |port| format!(":{port}")),
-            theme,
-        ),
-        ink(Token::Ink, entry.owner.clone(), theme),
-        ink(
-            Token::InkMuted,
-            starter_name(entry.started_by).unwrap_or_default(),
-            theme,
-        ),
-        ink(state, app.state, theme),
-        ink(
-            Token::StatusFailed,
-            entry.problem.unwrap_or_default(),
-            theme,
-        ),
-        div().children(open).child(toggle).children(go),
-    ])
+    let figures = entry
+        .figures
+        .clone()
+        .map_or_else(Default::default, |found| {
+            [found.cpu, found.memory, found.up]
+        });
+
+    cells(
+        [
+            ink(Token::InkBright, app.label.clone(), theme).typeset(text::LABEL_STRONG),
+            ink(
+                Token::InkMuted,
+                app.port.map_or_else(String::new, |port| format!(":{port}")),
+                theme,
+            ),
+            ink(Token::Ink, entry.owner.clone(), theme),
+            ink(
+                Token::InkMuted,
+                starter_name(entry.started_by).unwrap_or_default(),
+                theme,
+            ),
+            ink(state, app.state, theme),
+            ink(
+                Token::StatusFailed,
+                entry.problem.unwrap_or_default(),
+                theme,
+            ),
+            div().children(open).child(toggle).children(go),
+        ],
+        figures.map(|figure| ink(Token::Ink, figure, theme)),
+    )
     .id(("running-row", index))
     .on_click(select)
     .bg(paint(
@@ -222,15 +242,37 @@ impl RunningScreen {
     }
 }
 
-fn stop_left_button(left: usize, look: &Look<'_>) -> Button {
-    let on_intent = Rc::clone(look.on_intent);
-    Button::new(
-        ("running-stop-left", 0_usize),
-        format!("Stop the {left} left over"),
-        look.theme,
-    )
-    .on_click(move |_, window, cx| on_intent(Intent::AskStop, window, cx))
-    .disabled(look.down)
+fn count_line(running: &Running) -> Option<String> {
+    let total = running.total_memory();
+
+    running.count().map(|apps| {
+        let apps = match apps {
+            1 => "1 app running".to_owned(),
+            many => format!("{many} apps running"),
+        };
+
+        match &total {
+            Some(total) => format!("{apps}, {total}"),
+            None => apps,
+        }
+    })
+}
+
+fn stop_left(running: &Running, down: bool, theme: &Theme, on_intent: &OnIntent) -> Option<Button> {
+    let left = running.left_over().len();
+
+    (left > 0 && running.asking().is_empty()).then(|| {
+        Button::new(
+            ("running-stop-left", 0_usize),
+            format!("Stop the {left} left over"),
+            theme,
+        )
+        .on_click({
+            let on_intent = Rc::clone(on_intent);
+            move |_, window, cx| on_intent(Intent::AskStop, window, cx)
+        })
+        .disabled(down)
+    })
 }
 
 pub(crate) fn screen(
@@ -255,10 +297,7 @@ pub(crate) fn screen(
         })
     });
     let cursor = running.cursor();
-    let count = running.count().map(|apps| match apps {
-        1 => "1 app running".to_owned(),
-        many => format!("{many} apps running"),
-    });
+    let count = count_line(running);
     let entries = running.entries();
     let look = Look {
         cursor,
@@ -274,8 +313,7 @@ pub(crate) fn screen(
     let said = |token: Token, value: String| ink(token, value, theme).px(px(f32::from(space::S8)));
 
     let asking = running.asking();
-    let left = running.left_over().len();
-    let stop_left = (left > 0 && asking.is_empty()).then(|| stop_left_button(left, &look));
+    let stop_left = stop_left(running, down, theme, on_intent);
 
     let table = div()
         .flex_1()

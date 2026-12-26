@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::Stats;
 use ob_proto::gui::perf::Perf;
@@ -6,6 +8,7 @@ use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_history::History;
+use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
@@ -13,7 +16,7 @@ use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
 
 const BAR_CELLS: usize = 5;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PerfView {
     #[default]
     Dashboard,
@@ -143,10 +146,14 @@ pub struct PerfPane {
     perf: Slot<Perf>,
     stats: Slot<Stats>,
     findings: usize,
-    tables: [TableState; 3],
-    history: [TableState; 3],
-    usage: TableState,
+    by: SessionsBy,
+    tables: BTreeMap<(PerfView, usize), TableState>,
     reload: bool,
+}
+
+struct Sheet {
+    columns: &'static [Column],
+    rows: Vec<Row>,
 }
 
 impl PerfPane {
@@ -187,6 +194,15 @@ impl PerfPane {
         }
     }
 
+    #[must_use]
+    pub const fn sessions_by(&self) -> SessionsBy {
+        self.by
+    }
+
+    pub const fn group_sessions(&mut self, by: SessionsBy) {
+        self.by = by;
+    }
+
     pub const fn reload(&mut self) {
         self.reload = true;
     }
@@ -196,34 +212,73 @@ impl PerfPane {
     }
 
     pub fn select(&mut self, id: &str) {
-        if let Some(state) = self.state_mut() {
-            state.select(id);
-        }
+        self.state().select(id);
     }
 
     pub fn sort_by(&mut self, column: usize) {
-        let columns = self.columns();
-        if let Some(state) = self.state_mut() {
-            state.sort_by(columns, column);
+        if let Some(sheet) = self.sheet() {
+            self.state().sort_by(sheet.columns, column);
         }
+    }
+
+    fn slot(&self) -> (PerfView, usize) {
+        let tab = if self.view == PerfView::Sessions {
+            usize::from(self.by == SessionsBy::Repo)
+        } else if self.view == PerfView::Findings {
+            self.findings
+        } else {
+            0
+        };
+
+        (self.view, tab)
     }
 
     fn columns(&self) -> &'static [Column] {
-        match History::of(self.view) {
-            Some(list) => list.columns(),
-            None if self.view == PerfView::Usage => &perf_usage::COLUMNS,
-            None => &COLUMNS,
+        if let Some(list) = History::of(self.view) {
+            return list.columns();
         }
+        if self.view == PerfView::Sessions {
+            return self.by.columns();
+        }
+        if self.view == PerfView::Usage {
+            return &perf_usage::COLUMNS;
+        }
+        &COLUMNS
     }
 
-    fn state_mut(&mut self) -> Option<&mut TableState> {
+    fn state(&mut self) -> &mut TableState {
+        self.tables.entry(self.slot()).or_default()
+    }
+
+    fn sheet(&self) -> Option<Sheet> {
         if let Some(list) = History::of(self.view) {
-            self.history.get_mut(list.slot())
-        } else if self.view == PerfView::Usage {
-            Some(&mut self.usage)
-        } else {
-            self.tables.get_mut(self.findings)
+            return Some(Sheet {
+                columns: list.columns(),
+                rows: list.rows(self.perf.model()?),
+            });
         }
+        if self.view == PerfView::Sessions {
+            return Some(Sheet {
+                columns: self.by.columns(),
+                rows: self.by.rows(self.perf.model()?),
+            });
+        }
+        if self.view == PerfView::Usage {
+            return Some(Sheet {
+                columns: &perf_usage::COLUMNS,
+                rows: perf_usage::rows(self.perf.model()?),
+            });
+        }
+        if self.view != PerfView::Findings {
+            return None;
+        }
+        let stats = self.stats.model()?;
+        let (which, _) = FINDINGS.get(self.findings)?;
+
+        Some(Sheet {
+            columns: &COLUMNS,
+            rows: table(stats, *which).iter().map(stat_row).collect(),
+        })
     }
 
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
@@ -236,24 +291,11 @@ impl PerfPane {
 
     #[must_use]
     pub fn table(&self) -> Option<Table> {
-        if let Some(list) = History::of(self.view) {
-            let rows = list.rows(self.perf.model()?);
-            let state = self.history.get(list.slot())?;
+        let Sheet { columns, rows } = self.sheet()?;
+        let unsorted = TableState::default();
+        let state = self.tables.get(&self.slot()).unwrap_or(&unsorted);
 
-            return Some(state.table(list.columns(), rows));
-        }
-        if self.view == PerfView::Usage {
-            let rows = perf_usage::rows(self.perf.model()?);
-            return Some(self.usage.table(&perf_usage::COLUMNS, rows));
-        }
-        if self.view != PerfView::Findings {
-            return None;
-        }
-        let stats = self.stats.model()?;
-        let (which, _) = FINDINGS.get(self.findings)?;
-        let rows = table(stats, *which).iter().map(stat_row).collect();
-
-        Some(self.tables.get(self.findings)?.table(&COLUMNS, rows))
+        Some(state.table(columns, rows))
     }
 
     #[must_use]
@@ -269,26 +311,31 @@ impl PerfPane {
             .filter(|_| self.view != PerfView::Findings)
             .and_then(|perf| perf.problem.as_deref());
         let mut out: Vec<ViewLine> = error.into_iter().chain(problem).map(error_line).collect();
-        let empty = match History::of(self.view) {
-            Some(list) => self
-                .table()
-                .is_some_and(|table| table.rows.is_empty())
-                .then_some(list.empty()),
-            None if self.view == PerfView::Findings => {
-                (waiting && out.is_empty()).then_some("no stats yet")
-            }
-            None if self.view == PerfView::Usage => self
-                .perf
-                .model()
-                .is_some_and(|perf| perf.usage.is_empty() && out.is_empty())
-                .then_some("no samples yet. The server records every perf.usage-interval-seconds"),
-            None => Some("not in the window yet: see ob perf"),
-        };
-        if let Some(text) = empty {
-            out.push(ViewLine::plain(text, Token::InkMuted));
-        }
+        let empty = self.empty_note(waiting, &out);
+        out.extend(empty.map(|text| ViewLine::plain(text, Token::InkMuted)));
 
         out
+    }
+
+    fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
+        if let Some(list) = History::of(self.view) {
+            return self.sheet()?.rows.is_empty().then(|| list.empty());
+        }
+        if self.view == PerfView::Usage {
+            let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
+            return none
+                .then_some("no samples yet. The server records every perf.usage-interval-seconds");
+        }
+        if !matches!(self.view, PerfView::Findings | PerfView::Sessions) {
+            return Some("not in the window yet: see ob perf");
+        }
+        if waiting {
+            return errors.is_empty().then_some("no stats yet");
+        }
+        if self.view != PerfView::Sessions {
+            return None;
+        }
+        self.sheet()?.rows.is_empty().then(|| self.by.empty())
     }
 
     #[must_use]
@@ -413,6 +460,11 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                 }
             }
             "r" => self.reload(),
+            "b" => {
+                if self.view == PerfView::Sessions {
+                    self.by = self.by.other();
+                }
+            }
             "tab" => {
                 self.findings = self
                     .findings
@@ -424,9 +476,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                 let shown = self
                     .table()
                     .unwrap_or_else(|| TableState::default().table(self.columns(), Vec::new()));
-                return self
-                    .state_mut()
-                    .map_or(KeyOutcome::Ignored, |state| state.key(key, &shown));
+                return self.state().key(key, &shown);
             }
         }
 
@@ -478,6 +528,16 @@ mod tests {
         fn get(&self, path: &str) -> Result<String, FetchError> {
             self.0.borrow_mut().push(path.to_owned());
             Ok(STATS.to_owned())
+        }
+    }
+
+    const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+
+    struct Canned(String);
+
+    impl Fetch for Canned {
+        fn get(&self, _path: &str) -> Result<String, FetchError> {
+            Ok(self.0.clone())
         }
     }
 
@@ -553,6 +613,129 @@ mod tests {
         press(&mut pane, "r");
 
         assert_eq!((pane.take_reload(), pane.take_reload()), (true, false));
+    }
+
+    fn sessions() -> PerfPane {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Sessions);
+        pane.refresh(&Canned(PERF.to_owned()), &ViewKey::Perf(pane.window()));
+        pane
+    }
+
+    fn column(table: &Table, title: &str) -> Vec<String> {
+        let at = table
+            .columns
+            .iter()
+            .position(|column| column.title == title)
+            .expect(title);
+        table
+            .rows
+            .iter()
+            .map(|row| row.cells[at].text.clone())
+            .collect()
+    }
+
+    #[test]
+    fn sessions_list_each_workspace_with_the_tui_columns() {
+        let table = sessions().table().expect("a table");
+
+        let titles: Vec<&str> = table.columns.iter().map(|column| column.title).collect();
+
+        assert_eq!(
+            titles,
+            [
+                "Workspace",
+                "Sessions",
+                "Model",
+                "Tools",
+                "Blocked on you",
+                "Idle",
+                "Tokens",
+                "Cache hits",
+                "Context",
+                "Turns",
+                "In turns",
+                "Checks",
+                "Check time",
+                "Peak context",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_group_key_switches_to_repos_and_back() {
+        let mut pane = sessions();
+        let first = |pane: &PerfPane| pane.table().expect("a table").columns[0].title;
+
+        press(&mut pane, "b");
+        let grouped = first(&pane);
+        press(&mut pane, "b");
+
+        assert_eq!((grouped, first(&pane)), ("Repo", "Workspace"));
+    }
+
+    #[test]
+    fn each_grouping_keeps_its_own_sort() {
+        let mut pane = sessions();
+        pane.sort_by(1);
+
+        press(&mut pane, "b");
+        let repos = pane.table().expect("a table").sort;
+        press(&mut pane, "b");
+        let workspaces = pane.table().expect("a table").sort.map(|sort| sort.column);
+
+        assert_eq!((repos, workspaces), (None, Some(1)));
+    }
+
+    #[test]
+    fn a_workspace_row_reads_its_figures() {
+        let mut perf: serde_json::Value = serde_json::from_str(PERF).expect("json");
+        let summary = &mut perf["workspaces"][0]["summary"];
+        summary["modelMs"] = 125_000.into();
+        for (field, value) in [
+            ("calls", 3),
+            ("input", 100),
+            ("output", 900),
+            ("cacheCreate", 1000),
+            ("cacheRead", 36_450),
+            ("meanContext", 12_000),
+            ("hitPct", 90),
+        ] {
+            summary["tokens"][field] = value.into();
+        }
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Sessions);
+        pane.refresh(&Canned(perf.to_string()), &ViewKey::Perf(pane.window()));
+        let table = pane.table().expect("a table");
+
+        let shown: Vec<String> = ["Model", "Tokens", "Cache hits", "Context"]
+            .iter()
+            .map(|title| column(&table, title)[0].clone())
+            .collect();
+
+        assert_eq!(shown, ["2m05s", "38.5k", "90.0%", "12.0k"]);
+    }
+
+    #[test]
+    fn a_workspace_with_no_model_calls_shows_no_token_figures() {
+        let table = sessions().table().expect("a table");
+
+        let shown: Vec<String> = ["Tokens", "Cache hits", "Context", "Peak context"]
+            .iter()
+            .map(|title| column(&table, title)[0].clone())
+            .collect();
+
+        assert_eq!(shown, ["-", "-", "-", "-"]);
+    }
+
+    #[test]
+    fn a_repo_row_names_its_slowest_group_and_share() {
+        let mut pane = sessions();
+        press(&mut pane, "b");
+
+        let table = pane.table().expect("a table");
+
+        assert_eq!(column(&table, "Slowest group"), ["z 55.6%", "-"]);
     }
 
     #[test]

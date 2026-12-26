@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "AppUsage": {
+      "properties": {
+        "cpuPct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "memoryKb": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "upSeconds": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "repo",
+        "id",
+        "memoryKb",
+        "upSeconds"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/AppUsage"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows"
+  ],
+  "title": "AppsUsage",
+  "type": "object"
+}
