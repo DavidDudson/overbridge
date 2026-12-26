@@ -413,7 +413,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_wake(WakeHandle::new(&cfg.root));
     // the TS server's socket, told about invalidations; with none, nothing is told
     let up = core.upstream().map(|unit| unit.sock().to_path_buf());
-    core.worklist_store().serve_from(meta_dir(&cfg.root));
+    core.worklist_stores().serve_from(&meta_dir(&cfg.root));
     let gate = Arc::new(RateGate::new(system_clock()));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,

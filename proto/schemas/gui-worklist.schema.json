@@ -526,6 +526,15 @@
         "unknown"
       ],
       "type": "string"
+    },
+    "WorklistScope": {
+      "examples": [
+        "assigned",
+        "unassigned",
+        "all",
+        "unknown"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -554,6 +563,17 @@
         "$ref": "#/$defs/WorkRow"
       },
       "type": "array"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorklistScope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Left out when the repos differ or a list names none."
     },
     "viewers": {
       "items": {

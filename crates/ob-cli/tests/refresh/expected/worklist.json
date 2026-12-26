@@ -85,6 +85,17 @@
       "level": "task"
     },
     {
+      "repo": "lib",
+      "id": "12",
+      "title": "Issue 12",
+      "url": "https://github.com/acme/x/issues/12",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "level": "task"
+    },
+    {
       "repo": "board",
       "id": "21",
       "title": "Board one",
