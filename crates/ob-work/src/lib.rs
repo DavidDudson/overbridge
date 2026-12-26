@@ -281,7 +281,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["turns", rest @ ..] => turns::host::run(env, rest, io),
         ["local-review-pane", rest @ ..] => local_review::run(env, rest, io),
         ["widths", ..] => widths::run(&|name| std::env::var(name).ok()),
-        ["app", rest @ ..] => app::run(env, &app::System, rest, io),
+        ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),

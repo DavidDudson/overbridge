@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::FetchError;
-use ob_proto::gui::{AppRow, Apps, LeftOver, RunStatus};
+use ob_proto::gui::{AppRow, AppStarter, Apps, LeftOver, RunStatus};
 
 use crate::apps_menu::{self, Row};
+use crate::fleet;
 use crate::pr_log::State;
 use crate::status_bar;
 
@@ -17,6 +18,17 @@ pub(crate) struct Entry {
     pub(crate) goes_to: Option<String>,
     pub(crate) problem: Option<&'static str>,
     pub(crate) left_over: bool,
+    pub(crate) started_by: Option<AppStarter>,
+    started_at_ms: Option<u64>,
+    preferred_port: Option<u16>,
+}
+
+pub(crate) const fn starter_name(starter: Option<AppStarter>) -> Option<&'static str> {
+    match starter {
+        Some(AppStarter::User) => Some("you"),
+        Some(AppStarter::Agent) => Some("an agent"),
+        Some(AppStarter::Unknown) | None => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,17 +66,44 @@ impl Entry {
         )
     }
 
-    pub(crate) fn facts(&self) -> Vec<(&'static str, String)> {
-        let address = self.app.url.as_deref().map(printable);
+    fn started(&self, now_ms: u64) -> Option<String> {
+        let by = starter_name(self.started_by)?;
+        let ago = self.started_at_ms.map(|at| {
+            let secs = now_ms.saturating_sub(at) / 1000;
 
-        vec![
+            match fleet::age(secs).as_str() {
+                "now" => ", just now".to_owned(),
+                age => format!(", {age} ago"),
+            }
+        });
+
+        Some(format!("by {by}{}", ago.unwrap_or_default()))
+    }
+
+    fn port_reason(&self) -> Option<String> {
+        let (port, preferred) = self.app.port.zip(self.preferred_port)?;
+
+        Some(if port == preferred {
+            format!(":{port}, the usual one")
+        } else {
+            format!(":{port}, as :{preferred} was taken")
+        })
+    }
+
+    pub(crate) fn facts(&self, now_ms: u64) -> Vec<(&'static str, String)> {
+        let address = self.app.url.as_deref().map(printable);
+        let mut facts = vec![
             (
                 "Address",
                 address.unwrap_or_else(|| "not serving".to_owned()),
             ),
             ("Runs in", printable(&self.app.dir)),
             ("Status", self.app.state.to_owned()),
-        ]
+        ];
+        facts.extend(self.started(now_ms).map(|started| ("Started", started)));
+        facts.extend(self.port_reason().map(|reason| ("Port", reason)));
+
+        facts
     }
 }
 
@@ -92,6 +131,9 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
         goes_to: (!main && app.left_over != Some(LeftOver::Gone)).then(|| app.workspace.clone()),
         problem: problem(app),
         left_over: app.left_over.is_some(),
+        started_by: app.started_by,
+        started_at_ms: app.started_at_ms,
+        preferred_port: app.preferred_port,
     }
 }
 
@@ -547,9 +589,37 @@ mod tests {
 
         assert_eq!(entry.title(), "Site on :3000");
         assert_eq!(
-            entry.facts()[0],
+            entry.facts(0)[0],
             ("Address", "http://localhost:3000/".to_owned())
         );
+    }
+
+    #[test]
+    fn the_panel_says_who_started_it_and_why_it_has_its_port() {
+        for (by, preferred, started, port) in [
+            (
+                AppStarter::User,
+                3000,
+                "by you, 5m ago",
+                ":3000, the usual one",
+            ),
+            (
+                AppStarter::Agent,
+                3001,
+                "by an agent, 5m ago",
+                ":3000, as :3001 was taken",
+            ),
+        ] {
+            let mut entry = loaded().selected().expect("a selection");
+            entry.started_by = Some(by);
+            entry.started_at_ms = Some(1_000);
+            entry.preferred_port = Some(preferred);
+
+            assert_eq!(
+                entry.facts(301_000)[3..],
+                [("Started", started.to_owned()), ("Port", port.to_owned())]
+            );
+        }
     }
 
     #[test]

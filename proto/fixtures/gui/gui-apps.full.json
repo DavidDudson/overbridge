@@ -12,7 +12,10 @@
       "url": "http://localhost:3000/",
       "dir": "/ws/w1/web",
       "log": "/ws/w1/.overbridge/apps/web/site.log",
-      "leftOver": "finished"
+      "leftOver": "finished",
+      "startedBy": "user",
+      "startedAtMs": 1760000000000,
+      "preferredPort": 3000
     },
     {
       "owner": "w1",
