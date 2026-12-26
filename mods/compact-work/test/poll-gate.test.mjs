@@ -7,7 +7,7 @@ const POLL = pollPlanOf("Poll", {});
 
 describe("pollPlanOf", () => {
   test("Poll counts its whole wait", () => {
-    expect(POLL).toEqual({ cost: PollCost.Elapsed, plannedMs: 0 });
+    expect(POLL).toEqual({ cost: PollCost.Poll, plannedMs: 0 });
   });
 
   test.each([
@@ -81,6 +81,38 @@ describe("createPollGate", () => {
     const gate = createPollGate();
     gate.ran(POLL, 0, 10 * POLL_BUDGET_MS);
     expect(gate.denialFor(pollPlanOf("Read", {}))).toBeUndefined();
+  });
+
+  const spent = () => {
+    const gate = createPollGate();
+    gate.ran(POLL, 0, 2 * POLL_BUDGET_MS);
+    return gate;
+  };
+
+  test.each(["Agent", "mcp__overbridge__propose_review"])("a Poll is free while a %p call is in flight", (tool) => {
+    const gate = spent();
+    gate.callStarted(tool, "c1");
+    expect(gate.denialFor(POLL)).toBeUndefined();
+    gate.callEnded("c1", {});
+    expect(gate.denialFor(POLL)).toBeDefined();
+  });
+
+  test("a Poll is free until a launched background agent ends", () => {
+    const gate = spent();
+    gate.callStarted("Agent", "c1");
+    gate.callEnded("c1", { status: "async_launched", agentId: "a1" });
+    gate.reset();
+    gate.ran(POLL, 0, 2 * POLL_BUDGET_MS);
+    expect(gate.denialFor(POLL)).toBeUndefined();
+    gate.agentEnded("a1");
+    expect(gate.denialFor(POLL)).toBeDefined();
+  });
+
+  test("a pending agent leaves sleeps and poll loops gated", () => {
+    const gate = spent();
+    gate.callStarted("Agent", "c1");
+    expect(gate.denialFor(bash("sleep 61"))).toBeDefined();
+    expect(gate.denialFor(repl("while (!done) await sleep(500)"))).toBeDefined();
   });
 
   test("counts only the named sleeps of a command that also does work", () => {

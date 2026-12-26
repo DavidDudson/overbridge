@@ -22,7 +22,9 @@ prompt and no status line entry.
   whole run, and for any other command only the sleeps it names (`sleep 2 && just test` counts 2 s). Calls that overlap count their shared
   time once, and a `sleep` inside quotes (a commit message, an `rg` pattern) is data, not a wait. Once the total passes 60 seconds, or a
   call names more sleep than is left, the next polling call is refused with a message telling Claude to ask. The check runs before a call,
-  so one `Poll` that starts inside the budget can still wait past it. An answered `AskUserQuestion` lifts the limit until the next prompt
+  so one `Poll` that starts inside the budget can still wait past it.
+  A `Poll` that starts while a required wait is pending is free: an `Agent` call, a background agent not yet finished, or
+  `propose_review`. Sleeps and sleep loops stay limited then. An answered `AskUserQuestion` lifts the limit until the next prompt
   when it followed a refusal or its question mentions waiting or polling. Subagents are not limited, since they cannot ask the user. Turn
   it off with the `limitPolling` option in `/config`.
 - Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
