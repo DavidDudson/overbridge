@@ -12,13 +12,13 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cache::{Cache, GetOptions, Options};
 use ob_cli::env::Env;
 use ob_cli::git::Cli;
-use ob_cli::worklist_board::{CommandRunner, Ctx};
+use ob_cli::worklist_board::{CommandRunner, Ctx, Scope};
 use ob_cli::worklist_refresh::{Board, Read, plan_boards, read_board};
 use ob_cli::worklist_values::Values;
 use ob_gh::{RateBudget, RateGate};
@@ -51,7 +51,6 @@ struct Inner {
     boards: Cache<(i64, Read)>,
     run: Cache<i64>,
     unsupported: AtomicBool,
-    published: AtomicU64,
 }
 
 /// The refresher of the work list.
@@ -100,7 +99,6 @@ impl WorklistHandle {
                 boards: cache_of(BOARDS_IN_FLIGHT),
                 run: cache_of(1),
                 unsupported: AtomicBool::new(false),
-                published: AtomicU64::new(0),
             }),
         }
     }
@@ -171,6 +169,7 @@ impl Inner {
     async fn board(self: Arc<Self>, board: Board, force: bool) -> (i64, Read) {
         let name = board.name().to_owned();
         let failed = board.failed();
+        let scope = board.scope();
         let key = board.key();
         let me = Arc::clone(&self);
         let fetch = move || -> Fetching<(i64, Read)> { Box::pin(me.read(board, force)) };
@@ -194,6 +193,7 @@ impl Inner {
                     rows: Vec::new(),
                     notes: vec![note],
                     failed,
+                    scope,
                     ..Read::default()
                 };
 
@@ -203,7 +203,12 @@ impl Inner {
     }
 
     /// The plan, every board, then the list obd holds; the time its oldest read was started.
-    async fn once(self: Arc<Self>, store: WorklistStore, force: bool) -> Result<i64, String> {
+    async fn once(
+        self: Arc<Self>,
+        store: WorklistStore,
+        scope: Option<Scope>,
+        force: bool,
+    ) -> Result<i64, String> {
         let mut at = now_ms();
         let env = self.env.clone();
         let planned = tokio::task::spawn_blocking(move || plan_boards(&env, &Cli))
@@ -218,6 +223,10 @@ impl Inner {
         let tasks: Vec<_> = plan
             .boards
             .into_iter()
+            .map(|board| match scope {
+                Some(chosen) => board.scoped(chosen),
+                None => board,
+            })
             .map(|board| tokio::spawn(Arc::clone(&self).board(board, force)))
             .collect();
         let mut reads = Vec::with_capacity(tasks.len());
@@ -244,24 +253,24 @@ fn last_read(name: &str, why: &str, mut read: Read, now: i64) -> (i64, Read) {
     (now, read)
 }
 
-/// Answer one `POST /refresh/worklist`; none when the upstream must (a config not read here).
+/// Answer one `POST /refresh/worklist[?scope=]`; none when the upstream must (a config not read here).
 pub(crate) async fn answer(
     handle: &WorklistHandle,
     store: &WorklistStore,
     events: &Events,
+    scope: Option<Scope>,
     force: bool,
 ) -> Option<Reply> {
     let (inner, held) = (Arc::clone(&handle.inner), store.clone());
-    let fetch = move || -> Fetching<i64> { Box::pin(inner.once(held, force)) };
+    let fetch = move || -> Fetching<i64> { Box::pin(inner.once(held, scope, force)) };
+    let key = format!("worklist:{}", scope.map_or("", Scope::name));
     let opts = GetOptions::new(TTL_MS, STALE_MS);
     let opts = if force { opts.force() } else { opts };
 
-    match handle.inner.run.get("worklist", fetch, opts).await {
+    match handle.inner.run.get(&key, fetch, opts).await {
         Ok(got) => {
             // the refresher serves its own cache, so only a new build is a change
-            let revision = store.revision();
-
-            if handle.inner.published.swap(revision, Ordering::SeqCst) != revision {
+            if store.take_change() {
                 events.publish("worklist");
             }
 
@@ -310,8 +319,8 @@ mod tests {
         let events = Events::default();
         let store = WorklistStore::default();
 
-        let (status, first) = served(answer(&refresher, &store, &events, false).await);
-        let (_, again) = served(answer(&refresher, &store, &events, false).await);
+        let (status, first) = served(answer(&refresher, &store, &events, None, false).await);
+        let (_, again) = served(answer(&refresher, &store, &events, None, false).await);
         let held = store.rows().expect("held");
 
         assert_eq!(status, 200);
@@ -353,7 +362,7 @@ mod tests {
             .get(&board.key(), seed, GetOptions::new(TTL_MS, STALE_MS))
             .await;
 
-        let _reply = answer(&refresher, &store, &Events::default(), false).await;
+        let _reply = answer(&refresher, &store, &Events::default(), None, false).await;
 
         assert_eq!(store.rows().expect("held")["at"], json!(100));
     }
@@ -369,6 +378,7 @@ mod tests {
                     &handle(dir.path()),
                     &WorklistStore::default(),
                     &Events::default(),
+                    None,
                     false
                 )
                 .await
