@@ -341,7 +341,7 @@ fn a_guess_answer_with_no_words_is_refused() {
     assert_eq!(
         out,
         Outcome::Failed(
-            "usage: overbridge worklist guess <blocked> <blocker> link|not-blocked".to_owned()
+            "usage: overbridge worklist guess <blocked> <blocker> link|not-blocked [<blocked-url> <blocker-url>]".to_owned()
         )
     );
 }

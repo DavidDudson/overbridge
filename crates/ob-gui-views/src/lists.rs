@@ -16,7 +16,7 @@ use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::matches::{self, Matches};
+use crate::matches::{self, GuessLine, Matches};
 use crate::prs::{Stage, sections, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
@@ -390,8 +390,8 @@ impl WorklistPane {
             .map_or(0, |list| matches::matches(list).guesses.len())
     }
 
-    pub fn answer_guess(&mut self, item: &str, blocker: &str, link: bool) {
-        self.call = Some(guess_decide_call(item, blocker, link));
+    pub fn answer_guess(&mut self, guess: &GuessLine, link: bool) {
+        self.call = Some(guess_decide_call(guess, link));
     }
 
     #[must_use]
