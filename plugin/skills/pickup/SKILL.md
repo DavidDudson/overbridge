@@ -242,7 +242,7 @@ Pushing fixes can raise new bot comments:
 
 ## 5. Summary
 
-When the PR is already merged or closed and there is nothing to push, run `overbridge cleanup mark --reason "<PR state>, nothing to do"` first. Follow the table with one short block: PR title and URL, branch, how it was brought up to date, what was done with feedback, and the CI status. List anything that needs the user (a human thread to answer, an approval gate, a failure that is not from this branch).
+When the PR is already merged or closed and there is nothing to push, run `overbridge cleanup mark --reason "<PR state>, nothing to do"` first. Follow the table with one short block: PR title and URL, branch, how it was brought up to date, what was done with feedback, and the CI status. List anything that needs the user (a human thread to answer, an approval gate, a failure that is neither from this branch nor red on the default branch).
 
 The pickup ends under the finish rule in `../workspace/tasks.md`.
 

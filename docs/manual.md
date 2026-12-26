@@ -204,8 +204,9 @@ GitHub cannot reach a loopback port, so nothing arrives until you set up deliver
 
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
 branch's latest run. A PR whose only failures are red there is not nudged (nothing in it can fix them). Of the workspaces
-whose PRs share such a failure, one is routed to fix it (the one already routed, else the lowest PR number; `State.mainFix`),
-and the others are told who has it and to leave it alone.
+whose PRs share such a failure, one is routed to fix it (the one already routed, else the lowest PR number; `State.mainFix`,
+shown by `pr status` as `mainFix`), and the others are told who has it and to leave it alone. The routed one keeps the fix
+while the default branch stays red, also from its fix branch, unless it is gone or iceboxed out of a nudge's reach.
 
 The @prs tab marks watched PRs 👁 and paused ones 💤. Its bottom border shows the watched count and when a
 sidebar last ran the watch tick. On a selected PR, `W` (`overbridge watch wake <owner/repo#n>`) sends its workspace a task

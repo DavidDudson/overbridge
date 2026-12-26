@@ -1,6 +1,6 @@
 # 3. Check the change
 
-Verify once per push, after every edit for that push is done (tests written, review fixes applied), never after each edit or fix turn. Fix failures before committing. A failure the base branch shows too is not yours: follow `../pickup/ci.md`, "Red on the base".
+Verify once per push, after every edit for that push is done (tests written, review fixes applied), never after each edit or fix turn. Fix failures before committing. A failure the default branch shows too is not yours to fix here: don't ask, name it in the pre-push report and carry on. Before the first push there is no `mainFix`: the watch routes one once the PR's checks fail (`../pickup/ci.md`, "Red on the default branch").
 
 ```sh
 overbridge config get commands.typecheck
