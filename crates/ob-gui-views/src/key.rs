@@ -1,3 +1,5 @@
+use ob_proto::gui::WorklistScope;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PrKind {
     Prs,
@@ -62,6 +64,8 @@ pub enum ViewKey {
     Agent(String),
     Top(String),
     Worklist,
+    /// The work list of a scope the user chose.
+    WorklistScope(WorklistScope),
     Bindings,
     Prs(PrKind),
     Stats,
@@ -154,6 +158,7 @@ impl ViewKey {
             Self::Agent(ws) => format!("/view/agent/{ws}"),
             Self::Top(ws) => format!("/view/top/{ws}"),
             Self::Worklist => "/view/worklist".to_owned(),
+            Self::WorklistScope(scope) => format!("/view/worklist?scope={}", scope.as_str()),
             Self::Bindings => "/view/bindings".to_owned(),
             Self::Prs(kind) => format!("/view/prs/{}", kind.name()),
             Self::Stats => "/view/stats".to_owned(),

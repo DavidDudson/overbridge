@@ -131,6 +131,7 @@ fn main() -> Result<(), std::io::Error> {
         columns: Vec::new(),
         viewers: Vec::new(),
         rows: (0..TICKETS).map(ticket).collect(),
+        scope: None,
         notes: Vec::new(),
     };
     let mut out = std::io::stdout();
@@ -145,6 +146,7 @@ fn main() -> Result<(), std::io::Error> {
         let query = Query {
             sort,
             filter: filter.to_owned(),
+            project: None,
         };
         let ms = p50_ms(&query, &list);
         worst = worst.max(ms);
