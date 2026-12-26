@@ -12,6 +12,7 @@ use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{Heat, Measure, UsageChip, UsageDetail, UsageGraph};
 
+use crate::controls::clickable::Clickable as _;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
@@ -237,7 +238,7 @@ impl RenderOnce for UsageChips {
                     .flex()
                     .items_center()
                     .gap(px(f32::from(space::S6)))
-                    .cursor_pointer()
+                    .clickable(&theme)
                     .on_hover(move |entered, window, cx| {
                         over(UsageInput::OverChips(*entered), window, cx);
                     })
