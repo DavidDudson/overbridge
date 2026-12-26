@@ -134,7 +134,9 @@ fn turn(seed: &mut Seed, at: u64, id: &str) -> Vec<serde_json::Value> {
             ("cls", json!("test")),
         ]
         .into_iter()
-        .fold(claude(offset, event), |row, (key, value)| with(row, key, value))
+        .fold(claude(offset, event), |row, (key, value)| {
+            with(row, key, value)
+        })
     };
     let (first, second) = (format!("{id}a"), format!("{id}b"));
     let spent = seed.below(400_000);
