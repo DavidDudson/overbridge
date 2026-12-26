@@ -169,6 +169,7 @@ pub struct TerminalView {
 
 struct LinkPress {
     cell: CellPoint,
+    side: CellSide,
     url: Arc<str>,
     /// The program and the selection see none of the gesture. Shift is left to select by dragging.
     taken: bool,
@@ -374,7 +375,7 @@ impl TerminalView {
         (position, modifiers, clicks): (Point<Pixels>, gpui::Modifiers, usize),
         cx: &App,
     ) -> bool {
-        let (cell, _) = self.cell_at(position);
+        let (cell, side) = self.cell_at(position);
         // `cell_at` clamps, so a position off the grid would name the edge cell
         let inside = self.bounds.contains(&position);
         match phase {
@@ -384,6 +385,7 @@ impl TerminalView {
                     .filter(|_| inside && clicks == 1 && opens_links(modifiers))
                     .map(|url| LinkPress {
                         cell,
+                        side,
                         url: Arc::clone(url),
                         taken: !modifiers.shift,
                     });
@@ -395,14 +397,15 @@ impl TerminalView {
                     && self
                         .link_press
                         .as_ref()
-                        .is_some_and(|press| press.cell != cell)
+                        .is_some_and(|press| (press.cell, press.side) != (cell, side))
                 {
                     self.link_press = None;
                 }
                 taken
             }
             PointerPhase::Up => self.link_press.take().is_some_and(|press| {
-                if inside && press.cell == cell {
+                // output since the press may have replaced the link
+                if inside && press.cell == cell && self.link_at(cell) == Some(&press.url) {
                     cx.open_url(&press.url);
                 }
                 press.taken
@@ -1173,6 +1176,33 @@ mod tests {
             gestures(&seen),
             [(PointerPhase::Down, true), (PointerPhase::Up, true)]
         );
+    }
+
+    #[gpui::test]
+    fn a_link_replaced_under_the_press_is_not_opened(cx: &mut TestAppContext) {
+        let (view, _seen, cx) = window(cx);
+        let on_link = point(px(40.0), px(30.0));
+        let show = |url: &str, cx: &mut VisualTestContext| {
+            cx.update(|_window, app| {
+                view.update(app, |view, cx| {
+                    let mut snapshot = view.snapshot.clone();
+                    snapshot.links = vec![Link {
+                        row: 1,
+                        start_column: 0,
+                        end_column: 20,
+                        url: url.into(),
+                    }];
+                    view.set_snapshot(snapshot, cx);
+                });
+            });
+        };
+        let control = gpui::Modifiers::control();
+
+        show("https://example.com/a", cx);
+        cx.simulate_mouse_down(on_link, MouseButton::Left, control);
+        show("https://example.com/b", cx);
+        cx.simulate_mouse_up(on_link, MouseButton::Left, control);
+        assert_eq!(cx.opened_url(), None);
     }
 
     #[gpui::test]

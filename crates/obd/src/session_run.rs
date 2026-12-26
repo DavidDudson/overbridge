@@ -178,9 +178,13 @@ impl SessionHandle {
             tracing::warn!(session = %id, error = %err, "a running agent was not taken over");
             return false;
         }
-        let Some(body) = crate::holder_run::read_body(dir, id) else {
+        let Some(mut body) = crate::holder_run::read_body(dir, id) else {
             return true;
         };
+        // a body kept by an older build lacks the default, and a restart reuses it
+        body.env
+            .entry("FORCE_HYPERLINK".to_owned())
+            .or_insert_with(|| "1".to_owned());
         if let Some(sup) = body.supervise.clone() {
             if let Ok(mut text) = self.supervised.lock() {
                 text.insert(id.to_owned());

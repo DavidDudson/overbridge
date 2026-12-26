@@ -42,19 +42,19 @@ fn ends_url(ch: char) -> bool {
 
 /// Without the punctuation that ends a sentence or closes a bracket around the URL.
 fn trimmed(mut url: &[char]) -> &[char] {
+    let count = |wanted: char| url.iter().filter(|ch| **ch == wanted).count();
+    // counted once: a long run of brackets must not rescan the URL per character
+    let mut round = count(')').saturating_sub(count('('));
+    let mut square = count(']').saturating_sub(count('['));
     while let Some((last, rest)) = url.split_last() {
-        let unopened = |open: char, close: char| {
-            url.iter().filter(|ch| **ch == close).count()
-                > url.iter().filter(|ch| **ch == open).count()
+        let unopened = match last {
+            '.' | ',' | ':' | ';' | '!' | '?' => None,
+            ')' if round > 0 => Some(&mut round),
+            ']' if square > 0 => Some(&mut square),
+            _ => break,
         };
-        let drop = match last {
-            '.' | ',' | ':' | ';' | '!' | '?' => true,
-            ')' => unopened('(', ')'),
-            ']' => unopened('[', ']'),
-            _ => false,
-        };
-        if !drop {
-            break;
+        if let Some(left) = unopened {
+            *left = left.saturating_sub(1);
         }
         url = rest;
     }
@@ -109,7 +109,12 @@ fn push(links: &mut Vec<Link>, glyph: &Glyph, url: &Arc<str>) {
     };
     let end = glyph.column.saturating_add(glyph.width);
     match links.last_mut() {
-        Some(last) if last.row == row && last.end_column == glyph.column && last.url == *url => {
+        // a combining mark ends where its base character did
+        Some(last)
+            if last.row == row
+                && (last.end_column == glyph.column || last.end_column == end)
+                && last.url == *url =>
+        {
             last.end_column = end;
         }
         _ => links.push(Link {
@@ -176,21 +181,27 @@ pub(crate) fn visible(grid: &Grid<Cell>, offset: usize, rows: usize) -> Vec<Link
                 continue;
             }
             let hidden = cell.flags.contains(Flags::HIDDEN);
-            glyphs.push(Glyph {
-                row,
-                column,
-                width: if cell.flags.contains(Flags::WIDE_CHAR) {
-                    2
-                } else {
-                    1
-                },
-                ch: if hidden { ' ' } else { cell.c },
-            });
-            hyper.push(
-                cell.hyperlink()
-                    .filter(|link| !hidden && web(link.uri()))
-                    .map(|link| Arc::from(link.uri())),
-            );
+            let width = if cell.flags.contains(Flags::WIDE_CHAR) {
+                2
+            } else {
+                1
+            };
+            let target: Option<Arc<str>> = cell
+                .hyperlink()
+                .filter(|link| !hidden && web(link.uri()))
+                .map(|link| Arc::from(link.uri()));
+            // combining marks are part of the URL the cell shows
+            let marks = cell.zerowidth().filter(|_| !hidden).unwrap_or_default();
+            let base = if hidden { ' ' } else { cell.c };
+            for ch in std::iter::once(base).chain(marks.iter().copied()) {
+                glyphs.push(Glyph {
+                    row,
+                    column,
+                    width,
+                    ch,
+                });
+                hyper.push(target.clone());
+            }
         }
         if !wraps(grid, line) || line >= last {
             line_links(&glyphs, &hyper, &mut links);

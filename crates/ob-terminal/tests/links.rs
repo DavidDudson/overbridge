@@ -43,6 +43,11 @@ fn written_urls_and_web_hyperlinks_are_links() {
         ),
         ("\x1b]8;;file:///etc/passwd\x1b\\x\x1b]8;;\x1b\\", vec![]),
         ("https:// file:///tmp a.io", vec![]),
+        ("https://a.io/x]))", vec![link(0, 0, 14, "https://a.io/x")]),
+        (
+            "https://a.io/cafe\u{301} x",
+            vec![link(0, 0, 17, "https://a.io/cafe\u{301}")],
+        ),
     ];
 
     for (output, expected) in cases {
