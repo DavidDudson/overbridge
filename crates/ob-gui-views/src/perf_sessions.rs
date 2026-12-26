@@ -1,7 +1,7 @@
 use ob_gui_api::Token;
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfRepo, PerfWorkspace};
-use ob_units::{Count, Millis, count_text, nearest, share_text, span_text, tenths};
+use ob_units::{Count, CountText, Millis, Reading, ShareText, SpanText};
 
 use crate::table::{Cell, Column, Kind, Row, Value};
 
@@ -93,8 +93,8 @@ const REPO_COLUMNS: [Column; 6] = [
     text("Slowest group"),
 ];
 
-const fn whole(figure: Figure) -> u64 {
-    nearest(figure.get())
+fn whole(figure: Figure) -> u64 {
+    u64::from(Reading::from(figure.get()).nearest())
 }
 
 fn clean(text: &str) -> String {
@@ -119,12 +119,12 @@ const fn cell(value: u64, text: String) -> Cell {
 
 fn count(figure: Figure) -> Cell {
     let value = whole(figure);
-    cell(value, count_text(Count::from(value)))
+    cell(value, CountText::from(Count::from(value)).to_string())
 }
 
 fn span(figure: Figure) -> Cell {
     let value = whole(figure);
-    cell(value, span_text(Millis::from(value)))
+    cell(value, SpanText::from(Millis::from(value)).to_string())
 }
 
 fn unknown() -> Cell {
@@ -152,7 +152,8 @@ fn workspace_row(row: &PerfWorkspace) -> Row {
         .hit_pct
         .filter(|_| measured)
         .map_or_else(unknown, |pct| {
-            cell(tenths(pct.get()), format!("{:.1}%", pct.get()))
+            let tenths = Reading::from(pct.get()).tenths();
+            cell(u64::from(tenths), format!("{:.1}%", pct.get()))
         });
     let ws = clean(&row.ws);
 
@@ -165,7 +166,7 @@ fn workspace_row(row: &PerfWorkspace) -> Row {
             span(summary.blocked_ms),
             span(summary.idle_ms),
             if measured {
-                cell(total, count_text(Count::from(total)))
+                cell(total, CountText::from(Count::from(total)).to_string())
             } else {
                 unknown()
             },
@@ -184,7 +185,7 @@ fn workspace_row(row: &PerfWorkspace) -> Row {
 fn repo_row(row: &PerfRepo) -> Row {
     let repo = clean(&row.repo);
     let slowest = row.groups.first().map_or_else(unknown, |group| {
-        let share = share_text(Millis::from(whole(group.ms)), Millis::from(whole(row.ms)));
+        let share = ShareText::new(Millis::from(whole(group.ms)), Millis::from(whole(row.ms)));
         name(&format!("{} {share}", clean(&group.name)))
     });
 

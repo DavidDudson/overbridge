@@ -1,72 +1,122 @@
-use crate::Millis;
+use std::fmt;
 
-#[must_use]
+use crate::{Count, Millis};
+
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct Reading(f64);
+
+impl From<f64> for Reading {
+    fn from(raw: f64) -> Self {
+        Self(raw)
+    }
+}
+
+impl Reading {
+    #[must_use]
+    pub fn nearest(self) -> Count {
+        Count::from(nearest(self.0))
+    }
+
+    #[must_use]
+    pub fn tenths(self) -> Count {
+        Count::from(nearest(self.0 * 10.0))
+    }
+}
+
 #[expect(
     clippy::as_conversions,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "a float to integer cast saturates, and NaN becomes 0"
 )]
-pub const fn nearest(value: f64) -> u64 {
+const fn nearest(value: f64) -> u64 {
     value.round() as u64
 }
 
-#[must_use]
-pub fn tenths(value: f64) -> u64 {
-    nearest(value * 10.0)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpanText(Millis);
+
+impl From<Millis> for SpanText {
+    fn from(span: Millis) -> Self {
+        Self(span)
+    }
 }
 
-#[must_use]
-pub fn span_text(span: Millis) -> String {
-    let ms = u64::from(span);
-    if ms < 1000 {
-        return format!("{ms}ms");
-    }
-    if ms < 10_000 {
-        let tenths = ms.saturating_add(50) / 100;
-        return format!("{}.{}s", tenths / 10, tenths % 10);
-    }
-    let seconds = ms.saturating_add(500) / 1000;
-    if seconds < 60 {
-        return format!("{seconds}s");
-    }
-    let minutes = seconds / 60;
-    if minutes < 60 {
-        return format!("{minutes}m{:02}s", seconds % 60);
-    }
+impl fmt::Display for SpanText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ms = u64::from(self.0);
+        if ms < 1000 {
+            return write!(f, "{ms}ms");
+        }
+        if ms < 10_000 {
+            let tenths = ms.saturating_add(50) / 100;
+            return write!(f, "{}.{}s", tenths / 10, tenths % 10);
+        }
+        let seconds = ms.saturating_add(500) / 1000;
+        if seconds < 60 {
+            return write!(f, "{seconds}s");
+        }
+        let minutes = seconds / 60;
+        if minutes < 60 {
+            return write!(f, "{minutes}m{:02}s", seconds % 60);
+        }
 
-    format!("{}h{:02}m", minutes / 60, minutes % 60)
+        write!(f, "{}h{:02}m", minutes / 60, minutes % 60)
+    }
 }
 
-#[must_use]
-pub fn count_text(count: impl Into<u64>) -> String {
-    let count = count.into();
-    let scaled = |unit: u64| {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CountText(Count);
+
+impl From<Count> for CountText {
+    fn from(count: Count) -> Self {
+        Self(count)
+    }
+}
+
+impl fmt::Display for CountText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let count = u64::from(self.0);
+        let (unit, suffix) = if count >= 1_000_000 {
+            (1_000_000, "M")
+        } else if count >= 10_000 {
+            (1000, "k")
+        } else {
+            return write!(f, "{count}");
+        };
         let tenths = count
             .saturating_add(unit / 20)
             .checked_div(unit / 10)
             .unwrap_or_default();
-        format!("{}.{}", tenths / 10, tenths % 10)
-    };
-    if count >= 1_000_000 {
-        format!("{}M", scaled(1_000_000))
-    } else if count >= 10_000 {
-        format!("{}k", scaled(1000))
-    } else {
-        count.to_string()
+
+        write!(f, "{}.{}{suffix}", tenths / 10, tenths % 10)
     }
 }
 
-#[must_use]
-pub fn share_text(part: Millis, whole: Millis) -> String {
-    let (part, whole) = (u64::from(part), u64::from(whole));
-    let tenths = part
-        .saturating_mul(1000)
-        .saturating_add(whole / 2)
-        .checked_div(whole)
-        .unwrap_or_default();
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareText {
+    part: Millis,
+    whole: Millis,
+}
 
-    format!("{}.{}%", tenths / 10, tenths % 10)
+impl ShareText {
+    #[must_use]
+    pub const fn new(part: Millis, whole: Millis) -> Self {
+        Self { part, whole }
+    }
+}
+
+impl fmt::Display for ShareText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (part, whole) = (u64::from(self.part), u64::from(self.whole));
+        let tenths = part
+            .saturating_mul(1000)
+            .saturating_add(whole / 2)
+            .checked_div(whole)
+            .unwrap_or_default();
+
+        write!(f, "{}.{}%", tenths / 10, tenths % 10)
+    }
 }
 
 #[cfg(test)]
@@ -85,7 +135,7 @@ mod tests {
     #[case(125_000, "2m05s")]
     #[case(3_660_000, "1h01m")]
     fn a_span_reads_as_the_perf_pane_prints_it(#[case] ms: u64, #[case] text: &str) {
-        assert_eq!(span_text(Millis::from(ms)), text);
+        assert_eq!(SpanText::from(Millis::from(ms)).to_string(), text);
     }
 
     #[rstest]
@@ -94,7 +144,7 @@ mod tests {
     #[case(38_450, "38.5k")]
     #[case(38_400_000, "38.4M")]
     fn a_count_shortens_from_ten_thousand(#[case] count: u64, #[case] text: &str) {
-        assert_eq!(count_text(count), text);
+        assert_eq!(CountText::from(Count::from(count)).to_string(), text);
     }
 
     #[rstest]
@@ -102,6 +152,7 @@ mod tests {
     #[case(1, 3, "33.3%")]
     #[case(5, 0, "0.0%")]
     fn a_share_of_nothing_is_zero(#[case] part: u64, #[case] whole: u64, #[case] text: &str) {
-        assert_eq!(share_text(Millis::from(part), Millis::from(whole)), text);
+        let share = ShareText::new(Millis::from(part), Millis::from(whole));
+        assert_eq!(share.to_string(), text);
     }
 }

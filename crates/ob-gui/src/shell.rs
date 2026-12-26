@@ -122,6 +122,14 @@ use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::{PrKind, ViewKey};
 
+#[cfg(not(test))]
+use crate::worker::start as start_link;
+
+#[cfg(test)]
+const fn start_link(_: Option<&str>, _: &Settings) -> Option<Link> {
+    None
+}
+
 const PAD: f32 = 8.0;
 const NO_ORCHESTRATOR: &str = "no orchestrator terminal to answer in";
 const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
@@ -403,7 +411,7 @@ impl Shell {
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
         let chat = chat_section(launch.settings.sock.as_deref());
-        let list = worker::start(None, &launch.settings).map(|link| {
+        let list = start_link(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
@@ -1003,7 +1011,7 @@ impl Shell {
             return;
         }
         self.select_in_panels();
-        let link = worker::start(Some(&ws), &self.settings);
+        let link = start_link(Some(&ws), &self.settings);
         let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         host.set_down(self.link.down());
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));

@@ -12,7 +12,7 @@ mod quantity;
 mod ratio;
 
 pub use age::ShortAge;
-pub use figures::{count_text, nearest, share_text, span_text, tenths};
+pub use figures::{CountText, Reading, ShareText, SpanText};
 pub use human::{ByteSize, Duration, HumanError};
 pub use percent::{Percent, PercentError};
 pub use quantity::{Bytes, Count, Millis, ParseQuantityError, Tokens};
