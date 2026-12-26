@@ -146,6 +146,7 @@ pub enum Pick {
     File(usize),
     Hidden(usize),
     Item(usize),
+    Gap(usize),
     Thread(usize),
     Threads,
     Comment(usize, Side),
@@ -594,6 +595,10 @@ impl DiffPane {
                 self.state.pick_row(row, self.rows);
                 self.state.goto_item(self.rows);
             }
+            Pick::Gap(row) => {
+                self.state.pick_row(row, self.rows);
+                self.state.open_gap(self.rows);
+            }
             Pick::Thread(row) => {
                 self.state.pick_row(row, self.rows);
                 self.state.toggle_thread(self.rows);
@@ -793,13 +798,16 @@ impl DiffPane {
         focus: Vec<Option<FileFocus>>,
         follow: bool,
     ) -> bool {
-        if files.as_slice() == self.state.files() {
+        if files.as_slice() == self.state.source_files() {
             let before = self.state.focus() != focus.as_slice();
             self.state.set_focus(focus, self.rows);
+            if before {
+                self.syntax.clear();
+            }
             return before;
         }
         self.listing = None;
-        let changed = first_changed(self.state.files(), &files).filter(|_| follow);
+        let changed = first_changed(self.state.source_files(), &files).filter(|_| follow);
         let path = self
             .state
             .current_file()
@@ -994,11 +1002,13 @@ impl DiffPane {
                     "{} {header}",
                     if *folded { "+" } else { "-" }
                 ))),
-            RowView::Gap { lines } => {
+            RowView::Gap { lines, why } => {
                 wide.text_color(self.colour(Token::InkMuted))
                     .child(display(&format!(
-                        "\u{22ef} {lines} hidden line{}",
-                        if *lines == 1 { "" } else { "s" }
+                        "\u{22ef} {lines} hidden line{}{}{}",
+                        if *lines == 1 { "" } else { "s" },
+                        why.map_or("", |_| " \u{b7} "),
+                        why.unwrap_or_default()
                     )))
             }
             RowView::Why { text } => wide
@@ -1305,7 +1315,6 @@ impl DiffPane {
                     | Row::Context { .. }
                     | Row::Removed { .. }
                     | Row::Added { .. }
-                    | Row::Gap { .. }
                     | Row::Pair { .. } => row_view(
                         self.state.files(),
                         self.state.findings(),
@@ -1313,6 +1322,10 @@ impl DiffPane {
                         mode,
                         (&mut self.cache, &mut self.syntax),
                     ),
+                    Row::Gap { id, from, lines } => Some(RowView::Gap {
+                        lines,
+                        why: self.state.gap_reason(id, from, lines),
+                    }),
                 };
                 Some((view?, mark))
             })
@@ -1337,14 +1350,9 @@ impl DiffPane {
                     on_pick,
                 };
                 let row = self.row(view, *mark, gutter);
-                if matches!(view, RowView::Hidden { .. }) {
-                    self.clickable(row, Pick::Hidden(index), on_pick)
-                } else if matches!(view, RowView::Item { .. }) {
-                    self.clickable(row, Pick::Item(index), on_pick)
-                } else if matches!(view, RowView::Thread { head: true, .. }) {
-                    self.clickable(row, Pick::Thread(index), on_pick)
-                } else {
-                    row
+                match row_pick(view, index) {
+                    Some(pick) => self.clickable(row, pick, on_pick),
+                    None => row,
                 }
             })
             .collect();
@@ -1416,6 +1424,25 @@ impl DiffPane {
     }
 }
 
+/// What a click on a whole row of the diff picks.
+const fn row_pick(view: &RowView, index: usize) -> Option<Pick> {
+    match view {
+        RowView::Hidden { .. } => Some(Pick::Hidden(index)),
+        RowView::Item { .. } => Some(Pick::Item(index)),
+        RowView::Gap { .. } => Some(Pick::Gap(index)),
+        RowView::Thread { head: true, .. } => Some(Pick::Thread(index)),
+        RowView::File { .. }
+        | RowView::Outside
+        | RowView::Note { .. }
+        | RowView::Thread { .. }
+        | RowView::Hunk { .. }
+        | RowView::Line { .. }
+        | RowView::Split { .. }
+        | RowView::Why { .. }
+        | RowView::Risk { .. } => None,
+    }
+}
+
 impl Pane<AnyElement> for DiffPane {
     fn title(&self) -> String {
         format!("Diff ({} files)", self.state.files().len())
@@ -1447,6 +1474,7 @@ impl Pane<AnyElement> for DiffPane {
             && !self.state.on_hidden_file()
             && !self.state.on_thread()
             && !self.state.on_item()
+            && !self.state.on_gap()
         {
             return KeyOutcome::Ignored;
         }
@@ -1765,6 +1793,7 @@ mod tests {
                 reason: None,
                 same_as: None,
                 items: Vec::new(),
+                source: None,
                 hunks: vec![HunkNote {
                     blocks: vec![block(Some(HideReason::Imports)), block(None)],
                     item: None,
@@ -1791,6 +1820,7 @@ mod tests {
                 reason: Some(HideReason::Generated),
                 same_as: None,
                 items: Vec::new(),
+                source: None,
                 hunks: Vec::new(),
             },
             context: 1,
@@ -1831,6 +1861,7 @@ mod tests {
                 reason: Some(HideReason::Generated),
                 same_as: None,
                 items: Vec::new(),
+                source: None,
                 hunks: Vec::new(),
             },
             context: 1,
@@ -1874,6 +1905,7 @@ mod tests {
                 reason: Some(HideReason::Docs),
                 same_as: None,
                 items: Vec::new(),
+                source: None,
                 hunks: Vec::new(),
             },
             context: 1,
@@ -1908,6 +1940,7 @@ mod tests {
                 reason: Some(HideReason::Docs),
                 same_as: None,
                 items: Vec::new(),
+                source: None,
                 hunks: Vec::new(),
             },
             context: 1,
@@ -1970,6 +2003,54 @@ mod tests {
             files,
             head: None,
         }
+    }
+
+    #[test]
+    fn enter_opens_the_lines_a_gap_row_left_out() {
+        let text = " x\n".repeat(20);
+        let diff = format!(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,20 +1,22 @@\n+start\n{text}+end\n"
+        );
+        let files = ob_diff::parse_diff(&diff).expect("diff");
+        let note = FileNote {
+            path: "a.rs".to_owned(),
+            hidden: false,
+            reason: None,
+            same_as: None,
+            items: Vec::new(),
+            source: None,
+            hunks: vec![HunkNote {
+                blocks: vec![
+                    BlockNote {
+                        reason: None,
+                        note: None,
+                    },
+                    BlockNote {
+                        reason: None,
+                        note: None,
+                    },
+                ],
+                item: None,
+            }],
+        };
+        let focus = vec![Some(FileFocus {
+            note,
+            context: 1,
+            relaxed_context: 3,
+        })];
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(files, focus);
+        while !pane.state().on_gap() {
+            let at = pane.state().cursor();
+            key(&mut pane, "j");
+            assert!(pane.state().cursor() > at, "no gap row in the diff");
+        }
+        let before = pane.state().layout().len();
+
+        let outcome = key(&mut pane, "enter");
+
+        assert_eq!(outcome, KeyOutcome::Consumed);
+        assert!(pane.state().layout().len() > before);
     }
 
     #[test]

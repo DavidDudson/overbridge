@@ -5,6 +5,7 @@ mod comments;
 mod copy;
 mod findings;
 mod focus;
+mod fold;
 mod items;
 mod list;
 mod marks;

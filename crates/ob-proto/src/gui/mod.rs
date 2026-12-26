@@ -245,6 +245,54 @@ pub struct FileNote {
     /// What the file's items did; empty when there is no item list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ItemNote>,
+    /// The new side's text and items, for a view that shows changed items whole; absent for a file without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourceNote>,
+}
+
+/// The new side of one file.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct SourceNote {
+    pub lines: Vec<String>,
+    /// Its functions and types, in source order.
+    pub items: Vec<ItemSpan>,
+}
+
+/// Where one function or type sits; every line is 1-based.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug, Clone, Copy))]
+pub struct ItemSpan {
+    pub start: u32,
+    /// The line that names it.
+    pub header: u32,
+    pub end: u32,
+    /// It only holds other items, such as an impl or a class, so it is never shown whole.
+    #[serde(default)]
+    pub container: bool,
 }
 
 /// One entry of a file's item list.

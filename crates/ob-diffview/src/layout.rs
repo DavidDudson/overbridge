@@ -19,6 +19,8 @@ pub enum Shown {
     Hidden,
     /// Per hunk, per line. A hunk with no line shown is left out; one the list does not name is drawn whole.
     Lines(Vec<Vec<bool>>),
+    /// As `Lines`, with a [`Row::Gap`] also before the first and after the last shown line of a hunk.
+    Folded(Vec<Vec<bool>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -82,9 +84,11 @@ pub enum Row {
         id: HunkId,
         line: usize,
     },
-    /// Left out by a focused layout, between two shown lines.
+    /// Left out by a focused layout.
     Gap {
         id: HunkId,
+        /// Index of the first line left out.
+        from: usize,
         lines: usize,
     },
     /// Either side may be empty when a block has unequal removed and added counts.
@@ -162,13 +166,14 @@ impl Layout {
             layout.rows.extend(thread_rows(None, spot));
         }
         for (file, diff) in files.iter().enumerate() {
-            let lines = match shown.get(file) {
+            let (lines, ends) = match shown.get(file) {
                 Some(Shown::Hidden) => {
                     layout.file_starts.push(None);
                     continue;
                 }
-                Some(Shown::Lines(hunks)) => hunks.as_slice(),
-                Some(Shown::All) | None => &[],
+                Some(Shown::Lines(hunks)) => (hunks.as_slice(), false),
+                Some(Shown::Folded(hunks)) => (hunks.as_slice(), true),
+                Some(Shown::All) | None => (&[][..], false),
             };
             layout.file_starts.push(Some(layout.rows.len()));
             layout.rows.push(Row::File { file });
@@ -199,7 +204,7 @@ impl Layout {
                 let id = HunkId { file, hunk };
                 let folded = folds.contains(&id);
                 let header = layout.rows.len().saturating_add(1);
-                push_hunk(&mut layout.rows, id, body, (mode, folded), mask);
+                push_hunk(&mut layout.rows, id, body, (mode, folded), (mask, ends));
                 layout.rows.splice(header..header, at(Some(hunk)));
             }
             if let Some(spots) = threads.get(file) {
@@ -333,7 +338,7 @@ fn folded_over(file: &FileDiff, row: &Row, line: usize, old: bool) -> bool {
         return false;
     };
     if old {
-        let start = old_start(&hunk.header);
+        let start = first_old(hunk);
         let count = hunk
             .lines
             .iter()
@@ -352,16 +357,16 @@ fn push_hunk(
     id: HunkId,
     hunk: &Hunk,
     (mode, folded): (Mode, bool),
-    shown: Option<&[bool]>,
+    (shown, ends): (Option<&[bool]>, bool),
 ) {
     rows.push(Row::Hunk { id, folded });
     if folded {
         return;
     }
-    let (header, lines) = (hunk.header.as_str(), hunk.lines.as_slice());
+    let lines = hunk.lines.as_slice();
     let (mut removed, mut added): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
     // advances on context and removed lines
-    let mut old = old_start(header);
+    let mut old = first_old(hunk);
     let (mut skipped, mut drawn) = (0_usize, false);
     for (line, text) in lines.iter().enumerate() {
         if shown.is_some_and(|shown| shown.get(line) == Some(&false)) {
@@ -372,8 +377,13 @@ fn push_hunk(
             }
             continue;
         }
-        if skipped > 0 && drawn {
-            rows.push(Row::Gap { id, lines: skipped });
+        if skipped > 0 && (drawn || ends) {
+            let from = line.saturating_sub(skipped);
+            rows.push(Row::Gap {
+                id,
+                from,
+                lines: skipped,
+            });
         }
         (skipped, drawn) = (0, true);
         match text.kind {
@@ -390,17 +400,31 @@ fn push_hunk(
         }
     }
     flush(rows, id, mode, &mut removed, &mut added);
+    if skipped > 0 && ends {
+        let from = lines.len().saturating_sub(skipped);
+        rows.push(Row::Gap {
+            id,
+            from,
+            lines: skipped,
+        });
+    }
 }
 
-/// 1 when the header has none.
-fn old_start(header: &str) -> usize {
-    header
-        .split_whitespace()
-        .nth(1)
-        .and_then(|range| range.strip_prefix('-'))
-        .and_then(|range| range.split(',').next())
-        .and_then(|start| start.parse().ok())
-        .unwrap_or(1)
+/// The old-side number of the first line. A hunk may carry context from above where its header starts.
+fn first_old(hunk: &Hunk) -> usize {
+    let start = |at, sign| {
+        hunk.header
+            .split_whitespace()
+            .nth(at)
+            .and_then(|range: &str| range.strip_prefix(sign))
+            .and_then(|range| range.split(',').next())
+            .and_then(|start| start.parse::<usize>().ok())
+    };
+    let lead = match (start(2, '+'), hunk.lines.first()) {
+        (Some(new), Some(line)) if line.kind == LineKind::Context => new.saturating_sub(line.no),
+        _ => 0,
+    };
+    start(1, '-').map_or(1, |old| old.saturating_sub(lead))
 }
 
 fn flush(
@@ -616,6 +640,75 @@ diff --git a/b.rs b/b.rs
         assert_eq!(
             (layout.window(12, 99).len(), layout.window(99, 5).len()),
             (2, 0)
+        );
+    }
+
+    #[test]
+    fn context_above_a_header_s_start_counts_back_the_old_numbers() {
+        let text = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -8,1 +8,1 @@\n-old\n+new\n";
+        let mut files = parse_diff(text).expect("diff");
+        let above = DiffLine {
+            kind: LineKind::Context,
+            text: "above".to_owned(),
+            no: 7,
+        };
+        if let Some(hunk) = files.first_mut().and_then(|file| file.hunks.first_mut()) {
+            hunk.lines.insert(0, above);
+        }
+
+        let layout = Layout::build(&files, Mode::Inline, &Folds::new());
+        let old: Vec<usize> = layout
+            .window(0, layout.len())
+            .iter()
+            .filter_map(|row| match row {
+                Row::Context { old, .. } => Some(*old),
+                Row::File { .. }
+                | Row::Item { .. }
+                | Row::Note { .. }
+                | Row::Loose { .. }
+                | Row::Thread { .. }
+                | Row::Hidden { .. }
+                | Row::Why { .. }
+                | Row::Risk { .. }
+                | Row::Hunk { .. }
+                | Row::Removed { .. }
+                | Row::Added { .. }
+                | Row::Gap { .. }
+                | Row::Pair { .. } => None,
+            })
+            .collect();
+
+        assert_eq!(old, [7]);
+    }
+
+    #[test]
+    fn only_a_folded_mask_shows_the_gaps_at_a_hunk_s_ends() {
+        let mask = vec![vec![false, false, true, false, false, false, false]];
+        let drawn = |shown: Shown| {
+            let extras = Extras {
+                shown: &[shown],
+                ..Extras::default()
+            };
+            tags(&Layout::build_noted(
+                &files(),
+                Mode::Inline,
+                &Folds::new(),
+                extras,
+            ))[..5]
+                .to_vec()
+        };
+
+        assert_eq!(
+            (
+                drawn(Shown::Lines(mask.clone())),
+                drawn(Shown::Folded(mask))
+            ),
+            (
+                ["F0", "H0.0", "-2", "H0.1", "-0"]
+                    .map(String::from)
+                    .to_vec(),
+                ["F0", "H0.0", "G2", "-2", "G4"].map(String::from).to_vec(),
+            )
         );
     }
 
