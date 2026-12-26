@@ -122,6 +122,36 @@ fn publishes_the_report_and_the_slider_then_fills_the_marker() {
     );
 }
 
+#[test]
+fn the_outcome_record_outlives_the_scratch_files_and_takes_the_published_url() {
+    let manifest = one(r#""kind":"screenshot","after":"a.png""#);
+    let (_dir, env) = world("pr-artifacts: true\n", &manifest);
+    let host = Fake::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut io = Io {
+        now_ms: 5,
+        out: &mut out,
+        err: &mut err,
+    };
+    let recorded = || {
+        let outcome = ob_fs::outcome::read(&env.meta(), "w").expect("read");
+
+        outcome.expect("record").layers["app@b"].receipts.clone()
+    };
+
+    execute(&env, &host, "w", &["app", "r.json", "--check"], &mut io);
+    let checked = recorded().expect("receipts");
+    let copy = env.meta().join(&checked[0].files[0]);
+
+    assert_eq!(std::fs::read(copy).expect("copy"), PNG);
+    assert_eq!(checked[0].url, None);
+    execute(&env, &host, "w", &["app", "r.json"], &mut io);
+    assert_eq!(
+        recorded().expect("receipts")[0].url.as_deref(),
+        Some("https://github.test/art/3")
+    );
+}
+
 #[rstest]
 #[case::planned(r#""kind":"screenshot""#, "has no `after` file")]
 #[case::no_before(

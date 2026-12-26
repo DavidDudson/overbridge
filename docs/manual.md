@@ -1900,6 +1900,14 @@ state:
     - { kind: performance, words: [speed] }
 ```
 
+### Step outcomes
+
+As a step finishes, its tool writes the result to `<meta>/outcomes/<workspace>.json` (mode 0600), kept per repo and
+branch and left in place when the workspace is removed. It holds each check command (redacted) with its runs, reused
+results, last result and duration, and each receipt with its published URL or a retained copy, waivers and benchmark
+runs. A missing section means nothing was recorded. Bounds: 200 records and 200 MiB in all, the longest untouched going
+first; retained files up to 5 MiB each and 20 MiB a workspace.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with:
