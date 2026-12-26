@@ -24,3 +24,4 @@ paths:
 - The `rust / gui` job runs whenever `.github/scripts/changes.sh` reports `rust`. `gui / nix` runs in `nightly.yml`, never on PRs.
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
+- Report a GUI failure with `log::warn!` or `log::error!`, never a bare stderr write: `gui_log.rs` keeps them in `<meta>/logs`, which `overbridge logs` lists. Put no prompt or terminal text in a message.
