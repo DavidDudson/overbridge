@@ -19,6 +19,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "`gh issue reopen` is refused: use `overbridge item reopen <id>` (comment with `overbridge item comment`). It keeps the server's cached reads current. It works on the project this worktree configures; for another repository run `overbridge request`"
+    "reason": "`gh issue reopen` is refused: use `overbridge item reopen <id>` (comment with `overbridge item comment`). It keeps the server's cached reads current. It writes to the project this worktree configures (Jira when that is the tracker); for another repository run `overbridge request`"
   }
 }

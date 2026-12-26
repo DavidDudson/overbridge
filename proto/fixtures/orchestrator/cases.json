@@ -4209,7 +4209,25 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "`gh issue list` is refused: use `overbridge gh list [--state s] [--label l] [--assignee a]` (words to search for: `overbridge gh search --type issues <words>`). It keeps the server's cached reads current. It works on the project this worktree configures; for another repository run `overbridge request`"
+      "reason": "`gh issue list` is refused: use `overbridge gh list [--state s] [--label l] [--assignee a]` (words to search for: `overbridge gh search --type issues <words>`). It keeps the server's cached reads current. For another repository add `--repo <owner/name>`"
+    }
+  },
+  {
+    "name": "bash gh api paginated sub issues",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api --paginate repos/o/r/issues/5/sub_issues"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
     }
   }
 ]

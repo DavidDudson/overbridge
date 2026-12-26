@@ -497,7 +497,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         let refused = segments.iter().find_map(|sub_arg| segment_reason(sub_arg));
 
         if ctx.gh_issue == GhIssue::Refused
-            && let Some(reason) = crate::gh_issue::refusal(&command_invocations(&command))
+            && let Some(reason) = crate::gh_issue::read_refusal(&command_invocations(&command))
         {
             return Verdict::Block(reason);
         }

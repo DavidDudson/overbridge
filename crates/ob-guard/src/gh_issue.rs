@@ -43,27 +43,80 @@ struct Form {
 const FORMS: [Form; 8] = [
     Form {
         subs: &["view"],
-        uncovered: &["--web", "-w"],
+        uncovered: &["--web", "-w", "--jq", "-q", "--template", "-t"],
         instead: "`overbridge gh issues <n>... [--body] [--comments]`",
     },
     Form {
         subs: &["list", "ls"],
-        uncovered: &["--web", "-w", "--author", "-A", "--mention", "--milestone", "-m", "--app"],
+        uncovered: &[
+            "--web",
+            "-w",
+            "--author",
+            "-A",
+            "--mention",
+            "--milestone",
+            "-m",
+            "--app",
+            "--type",
+            "--jq",
+            "-q",
+            "--template",
+            "-t",
+        ],
         instead: "`overbridge gh list [--state s] [--label l] [--assignee a]` (words to search for: `overbridge gh search --type issues <words>`)",
     },
     Form {
         subs: &["create", "new"],
-        uncovered: &["--web", "-w", "--milestone", "-m", "--project", "-p", "--template", "-T", "--recover"],
+        uncovered: &[
+            "--web",
+            "-w",
+            "--milestone",
+            "-m",
+            "--project",
+            "-p",
+            "--template",
+            "-T",
+            "--recover",
+            "--type",
+            "--blocked-by",
+            "--blocking",
+            "--attach",
+        ],
         instead: "`overbridge item create --title t --body-file -` (assign with `overbridge item edit <id> --add-assignee`)",
     },
     Form {
         subs: &["edit"],
-        uncovered: &["--milestone", "-m", "--remove-milestone", "--add-project", "--remove-project"],
+        uncovered: &[
+            "--milestone",
+            "-m",
+            "--remove-milestone",
+            "--add-project",
+            "--remove-project",
+            "--type",
+            "--remove-type",
+            "--parent",
+            "--remove-parent",
+            "--add-sub-issue",
+            "--remove-sub-issue",
+            "--add-blocked-by",
+            "--remove-blocked-by",
+            "--add-blocking",
+            "--remove-blocking",
+            "--attach",
+        ],
         instead: "`overbridge item edit <id> [--title t] [--body-file -] [--add-label l] [--add-assignee a]`",
     },
     Form {
         subs: &["comment"],
-        uncovered: &["--web", "-w", "--edit-last", "--delete-last"],
+        uncovered: &[
+            "--web",
+            "-w",
+            "--edit-last",
+            "--delete-last",
+            "--attach",
+            "--editor",
+            "-e",
+        ],
         instead: "`overbridge item comment <id> --body-file -`",
     },
     Form {
@@ -83,10 +136,25 @@ const FORMS: [Form; 8] = [
     },
 ];
 
+/// The subcommands that only read.
+const READS: [&str; 4] = ["view", "list", "ls", "status"];
+
 /// Why a `gh issue` call is refused; a form overbridge cannot do passes.
 pub(crate) fn refusal(calls: &[Invocation]) -> Option<String> {
     calls
         .iter()
+        .filter(|call| call.program == "gh")
+        .find_map(|call| refused(&call.args))
+}
+
+/// [`refusal`] of the reads alone, for a caller that may not write items at all.
+pub(crate) fn read_refusal(calls: &[Invocation]) -> Option<String> {
+    calls
+        .iter()
+        .filter(|call| {
+            let sub = without_repo(&call.args).nth(1);
+            sub.is_some_and(|sub| READS.contains(&sub))
+        })
         .filter(|call| call.program == "gh")
         .find_map(|call| refused(&call.args))
 }
@@ -105,9 +173,15 @@ pub(crate) fn refused(args: &[String]) -> Option<String> {
         matches!(flag, "--help" | "-h") || form.uncovered.contains(&flag)
     }) || json_fields(&rest).any(|field| !FIELDS.contains(&field));
 
+    let elsewhere = if READS.contains(&sub) {
+        "For another repository add `--repo <owner/name>`"
+    } else {
+        "It writes to the project this worktree configures (Jira when that is the tracker); for another repository run `overbridge request`"
+    };
+
     (!passes).then(|| {
         format!(
-            "`gh issue {sub}` is refused: use {}. It keeps the server's cached reads current. It works on the project this worktree configures; for another repository run `overbridge request`",
+            "`gh issue {sub}` is refused: use {}. It keeps the server's cached reads current. {elsewhere}",
             form.instead
         )
     })
@@ -157,6 +231,8 @@ mod tests {
     #[case::close("gh issue close 3", Some("overbridge item close"))]
     #[case::reopen("gh issue reopen 3", Some("overbridge item reopen"))]
     #[case::status("gh issue status", Some("--assignee @me"))]
+    #[case::sub_issue_flag("gh issue edit 5 --add-sub-issue 7", None)]
+    #[case::jq("gh issue view 5 --json title -q .title", None)]
     #[case::sub_issues("gh issue view 12 -R o/r --json subIssues", None)]
     #[case::not_planned("gh issue close 3 --reason 'not planned'", None)]
     #[case::web("gh issue view 12 --web", None)]
@@ -168,6 +244,10 @@ mod tests {
         let reason = refusal(&command_invocations(command));
 
         assert_eq!(reason.is_some(), named.is_some(), "{reason:?}");
-        assert!(reason.unwrap_or_default().contains(named.unwrap_or_default()));
+        assert!(
+            reason
+                .unwrap_or_default()
+                .contains(named.unwrap_or_default())
+        );
     }
 }
