@@ -1,7 +1,8 @@
 //! `overbridge perf`: the @perf Stats pane.
 //!
 //! It reads `<meta>/perf.json`, which obd writes, and draws it with the views of `ob-perf`. Views, switched
-//! with `v`: dashboard, sessions, commands, denials, usage, machine, errors, procs. The hooks, timeouts, findings, human and
+//! with `v`: dashboard, sessions, commands, denials, usage, machine, errors, procs, then the check queue, check runs and the
+//! Bash, REPL and tool calls, which `ob-checks` reads from the queue and history. The hooks, timeouts, findings, human and
 //! review views of `ob-perf` are not mounted: their rows are not in `perf.json`.
 
 mod local;

@@ -163,6 +163,7 @@ impl Source for Disk {
                 Some(format!("error: moves are ignored: {why}")),
             ),
         };
+        // A dead owner's ticket is only hidden here: reading the queue must not remove files the queue itself reaps.
         let (live, _dead) = split_queue(read_tickets(&dir, &overrides), |pid| (self.alive)(pid));
         let (running, waiting): (Vec<Ticket>, Vec<Ticket>) =
             live.into_iter().partition(Ticket::is_running);
