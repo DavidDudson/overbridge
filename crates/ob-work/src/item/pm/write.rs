@@ -304,6 +304,20 @@ impl Provider<'_> {
         })
     }
 
+    /// `name`, with `@me` read as the signed-in Jira login.
+    fn jira_login(&self, name: &str) -> Result<String, Refusal> {
+        if name != "@me" {
+            return Ok(name.to_owned());
+        }
+        let said = self.cli.run("jira", &["me"]);
+
+        if said.ok {
+            Ok(said.stdout)
+        } else {
+            Err(Refusal("jira: cannot read your login".to_owned()))
+        }
+    }
+
     /// Who `edit` leaves on a Jira ticket, which holds one assignee; `x` unassigns, none keeps it.
     fn ticket_assignee(&self, id: &str, edit: &Edit) -> Result<Option<String>, Refusal> {
         match (
@@ -312,6 +326,10 @@ impl Provider<'_> {
         ) {
             ([], []) => Ok(None),
             ([], removed) => {
+                let removed = removed
+                    .iter()
+                    .map(|name| self.jira_login(name))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let ticket = self
                     .ticket(id)
                     .ok_or_else(|| Refusal("jira: cannot read the assignee".to_owned()))?;
@@ -322,16 +340,7 @@ impl Provider<'_> {
 
                 Ok(held.then(|| "x".to_owned()))
             }
-            ([who], _) if who == "@me" => {
-                let said = self.cli.run("jira", &["me"]);
-
-                if said.ok {
-                    Ok(Some(said.stdout))
-                } else {
-                    Err(Refusal("jira: cannot read your login".to_owned()))
-                }
-            }
-            ([who], _) => Ok(Some(who.clone())),
+            ([who], _) => self.jira_login(who).map(Some),
             _ => Err(Refusal("jira: a ticket takes one assignee".to_owned())),
         }
     }

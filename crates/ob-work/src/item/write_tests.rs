@@ -207,6 +207,16 @@ fn item_on(
     "",
     &["jira issue view ENG-5 --raw"],
 )]
+#[case::jira_unassign_me(
+    JIRA,
+    &["edit", "5", "--remove-assignee", "@me"],
+    vec![
+        ("jira me", said("kim@example.com")),
+        ("jira issue view", said(r#"{"fields":{"assignee":{"emailAddress":"kim@example.com"}}}"#)),
+    ],
+    "",
+    &["jira me", "jira issue view ENG-5 --raw", "jira issue assign ENG-5 x"],
+)]
 #[case::jira_assign_me(
     JIRA,
     &["edit", "5", "--add-assignee", "@me"],
