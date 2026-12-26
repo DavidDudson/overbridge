@@ -5270,6 +5270,7 @@ dependencies = [
  "ob-ids",
  "ob-meter",
  "ob-prlist",
+ "ob-proc",
  "ob-proto",
  "ob-spawn",
  "ob-stacks",

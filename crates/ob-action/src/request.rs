@@ -206,6 +206,7 @@ impl Action {
                 | Self::ThreadReply
                 | Self::ThreadResolve
                 | Self::ProposalDecide
+                | Self::GuessDecide
                 | Self::ReviewApprove
                 | Self::CheckMove
                 | Self::CheckKill
@@ -994,6 +995,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
 
 fn guess_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["blocked", "blocker", "verdict"])?;
+    let verdict = word(args, "verdict")?;
+    if !matches!(verdict, "link" | "not-blocked") {
+        return Err(refused(400, format!("unknown verdict {verdict}")));
+    }
     for name in ["blocked", "blocker", "verdict"] {
         line.push(word(args, name)?.to_owned());
     }
@@ -1149,12 +1154,6 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
         ["silence", "toggle", url] => {
             put("url", url);
             Action::SilenceToggle
-        }
-        ["worklist", "guess", item, blocker, answer] => {
-            put("blocked", item);
-            put("blocker", blocker);
-            put("verdict", answer);
-            Action::GuessDecide
         }
         ["watch", "toggle", reference] => {
             put("ref", reference);
@@ -1415,6 +1414,7 @@ mod tests {
     #[case("silence-toggle", json!({}), 400)]
     #[case("silence-toggle", json!({"url": "--all"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "verdict": "link"}), 400)]
+    #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "maybe"}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "x", "pr": "12"}), 400)]

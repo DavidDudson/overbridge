@@ -220,7 +220,6 @@ impl Core {
 
     /// Refresh the work list in obd; the first handle set stays.
     pub(crate) fn set_worklist(&self, handle: WorklistHandle) {
-        self.worklist_store.serve_from(handle.meta());
         let _first = self.worklist.set(handle).is_ok();
     }
 

@@ -204,10 +204,10 @@ mod tests {
         let guessed = |at| {
             let mut blocked = row("app", "u");
             blocked["guesses"] = json!([{"id": "app#2", "quote": "after #2"}]);
-            let mut blocker = row("app", "u");
-            blocker["id"] = json!("2");
+            let mut other = row("app", "u");
+            other["id"] = json!("2");
             let reads = vec![Read {
-                rows: vec![blocked, blocker],
+                rows: vec![blocked, other],
                 ..Read::default()
             }];
 
@@ -215,7 +215,7 @@ mod tests {
         };
 
         store.serve_from(dir.path().to_path_buf());
-        worklist_guess::run(dir.path(), &["app#1", "app#2", "link"]).expect("saved");
+        worklist_guess::run(dir.path(), &["app#1", "app#2", "link"], false).expect("saved");
         guessed(10);
         guessed(20);
 

@@ -105,8 +105,8 @@ pub fn run_with_sections(
             );
         }
         ["worklist", "guess", rest @ ..] => {
-            return worklist_guess::run(&env.meta(), rest)
-                .map_or_else(Outcome::Failed, Outcome::Done);
+            return worklist_guess::run(&env.meta(), rest, ob_proc::under_agent())
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["logs", rest @ ..] => {
             return logs::run(env, rest)

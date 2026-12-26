@@ -3194,7 +3194,12 @@ impl Shell {
         };
         let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
-        let panel = detail_width.and_then(|width| self.work_panel(width, cx));
+        let side = self.work_panel(detail_width, cx);
+        // a window too narrow for both shows the panel in the list's place
+        let (table, panel) = match (detail_width, side) {
+            (None, Some(side)) => (side, None),
+            (_, side) => (table, side),
+        };
         let switches = self.work_switches(cx);
         let bar = work_bar(
             self.tabs.work().chips(),
@@ -3504,7 +3509,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn work_panel(&mut self, width: Option<f32>, cx: &Context<'_, Self>) -> Option<AnyElement> {
         if let Some(matches) = self.tabs.work().matches() {
             let answering = cx.entity().downgrade();
 
@@ -3518,6 +3523,7 @@ impl Shell {
                 },
             ));
         }
+        let width = width?;
         let detail = self.tabs.work().detail()?;
         let jumper = cx.entity().downgrade();
         let starter = jumper.clone();

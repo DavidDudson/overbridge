@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
@@ -14,7 +15,7 @@ use crate::controls::button::{Button, Variant};
 
 pub(crate) fn matches_panel(
     matches: Matches,
-    width: f32,
+    width: Option<f32>,
     theme: &Theme,
     answer: impl Fn(&str, &str, bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -79,8 +80,10 @@ pub(crate) fn matches_panel(
         .id("work-matches")
         .flex()
         .flex_col()
-        .flex_none()
-        .w(px(width))
+        .map(|panel| match width {
+            Some(width) => panel.flex_none().w(px(width)),
+            None => panel.flex_1(),
+        })
         .h_full()
         .overflow_y_scroll()
         .gap(px(f32::from(space::S6)))

@@ -38,7 +38,10 @@ enum Shape {
 fn own_key(name: &str) -> bool {
     delta(name).is_some()
         || Chip::ALL.into_iter().any(|chip| chip.key() == name)
-        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z" | "v")
+        || matches!(
+            name,
+            "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z" | "v" | "m"
+        )
         || work_table::SORT_KEYS.contains(&name)
 }
 
@@ -583,12 +586,21 @@ impl WorklistPane {
         self.reselect(kept.as_deref());
     }
 
+    fn panel_keys(&mut self, name: &str) -> bool {
+        let ours = name == "m";
+        if ours {
+            self.toggle_matches();
+        }
+
+        ours
+    }
+
     fn act(&mut self, name: &str) -> bool {
         if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
-        } else if self.graph_keys(name) || self.epic_keys(name) {
+        } else if self.graph_keys(name) || self.epic_keys(name) || self.panel_keys(name) {
         } else if name == "x" {
             self.call = self.silence_call();
         } else if name == "n" {

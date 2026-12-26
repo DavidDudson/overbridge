@@ -1,10 +1,10 @@
 //! The user's answers to guessed blockers, kept in `<meta>/worklist-guesses.json` and applied to the work list as it is
 //! served, so a refresh cannot undo them. Nothing is written to the tracker.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ob_fs::{LockPolicy, SystemPace, update_json};
+use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use serde_json::{Value, json};
 
 use crate::worklist_board::key_of;
@@ -16,16 +16,31 @@ const NOT_BLOCKED: &str = "not-blocked";
 
 const USAGE: &str = "usage: overbridge worklist guess <blocked> <blocker> link|not-blocked";
 
-/// `worklist guess <blocked> <blocker> link|not-blocked`.
+#[derive(Debug, thiserror::Error)]
+pub enum GuessError {
+    #[error("{USAGE}")]
+    Usage,
+    #[error("only the user answers a guessed blocker, in the window")]
+    Agent,
+    #[error("could not save the answer: {0}")]
+    Folder(#[from] std::io::Error),
+    #[error("could not save the answer: {0}")]
+    Save(#[from] UpdateError<std::io::Error>),
+}
+
+/// `worklist guess <blocked> <blocker> link|not-blocked`. The answer is the user's, so an agent is refused.
 ///
 /// # Errors
-/// The words are wrong, or the answers cannot be read or written.
-pub fn run(meta: &Path, args: &[&str]) -> Result<String, String> {
+/// The words are wrong, the caller is an agent, or the answers cannot be written.
+pub fn run(meta: &Path, args: &[&str], under_agent: bool) -> Result<String, GuessError> {
     let &[item, blocker, answer @ (LINK | NOT_BLOCKED)] = args else {
-        return Err(USAGE.to_owned());
+        return Err(GuessError::Usage);
     };
+    if under_agent {
+        return Err(GuessError::Agent);
+    }
 
-    std::fs::create_dir_all(meta).map_err(|err| err.to_string())?;
+    std::fs::create_dir_all(meta)?;
     update_json(
         &meta.join(FILE),
         (&meta.join("state.lock"), LockPolicy::default()),
@@ -46,8 +61,7 @@ pub fn run(meta: &Path, args: &[&str]) -> Result<String, String> {
 
             Ok(())
         },
-    )
-    .map_err(|err| format!("could not save the answer: {err}"))?;
+    )?;
 
     Ok(String::new())
 }
@@ -67,10 +81,53 @@ fn key(row: &Value) -> String {
     key_of(text("repo"), text("id"))
 }
 
+/// The answers by the key each row is served under now: an item joined into a ticket answers as the ticket.
+fn current(
+    answers: &Value,
+    aliases: &HashMap<String, String>,
+) -> HashMap<String, Vec<(String, bool)>> {
+    let now = |key: &str| aliases.get(key).map_or(key, String::as_str).to_owned();
+
+    answers
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(item, held)| {
+            held.as_object()
+                .into_iter()
+                .flatten()
+                .map(move |(blocker, answer)| (item, blocker, answer.as_str() == Some(LINK)))
+        })
+        .fold(HashMap::new(), |mut all, (item, blocker, link)| {
+            all.entry(now(item)).or_default().push((now(blocker), link));
+
+            all
+        })
+}
+
+/// Each joined issue with the key of the row it was joined into.
+fn aliases(rows: &[Value]) -> HashMap<String, String> {
+    rows.iter()
+        .flat_map(|row| {
+            row.get("links")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|link| link.get("kind").and_then(Value::as_str) == Some("issue"))
+                .filter_map(|link| link.get("id").and_then(Value::as_str))
+                .map(|id| (id.to_owned(), key(row)))
+        })
+        .collect()
+}
+
 /// One row with its answers: a confirmed blocker that is listed blocks the row, and an answered guess is gone.
-fn answered(mut row: Value, answers: &Value, listed: &HashSet<String>) -> Value {
-    let own = key(&row);
-    let Some(answers) = answers.get(&own).and_then(Value::as_object) else {
+fn answered(
+    mut row: Value,
+    answers: &HashMap<String, Vec<(String, bool)>>,
+    aliases: &HashMap<String, String>,
+    listed: &HashSet<String>,
+) -> Value {
+    let Some(answers) = answers.get(&key(&row)) else {
         return row;
     };
     let Some(fields) = row.as_object_mut() else {
@@ -79,16 +136,17 @@ fn answered(mut row: Value, answers: &Value, listed: &HashSet<String>) -> Value 
 
     if let Some(Value::Array(guesses)) = fields.get_mut("guesses") {
         guesses.retain(|guess| {
-            guess
-                .get("id")
-                .and_then(Value::as_str)
-                .is_none_or(|id| !answers.contains_key(id))
+            guess.get("id").and_then(Value::as_str).is_none_or(|id| {
+                let id = aliases.get(id).map_or(id, String::as_str);
+
+                !answers.iter().any(|(blocker, _)| blocker == id)
+            })
         });
     }
 
     let confirmed = answers
         .iter()
-        .filter(|(id, answer)| answer.as_str() == Some(LINK) && listed.contains(id.as_str()))
+        .filter(|(id, link)| *link && listed.contains(id))
         .map(|(id, _)| json!(id));
 
     if let Value::Array(blockers) = fields.entry("blockedBy").or_insert_with(|| json!([])) {
@@ -110,10 +168,12 @@ pub fn apply(doc: &Value, answers: &Value) -> Value {
         return doc;
     };
     let listed: HashSet<String> = rows.iter().map(key).collect();
+    let aliases = aliases(rows);
+    let answers = current(answers, &aliases);
 
     *rows = std::mem::take(rows)
         .into_iter()
-        .map(|row| answered(row, answers, &listed))
+        .map(|row| answered(row, &answers, &aliases, &listed))
         .collect();
 
     doc
@@ -156,19 +216,35 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_follows_an_item_into_its_ticket() {
+        let joined = json!({"rows": [
+            {"repo": "ENG", "id": "ENG-1", "links": [{"kind": "issue", "id": "app#5"}]},
+            {"repo": "ENG", "id": "ENG-2", "blockedBy": []},
+        ]});
+
+        let out = apply(&joined, &json!({"ENG-2": {"app#5": "link"}}));
+
+        assert_eq!(out["rows"][1]["blockedBy"], json!(["ENG-1"]));
+    }
+
+    #[test]
     fn an_answer_is_saved_beside_the_others() {
         let dir = tempfile::tempdir().unwrap();
 
-        run(dir.path(), &["app#1", "app#2", "link"]).unwrap();
-        run(dir.path(), &["app#1", "app#3", "not-blocked"]).unwrap();
+        run(dir.path(), &["app#1", "app#2", "link"], false).unwrap();
+        run(dir.path(), &["app#1", "app#3", "not-blocked"], false).unwrap();
+        let refused = [
+            run(dir.path(), &["app#1", "app#2", "maybe"], false),
+            run(dir.path(), &["app#1", "app#2", "not-blocked"], true),
+        ];
 
         assert_eq!(
             read(dir.path()),
             json!({"app#1": {"app#2": "link", "app#3": "not-blocked"}})
         );
-        assert_eq!(
-            run(dir.path(), &["app#1", "app#2", "maybe"]),
-            Err(USAGE.to_owned())
-        );
+        assert!(matches!(
+            refused,
+            [Err(GuessError::Usage), Err(GuessError::Agent)]
+        ));
     }
 }

@@ -87,11 +87,6 @@ fn cache_of<Value: Clone + Send + 'static>(in_flight: usize) -> Cache<Value> {
 
 impl WorklistHandle {
     /// A refresher that reads the boards of the repos under `root`, behind `gate`.
-    /// The state folder of the root this refresher reads.
-    pub(crate) fn meta(&self) -> std::path::PathBuf {
-        self.inner.env.meta()
-    }
-
     #[must_use]
     pub(crate) fn new(root: &std::path::Path, gate: Arc<RateGate>) -> Self {
         Self {
