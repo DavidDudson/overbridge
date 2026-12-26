@@ -44,7 +44,7 @@ pub(super) fn safe_name(ws: &str) -> String {
 }
 
 /// `<dir>/<ws>.jsonl`.
-fn file_of(dir: &Path, ws: &str) -> PathBuf {
+pub(super) fn file_of(dir: &Path, ws: &str) -> PathBuf {
     dir.join(format!("{}.jsonl", safe_name(ws)))
 }
 

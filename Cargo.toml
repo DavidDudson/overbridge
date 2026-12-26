@@ -27,6 +27,8 @@ tokio = { version = "1.54", default-features = false, features = [
   "time",
   "net",
 ] }
+# obd's allocator: glibc keeps gigabytes in its arenas after a peak. The background thread returns freed pages while obd idles.
+tikv-jemallocator = { version = "0.8", default-features = false, features = ["background_threads", "background_threads_runtime_support"] }
 # HTTP client for GitHub: rustls only (deny.toml bans native TLS), HTTP/2 so one connection serves a burst.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "json"] }
 # HTTP/1.1 over the daemon's unix socket.

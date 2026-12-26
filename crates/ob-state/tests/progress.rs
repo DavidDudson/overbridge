@@ -61,6 +61,7 @@ fn checks(entries: &[(&str, Option<u64>, Option<u64>)]) -> LocalFacts {
 
 fn review(at: u64, findings: u32) -> ReviewFacts {
     ReviewFacts {
+        skipped: None,
         at,
         findings,
         fixed: None,
@@ -174,6 +175,140 @@ fn check_fix_cell_by_outcome() {
                 &with_local(checks(&[("lint", ok_at, fail_at)])),
                 Stage::CheckFix
             ),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_later_pass_of_the_same_check_family_covers_a_failure() {
+    assert_after_a_later_pass(
+        Cell::Done,
+        &[
+            (
+                "a narrower rerun",
+                "r\tcargo test -p a -p b",
+                "r\tcargo test -p a",
+            ),
+            (
+                "another filter",
+                "r\tcargo test -p a",
+                "r\tcargo +nightly test some_test",
+            ),
+            (
+                "a spec of the same runner",
+                "r\tvitest run --changed origin/main",
+                "r\tpnpm exec vitest run a.spec.ts",
+            ),
+            (
+                "a runner with and without run",
+                "r\tturbo run lint",
+                "r\tturbo lint",
+            ),
+            (
+                "a wrapped recipe",
+                "r\tnix develop -c just check",
+                "r\tjust check",
+            ),
+            (
+                "the same nx target",
+                "r\tnx affected -t lint",
+                "r\tnx run app:lint",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_later_pass_of_another_check_leaves_the_failure_red() {
+    assert_after_a_later_pass(
+        Cell::Failed,
+        &[
+            (
+                "another nx target",
+                "r\tnx affected -t lint",
+                "r\tnx affected -t test",
+            ),
+            (
+                "another script of one prefix",
+                "r\tpnpm test:unit",
+                "r\tpnpm build:unit",
+            ),
+            (
+                "fewer nx targets",
+                "r\tnx affected -t lint test",
+                "r\tnx affected -t lint",
+            ),
+            (
+                "fewer mise tasks",
+                "r\tmise run lint ::: test",
+                "r\tmise run lint",
+            ),
+            ("fewer make targets", "r\tmake lint test", "r\tmake lint"),
+            (
+                "another tool behind a wrapper",
+                "r\tmise exec -- cargo test",
+                "r\tmise exec -- cargo clippy",
+            ),
+            (
+                "another verb after a cargo flag",
+                "r\tcargo --color always test",
+                "r\tcargo --color always clippy",
+            ),
+            (
+                "a format check after a lint",
+                "r\truff check .",
+                "r\truff format --check .",
+            ),
+            ("another verb", "r\tcargo clippy -p a", "r\tcargo test -p a"),
+            ("another recipe", "r\tjust check", "r\tjust gui-test"),
+            ("another repo", "r\tcargo test", "s\tcargo test"),
+            ("an unknown tool", "r\t./gate.sh a", "r\t./gate.sh b"),
+        ],
+    );
+}
+
+/// Each row: a case, a failed `repo\tcommand` and the one that passed after it.
+fn assert_after_a_later_pass(expected: Cell, table: &[(&str, &str, &str)]) {
+    for &(name, failed, passed) in table {
+        let local = checks(&[(failed, None, Some(T0)), (passed, Some(T0_PLUS_1), None)]);
+        assert_eq!(
+            cell_of(&with_local(local), Stage::CheckFix),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_failure_after_the_covering_pass_is_live_again() {
+    let local = checks(&[
+        ("r\tcargo test -p a", Some(T0), None),
+        ("r\tcargo test -p b", None, Some(T0_PLUS_1)),
+    ]);
+
+    assert_eq!(cell_of(&with_local(local), Stage::CheckFix), Cell::Failed);
+}
+
+#[test]
+fn review_fix_clears_once_every_finding_is_fixed_or_skipped() {
+    let table = [
+        ("all fixed", Some(3), None, Cell::Done),
+        ("fixed and skipped", Some(2), Some(1), Cell::Done),
+        ("one left", Some(1), Some(1), Cell::Failed),
+    ];
+    for (name, fixed, skipped, expected) in table {
+        let local = LocalFacts {
+            review: Some(ReviewFacts {
+                fixed,
+                skipped,
+                ..review(T0, 3)
+            }),
+            ..LocalFacts::default()
+        };
+        assert_eq!(
+            cell_of(&with_local(local), Stage::ReviewFix),
             expected,
             "{name}"
         );
@@ -663,7 +798,7 @@ fn failing_commands_are_named_by_their_tool_once_each() {
             checks(&[
                 ("just test a", None, Some(T0)),
                 ("just test b", None, Some(T0)),
-                ("just test c", Some(T0), None),
+                ("just build", Some(T0), None),
             ]),
             "check fixes · test",
         ),

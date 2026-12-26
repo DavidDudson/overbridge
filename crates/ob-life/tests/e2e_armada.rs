@@ -322,3 +322,48 @@ fn removing_an_armada_thaws_what_it_blocked() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn only_the_orchestration_tab_manages_without_a_workspace_name() -> Res<()> {
+    let server = Server::start("armada-orch");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    let root = world.root.to_string_lossy().into_owned();
+    let own = format!("{root}/fake-ob");
+    let create = |name: &str| {
+        drive(
+            &world,
+            None,
+            &args(&["armada", "create", "epic", "--file", &list]),
+            &server.client("ob"),
+            &[
+                ("OVERBRIDGE_SELF", own.as_str()),
+                ("CLAUDECODE", "1"),
+                ("OVERBRIDGE_TAB", "@root"),
+                ("OVERBRIDGE_NAME", name),
+            ],
+        )
+    };
+
+    let named = create("w1")?;
+    assert_eq!(named.code, 1, "{}", named.out);
+    assert!(named.err.contains("only the user"), "{}", named.err);
+
+    // a workspace agent that blanks its name still runs under its workspace's supervisor
+    let pid = std::process::id();
+    let meta = world.root.join(".overbridge");
+    ob_pty::supervise::write_launcher(
+        &meta,
+        "w1",
+        ob_pty::supervise::Launcher { pid, child: pid },
+    )?;
+    let supervised = create("")?;
+    assert_eq!(supervised.code, 1, "{}", supervised.out);
+    assert!(supervised.err.contains("only the user"), "{}", supervised.err);
+    ob_pty::supervise::clear_launcher(&meta, "w1", pid);
+
+    let orchestrator = create("")?;
+    assert_eq!(orchestrator.code, 0, "{}", orchestrator.err);
+
+    Ok(())
+}

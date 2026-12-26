@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::invocation::hyperlink_default;
 use ob_cli::load_root_layers;
 use ob_proc::tree::ORCHESTRATION_ENV;
 use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
@@ -84,7 +85,7 @@ pub fn launch_of(
     let layers = load_root_layers(&root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let (name, value) = code_mode_default(inherited.get(CODE_MODE_ENV).map(String::as_str));
-    let mut env = Vars::from([(name, value)]);
+    let mut env = Vars::from([(name, value), hyperlink_default(inherited)]);
 
     if let Some(mode) = layers
         .to_json()
@@ -92,6 +93,13 @@ pub fn launch_of(
         .and_then(Value::as_str)
     {
         env.insert(CODE_MODE_ENV.to_owned(), mode.to_owned());
+    }
+    if let Some(value) = layers
+        .to_json()
+        .pointer("/agentLaunch/claude/env/FORCE_HYPERLINK")
+        .and_then(Value::as_str)
+    {
+        env.insert("FORCE_HYPERLINK".to_owned(), value.to_owned());
     }
     env.insert("OVERBRIDGE_NAME".to_owned(), String::new());
     env.insert(ORCHESTRATION_ENV.to_owned(), tab.to_owned());

@@ -1,0 +1,23 @@
+---
+paths:
+  - "crates/ob-gui-diff/**"
+  - "crates/ob-gui-diff-gpui/**"
+  - "crates/ob-gui/src/diff_column.rs"
+  - "crates/ob-gui/src/diffs.rs"
+  - "crates/ob-gui/src/full_diff.rs"
+  - "crates/ob-gui/src/panel.rs"
+  - "crates/ob-gui/src/panel_host.rs"
+  - "crates/ob-gui/src/review_diff.rs"
+  - "crates/ob-gui/src/review_host.rs"
+  - "crates/ob-gui/src/daemon.rs"
+  - "crates/ob-gui/src/launch.rs"
+  - "crates/ob-gui-views/src/held.rs"
+---
+
+- Read the diff pane's `/view/diff/<ws>` with `Daemon::view`, which sends this build's `BuildId::stamp` and takes rkyv or JSON. Do not send the version headers on it: they would make another build's read a 409 or drain obd. In the packaged window set `OB_GUI_BUILD_VERSION` and `OB_GUI_BUILD_TIME` to the values the `overbridge` wrapper sets, and only for a clean flake: a dirty tree keeps HEAD's timestamp. Never set the `OVERBRIDGE_*` identity there, since programs the window starts inherit it.
+- Show the diff as a column beside the agent on every workspace tab of a wide window, and as the full pane in a narrow one; `diff_column.rs` owns which. Load the column off the UI thread and re-read it only on a changed `turns` or `agent` read of its workspace.
+- Draw `diff panel toggle` from obd's `/view/diff-panel/<ws>` over the diff, in a `read_only` pane (`panel.rs`, `panel_host.rs`); never repoint the covered pane. Esc, q or a second press closes it, naming its `seq` (`diff-panel-close`). 30 s without input only hides it in the window, and input is reported with `diff-panel-touch` so a re-read keeps it. Hold a followed diff while it is open.
+- Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. obd owns what each scope compares; the pane holds only the chosen scope and the turn a reply named. It offers patching where `Scope::patchable`. Comments anchor by path, side and line text, never by row, and stay across reloads and scopes. The pane returns their one-line message as `Effect::Send`; the shell posts it as `send` and clears them only when obd accepts it. While a comment is typed, the shell gives the pane every key without Alt or Ctrl first.
+- Move a followed diff to the signalled edit (`edits` on `/view/diff/<ws>`, from `diff-focus`); fall back to the first changed file only when no edit was ever signalled.
+- Draw a held review finding with `Flag` (filled when sent, hollow and muted when toggled off), and take findings only from `/view/diff/<ws>`, or on the Reviews screen from `/view/held/<ws>`. List those on no file of the diff above it, and mark no line for a stale one.
+- Draw the review diff on the Reviews screen through the `review_diff.rs` host, from obd's `/view/pr-diff`, one read per open PR in `PrRow.change` order, off the UI thread and only when the selected review changes. Read each PR's review threads from `/view/pr-threads` in the same job; a failed or cut read is said on that PR's heading and never blocks its diff. Fold a resolved thread. Its pane is `read_only`: no patch, scope, comment or editor key. A review with `PrRow.reapproval` reads only what is new since that commit (`since=`), and `b` reads the whole diff.

@@ -47,6 +47,7 @@ mod settle;
 
 use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
+use crate::progress_facts::{self, check_key};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, workspace_class};
 use nested::run_nested;
@@ -947,6 +948,16 @@ fn finish(
 
 fn record_reuse(meta: &Path, target: &Target, command: &str, outcome: ReuseOutcome) {
     let at = system_clock_ms();
+    // a reused pass covers an earlier failure on the progress bar as a run's pass does
+    if outcome == ReuseOutcome::Reused {
+        progress_facts::record_outcome(
+            meta,
+            &target.ws,
+            check_key(&target.repo, &redact_command(command)),
+            true,
+            u64::try_from(at).unwrap_or_default(),
+        );
+    }
     // best effort, as a run's record: the exit code never depends on the history
     drop(record::append_reuse(
         &meta.join("history"),
