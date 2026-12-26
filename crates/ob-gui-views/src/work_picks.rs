@@ -1,4 +1,4 @@
-use ob_proto::gui::{WorkRow, Worklist};
+use ob_proto::gui::{WorkPrState, WorkRow, Worklist};
 use ob_worklist::row_priority;
 
 use crate::lines::Span;
@@ -29,6 +29,7 @@ pub(crate) fn picks(list: &Worklist, starts: &Starts) -> Option<Picks> {
     let mut ready: Vec<_> = list
         .rows
         .iter()
+        .filter(|work| !under_review(work))
         .filter_map(|work| {
             work.ranking
                 .as_ref()
@@ -50,6 +51,12 @@ pub(crate) fn picks(list: &Worklist, starts: &Starts) -> Option<Picks> {
         .collect();
 
     Some(Picks { summary, picks })
+}
+
+fn under_review(work: &WorkRow) -> bool {
+    work.pr
+        .as_ref()
+        .is_some_and(|pr| matches!(pr.state, WorkPrState::Open | WorkPrState::Draft))
 }
 
 fn pick(work: &WorkRow, reasons: &[String], starts: &Starts) -> Pick {
@@ -123,6 +130,11 @@ mod tests {
         row
     }
 
+    fn with_pr(mut row: Value, state: &str) -> Value {
+        row["pr"] = json!({ "number": 1, "url": "", "state": state, "reviewers": [] });
+        row
+    }
+
     fn list(rows: &[Value]) -> Worklist {
         serde_json::from_value(json!({ "at": 0, "rows": rows, "notes": [] })).expect("a worklist")
     }
@@ -154,6 +166,20 @@ mod tests {
         let list = list(&[ranked(row(1, 1), "ready", false)]);
 
         assert_eq!(picks(&list, &Starts::default()), None);
+    }
+
+    #[test]
+    fn leaves_out_tickets_whose_pull_request_is_still_open() {
+        let list = list(&[
+            with_pr(row(1, 1), "open"),
+            with_pr(row(2, 2), "draft"),
+            with_pr(row(3, 3), "merged"),
+        ]);
+
+        let found = picks(&list, &Starts::default()).expect("one ticket");
+
+        let ids: Vec<&str> = found.picks.iter().map(|pick| pick.id.as_str()).collect();
+        assert_eq!(ids, ["3"]);
     }
 
     #[rstest]

@@ -248,6 +248,7 @@ impl WorklistPane {
             .position(|row| row_key(row.work) == key);
         match found {
             Some(index) => {
+                self.starts.cancel_pick();
                 self.cursor = index;
                 self.refused = None;
             }
@@ -1542,6 +1543,18 @@ mod tests {
         press(&mut pane, &["n"]);
 
         assert_eq!(above(&pane), ["start app#7 in: 1 app  2 web   esc cancel"]);
+    }
+
+    #[test]
+    fn jumping_to_another_ticket_drops_the_pending_repo_pick() {
+        let mut pane = startable(&["app", "web"]);
+        press(&mut pane, &["n"]);
+        let key = pane.selected_key().expect("a selection");
+
+        pane.select_key(&key);
+        press(&mut pane, &["1"]);
+
+        assert_eq!(pane.take_call(), None);
     }
 
     #[rstest]

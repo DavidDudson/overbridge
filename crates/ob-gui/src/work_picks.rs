@@ -76,6 +76,7 @@ pub(crate) fn work_picks(
             .on_click(move |_, window, cx| start(&key, &offer.repo, window, cx));
 
             div()
+                .flex_none()
                 .debug_selector(move || format!("work-pick-start-{index}"))
                 .child(button)
         });
@@ -105,11 +106,13 @@ pub(crate) fn work_picks(
                     .text_color(paint(Token::Ink))
                     .child(pick.why),
             )
-            .children(
-                pick.notes
-                    .into_iter()
-                    .map(|span| div().text_color(paint(span.token)).child(span.text)),
-            )
+            .children(pick.notes.into_iter().map(|span| {
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(paint(span.token))
+                    .child(span.text)
+            }))
             .children(buttons)
     });
 
