@@ -357,10 +357,17 @@ pub(crate) fn join_running(
     term: &mut dyn Terminal,
     wait: &dyn Fn(),
 ) -> Option<i32> {
-    if session_running(api, id) != Some(true) && !api.held(id) {
-        return None;
+    match session_running(api, id) {
+        Some(true) => {}
+        _ if !api.held(id) => return None,
+        Some(false) => {}
+        None => term.write(
+            b"overbridge: this agent still runs. Waiting for the server (overbridge server start)\r\n",
+        ),
     }
     term.attached();
+    // the session may have been started without a size, and a signal only says it changed
+    resize_session(api, id, term.size());
 
     Some(attach_loop(api, id, term, wait))
 }
@@ -885,12 +892,18 @@ mod tests {
         let output = [frame(0, "hi"), frame(1, r#"{"code":0,"signal":null}"#)].concat();
         let fake = Fake::default()
             .reply(200, list)
+            .reply(200, "{}")
             .reply(200, r#"{"sessions":[]}"#)
             .stream(output);
         let mut screen = Screen::default();
         let joined = join_running(&fake, "orchestration-root", &mut screen, &|| {});
 
         assert_eq!((joined, screen.out), (code, shown.as_bytes().to_vec()));
+        assert_eq!(
+            fake.paths()
+                .contains(&"POST /session/orchestration-root/resize".to_owned()),
+            code.is_some()
+        );
     }
 
     #[test]
