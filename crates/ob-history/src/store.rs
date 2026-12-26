@@ -116,7 +116,7 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
     names
 }
 
-pub trait Logs: Sync {
+pub trait Logs: Sync + std::fmt::Debug {
     fn workspaces(&self, dir: &str) -> Vec<String>;
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
 }
@@ -142,6 +142,23 @@ pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
         .collect()
 }
 
+#[must_use]
+pub fn read_records_in(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
+    let mut records = records_in(logs, dir, ws);
+    records.retain(|record| record.at() >= since);
+    records
+}
+
+pub fn for_each_in(
+    logs: &dyn Logs,
+    (dir, ws): (&str, &str),
+    since: f64,
+    needle: Option<&str>,
+    func: impl FnMut(&Line<'_>),
+) {
+    scan(logs.lines(dir, ws).as_slice(), since, needle, func);
+}
+
 /// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first.
 ///
 /// A missing file, a line that is not JSON and a record with no numeric `at` or an unknown kind are skipped. A line that
@@ -151,12 +168,20 @@ pub fn for_each(
     ws: &str,
     since: f64,
     needle: Option<&str>,
-    mut func: impl FnMut(&Line<'_>),
+    func: impl FnMut(&Line<'_>),
 ) {
     let Ok(file) = File::open(file_for(dir, ws)) else {
         return;
     };
-    let mut reader = BufReader::with_capacity(1 << 16, file);
+    scan(BufReader::with_capacity(1 << 16, file), since, needle, func);
+}
+
+fn scan(
+    mut reader: impl std::io::BufRead,
+    since: f64,
+    needle: Option<&str>,
+    mut func: impl FnMut(&Line<'_>),
+) {
     let mut buf = Vec::new();
 
     loop {

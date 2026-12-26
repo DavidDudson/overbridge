@@ -62,13 +62,18 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
 | `mcp__overbridge__pr_receipts` | `overbridge pr receipts` | `repo`, `manifest`, `?pr`, `?check` | workspace |
+| `mcp__overbridge__pr_body` | `overbridge pr body` | `?check`, `?type`, `?body` | any |
+| `mcp__overbridge__pr_request_reviews` | `overbridge pr request-reviews` | `?repo`, `?pr` | workspace |
+| `mcp__overbridge__handoff_latest` | `overbridge handoff latest` | `?list` | workspace |
+| `mcp__overbridge__handoff_new` | `overbridge handoff new` | `?reason` | workspace |
+| `mcp__overbridge__handoff_picked_up` | `overbridge handoff picked-up` | `?file` | workspace |
 | `mcp__overbridge__plan_page` | `overbridge plan page` | `manifest`, `?check` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
 | `mcp__overbridge__item_brief` | `overbridge item brief` | `id`, `?fresh` | any |
 | `mcp__overbridge__item_from_branch` | `overbridge item from-branch` | `?branch` | any |
 | `mcp__overbridge__item_branch` | `overbridge item branch` | `id`, `?title` | any |
 | `mcp__overbridge__item_assigned` | `overbridge item assigned` | none | any |
-| `mcp__overbridge__item_create` | `overbridge item create` | `?title`, `?body`, `?parent`, `?tech-debt` | workspace |
+| `mcp__overbridge__item_create` | `overbridge item create` | `?title`, `?body`, `?parent`, `?tech-debt`, `?label` | workspace |
 | `mcp__overbridge__item_close` | `overbridge item close` | `id`, `?done`, `?partial`, `?gap` | workspace |
 | `mcp__overbridge__item_edit` | `overbridge item edit` | `id`, `?body` | workspace |
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
@@ -99,10 +104,10 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__propose_withdraw` | `overbridge propose withdraw` | `id` | any |
 | `mcp__overbridge__comment_recommend_table` | `overbridge comment-recommend table` | `file` | workspace |
 | `mcp__overbridge__comment_recommend_apply` | `overbridge comment-recommend apply` | `file`, `?all`, `?pick` | workspace |
-| `mcp__overbridge__sync_main` | `overbridge sync-main` | `?merge`, `?rebase` | workspace |
+| `mcp__overbridge__sync_main` | `overbridge sync-main` | `?merge`, `?rebase`, `?check` | workspace |
 | `mcp__overbridge__stack_verify` | `overbridge stack verify` | `?fix`, `?below` | workspace |
 | `mcp__overbridge__stack_policy` | `overbridge stack policy` | `?layers`, `?trunk` | any |
-| `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check` | workspace |
+| `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check`, `?pr` | workspace |
 | `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?idle`, `?tool`, `?slower-than`, `?larger-than`, `?failed`, `?retried` | any |
 | `mcp__overbridge__logs_ls` | `overbridge logs ls` | none | any |
 | `mcp__overbridge__inbox_read` | `overbridge inbox read` | `?peek` | workspace |

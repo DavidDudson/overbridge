@@ -56,7 +56,7 @@ pub fn diff_key(ws: &str) -> String {
 #[derive(Clone)]
 pub struct DiffHandle {
     root: PathBuf,
-    host: Arc<DiffHost<SystemGit>>,
+    pub(crate) host: Arc<DiffHost<SystemGit>>,
     lists: PrListStore,
 }
 
@@ -123,7 +123,7 @@ impl DiffHandle {
     }
 
     /// Adds what the noise analysis says about each repo's diff. The root config is read each time, so an edit applies at once.
-    fn annotate(&self, ws: &str, view: &mut DiffView) {
+    pub(crate) fn annotate(&self, ws: &str, view: &mut DiffView) {
         let root = self.host.root();
         let env = env_of(root);
         let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();

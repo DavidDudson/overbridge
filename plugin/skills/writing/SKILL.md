@@ -64,7 +64,7 @@ Follow `../ship-pr/TEMPLATE.md`. Write what changed for the reviewer. The diff c
 
 ## Code comments
 
-Default to none. Add one line only for a reason the code can't show: an external constraint, an ordering dependency, a deliberate unusual choice. State it as a standing fact: no history, "currently", ticket numbers or defence against a reviewer.
+Default to none. Add one line only for a reason the code can't show: an external constraint, an ordering dependency, a deliberate unusual choice. State it as a standing fact: no history, "currently", ticket numbers or defence against a reviewer. The one exception is a TODO, which carries its ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
 
 ## Agent files (`AGENTS.md`, `CLAUDE.md`, skills, rules)
 

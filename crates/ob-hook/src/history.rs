@@ -73,7 +73,8 @@ pub(crate) fn append_trim(path: &Path, record: &Value, max: u64) -> std::io::Res
         let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
         let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
-        fs::write(path, format!("{kept}\n"))?;
+        ob_fs::write_atomic_mode(path, format!("{kept}\n").as_bytes(), 0o600)
+            .map_err(std::io::Error::other)?;
     }
 
     Ok(())
@@ -367,5 +368,15 @@ mod tests {
             "the newest line is kept: {text}"
         );
         assert!(!text.contains("{\"n\":0}"), "the oldest is cut: {text}");
+
+        let before = dir.path().join("before");
+        fs::hard_link(&path, &before).unwrap();
+        append_trim(&path, &json!({"n": 6}), 1).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(&before).unwrap(),
+            format!("{text}{{\"n\":6}}\n"),
+            "a reader of the old file never sees it cut"
+        );
     }
 }

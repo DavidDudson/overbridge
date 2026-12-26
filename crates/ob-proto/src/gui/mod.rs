@@ -852,6 +852,13 @@ pub struct Top {
     pub state: Option<StateCard>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedBlocker {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+}
+
 /// One work item of the worklist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -865,6 +872,10 @@ pub struct WorkRow {
     pub status: WorkStatus,
     pub labels: Vec<String>,
     pub blocked_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finished_blockers: Vec<FinishedBlocker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtask_progress: Option<EpicProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1086,6 +1097,12 @@ pub struct PrReviewEnv {
     pub held: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reapproval {
+    pub commit: String,
+    pub dismissed: bool,
+}
+
 /// One PR of a triage list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1137,6 +1154,8 @@ pub struct PrRow {
     /// Present only when the row is silenced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silenced: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reapproval: Option<Reapproval>,
     /// Reviews list: the review environment opened for this PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<PrReviewEnv>,
@@ -1653,6 +1672,18 @@ pub struct RepoDiff {
 pub struct Diff {
     /// Each repo of the workspace, in name order.
     pub repos: Vec<RepoDiff>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiffPanel {
+    pub seq: u64,
+    pub open: bool,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub repos: Vec<RepoDiff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A commit no remote branch holds.

@@ -12,3 +12,14 @@ pub(crate) fn whole<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error>
         .to_i64()
         .ok_or_else(|| D::Error::custom(format!("{value} is out of range")))
 }
+
+pub(crate) fn optional<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i64>, D::Error> {
+    Option::<f64>::deserialize(from)?
+        .map(|value| {
+            value
+                .round()
+                .to_i64()
+                .ok_or_else(|| D::Error::custom(format!("{value} is out of range")))
+        })
+        .transpose()
+}

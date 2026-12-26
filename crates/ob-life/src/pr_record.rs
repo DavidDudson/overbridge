@@ -5,9 +5,8 @@
 //! call overbridge.
 
 use std::collections::BTreeSet;
-use std::io::Read as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
@@ -106,39 +105,65 @@ fn unknown(option: &str) -> Failure {
     ))
 }
 
-/// The number of the open PR for `branch`, as `gh pr view` names it; none when there is none or `gh` fails.
-fn pr_number(
+fn viewed(
     var: &dyn Fn(&str) -> Option<String>,
     tree: &Path,
     branch: &str,
-) -> Result<Option<u64>, Failure> {
+) -> Result<Option<u64>, String> {
+    match asked(var, tree, &["pr", "view", branch, "--json", "number"]) {
+        Ok(text) => serde_json::from_str::<Value>(&text)
+            .map(|parsed| parsed.get("number").and_then(Value::as_u64))
+            .map_err(|bad| bad.to_string()),
+        Err(why) if why.starts_with("no pull requests found") => Ok(None),
+        Err(why) => Err(why),
+    }
+}
+
+fn listed(
+    var: &dyn Fn(&str) -> Option<String>,
+    tree: &Path,
+    branch: &str,
+) -> Result<Option<u64>, String> {
+    let head = format!("head={{owner}}:{branch}");
+    let args = [
+        "api",
+        "-X",
+        "GET",
+        "repos/{owner}/{repo}/pulls",
+        "-F",
+        &head,
+        "-f",
+        "state=all",
+        "--jq",
+        r#"([.[] | select(.state == "open")][0] // .[0]).number // empty"#,
+    ];
+
+    asked(var, tree, &args).map(|text| text.trim().parse().ok())
+}
+
+fn asked(
+    var: &dyn Fn(&str) -> Option<String>,
+    tree: &Path,
+    args: &[&str],
+) -> Result<String, String> {
     let mut gh = Command::new("gh");
-    gh.args(["pr", "view", branch, "--json", "number"])
-        .current_dir(tree)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    gh.args(args).current_dir(tree);
 
     if let Some(path) = var("PATH") {
         gh.env("PATH", path);
     }
-    let mut child = gh.spawn().map_err(|_gone| Failure::Fallback)?;
-    let Some(status) = ob_spawn::wait_within(&mut child, GH_LIMIT) else {
-        return Ok(None);
-    };
-    let mut text = String::new();
+    let done = ob_spawn::capture(&mut gh, GH_LIMIT).map_err(|failed| failed.to_string())?;
 
-    if !status.success() {
-        return Ok(None);
+    if done.success {
+        return Ok(done.stdout);
     }
-    // a PR number is far under the pipe size, so the finished child's output is all there
-    if let Some(mut pipe) = child.stdout.take() {
-        pipe.read_to_string(&mut text)
-            .map_err(|_unreadable| Failure::Fallback)?;
-    }
-    let parsed: Value = serde_json::from_str(&text).map_err(|_bad| Failure::Fallback)?;
+    let why = done.stderr.lines().next().unwrap_or_default().trim();
 
-    Ok(parsed.get("number").and_then(Value::as_u64))
+    Err(if why.is_empty() {
+        "gh failed".to_owned()
+    } else {
+        why.to_owned()
+    })
 }
 
 /// A claim's branch: none for a missing, null or empty one.
@@ -207,7 +232,7 @@ fn follow(
     claim: &mut Record,
     (name, repo): (&str, &str),
     others: &Record,
-) -> Result<Option<Found>, Failure> {
+) -> Result<Result<Option<Found>, String>, Failure> {
     let root = &ctx.env.root;
     let stacks = local_stacks(root, repo).map_err(|_unreadable| Failure::Fallback)?;
     let tree = worktree_path(root, name, repo);
@@ -240,9 +265,28 @@ fn follow(
         }
     }
     let Some(branch) = branch else {
-        return Ok(None);
+        return Ok(Ok(None));
     };
-    let pr = pr_number(ctx.var, &tree, &branch)?;
+    let pr = match viewed(ctx.var, &tree, &branch) {
+        Ok(number) => number,
+        Err(why) => {
+            let fallback = if why.contains("timed out") {
+                Err(why.clone())
+            } else {
+                listed(ctx.var, &tree, &branch)
+            };
+
+            match fallback {
+                Ok(Some(number)) => Some(number),
+                Ok(None) if claim_pr(claim)?.is_none() => None,
+                Ok(None) | Err(_) => {
+                    return Ok(Err(format!(
+                        "could not look up the PR of {repo} {branch}, so its record is unchanged: {why}"
+                    )));
+                }
+            }
+        }
+    };
 
     match pr {
         Some(number) => {
@@ -258,11 +302,11 @@ fn follow(
         pr.map_or_else(|| "no PR".to_owned(), |number| format!("PR #{number}"))
     ));
 
-    Ok(pr.map(|number| Found {
+    Ok(Ok(pr.map(|number| Found {
         repo: repo.to_owned(),
         branch,
         pr: number,
-    }))
+    })))
 }
 
 /// The stack as `(main) <- a <- b`.
@@ -279,7 +323,7 @@ fn record(
     state: &mut Value,
     name: &str,
     only: Option<&str>,
-) -> Result<Vec<Found>, Failure> {
+) -> Result<(Vec<Found>, Vec<String>), Failure> {
     let mut others = state
         .get("workspaces")
         .and_then(Value::as_object)
@@ -292,6 +336,7 @@ fn record(
         None => repo_names(entry)?,
     };
     let mut found = Vec::new();
+    let mut failed = Vec::new();
 
     for repo in repos {
         let claim = entry
@@ -303,14 +348,23 @@ fn record(
             .as_object_mut()
             .ok_or(Failure::Fallback)?;
 
-        if let Some(has) = follow(ctx, claim, (name, &repo), &others)? {
-            found.push(has);
-            entry.shift_remove("cleanup");
-            entry.shift_remove("localReview");
+        let before = claim.clone();
+
+        match follow(ctx, claim, (name, &repo), &others)? {
+            Ok(Some(has)) => {
+                found.push(has);
+                entry.shift_remove("cleanup");
+                entry.shift_remove("localReview");
+            }
+            Ok(None) => {}
+            Err(why) => {
+                *claim = before;
+                failed.push(why);
+            }
         }
     }
 
-    Ok(found)
+    Ok((found, failed))
 }
 
 /// The command that runs overbridge, as `OVERBRIDGE_SELF`.
@@ -414,13 +468,13 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words)?;
     let name = require_ws(ctx, parsed.ws.as_deref())?;
     let only = parsed.repo;
-    let (found, review) = with_state(ctx, |ctx, state| {
-        let found = record(ctx, state, &name, only.as_deref())?;
+    let ((found, failed), review) = with_state(ctx, |ctx, state| {
+        let recorded = record(ctx, state, &name, only.as_deref())?;
         let review = workspace(state, &name)?
             .get("review")
             .is_some_and(|review| !review.is_null());
 
-        Ok((found, review))
+        Ok((recorded, review))
     })?;
 
     if !review {
@@ -428,5 +482,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     post_pr(ctx, &name, &found);
 
-    Ok(())
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(Failure::say(failed.join("; ")))
+    }
 }

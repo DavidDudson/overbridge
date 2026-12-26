@@ -17,7 +17,14 @@ pub(crate) struct AnalyticsHandle {
     store: Arc<Mutex<Option<Store>>>,
 }
 
-const RECORD_DIRS: [&str; 3] = ["history", "usage-history", "engine-errors"];
+const RECORD_DIRS: [&str; 6] = [
+    "history",
+    "usage-history",
+    "engine-errors",
+    "job-history",
+    "hook-timing",
+    "lsp-rules",
+];
 
 fn logs(meta: &Path) -> Vec<(Source, PathBuf)> {
     let mut logs = vec![
@@ -92,6 +99,18 @@ impl AnalyticsHandle {
                 T::default()
             })
         })
+    }
+
+    pub(crate) fn meta(&self) -> &Path {
+        &self.meta
+    }
+
+    pub(crate) fn try_lines(&self, dir: &str, ws: &str) -> Option<Vec<u8>> {
+        self.lock()
+            .as_ref()?
+            .lines(dir, ws)
+            .inspect_err(|err| tracing::warn!("analytics read: {err}"))
+            .ok()
     }
 
     pub(crate) fn caught_up(&self) -> bool {

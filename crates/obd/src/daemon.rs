@@ -464,6 +464,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::CiLogs
         | Route::Sweep
         | Route::Analytics
+        | Route::History
         | Route::WatchExpire
         | Route::WatchWake
         | Route::AgentEnsure
@@ -779,11 +780,14 @@ async fn diff_view(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> 
     let diff = core.diffs().zip(crate::diff_run::diff_of(path));
     let local = core.diffs().zip(crate::local_run::local_of(path));
     let menu = core.diffs().zip(crate::menu_run::menu_of(path));
+    let panel = core.diffs().zip(crate::diff_panel_run::panel_of(path));
     if let Some((handle, ws)) = diff {
         let rkyv = crate::diff_run::wants_rkyv(req.headers(), core.stamp().as_deref());
         return crate::diff_run::answer(handle, ws, query, rkyv).await;
     }
-    let answered = if let Some((handle, ws)) = local {
+    let answered = if let Some((handle, ws)) = panel {
+        crate::diff_panel_run::answer(handle, ws).await
+    } else if let Some((handle, ws)) = local {
         local_view(handle, core.gh(), ws).await
     } else if let Some((handle, ws)) = menu {
         crate::menu_run::answer(handle.root().to_path_buf(), ws).await
@@ -803,7 +807,10 @@ async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
     }
 }
 
-async fn local_read(core: &Core, route: &Route) -> Response<Body> {
+async fn local_read(core: &Core, route: &Route, req: Request<Incoming>) -> Response<Body> {
+    if matches!(route, Route::History) {
+        return history(core, req).await;
+    }
     let found = if matches!(route, Route::Analytics) {
         match core.analytics() {
             Some(analytics) => Some(analytics.read().await),
@@ -813,6 +820,31 @@ async fn local_read(core: &Core, route: &Route) -> Response<Body> {
         core.sweep().map(crate::sweep_run::SweepHandle::reply)
     };
     reply(&found.unwrap_or_else(|| Reply::json(404, &serde_json::json!({ "error": "not found" }))))
+}
+
+async fn history(core: &Core, req: Request<Incoming>) -> Response<Body> {
+    let Some(analytics) = core.analytics().cloned() else {
+        return reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        ));
+    };
+    let Ok(bytes) = Limited::new(req.into_body(), crate::history_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let answered =
+        tokio::task::spawn_blocking(move || crate::history_run::answer(&analytics, &bytes)).await;
+
+    reply(&answered.unwrap_or_else(|_| {
+        Reply::json(500, &serde_json::json!({ "error": "history call aborted" }))
+    }))
 }
 
 async fn pr_read(core: &Arc<Core>, route: &Route, req: &Request<Incoming>) -> Response<Body> {
@@ -830,7 +862,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::CiLogs => ci_logs(core, req).await,
         Route::WatchExpire => watch_expire(core),
         Route::WatchWake => watch_wake(core).await,
-        Route::Sweep | Route::Analytics => local_read(core, route).await,
+        Route::Sweep | Route::Analytics | Route::History => local_read(core, route, req).await,
         Route::GhRead => gh_read(core, req).await,
         Route::Action | Route::DiffView | Route::AgentEnsure => actions(core, route, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,

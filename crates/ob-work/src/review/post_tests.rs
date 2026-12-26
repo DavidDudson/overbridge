@@ -51,6 +51,10 @@ struct Played {
 
 /// Run one golden case with a `gh` that answers as the case says.
 fn play(case: &Value) -> Played {
+    play_with(case, &[])
+}
+
+fn play_with(case: &Value, extra: &[&'static str]) -> Played {
     let dir = tempfile::tempdir().expect("temp dir");
     let root: PathBuf = dir.path().canonicalize().expect("canonical");
     let meta = root.join(".overbridge");
@@ -106,14 +110,13 @@ fn play(case: &Value) -> Played {
         )
     };
     let mut args = flags_of(case);
+    args.sort_unstable();
+    args.extend_from_slice(extra);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run(
         &env,
         case["sub"] == "approve",
-        {
-            args.sort_unstable();
-            &args
-        },
+        &args,
         &mut Io {
             now_ms: 0,
             out: &mut out,
@@ -158,6 +161,23 @@ fn every_recorded_post_calls_gh_and_prints_what_typescript_did() {
             "{name} state"
         );
     }
+}
+
+#[test]
+fn a_hold_other_than_the_one_read_is_not_sent() {
+    let golden = golden();
+    let case = &golden["cases"][0];
+
+    let stale = play_with(case, &["--at", "2025-01-01T00:00:00.000Z"]);
+    let read = play_with(case, &["--at", "2026-01-01T00:00:00.000Z"]);
+
+    assert_eq!((stale.exit, stale.calls.len()), (Exit::Code(1), 0));
+    assert!(
+        stale.err.contains("refreshed since you read it"),
+        "{}",
+        stale.err
+    );
+    assert_eq!(read.exit, Exit::Code(0));
 }
 
 #[test]

@@ -379,6 +379,25 @@ impl Diffs {
         self.actions.prepare(&send_call(workspace, text))
     }
 
+    pub(crate) fn prepare_panel(
+        &mut self,
+        action: Action,
+        workspace: &str,
+        seq: u64,
+    ) -> Result<Pending, String> {
+        let args = [
+            ("workspace", workspace.to_owned()),
+            ("seq", seq.to_string()),
+        ]
+        .map(|(name, value)| (name.to_owned(), serde_json::Value::String(value)))
+        .into_iter()
+        .collect();
+        self.actions.prepare(&ActionCall {
+            action: action.name(),
+            args,
+        })
+    }
+
     pub(crate) fn sent(&mut self, workspace: &str, accepted: bool) {
         if let Some(pane) = self.panes.get_mut(workspace) {
             pane.sent(accepted);
