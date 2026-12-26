@@ -45,7 +45,7 @@ commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100)
 #[must_use]
 pub fn search_graphql(page_size: usize) -> String {
     format!(
-        "query($q:String!,$m:String!){{search(query:$q,type:ISSUE,first:{page_size}){{nodes{{...on PullRequest{{id}}}}}} recent:search(query:$m,type:ISSUE,first:{MERGED_PAGE_SIZE}){{nodes{{...on PullRequest{{number url title state updatedAt mergedAt author{{login}} repository{{nameWithOwner}}}}}}}}}}"
+        "query($q:String!,$m:String!){{rateLimit{{cost remaining resetAt}} search(query:$q,type:ISSUE,first:{page_size}){{nodes{{...on PullRequest{{id}}}}}} recent:search(query:$m,type:ISSUE,first:{MERGED_PAGE_SIZE}){{nodes{{...on PullRequest{{number url title state updatedAt mergedAt author{{login}} repository{{nameWithOwner}}}}}}}}}}"
     )
 }
 
@@ -53,7 +53,7 @@ pub fn search_graphql(page_size: usize) -> String {
 #[must_use]
 pub fn detail_graphql() -> String {
     format!(
-        "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
+        "query($ids:[ID!]!){{rateLimit{{cost remaining resetAt}} nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
     )
 }
 

@@ -16,7 +16,7 @@ pub(crate) const PAGE_HEADROOM: usize = 5;
 pub const REVIEW_PAGE_SIZE: usize = 50;
 
 /// The probe query: one GraphQL point.
-pub const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+pub const PROBE_QUERY: &str = "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
 /// What one probe saw.
 #[derive(Debug, Clone, PartialEq, Eq)]
