@@ -150,6 +150,7 @@ impl RenderOnce for TabStrip {
         let title = self.items.get(self.active).map(|item| item.title.clone());
         let shown = (self.active, title, window.viewport_size().width);
         let scroll = scroll_to(&self.id, shown, window, cx);
+        let count = self.items.len();
         let tabs: Vec<Tab> = self
             .items
             .into_iter()
@@ -162,6 +163,7 @@ impl RenderOnce for TabStrip {
                     active: self.active,
                     keyboard: self.keyboard,
                     tall: self.tall,
+                    count,
                 };
                 let tab = draw.tab(item, self.on_close.clone());
                 match self.on_select.clone() {
@@ -171,24 +173,34 @@ impl RenderOnce for TabStrip {
             })
             .collect();
         let line = paint(&self.theme, Some(Token::Line));
-        Tabs::new(self.id)
+        let strip = Tabs::new(self.id)
             .flex()
-            .w_full()
+            .size_full()
             .min_w_0()
             .overflow_x_scroll()
             .track_scroll(&scroll)
-            .map(|strip| {
+            .children(tabs);
+        div()
+            .relative()
+            .w_full()
+            .min_w_0()
+            .map(|frame| {
                 if self.tall {
-                    strip.h_full()
+                    frame.h_full()
                 } else {
-                    strip
-                        .flex_none()
-                        .h(px(f32::from(size::PANE_HEADER)))
-                        .border_b_1()
-                        .border_color(line)
+                    // Behind the tabs, so the selected underline covers it.
+                    frame.flex_none().h(px(f32::from(size::PANE_HEADER))).child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .border_b_1()
+                            .border_color(line),
+                    )
                 }
             })
-            .children(tabs)
+            .child(strip)
     }
 }
 
@@ -215,6 +227,7 @@ struct Draw<'a> {
     keyboard: bool,
     /// The taller strip pads its tabs more.
     tall: bool,
+    count: usize,
 }
 
 impl Draw<'_> {
@@ -259,6 +272,7 @@ impl Draw<'_> {
         let group = self.group.clone();
         Tab::new(self.group.clone())
             .selected(selected)
+            .set_position(self.index.saturating_add(1), self.count)
             .accessibility_label(item.title)
             .relative()
             .flex_none()
@@ -268,7 +282,13 @@ impl Draw<'_> {
             .border_r_1()
             .when(self.index > 0, Styled::border_l_1)
             .border_color(if selected { side } else { paint(self.theme, None) })
-            .focus_visible(move |style| style.border_color(focus))
+            // The narrower padding keeps the label still under the wider ring.
+            .focus_visible(move |style| {
+                style
+                    .border_2()
+                    .border_color(focus)
+                    .px(px(f32::from(padding) - 1.))
+            })
             .group(self.group.clone())
             .debug_selector(move || group.to_string())
             .child(content)
