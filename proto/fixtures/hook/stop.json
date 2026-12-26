@@ -14,7 +14,7 @@
       "agent/ws1.turn.json": "{\"endedAt\":<ms>}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"Stop\",\"session\":\"s1\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

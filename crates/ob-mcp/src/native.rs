@@ -31,7 +31,10 @@ pub struct InProcess {
     commands: Vec<String>,
     fallback: Box<dyn Exec>,
     env: Option<Env>,
+    tops: Tops,
 }
+
+pub type Tops = fn(&str) -> Option<serde_json::Value>;
 
 impl InProcess {
     #[must_use]
@@ -41,7 +44,14 @@ impl InProcess {
             commands,
             fallback,
             env: Env::from_process(),
+            tops: |_| None,
         }
+    }
+
+    #[must_use]
+    pub fn with_tops(mut self, tops: Tops) -> Self {
+        self.tops = tops;
+        self
     }
 
     /// Without it, `status`, `config get` and `repo ls` go to the child.
@@ -230,7 +240,11 @@ impl InProcess {
     fn served(
         &self,
         argv: &[String],
-        serve: fn(&[String], &std::path::Path) -> ob_history_native::Served,
+        serve: fn(
+            &[String],
+            &std::path::Path,
+            &ob_history_native::Tops<'_>,
+        ) -> ob_history_native::Served,
     ) -> Ran {
         let Some(meta) = self.meta.as_deref() else {
             return Ran {
@@ -239,7 +253,7 @@ impl InProcess {
                 stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
             };
         };
-        let served = serve(argv, meta);
+        let served = serve(argv, meta, &self.tops);
 
         Ran {
             code: served.code,

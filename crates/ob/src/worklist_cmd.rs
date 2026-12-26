@@ -68,6 +68,23 @@ pub(crate) fn hand_list(kind: &str, body: &Value) -> Result<usize, String> {
     ))
 }
 
+pub(crate) fn top(ws: &str) -> Option<Value> {
+    held(call("GET", &format!("/view/top-data/{ws}"), None, READ))
+}
+
+pub(crate) fn hand_top(ws: &str, cache: &Value) -> Result<(), String> {
+    answered(
+        call(
+            "POST",
+            &format!("/refresh/top/{ws}/result"),
+            Some(cache.to_string()),
+            HAND,
+        ),
+        "the server did not answer (timed out or stopped)",
+    )
+    .map(drop)
+}
+
 fn answered(answer: Option<(u16, String)>, silence: &str) -> Result<String, String> {
     match answer {
         Some((200, body)) => Ok(body),

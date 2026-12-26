@@ -63,6 +63,7 @@ pub mod session_route;
 pub mod session_run;
 pub mod silence_run;
 mod spawn_run;
+pub mod top_store;
 pub use spawn_run::rebuilder;
 mod sweep_run;
 pub mod thread_run;

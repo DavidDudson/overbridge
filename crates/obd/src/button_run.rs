@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use crate::events::Events;
 use crate::handler::Reply;
 use crate::view_run::{ViewHandle, read};
+use ob_view::read::Tops;
 
 pub(crate) const PREFIX: &str = "/button/press/";
 
@@ -263,11 +264,11 @@ fn run(dir: &Path, command: &str, env: &[(String, String)]) -> std::io::Result<(
     Ok(())
 }
 
-pub(crate) async fn answer(handle: &ViewHandle, events: &Events, path: &str) -> Reply {
+pub(crate) async fn answer(handle: &ViewHandle, events: &Events, path: &str, tops: Tops) -> Reply {
     let Some((ws, repo, id)) = parse(path) else {
         return failure(400, "not a button key");
     };
-    let Some(sidebar) = read(handle, "sidebar").await else {
+    let Some(sidebar) = read(handle, "sidebar", tops.clone()).await else {
         return failure(502, "the state could not be read");
     };
     let known = sidebar
@@ -285,7 +286,7 @@ pub(crate) async fn answer(handle: &ViewHandle, events: &Events, path: &str) -> 
         Ok(config) => config,
         Err(why) => return failure(502, &why),
     };
-    let top = read(handle, &format!("top/{ws}")).await;
+    let top = read(handle, &format!("top/{ws}"), tops).await;
     let facts = facts_of(&sidebar, top.as_ref(), &ws, &repo);
     let reply = match plan(&config, &id, &facts) {
         Err(refusal) => return failure(refusal.status(), refusal.text()),

@@ -7,7 +7,7 @@ use ob_cli::GitCli;
 use ob_cli::prlist_refresh::{CommandGh, Done, Gh};
 use ob_cli::refresh::Exit;
 use ob_cli::refresh::{Server, run};
-use ob_cli::top_refresh::run_with;
+use ob_cli::top_refresh::{Ports, read};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use std::path::{Path, PathBuf};
@@ -127,6 +127,12 @@ fn mask_clock(text: &str) -> String {
         + "\n"
 }
 
+fn previous(env: &Env, ws: &str) -> Option<serde_json::Value> {
+    let cache = std::fs::read_to_string(env.meta().join(format!("top/{ws}.json"))).ok()?;
+
+    serde_json::from_str(&cache).ok()
+}
+
 fn held(env: &Env) -> Option<serde_json::Value> {
     let cache = std::fs::read_to_string(env.meta().join("worklist.json")).ok()?;
 
@@ -185,13 +191,17 @@ fn check(fixture: &str, out: &str, ws: &str) {
     let gh = FileGh {
         dir: golden().join("top-pr-gh"),
     };
-    let mut logged = Vec::new();
 
-    let exit = run_with(&env, &["--ws", ws], &gh, &|| held(&env), &mut |line| {
-        logged.push(line.to_owned());
-    });
-    let written = std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).unwrap();
-    let cache: serde_json::Value = serde_json::from_str(&written).unwrap();
+    let worklist = || held(&env);
+    let kept = |name: &str| previous(&env, name);
+    let ports = Ports {
+        gh: &gh,
+        worklist: &worklist,
+        held: &kept,
+    };
+
+    let found = read(&env, &["--ws", ws], &ports).unwrap();
+    let (written, cache) = (found.text, found.cache);
     let message: Vec<String> = cache
         .get("message")
         .and_then(serde_json::Value::as_str)
@@ -211,13 +221,11 @@ fn check(fixture: &str, out: &str, ws: &str) {
 
     assert_eq!(
         (
-            exit,
-            logged,
+            found.messages,
             masked(&written, root.to_str().unwrap(), ws),
             stores
         ),
         (
-            Exit::Code(0),
             message,
             golden_file(format!("{ws}.json")),
             golden_file(format!("{ws}.stores.json"))
@@ -245,17 +253,27 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let mut logged = Vec::new();
 
+    let handed = std::cell::RefCell::new(String::new());
     let server = Server {
         fetch: &|| held(&env),
         ready: &|| Ok(()),
         hand: &|_| Ok(0),
         list: &|_| Ok(None),
         hand_list: &|_, _| Ok(0),
+        top: &|name| previous(&env, name),
+        hand_top: &|_, cache| {
+            *handed.borrow_mut() = serde_json::to_string_pretty(cache).unwrap() + "\n";
+            Ok(())
+        },
     };
+    let file_on_disk =
+        || std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).ok();
+    let before = file_on_disk();
     let exit = run(&env, &GitCli, &args, &server, &mut |line| {
         logged.push(line.to_owned());
     });
-    let written = std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).unwrap();
+    let written = handed.borrow().clone();
+    assert_eq!(file_on_disk(), before);
     let masked: Vec<&str> = written
         .lines()
         .map(|line| {
@@ -313,17 +331,17 @@ fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
         dir: golden().join("top-pr-gh"),
     };
 
-    let exit = run_with(&env, &["--ws", "ws"], &gh, &|| None, &mut |_| {});
-    let written = std::fs::read_to_string(env.meta().join("top/ws.json")).unwrap();
-    let cache: serde_json::Value = serde_json::from_str(&written).unwrap();
+    let kept = |name: &str| previous(&env, name);
+    let ports = Ports {
+        gh: &gh,
+        worklist: &|| None,
+        held: &kept,
+    };
+    let cache = read(&env, &["--ws", "ws"], &ports).unwrap().cache;
 
     assert_eq!(
-        (exit, &cache["priority"], &cache["priorityIcon"]),
-        (
-            Exit::Code(0),
-            &serde_json::json!("urgent"),
-            &serde_json::json!("!")
-        )
+        (&cache["priority"], &cache["priorityIcon"]),
+        (&serde_json::json!("urgent"), &serde_json::json!("!"))
     );
 }
 
@@ -345,6 +363,8 @@ fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
         hand: &|_| Ok(0),
         list: &|_| Err("no server".to_owned()),
         hand_list: &|_, _| Ok(0),
+        top: &|_| None,
+        hand_top: &|_, _| Ok(()),
     };
 
     assert_eq!(
@@ -375,6 +395,8 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
         hand: &|_| Ok(0),
         list: &|_| Ok(None),
         hand_list: &|_, _| Ok(0),
+        top: &|_| None,
+        hand_top: &|_, _| Ok(()),
     };
 
     assert_eq!(

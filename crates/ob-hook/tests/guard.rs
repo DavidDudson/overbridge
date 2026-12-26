@@ -21,9 +21,9 @@ impl World {
         let root = dir.path().join("root");
         let ts = dir.path().join("ts.sh");
 
-        fs::create_dir_all(root.join(".overbridge/top"))?;
+        fs::create_dir_all(root.join(".overbridge/top-refresh"))?;
         fs::create_dir_all(root.join("ws1/app"))?;
-        fs::write(root.join(".overbridge/top/ws1.json"), "{}")?;
+        fs::write(root.join(".overbridge/top-refresh/ws1"), "")?;
         fs::write(
             root.join(".overbridge/state.json"),
             json!({ "workspaces": { "ws1": { "repos": { "app": {} } } } }).to_string(),

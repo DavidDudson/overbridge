@@ -12,7 +12,7 @@
       "agent/ws1.turn.json": "{\"compactedAt\":<ms>}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PreCompact\",\"trigger\":\"manual\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

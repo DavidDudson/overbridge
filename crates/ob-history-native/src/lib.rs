@@ -133,7 +133,10 @@ struct Claimed {
 pub(crate) struct Lookup<'a> {
     pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
     pub(crate) gh: Option<Gh<'a>>,
+    pub(crate) tops: &'a Tops<'a>,
 }
+
+pub type Tops<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 
 /// For `ws`, or every workspace with history: a workspace claimed in `state.json` has links built from the claims, the top cache and the git remote, any other the saved snapshot.
 ///
@@ -145,7 +148,7 @@ fn links_of(
     lookup: Lookup<'_>,
     keep: bool,
 ) -> std::io::Result<Vec<(String, Value)>> {
-    let Lookup { slug, gh } = lookup;
+    let Lookup { slug, gh, tops } = lookup;
     let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => Some(serde_json::from_str(&text)?),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
@@ -160,6 +163,7 @@ fn links_of(
         root: meta.parent().ok_or(std::io::ErrorKind::NotFound)?,
         slug,
         gh,
+        tops,
     };
     let mut out = Vec::new();
 
@@ -304,8 +308,8 @@ fn task_counts(
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
-pub fn fold_perf(meta: &Path, count: CountTasks) -> Result<String, Declined> {
-    fold_perf_from(meta, &store::Files(meta), count)
+pub fn fold_perf(meta: &Path, count: CountTasks, tops: &Tops<'_>) -> Result<String, Declined> {
+    fold_perf_from(meta, &store::Files(meta), count, tops)
 }
 
 /// # Errors
@@ -314,6 +318,7 @@ pub fn fold_perf_from(
     meta: &Path,
     logs: &dyn store::Logs,
     count: CountTasks,
+    tops: &Tops<'_>,
 ) -> Result<String, Declined> {
     let root = meta
         .parent()
@@ -327,6 +332,7 @@ pub fn fold_perf_from(
         Lookup {
             slug: &remote_slug,
             gh: None,
+            tops,
         },
         false,
     )
@@ -356,7 +362,7 @@ pub fn fold_perf_from(
 ///
 /// # Errors
 /// The state cannot be read: no snapshot was written.
-pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
+pub fn snapshot_links(meta: &Path, ws: &str, held: Option<&Value>) -> Result<(), Declined> {
     links_of(
         meta,
         Some(ws),
@@ -364,6 +370,7 @@ pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
         Lookup {
             slug: &remote_slug,
             gh: None,
+            tops: &|_| held.cloned(),
         },
         true,
     )
@@ -391,7 +398,7 @@ pub fn review_stats(
 
 /// Always answers.
 #[must_use]
-pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
+pub fn serve_cli(argv: &[String], meta: &Path, tops: &Tops<'_>) -> Served {
     serve_ran(
         argv,
         meta,
@@ -399,6 +406,7 @@ pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
         &Probe {
             offset: &utc_offset_minutes,
             slug: &remote_slug,
+            tops,
         },
     )
 }
@@ -407,6 +415,7 @@ pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
 pub struct Probe<'a> {
     pub offset: &'a dyn Fn() -> Option<f64>,
     pub slug: &'a dyn Fn(&Path) -> Option<String>,
+    pub tops: &'a Tops<'a>,
 }
 
 impl fmt::Debug for Probe<'_> {
@@ -522,6 +531,7 @@ fn pr_links(
             Lookup {
                 slug: probe.slug,
                 gh: None,
+                tops: probe.tops,
             },
             false,
         )
@@ -662,6 +672,7 @@ mod tests {
         let probe = Probe {
             offset: &|| Some(0.0),
             slug: &|_| None,
+            tops: &|_| None,
         };
 
         assert_eq!(
@@ -682,6 +693,7 @@ mod tests {
         let probe = Probe {
             offset: &|| Some(0.0),
             slug: &|_| None,
+            tops: &|_| None,
         };
 
         assert_eq!(

@@ -60,11 +60,16 @@ pub(crate) fn format_report(report: &priority::Report) -> String {
 }
 
 /// Run `args` (the words after `priority`).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>, machine: Machine<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    args: &[&str],
+    io: &mut Io<'_>,
+    (machine, tops): (Machine<'_>, Machine<'_>),
+) -> Exit {
     let json = args.contains(&"--json");
     let action = args.first().copied();
     let report = match action {
-        Some("apply") => match apply(env) {
+        Some("apply") => match apply(env, tops) {
             Ok(report) => Some(report),
             Err(cause) => {
                 return fail(
@@ -114,13 +119,22 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// One pass in this process; the cause when it could not run (the process list could not be read, or no runtime).
-fn apply(env: &Env) -> Result<priority::Report, pass::Failure> {
+fn apply(env: &Env, tops: Machine<'_>) -> Result<priority::Report, pass::Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|err| pass::Failure::from(format!("cannot start a runtime: {err}")))?;
     let cache = Mutex::new(ProcCache::new(&[WORKSPACE_ENV], false));
-    priority_run::run(&env.root, &env.meta(), runtime.handle(), &cache, None)
+    priority_run::run(
+        &env.root,
+        &env.meta(),
+        runtime.handle(),
+        &cache,
+        priority_run::Seen {
+            shared: None,
+            tops: &crate::held_tops(tops),
+        },
+    )
 }
 
 #[cfg(test)]
@@ -152,7 +166,7 @@ mod tests {
                 out: &mut out,
                 err: &mut err,
             },
-            &|| view.cloned(),
+            (&|| view.cloned(), &|| None),
         );
         (
             exit,

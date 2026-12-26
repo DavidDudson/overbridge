@@ -13,7 +13,7 @@
       "agent/ws1.json": "{\"state\":\"waiting\",\"at\":<ms>,\"since\":<ms>,\"tool\":\"Bash\"}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"Notification\",\"ntype\":\"permission_prompt\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

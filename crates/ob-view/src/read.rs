@@ -6,6 +6,7 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, RequestScript, SidebarDecorator};
@@ -345,8 +346,8 @@ fn json_file(file: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
 }
 
-fn top_in(meta: &Path, ws: &str) -> Option<TopIn> {
-    serde_json::from_value(json_file(&meta.join("top").join(format!("{ws}.json")))?).ok()
+fn top_in(held: &Value) -> Option<TopIn> {
+    TopIn::deserialize(held).ok()
 }
 
 /// None once stale.
@@ -381,6 +382,13 @@ struct Draw<'a> {
     look: &'a Registry,
     meta: &'a Path,
     now: u64,
+    tops: &'a Tops,
+}
+
+impl Draw<'_> {
+    fn held(&self, ws: &str) -> Option<&Value> {
+        self.tops.get(ws).map(Arc::as_ref)
+    }
 }
 
 fn card_of(
@@ -392,7 +400,7 @@ fn card_of(
     let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
     let mut drawn = card::card(seen, draw.now, draw.look);
 
-    drawn.progress = Some(progress::of(draw.meta, ws, busy));
+    drawn.progress = Some(progress::of(draw.meta, ws, draw.held(ws), busy));
     drawn
 }
 
@@ -746,6 +754,7 @@ fn sidebar_view(
                 facts::Live {
                     requests: asked,
                     alive: probe.alive,
+                    held: draw.held(ws),
                 },
             );
 
@@ -755,7 +764,7 @@ fn sidebar_view(
 
     let tops = names
         .iter()
-        .filter_map(|ws| top_in(meta, ws).map(|top| (ws.clone(), top)))
+        .filter_map(|ws| draw.held(ws).and_then(top_in).map(|top| (ws.clone(), top)))
         .collect();
     let contexts = names
         .iter()
@@ -812,9 +821,12 @@ pub struct Settings {
     pub look: Registry,
     pub decorators: Vec<SidebarDecorator>,
     pub review_env: Option<bool>,
-    pub worklist: Option<std::sync::Arc<Value>>,
+    pub worklist: Option<Arc<Value>>,
     pub lists: ob_prlist::Lists,
+    pub tops: Tops,
 }
+
+pub type Tops = BTreeMap<String, Arc<Value>>;
 
 impl Settings {
     /// `root` is the parsed `config.yml`, null without one.
@@ -826,6 +838,7 @@ impl Settings {
             review_env: Some(root.pointer("/review-env/enabled") == Some(&Value::Bool(true))),
             worklist: None,
             lists: ob_prlist::Lists::default(),
+            tops: Tops::default(),
         }
     }
 }
@@ -879,6 +892,31 @@ fn prs_view(meta: &Path, kind: &str, settings: &Settings) -> Result<Value, ViewE
     model(&prs::prs(input))
 }
 
+fn seen_of(
+    draw: &Draw<'_>,
+    ws: &str,
+    agent: Option<&AgentIn>,
+    probe: Probe<'_>,
+) -> Result<ob_state::Facts, ViewError> {
+    let read = state_in(draw.meta)?;
+    let asked = waiting_requests(draw.meta, probe.now_ms)
+        .get(ws)
+        .copied()
+        .unwrap_or(0);
+
+    Ok(facts::gather(
+        draw.meta,
+        ws,
+        agent,
+        &read,
+        facts::Live {
+            requests: asked,
+            alive: probe.alive,
+            held: draw.held(ws),
+        },
+    ))
+}
+
 /// [`view`] with the card rows and decorators of `settings`.
 ///
 /// # Errors
@@ -898,6 +936,7 @@ pub fn view_with(
         look: &settings.look,
         meta,
         now: probe.now_ms,
+        tops: &settings.tops,
     };
 
     if extra.is_some() {
@@ -923,21 +962,7 @@ pub fn view_with(
             let ws = for_ws()?;
 
             let agent = agent_detail(meta, &ws, probe);
-            let read = state_in(meta)?;
-            let asked = waiting_requests(meta, probe.now_ms)
-                .get(&ws)
-                .copied()
-                .unwrap_or(0);
-            let seen = facts::gather(
-                meta,
-                &ws,
-                agent.as_ref(),
-                &read,
-                facts::Live {
-                    requests: asked,
-                    alive: probe.alive,
-                },
-            );
+            let seen = seen_of(&draw, &ws, agent.as_ref(), probe)?;
 
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
@@ -973,22 +998,8 @@ pub fn view_with(
             let ws = for_ws()?;
 
             let agent = agent_detail(meta, &ws, probe);
-            let read = state_in(meta)?;
-            let asked = waiting_requests(meta, probe.now_ms)
-                .get(&ws)
-                .copied()
-                .unwrap_or(0);
-            let seen = facts::gather(
-                meta,
-                &ws,
-                agent.as_ref(),
-                &read,
-                facts::Live {
-                    requests: asked,
-                    alive: probe.alive,
-                },
-            );
-            let mut input = caches::top(meta, &ws);
+            let seen = seen_of(&draw, &ws, agent.as_ref(), probe)?;
+            let mut input = caches::top(draw.held(&ws), &ws);
 
             input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));
             model(&top::top(input))

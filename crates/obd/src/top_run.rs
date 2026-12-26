@@ -23,6 +23,7 @@ use crate::events::Events;
 use crate::export_run::ob_program;
 use crate::files::meta_dir;
 use crate::handler::Reply;
+use crate::top_store::TopStore;
 
 /// The path prefix of the route.
 pub(crate) const ROUTE_PREFIX: &str = "/refresh/top/";
@@ -41,6 +42,7 @@ struct Inner {
     gate: Arc<RateGate>,
     cache: Cache<i64>,
     program: OsString,
+    tops: TopStore,
 }
 
 /// The top refresher.
@@ -66,7 +68,7 @@ fn now_ms() -> i64 {
 impl TopHandle {
     /// A refresher of the workspaces under `root`, running `program` (the `ob` binary) behind `gate`.
     #[must_use]
-    pub(crate) fn new(root: &Path, gate: Arc<RateGate>, program: OsString) -> Self {
+    pub(crate) fn new(root: &Path, gate: Arc<RateGate>, program: OsString, tops: TopStore) -> Self {
         Self {
             inner: Arc::new(Inner {
                 root: root.to_path_buf(),
@@ -76,6 +78,7 @@ impl TopHandle {
                     ..Options::default()
                 }),
                 program,
+                tops,
             }),
         }
     }
@@ -89,13 +92,13 @@ impl TopHandle {
     /// Age of the workspace's top cache file in ms (`i64::MAX` when there is none).
     #[must_use]
     pub(crate) fn age_ms(&self, ws: &str) -> i64 {
-        file_age_ms(&self.inner.root, ws)
+        self.inner.tops.age_ms(ws, now_ms())
     }
 
     /// The refresher with the `ob` binary the daemon finds.
     #[must_use]
-    pub(crate) fn live(root: &Path, gate: Arc<RateGate>) -> Self {
-        Self::new(root, gate, ob_program())
+    pub(crate) fn live(root: &Path, gate: Arc<RateGate>, tops: TopStore) -> Self {
+        Self::new(root, gate, ob_program(), tops)
     }
 }
 
@@ -153,15 +156,6 @@ fn exists(root: &Path, ws: &str) -> bool {
                 .and_then(|all| all.get(ws))
                 .is_some()
         })
-}
-
-fn file_age_ms(root: &Path, ws: &str) -> i64 {
-    std::fs::metadata(meta_dir(root).join("top").join(format!("{ws}.json")))
-        .ok()
-        .and_then(|meta| meta.modified().ok())
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .and_then(|since| i64::try_from(since.as_millis()).ok())
-        .map_or(i64::MAX, |at| now_ms().saturating_sub(at))
 }
 
 impl Inner {
@@ -269,7 +263,7 @@ pub(crate) async fn answer(
     if force {
         opts = opts.force();
     }
-    if file_age_ms(&inner.root, &ws) >= TTL_MS {
+    if inner.tops.age_ms(&ws, now_ms()) >= TTL_MS {
         opts = opts.expired();
     }
     let me = Arc::clone(inner);
@@ -298,10 +292,20 @@ mod tests {
     use super::*;
 
     fn handle(root: &Path, program: &str) -> TopHandle {
+        let tops = TopStore::default();
+        let state: Value = std::fs::read_to_string(meta_dir(root).join("state.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+
+        for ws in state["workspaces"].as_object().into_iter().flatten() {
+            tops.offer(ws.0, json!({ "at": now_ms() }));
+        }
         TopHandle::new(
             root,
             Arc::new(RateGate::new(system_clock())),
             OsString::from(program),
+            tops,
         )
     }
 
@@ -315,10 +319,6 @@ mod tests {
             json!({ "version": 1, "workspaces": { workspace: {} } }).to_string(),
         )
         .expect("state");
-        // the cache file a refresh writes: a young one keeps the entry from counting as expired
-        std::fs::create_dir_all(meta.join("top")).expect("top");
-        std::fs::write(meta.join("top").join(format!("{workspace}.json")), "{}").expect("cache");
-
         dir
     }
 

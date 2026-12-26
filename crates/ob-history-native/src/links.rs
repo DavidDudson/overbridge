@@ -32,6 +32,7 @@ pub(crate) struct Sources<'a> {
     pub(crate) meta: &'a Path,
     pub(crate) root: &'a Path,
     pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
+    pub(crate) tops: &'a crate::Tops<'a>,
     /// None leaves the PRs as the snapshot and the top cache know them.
     pub(crate) gh: Option<Gh<'a>>,
 }
@@ -84,12 +85,8 @@ fn cache_ok(raw: &Value) -> bool {
         && obj.get("at").is_some_and(Value::is_number)
 }
 
-/// A missing, unreadable or misshapen file is the empty cache.
-fn top_cache(meta: &Path, ws: &str) -> Obj {
-    std::fs::read_to_string(meta.join("top").join(format!("{ws}.json")))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .filter(cache_ok)
+fn top_cache(held: Option<Value>) -> Obj {
+    held.filter(cache_ok)
         .and_then(|value| {
             if let Value::Object(obj) = value {
                 Some(obj)
@@ -695,7 +692,7 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
 /// Merged over the previous snapshot.
 #[must_use]
 pub(crate) fn read_links(ws: &str, state: &Claimed<'_>, src: &Sources<'_>, now: f64) -> Value {
-    let cache = top_cache(src.meta, ws);
+    let cache = top_cache((src.tops)(ws));
     let old = snapshot(src.meta, ws);
     let mut repos: Vec<(String, Obj)> = Vec::new();
 
@@ -772,9 +769,7 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("tempdir");
         let meta = dir.path();
-        std::fs::create_dir_all(meta.join("top")).expect("top");
-        std::fs::write(
-            meta.join("top/w1.json"),
+        let held: Value = serde_json::from_str(
             r#"{"at":1,"links":[
                 {"status":7,"pr":{"repo":"app","number":3}},
                 {"status":"merged","pr":{"repo":"app"}},
@@ -795,6 +790,7 @@ mod tests {
                 meta,
                 root: meta,
                 slug: &|_| None,
+                tops: &|_| Some(held.clone()),
                 gh: None,
             },
             0.0,

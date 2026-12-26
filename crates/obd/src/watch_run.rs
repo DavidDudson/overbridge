@@ -29,6 +29,7 @@ use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
 use crate::reclaim_run::iso;
+use crate::top_store::TopStore;
 use crate::wake_live;
 use crate::wake_run::Refusal;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
@@ -153,7 +154,7 @@ pub(crate) struct Facts {
 
 /// The one snapshot a tick reads, as the JSON `Facts` deserializes. An unreadable root config or
 /// repo list, or a cache that needs a workspace state lacks, is an error, so the beat fails.
-fn read_facts(meta: &Path) -> Result<Value, String> {
+fn read_facts(meta: &Path, tops: &TopStore) -> Result<Value, String> {
     let root = meta.parent().ok_or("the meta dir has no parent")?;
     let file = root.join(ob_config::ROOT_CONFIG_FILE);
     let layers =
@@ -171,7 +172,7 @@ fn read_facts(meta: &Path) -> Result<Value, String> {
     let alive = |pid: u32| pid_alive(pid);
     let mut workspaces = serde_json::Map::new();
     for ws in state.workspaces.keys() {
-        let cache = claimed_cache(meta, &state, ws)?;
+        let cache = claimed_cache(tops, &state, ws)?;
         workspaces.insert(
             ws.clone(),
             json!({
@@ -212,6 +213,7 @@ pub(crate) struct WatchRunner {
     pub shim: Vec<String>,
     pub machine: Arc<MachineStore>,
     pub lists: PrListStore,
+    pub tops: TopStore,
 }
 
 struct Port<'a> {
@@ -678,7 +680,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         wake_live::run(&run.meta, &state, &removing, &mut reach)
     };
     port.woken = woken.woken().into_iter().collect();
-    match read_facts(&run.meta)
+    match read_facts(&run.meta, &run.tops)
         .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
     {
         Ok(facts) => port.facts = facts,
@@ -804,6 +806,7 @@ mod tests {
             shim: recording_shim(dir.path()),
             machine: Arc::default(),
             lists: PrListStore::default(),
+            tops: TopStore::default(),
         };
         (dir, run)
     }
@@ -924,7 +927,7 @@ mod tests {
         )
         .unwrap();
 
-        let facts = read_facts(&meta).unwrap();
+        let facts = read_facts(&meta, &TopStore::default()).unwrap();
 
         assert_eq!(
             (

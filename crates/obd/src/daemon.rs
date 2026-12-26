@@ -174,6 +174,7 @@ impl Daemon {
             core = core.with_worker_file(file.clone());
         }
         let machine = Arc::clone(core.machine());
+        let tops = core.tops().clone();
         let lists = core.prlists().clone();
         lists.open(&meta_dir(&cfg.root));
         Ok(Some(Self {
@@ -192,6 +193,7 @@ impl Daemon {
                         shim,
                         machine,
                         lists,
+                        tops,
                     },
                 ))
             }),
@@ -453,10 +455,11 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             )
             .unwrap_or_default(),
         Route::PrList => prlist(core, &req).await,
-        taken @ (Route::Silence | Route::WorklistResult | Route::PrListResult) => {
-            posted(core, &taken, req).await
-        }
-        Route::PrListRows => prlist_rows(core, req.uri().path()),
+        taken @ (Route::Silence
+        | Route::WorklistResult
+        | Route::PrListResult
+        | Route::TopResult) => posted(core, &taken, req).await,
+        held @ (Route::PrListRows | Route::TopData) => held_rows(core, &held, req.uri().path()),
         item @ (Route::GhRead
         | Route::GhInvalidate
         | Route::PrContext
@@ -485,7 +488,8 @@ async fn press(core: &Arc<Core>, path: String) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.view()?;
-        Some(crate::button_run::answer(handle, core.events(), &path).await)
+        let tops = core.tops().all();
+        Some(crate::button_run::answer(handle, core.events(), &path, tops).await)
     })
     .await
     .ok()
@@ -514,13 +518,14 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
             .then(|| core.prlists().rows(ob_gh::PrListKind::Prs));
         let reply = crate::prlist_run::answer(handle, core.events(), &path, force).await?;
         // a fresh read that no longer holds a workspace's PR open: refresh that workspace now
-        if let (Some(root), Some(before)) = (root, before)
+        if let (Some(_), Some(before)) = (root, before)
             && reply.status == 200
             && reply.body.contains("\"fresh\"")
         {
             let after = core.prlists().rows(ob_gh::PrListKind::Prs);
             let gone = crate::landed::landed(&before, &after);
-            crate::landed::kick(&core, crate::landed::workspaces_of(&root, &gone));
+            let landed = crate::landed::workspaces_of(core.tops(), &gone);
+            crate::landed::kick(&core, landed);
         }
         if let Some(base) = base
             && path.ends_with("/prs")
@@ -651,7 +656,19 @@ async fn posted(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Resp
         return prlist_result(core, req).await;
     }
 
+    if matches!(route, Route::TopResult) {
+        return top_result(core, req).await;
+    }
+
     worklist_result(core, req).await
+}
+
+fn held_rows(core: &Core, route: &Route, path: &str) -> Response<Body> {
+    if matches!(route, Route::TopData) {
+        return top_data(core, path);
+    }
+
+    prlist_rows(core, path)
 }
 
 fn prlist_rows(core: &Core, path: &str) -> Response<Body> {
@@ -664,6 +681,34 @@ fn prlist_rows(core: &Core, path: &str) -> Response<Body> {
         },
         |kind| reply(&core.prlists().view_reply(kind)),
     )
+}
+
+fn top_data(core: &Core, path: &str) -> Response<Body> {
+    crate::top_store::view_path(path).map_or_else(
+        || {
+            reply(&Reply::json(
+                404,
+                &serde_json::json!({ "error": "not found" }),
+            ))
+        },
+        |view| reply(&core.tops().view_reply(&view)),
+    )
+}
+
+async fn top_result(core: &Core, req: Request<Incoming>) -> Response<Body> {
+    let path = req.uri().path().to_owned();
+    let body = Limited::new(req.into_body(), crate::top_store::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes);
+    let (Some(ws), Ok(bytes)) = (crate::top_store::result_ws(&path), body) else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+
+    reply(&core.tops().result(ws, &bytes, core.events()))
 }
 
 async fn prlist_result(core: &Core, req: Request<Incoming>) -> Response<Body> {
@@ -840,6 +885,8 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::WorklistResult
         | Route::PrListRows
         | Route::PrListResult
+        | Route::TopData
+        | Route::TopResult
         | Route::Top
         | Route::Perf
         | Route::View
@@ -946,7 +993,9 @@ async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     }
     let held = core.worklist_store().rows();
     let lists = core.prlists().lists();
-    let answered = crate::view_run::answer(core.view()?, rest.to_owned(), held, lists).await?;
+    let tops = core.tops().all();
+    let answered =
+        crate::view_run::answer(core.view()?, rest.to_owned(), held, lists, tops).await?;
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")

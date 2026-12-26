@@ -5,6 +5,14 @@ mod cases {
     use ob_proto::agent::AgentState;
     use ob_sidebar::{EntrySource as _, OrchestrationTab, Receipt, Section};
     use ob_sidebar_run::{AgentCards, CardFactsInputs, CardFactsReader, RootCards};
+
+    fn held(meta: std::path::PathBuf) -> impl Fn(&str) -> Option<Value> {
+        move |ws| {
+            let text = std::fs::read_to_string(meta.join(format!("top/{ws}.json"))).ok()?;
+
+            serde_json::from_str(&text).ok()
+        }
+    }
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
@@ -28,6 +36,7 @@ mod cases {
                 head_time: Box::new(|_| None),
                 idle_days: Box::new(|_| None),
                 machine: Box::new(|| None),
+                top: Box::new(held(dir.path().join("meta"))),
             },
         );
 

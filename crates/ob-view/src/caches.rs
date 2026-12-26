@@ -29,9 +29,9 @@ fn rows_of<Row: serde::de::DeserializeOwned>(value: &Value) -> Vec<Row> {
         })
 }
 
-pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
-    let cache = read_json(&meta.join("top").join(format!("{ws}.json")))
-        .and_then(|raw| serde_json::from_value::<Cache>(raw).ok())
+pub(crate) fn top(held: Option<&Value>, ws: &str) -> TopInput {
+    let cache = held
+        .and_then(|raw| Cache::deserialize(raw).ok())
         .unwrap_or_else(|| Cache {
             at: 0,
             headline: None,

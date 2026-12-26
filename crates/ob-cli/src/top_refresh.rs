@@ -11,37 +11,68 @@ use serde_json::Value;
 use crate::env::Env;
 use crate::git::Git;
 use crate::prlist_refresh::{CommandGh, Gh};
-use crate::refresh::Exit;
+use crate::refresh::{Exit, Server};
 use crate::top_buttons;
 use crate::top_item::{self, Item, Pm};
 use crate::top_json::{Json, Unserved, parse};
 use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refreshed {
+    pub ws: String,
+    pub cache: Value,
+    pub text: String,
+    pub messages: Vec<String>,
+}
+
+pub struct Ports<'a> {
+    pub gh: &'a dyn Gh,
+    pub worklist: &'a dyn Fn() -> Option<Value>,
+    pub held: &'a dyn Fn(&str) -> Option<Value>,
+}
+
+impl std::fmt::Debug for Ports<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Ports").finish_non_exhaustive()
+    }
+}
+
 pub fn run(
     env: &Env,
     _git: &dyn Git,
     args: &[&str],
-    worklist: &dyn Fn() -> Option<Value>,
+    server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    run_with(env, args, &CommandGh, worklist, log)
-}
+    if workspace(env, args).is_none() {
+        return Exit::Fallback;
+    }
+    if let Err(why) = (server.ready)() {
+        log(&format!("top: not saved: {why}"));
 
-/// `run` over an injected `gh`.
-pub fn run_with(
-    env: &Env,
-    args: &[&str],
-    gh: &dyn Gh,
-    worklist: &dyn Fn() -> Option<Value>,
-    log: &mut dyn FnMut(&str),
-) -> Exit {
-    refresh(env, gh, worklist, args).map_or(Exit::Fallback, |message| {
-        for line in &message {
-            log(line);
+        return Exit::Code(1);
+    }
+    let ports = Ports {
+        gh: &CommandGh,
+        worklist: server.fetch,
+        held: server.top,
+    };
+    let Some(found) = read(env, args, &ports) else {
+        return Exit::Fallback;
+    };
+
+    for line in &found.messages {
+        log(line);
+    }
+
+    match (server.hand_top)(&found.ws, &found.cache) {
+        Ok(()) => Exit::Code(0),
+        Err(why) => {
+            log(&format!("top: not saved: {why}"));
+
+            Exit::Code(1)
         }
-
-        Exit::Code(0)
-    })
+    }
 }
 
 /// A check queue class as the card carries it.
@@ -51,7 +82,6 @@ struct Class {
     icon: String,
 }
 
-/// The refresh's message rows (what the refresh also prints: none or one), or none when it could not run here.
 impl Old {
     fn links_before(&self) -> &[Json] {
         match &self.links {
@@ -75,16 +105,28 @@ impl Old {
     }
 }
 
-fn refresh(
+#[must_use]
+pub fn read_live(
     env: &Env,
-    gh: &dyn Gh,
-    worklist: &dyn Fn() -> Option<Value>,
     args: &[&str],
-) -> Option<Vec<String>> {
+    worklist: &dyn Fn() -> Option<Value>,
+    held: &dyn Fn(&str) -> Option<Value>,
+) -> Option<Refreshed> {
+    let ports = Ports {
+        gh: &CommandGh,
+        worklist,
+        held,
+    };
+
+    read(env, args, &ports)
+}
+
+#[must_use]
+pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
+    let Ports { gh, worklist, held } = *ports;
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
-    let file = env.meta().join("top").join(format!("{ws}.json"));
-    let old = old_cache(&file)?;
+    let old = old_cache((held)(&ws).as_ref())?;
     let configs = repo_configs(env, &ws, &claims)?;
     let class = if claims.is_empty() {
         None
@@ -160,9 +202,14 @@ fn refresh(
             .map(|text| ("message".to_owned(), Json::Str(text.clone()))),
     );
 
-    write_atomic(&file, &format!("{}\n", Json::Obj(cache).pretty()))?;
+    let text = format!("{}\n", Json::Obj(cache).pretty());
 
-    Some(message.into_iter().collect())
+    Some(Refreshed {
+        cache: serde_json::from_str(&text).ok()?,
+        ws,
+        text,
+        messages: message.into_iter().collect(),
+    })
 }
 
 /// What every repo's button refresh shares.
@@ -383,25 +430,21 @@ struct Old {
 }
 
 /// The previous cache: the empty one when the file is missing; None for a shape that is not accepted.
-fn old_cache(file: &Path) -> Option<Old> {
-    let text = match std::fs::read_to_string(file) {
-        Ok(ticket) => ticket,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Some(Old {
-                links: Json::Arr(Vec::new()),
-                branches: None,
-                rest_checked_at: None,
-                headline: None,
-                title: None,
-                buttons: None,
-                button_runs: None,
-                priority: None,
-                priority_icon: None,
-            });
-        }
-        Err(_) => return None,
+fn old_cache(held: Option<&Value>) -> Option<Old> {
+    let Some(value) = held else {
+        return Some(Old {
+            links: Json::Arr(Vec::new()),
+            branches: None,
+            rest_checked_at: None,
+            headline: None,
+            title: None,
+            buttons: None,
+            button_runs: None,
+            priority: None,
+            priority_icon: None,
+        });
     };
-    let raw = parse(&text)?;
+    let raw = parse(&value.to_string())?;
     let kind = |key: &str, ok: fn(&Json) -> bool| raw.get(key).is_none_or(ok);
     let well_formed = raw.fields().is_some()
         && ["headline", "title", "message", "priority", "priorityIcon"]
@@ -677,7 +720,6 @@ pub(crate) fn write_atomic(file: &Path, text: &str) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::Cli;
     use pretty_assertions::assert_eq;
 
     const STATE: &str = r#"{"version":1,"workspaces":{"ws":{"repos":{"app":{"branch":"feat/x"},"lib":{}}},"pr":{"repos":{"app":{"branch":"b","pr":4}}}}}"#;
@@ -708,12 +750,22 @@ mod tests {
         }
     }
 
-    fn refreshed(env: &Env, args: &[&str]) -> (Exit, Option<String>) {
-        let exit = run(env, &Cli, args, &|| None, &mut |_| {});
-        let text = std::fs::read_to_string(env.meta().join("top/ws.json")).ok();
-        let masked = text.map(|ticket| ticket.lines().map(mask_at).collect::<Vec<_>>().join("\n"));
+    fn refreshed(env: &Env, args: &[&str]) -> Option<String> {
+        let held = |ws: &str| {
+            let file = env.meta().join(format!("top/{ws}.json"));
 
-        (exit, masked)
+            serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+        };
+        let found = read_live(env, args, &|| None, &held)?;
+
+        Some(
+            found
+                .text
+                .lines()
+                .map(mask_at)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
     }
 
     #[test]
@@ -723,7 +775,7 @@ mod tests {
 
         let want = "{\n  \"links\": [\n    {\n      \"label\": \"ENG-1\",\n      \"url\": \"u\"\n    }\n  ],\n  \"branches\": {\n    \"app\": \"feat/x\"\n  },\n  \"at\": 0,\n  \"headline\": \"ENG-1 old\",\n  \"priority\": \"normal\",\n  \"priorityIcon\": \"\u{f070b}\",\n  \"prsOpen\": false\n}";
 
-        assert_eq!(refreshed(&env, &[]), (Exit::Code(0), Some(want.to_owned())));
+        assert_eq!(refreshed(&env, &[]), Some(want.to_owned()));
     }
 
     #[test]
@@ -734,7 +786,7 @@ mod tests {
 
         assert_eq!(
             refreshed(&env, &["--ws", "ws", "--force"]),
-            (Exit::Code(0), Some(want.to_owned()))
+            Some(want.to_owned())
         );
     }
 
@@ -748,12 +800,11 @@ mod tests {
         ];
 
         for (args, why) in cases {
-            assert_eq!(refreshed(&env, args), (Exit::Fallback, None), "{why}");
+            assert_eq!(refreshed(&env, args), None, "{why}");
         }
 
         let (_d, env) = fixture(STATE, Some("{\"links\":[],\"at\":1.5}"));
-        std::fs::write(env.meta().join("top/ws.json"), "{\"links\":[],\"at\":1.5}").unwrap();
-        assert_eq!(run(&env, &Cli, &[], &|| None, &mut |_| {}), Exit::Fallback);
+        assert_eq!(refreshed(&env, &[]), None);
     }
 
     #[test]
@@ -767,6 +818,6 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(refreshed(&env, &[]), (Exit::Fallback, None));
+        assert_eq!(refreshed(&env, &[]), None);
     }
 }

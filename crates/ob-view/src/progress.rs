@@ -206,8 +206,8 @@ fn model(progress: &Progress) -> StateProgress {
 /// The least advanced claimed PR, else pre-PR work; a merged cache is done. `busy` turns a failed current cell into a
 /// running one.
 #[must_use]
-pub(crate) fn of(meta: &Path, ws: &str, busy: bool) -> StateProgress {
-    let cache = caches::top(meta, ws).cache;
+pub(crate) fn of(meta: &Path, ws: &str, held: Option<&Value>, busy: bool) -> StateProgress {
+    let cache = caches::top(held, ws).cache;
     let merged = !cache.merged.is_empty();
     let base = ProgressFacts {
         phase: phase_record(meta, ws),

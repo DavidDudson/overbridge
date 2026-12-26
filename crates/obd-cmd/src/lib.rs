@@ -3,6 +3,7 @@
 
 use ob_cli::Env;
 pub use ob_work::{Exit, Io};
+use obd::top_store::TopStore;
 
 mod jsnum;
 mod priority;
@@ -15,6 +16,20 @@ mod watch;
 pub type Stored<'run> = &'run dyn Fn() -> Option<ob_proc::usage::Snapshot>;
 
 pub type Machine<'run> = &'run dyn Fn() -> Option<serde_json::Value>;
+
+pub type Views<'run> = (Machine<'run>, Machine<'run>);
+
+fn held_tops(tops: Machine<'_>) -> TopStore {
+    let store = TopStore::default();
+
+    if let Some(serde_json::Value::Object(all)) = tops() {
+        for (ws, cache) in all {
+            store.offer(&ws, cache);
+        }
+    }
+
+    store
+}
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
@@ -33,13 +48,13 @@ pub fn run(
     args: &[String],
     io: &mut Io<'_>,
     stored: Stored<'_>,
-    machine: Machine<'_>,
+    (machine, tops): Views<'_>,
 ) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
-        ["priority", rest @ ..] => priority::run(env, rest, io, machine),
-        ["reclaim", rest @ ..] => reclaim::run(env, rest, io, stored, machine),
+        ["priority", rest @ ..] => priority::run(env, rest, io, (machine, tops)),
+        ["reclaim", rest @ ..] => reclaim::run(env, rest, io, stored, (machine, tops)),
         ["reap", rest @ ..] => reap::run(env, rest, io),
         ["usage", rest @ ..] => usage::run(env, rest, io, stored),
         ["watch", rest @ ..] => watch::run(env, rest, io, machine),

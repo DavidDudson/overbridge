@@ -55,7 +55,7 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
     if is_mcp(&args) {
-        return ob_mcp::run_child().map_err(anyhow::Error::from);
+        return ob_mcp::run_child(worklist_cmd::top).map_err(anyhow::Error::from);
     }
 
     if matches!(args.as_slice(), [flag] if flag == "--version" || flag == "-V") {
@@ -286,6 +286,8 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             hand: &worklist_cmd::hand,
             list: &worklist_cmd::old_list,
             hand_list: &worklist_cmd::hand_list,
+            top: &worklist_cmd::top,
+            hand_top: &worklist_cmd::hand_top,
         };
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
             ob_cli::refresh::Exit::Code(code) => Some(code),
@@ -702,7 +704,8 @@ impl PerfHost {
 
         self.local
             .refresh(now, force, || {
-                ob_history_native::fold_perf(meta, ob_task::counts_of).map_err(|why| why.0)
+                ob_history_native::fold_perf(meta, ob_task::counts_of, &worklist_cmd::top)
+                    .map_err(|why| why.0)
             })
             .map_err(|why| format!("perf views not rebuilt: {why}"))
     }
@@ -743,7 +746,8 @@ impl ob_perf_cmd::Host for PerfHost {
         let meta = &self.meta;
 
         self.local.views(served, now, || {
-            ob_history_native::fold_perf(meta, ob_task::counts_of).map_err(|why| why.0)
+            ob_history_native::fold_perf(meta, ob_task::counts_of, &worklist_cmd::top)
+                .map_err(|why| why.0)
         })
     }
 
@@ -822,6 +826,7 @@ fn sidebar(args: &[std::ffi::OsString]) -> Option<i32> {
             list: worklist_cmd::list,
             remove: &remove,
             machine: &top_cmd::machine_view,
+            top: worklist_cmd::top,
             err: &mut stderr,
         },
     )
@@ -840,6 +845,7 @@ fn begin_removal(
         now_ms: epoch_ms(),
         mux,
         spawn: &spawn,
+        top: &worklist_cmd::top,
     };
     let begin = ob_life::Begin {
         previous: None,
@@ -1527,7 +1533,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
         },
         &stored_usage,
-        &top_cmd::machine_view,
+        (&top_cmd::machine_view, &top_cmd::top_views),
     );
     std::io::stdout().flush().unwrap_or_default();
 
@@ -1681,14 +1687,18 @@ fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
 
 /// None when `args` is not `history`; once it is, it always exits.
 fn history(args: &[std::ffi::OsString]) -> Option<i32> {
-    served(args, "history", ob_history_native::serve_cli)
+    served(args, "history", |argv, meta| {
+        ob_history_native::serve_cli(argv, meta, &worklist_cmd::top)
+    })
 }
 
 fn stats(args: &[std::ffi::OsString]) -> Option<i32> {
     if args.get(1)? != "export" {
         return None;
     }
-    served(args, "stats", ob_history_native::serve_export_cli)
+    served(args, "stats", |argv, meta| {
+        ob_history_native::serve_export_cli(argv, meta, &worklist_cmd::top)
+    })
 }
 
 /// None when `args` does not start with `name`.
