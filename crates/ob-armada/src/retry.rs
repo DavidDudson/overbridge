@@ -127,7 +127,11 @@ mod tests {
     use crate::testing::{armada, put};
 
     #[rstest]
-    #[case::read_failure("app#1: could not read from github: HTTP 502", Status::Pending, Some(61_000))]
+    #[case::read_failure(
+        "app#1: could not read from github: HTTP 502",
+        Status::Pending,
+        Some(61_000)
+    )]
     #[case::rate_limit("API rate limit exceeded", Status::Pending, Some(61_000))]
     #[case::child_timeout("overbridge timed out after 600s", Status::Pending, Some(61_000))]
     #[case::not_found("1: not found in github", Status::Stalled, None)]
@@ -166,7 +170,9 @@ mod tests {
 
         assert_eq!(
             first,
-            ["Armada fleet: app#1 is stuck and 2 item(s) wait on it (2, 3). no reason recorded. It needs you: fix it, then `overbridge armada retry fleet app#1`. Tell the user."]
+            [
+                "Armada fleet: app#1 is stuck and 2 item(s) wait on it (2, 3). no reason recorded. It needs you: fix it, then `overbridge armada retry fleet app#1`. Tell the user."
+            ]
         );
         assert_eq!(stuck(&mut fleet), []);
     }

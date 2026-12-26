@@ -284,7 +284,10 @@ mod tests {
             item.retry_at = Some(1000);
         }
 
-        assert_eq!(plan(&fleet, limits).iter().map(word).collect::<Vec<_>>(), want);
+        assert_eq!(
+            plan(&fleet, limits).iter().map(word).collect::<Vec<_>>(),
+            want
+        );
     }
 
     const DIAMOND: &[(&str, &[&str])] =
