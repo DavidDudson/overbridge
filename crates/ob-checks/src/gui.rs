@@ -5,6 +5,7 @@ use ob_checkq::estimate::format_duration;
 use ob_checkq::ticket::file_name;
 use ob_checkq::watch::Outcome;
 use ob_history::calls::Call;
+use ob_history::calls::filtered;
 use ob_history::filter::Criteria;
 use ob_history::num::to_f64;
 use ob_proto::gui::Figure;
@@ -19,7 +20,7 @@ use crate::queue::queue_cells;
 use crate::recent::{millis, outcome, recent_cells};
 use crate::{
     CALLS_WINDOW_MS, CheckRow, RECENT_WINDOW_MS, RecentCheck, Source, Tool, call_columns, call_key,
-    filter_calls, filter_checks, queue_columns, recent_columns, recent_key,
+    filter_checks, queue_columns, recent_columns, recent_key,
 };
 
 const RETRIED: Criteria = Criteria {
@@ -195,7 +196,7 @@ fn calls(
 ) -> Checks {
     let window = window.unwrap_or("1h");
     let found = source.calls(tool, since(window, now), now);
-    let retried: BTreeSet<String> = filter_calls(&found, &RETRIED)
+    let retried: BTreeSet<String> = filtered(&found, &RETRIED)
         .iter()
         .map(call_key)
         .collect();
