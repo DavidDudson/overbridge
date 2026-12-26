@@ -76,6 +76,7 @@ pub enum ViewKey {
     /// Diff of the workspace's repo folders.
     Diff(String),
     DiffPanel(String),
+    CheckViews(String),
     Procs,
     Thread,
 }
@@ -164,6 +165,7 @@ impl ViewKey {
             Self::Held(ws) => format!("/view/held/{ws}"),
             Self::Diff(ws) => format!("/view/diff/{ws}"),
             Self::DiffPanel(ws) => format!("/view/diff-panel/{ws}"),
+            Self::CheckViews(view) => format!("/view/checks/{view}"),
             Self::Procs => "/view/procs".to_owned(),
             Self::Thread => "/view/thread".to_owned(),
         }
@@ -221,6 +223,7 @@ mod tests {
     #[case::stats(ViewKey::Stats, "/view/stats")]
     #[case::proposals(ViewKey::Proposals, "/view/proposals")]
     #[case::procs(ViewKey::Procs, "/view/procs")]
+    #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]
     fn a_view_has_the_path_the_server_serves(#[case] key: ViewKey, #[case] want: &str) {
         assert_eq!(key.path(), want);
     }

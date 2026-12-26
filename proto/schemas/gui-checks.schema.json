@@ -1,0 +1,161 @@
+{
+  "$defs": {
+    "Column": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "numeric": {
+          "type": "boolean"
+        },
+        "startsAsc": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "numeric",
+        "startsAsc"
+      ],
+      "type": "object"
+    },
+    "Row": {
+      "properties": {
+        "cells": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "chars": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string"
+        },
+        "ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "retried": {
+          "type": "boolean"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "sort": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SortValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone"
+        }
+      },
+      "required": [
+        "key",
+        "cells",
+        "sort",
+        "tone",
+        "running",
+        "failed",
+        "retried"
+      ],
+      "type": "object"
+    },
+    "SortValue": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "Tone": {
+      "examples": [
+        "plain",
+        "ok",
+        "failed",
+        "running",
+        "warn",
+        "muted",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "ViewName": {
+      "examples": [
+        "queue",
+        "runs",
+        "bash",
+        "repl",
+        "tools",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "clear": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "columns": {
+      "items": {
+        "$ref": "#/$defs/Column"
+      },
+      "type": "array"
+    },
+    "fault": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/Row"
+      },
+      "type": "array"
+    },
+    "view": {
+      "$ref": "#/$defs/ViewName"
+    },
+    "window": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "view",
+    "columns",
+    "rows"
+  ],
+  "title": "Checks",
+  "type": "object"
+}

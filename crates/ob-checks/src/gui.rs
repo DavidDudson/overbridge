@@ -1,0 +1,233 @@
+use std::collections::BTreeSet;
+
+use num_traits::ToPrimitive as _;
+use ob_checkq::estimate::format_duration;
+use ob_checkq::ticket::file_name;
+use ob_checkq::watch::Outcome;
+use ob_history::calls::Call;
+use ob_history::filter::Criteria;
+use ob_history::num::to_f64;
+use ob_proto::gui::Figure;
+use ob_proto::gui::checks::{
+    Checks, Column as ChecksColumn, Row as ChecksRow, SortValue as ChecksSort, Tone as ChecksTone,
+    ViewName as ChecksViewName,
+};
+use ob_table::{Cell, Column, Kind};
+
+use crate::calls::{call_cells, took_ms};
+use crate::queue::queue_cells;
+use crate::recent::{millis, outcome, recent_cells};
+use crate::{
+    CALLS_WINDOW_MS, CheckRow, RECENT_WINDOW_MS, RecentCheck, Source, Tool, call_columns, call_key,
+    filter_calls, filter_checks, queue_columns, recent_columns, recent_key,
+};
+
+const RETRIED: Criteria = Criteria {
+    slower_than_ms: None,
+    failed: false,
+    retried: true,
+    larger_than_chars: None,
+};
+
+fn since(window: &str, now: i64) -> i64 {
+    let back = match window {
+        "1h" => CALLS_WINDOW_MS,
+        "24h" => RECENT_WINDOW_MS,
+        "7d" => RECENT_WINDOW_MS.saturating_mul(7),
+        _ => return 0,
+    };
+
+    now.saturating_sub(back)
+}
+
+fn columns<T>(columns: &[Column<T>]) -> Vec<ChecksColumn> {
+    columns
+        .iter()
+        .map(|column| ChecksColumn {
+            label: column.label.to_owned(),
+            numeric: column.kind == Kind::Number,
+            starts_asc: column.starts_asc,
+        })
+        .collect()
+}
+
+fn sorts<T>(columns: &[Column<T>], row: &T) -> Vec<Option<ChecksSort>> {
+    columns
+        .iter()
+        .map(|column| {
+            (column.value)(row).map(|cell| match cell {
+                Cell::Number(value) => ChecksSort::Number(Figure::from(to_f64(value))),
+                Cell::Float(value) => ChecksSort::Number(Figure::from(value)),
+                Cell::Text(text) => ChecksSort::Text(text),
+            })
+        })
+        .collect()
+}
+
+fn queue_row(row: &CheckRow, columns: &[Column<CheckRow>], now: i64) -> ChecksRow {
+    ChecksRow {
+        key: file_name(&row.ticket),
+        cells: queue_cells(row, now).into(),
+        sort: sorts(columns, row),
+        tone: if row.running {
+            ChecksTone::Running
+        } else {
+            ChecksTone::Plain
+        },
+        running: row.running,
+        failed: false,
+        retried: false,
+        ms: None,
+        chars: None,
+    }
+}
+
+fn run_row(
+    row: &RecentCheck,
+    columns: &[Column<RecentCheck>],
+    retried: &BTreeSet<String>,
+    now: i64,
+) -> ChecksRow {
+    let ended = outcome(&row.record);
+    let key = recent_key(row);
+
+    ChecksRow {
+        cells: recent_cells(row, now).into(),
+        sort: sorts(columns, row),
+        tone: match ended {
+            Outcome::Passed => ChecksTone::Ok,
+            Outcome::Failed | Outcome::TimedOut | Outcome::Stalled => ChecksTone::Failed,
+            Outcome::GaveUp => ChecksTone::Warn,
+            Outcome::Killed => ChecksTone::Muted,
+        },
+        running: false,
+        failed: ended != Outcome::Passed,
+        retried: retried.contains(&key),
+        ms: Some(millis(&row.record.run_ms)),
+        chars: None,
+        key,
+    }
+}
+
+fn call_row(
+    call: &Call,
+    columns: &[Column<Call>],
+    retried: &BTreeSet<String>,
+    all: bool,
+    now: i64,
+) -> ChecksRow {
+    let key = call_key(call);
+    let cells = call_cells(call, now)
+        .into_iter()
+        .enumerate()
+        .filter(|(at, _)| all || *at != 2)
+        .map(|(_, cell)| cell)
+        .collect();
+
+    ChecksRow {
+        cells,
+        sort: sorts(columns, call),
+        tone: match (call.end, call.failed) {
+            (None, _) => ChecksTone::Running,
+            (_, true) => ChecksTone::Failed,
+            _ => ChecksTone::Ok,
+        },
+        running: call.end.is_none(),
+        failed: call.failed,
+        retried: retried.contains(&key),
+        ms: took_ms(call).and_then(|ms| ms.max(0.0).to_u64()),
+        chars: (call.out.is_some() || call.err.is_some())
+            .then(|| Figure::from(call.out.unwrap_or(0.0) + call.err.unwrap_or(0.0))),
+        key,
+    }
+}
+
+fn queue(source: &mut dyn Source, now: i64) -> Checks {
+    let data = source.queue(now);
+    let shown = queue_columns();
+
+    Checks {
+        view: ChecksViewName::Queue,
+        window: None,
+        columns: columns(&shown),
+        rows: data
+            .rows
+            .iter()
+            .map(|row| queue_row(row, &shown, now))
+            .collect(),
+        clear: data
+            .estimates
+            .clear_ms
+            .filter(|ms| *ms > 0)
+            .map(format_duration),
+        fault: data.fault,
+    }
+}
+
+fn runs(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
+    let window = window.unwrap_or("24h");
+    let found = source.checks(since(window, now), now);
+    let retried: BTreeSet<String> = filter_checks(&found, &RETRIED)
+        .iter()
+        .map(recent_key)
+        .collect();
+    let shown = recent_columns();
+
+    Checks {
+        view: ChecksViewName::Runs,
+        window: Some(window.to_owned()),
+        columns: columns(&shown),
+        rows: found
+            .iter()
+            .map(|row| run_row(row, &shown, &retried, now))
+            .collect(),
+        clear: None,
+        fault: None,
+    }
+}
+
+fn calls(
+    source: &mut dyn Source,
+    view: ChecksViewName,
+    tool: Tool,
+    window: Option<&str>,
+    now: i64,
+) -> Checks {
+    let window = window.unwrap_or("1h");
+    let found = source.calls(tool, since(window, now), now);
+    let retried: BTreeSet<String> = filter_calls(&found, &RETRIED)
+        .iter()
+        .map(call_key)
+        .collect();
+    let all = tool == Tool::All;
+    let shown = call_columns(all);
+
+    Checks {
+        view,
+        window: Some(window.to_owned()),
+        columns: columns(&shown),
+        rows: found
+            .iter()
+            .map(|call| call_row(call, &shown, &retried, all, now))
+            .collect(),
+        clear: None,
+        fault: None,
+    }
+}
+
+#[must_use]
+pub fn model_of(
+    source: &mut dyn Source,
+    view: ChecksViewName,
+    window: Option<&str>,
+    now: i64,
+) -> Option<Checks> {
+    Some(match view {
+        ChecksViewName::Queue => queue(source, now),
+        ChecksViewName::Runs => runs(source, window, now),
+        ChecksViewName::Bash => calls(source, view, Tool::Bash, window, now),
+        ChecksViewName::Repl => calls(source, view, Tool::Repl, window, now),
+        ChecksViewName::Tools => calls(source, view, Tool::All, window, now),
+        ChecksViewName::Unknown => return None,
+    })
+}

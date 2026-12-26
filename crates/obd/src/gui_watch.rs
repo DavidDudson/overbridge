@@ -11,11 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 11] = [
+const WATCHED_DIRS: [&str; 13] = [
     "",
     "agent",
     "diff-panel",
     "check-queue",
+    "history",
     "inbox",
     "decorators",
     "propose",
@@ -97,9 +98,10 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
+        "history" => vec!["checks:history".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
-            vec!["checks".to_owned()]
+            vec!["checks".to_owned(), "checks:queue".to_owned()]
         }
         // a review workspace is named after its repo, which may hold a dot
         "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, |ws| {
@@ -464,8 +466,8 @@ mod tests {
     #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]
     #[case("requests", "r1.tmp", &[])]
-    #[case("check-queue", "000000000000001-2.json", &["checks"])]
-    #[case("check-queue", "order.state", &["checks"])]
+    #[case("check-queue", "000000000000001-2.json", &["checks", "checks:queue"])]
+    #[case("check-queue", "order.state", &["checks", "checks:queue"])]
     #[case("check-queue", ".order.state.tmp", &[])]
     #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("decorators", "a.b.json", &["sidebar"])]
@@ -483,6 +485,8 @@ mod tests {
     #[case("diff-panel", "ws1.edits.jsonl", &[])]
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
+    #[case("check-queue", "000000000001000-7.json.tmp", &[])]
+    #[case("history", "ws1.jsonl", &["checks:history"])]
     #[case("elsewhere", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,

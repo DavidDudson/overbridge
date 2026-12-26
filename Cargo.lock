@@ -5601,6 +5601,7 @@ dependencies = [
  "ob-gui-api",
  "ob-proto",
  "ob-section",
+ "ob-table",
  "ob-units",
  "ob-worklist",
  "pretty_assertions",

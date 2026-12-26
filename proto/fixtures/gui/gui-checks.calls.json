@@ -1,0 +1,97 @@
+{
+  "view": "bash",
+  "window": "1h",
+  "columns": [
+    {
+      "label": "started",
+      "numeric": true,
+      "startsAsc": true
+    },
+    {
+      "label": "workspace",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "result",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "took",
+      "numeric": true,
+      "startsAsc": false
+    },
+    {
+      "label": "context",
+      "numeric": true,
+      "startsAsc": false
+    },
+    {
+      "label": "class",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "what",
+      "numeric": false,
+      "startsAsc": false
+    }
+  ],
+  "rows": [
+    {
+      "key": "fix-login:t1",
+      "cells": [
+        "2m00s ago",
+        "fix-login",
+        "✓ ok",
+        "1m12s",
+        "+2k",
+        "test",
+        "cargo test -p web"
+      ],
+      "sort": [
+        -2000,
+        "fix-login",
+        "✓ ok",
+        72000,
+        2000,
+        "test",
+        "cargo test -p web"
+      ],
+      "tone": "ok",
+      "running": false,
+      "failed": false,
+      "retried": false,
+      "ms": 72000,
+      "chars": 8000
+    },
+    {
+      "key": "dark-mode:t2",
+      "cells": [
+        "6m00s ago",
+        "dark-mode",
+        "✗ failed",
+        "3s",
+        "-",
+        "search",
+        "rg -n theme src"
+      ],
+      "sort": [
+        -1000,
+        "dark-mode",
+        "✗ failed",
+        3000,
+        null,
+        "search",
+        "rg -n theme src"
+      ],
+      "tone": "failed",
+      "running": false,
+      "failed": true,
+      "retried": true,
+      "ms": 3000,
+      "chars": 64000
+    }
+  ]
+}

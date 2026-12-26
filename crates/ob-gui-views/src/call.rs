@@ -22,6 +22,8 @@ const START: &str = "start";
 
 const SILENCE_TOGGLE: &str = "silence-toggle";
 const BINDING_RUN: &str = "binding-run";
+const CHECK_MOVE: &str = "check-move";
+const CHECK_KILL: &str = "check-kill";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
@@ -89,6 +91,19 @@ pub(crate) fn binding_run_call(
         call.args.insert("text".to_owned(), text.into());
     }
     call
+}
+
+#[must_use]
+pub fn check_move_call(ticket: &str, step: &str) -> ActionCall {
+    ActionCall::new(
+        CHECK_MOVE,
+        [("id", ticket.into()), ("to", step.into())],
+    )
+}
+
+#[must_use]
+pub fn check_kill_call(ticket: &str) -> ActionCall {
+    ActionCall::new(CHECK_KILL, [("id", ticket.into())])
 }
 
 /// The composer's message.

@@ -23,6 +23,7 @@ pub(crate) enum Place {
     Requests,
     Running,
     Perf,
+    Checks,
     Top,
     Turns,
     Diff,
@@ -118,6 +119,26 @@ const PERF: &[Row] = &[
     row(&["n"], "Keep the check"),
     row(&["r"], "Reload"),
     row(&["tab"], "Next findings table or call filter"),
+    CLOSE,
+];
+const CHECKS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
+    row(&["v"], "Next view"),
+    row(&[">", "]"], "Sort by the next column"),
+    row(&["<", "["], "Sort by the previous column"),
+    row(&["S"], "Flip the sort"),
+    row(&["r"], "Read again"),
+    row(&["w"], "Next time window"),
+    row(&["/"], "Next filter"),
+    row(&["t"], "Next filter threshold"),
+    row(&["K"], "Move a waiting check up"),
+    row(&["J"], "Move it down"),
+    row(&["T"], "Move it to the top"),
+    row(&["B"], "Move it to the bottom"),
+    row(&["d"], "Kill the check, then y"),
     CLOSE,
 ];
 const REQUESTS: &[Row] = &[
@@ -272,12 +293,13 @@ const COMPOSER: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 12] = [
+const PANES: [(Place, &str, &[Row]); 13] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Requests, "Requests", REQUESTS),
     (Place::Running, "Running", RUNNING),
     (Place::Perf, "Perf", PERF),
+    (Place::Checks, "Checks", CHECKS),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -469,8 +491,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        Fetch, FetchError, HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane, RequestsPane,
-        TopPane, TurnsPane, WorklistPane,
+        ChecksPane, Fetch, FetchError, HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane,
+        RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -593,6 +615,18 @@ mod tests {
                     .collect(),
             ),
             (
+                Place::Checks,
+                taken(true, |key| {
+                    let mut runs = ChecksPane::new();
+                    runs.key(&Key {
+                        name: "v".to_owned(),
+                        modifiers: Modifiers::NONE,
+                    });
+                    ChecksPane::new().key(key) == KeyOutcome::Consumed
+                        || runs.key(key) == KeyOutcome::Consumed
+                }),
+            ),
+            (
                 Place::Top,
                 taken(false, consumes(|| Box::new(TopPane::new("ws")))),
             ),
@@ -639,9 +673,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 15);
+        assert_eq!(from_window.len(), 16);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 15);
+        assert_eq!(from_diff.len(), 16);
     }
 
     #[test]

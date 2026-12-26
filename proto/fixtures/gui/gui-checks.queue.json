@@ -1,0 +1,118 @@
+{
+  "view": "queue",
+  "columns": [
+    {
+      "label": "#",
+      "numeric": true,
+      "startsAsc": true
+    },
+    {
+      "label": "workspace",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "repo",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "state",
+      "numeric": true,
+      "startsAsc": false
+    },
+    {
+      "label": "est",
+      "numeric": true,
+      "startsAsc": false
+    },
+    {
+      "label": "eta",
+      "numeric": true,
+      "startsAsc": true
+    },
+    {
+      "label": "command",
+      "numeric": false,
+      "startsAsc": false
+    }
+  ],
+  "rows": [
+    {
+      "key": "000000000001000-11.json",
+      "cells": [
+        "●",
+        "fix-login",
+        "web",
+        "▶ 42s",
+        "~1m30s",
+        "done ~48s",
+        "nx test web"
+      ],
+      "sort": [
+        0,
+        "fix-login",
+        "web",
+        -1000,
+        90000,
+        48000,
+        "nx test web"
+      ],
+      "tone": "running",
+      "running": true,
+      "failed": false,
+      "retried": false
+    },
+    {
+      "key": "000000000002000-12.json",
+      "cells": [
+        "",
+        "dark-mode",
+        "api",
+        "⧗ 12s",
+        "?",
+        "start ~48s",
+        "cargo test -p api"
+      ],
+      "sort": [
+        1,
+        "dark-mode",
+        "api",
+        -2000,
+        null,
+        48000,
+        "cargo test -p api"
+      ],
+      "tone": "plain",
+      "running": false,
+      "failed": false,
+      "retried": false
+    },
+    {
+      "key": "000000000003000-13.json",
+      "cells": [
+        "",
+        "billing",
+        "web",
+        "⧗ 3s",
+        "~20s",
+        "start ~2m18s",
+        "eslint src"
+      ],
+      "sort": [
+        2,
+        "billing",
+        "web",
+        -3000,
+        20000,
+        138000,
+        "eslint src"
+      ],
+      "tone": "plain",
+      "running": false,
+      "failed": false,
+      "retried": false
+    }
+  ],
+  "clear": "2m38s"
+}

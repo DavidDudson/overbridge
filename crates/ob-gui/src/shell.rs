@@ -295,8 +295,8 @@ pub(crate) struct Shell {
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
-    reviews_scroll: ScrollHandle,
     held_scroll: ScrollHandle,
+    pane_scrolls: PaneScrolls,
     review_diff: ReviewDiff,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
@@ -444,8 +444,8 @@ impl Shell {
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
-            reviews_scroll: ScrollHandle::new(),
             held_scroll: ScrollHandle::new(),
+            pane_scrolls: PaneScrolls::default(),
             review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
@@ -1634,6 +1634,7 @@ impl Shell {
             Overlay::Tab(Tab::Work) => Place::Work,
             Overlay::Tab(Tab::Prs) => Place::Reviews,
             Overlay::Tab(Tab::Perf) => Place::Perf,
+            Overlay::Tab(Tab::Checks) => Place::Checks,
             Overlay::Tab(Tab::Running) => Place::Running,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
@@ -2016,6 +2017,7 @@ impl Shell {
                 .await;
             this.update(cx, |shell, cx| {
                 shell.tab_answered(reply, result);
+                shell.reread_checks(cx);
                 cx.notify();
             })
             .unwrap_or_default();
@@ -2073,12 +2075,40 @@ impl Shell {
         let Some(first) = rows.iter().position(|row| row.selected) else {
             return;
         };
-        let line = if first < self.reviews_scroll.top_item() {
+        let line = if first < self.pane_scrolls.reviews.top_item() {
             first
         } else {
             rows.iter().rposition(|row| row.selected).unwrap_or(first)
         };
-        self.reviews_scroll.scroll_to_item(line);
+        self.pane_scrolls.reviews.scroll_to_item(line);
+    }
+
+    fn reread_checks(&mut self, cx: &Context<'_, Self>) {
+        if self.tabs.take_checks_read() {
+            self.read_tab(Tab::Checks, cx);
+        }
+    }
+
+    fn follow_list(&mut self, tab: Tab, outcome: KeyOutcome, cx: &Context<'_, Self>) {
+        if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+            self.reveal_review();
+        }
+        if tab == Tab::Checks {
+            self.follow_checks(outcome, cx);
+        }
+    }
+
+    fn follow_checks(&mut self, outcome: KeyOutcome, cx: &Context<'_, Self>) {
+        self.reread_checks(cx);
+        if outcome != KeyOutcome::Ignored
+            && let Some(row) = self
+                .tabs
+                .lines(Tab::Checks)
+                .iter()
+                .position(|line| line.selected)
+        {
+            self.pane_scrolls.checks.scroll_to_item(row);
+        }
     }
 
     fn tail_log(&self, cx: &Context<'_, Self>) {
@@ -2194,9 +2224,7 @@ impl Shell {
             if let Some((from, call)) = self.tabs.take_call() {
                 self.post_tab_call(from, call, cx);
             }
-            if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
-                self.reveal_review();
-            }
+            self.follow_list(tab, outcome, cx);
             if let Some(goto) = self.tabs.take_open() {
                 self.follow(goto, window, cx);
             }
@@ -2310,6 +2338,14 @@ impl Shell {
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
+            Event::ChecksStale { queue } => {
+                if self.overlay == Overlay::Tab(Tab::Checks)
+                    && self.tabs.checks_shows_queue() == queue
+                {
+                    self.read_tab(Tab::Checks, cx);
+                }
+                false
+            }
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 let changed = if key == ViewKey::Procs {
                     self.tab_read(&key, body, cx);
@@ -2954,6 +2990,7 @@ impl Shell {
         self.review_diff.mark(self.tabs.held().model());
         let held = self.tabs.held().view();
         let width = f32::from(window.viewport_size().width);
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
         let beside = review_list(width);
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close (D)", cx);
@@ -2965,7 +3002,7 @@ impl Shell {
                 .overflow_y_scroll()
                 .track_scroll(&self.held_scroll)
         });
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
         let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
             return div()
                 .size_full()
@@ -3101,6 +3138,10 @@ impl Shell {
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
             return Some(self.reviews_area(&rows, window, cx));
+        }
+        if self.overlay == Overlay::Tab(Tab::Checks) {
+            let lines = lines_view::scrolled(&rows, &self.theme, &self.pane_scrolls.checks);
+            return Some(lines.into_any_element());
         }
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
@@ -5839,6 +5880,12 @@ impl Shell {
             .children(self.shortcuts_layer(cx))
             .into_any_element()
     }
+}
+
+#[derive(Default)]
+struct PaneScrolls {
+    reviews: ScrollHandle,
+    checks: ScrollHandle,
 }
 
 #[derive(Debug, PartialEq, Eq)]

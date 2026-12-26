@@ -19,6 +19,7 @@ use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
+use crate::checks_view;
 use crate::files::meta_dir;
 use crate::handler::Reply;
 use crate::spawn_run;
@@ -27,7 +28,7 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 21] = [
+const BUILT: [&str; 22] = [
     "apps",
     "apps-usage",
     "bindings",
@@ -49,6 +50,7 @@ const BUILT: [&str; 21] = [
     "procs",
     "usage",
     "machine",
+    "checks",
 ];
 
 /// The config sections a frontend may read from `GET /view/config/<section>`: the tunables of its
@@ -97,6 +99,13 @@ fn bindings(root: &Path) -> Result<Value, ViewError> {
     };
 
     serde_json::to_value(model).map_err(|err| ViewError::State(err.to_string()))
+}
+
+fn checks(meta: &Path, rest: &str) -> Result<Value, ViewError> {
+    let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+
+    checks_view::model(&mut checks_view::disk(meta), rest, now)
+        .ok_or_else(|| ViewError::NoView(rest.to_owned()))
 }
 
 fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewError> {
@@ -258,6 +267,7 @@ pub(crate) async fn answer(
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
             "bindings" => bindings(&root),
+            _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
                 let mut settings = Settings::of(&root_config(&root));
@@ -346,6 +356,7 @@ mod tests {
             ViewKey::AppsUsage,
             ViewKey::Held(ws()),
             ViewKey::Diff(ws()),
+            ViewKey::CheckViews("queue".to_owned()),
         ];
 
         let unserved: Vec<String> = keys

@@ -4,8 +4,8 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget,
-    ViewKey, ViewLine, WorklistPane,
+    ActionCall, ChecksPane, Fetch as _, FetchError, Goto, HeldPane, PerfPane, PrKind, PrsPane,
+    ReviewTarget, ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -24,16 +24,18 @@ pub(crate) enum Tab {
     Running,
     /// `@perf`: the review statistics.
     Perf,
+    Checks,
     Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Work,
         Self::Prs,
         Self::Requests,
         Self::Running,
         Self::Perf,
+        Self::Checks,
         Self::Orchestrator,
     ];
 
@@ -45,6 +47,7 @@ impl Tab {
             Self::Requests => "@requests",
             Self::Running => "@running",
             Self::Perf => "@perf",
+            Self::Checks => "@checks",
             Self::Orchestrator => ORCHESTRATOR,
         }
     }
@@ -56,6 +59,7 @@ impl Tab {
             Self::Requests => "Requests",
             Self::Running => "Running",
             Self::Perf => "Perf",
+            Self::Checks => "Checks",
             Self::Orchestrator => "Orchestrator",
         }
     }
@@ -70,7 +74,7 @@ impl Tab {
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
-            Self::Perf | Self::Orchestrator => Vec::new(),
+            Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
     }
 }
@@ -120,6 +124,7 @@ pub(crate) struct Tabs {
     prs: PrsPane,
     held: HeldPane,
     perf: PerfPane,
+    checks: ChecksPane,
 }
 
 impl Tabs {
@@ -140,16 +145,24 @@ impl Tabs {
     }
 
     pub(crate) fn views(&self, tab: Tab) -> Vec<ViewKey> {
-        if tab == Tab::Perf {
-            self.perf.view_keys().to_vec()
-        } else {
-            tab.views()
+        match tab {
+            Tab::Perf => self.perf.view_keys().to_vec(),
+            Tab::Checks => vec![self.checks.view_key()],
+            Tab::Work | Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
         }
     }
 
     /// None until the list has been read.
     pub(crate) fn url_of(&self, repo: &str, number: u64) -> Option<&str> {
         self.prs.url_of(repo, number)
+    }
+
+    pub(crate) const fn checks_shows_queue(&self) -> bool {
+        self.checks.shows_queue()
+    }
+
+    pub(crate) const fn take_checks_read(&mut self) -> bool {
+        self.checks.take_read()
     }
 
     /// Returns whether to redraw.
@@ -163,6 +176,7 @@ impl Tabs {
             ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs | ViewKey::Checks => {
                 self.perf.refresh(&fetch, key)
             }
+            ViewKey::CheckViews(_) => *key == self.checks.view_key() && self.checks.refresh(&fetch),
             ViewKey::Worklist => self.work.refresh(&fetch),
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
@@ -189,6 +203,9 @@ impl Tabs {
 
         if let Some(call) = self.perf.checks_mut().take_call() {
             return Some((Tab::Perf, call));
+        }
+        if let Some(call) = self.checks.take_call() {
+            return Some((Tab::Checks, call));
         }
         self.held
             .take_call()
@@ -223,6 +240,7 @@ impl Tabs {
                 self.prs.posted(result.map(drop));
             }
             Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
+            Tab::Checks => self.checks.posted(result.map(drop)),
             Tab::Work | Tab::Requests | Tab::Running | Tab::Orchestrator => {
                 self.work.posted(result.map(drop));
             }
@@ -240,6 +258,7 @@ impl Tabs {
                 used @ KeyOutcome::Consumed => used,
             },
             Tab::Perf => self.perf.key(key),
+            Tab::Checks => self.checks.key(key),
             Tab::Requests | Tab::Running | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
@@ -249,6 +268,7 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.perf.view(),
+            Tab::Checks => self.checks.view(),
             Tab::Requests | Tab::Running | Tab::Orchestrator => Vec::new(),
         }
     }
@@ -279,6 +299,7 @@ mod tests {
                 "Tab: @requests Requests",
                 "Tab: @running Running",
                 "Tab: @perf Perf",
+                "Tab: @checks Checks",
                 "Tab: @root Orchestrator",
             ]
         );
@@ -322,6 +343,28 @@ mod tests {
         assert!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())));
         assert_eq!(tabs.apply(&ViewKey::Stats, Ok(STATS.to_owned())), false);
         assert!(tabs.lines(Tab::Perf).len() > 2);
+    }
+
+    #[test]
+    fn the_checks_tab_reads_the_view_its_keys_chose_and_ignores_a_late_read_of_another() {
+        let mut tabs = Tabs::default();
+        let queue = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
+        let queue_key = ViewKey::CheckViews("queue".to_owned());
+
+        assert!(tabs.apply(&queue_key, Ok(queue.to_owned())));
+        tabs.key(
+            Tab::Checks,
+            &Key {
+                name: "v".to_owned(),
+                modifiers: Modifiers::NONE,
+            },
+        );
+
+        assert_eq!(
+            tabs.views(Tab::Checks),
+            [ViewKey::CheckViews("runs".to_owned())]
+        );
+        assert_eq!(tabs.apply(&queue_key, Ok(queue.to_owned())), false);
     }
 
     #[test]

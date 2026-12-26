@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::agent::TurnSummary;
 
 pub mod check_queue;
+pub mod checks;
 mod figure;
 mod hide;
 pub mod perf;

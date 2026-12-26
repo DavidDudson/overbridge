@@ -49,7 +49,7 @@ pub fn recent_key(row: &RecentCheck) -> String {
     format!("{}@{}", row.ws, row.record.at)
 }
 
-fn outcome(record: &CheckRecord) -> Outcome {
+pub(crate) fn outcome(record: &CheckRecord) -> Outcome {
     outcome_of(
         i32::try_from(record.exit).unwrap_or(i32::MAX),
         record.killed == Some(true),
@@ -170,26 +170,38 @@ fn since(now: i64, at: u64) -> String {
     format_elapsed(now.saturating_sub(i64::try_from(at).unwrap_or(i64::MAX)))
 }
 
-fn row_text(row: &RecentCheck, now: i64) -> String {
+pub(crate) fn recent_cells(row: &RecentCheck, now: i64) -> [String; 8] {
     let record = &row.record;
     let run = millis(&record.run_ms);
 
     [
-        cell(&format!("{} ago", since(now, record.at)), AGO_COLUMNS),
-        column(&row.ws, WS_COLUMNS),
-        column(&record.repo, REPO_COLUMNS),
-        cell(&outcome_text(record), RESULT_COLUMNS),
-        cell(&format_duration(millis(&record.queued_ms)), TIME_COLUMNS),
-        cell(
-            &if run == 0 {
-                "-".to_owned()
-            } else {
-                format_duration(run)
-            },
-            TIME_COLUMNS,
-        ),
-        cell(&added_text(row), CTX_COLUMNS),
+        format!("{} ago", since(now, record.at)),
+        strip_control(&row.ws),
+        strip_control(&record.repo),
+        outcome_text(record),
+        format_duration(millis(&record.queued_ms)),
+        if run == 0 {
+            "-".to_owned()
+        } else {
+            format_duration(run)
+        },
+        added_text(row),
         strip_control(command_of(record)),
+    ]
+}
+
+fn row_text(row: &RecentCheck, now: i64) -> String {
+    let [ago, _, _, result, wait, run, added, command] = recent_cells(row, now);
+
+    [
+        cell(&ago, AGO_COLUMNS),
+        column(&row.ws, WS_COLUMNS),
+        column(&row.record.repo, REPO_COLUMNS),
+        cell(&result, RESULT_COLUMNS),
+        cell(&wait, TIME_COLUMNS),
+        cell(&run, TIME_COLUMNS),
+        cell(&added, CTX_COLUMNS),
+        command,
     ]
     .join(" ")
 }

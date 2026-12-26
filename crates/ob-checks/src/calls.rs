@@ -30,7 +30,7 @@ fn whole_ms(ms: f64) -> u64 {
     ms.max(0.0).to_u64().unwrap_or(0)
 }
 
-fn took_ms(call: &Call) -> Option<f64> {
+pub(crate) fn took_ms(call: &Call) -> Option<f64> {
     call.end.map(|end| end - call.start)
 }
 
@@ -101,33 +101,39 @@ pub fn call_columns(all: bool) -> Vec<Column<Call>> {
     columns
 }
 
-fn row_text(call: &Call, now: i64, all: bool) -> String {
+pub(crate) fn call_cells(call: &Call, now: i64) -> [String; 8] {
     let context = added(call)
         .and_then(|count| count.to_i64())
         .map_or_else(|| "-".to_owned(), |count| format!("+{}", token_text(count)));
-    let mut parts = vec![
-        cell(
-            &format!(
-                "{} ago",
-                format_duration(whole_ms(to_f64(now) - call.start))
-            ),
-            AGO_COLUMNS,
+
+    [
+        format!(
+            "{} ago",
+            format_duration(whole_ms(to_f64(now) - call.start))
         ),
-        column(&call.ws, WS_COLUMNS),
-    ];
+        strip_control(&call.ws),
+        strip_control(&call.tool),
+        result_of(call).to_owned(),
+        took_ms(call).map_or_else(|| "-".to_owned(), |ms| format_duration(whole_ms(ms))),
+        context,
+        strip_control(call.cls.as_deref().unwrap_or("")),
+        strip_control(call.label.as_deref().unwrap_or(&call.tool)),
+    ]
+}
+
+fn row_text(call: &Call, now: i64, all: bool) -> String {
+    let [ago, _, tool, result, elapsed, context, _, what] = call_cells(call, now);
+    let mut parts = vec![cell(&ago, AGO_COLUMNS), column(&call.ws, WS_COLUMNS)];
 
     if all {
-        parts.push(column(&strip_control(&call.tool), TOOL_COLUMNS));
+        parts.push(column(&tool, TOOL_COLUMNS));
     }
     parts.extend([
-        cell(result_of(call), RESULT_COLUMNS),
-        cell(
-            &took_ms(call).map_or_else(|| "-".to_owned(), |ms| format_duration(whole_ms(ms))),
-            TIME_COLUMNS,
-        ),
+        cell(&result, RESULT_COLUMNS),
+        cell(&elapsed, TIME_COLUMNS),
         cell(&format!("{context:>CTX_COLUMNS$}"), CTX_COLUMNS),
         cell(call.cls.as_deref().unwrap_or(""), CLASS_COLUMNS),
-        strip_control(call.label.as_deref().unwrap_or(&call.tool)),
+        what,
     ]);
 
     parts.join(" ")
