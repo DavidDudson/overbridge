@@ -316,7 +316,8 @@ fn steps_of_label(label: &str, local: &Value) -> Result<Value, String> {
 
     let settings = Settings {
         worklist: Some(std::sync::Arc::new(json!({"rows": [
-            {"repo": "r", "id": "7", "title": "t", "labels": [label]}
+            {"repo": "r", "id": "7", "title": "t", "labels": [label]},
+            {"repo": "other", "id": "7", "title": "t", "labels": ["spike"]}
         ]}))),
         ..Settings::of(&Value::Null)
     };
@@ -343,9 +344,9 @@ fn state_of<'a>(steps: &'a Value, key: &str) -> Option<&'a str> {
 #[test]
 fn the_card_lists_the_steps_the_kind_of_item_owes() -> Res {
     let none = json!({"v": 2});
-    let before = json!({"v": 2, "steps": {"receipts": {
+    let before = json!({"v": 2, "steps": {"repos": {"r": {"receipts": {
         "entries": 1, "benchmark": {"before": true, "baselineAt": 5}
-    }}});
+    }}}}});
 
     for (label, local, baseline) in [
         ("bug", &none, "not-needed"),

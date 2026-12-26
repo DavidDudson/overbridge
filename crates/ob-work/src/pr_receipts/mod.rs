@@ -514,7 +514,9 @@ fn note(env: &Env, ws: &str, words: &Words<'_>, now_ms: u64, published: bool) {
     let read = manifest.facts();
 
     ob_fs::update_progress(&env.meta(), ws, |facts| {
-        StepRecord::update_in(facts, |held| held.with_receipts(read, now_ms, published));
+        StepRecord::update_in(facts, words.repo, |held| {
+            held.with_receipts(read, now_ms, published)
+        });
     });
 }
 

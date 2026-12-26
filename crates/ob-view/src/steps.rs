@@ -42,25 +42,41 @@ impl Sources<'_> {
         self.state.get("workspaces")?.get(self.ws)
     }
 
-    /// The ids of the items the workspace works on: the ones its PR links name and the ones its branches start with.
-    fn items(&self) -> Vec<String> {
-        let linked = list(self.top, "links")
-            .filter_map(|link| text(link.get("item")?, "id").map(str::to_owned));
+    /// Whether the worklist row is an item the workspace works on: its repo's claimed branch starts with the id, or a PR
+    /// link of that repo names it.
+    fn works_on(&self, row: &Value) -> bool {
+        let Some(id) = text(row, "id") else {
+            return false;
+        };
+        let of_row = |repo: &str| {
+            text(row, "repo") == Some(repo)
+                || list(Some(row), "repos").any(|each| each.as_str() == Some(repo))
+        };
         let claimed = self
             .record()
             .and_then(|record| record.get("repos")?.as_object())
             .into_iter()
             .flatten()
-            .filter_map(|(_, claim)| ob_stacks::issue_of(text(claim, "branch")?))
-            .map(|number| number.to_string());
+            .filter(|(repo, _)| of_row(repo))
+            .filter_map(|(_, claim)| text(claim, "branch")?.rsplit('/').next())
+            .any(|slug| {
+                slug.strip_prefix(id)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+            });
 
-        linked.chain(claimed).collect()
+        claimed
+            || list(self.top, "links").any(|link| {
+                link.get("item").and_then(|item| text(item, "id")) == Some(id)
+                    && link
+                        .get("pr")
+                        .and_then(|pr| text(pr, "repo"))
+                        .is_none_or(of_row)
+            })
     }
 
     fn kind(&self) -> WorkKind {
-        let items = self.items();
         let rows: Vec<&Value> = list(self.work, "rows")
-            .filter(|row| text(row, "id").is_some_and(|id| items.iter().any(|item| item == id)))
+            .filter(|row| self.works_on(row))
             .collect();
         let labels: Vec<&str> = rows
             .iter()

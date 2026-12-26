@@ -401,17 +401,42 @@ fn the_record_keeps_the_first_baseline_and_the_other_facts() {
     };
     let mut facts = serde_json::json!({"v": 2, "checks": {}});
 
-    StepRecord::update_in(&mut facts, |held| held.with_receipts(read(false), 5, false));
-    StepRecord::update_in(&mut facts, |held| held.with_receipts(read(true), 9, true));
-    StepRecord::update_in(&mut facts, |held| held.with_receipts(read(true), 12, false));
+    StepRecord::update_in(&mut facts, "r", |held| {
+        held.with_receipts(read(false), 5, false)
+    });
+    StepRecord::update_in(&mut facts, "r", |held| {
+        held.with_receipts(read(true), 9, true)
+    });
+    StepRecord::update_in(&mut facts, "r", |held| {
+        held.with_receipts(read(true), 12, false)
+    });
 
     assert_eq!(
         facts,
-        serde_json::json!({"v": 2, "checks": {}, "steps": {"receipts": {
+        serde_json::json!({"v": 2, "checks": {}, "steps": {"repos": {"r": {"receipts": {
             "entries": 1, "captures": 0, "captured": 0, "waived": 0, "publishedAt": 9,
             "benchmark": {"started": false, "before": true, "after": true, "baselineAt": 5}
-        }}})
+        }}}}})
     );
+}
+
+#[test]
+fn a_changed_manifest_is_unpublished_and_repos_add_up() {
+    let read = |entries| ReceiptFacts {
+        entries,
+        ..ReceiptFacts::default()
+    };
+    let mut facts = serde_json::json!({"v": 2});
+
+    StepRecord::update_in(&mut facts, "a", |held| held.with_receipts(read(1), 5, true));
+    StepRecord::update_in(&mut facts, "a", |held| {
+        held.with_receipts(read(2), 9, false)
+    });
+    StepRecord::update_in(&mut facts, "b", |held| {
+        held.with_receipts(read(0), 9, false)
+    });
+
+    assert_eq!(StepRecord::in_facts(&facts).receipts, Some(read(2)));
 }
 
 #[test]

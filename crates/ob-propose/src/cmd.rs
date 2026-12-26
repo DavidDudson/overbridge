@@ -482,19 +482,16 @@ fn status(env: &Env<'_>) -> Reply {
     )
 }
 
-/// Empties the batch but keeps its next id: a reused id would get the first decision's answer back.
 /// Keep that a batch was settled, for the step list: the batch itself is gone.
 fn note_proposed(env: &Env<'_>) {
     let now_ms = (env.clock.now_ms)();
 
     ob_fs::update_progress(env.meta, env.ws, |facts| {
-        StepRecord::update_in(facts, |record| StepRecord {
-            proposed_at: Some(now_ms),
-            ..record
-        });
+        StepRecord::mark_proposed(facts, now_ms);
     });
 }
 
+/// Empties the batch but keeps its next id: a reused id would get the first decision's answer back.
 fn clear(env: &Env<'_>) -> Reply {
     let mut held = false;
     let cleared = update_batch::<String>(env.meta, env.ws, |mut batch| {

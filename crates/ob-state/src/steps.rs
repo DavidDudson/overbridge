@@ -3,6 +3,8 @@
 //! [`steps_of`] reads the progress bar's cells for the steps the bar already has, and [`StepFacts`] for the rest. Every
 //! step is always listed; one the work does not owe says why.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -129,31 +131,165 @@ pub struct StepRecord {
 }
 
 /// The key of the record in the progress facts.
-const RECORD_KEY: &str = "steps";
-/// The version of the progress facts the record sits in.
-const FACTS_VERSION: u64 = 2;
+impl ReceiptFacts {
+    /// Every repo's manifest as one: owed counts add up, and a side is done only when every repo's is.
+    fn together(each: &[&Self]) -> Option<Self> {
+        let sum = |count: fn(&Self) -> u32| {
+            each.iter()
+                .map(|one| count(one))
+                .fold(0, u32::saturating_add)
+        };
+        let owing: Vec<&&Self> = each.iter().filter(|one| one.entries > 0).collect();
+        let benchmarks: Vec<&BenchmarkFacts> = each
+            .iter()
+            .filter_map(|one| one.benchmark.as_ref())
+            .collect();
 
-impl StepRecord {
-    /// The record the progress facts hold; empty when they hold none.
-    #[must_use]
-    pub fn in_facts(facts: &serde_json::Value) -> Self {
+        (!each.is_empty()).then(|| Self {
+            entries: sum(|one| one.entries),
+            captures: sum(|one| one.captures),
+            captured: sum(|one| one.captured),
+            waived: sum(|one| one.waived),
+            benchmark: BenchmarkFacts::together(&benchmarks),
+            published_at: owing
+                .iter()
+                .map(|one| one.published_at)
+                .collect::<Option<Vec<_>>>()
+                .and_then(|times| times.into_iter().max()),
+        })
+    }
+}
+
+impl BenchmarkFacts {
+    fn together(each: &[&Self]) -> Option<Self> {
+        let first = each.first()?;
+        let owed: Vec<&&Self> = each.iter().filter(|one| one.waived.is_none()).collect();
+
+        if owed.is_empty() {
+            return Some((*first).clone());
+        }
+        Some(Self {
+            started: owed.iter().any(|one| one.started),
+            before: owed.iter().all(|one| one.before),
+            after: owed.iter().all(|one| one.after),
+            baseline_at: owed
+                .iter()
+                .map(|one| one.baseline_at)
+                .collect::<Option<Vec<_>>>()
+                .and_then(|times| times.into_iter().max()),
+            waived: None,
+        })
+    }
+}
+
+impl ShipFacts {
+    fn together(each: &[&Self]) -> Option<Self> {
+        (!each.is_empty()).then(|| Self {
+            local_review: each.iter().any(|one| one.local_review),
+            approvals: each
+                .iter()
+                .flat_map(|one| one.approvals.iter().cloned())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            code: each.iter().any(|one| one.code),
+            docs: each.iter().any(|one| one.docs),
+        })
+    }
+}
+
+/// What one repo's tools recorded.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct RepoRecord {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    receipts: Option<ReceiptFacts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ship: Option<ShipFacts>,
+}
+
+/// The record as the progress facts keep it.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Stored {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    repos: BTreeMap<String, RepoRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposed_at: Option<u64>,
+}
+
+impl Stored {
+    fn in_facts(facts: &serde_json::Value) -> Self {
         facts
             .get(RECORD_KEY)
             .and_then(|held| Self::deserialize(held).ok())
             .unwrap_or_default()
     }
 
-    /// Change the record in the progress facts, keeping every other fact.
-    pub fn update_in(facts: &mut serde_json::Value, change: impl FnOnce(Self) -> Self) {
-        let record = change(Self::in_facts(facts));
-
+    fn write(&self, facts: &mut serde_json::Value) {
         if !facts.is_object() {
             *facts = serde_json::json!({});
         }
-        if let (Some(root), Ok(held)) = (facts.as_object_mut(), serde_json::to_value(record)) {
+        if let (Some(root), Ok(held)) = (facts.as_object_mut(), serde_json::to_value(self)) {
             root.entry("v").or_insert_with(|| FACTS_VERSION.into());
             root.insert(RECORD_KEY.to_owned(), held);
         }
+    }
+}
+
+const RECORD_KEY: &str = "steps";
+/// The version of the progress facts the record sits in.
+const FACTS_VERSION: u64 = 2;
+
+impl StepRecord {
+    /// The record the progress facts hold, every repo's receipts and branch taken together.
+    #[must_use]
+    pub fn in_facts(facts: &serde_json::Value) -> Self {
+        let held = Stored::in_facts(facts);
+        let receipts: Vec<&ReceiptFacts> = held
+            .repos
+            .values()
+            .filter_map(|repo| repo.receipts.as_ref())
+            .collect();
+        let ships: Vec<&ShipFacts> = held
+            .repos
+            .values()
+            .filter_map(|repo| repo.ship.as_ref())
+            .collect();
+
+        Self {
+            receipts: ReceiptFacts::together(&receipts),
+            ship: ShipFacts::together(&ships),
+            proposed_at: held.proposed_at,
+        }
+    }
+
+    /// Change what one repo recorded in the progress facts, keeping every other fact.
+    pub fn update_in(facts: &mut serde_json::Value, repo: &str, change: impl FnOnce(Self) -> Self) {
+        let mut held = Stored::in_facts(facts);
+        let slot = held.repos.remove(repo).unwrap_or_default();
+        let changed = change(Self {
+            receipts: slot.receipts,
+            ship: slot.ship,
+            proposed_at: None,
+        });
+
+        held.repos.insert(
+            repo.to_owned(),
+            RepoRecord {
+                receipts: changed.receipts,
+                ship: changed.ship,
+            },
+        );
+        held.write(facts);
+    }
+
+    /// Keep that a proposal batch was cleared at `at_ms`.
+    pub fn mark_proposed(facts: &mut serde_json::Value, at_ms: u64) {
+        let mut held = Stored::in_facts(facts);
+
+        held.proposed_at = Some(at_ms);
+        held.write(facts);
     }
 
     /// With the manifest as `pr receipts` just read it. The first read of a full baseline with no after run is kept as the
@@ -167,9 +303,12 @@ impl StepRecord {
                 .and_then(|each| each.benchmark.as_ref()?.baseline_at)
                 .or_else(|| (bench.before && !bench.after).then_some(at_ms));
         }
+        // the PR holds what was published only while the manifest still reads the same
+        read.published_at = held.and_then(|each| each.published_at);
+        let unchanged = held == Some(&read);
         read.published_at = published
             .then_some(at_ms)
-            .or_else(|| held.and_then(|each| each.published_at));
+            .or_else(|| read.published_at.filter(|_| unchanged));
 
         Self {
             receipts: Some(read),
@@ -667,6 +806,8 @@ impl Derivation<'_> {
         let (state, reason) = match (told.0, no_code) {
             (StepState::Done, _) if merged && self.unrecorded(key) => without(),
             (StepState::Done, _) => told,
+            // a batch waiting on the user waits whatever the work ships
+            (StepState::Running, _) if !merged && key == StepKey::Proposals => told,
             (_, Some(why)) if own => unneeded(why),
             (StepState::Pending | StepState::Running | StepState::Failed, _) if merged => without(),
             (

@@ -180,15 +180,20 @@ impl Real<'_> {
         ) else {
             return;
         };
-        let changed = self.git(&["diff", "--name-only", &format!("{base}...HEAD")]);
+        // the working tree counts too: `ship prepare` runs before the commit
+        let changed = self.git(&["diff", "--name-only", "--merge-base", &base]);
+        let new = self.git(&["ls-files", "--others", "--exclude-standard"]);
+        let Some(repo) = prepared.get("repo").and_then(Value::as_str) else {
+            return;
+        };
 
-        if !changed.ok {
+        if !changed.ok || !new.ok {
             return;
         }
-        let ship = ship_facts(prepared, &changed.stdout);
+        let ship = ship_facts(prepared, &format!("{}\n{}", changed.stdout, new.stdout));
 
         ob_fs::update_progress(&self.env.meta(), ws, |facts| {
-            StepRecord::update_in(facts, |held| StepRecord {
+            StepRecord::update_in(facts, repo, |held| StepRecord {
                 ship: Some(ship),
                 ..held
             });

@@ -120,7 +120,7 @@ Call `mcp__overbridge__phase {"phase": "implement"}` (add `"stack": "<n>/<m>"` f
 
 Then, however the plan was approved, add one task per step of its approach: `mcp__overbridge__task_add {"title": "<step>"}`. Add `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
 
-- Write the plan's receipts to `receipts.json` (`../ship-pr/receipts.md`) and capture every `before` first, while the old behaviour still runs. A `perf` receipt takes the plan's baseline as its `before` and its target as `target`. Then run the receipts check (`"check": true`) before you change code, so the step list records that the baseline came first.
+- Write the plan's receipts to `receipts.json` (`../ship-pr/receipts.md`) and capture every `before` first, while the old behaviour still runs. A `perf` receipt takes the plan's baseline as its `before` and its target as `target`. Then run the receipts check (`"check": true`) before you change code, so the step list records that the baseline came first. It reports the missing `after` evidence as gaps at this point: do not fix or waive those now.
 - Follow the plan's order, riskiest first.
 - `overbridge task start` each step as you begin it and resolve it as it ends. Resolve a criterion `done` only once its proof passes, with the proof in `--note`. A re-plan resolves dropped steps `obsolete` and adds the new ones.
 - Surgical diff: every changed line traces to an acceptance criterion or the plan. Do not tidy neighbouring code; mention unrelated problems in the report. Remove only what your change orphaned.
