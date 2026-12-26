@@ -44,6 +44,7 @@ mcp__overbridge__release [any]                  overbridge release
 mcp__overbridge__cleanup_mark [workspace]       overbridge cleanup mark
 mcp__overbridge__local_review_ready [workspace] overbridge local-review ready
 mcp__overbridge__local_review_risk [workspace]  overbridge local-review risk
+mcp__overbridge__local_review_status [workspace]overbridge local-review status
 mcp__overbridge__local_review_clear [workspace] overbridge local-review clear
 mcp__overbridge__cleanup_unmark [workspace]     overbridge cleanup unmark
 mcp__overbridge__pr_record [workspace]          overbridge pr

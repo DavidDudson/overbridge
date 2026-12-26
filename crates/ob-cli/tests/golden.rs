@@ -334,6 +334,18 @@ fn ext_errors_fail_with_the_message(#[case] args: &[&str], #[case] message: &str
     );
 }
 
+#[test]
+fn a_guess_answer_with_no_words_is_refused() {
+    let out = native(&env("root", None).unwrap(), &["worklist", "guess"]);
+
+    assert_eq!(
+        out,
+        Outcome::Failed(
+            "usage: overbridge worklist guess <blocked> <blocker> link|not-blocked".to_owned()
+        )
+    );
+}
+
 /// A command added to `PORTED` needs a golden case.
 #[test]
 fn every_ported_command_has_a_golden_case() {
@@ -346,6 +358,7 @@ fn every_ported_command_has_a_golden_case() {
         .chain(LOGS_CASES.iter().map(|(_, args, _)| args.to_vec()))
         .chain(HELP_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(std::iter::once(vec!["native-tools", "json"]))
+        .chain(std::iter::once(vec!["worklist", "guess"]))
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()

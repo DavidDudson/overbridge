@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, PRS, REQUEST,
-    Route, SERVER, SIDEBAR, WORK, WORKLIST, is_mcp, route,
+    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MIGRATE, MODS, PERF, PORTED, PROPOSE, PROPOSE_UI, PRS,
+    REQUEST, Route, SERVER, SIDEBAR, WORK, WORKLIST, is_mcp, route,
 };
 use ob_cli::{Env, GitCli, Outcome};
 use ob_job::calls::CallRoute;
@@ -23,7 +23,7 @@ mod worklist_cmd;
 type Handled = Option<i32>;
 
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 23] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 24] = [
         shell_command,
         check,
         work,
@@ -40,6 +40,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         propose,
         propose_ui,
         mods,
+        migrate,
         daemon_command,
         server_command,
         history,
@@ -1391,6 +1392,45 @@ fn package_dir() -> Option<std::path::PathBuf> {
     ob_cli::package_dir(&|name| std::env::var(name).ok(), exe.as_deref())
 }
 
+/// None when the words are not `migrate`.
+fn migrate(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(MIGRATE, args) != Route::Rust {
+        return None;
+    }
+    // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+    let out = |line: &str| writeln!(std::io::stdout(), "{line}").unwrap_or_default();
+    let err = |line: &str| writeln!(std::io::stderr(), "{line}").unwrap_or_default();
+    let home = std::env::var_os("HOME");
+    let (Some(env), Some(home), Some(words)) = (
+        Env::from_process(),
+        home,
+        args.iter()
+            .map(|arg| arg.to_str().map(str::to_owned))
+            .collect::<Option<Vec<String>>>(),
+    ) else {
+        err("overbridge: migrate needs a workspaces root, HOME and text arguments");
+
+        return Some(1);
+    };
+
+    Some(ob_migrate::run(
+        &ob_migrate::Paths {
+            root: env.root,
+            home: home.into(),
+        },
+        ob_migrate::MIGRATIONS,
+        ob_migrate::Gates {
+            next_major: ob_proc::next_major(),
+            under_agent: ob_proc::under_agent(),
+        },
+        &ob_migrate::Io {
+            out: &out,
+            err: &err,
+        },
+        &words,
+    ))
+}
+
 /// None when the words are neither; every failure past the route is reported here.
 fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(MODS, args) != Route::Rust {
@@ -1425,7 +1465,8 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
         claude_config: std::env::var("CLAUDE_CONFIG_DIR").ok(),
         package: package_dir(),
         under_claude: ob_proc::under_agent(),
-        cli: vec![exe.to_string_lossy().into_owned()],
+        exe: std::fs::canonicalize(&exe).unwrap_or(exe),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
         now_ms: epoch_ms(),
     };
 

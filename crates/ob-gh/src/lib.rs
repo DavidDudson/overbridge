@@ -17,6 +17,7 @@ mod context_reads;
 mod context_store;
 mod files;
 mod gates;
+mod interdiff;
 mod item;
 mod listen_hint;
 mod mention;

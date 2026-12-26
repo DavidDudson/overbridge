@@ -95,6 +95,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
     check_worklist_project(pred, worklist_project.as_ref());
 
     let worklist_statuses = pred.string_list(pm, "worklist-statuses", path);
+    let joins = super::bool_or_true(pred, pm, "worklist-join", path);
     let branch_types = branch_types(pred, pm);
 
     let (Some(name), Some(project)) = (name, project.filter(|sval| !sval.is_empty())) else {
@@ -119,6 +120,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
             "worklistStatuses",
             worklist_statuses.map(|statuses| json!(statuses)),
         ),
+        ("worklistJoin", (!joins).then(|| Value::from(false))),
     ];
 
     out.extend(

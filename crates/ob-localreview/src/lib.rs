@@ -1,8 +1,9 @@
-//! The `local-review ready|risk|clear` marks behind the `local_review_*` tools: the mark on a workspace record in `state.json` that lists the work in the user's Local review tab.
+//! The `local-review ready|risk|status|clear` marks behind the `local_review_*` tools: the mark on a workspace record in `state.json` that lists the work in the user's Local review tab.
 //!
 //! No CLI subcommand; the MCP server calls [`run`].
 
 mod failure;
+mod listed;
 mod mark;
 mod rules;
 
@@ -11,9 +12,10 @@ use std::path::Path;
 use ob_git::{Backends, CliGit, Git, GitRead};
 
 use crate::failure::Failure;
+pub use crate::listed::{Probe, Unlisted, review_row};
 use crate::rules::RiskRequest;
 
-const USAGE: &str = "usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear";
+const USAGE: &str = "usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review status [--ws w] | local-review clear";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Env<'path> {
@@ -25,6 +27,8 @@ pub struct Env<'path> {
     pub name: Option<&'path str>,
     /// Milliseconds since the epoch.
     pub now_ms: u64,
+    /// Whether a process is running.
+    pub alive: fn(u32) -> bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +44,15 @@ impl Reply {
             code: 0,
             stdout: String::new(),
             stderr: format!("{line}\n"),
+        }
+    }
+
+    /// On stdout, which is what a tool call replies with.
+    fn said(line: &str) -> Self {
+        Self {
+            code: 0,
+            stdout: format!("{line}\n"),
+            stderr: String::new(),
         }
     }
 
@@ -121,13 +134,18 @@ pub(crate) fn run_with(argv: &[String], env: &Env<'_>, git: &impl GitRead) -> Re
     let words = argv.get(1..).unwrap_or_default();
     let outcome = match words.split_first() {
         Some((verb, flags)) => parse_flags(flags).and_then(|parsed| match verb.as_str() {
-            "ready" => mark::ready(env, git, parsed.ws, parsed.summary),
-            "risk" => mark::risk(env, git, parsed.ws, &parsed.request),
-            "clear" => mark::clear(env, parsed.ws),
+            "ready" => {
+                mark::ready(env, git, parsed.ws, parsed.summary).map(|line| Reply::said(&line))
+            }
+            "risk" => {
+                mark::risk(env, git, parsed.ws, &parsed.request).map(|line| Reply::done(&line))
+            }
+            "status" => mark::status(env, git, parsed.ws).map(|line| Reply::said(&line)),
+            "clear" => mark::clear(env, parsed.ws).map(|line| Reply::done(&line)),
             _ => Err(USAGE.into()),
         }),
         None => Err(USAGE.into()),
     };
 
-    outcome.map_or_else(|failure| Reply::failed(&failure), |line| Reply::done(&line))
+    outcome.unwrap_or_else(|failure| Reply::failed(&failure))
 }

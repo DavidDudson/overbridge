@@ -52,6 +52,10 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "description": "With worklist-project: the board Status values to list, e.g. [Backlog, Ready]. Default: every status except Done."
+        },
+        "worklist-join": {
+          "type": "boolean",
+          "description": "false keeps this repo's GitHub issues as their own rows of the work list, and its PRs unlinked, even when they name a Jira ticket. Default: true."
         }
       }
     },
