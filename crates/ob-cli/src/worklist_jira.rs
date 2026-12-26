@@ -259,8 +259,7 @@ fn epic_of<'a>(issue: &Info, known: &'a HashMap<String, Info>, depth: usize) -> 
     }
 }
 
-/// Tickets on one side of `issue`'s blocking links that are still open.
-fn open_linked(issue: &Value, side: &str) -> Result<Vec<String>, Fail> {
+fn linked_on<'a>(issue: &'a Value, side: &str) -> Result<Vec<(&'a str, &'a Value, bool)>, Fail> {
     let links = match issue.pointer("/fields/issueLinks") {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(arg)) => arg,
@@ -277,7 +276,7 @@ fn open_linked(issue: &Value, side: &str) -> Result<Vec<String>, Fail> {
         if name.as_deref() != Some("Blocks") && inward.as_deref() != Some("is blocked by") {
             continue;
         }
-        let Some(linked) = opt_obj(left.get(side))? else {
+        let Some(linked) = left.get(side).filter(|linked| !linked.is_null()) else {
             continue;
         };
         let status = opt_str(
@@ -290,18 +289,45 @@ fn open_linked(issue: &Value, side: &str) -> Result<Vec<String>, Fail> {
         )?
         .is_some_and(|count| !count.is_empty());
 
-        if status_from_column(status.as_deref(), &none) == "done" || resolved {
-            continue;
-        }
         let key = linked
             .get("key")
             .and_then(Value::as_str)
             .ok_or(Fail::Unsupported)?;
 
-        out.push(key.to_owned());
+        let finished = status_from_column(status.as_deref(), &none) == "done" || resolved;
+
+        out.push((key, linked, finished));
     }
 
     Ok(out)
+}
+
+/// Tickets on one side of `issue`'s blocking links that are still open.
+fn open_linked(issue: &Value, side: &str) -> Result<Vec<String>, Fail> {
+    Ok(linked_on(issue, side)?
+        .into_iter()
+        .filter(|&(_, _, finished)| !finished)
+        .map(|(key, _, _)| key.to_owned())
+        .collect())
+}
+
+fn finished_blockers(issue: &Value, base: Option<&str>) -> Result<Vec<Value>, Fail> {
+    linked_on(issue, "inwardIssue")?
+        .into_iter()
+        .filter(|&(_, _, finished)| finished)
+        .map(|(key, linked, _)| {
+            let title = opt_str(linked.pointer("/fields/summary"))?.unwrap_or_default();
+
+            Ok(json!({"id": key, "title": title, "url": browse_url(base, key)}))
+        })
+        .collect()
+}
+
+fn browse_url(base: Option<&str>, key: &str) -> String {
+    match base {
+        Some(base) if !base.is_empty() => format!("{base}/browse/{key}"),
+        _ => String::new(),
+    }
 }
 
 fn take_blocked(walk: &mut Walk<String>, issue: &Value) -> Result<(), Fail> {
@@ -447,6 +473,64 @@ fn add_epic_progress(ctx: &Ctx<'_>, rows: &mut [Value]) {
     }
 }
 
+const PARENT_BATCH: usize = 20;
+
+fn children_of(ctx: &Ctx<'_>, parents: &[&str]) -> Option<Vec<Value>> {
+    let jql = format!("project IS NOT EMPTY AND parent in ({})", parents.join(","));
+    let children = match search(ctx, &jql, "the subtasks") {
+        Err(Fail::Failed(why)) if why.contains(NO_RESULT) => Vec::new(),
+        found => found.ok()?,
+    };
+
+    (children.len() < SEARCH_PAGE).then_some(children)
+}
+
+fn add_subtask_progress(ctx: &Ctx<'_>, rows: &mut [Value]) {
+    for batch in rows.chunks_mut(PARENT_BATCH) {
+        let keys: Vec<&str> = batch
+            .iter()
+            .filter_map(|row| row.get("id").and_then(Value::as_str))
+            .collect();
+        let children = children_of(ctx, &keys).or_else(|| {
+            keys.iter()
+                .filter_map(|&key| children_of(ctx, &[key]))
+                .reduce(|mut all, more| {
+                    all.extend(more);
+                    all
+                })
+        });
+        let Some(children) = children else {
+            continue;
+        };
+        let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
+
+        for child in &children {
+            let Some(parent) = child.pointer("/fields/parent/key").and_then(Value::as_str) else {
+                continue;
+            };
+            let (done, total) = counts.entry(parent).or_default();
+
+            *done = done.saturating_add(usize::from(is_done(child)));
+            *total = total.saturating_add(1);
+        }
+
+        for row in batch {
+            let found = row
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|key| counts.get(key))
+                .copied();
+
+            if let (Some((done, total)), Value::Object(row)) = (found, row) {
+                row.insert(
+                    "subtaskProgress".to_owned(),
+                    json!({"done": done, "total": total}),
+                );
+            }
+        }
+    }
+}
+
 /// Open tickets assigned to the signed-in user in `project`, one row per ticket.
 ///
 /// # Errors
@@ -487,6 +571,7 @@ pub(crate) fn jira_rows(
         rows.push(ticket_row(&listing, issue, info)?);
     }
     add_epic_progress(ctx, &mut rows);
+    add_subtask_progress(ctx, &mut rows);
 
     Ok((rows, walk))
 }
@@ -580,13 +665,7 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
         ("repos", json!(repos)),
         ("id", json!(info.key)),
         ("title", json!(info.summary.clone().unwrap_or_default())),
-        (
-            "url",
-            json!(match base {
-                Some(byte) if !byte.is_empty() => format!("{byte}/browse/{}", info.key),
-                _ => String::new(),
-            }),
-        ),
+        ("url", json!(browse_url(base, &info.key))),
         (
             "status",
             json!(status_from_column(
@@ -616,6 +695,11 @@ fn ticket_row(listing: &Listing<'_>, issue: &Value, info: &Info) -> Result<Value
 
     if let Some(owner) = owner {
         row.push(("owner", json!(owner)));
+    }
+    let finished = finished_blockers(issue, base)?;
+
+    if !finished.is_empty() {
+        row.push(("finishedBlockers", Value::Array(finished)));
     }
 
     Ok(row_json(row))
@@ -669,6 +753,12 @@ mod tests {
         let runner = Fake {
             replies: vec![
                 (
+                    "parent in (ENG-2)",
+                    ok(
+                        r#"[{"key":"ENG-3","fields":{"status":{"name":"Done"},"parent":{"key":"ENG-2"}}},{"key":"ENG-4","fields":{"status":{"name":"To Do"},"parent":{"key":"ENG-2"}}}]"#,
+                    ),
+                ),
+                (
                     "project IS NOT EMPTY AND parent = ENG-0",
                     ok(
                         r#"[{"key":"ENG-1","fields":{"status":{"name":"Done"}}},{"key":"ENG-5","fields":{"status":{"name":"To Do"},"resolution":{"name":"Fixed"}}},{"key":"ENG-6","fields":{"status":{"name":"To Do"}}}]"#,
@@ -677,7 +767,7 @@ mod tests {
                 (
                     "issue list",
                     ok(
-                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"assignee":{"displayName":"Dee"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"status":{"name":"Done"}}}}]}}]"#,
+                        r#"[{"key":"ENG-2","fields":{"summary":"Sub","status":{"name":"In Progress"},"priority":{"name":"High"},"issueType":{"name":"Sub-task"},"labels":["x"],"parent":{"key":"ENG-1"},"assignee":{"displayName":"Dee"},"updated":"t","issueLinks":[{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-9","fields":{"status":{"name":"To Do"}}}},{"type":{"name":"Blocks"},"inwardIssue":{"key":"ENG-8","fields":{"summary":"Old","status":{"name":"Done"}}}}]}}]"#,
                     ),
                 ),
                 (
@@ -720,7 +810,9 @@ mod tests {
                 "url":"https://j.example/browse/ENG-2","status":"in-progress","labels":["x"],
                 "blockedBy":["ENG-9"],"updatedAt":"t","parent":"ENG-1","level":"subtask","epic":"ENG-0",
                 "epicTitle":"The epic","priority":1,"type":"Sub-task","owner":"Dee",
-                "epicProgress":{"done":2,"total":3}
+                "epicProgress":{"done":2,"total":3},
+                "subtaskProgress":{"done":1,"total":2},
+                "finishedBlockers":[{"id":"ENG-8","title":"Old","url":"https://j.example/browse/ENG-8"}]
             })]
         );
         assert_eq!(

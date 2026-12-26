@@ -3220,7 +3220,7 @@ impl Shell {
                 if work.graph_view().dragged() {
                     return false;
                 }
-                work.select(index);
+                work.pick_node(index);
             }
         }
 

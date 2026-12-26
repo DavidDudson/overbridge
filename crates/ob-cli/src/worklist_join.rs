@@ -190,7 +190,7 @@ fn extend(row: &mut Map<String, Value>, key: &str, more: Vec<Value>) {
 
 /// The fields of a row a ticket takes over only where it has none.
 fn facts_of(row: &Value) -> impl Iterator<Item = (&'static str, Value)> {
-    ["owner", "pr"]
+    ["owner", "pr", "subtaskProgress"]
         .into_iter()
         .filter_map(|name| Some((name, row.get(name)?.clone())))
 }
@@ -208,6 +208,7 @@ struct Joined {
     links: Vec<Value>,
     repos: Vec<Value>,
     blocked_by: Vec<Value>,
+    finished_blockers: Vec<Value>,
     /// The owner and PR read for the GitHub issue.
     facts: Vec<(&'static str, Value)>,
 }
@@ -312,6 +313,11 @@ pub(crate) fn carry_joined(
 
         if links.iter().any(|link| of(failed, text(link, "id"))) {
             extend(fields, "blockedBy", list(held, "blockedBy").to_vec());
+            extend(
+                fields,
+                "finishedBlockers",
+                list(held, "finishedBlockers").to_vec(),
+            );
             extend(fields, "labels", list(held, "labels").to_vec());
             extend(fields, "repos", list(held, "repos").to_vec());
             fill(fields, facts_of(held));
@@ -354,6 +360,8 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
         into.labels.extend(list(&row, "labels").iter().cloned());
         into.blocked_by
             .extend(list(&row, "blockedBy").iter().cloned());
+        into.finished_blockers
+            .extend(list(&row, "finishedBlockers").iter().cloned());
         into.facts.extend(facts_of(&row));
         aliases.insert(key, ticket.to_owned());
     }
@@ -398,6 +406,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
                         .collect();
                 }
                 realias(fields, &own, &aliases);
+                extend(fields, "finishedBlockers", into.finished_blockers);
                 extend(fields, "labels", into.labels);
                 extend(fields, "repos", into.repos);
                 extend(fields, "links", own_pulls);
