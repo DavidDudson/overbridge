@@ -37,7 +37,8 @@ pub use entries::{
 pub use facts::{Activity, CheckContext, MAX_FAILING, MainBreak, PrFacts, failing_checks};
 pub use hold::{DraftHold, draft_hold_of, fails_only_with_main, main_break_of};
 pub use mainred::{
-    MainRedError, MainStatus, main_red_query, parse_main_red, read_main_red, read_main_status,
+    CheckResult, MainCheck, MainRead, MainRedError, MainStatus, main_red_query, parse_main_red,
+    read_main_red, read_main_status,
 };
 pub use need::{Need, NeedKind, need_hash, needs_of, without_main_only};
 pub use nudge::{

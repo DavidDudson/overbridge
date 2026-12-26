@@ -52,7 +52,7 @@ use crate::removal;
 use crate::removal_view;
 use crate::sidebar::{Badge, block_name};
 use crate::state_plate::{PlateState, StatePlate};
-use ob_gui_api::{LimitRisk, MainState};
+use ob_gui_api::{LimitRisk, MainCi, MainState};
 
 use crate::status_bar::{Limit, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
@@ -607,11 +607,22 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
         heard: Rc::default(),
         components: None,
         build: daemon::own_build(),
-        mains: vec![
-            ("overbridge".into(), MainState::Passing),
-            ("nix-home".into(), MainState::Failing),
-            ("docs".into(), MainState::Running),
-        ],
+        mains: [
+            ("overbridge", MainState::Passing),
+            ("nix-home", MainState::Failing),
+            ("docs", MainState::Running),
+        ]
+        .map(|(repo, state)| MainCi {
+            repo: repo.to_owned(),
+            state,
+            branch: None,
+            head: None,
+            url: None,
+            at: None,
+            checks: Vec::new(),
+            unread: 0,
+        })
+        .into(),
         apps,
         limits: ["5 h", "Week"]
             .into_iter()
