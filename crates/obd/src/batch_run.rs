@@ -9,7 +9,7 @@
 //! `prs=<n>,<n>` in place of `pr=` answers `{prs: {<n>: {view}|{view: null}|{}}, error?}` from the same
 //! one call, and `force=1` reads past the held reply and a pause.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -78,6 +78,8 @@ pub(crate) struct Batcher<Gql> {
     gql: Arc<Gql>,
     cache: Cache<Prs>,
     wanted: Mutex<HashMap<String, BTreeSet<u64>>>,
+    /// Keys written to since their last read; a fetch already running may predate the write.
+    written: Mutex<HashSet<String>>,
     wiring: Wiring,
 }
 
@@ -88,7 +90,8 @@ impl<Gql> std::fmt::Debug for Batcher<Gql> {
 }
 
 fn key_of(repo: &str) -> String {
-    format!("gh:prs:{repo}")
+    // GitHub ignores case in a slug, and callers differ in it
+    format!("gh:prs:{}", repo.to_ascii_lowercase())
 }
 
 impl<Gql: GraphQl> Batcher<Gql> {
@@ -106,6 +109,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
             gql,
             cache,
             wanted: Mutex::new(HashMap::new()),
+            written: Mutex::new(HashSet::new()),
             wiring,
         })
     }
@@ -146,16 +150,28 @@ impl<Gql: GraphQl> Batcher<Gql> {
             i64::try_from(ttl_for(held.as_deref(), heads)).unwrap_or(i64::MAX),
             PR_STALE_MS,
         );
-        let opts = if force { opts.force() } else { opts };
-        let mut got = self
-            .cache
-            .get(&key, self.fetcher(repo), opts)
-            .await
-            .map_err(|err| err.to_string())?;
+        let wrote = self
+            .written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key);
+        let opts = if force || wrote { opts.force() } else { opts };
+        let read = self.cache.get(&key, self.fetcher(repo, force), opts).await;
+        // a failed re-read leaves the pre-write reply held, so the next read tries again
+        if wrote && read.as_ref().map_or(true, |got| got.error.is_some()) {
+            self.written
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(key.clone());
+        }
+        let mut got = read.map_err(|err| err.to_string())?;
         // a PR opened since the reply was read is not in it: read again once
         if numbers.iter().any(|number| !got.value.contains_key(number))
             && got.served != How::Stale
-            && let Ok(again) = self.cache.get(&key, self.fetcher(repo), opts.force()).await
+            && let Ok(again) = self
+                .cache
+                .get(&key, self.fetcher(repo, force), opts.force())
+                .await
         {
             got = again;
         }
@@ -169,16 +185,26 @@ impl<Gql: GraphQl> Batcher<Gql> {
     fn fetcher(
         self: &Arc<Self>,
         repo: &str,
+        force: bool,
     ) -> impl FnOnce() -> std::pin::Pin<Box<dyn Future<Output = Result<Prs, String>> + Send>>
     + Send
     + 'static {
         let me = Arc::clone(self);
         let repo = repo.to_owned();
 
-        move || Box::pin(async move { me.fetch(&repo).await })
+        move || Box::pin(async move { me.fetch(&repo, force).await })
     }
 
-    async fn fetch(&self, repo: &str) -> Result<Prs, String> {
+    fn forget(&self, repo: &str) {
+        let key = key_of(repo);
+        self.cache.forget(&key);
+        self.written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key);
+    }
+
+    async fn fetch(&self, repo: &str, force: bool) -> Result<Prs, String> {
         // the window lets refreshes that start together add their PRs before the call reads the set
         tokio::time::sleep(self.wiring.window).await;
         let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
@@ -195,7 +221,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
         for page in numbers.chunks(PRS_PER_QUERY) {
             let reply = self
                 .gql
-                .query(&batch_query(page), &variables, false)
+                .query(&batch_query(page), &variables, force)
                 .await
                 .map_err(|err| err.to_string())?;
             out.extend(
@@ -294,7 +320,7 @@ impl BatchHandle {
                 let batcher = Arc::clone(&batcher);
                 Box::pin(async move { reply_to(&batcher, ask).await })
             }),
-            forget: Arc::new(move |repo| held.cache.forget(&key_of(repo))),
+            forget: Arc::new(move |repo| held.forget(repo)),
         }
     }
 }
@@ -421,6 +447,7 @@ mod tests {
     struct Scripted {
         replies: Mutex<VecDeque<Result<Value, GhError>>>,
         queries: Mutex<Vec<String>>,
+        forced: Mutex<Vec<bool>>,
     }
 
     impl Scripted {
@@ -428,6 +455,7 @@ mod tests {
             Arc::new(Self {
                 replies: Mutex::new(replies.into()),
                 queries: Mutex::new(Vec::new()),
+                forced: Mutex::new(Vec::new()),
             })
         }
 
@@ -443,10 +471,13 @@ mod tests {
             &self,
             query: &str,
             _: &Value,
-            _: bool,
+            forced: bool,
         ) -> impl Future<Output = Result<Value, GhError>> + Send {
             if let Ok(mut sent) = self.queries.lock() {
                 sent.push(query.to_owned());
+            }
+            if let Ok(mut flags) = self.forced.lock() {
+                flags.push(forced);
             }
 
             std::future::ready(
@@ -559,18 +590,100 @@ mod tests {
     }
 
     #[rstest]
-    #[case::forced("&force=1", false)]
-    #[case::after_a_write("", true)]
+    #[case::forced("&force=1", None, true)]
+    #[case::after_a_write("", Some("o/r"), false)]
+    #[case::after_a_write_in_another_case("", Some("O/R"), false)]
     #[tokio::test]
-    async fn a_held_reply_is_read_again(#[case] suffix: &str, #[case] wrote: bool) {
+    async fn a_held_reply_is_read_again(
+        #[case] suffix: &str,
+        #[case] wrote: Option<&str>,
+        #[case] forced: bool,
+    ) {
         let gql = Scripted::new(vec![Ok(reply()), Ok(reply())]);
         let handle = batcher(&gql, vec![8, 9, 10, 11, 12], None);
         body(&handle, "repo=o/r&prs=7").await;
-        if wrote {
-            handle.forget("o/r");
+        if let Some(repo) = wrote {
+            handle.forget(repo);
         }
 
         body(&handle, &format!("repo=o/r&prs=7{suffix}")).await;
+
+        assert_eq!(gql.sent().len(), 2);
+        // a forced read reaches the client as one, so a pause there lets it through
+        assert_eq!(
+            gql.forced
+                .lock()
+                .ok()
+                .and_then(|flags| flags.last().copied()),
+            Some(forced)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_write_is_read_again_until_a_read_succeeds() {
+        let gql = Scripted::new(vec![Ok(reply()), Err(GhError::Transport("down".into()))]);
+        let writes: Arc<std::sync::OnceLock<BatchHandle>> = Arc::default();
+        let during = Arc::clone(&writes);
+        let calls = std::sync::atomic::AtomicBool::new(false);
+        let claimed = move |_: &str| {
+            let first = !calls.swap(true, std::sync::atomic::Ordering::SeqCst);
+            during
+                .get()
+                .filter(|_| first)
+                .into_iter()
+                .for_each(|held| held.forget("o/r"));
+
+            vec![8, 9, 10, 11, 12]
+        };
+        let handle = BatchHandle::new(Batcher::new(
+            Arc::clone(&gql),
+            Wiring {
+                claimed: Arc::new(claimed),
+                paused: Arc::new(|| None),
+                views: None,
+                window: Duration::ZERO,
+            },
+        ));
+        writes.set(handle.clone()).unwrap();
+
+        body(&handle, "repo=o/r&prs=7").await;
+        body(&handle, "repo=o/r&prs=7").await;
+        let (_, third) = body(&handle, "repo=o/r&prs=7").await;
+
+        // the third read did not take the reply as a plain hit
+        assert!(third["error"].is_string(), "{third}");
+    }
+
+    #[tokio::test]
+    async fn a_write_during_a_read_is_not_served_the_older_reply() {
+        let gql = Scripted::new(vec![Ok(reply()), Ok(reply())]);
+        let writes: Arc<std::sync::OnceLock<BatchHandle>> = Arc::default();
+        let during = Arc::clone(&writes);
+        let calls = std::sync::atomic::AtomicBool::new(false);
+        // asked from inside the first fetch, so the write lands while it runs
+        let claimed = move |_: &str| {
+            let first = !calls.swap(true, std::sync::atomic::Ordering::SeqCst);
+            during
+                .get()
+                .filter(|_| first)
+                .into_iter()
+                .for_each(|held| held.forget("o/r"));
+
+            vec![8, 9, 10, 11, 12]
+        };
+        let handle = BatchHandle::new(Batcher::new(
+            Arc::clone(&gql),
+            Wiring {
+                claimed: Arc::new(claimed),
+                paused: Arc::new(|| None),
+                views: None,
+                window: Duration::ZERO,
+            },
+        ));
+        writes.set(handle.clone()).unwrap();
+
+        body(&handle, "repo=o/r&prs=7").await;
+        body(&handle, "repo=o/r&prs=7").await;
 
         assert_eq!(gql.sent().len(), 2);
     }
