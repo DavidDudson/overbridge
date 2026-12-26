@@ -10,7 +10,10 @@ use ob_view::read::{Probe, Settings, Tops, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use serde_json::Value;
 
-use crate::rm_cache::Record;
+use crate::SessionApi;
+use crate::rm::listed_workspaces;
+use crate::rm_cache::{Record, held_top};
+use crate::rm_unsaved::work_list;
 
 fn text(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_owned)
@@ -43,20 +46,53 @@ fn ending(record: &Record, view: Option<&Value>, cause: &str, at: u64) -> End {
     }
 }
 
-/// How `ws` stands as it is removed.
-pub(crate) fn ending_of(
+/// What is known of a workspace about to be removed.
+pub(crate) struct Removal<'a> {
+    pub(crate) record: &'a Record,
+    pub(crate) top: Option<&'a Record>,
+    pub(crate) cause: &'a str,
+    pub(crate) obd: Option<&'a dyn SessionApi>,
+}
+
+/// The ending of a removal asked for directly; `None` when there is no such workspace.
+pub(crate) fn ending_now(
     env: &Env,
     ws: &str,
-    record: &Record,
-    top: Option<&Record>,
     cause: &str,
-) -> End {
+    obd: Option<&dyn SessionApi>,
+) -> Option<End> {
+    let record = listed_workspaces(env).ok()?.get(ws)?.as_object()?.clone();
+
+    let top = held_top(obd, ws);
+
+    Some(ending_of(
+        env,
+        ws,
+        &Removal {
+            record: &record,
+            top: top.as_ref(),
+            cause,
+            obd,
+        },
+    ))
+}
+
+/// How `ws` stands as it is removed.
+pub(crate) fn ending_of(env: &Env, ws: &str, removal: &Removal<'_>) -> End {
+    let Removal {
+        record,
+        top,
+        cause,
+        obd,
+    } = *removal;
     let root = std::fs::read_to_string(env.root.join("config.yml"))
         .ok()
         .and_then(|held| ob_config::parse_yaml(&held, "config.yml").ok())
         .unwrap_or(Value::Null);
     let mut settings = Settings::of(&root);
 
+    // an item's labels give its task type, as on the live card
+    settings.worklist = work_list(obd).map(Arc::new);
     settings.tops = top
         .map(|top| (ws.to_owned(), Arc::new(Value::Object(top.clone()))))
         .into_iter()

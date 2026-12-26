@@ -153,7 +153,14 @@ fn a_disposition_lands_on_the_finding_and_a_second_panel_keeps_it() {
         update(meta.path(), "w", "app", 1, |layer| {
             layer.review.get_or_insert_default().add(
                 ["correctness".to_owned()],
-                [("a1".to_owned(), "nit".to_owned())],
+                [Finding {
+                    id: "a1".to_owned(),
+                    severity: "nit".to_owned(),
+                    disposition: Disposition::Open,
+                    reason: None,
+                    summary: Some("unused import".to_owned()),
+                    location: Some("a.rs:3".to_owned()),
+                }],
             );
         })
         .unwrap();
@@ -181,6 +188,8 @@ fn a_disposition_lands_on_the_finding_and_a_second_panel_keeps_it() {
                 severity: "nit".to_owned(),
                 disposition: Disposition::Dismissed,
                 reason: Some("by design".to_owned()),
+                summary: Some("unused import".to_owned()),
+                location: Some("a.rs:3".to_owned()),
             }],
         })
     );

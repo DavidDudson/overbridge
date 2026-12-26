@@ -272,7 +272,21 @@ fn keep_outcome(meta: &Path, ws: &str, (record, stored): (&Value, &[Value]), now
     let findings = stored
         .iter()
         .filter(|one| text(one, "kind").as_deref() == Some("finding"))
-        .filter_map(|one| Some((text(one, "id")?, text(one, "severity")?)));
+        .filter_map(|one| {
+            let line = one.get("line").and_then(Value::as_u64);
+
+            Some(ob_fs::outcome::Finding {
+                id: text(one, "id")?,
+                severity: text(one, "severity")?,
+                disposition: ob_fs::outcome::Disposition::Open,
+                reason: None,
+                summary: text(one, "summary"),
+                location: text(one, "file").map(|file| match line {
+                    Some(line) => format!("{file}:{line}"),
+                    None => file,
+                }),
+            })
+        });
 
     drop(ob_fs::outcome::update(meta, ws, &repo, now, |layer| {
         layer.review.get_or_insert_default().add(personas, findings);

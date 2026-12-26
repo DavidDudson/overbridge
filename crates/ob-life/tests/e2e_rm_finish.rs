@@ -196,10 +196,39 @@ fn begin_marks_spawns_and_closes_the_tab_then_the_worker_removes_and_logs() -> R
         first_record(&after),
         [some("w1"), some("removed"), some("cleanup"), some("ci")]
     );
-    let record: Value =
-        serde_json::from_str(&std::fs::read_to_string(world.root.join(".overbridge/outcomes/w1.json"))?)?;
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/outcomes/w1.json"),
+    )?)?;
 
     assert_eq!(record["end"]["cause"], "cleanup");
+
+    Ok(())
+}
+
+#[test]
+fn a_direct_removal_writes_the_ending_too() -> Res<()> {
+    let server = Server::start("rmf-direct");
+    session(&server, &["w1"])?;
+    let world = world("rmfinishclean")?;
+    let home = world.root.join("home").display().to_string();
+
+    let got = drive(
+        &world,
+        None,
+        &args(&["rm", "w1", "--force"]),
+        &server.client("ob"),
+        &[("HOME", home.as_str())],
+    )?;
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/outcomes/w1.json"),
+    )?)?;
+
+    assert_eq!(
+        (got.code, record["end"]["cause"].as_str()),
+        (0, Some("kill")),
+        "{}",
+        got.err
+    );
 
     Ok(())
 }

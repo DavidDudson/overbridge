@@ -28,6 +28,11 @@ pub struct Finding {
     pub disposition: Disposition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// `file:line`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 /// One change put to the user for approval.
@@ -68,22 +73,20 @@ impl Review {
     pub fn add(
         &mut self,
         personas: impl IntoIterator<Item = String>,
-        findings: impl IntoIterator<Item = (String, String)>,
+        findings: impl IntoIterator<Item = Finding>,
     ) {
         for persona in personas {
             if !self.personas.contains(&persona) && self.personas.len() < MAX_ITEMS {
                 self.personas.push(persona);
             }
         }
-        for (id, severity) in findings {
-            if !self.findings.iter().any(|finding| finding.id == id)
+        for next in findings {
+            if !self.findings.iter().any(|finding| finding.id == next.id)
                 && self.findings.len() < MAX_ITEMS
             {
                 self.findings.push(Finding {
-                    id,
-                    severity,
-                    disposition: Disposition::Open,
-                    reason: None,
+                    summary: next.summary.as_deref().map(clipped),
+                    ..next
                 });
             }
         }

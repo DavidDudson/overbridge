@@ -476,10 +476,14 @@ fn finished_list(meta: &Path) -> Result<Value, ViewError> {
 }
 
 fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
+    let missing = || ViewError::NoWorkspace(ws.to_owned());
     let record = Some(ws)
         .filter(|ws| is_name(ws))
-        .and_then(|ws| ob_fs::outcome::read(meta, ws).ok().flatten())
-        .ok_or_else(|| ViewError::NoWorkspace(ws.to_owned()))?;
+        .ok_or_else(missing)
+        .and_then(|ws| {
+            ob_fs::outcome::read(meta, ws).map_err(|err| ViewError::State(err.to_string()))
+        })?
+        .ok_or_else(missing)?;
     let texts = record
         .layers
         .values()

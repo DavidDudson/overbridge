@@ -125,10 +125,17 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
 
     let meta = root.path().join(".overbridge");
     ob_fs::outcome::update(&meta, "alpha", "app", 1, |layer| {
-        layer
-            .review
-            .get_or_insert_default()
-            .add([], ["a", "b"].map(|id| (id.to_owned(), "nit".to_owned())));
+        layer.review.get_or_insert_default().add(
+            [],
+            ["a", "b"].map(|id| ob_fs::outcome::Finding {
+                id: id.to_owned(),
+                severity: "nit".to_owned(),
+                disposition: Disposition::Open,
+                reason: None,
+                summary: None,
+                location: None,
+            }),
+        );
     })
     .expect("record");
 

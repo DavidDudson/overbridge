@@ -219,8 +219,7 @@ fn receipt(input: &Input, one: &Receipt, body: &mut Body) {
         if is_image(file) {
             body.images.push(path);
         } else if let Some(text) = input.texts.get(file) {
-            // an image in captured text could fetch from anywhere when drawn
-            body.lines.push(format!("\n{}\n", text.replace("![", "[")));
+            body.lines.push(format!("\n{}\n", shown(file, text)));
         } else {
             body.links.push(FinishedLink {
                 label: one.title.clone(),
@@ -228,6 +227,36 @@ fn receipt(input: &Input, one: &Receipt, body: &mut Body) {
             });
         }
     }
+}
+
+/// A captured file as markdown: markdown without images, which could fetch from anywhere when drawn, and
+/// anything else fenced so that it reads as printed.
+fn shown(file: &str, text: &str) -> String {
+    if has_extension(file, &["md", "markdown"]) {
+        let parts: Vec<&str> = text.split('[').collect();
+        let last = parts.len().saturating_sub(1);
+        let safe: Vec<&str> = parts
+            .iter()
+            .enumerate()
+            .map(|(at, part)| {
+                if at < last {
+                    part.trim_end_matches('!')
+                } else {
+                    part
+                }
+            })
+            .collect();
+
+        return safe.join("[").replace('<', "\\<");
+    }
+    let longest = text
+        .split(|found| found != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    let fence = "`".repeat(longest.saturating_add(1).max(3));
+
+    format!("{fence}\n{}\n{fence}", text.trim_end_matches('\n'))
 }
 
 /// What `layer` recorded for `key`; `None` when that section was not recorded.
@@ -269,10 +298,16 @@ fn section(input: &Input, key: StepKey, layer: &Layer) -> Option<Body> {
                     .as_deref()
                     .map_or_else(String::new, |why| format!(", {}", plain(why)));
 
+                let what = finding.summary.as_deref().unwrap_or(&finding.id);
+                let location = finding
+                    .location
+                    .as_deref()
+                    .map_or_else(String::new, |at| format!(" ({})", plain(at)));
+
                 format!(
-                    "- {} {}: {became}{why}",
+                    "- {} {}{location}: {became}{why}",
                     plain(&finding.severity),
-                    plain(&finding.id)
+                    plain(what)
                 )
             }));
         }
@@ -413,5 +448,26 @@ pub fn summary(input: &Input) -> FinishedSummary {
         ended: ended(&input.record),
         at: ended_at(&input.record),
         steps,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::shown;
+
+    #[rstest]
+    #[case::image("a.md", "![x](u) !![y](v)", "[x](u) [y](v)")]
+    #[case::html("a.md", "<img src=u>", "\\<img src=u>")]
+    #[case::transcript("a.log", "# n\n", "```\n# n\n```")]
+    #[case::fence_inside("a.txt", "```x", "````\n```x\n````")]
+    fn captured_text_is_drawn_without_fetching_or_reflowing(
+        #[case] file: &str,
+        #[case] text: &str,
+        #[case] want: &str,
+    ) {
+        assert_eq!(shown(file, text), want);
     }
 }
