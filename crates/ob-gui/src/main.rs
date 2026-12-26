@@ -22,6 +22,7 @@ mod context_gauge;
 mod context_ring;
 mod controller;
 mod controls;
+mod count_badge;
 mod daemon;
 mod diff_column;
 mod diffs;

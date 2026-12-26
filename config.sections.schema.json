@@ -865,6 +865,11 @@
           "type": "boolean",
           "default": false
         },
+        "cursor-blink": {
+          "description": "Whether the cursor of the focused terminal pane blinks.",
+          "type": "boolean",
+          "default": true
+        },
         "list-width": {
           "description": "The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.",
           "type": "integer",

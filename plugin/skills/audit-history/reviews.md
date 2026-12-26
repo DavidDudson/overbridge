@@ -7,11 +7,13 @@ Read-only: read recorded findings, propose changes. Edit and file nothing unless
 Use a window long enough to be typical (30 days), and say which one you used.
 
 ```sh
-overbridge findings stats --days 30 --json     # per source, reviewer and source/category: found, actioned, noise, reasons, overlap; the source matrix
+overbridge findings stats --days 30 --json     # per party (persona, other bot or source), reviewer and party/category: found, actioned, noise, reasons, overlap; the party matrix
 overbridge findings stats --days 30            # the same as text, for the summary
 overbridge findings ls --days 30 --full --json # every finding with its full text, state and decision note
 overbridge findings taxonomy                   # what each reason means and which count as noise
 ```
+
+Source row keys are not `--source` values: `findings ls --source` takes the stored source (`panel`, `other-bot`, ...).
 
 No findings: say so and stop. Panels record theirs at `review aggregate`, bots' at `findings ingest` (pickup runs it), and decisions at `findings dispose`.
 
@@ -19,7 +21,7 @@ Reading the numbers:
 
 - **actioned** and **noise** are shares of *decided* findings (actioned plus not-actioned except `needs-human`). **open** is the rest: a high open share means capture is being skipped: fix that before judging a reviewer.
 - **noise** counts every not-actioned reason except `deferred-followup` and `needs-human`.
-- **overlap** is the share of a row's findings that another source (another reviewer, on the reviewer rows) also raised; **unique** is the rest. **uniqueActioned** (in the JSON) is what only that reviewer gave and someone acted on.
+- **overlap** is the share of a row's findings that another persona, bot or tool (another reviewer, on the reviewer rows) also raised; **unique** is the rest. **uniqueActioned** (in the JSON) is what only that reviewer gave and someone acted on.
 - **ignored** is the last-resort reason. A reviewer or a workspace with many `ignored` means the taxonomy is not being used: say so, and read those notes.
 
 ## 2. Find the noise

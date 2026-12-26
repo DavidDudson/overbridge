@@ -239,6 +239,15 @@ impl Draw {
     }
 }
 
+/// None when nothing runs, which leaves the item out.
+fn apps_label(running: u32) -> Option<String> {
+    match running {
+        0 => None,
+        1 => Some("1 app running".to_owned()),
+        count => Some(format!("{count} apps running")),
+    }
+}
+
 fn row(gap: u16) -> Div {
     div()
         .flex()
@@ -275,11 +284,7 @@ impl RenderOnce for StatusBar {
                     draw.item(id, None).child(draw.mark(state)).child(name)
                 }))
         });
-        let apps = facts.apps.map(|running| match running {
-            0 => "No apps running".to_owned(),
-            1 => "1 app running".to_owned(),
-            count => format!("{count} apps running"),
-        });
+        let apps = facts.apps.and_then(apps_label);
         let limits = facts.limits.into_iter().map(|limit| {
             let id = SharedString::from(format!("status-limit-{}", limit.name));
             let item = draw
@@ -407,6 +412,18 @@ mod tests {
         ];
         for (risk, expected) in cases {
             assert_eq!(spent_token(risk), expected, "{risk:?}");
+        }
+    }
+
+    #[test]
+    fn apps_item_is_left_out_when_nothing_runs() {
+        let cases = [
+            (0, None),
+            (1, Some("1 app running")),
+            (3, Some("3 apps running")),
+        ];
+        for (running, expected) in cases {
+            assert_eq!(apps_label(running).as_deref(), expected, "{running}");
         }
     }
 

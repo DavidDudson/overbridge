@@ -184,7 +184,7 @@ impl RenderOnce for StatePlate {
             )
             .children(self.number.map(|(number, ink)| {
                 div()
-                    .typeset(text::CAPTION)
+                    .typeset(text::READOUT)
                     .text_color(rgb(ink))
                     .child(number.to_string())
             }))

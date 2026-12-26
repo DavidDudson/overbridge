@@ -3,6 +3,7 @@
 
 use std::time::Instant;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, Context, Div, EventEmitter, FontWeight, InteractiveElement as _, IntoElement,
     MouseButton, ParentElement as _, Render, SharedString, Stateful,
@@ -147,17 +148,29 @@ impl NoticeStack {
         self.changed(cx);
     }
 
+    fn choose(&mut self, id: u64, target: Option<&str>, cx: &mut Context<'_, Self>) {
+        if let Some(target) = target {
+            cx.emit(Chosen(target.to_owned()));
+        }
+        self.notices.dismiss(id);
+        self.changed(cx);
+    }
+
     fn entry(&self, posted: &Posted, cx: &Context<'_, Self>) -> Stateful<Div> {
         let id = posted.id();
         let target = posted.notice().target.clone();
-        let on_action = cx.listener(move |stack, _: &ClickEvent, _, cx| {
-            if let Some(target) = &target {
-                cx.emit(Chosen(target.clone()));
-            }
-            stack.notices.dismiss(id);
-            stack.changed(cx);
-        });
+        let choose = |target: Option<String>| {
+            cx.listener(move |stack, _: &ClickEvent, _, cx| {
+                // The button must not reach the body under it.
+                cx.stop_propagation();
+                stack.choose(id, target.as_deref(), cx);
+            })
+        };
+        let on_action = choose(target.clone());
+        let on_body = target.map(|target| choose(Some(target)));
         let on_dismiss = cx.listener(move |stack, _: &ClickEvent, _, cx| {
+            // The toast body opens its workspace.
+            cx.stop_propagation();
             stack.notices.dismiss(id);
             stack.changed(cx);
         });
@@ -168,6 +181,9 @@ impl NoticeStack {
             Box::new(on_action),
             Box::new(on_dismiss),
         )
+        .when_some(on_body, |card, on_body| {
+            card.cursor_pointer().on_click(on_body)
+        })
         .debug_selector(|| "notice".to_owned())
         // A click on a notice reaches nothing under it, so the keyboard stays where it was.
         .occlude()
