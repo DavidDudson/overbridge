@@ -20,6 +20,7 @@ pub const REDACTED_MAX_CHARS: usize = 500;
 pub struct Estimate {
     pub run_ms: u64,
     pub runs: usize,
+    pub max_ms: u64,
 }
 
 #[must_use]
@@ -110,6 +111,7 @@ pub fn recorded_for(store: &Store, repo: &str, redacted_command: &str) -> Option
     (!runs.is_empty()).then(|| Estimate {
         run_ms: median(runs),
         runs: runs.len(),
+        max_ms: runs.iter().copied().max().unwrap_or(0),
     })
 }
 
@@ -377,15 +379,16 @@ mod tests {
     }
 
     #[rstest]
-    #[case::odd(&[3, 1, 2], 2)]
-    #[case::even(&[4, 1, 3, 2], 2)]
-    #[case::one(&[7], 7)]
-    fn median_of_runs(#[case] runs: &[u64], #[case] expected: u64) {
+    #[case::odd(&[3, 1, 2], 2, 3)]
+    #[case::even(&[4, 1, 3, 2], 2, 4)]
+    #[case::one(&[7], 7, 7)]
+    fn median_and_worst_of_runs(#[case] runs: &[u64], #[case] expected: u64, #[case] worst: u64) {
         assert_eq!(
             recorded_for(&store(runs), "r", "build"),
             Some(Estimate {
                 run_ms: expected,
-                runs: runs.len()
+                runs: runs.len(),
+                max_ms: worst
             })
         );
     }

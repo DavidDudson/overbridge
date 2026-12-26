@@ -381,6 +381,11 @@
           "type": "integer",
           "minimum": 0
         },
+        "heavy-skip-queue-seconds": {
+          "description": "A heavy check skips the queue, even with the heavy slot full, when every kept passing run was under this long (and under skip-queue-seconds) and its recorded memory peak fits above heavy-memory-floor-mb. Only while the running heavy checks are within heavy-max-parallel. 0 queues every heavy check. Read only from the root config. Default 10.",
+          "type": "integer",
+          "minimum": 0
+        },
         "skip-queue-seconds": {
           "description": "A check starts at once, skipping the queue and the CPU and load gates, when the median of its last passing runs (at least 3 of the exact command) is under this long. 0 queues every check. Default 10.",
           "type": "integer",

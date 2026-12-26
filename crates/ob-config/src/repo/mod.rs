@@ -119,6 +119,7 @@ const CHECK_QUEUE_KEYS: &[&str] = &[
     "heavy-threads",
     "heavy-memory-mb",
     "heavy-memory-floor-mb",
+    "heavy-skip-queue-seconds",
     "priority",
     "priority-rules",
 ];
@@ -1267,6 +1268,8 @@ fn check_queue(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         set_queue(config, "heavyMemoryMb", val);
         let val = pred.whole_int(queue, "heavy-memory-floor-mb", path);
         set_queue(config, "heavyMemoryFloorMb", val);
+        let val = pred.whole_int(queue, "heavy-skip-queue-seconds", path);
+        set_queue(config, "heavySkipQueueSeconds", val);
         let val = pred.positive_int(queue, "heavy-timeout-seconds", path, Some(3600.0));
         set_queue(config, "heavyTimeoutSeconds", val);
         let val = pred.whole_int(queue, "timeout-headroom", path);
