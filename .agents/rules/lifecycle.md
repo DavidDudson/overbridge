@@ -22,7 +22,7 @@ paths:
 - `branches` never force-deletes: keep unique unpushed work and report it. Keep claimed branches, their stack layers, checked-out branches and the default.
 - `branches prune --remote` is a dry run unless `--delete`. It deletes a remote branch only when all of these hold: a merged PR's head is the branch tip; no PR of it is open; no workspace holds it; no protection rule or `--keep` glob names it; the merge is past the grace. A branch with no PR, a closed PR or commits after the merge is reported, never deleted. It re-reads the tip and PRs before each batch, deletes with a lease on that tip, and logs each deletion with its restore command. The agent tool is a dry run only. The server's `--auto` cull runs it with `--delete` only for the repos in `life.branches.remote.repos` (empty by default), and its first run only reports (`dry-run-first`).
 - `admin start` refuses a bound or agent caller before it reads arguments.
-- Clear a claim's recorded `pr` only when `gh pr view` reports no pull request. A failed lookup exits non-zero and leaves the record.
+- Clear a claim's recorded `pr` only when `gh pr view` reports no pull request. A failed lookup leaves that claim as it was and exits non-zero after the other claims are recorded. Only a REST listing that answers for a claim with no recorded `pr` may report "no PR" instead.
 - Time-bound every `gh`, git and tmux call in this crate. `life.remove` and `life.start-many` hold the limits.
 
 - Put what several lifecycle commands share in `ob-ws`, so each command in `ob-life` stays small.

@@ -232,7 +232,7 @@ fn follow(
     claim: &mut Record,
     (name, repo): (&str, &str),
     others: &Record,
-) -> Result<Option<Found>, Failure> {
+) -> Result<Result<Option<Found>, String>, Failure> {
     let root = &ctx.env.root;
     let stacks = local_stacks(root, repo).map_err(|_unreadable| Failure::Fallback)?;
     let tree = worktree_path(root, name, repo);
@@ -265,19 +265,27 @@ fn follow(
         }
     }
     let Some(branch) = branch else {
-        return Ok(None);
+        return Ok(Ok(None));
     };
     let pr = match viewed(ctx.var, &tree, &branch) {
         Ok(number) => number,
-        Err(why) => match listed(ctx.var, &tree, &branch) {
-            Ok(Some(number)) => Some(number),
-            Ok(None) if claim_pr(claim)?.is_none() => None,
-            Ok(None) | Err(_) => {
-                return Err(Failure::say(format!(
-                    "could not look up the PR of {repo} {branch}, so its record is unchanged: {why}"
-                )));
+        Err(why) => {
+            let fallback = if why.contains("timed out") {
+                Err(why.clone())
+            } else {
+                listed(ctx.var, &tree, &branch)
+            };
+
+            match fallback {
+                Ok(Some(number)) => Some(number),
+                Ok(None) if claim_pr(claim)?.is_none() => None,
+                Ok(None) | Err(_) => {
+                    return Ok(Err(format!(
+                        "could not look up the PR of {repo} {branch}, so its record is unchanged: {why}"
+                    )));
+                }
             }
-        },
+        }
     };
 
     match pr {
@@ -294,11 +302,11 @@ fn follow(
         pr.map_or_else(|| "no PR".to_owned(), |number| format!("PR #{number}"))
     ));
 
-    Ok(pr.map(|number| Found {
+    Ok(Ok(pr.map(|number| Found {
         repo: repo.to_owned(),
         branch,
         pr: number,
-    }))
+    })))
 }
 
 /// The stack as `(main) <- a <- b`.
@@ -315,7 +323,7 @@ fn record(
     state: &mut Value,
     name: &str,
     only: Option<&str>,
-) -> Result<Vec<Found>, Failure> {
+) -> Result<(Vec<Found>, Vec<String>), Failure> {
     let mut others = state
         .get("workspaces")
         .and_then(Value::as_object)
@@ -328,6 +336,7 @@ fn record(
         None => repo_names(entry)?,
     };
     let mut found = Vec::new();
+    let mut failed = Vec::new();
 
     for repo in repos {
         let claim = entry
@@ -339,14 +348,23 @@ fn record(
             .as_object_mut()
             .ok_or(Failure::Fallback)?;
 
-        if let Some(has) = follow(ctx, claim, (name, &repo), &others)? {
-            found.push(has);
-            entry.shift_remove("cleanup");
-            entry.shift_remove("localReview");
+        let before = claim.clone();
+
+        match follow(ctx, claim, (name, &repo), &others)? {
+            Ok(Some(has)) => {
+                found.push(has);
+                entry.shift_remove("cleanup");
+                entry.shift_remove("localReview");
+            }
+            Ok(None) => {}
+            Err(why) => {
+                *claim = before;
+                failed.push(why);
+            }
         }
     }
 
-    Ok(found)
+    Ok((found, failed))
 }
 
 /// The command that runs overbridge, as `OVERBRIDGE_SELF`.
@@ -450,13 +468,13 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words)?;
     let name = require_ws(ctx, parsed.ws.as_deref())?;
     let only = parsed.repo;
-    let (found, review) = with_state(ctx, |ctx, state| {
-        let found = record(ctx, state, &name, only.as_deref())?;
+    let ((found, failed), review) = with_state(ctx, |ctx, state| {
+        let recorded = record(ctx, state, &name, only.as_deref())?;
         let review = workspace(state, &name)?
             .get("review")
             .is_some_and(|review| !review.is_null());
 
-        Ok((found, review))
+        Ok((recorded, review))
     })?;
 
     if !review {
@@ -464,5 +482,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     post_pr(ctx, &name, &found);
 
-    Ok(())
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(Failure::say(failed.join("; ")))
+    }
 }
