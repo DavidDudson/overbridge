@@ -22,6 +22,7 @@ mod listen_hint;
 mod mention;
 mod notif;
 mod pr_batch;
+mod pr_diff;
 mod pr_green;
 mod prlist;
 mod prlist_read;
@@ -80,6 +81,7 @@ pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
     parse_batch, settled, ttl_for,
 };
+pub use pr_diff::open_pr_diff;
 pub use pr_green::{GREEN_FILE, record_greens};
 pub use prlist::{
     FullRead, PrListCache, PrListDeps, PrListKind, PrListService, Served, handle_refresh_prlist,

@@ -32,6 +32,7 @@ use crate::gh_run::{BULK_WINDOW, GhHandle, Links, Settings};
 use crate::handler::{Core, Reply};
 use crate::keep_run::KeepHandle;
 use crate::perf_run::PerfHandle;
+use crate::pr_diff_run::PrDiffHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::prlist_store::PrListStore;
 use crate::silence_run::SilenceHandle;
@@ -443,6 +444,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
+    core.set_pr_diff(PrDiffHandle::new(gh.clone()));
     core.set_top(TopHandle::live(&cfg.root, Arc::clone(&gate)));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
