@@ -146,7 +146,7 @@ impl Starts {
             .collect()
     }
 
-    pub(crate) fn buttons(&self, work: &WorkRow) -> Vec<StartButton> {
+    pub(crate) fn buttons(&self, work: &WorkRow, idle: &str) -> Vec<StartButton> {
         let repos = row_repos(work);
         let several = repos.len() > 1;
 
@@ -154,7 +154,7 @@ impl Starts {
             .into_iter()
             .map(|repo| {
                 let starting = self.starting(repo, &work.id);
-                let verb = if starting { "Starting" } else { "Loop on it" };
+                let verb = if starting { "Starting" } else { idle };
                 let label = match (several, starting) {
                     (true, _) => format!("{verb} in {repo}"),
                     (false, true) => format!("{verb}…"),

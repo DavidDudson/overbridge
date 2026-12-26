@@ -7,7 +7,7 @@ use gpui::{
 use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
-use crate::controls::button::Button;
+use crate::controls::button::{Button, Variant};
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
@@ -50,21 +50,38 @@ fn cells(
         )
 }
 
-fn headings(theme: &Theme) -> Div {
-    let head = |label: &str| ink(Token::InkMuted, label, theme);
+fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
+    let [app, port, owner, started, cpu, memory, up, status, problem] =
+        running.headings().map(|(at, label)| {
+            let on_intent = Rc::clone(on_intent);
+            let head = ink(Token::InkMuted, label, theme)
+                .id(("running-head", at))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| on_intent(Intent::Sort(at), window, cx));
+
+            div().child(head)
+        });
 
     cells(
-        [
-            head("App"),
-            head("Port"),
-            head("Owner"),
-            head("Started by"),
-            head("Status"),
-            head("Problem"),
-            div(),
-        ],
-        [head("CPU"), head("Memory"), head("Up for")],
+        [app, port, owner, started, status, problem, div()],
+        [cpu, memory, up],
     )
+}
+
+fn chips(running: &Running, theme: &Theme, on_intent: &OnIntent) -> impl Iterator<Item = Button> {
+    running.chips().into_iter().map(|(chip, count, on)| {
+        let variant = if on {
+            Variant::Primary
+        } else {
+            Variant::Secondary
+        };
+        let on_intent = Rc::clone(on_intent);
+
+        Button::new(chip.label(), format!("{} {count}", chip.label()), theme)
+            .variant(variant)
+            .hint(chip.key())
+            .on_click(move |_, window, cx| on_intent(Intent::Filter(chip), window, cx))
+    })
 }
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
@@ -324,8 +341,10 @@ pub(crate) fn screen(
         .p(px(f32::from(space::S8)))
         .children(count.map(|count| {
             line()
-                .child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
+                .flex_wrap()
+                .children(chips(running, theme, on_intent))
                 .child(div().flex_1())
+                .child(ink(Token::InkBright, count, theme).typeset(text::LABEL_STRONG))
                 .children(stop_left)
         }))
         .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
@@ -335,7 +354,7 @@ pub(crate) fn screen(
                 .max_h(px(running::SAID_MAX))
                 .overflow_y_scroll()
         }))
-        .child(headings(theme))
+        .child(headings(running, theme, on_intent))
         .child(
             div()
                 .id("running-rows")
@@ -343,12 +362,12 @@ pub(crate) fn screen(
                 .min_h_0()
                 .overflow_y_scroll()
                 .track_scroll(scroll)
-                .children(rows),
-        )
-        .children(
-            running
-                .note()
-                .map(|note| said(Token::InkMuted, note.to_owned())),
+                .children(rows)
+                .children(
+                    running
+                        .note()
+                        .map(|note| said(Token::InkMuted, note.to_owned())),
+                ),
         )
         .child(
             div()

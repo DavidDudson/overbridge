@@ -77,6 +77,10 @@ const REVIEWS: &[Row] = &[
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
+    row(&["f"], "Move to or from the findings"),
+    row(&[" "], "Turn a finding on or off"),
+    row(&["a"], "Turn every finding on or off"),
+    row(&["escape"], "Leave the findings"),
     row(&["enter"], "Open the review workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
@@ -118,6 +122,9 @@ const RUNNING: &[Row] = &[
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
     row(&["x"], "Stop the left over apps"),
+    row(&["1", "2", "3", "4", "5"], "Toggle a filter chip"),
+    row(&["<", ">"], "Sort column"),
+    row(&["S"], "Reverse the sort"),
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
@@ -157,7 +164,7 @@ const TURNS: &[Row] = &[
     row(&["l", "right"], "Unfold"),
     row(&["h", "left"], "Fold"),
     row(&[" "], "Show or hide its files"),
-    row(&["enter"], "Show its diff"),
+    row(&["enter", "d"], "Show its diff"),
     row(&["e"], "Open the file in the editor"),
     row(&["a"], "Show all turns or the latest three"),
     row(&["t"], "Category totals"),
@@ -441,7 +448,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
+        Fetch, FetchError, HeldPane, PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane,
+        TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -494,6 +502,23 @@ mod tests {
             .collect()
     }
 
+    fn held_takes(key: &Key) -> bool {
+        struct Served;
+        impl Fetch for Served {
+            fn get(&self, _path: &str) -> Result<String, FetchError> {
+                Ok(include_str!("../../../proto/fixtures/gui/gui-held.full.json").to_owned())
+            }
+        }
+        let mut held = HeldPane::default();
+        held.want(Some("w"));
+        held.apply("w", &Served);
+        held.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+        held.key(key) == KeyOutcome::Consumed
+    }
+
     fn consumes<V>(pane: fn() -> Box<dyn Pane<V>>) -> impl Fn(&Key) -> bool {
         move |key| pane().key(key) == KeyOutcome::Consumed
     }
@@ -509,6 +534,7 @@ mod tests {
                 Place::Reviews,
                 taken(true, |key| {
                     PrsPane::default().key(key) == KeyOutcome::Consumed
+                        || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
                 }),
             ),

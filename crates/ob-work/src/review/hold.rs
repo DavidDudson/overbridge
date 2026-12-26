@@ -7,12 +7,21 @@ use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
-use ob_fs::{LockPolicy, SystemPace, update_json};
+use ob_fs::{LockPolicy, StateLock, SystemPace, update_json};
 use serde_json::{Value, json};
 
 use super::{fail, print, review_of, usage};
 use crate::{Exit, Io};
 use ob_findings::held::{Finding, Held, Severity, write_held};
+
+pub(super) fn lock(meta: &Path) -> Option<StateLock> {
+    StateLock::acquire(
+        &meta.join("review-held.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+    )
+    .ok()
+}
 
 /// The `<dir>` and `--summary` of the command line. None for any other flag, a `--summary` with no value, or not exactly one folder.
 fn parse<'a>(args: &[&'a str]) -> Option<(&'a str, &'a str)> {
@@ -147,7 +156,8 @@ pub(super) fn run(
         findings,
     };
 
-    if !write_held(&meta, ws, &feedback) || !mark_ready(&meta, ws, &head) {
+    let written = lock(&meta).is_some_and(|_held| write_held(&meta, ws, &feedback));
+    if !written || !mark_ready(&meta, ws, &head) {
         return fail(io, &format!("could not hold the feedback for {ws}"));
     }
 

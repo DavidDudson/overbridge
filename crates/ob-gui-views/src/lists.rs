@@ -16,6 +16,7 @@ use crate::prs::sections;
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
+use crate::work_picks::{self, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
@@ -172,6 +173,20 @@ impl WorklistPane {
         self.starts.answered(repo, id, result);
     }
 
+    #[must_use]
+    pub fn picks(&self) -> Option<Picks> {
+        work_picks::picks(self.slot.model()?, &self.starts)
+    }
+
+    pub fn start_pick(&mut self, key: &str, repo: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        if let Some(work) = list.rows.iter().find(|work| row_key(work) == key) {
+            self.call = self.starts.begin_in(work, repo);
+        }
+    }
+
     fn begin_start(&mut self) {
         let Some(list) = self.slot.model() else {
             return;
@@ -211,7 +226,7 @@ impl WorklistPane {
             detail
                 .lines
                 .extend(self.starts.notes(row.work).into_iter().map(Into::into));
-            detail.start = self.starts.buttons(row.work);
+            detail.start = self.starts.buttons(row.work, "Loop on it");
 
             detail
         })
@@ -233,6 +248,7 @@ impl WorklistPane {
             .position(|row| row_key(row.work) == key);
         match found {
             Some(index) => {
+                self.starts.cancel_pick();
                 self.cursor = index;
                 self.refused = None;
             }
@@ -654,6 +670,14 @@ impl PrsPane {
     }
 
     #[must_use]
+    pub fn review_workspace(&self) -> Option<&str> {
+        if self.yours {
+            return None;
+        }
+        Some(self.selected()?.review.as_ref()?.ws.as_str())
+    }
+
+    #[must_use]
     pub fn review_targets(&self) -> Vec<ReviewTarget> {
         if self.yours {
             return Vec::new();
@@ -845,6 +869,20 @@ mod tests {
 
     fn served(body: &str) -> Served {
         Served(Ok(body.to_owned()))
+    }
+
+    #[test]
+    fn starting_a_suggestion_posts_the_call_and_holds_its_button() {
+        let mut pane = WorklistPane::default();
+        pane.refresh(&served(RANKED));
+        let pick = pane.picks().expect("a ready ticket").picks.remove(0);
+        let repo = pick.start[0].repo.clone();
+
+        pane.start_pick(&pick.key, &repo);
+
+        assert_eq!(pane.take_call(), Some(start_call(&repo, &pick.id)));
+        let held = pane.picks().expect("still listed").picks.remove(0);
+        assert!(held.start.iter().any(|offer| offer.starting));
     }
 
     fn press(pane: &mut impl Pane<Vec<ViewLine>>, names: &[&str]) {
@@ -1513,6 +1551,18 @@ mod tests {
         press(&mut pane, &["n"]);
 
         assert_eq!(above(&pane), ["start app#7 in: 1 app  2 web   esc cancel"]);
+    }
+
+    #[test]
+    fn jumping_to_another_ticket_drops_the_pending_repo_pick() {
+        let mut pane = startable(&["app", "web"]);
+        press(&mut pane, &["n"]);
+        let key = pane.selected_key().expect("a selection");
+
+        pane.select_key(&key);
+        press(&mut pane, &["1"]);
+
+        assert_eq!(pane.take_call(), None);
     }
 
     #[rstest]

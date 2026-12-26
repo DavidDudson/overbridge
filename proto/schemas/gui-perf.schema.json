@@ -651,6 +651,30 @@
           "format": "int64",
           "type": "integer"
         },
+        "lastCpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastLoad": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastMemPct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastStall": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "load": {
           "items": {
             "type": [
