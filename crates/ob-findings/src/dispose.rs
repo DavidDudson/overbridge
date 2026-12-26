@@ -1,6 +1,7 @@
 //! `findings dispose`: what became of findings.
 
 use ob_fs::outcome;
+use ob_shellview::holds_secret;
 use serde_json::{Map, Value};
 
 use crate::failure::Failure;
@@ -193,10 +194,16 @@ fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
     let reasons: Vec<String> = done
         .iter()
         .map(|found| {
-            found.reason.map_or_else(
+            let said = found.reason.map_or_else(
                 || found.note.clone(),
                 |reason| format!("{reason}: {}", found.note),
-            )
+            );
+
+            if holds_secret(&said) {
+                "[redacted]".to_owned()
+            } else {
+                said
+            }
         })
         .collect();
     let became: Vec<_> = done

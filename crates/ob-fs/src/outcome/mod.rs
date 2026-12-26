@@ -311,36 +311,42 @@ pub fn dispose(
     })
 }
 
-/// Record a proposal on the layer that already holds it, else on `repo`'s claimed branch.
+/// Record each proposal on the layer that already holds it, else on its repo's claimed branch.
 ///
 /// # Errors
 ///
 /// As [`update`].
-pub fn proposal(
+pub fn proposals(
     meta: &Path,
     ws: &str,
-    repo: &str,
     at: u64,
-    next: &Proposal,
+    found: &[(&str, Proposal)],
 ) -> Result<(), FsError> {
-    let holds = |layer: &Layer| {
-        layer.repo == repo
-            && layer
-                .proposals
-                .iter()
-                .flatten()
-                .any(|old| old.id == next.id && old.file == next.file)
-    };
-
-    if read(meta, ws)?.is_some_and(|outcome| outcome.layers.values().any(holds)) {
-        return amend(meta, ws, at, |layer| {
-            if holds(layer) {
-                layer.proposal(next.clone());
-            }
-        });
+    if found.is_empty() {
+        return Ok(());
     }
 
-    update(meta, ws, repo, at, |layer| layer.proposal(next.clone()))
+    locked(meta, ws, |outcome| {
+        found.iter().fold(false, |changed, (repo, next)| {
+            let holds = |layer: &&Layer| {
+                layer.repo == *repo
+                    && layer
+                        .proposals
+                        .iter()
+                        .flatten()
+                        .any(|old| old.id == next.id && old.file == next.file)
+            };
+            let branch = outcome.layers.values().find(holds).map_or_else(
+                || claimed_branch(meta, ws, repo),
+                |layer| layer.branch.clone(),
+            );
+            let put = put(outcome, (repo, &branch), at, |layer| {
+                layer.proposal(next.clone());
+            });
+
+            put || changed
+        })
+    })
 }
 
 /// Change the layer of `repo`'s claimed branch in `ws`'s record.
@@ -373,26 +379,34 @@ pub fn update_branch(
     at: u64,
     change: impl FnOnce(&mut Layer),
 ) -> Result<(), FsError> {
-    locked(meta, ws, |outcome| {
-        let key = format!("{repo}@{branch}");
-        let held = outcome.layers.get(&key);
-        let mut layer = held.cloned().unwrap_or_else(|| Layer {
-            repo: repo.to_owned(),
-            branch: branch.to_owned(),
-            ..Layer::default()
-        });
+    locked(meta, ws, |outcome| put(outcome, (repo, branch), at, change))
+}
 
-        change(&mut layer);
-        // a read that says nothing new writes nothing
-        if held == Some(&layer) {
-            return false;
-        }
-        layer.updated_at = at;
-        outcome.updated_at = at;
-        outcome.layers.insert(key, layer);
+/// Change one layer of `outcome`; whether that said anything new.
+fn put(
+    outcome: &mut Outcome,
+    (repo, branch): (&str, &str),
+    at: u64,
+    change: impl FnOnce(&mut Layer),
+) -> bool {
+    let key = format!("{repo}@{branch}");
+    let held = outcome.layers.get(&key);
+    let mut layer = held.cloned().unwrap_or_else(|| Layer {
+        repo: repo.to_owned(),
+        branch: branch.to_owned(),
+        ..Layer::default()
+    });
 
-        true
-    })
+    change(&mut layer);
+    // a read that says nothing new writes nothing
+    if held == Some(&layer) {
+        return false;
+    }
+    layer.updated_at = at;
+    outcome.updated_at = at;
+    outcome.layers.insert(key, layer);
+
+    true
 }
 
 /// Change every layer `ws`'s record already holds.

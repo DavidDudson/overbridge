@@ -222,9 +222,9 @@ fn a_decision_lands_on_the_layer_that_first_held_the_proposal() {
     };
 
     state("one");
-    proposal(meta.path(), "w", "app", 1, &found("pending")).unwrap();
+    proposals(meta.path(), "w", 1, &[("app", found("pending"))]).unwrap();
     state("two");
-    proposal(meta.path(), "w", "app", 2, &found("approved")).unwrap();
+    proposals(meta.path(), "w", 2, &[("app", found("approved"))]).unwrap();
 
     let layers = read(meta.path(), "w").unwrap().unwrap().layers;
     assert_eq!(layers.keys().collect::<Vec<_>>(), ["app@one"]);

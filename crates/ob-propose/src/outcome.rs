@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_fs::outcome::{self, Proposal, clipped};
 use ob_shellview::holds_secret;
 
-use crate::model::{Batch, ChangeProposal, Status};
+use crate::model::{Batch, ChangeProposal};
 
 const WITHDRAWN: &str = "withdrawn";
 
@@ -53,9 +53,10 @@ pub(crate) fn keep(meta: &Path, ws: &str, before: &Batch, after: &Batch) {
         .ok()
         .and_then(|since| u64::try_from(since.as_millis()).ok())
         .unwrap_or_default();
-    let withdrawn = before.proposals.iter().filter(|old| {
-        old.status == Status::Pending && !after.proposals.iter().any(|next| next.id == old.id)
-    });
+    let withdrawn = before
+        .proposals
+        .iter()
+        .filter(|old| old.is_open() && !after.proposals.iter().any(|next| next.id == old.id));
     let found = after
         .proposals
         .iter()
@@ -63,15 +64,11 @@ pub(crate) fn keep(meta: &Path, ws: &str, before: &Batch, after: &Batch) {
         .map(|proposal| (proposal, proposal.status.word()))
         .chain(withdrawn.map(|proposal| (proposal, WITHDRAWN)));
 
-    for (proposal, decision) in found {
-        if let Some(repo) = repo_of(meta, ws, &proposal.dir) {
-            drop(outcome::proposal(
-                meta,
-                ws,
-                repo,
-                at,
-                &entry(proposal, decision),
-            ));
-        }
-    }
+    let found: Vec<_> = found
+        .filter_map(|(proposal, decision)| {
+            Some((repo_of(meta, ws, &proposal.dir)?, entry(proposal, decision)))
+        })
+        .collect();
+
+    drop(outcome::proposals(meta, ws, at, &found));
 }
