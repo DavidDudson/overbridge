@@ -166,9 +166,10 @@ fn labelled(mut levels: Vec<Level>) -> Vec<Level> {
     let height = f32::from(size::PERF_GRAPH);
     let line = f32::from(text::CAPTION.line_height);
     let mut floor = 0.0_f32;
+    let mut ceiling = height - line;
     levels.sort_by(|one, other| other.up.total_cmp(&one.up));
 
-    levels
+    let mut placed: Vec<Level> = levels
         .into_iter()
         .map(|level| {
             let at = (1.0 - level.up) * height;
@@ -178,7 +179,13 @@ fn labelled(mut levels: Vec<Level>) -> Vec<Level> {
 
             Level { label_top, ..level }
         })
-        .collect()
+        .collect();
+    for level in placed.iter_mut().rev() {
+        level.label_top = level.label_top.min(ceiling);
+        ceiling = level.label_top - line;
+    }
+
+    placed
 }
 
 #[expect(
@@ -445,6 +452,22 @@ mod tests {
             .collect();
 
         assert_eq!(tops, [0.0, 16.0, 89.0]);
+    }
+
+    #[test]
+    fn labels_near_the_bottom_stay_inside_the_plot() {
+        let level = Level {
+            up: 0.01,
+            label: String::new(),
+            label_top: 0.0,
+        };
+
+        let tops: Vec<f32> = labelled(vec![level.clone(), level])
+            .into_iter()
+            .map(|level| level.label_top.round())
+            .collect();
+
+        assert_eq!(tops, [108.0, 124.0]);
     }
 
     #[rstest]
