@@ -41,7 +41,7 @@ paths:
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
 - Draw the Orchestrator agent list only in `agent_list.rs`, one row per card in the sidebar's order, worded by `CardLook`.
-- With `gui-chat.enabled`, the Orchestrator screen draws the `@root` thread over that terminal once the session has events. Enter or the screen's button returns to the terminal, and a thread arriving while the screen is open never takes the keyboard from it.
+- With `gui-chat.enabled`, the Orchestrator screen draws the `@root` thread over that terminal once the session has events. A `> ` prompt under the thread sends to `@root` with the `send` action. Enter on a blank prompt or the screen's button returns to the terminal, and a thread arriving while the screen is open never takes the keyboard from it.
 - On the Orchestrator screen, put the fleet strip (`rail::strip`, every state in `ob_state::Block` order) in the sidebar's place and show the list's status, prompt and notice beside the pane. A count opens the Fleet screen.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by block alone and keep the server's order inside one.
 - Head the workspace list with `ob_state::Block`, only `NeedsYou` open at start. A folded head shows one badge per `ob_state::Group`, drawn with `PlateState::of`. A row without a group gets no head.
@@ -54,7 +54,7 @@ paths:
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
 - Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it.
-- Add a Perf view's content in `perf_pane.rs` and its list entry in `GROUPS`.
+- Add a Perf view's content in `perf_pane.rs` and its list entry in `GROUPS`. A view listing `Perf` rows is an arm of `History` in `perf_history.rs`.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.
 - Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. Never post `button-press`; a key with no action posts a notice.
 - Add a fact to the agent pane heading in `agent_heading.rs`, from the focused card or the `procs` view. A `procs` read redraws only when the words shown change.
@@ -69,8 +69,10 @@ paths:
 - Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell posts `diff.patch` (stage, unstage, revert) to obd's `/v1/action` with the repo folder the file came from, then reloads. The GUI never runs git. obd owns what each scope compares; the pane holds only the chosen scope and the turn a reply named. It offers patching where `Scope::patchable`. Comments anchor by path, side and line text, never by row, and stay across reloads and scopes. The pane returns their one-line message as `Effect::Send`; the shell posts it as `send` and clears them only when obd accepts it. While a comment is typed, the shell gives the pane every key without Alt or Ctrl first.
 - Move a followed diff to the signalled edit (`edits` on `/view/diff/<ws>`, from `diff-focus`); fall back to the first changed file only when no edit was ever signalled.
 - Draw a held review finding with `Flag` (filled when sent, hollow and muted when toggled off), and take findings only from `/view/diff/<ws>`. List those on no file of the diff above it, and mark no line for a stale one.
+- Draw the review diff on the Reviews screen through the `review_diff.rs` host, from obd's `/view/pr-diff`, one read per open PR in `PrRow.change` order, off the UI thread and only when the selected review changes. Its pane is `read_only`: no patch, scope, comment or editor key.
 - Keep idle renders of the window at 30 or fewer.
 - Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
+- Answer a pending orchestrator question from the thread only by typing its number into the `agent-@root` terminal, never through `send`, and only for a single-select question asked alone with no option previews, where a digit alone answers. A digit answers only while the `@root` prompt is blank; otherwise it types into the prompt.
 - Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.
 - Build anything that floats from `ob-gui`'s `overlays` modules on `overlays::surface`, and give a shadow (`Theme::shadow`) to nothing else. A key hint shows the keymap's name for the key, never a typed-in string.
 - Draw a gallery code pane from `ob-gui-fixture` through the shell's own `pane_config`, so it cannot drift from the live pane.

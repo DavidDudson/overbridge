@@ -336,11 +336,13 @@ impl GhClient {
         forced: bool,
     ) -> Result<RestReply, GhError> {
         self.check_open(RateBudget::Core, forced)?;
-        let mut req = self
-            .inner
-            .http
-            .get(format!("{}{path}", self.inner.base))
-            .header("accept", "application/vnd.github+json");
+        let mut req = self.inner.http.get(format!("{}{path}", self.inner.base));
+        if !headers
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("accept"))
+        {
+            req = req.header("accept", "application/vnd.github+json");
+        }
         for (key, val) in headers {
             req = req.header(*key, *val);
         }

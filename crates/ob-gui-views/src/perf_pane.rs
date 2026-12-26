@@ -7,6 +7,7 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_history::History;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
@@ -233,6 +234,9 @@ impl PerfPane {
     }
 
     fn columns(&self) -> &'static [Column] {
+        if let Some(list) = History::of(self.view) {
+            return list.columns();
+        }
         if self.view == PerfView::Sessions {
             return self.by.columns();
         }
@@ -247,6 +251,12 @@ impl PerfPane {
     }
 
     fn sheet(&self) -> Option<Sheet> {
+        if let Some(list) = History::of(self.view) {
+            return Some(Sheet {
+                columns: list.columns(),
+                rows: list.rows(self.perf.model()?),
+            });
+        }
         if self.view == PerfView::Sessions {
             return Some(Sheet {
                 columns: self.by.columns(),
@@ -308,6 +318,9 @@ impl PerfPane {
     }
 
     fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
+        if let Some(list) = History::of(self.view) {
+            return self.sheet()?.rows.is_empty().then(|| list.empty());
+        }
         if self.view == PerfView::Usage {
             let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
             return none
@@ -335,6 +348,15 @@ impl PerfPane {
 
     #[must_use]
     pub fn footer(&self) -> Vec<ViewLine> {
+        if let Some(list) = History::of(self.view) {
+            let picked = self
+                .table()
+                .and_then(|table| table.rows.into_iter().nth(table.selected?));
+
+            return picked
+                .zip(self.perf.model())
+                .map_or_else(Vec::new, |(row, perf)| list.detail(perf, &row.id));
+        }
         let Some(stats) = self
             .stats
             .model()

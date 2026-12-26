@@ -22,7 +22,7 @@ macro_rules! code_pipe {
 
 macro_rules! data_flags {
     () => {
-        r"(?<![\w-])(?:-m|--message|--body|--title|--comment|--notes|--description|--subject|--why|--diff)"
+        r"(?<![\w-])(?:-m|--message|--body|--title|--comment|--notes|--description|--subject|--why|--diff|--reaches|--undo)"
     };
 }
 

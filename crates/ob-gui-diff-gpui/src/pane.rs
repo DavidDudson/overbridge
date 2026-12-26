@@ -13,7 +13,7 @@ use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
     Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Side,
-    Trail, Typed, list_rows, repo_of, type_into,
+    Trail, Typed, head_parts, list_rows, repo_of, type_into,
 };
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
@@ -196,6 +196,7 @@ fn edit_step(command: Command) -> Option<bool> {
 
 #[derive(Debug)]
 pub struct DiffPane {
+    read_only: bool,
     state: DiffState,
     theme: Theme,
     config: DiffConfig,
@@ -223,6 +224,7 @@ impl DiffPane {
         let cache = SpanCache::new(config.span_cache);
         let syntax = Syntax::new(config.syntax_max_bytes);
         Self {
+            read_only: false,
             state: DiffState::new(files, Mode::Split),
             theme,
             config,
@@ -244,6 +246,12 @@ impl DiffPane {
     }
 
     /// Keeps the diff, cursor, folds and follow mode.
+    #[must_use]
+    pub const fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self
+    }
+
     pub fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
     }
@@ -253,6 +261,11 @@ impl DiffPane {
         self.syntax.clear();
         self.listing = None;
         self.state = self.state.replaced(files, focus);
+    }
+
+    #[must_use]
+    pub const fn rows(&self) -> usize {
+        self.rows
     }
 
     #[must_use]
@@ -450,6 +463,7 @@ impl DiffPane {
 
     pub fn pick(&mut self, pick: Pick) {
         match pick {
+            Pick::Comment(..) | Pick::Send if self.read_only => {}
             Pick::Comment(row, side) => {
                 self.commit_draft();
                 self.state.pick_row(row, self.rows);
@@ -995,8 +1009,17 @@ impl DiffPane {
 
     fn list_line(&self, row: &ListRow) -> Div {
         match row {
-            ListRow::Repo { name, files, error } => {
-                let line = self.line().child(self.part(Token::InkBright, name));
+            ListRow::Repo {
+                name,
+                files,
+                error,
+                head,
+            } => {
+                let line = head_parts(name, head.as_ref())
+                    .into_iter()
+                    .fold(self.line(), |line, (token, text)| {
+                        line.child(self.part(token, &text))
+                    });
                 match error {
                     Some(error) => line.child(self.part(Token::StatusFailed, error)),
                     None if *files == 0 => line.child(self.part(Token::InkMuted, "no changes")),
@@ -1227,7 +1250,8 @@ impl Pane<AnyElement> for DiffPane {
         if let Some(at) = self.listing() {
             return self.list_key(at, key);
         }
-        let Some(command) = command(key) else {
+        let Some(command) = command(key).filter(|asked| !self.read_only || !asked.needs_worktree())
+        else {
             return KeyOutcome::Ignored;
         };
         if command == Command::Files {
@@ -1304,6 +1328,21 @@ mod tests {
             modifiers,
         });
         pane.take_effects()
+    }
+
+    #[test]
+    fn a_read_only_diff_takes_no_comment_patch_or_scope_key() {
+        let files = vec![file("a.rs", "one")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default()).read_only();
+        let none = ob_gui_api::Modifiers::NONE;
+        press(&mut pane, "n", none);
+        let asked: Vec<Effect> = ["s", "t", "i"]
+            .iter()
+            .flat_map(|name| press(&mut pane, name, none))
+            .collect();
+        pane.pick(Pick::Comment(1, Side::New));
+
+        assert_eq!((asked, pane.writing()), (Vec::new(), false));
     }
 
     #[test]
@@ -1658,6 +1697,7 @@ mod tests {
             name: name.to_owned(),
             error: error.map(str::to_owned),
             files,
+            head: None,
         }
     }
 
