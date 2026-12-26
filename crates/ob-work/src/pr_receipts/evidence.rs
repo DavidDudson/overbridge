@@ -40,7 +40,7 @@ impl Folder {
         Ok((file, size))
     }
 
-    fn text(&self, path: &str, limit: u64) -> Result<String, Refusal> {
+    pub(super) fn text(&self, path: &str, limit: u64) -> Result<String, Refusal> {
         let (file, size) = self.file(path)?;
 
         if size > limit {
@@ -128,7 +128,7 @@ impl Folder {
     }
 
     /// The image or video at `path`.
-    fn media(&self, path: &str, kind: Kind) -> Result<Media, Refusal> {
+    pub(super) fn media(&self, path: &str, kind: Kind) -> Result<Media, Refusal> {
         let (file, size) = self.file(path)?;
         let mut head = Vec::new();
 
