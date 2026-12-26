@@ -339,7 +339,11 @@ mod tests {
         let second = answer(&handle, &events, "perf").await.expect("reply");
 
         assert_eq!(
-            (first.body.as_str(), frames[2].contains(r#""key":"perf""#), second.body == held),
+            (
+                first.body.as_str(),
+                frames[2].contains(r#""key":"perf""#),
+                second.body == held
+            ),
             (held, true, false)
         );
     }

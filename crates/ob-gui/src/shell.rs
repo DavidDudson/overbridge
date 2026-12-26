@@ -321,6 +321,8 @@ pub(crate) struct Shell {
     stats: FrameStats,
     bench: Option<Task<()>>,
     top: Option<TopState>,
+    /// The panels of a screen that draws none, still fed by their reads.
+    parked: Option<TopState>,
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
     /// How the list's change stream stands, and when it last sent a frame.
@@ -488,6 +490,7 @@ impl Shell {
             stats: FrameStats::default(),
             bench: None,
             top: None,
+            parked: None,
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
@@ -1031,11 +1034,24 @@ impl Shell {
 
     /// Unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
-        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
-            self.top = None;
+        self.sync_screen();
+        let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
+            if self.controller.workspaces().focused().is_none() {
+                self.top = None;
+                self.parked = None;
+            } else if self.top.is_some() {
+                self.focus_top(false);
+                self.focus_turns(false);
+                self.parked = self.top.take();
+            }
             self.top_focused = false;
             return;
         };
+        if let Some(parked) = self.parked.take()
+            && parked.host.ws() == ws
+        {
+            self.top = Some(parked);
+        }
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
             return;
         }
@@ -1614,6 +1630,7 @@ impl Shell {
     ) {
         self.cover = Cover::None;
         self.over.full = None;
+        self.controller.turn_to(screen.screen);
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(tab) => {
@@ -1768,6 +1785,12 @@ impl Shell {
         true
     }
 
+    fn active_screen(&self) -> usize {
+        let review = self.controller.workspaces().is_review_focused();
+
+        screens::active(self.open_tab(), review)
+    }
+
     fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
         let items = SCREENS
             .iter()
@@ -1791,7 +1814,7 @@ impl Shell {
             .child(waiting)
             .child(self.needed_button(cx));
 
-        TitleBar::new(items, screens::active(self.open_tab()), &self.theme)
+        TitleBar::new(items, self.active_screen(), &self.theme)
             .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
@@ -2501,7 +2524,8 @@ impl Shell {
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         if let Event::Read(ViewKey::Turns(ws), body) = event {
-            let shown = self.top.as_mut().filter(|top| top.host.ws() == ws);
+            let top = self.top.as_mut().or(self.parked.as_mut());
+            let shown = top.filter(|top| top.host.ws() == ws);
             if shown.is_some_and(|top| top.turns.apply(body)) {
                 cx.notify();
                 self.reload_after_turn(ws, cx);
@@ -2579,7 +2603,7 @@ impl Shell {
             return;
         }
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
-            && self.top.is_none()
+            && self.controller.workspaces().focused().is_none()
         {
             self.set_list_state(ListState::Failed(format!("Server: {error}")), cx);
         }
@@ -2589,7 +2613,8 @@ impl Shell {
             self.controller.apply_top(text).unwrap_or_default();
             self.read_menu(ws, cx);
         }
-        if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
+        let top = self.top.as_mut().or(self.parked.as_mut());
+        if top.is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
     }
@@ -2623,7 +2648,7 @@ impl Shell {
         if let Some(daemon) = &self.daemon {
             daemon.set_down(down);
         }
-        if let Some(top) = self.top.as_mut() {
+        if let Some(top) = self.top.as_mut().or(self.parked.as_mut()) {
             top.host.set_down(down);
         }
         if !down && self.notice.as_deref() == Some(DOWN) {
@@ -5168,7 +5193,7 @@ impl Shell {
 
     fn header_entries(&self) -> Vec<HeaderEntry> {
         let header = self.header();
-        let focused = self.controller.workspaces().focused().is_some();
+        let focused = self.controller.panel_workspace().is_some();
 
         HeaderAction::ALL
             .into_iter()
@@ -5763,7 +5788,7 @@ impl Shell {
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
-        self.sync_screen();
+        self.sync_top(cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -5807,8 +5832,9 @@ impl Shell {
 
     fn sync_screen(&mut self) {
         let chord = self.controller.awaiting_button();
+        let review = self.controller.workspaces().is_review_focused();
         self.controller
-            .enter_screen(screens::shown(self.open_tab()));
+            .enter_screen(screens::shown(self.open_tab(), review));
         // A dropped chord takes its prompt with it.
         if chord && !self.controller.awaiting_button() {
             self.notice = None;
@@ -6145,7 +6171,7 @@ impl Shell {
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let orchestrating = self.overlay == Overlay::Tab(Tab::Orchestrator);
-        let header = self.header_bar(cx).filter(|_| !orchestrating);
+        let header = self.header_bar(cx);
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
@@ -6172,7 +6198,7 @@ impl Shell {
                 scroll: top.turns_scroll.clone(),
             }
         });
-        let turns = turns.filter(|_| !orchestrating).map(|parts| {
+        let turns = turns.map(|parts| {
             let edge = edge_of(self.turns_focused());
             let budget = drawer_budget(
                 f32::from(viewport.height),
@@ -6205,12 +6231,9 @@ impl Shell {
             )
         });
         let down = self.link.down();
-        let top = prepared
-            .as_ref()
-            .filter(|_| !orchestrating)
-            .map(|(view, note, scroll)| {
-                top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
-            });
+        let top = prepared.as_ref().map(|(view, note, scroll)| {
+            top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
+        });
         div()
             .flex_1()
             .min_h_0()
@@ -6758,6 +6781,7 @@ mod tests {
             claims: Vec::new(),
             iceboxed: false,
             blocked: false,
+            review: false,
             group: None,
             waiting_since: None,
             face: ob_gui_api::Face::default(),
@@ -7063,6 +7087,35 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_turns_drawer_stays_open_across_a_screen_without_panels(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+            shell.controller.apply_sidebar(one).expect("reads");
+            shell.controller.open_workspace("work");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| shell.update(cx, |shell, cx| shell.toggle_turns(window, cx)));
+
+        for screen in [Screen::Work, Screen::Fleet] {
+            let row = SCREENS
+                .iter()
+                .find(|row| row.screen == screen)
+                .expect("a row");
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| shell.show_screen(row, window, cx));
+            });
+            cx.run_until_parked();
+        }
+
+        let open = shell.read_with(cx, |shell, _| {
+            shell.top.as_ref().map(|top| top.drawer != Drawer::Shut)
+        });
+        assert_eq!(open, Some(true));
+    }
+
+    #[gpui::test]
     fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(
         cx: &mut TestAppContext,
     ) {
@@ -7090,6 +7143,12 @@ mod tests {
         let after_right = shell.read_with(cx, |shell, _| focused(shell));
         cx.simulate_keystrokes("escape");
 
+        // Work lists nothing, so the other screen a card is clicked from is Reviews.
+        shell.update(cx, |shell, cx| {
+            let review = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false,"review":true}]}"#;
+            shell.controller.apply_sidebar(review).expect("reads");
+            cx.notify();
+        });
         let seen: Vec<_> = [false, true]
             .into_iter()
             .map(|compact| {
@@ -7103,11 +7162,11 @@ mod tests {
                     });
                 }
                 shell.update(cx, |shell, cx| {
-                    shell.overlay = Overlay::Tab(Tab::Work);
+                    shell.overlay = Overlay::Tab(Tab::Prs);
                     cx.notify();
                 });
                 cx.run_until_parked();
-                // The Work screen starts with the sidebar collapsed.
+                // The Reviews screen starts with the sidebar collapsed.
                 shell.update(cx, |shell, cx| {
                     shell.controller.toggle_sidebar();
                     cx.notify();

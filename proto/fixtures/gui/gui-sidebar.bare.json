@@ -12,7 +12,7 @@
       ],
       "iceboxed": false,
       "blocked": false,
-      "group": "idle"
+      "review": true
     },
     {
       "ws": "ws4",

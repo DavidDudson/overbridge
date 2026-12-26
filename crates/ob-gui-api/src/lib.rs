@@ -22,5 +22,5 @@ pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
 pub use theme::{ContrastCheck, Rgb, Shadow, Theme, ThemeError, Token};
 pub use workspaces::{
     Activity, Card, CheckResult, Ci, Claim, ContextUse, Face, LastTurn, LimitRisk, LimitWindow,
-    MainCheck, MainCi, MainState, Priority, Progress, Row, ServerFacts, Step, Workspaces,
+    Listing, MainCheck, MainCi, MainState, Priority, Progress, Row, ServerFacts, Step, Workspaces,
 };

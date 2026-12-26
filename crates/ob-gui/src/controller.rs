@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
-    Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
+    Action, Card, Command, Key, Listing, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name,
+    resolve,
 };
 use ob_gui_views::{
     ActionCall, Query, Ready, icebox_call, kill_call, relaunch_call, rows, start_call, thaw_call,
@@ -173,6 +174,21 @@ pub(crate) struct Controller {
     list_keyboard: bool,
 }
 
+const fn listing_of(screen: Screen) -> Listing {
+    match screen {
+        Screen::Fleet => Listing::Own,
+        Screen::Reviews => Listing::Reviews,
+        Screen::Orchestrator => Listing::All,
+        Screen::Work | Screen::Running | Screen::Checks | Screen::Perf => Listing::Nothing,
+    }
+}
+
+/// The list as the window opens, on Fleet.
+fn fleet(mut workspaces: Workspaces) -> Workspaces {
+    workspaces.set_listing(listing_of(Screen::Fleet));
+    workspaces
+}
+
 impl Controller {
     /// `window_available`: a compositor adapter can place the browser's window over the slot.
     pub(crate) fn new(
@@ -181,7 +197,11 @@ impl Controller {
         window_available: bool,
     ) -> Self {
         Self {
-            workspaces: sidebar::first_open().fold(workspaces, Workspaces::with_open),
+            workspaces: fleet(
+                sidebar::first_open()
+                    .chain([ob_state::REVIEWS])
+                    .fold(workspaces, Workspaces::with_open),
+            ),
             latest: Vec::new(),
             held: None,
             peek: Peek::Off,
@@ -242,6 +262,7 @@ impl Controller {
             return;
         }
         self.screen = screen;
+        self.workspaces.set_listing(listing_of(screen));
         self.away = match screen {
             Screen::Fleet | Screen::Orchestrator => None,
             Screen::Reviews | Screen::Work | Screen::Running | Screen::Checks | Screen::Perf => {
@@ -250,6 +271,25 @@ impl Controller {
         };
         if self.collapsed() {
             self.leave_list();
+        }
+    }
+
+    /// The workspace whose PR, ticket and turns panels the screen draws.
+    pub(crate) fn panel_workspace(&self) -> Option<&str> {
+        match self.screen {
+            Screen::Fleet | Screen::Reviews => self.workspaces.focused_listed(),
+            Screen::Orchestrator
+            | Screen::Work
+            | Screen::Running
+            | Screen::Checks
+            | Screen::Perf => None,
+        }
+    }
+
+    /// Picking Fleet or Reviews leaves a focus that belongs to the other.
+    pub(crate) fn turn_to(&mut self, screen: Screen) {
+        if matches!(screen, Screen::Fleet | Screen::Reviews) {
+            self.workspaces.turn_to(listing_of(screen));
         }
     }
 
@@ -312,7 +352,7 @@ impl Controller {
         if name == "escape" {
             return Outcome::Idle;
         }
-        let Some(ws) = self.workspaces.focused().map(str::to_owned) else {
+        let Some(ws) = self.panel_workspace().map(str::to_owned) else {
             return Outcome::Notice(format!("Leader {name}: no workspace is open"));
         };
         if SHARED_LINK_KEYS.contains(&name.as_str()) {
@@ -572,7 +612,9 @@ impl Controller {
 
     /// Window commands, then the focused workspace's top buttons.
     pub(crate) fn commands(&self) -> (&[Command], &[Command]) {
-        (&self.commands, &self.buttons)
+        let buttons = self.panel_workspace().map_or(&[][..], |_| &self.buttons);
+
+        (&self.commands, buttons)
     }
 
     pub(crate) fn prompt(&self) -> Option<&str> {
@@ -901,6 +943,10 @@ mod tests {
     }
 
     fn controller() -> Controller {
+        controller_of(false)
+    }
+
+    fn controller_of(review: bool) -> Controller {
         let cards = ["a", "b", "c"]
             .iter()
             .map(|ws| Card {
@@ -909,6 +955,7 @@ mod tests {
                 claims: Vec::new(),
                 iceboxed: false,
                 blocked: false,
+                review,
                 group: None,
                 waiting_since: None,
                 face: ob_gui_api::Face::default(),
@@ -1233,9 +1280,59 @@ mod tests {
     }
 
     #[test]
-    fn a_list_key_on_another_screen_expands_before_acting() {
-        let mut controller = controller();
+    fn only_fleet_and_reviews_draw_a_workspaces_panels() {
+        let cases = [
+            (Screen::Fleet, Some("a")),
+            (Screen::Reviews, None),
+            (Screen::Orchestrator, None),
+            (Screen::Work, None),
+            (Screen::Running, None),
+            (Screen::Checks, None),
+            (Screen::Perf, None),
+        ];
+
+        for (screen, expect) in cases {
+            let mut controller = controller();
+            controller.open_workspace("a");
+            controller.enter_screen(screen);
+
+            assert_eq!(controller.panel_workspace(), expect, "{screen:?}");
+        }
+    }
+
+    #[test]
+    fn a_hidden_panel_takes_no_leader_key() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        controller.open_workspace("a");
         controller.enter_screen(Screen::Work);
+
+        controller.leader_press(&key("space", Modifiers::CTRL));
+        let outcome = controller.leader_press(&key("p", Modifiers::NONE));
+
+        assert_eq!(
+            outcome,
+            Some(Outcome::Notice("Leader p: no workspace is open".to_owned()))
+        );
+    }
+
+    #[test]
+    fn top_buttons_are_offered_only_beside_their_panel() {
+        let mut controller = controller();
+        controller.open_workspace("a");
+        controller.apply_top(TOP).expect("reads");
+
+        let offered = [Screen::Work, Screen::Fleet].map(|screen| {
+            controller.enter_screen(screen);
+            !controller.commands().1.is_empty()
+        });
+
+        assert_eq!(offered, [false, true]);
+    }
+
+    #[test]
+    fn a_list_key_on_another_screen_expands_before_acting() {
+        let mut controller = controller_of(true);
+        controller.enter_screen(Screen::Reviews);
 
         press(&mut controller, "j", Modifiers::NONE, None);
         let first = (
@@ -1529,6 +1626,7 @@ mod tests {
     fn z_on_a_frozen_workspace_thaws_it() {
         let mut controller = Controller::new(
             Workspaces::new(vec![Card {
+                review: false,
                 ws: "a".to_owned(),
                 activity: Activity::Idle,
                 claims: Vec::new(),
@@ -1670,6 +1768,7 @@ mod tests {
     #[test]
     fn a_top_read_adds_its_buttons_to_the_palette() {
         let mut controller = controller();
+        controller.open_workspace("a");
 
         assert_eq!(controller.apply_top(TOP), Ok(()));
 

@@ -356,6 +356,7 @@ mod tests {
             claims: Vec::new(),
             iceboxed,
             blocked: false,
+            review: false,
             group: None,
             waiting_since: None,
             face: Face {
