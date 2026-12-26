@@ -179,8 +179,11 @@ pub struct Syntax {
     /// The new side of each file that has its text, in the diff's order.
     texts: Vec<Option<Vec<String>>>,
     whole: HashMap<usize, Vec<Vec<Colour>>>,
-    hunks: HashMap<(HunkId, bool), Vec<Vec<Colour>>>,
+    hunks: HashMap<(HunkId, bool, usize), Vec<Vec<Colour>>>,
 }
+
+/// Lines of a hunk parsed at once: a hunk padded to its whole file is as large as the file.
+const PART_LINES: usize = 500;
 
 impl std::fmt::Debug for Syntax {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -234,10 +237,11 @@ impl Syntax {
             return self.whole(id.file, &file.path, at);
         }
         let engine = &mut self.engine;
+        let part = index / PART_LINES;
         self.hunks
-            .entry((id, new))
-            .or_insert_with(|| side(engine, file, id.hunk, new))
-            .get(index)
+            .entry((id, new, part))
+            .or_insert_with(|| side(engine, file, id.hunk, new, part))
+            .get(index % PART_LINES)
             .map_or(&[], Vec::as_slice)
     }
 
@@ -270,13 +274,19 @@ impl Syntax {
     }
 }
 
-/// One side of one hunk, indexed as the hunk's lines.
-fn side(engine: &mut Engine, file: &FileDiff, hunk: usize, new: bool) -> Vec<Vec<Colour>> {
+/// One side of one part of a hunk, indexed as the part's lines.
+fn side(
+    engine: &mut Engine,
+    file: &FileDiff,
+    hunk: usize,
+    new: bool,
+    part: usize,
+) -> Vec<Vec<Colour>> {
     let Some(hunk) = file.hunks.get(hunk) else {
         return Vec::new();
     };
-    let (at, lines): (Vec<usize>, Vec<&str>) = hunk
-        .lines
+    let held = hunk.lines.chunks(PART_LINES).nth(part).unwrap_or_default();
+    let (at, lines): (Vec<usize>, Vec<&str>) = held
         .iter()
         .enumerate()
         .filter(|(_, line)| match line.kind {
@@ -286,7 +296,7 @@ fn side(engine: &mut Engine, file: &FileDiff, hunk: usize, new: bool) -> Vec<Vec
         })
         .map(|(at, line)| (at, line.text.as_str()))
         .unzip();
-    let mut found: Vec<Vec<Colour>> = vec![Vec::new(); hunk.lines.len()];
+    let mut found: Vec<Vec<Colour>> = vec![Vec::new(); held.len()];
     for (at, colours) in at.into_iter().zip(engine.lines(&file.path, &lines)) {
         if let Some(slot) = found.get_mut(at) {
             *slot = colours;
@@ -502,6 +512,27 @@ mod tests {
                 Some(Token::SyntaxKeyword),
                 Some(Token::SyntaxKeyword)
             )
+        );
+    }
+
+    #[test]
+    fn a_long_hunk_is_parsed_in_parts() {
+        let body = " let a = 1;\n".repeat(600);
+        let files = parse_diff(&format!(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,601 +1,601 @@\n /*\n{body}"
+        ))
+        .unwrap_or_default();
+        let mut syntax = Syntax::new(100_000);
+        let mut at = |index| {
+            syntax
+                .line(&files, id(), index)
+                .first()
+                .map(|colour| colour.token)
+        };
+
+        assert_eq!(
+            (at(1), at(550)),
+            (Some(Token::SyntaxComment), Some(Token::SyntaxKeyword))
         );
     }
 
