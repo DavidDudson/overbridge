@@ -3,6 +3,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 pub mod apps;
+pub mod apps_usage;
 mod caches;
 mod change;
 mod facts;
@@ -15,6 +16,7 @@ pub mod prs;
 pub mod read;
 pub mod requests;
 pub mod review;
+mod script;
 pub mod sidebar;
 mod silence;
 mod state;
@@ -23,5 +25,6 @@ pub mod top;
 pub mod turns;
 pub mod worklist;
 
+pub use change::Linked;
 pub use ordered::Ordered;
 pub use silence::Silence;

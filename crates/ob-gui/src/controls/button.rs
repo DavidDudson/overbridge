@@ -87,6 +87,7 @@ pub(crate) struct Button {
     hint: Option<SharedString>,
     disabled: bool,
     show_focus: bool,
+    bar: bool,
     handle: Option<FocusHandle>,
     on_click: Option<OnClick>,
 }
@@ -107,6 +108,7 @@ impl Button {
             hint: None,
             disabled: false,
             show_focus: false,
+            bar: false,
             handle: None,
             on_click: None,
         }
@@ -124,6 +126,11 @@ impl Button {
 
     pub(crate) fn hint(mut self, key: impl Into<SharedString>) -> Self {
         self.hint = Some(key.into());
+        self
+    }
+
+    pub(crate) const fn in_bar(mut self) -> Self {
+        self.bar = true;
         self
     }
 
@@ -162,6 +169,11 @@ impl RenderOnce for Button {
                 .clone()
         });
         let focused = focus.is_focused(window) && window.last_input_was_keyboard();
+        let (height, pad) = if self.bar {
+            (size::CONTROL_BAR, space::S12)
+        } else {
+            (size::CONTROL, size::BUTTON_PAD)
+        };
         let look = look(self.variant, self.disabled);
         let colour = |token| paint(&self.theme, token);
         let label = colour(Some(look.label));
@@ -179,7 +191,7 @@ impl RenderOnce for Button {
         let content = div()
             .flex()
             .items_center()
-            .gap(px(f32::from(space::S6)))
+            .gap(px(f32::from(space::S8)))
             .text_size(px(f32::from(style.size)))
             .line_height(px(f32::from(style.line_height)))
             .font_weight(FontWeight(f32::from(style.weight)))
@@ -205,8 +217,8 @@ impl RenderOnce for Button {
             .focus_ring(false)
             .disabled(self.disabled)
             .accessibility_label(self.label)
-            .h(px(f32::from(size::CONTROL)))
-            .px(px(f32::from(size::BUTTON_PAD)))
+            .h(px(f32::from(height)))
+            .px(px(f32::from(pad)))
             .rounded(px(f32::from(radius::CONTROL)))
             .border_1()
             .border_color(colour(look.border))

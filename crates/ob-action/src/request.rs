@@ -465,17 +465,17 @@ fn top_args(
             line.push(count(args, "id")?);
             line.push(count(args, "rev")?);
             let verdict = word(args, "verdict")?;
-            if !matches!(verdict, "approve" | "deny" | "change" | "edit") {
+            if !matches!(verdict, "approve" | "deny" | "change" | "edit" | "rewrite") {
                 return Err(refused(
                     400,
-                    "args.verdict must be approve, deny, change or edit",
+                    "args.verdict must be approve, deny, change, edit or rewrite",
                 ));
             }
             line.push(verdict.to_owned());
-            if (verdict == "change") != args.contains_key("note") {
+            if matches!(verdict, "change" | "rewrite") != args.contains_key("note") {
                 return Err(refused(
                     400,
-                    "args.note goes with change and only with change",
+                    "args.note goes with change and rewrite and only with them",
                 ));
             }
             if args.contains_key("note") {
@@ -1102,6 +1102,7 @@ mod tests {
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve"}), &["propose-ui", "decide", "3", "2", "approve", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), &["propose-ui", "decide", "3", "2", "edit", "--ws", "w1"])]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "rewrite", "note": "fixed"}), &["propose-ui", "decide", "3", "2", "rewrite", "--note", "fixed", "--ws", "w1"])]
     #[case("pr-draft", json!({"ref": "acme/app#12"}), &["prs", "act", "draft", "acme/app#12"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
@@ -1133,6 +1134,7 @@ mod tests {
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "merge"}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve", "note": "x"}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change"}), 400)]
+    #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "rewrite"}), 400)]
     #[case("proposal-decide", json!({"workspace": "w1", "id": "3", "rev": 2, "verdict": "deny"}), 400)]
     #[case("button-press", json!({"workspace": "w1", "key": "rr"}), 400)]
     #[case("button-press", json!({"workspace": "w1", "key": "-"}), 400)]

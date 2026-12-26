@@ -42,6 +42,26 @@ pub enum Command {
     Send,
 }
 
+impl Command {
+    pub(crate) const fn needs_worktree(self) -> bool {
+        matches!(
+            self,
+            Self::Patch(_)
+                | Self::Edit
+                | Self::Follow
+                | Self::SwitchScope
+                | Self::OlderTurn
+                | Self::NewerTurn
+                | Self::OlderEdit
+                | Self::NewerEdit
+                | Self::Comment(_)
+                | Self::RemoveComment
+                | Self::DropOutdated
+                | Self::Send
+        )
+    }
+}
+
 /// The shell carries it out; the pane runs nothing itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {

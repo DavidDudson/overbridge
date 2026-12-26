@@ -1852,6 +1852,34 @@
             }
           },
           {
+            "name": "propose_reply",
+            "description": "Propose a reply to a pull request review thread of a PR this workspace claims, posted under the user's GitHub login only if they approve it. Pass the thread id, the reply text and why. overbridge reads the thread from GitHub and shows it beside your reply. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "thread_id": {
+                  "type": "string",
+                  "description": "Review thread id (the threadId of the pickup listing) [string, e.g. \"PRRT_kwDOAbc123\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The reply, as text [string, e.g. \"Good catch, fixed in the last commit.\"]"
+                },
+                "why": {
+                  "type": "string",
+                  "description": "Why this reply is worth posting; shown to the user beside it [string, e.g. \"answers the question about the retry limit\"]"
+                }
+              },
+              "required": [
+                "thread_id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "propose_update",
             "description": "Send a revised diff for a proposal the user asked to change (propose_review returned it in changed with their note), then call propose_review again.",
             "inputSchema": {

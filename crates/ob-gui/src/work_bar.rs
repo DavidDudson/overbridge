@@ -26,7 +26,7 @@ pub(crate) fn group_switch(
 }
 
 pub(crate) fn work_bar(
-    chips: [ChipState; 3],
+    chips: [ChipState; 8],
     filter: &Entity<InputState>,
     theme: &Theme,
     switch: SegmentedControl,

@@ -101,6 +101,8 @@ const fn record(pid: u32, port: Option<u16>) -> Record {
         pid,
         port,
         started_at_ms: 1,
+        by: None,
+        preferred: None,
     }
 }
 

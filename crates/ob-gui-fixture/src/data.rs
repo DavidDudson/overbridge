@@ -44,7 +44,8 @@ const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.jso
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
 const APPS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-apps.empty.json");
-const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
+const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
+const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const LOG_PATH: &str = "/ci/logs";
 pub(crate) const ENSURE_ROOT_PATH: &str = "/agent/ensure/@root";
@@ -80,6 +81,7 @@ struct Views {
     review: Value,
     local: Value,
     apps: Value,
+    apps_usage: Value,
     procs: Value,
 }
 
@@ -100,6 +102,7 @@ fn full() -> Views {
         review: load(REVIEW),
         local: load(LOCAL),
         apps: load(&APPS.replace(r#""w1""#, r#""ws1""#)),
+        apps_usage: load(&APPS_USAGE.replace(r#""w1""#, r#""ws1""#)),
         procs: load(PROCS),
     }
 }
@@ -114,6 +117,7 @@ fn empty() -> Views {
         review: load(REVIEW_EMPTY),
         local: load(LOCAL_EMPTY),
         apps: load(APPS_EMPTY),
+        apps_usage: json!({ "rows": [] }),
         ..full()
     }
 }
@@ -355,6 +359,10 @@ fn serve(views: &Views) -> Table {
     let mut reviews = views.prs.clone();
     set(&mut reviews, "kind", json!("reviews"));
     put("/view/prs/reviews".to_owned(), &reviews);
+    put(
+        "/view/pr-diff".to_owned(),
+        &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
+    );
     put("/view/stats".to_owned(), &views.stats);
     for window in PERF_WINDOWS {
         let mut perf = load(PERF);
@@ -364,7 +372,7 @@ fn serve(views: &Views) -> Table {
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put("/view/review".to_owned(), &views.review);
-    put("/view/apps".to_owned(), &views.apps);
+    put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
     for item in rows(&views.sidebar, "workspaces") {
         let Some(ws) = item.get("ws").and_then(Value::as_str) else {
@@ -409,10 +417,12 @@ fn failing(status: u16, message: &str) -> Table {
     for path in [
         "/view/sidebar",
         "/view/apps",
+        "/view/apps-usage",
         "/view/worklist",
         "/view/bindings",
         "/view/prs/prs",
         "/view/prs/reviews",
+        "/view/pr-diff",
         "/view/stats",
         "/view/perf/1h",
         "/view/perf/24h",
@@ -522,6 +532,7 @@ mod tests {
                 "/view/agent/ws1",
                 "/view/agent/ws2",
                 "/view/apps",
+                "/view/apps-usage",
                 "/view/bindings",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
@@ -533,6 +544,7 @@ mod tests {
                 "/view/perf/24h",
                 "/view/perf/7d",
                 "/view/perf/all",
+                "/view/pr-diff",
                 "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
@@ -601,8 +613,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 21]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 21]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 23]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 23]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

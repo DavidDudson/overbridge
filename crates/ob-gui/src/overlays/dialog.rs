@@ -196,12 +196,12 @@ impl Dialog {
                 .variant(Variant::Ghost)
                 .on_click(move |_, window, cx| choose(Some(&action), window, cx))
         });
-        let pad = px(f32::from(space::S16));
+        let pad = px(f32::from(space::S24));
         div()
             .flex()
             .flex_col()
             .w_full()
-            .gap(px(f32::from(space::S12)))
+            .gap(px(f32::from(space::S16)))
             .p(pad)
             .child(
                 div()

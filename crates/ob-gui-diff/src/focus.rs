@@ -246,6 +246,7 @@ mod tests {
             name: "app".to_owned(),
             error: None,
             files: 2,
+            head: None,
         }];
         let files = |state: &DiffState| -> Vec<usize> {
             state
