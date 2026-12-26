@@ -216,6 +216,7 @@ struct Fake {
     probes: AtomicUsize,
     explode: AtomicBool,
     log: Mutex<Vec<String>>,
+    held: Mutex<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -297,6 +298,7 @@ impl PrListDeps for Deps {
     async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
         self.0
             .note(format!("read_full:{:?}:{}", req.page_sizes, req.forced));
+        *locked(&self.0.held) = req.signature.map(str::to_owned);
         tokio::time::sleep(Duration::from_millis(5)).await;
         assert!(!self.0.explode.load(Ordering::SeqCst), "dependency blew up");
         locked(&self.0.full).clone()
@@ -341,6 +343,7 @@ fn rig() -> (Deps, Arc<Fake>) {
         probes: AtomicUsize::new(0),
         explode: AtomicBool::new(false),
         log: Mutex::new(Vec::new()),
+        held: Mutex::new(None),
     });
     (Deps(Arc::clone(&fake)), fake)
 }
@@ -733,6 +736,62 @@ async fn reviews_probe_each_owner_and_size_the_read_by_its_count() {
     let failed = refresh_prlist(&deps, PrListKind::Reviews, NOW + 1, false).await;
     assert_eq!(failed.error.as_deref(), Some("no token"));
     assert_eq!(failed.login.as_deref(), Some("me"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_a_young_healthy_review_list_of_the_same_login_lends_its_rows_to_a_read() {
+    let mine = |full_ago| PrListCache {
+        login: Some("me".into()),
+        ..read_cache(vec![row(1)], "S", full_ago)
+    };
+    let failed = PrListCache {
+        error: Some("boom".into()),
+        ..mine(MIN)
+    };
+    let theirs = PrListCache {
+        login: Some("you".into()),
+        ..mine(MIN)
+    };
+    let reviews = PrListKind::Reviews;
+    // (name, list, cache, force, signature lent to the read, full_at afterwards)
+    let table = [
+        (
+            "a probe that moved",
+            reviews,
+            mine(MIN),
+            false,
+            Some("S"),
+            NOW - MIN,
+        ),
+        (
+            "the user's own refresh",
+            reviews,
+            mine(MIN),
+            true,
+            None,
+            NOW,
+        ),
+        ("the last read failed", reviews, failed, false, None, NOW),
+        ("another login", reviews, theirs, false, None, NOW),
+        (
+            "ten minutes old",
+            reviews,
+            mine(10 * MIN + 1),
+            false,
+            None,
+            NOW,
+        ),
+        ("your own PRs", PrListKind::Prs, mine(MIN), false, None, NOW),
+    ];
+    for (name, kind, cache, force, held, full_at) in table {
+        let (deps, fake) = rig();
+        script(&fake, SEARCH, "T", 3);
+        script(&fake, &review_search_string("me", None), "T", 3);
+        seed(&fake, kind, cache);
+        let got = refresh_prlist(&deps, kind, NOW, force).await;
+        assert_eq!(locked(&fake.held).as_deref(), held, "{name}");
+        assert_eq!(got.full_at, Some(full_at), "{name}");
+    }
 }
 
 /// GraphQL points an hour: one point per probe, a refresh every 30 s, nothing else moving.
