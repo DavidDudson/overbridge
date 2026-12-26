@@ -170,6 +170,30 @@ fn slash_cycles_the_filter_and_t_raises_the_threshold() {
 }
 
 #[test]
+fn a_new_window_puts_the_cursor_back_on_the_first_row() {
+    let mut source = Fake {
+        calls: vec![
+            call("slow", 120_000.0, false),
+            call("quick", 1_000.0, false),
+        ],
+        ..Fake::default()
+    };
+    let mut view = open(&mut source, ChecksMode::BashCalls);
+    press(&mut view, &mut source, &["j"]);
+
+    source.calls.push(call("slowest", 600_000.0, false));
+    view.set_window("all", None);
+    view.reload(&mut source, 10_000_000);
+    let screen = view.lines(12, 200, 10_000_000);
+
+    let cursor = screen.iter().find(|line| line.contains("\u{1b}[7m"));
+    assert!(
+        cursor.is_some_and(|line| line.contains("slowest")),
+        "{screen:?}"
+    );
+}
+
+#[test]
 fn history_views_reread_every_five_seconds_over_their_own_window() {
     let mut source = Fake::default();
     let mut view = open(&mut source, ChecksMode::ToolCalls);

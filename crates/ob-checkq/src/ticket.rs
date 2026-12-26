@@ -2,9 +2,10 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 /// Where a held check keeps its pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,21 +98,33 @@ pub fn read_overrides(dir: &Path) -> QueueOverrides {
     }
 }
 
+#[derive(Debug, Error)]
+pub enum OverridesError {
+    #[error("{}: {source}", path.display())]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error(
+        "{} is not valid ({source}); fix or delete it to move checks again",
+        path.display()
+    )]
+    Invalid {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+}
+
 #[expect(clippy::missing_errors_doc, reason = "the error text is shown as is")]
-pub fn read_overrides_for_write(dir: &Path) -> Result<QueueOverrides, String> {
+pub fn read_overrides_for_write(dir: &Path) -> Result<QueueOverrides, OverridesError> {
     let file = dir.join(OVERRIDES_FILE);
     let text = match std::fs::read_to_string(&file) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(QueueOverrides::new()),
-        Err(err) => return Err(format!("{}: {err}", file.display())),
+        Err(source) => return Err(OverridesError::Read { path: file, source }),
     };
 
-    serde_json::from_str(&text).map_err(|err| {
-        format!(
-            "{} is not valid ({err}); fix or delete it to move checks again",
-            file.display()
-        )
-    })
+    serde_json::from_str(&text).map_err(|source| OverridesError::Invalid { path: file, source })
 }
 
 #[expect(

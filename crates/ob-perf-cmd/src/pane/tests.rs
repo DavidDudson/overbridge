@@ -368,7 +368,7 @@ fn w_and_r_in_a_call_view_change_its_window_without_a_rebuild() {
     );
 
     assert_eq!(press(&mut pane, &["r", "w"]), vec![Flow::Stay, Flow::Stay]);
-    assert!(screen(&pane).contains("Recent Bash calls (7d)"));
+    assert!(screen(&pane).contains("Recent Bash calls (24h)"));
 }
 
 #[test]

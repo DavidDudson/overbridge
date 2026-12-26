@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-checkq = { path = "../ob-checkq" }
+ob-fs = { path = "../ob-fs" }
 ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
@@ -19,6 +20,7 @@ ob-termtext = { path = "../ob-termtext" }
 num-traits.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

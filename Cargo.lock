@@ -5245,6 +5245,7 @@ version = "0.1.0-dev"
 dependencies = [
  "num-traits",
  "ob-checkq",
+ "ob-fs",
  "ob-history",
  "ob-proto",
  "ob-shellview",
@@ -5255,6 +5256,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

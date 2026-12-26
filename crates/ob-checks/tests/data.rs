@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use ob_checks::{Criteria, Disk, Move, MoveError, Source as _, Tool, filter_checks};
+use ob_checks::{Criteria, Disk, Move, Source as _, Tool, filter_checks};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
@@ -115,7 +115,8 @@ fn a_move_reorders_the_live_tickets() {
 
     let moved = disk.move_check("000000000000020-2.json", Move::Up);
 
-    assert_eq!((moved, order(&mut disk)), (Ok(()), vec![2, 1]));
+    assert!(moved.is_ok(), "{moved:?}");
+    assert_eq!(order(&mut disk), vec![2, 1]);
 }
 
 #[test]
@@ -126,7 +127,15 @@ fn a_bad_order_file_blocks_moves_and_says_why() {
 
     let moved = disk.move_check("000000000000020-2.json", Move::Up);
 
-    assert!(matches!(moved, Err(MoveError::Save(why)) if why.contains("is not valid")));
+    let why = moved
+        .map_err(|err| err.to_string())
+        .err()
+        .unwrap_or_default();
+    assert!(
+        why.starts_with("error: could not save the queue order: "),
+        "{why}"
+    );
+    assert!(why.contains("is not valid"), "{why}");
     let fault = disk.queue(100).fault.unwrap_or_default();
     assert!(fault.contains("moves are ignored"), "{fault}");
 }

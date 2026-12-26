@@ -246,7 +246,7 @@ pub fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
 
 /// The calls whose next call of the same turn started after they ended and was of the same kind.
 #[must_use]
-pub fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
+fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
     let mut groups: HashMap<(&str, u32), Vec<&Call>> = HashMap::new();
     for ch in calls {
         groups

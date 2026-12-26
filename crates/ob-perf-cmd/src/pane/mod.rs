@@ -17,6 +17,7 @@ use crate::views::{Views, Window};
 
 // index of the day window
 const START_WINDOW: usize = 1;
+const CALLS_START_WINDOW: usize = 0;
 
 /// How often a pane that is not the focused tab asks obd for fresh views.
 const HIDDEN_POLL_MS: i64 = 30_000;
@@ -320,13 +321,24 @@ impl<'a> PerfPane<'a> {
         self.checks.set_window(label, window_ms(label));
     }
 
+    fn pick_next_window(&mut self, mode: ChecksMode) {
+        if !self.window_picked {
+            self.window = if mode.tool().is_some() {
+                CALLS_START_WINDOW
+            } else {
+                START_WINDOW
+            };
+        }
+        self.step_window();
+        self.window_picked = true;
+        self.set_checks_window();
+    }
+
     fn checks_key(&mut self, mode: ChecksMode, key: &str) {
         let now = self.host.now_ms();
 
         if key == "w" && mode != ChecksMode::Queue {
-            self.step_window();
-            self.window_picked = true;
-            self.set_checks_window();
+            self.pick_next_window(mode);
             self.checks.reload(self.host.checks(), now);
         } else {
             self.checks.key(self.host.checks(), key, now);

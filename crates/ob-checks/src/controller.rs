@@ -193,6 +193,10 @@ impl Controller {
 
     pub fn set_window(&mut self, label: &'static str, ms: Option<i64>) {
         self.window = Some((label, ms));
+        self.raw_runs.clear();
+        self.runs.clear();
+        self.raw_calls.clear();
+        self.calls.clear();
         self.top();
     }
 

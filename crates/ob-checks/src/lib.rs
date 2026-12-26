@@ -16,7 +16,7 @@ pub use data::{Disk, MoveError, QueueData, Source, move_refusal};
 pub use filter::{CALL_KINDS, CHECK_KINDS, CallFilter, FilterKind, filter_checks};
 pub use moves::{Move, moved_index, spread_keys};
 pub use ob_checkq::ticket::Ticket;
-pub use ob_history::calls::{Call, filtered as filter_calls, retried_ids};
+pub use ob_history::calls::Call;
 pub use ob_history::filter::Criteria;
 pub use ob_history::views::Tool;
 pub use queue::{

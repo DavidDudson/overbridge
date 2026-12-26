@@ -4,14 +4,16 @@ use std::path::PathBuf;
 use ob_checkq::estimate::read_estimates;
 use ob_checkq::run::stop_ticket;
 use ob_checkq::ticket::{
-    Ticket, file_name, read_overrides, read_overrides_for_write, read_tickets, split_queue,
-    write_overrides,
+    OverridesError, Ticket, file_name, read_overrides, read_overrides_for_write, read_tickets,
+    split_queue, write_overrides,
 };
+use ob_fs::FsError;
 use ob_history::calls::{Call, recent};
 use ob_history::record::Record;
 use ob_history::store::{Files, Logs as _, workspaces};
 use ob_history::views::Tool;
 use ob_proto::history::HistoryRecord;
+use thiserror::Error;
 
 use crate::{
     CheckRow, ContextCall, Move, QueueEstimates, RecentCheck, check_rows, moved_overrides,
@@ -28,27 +30,20 @@ pub struct QueueData {
     pub fault: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Error)]
 pub enum MoveError {
+    #[error("a running check has already started; only waiting checks move")]
     Running,
+    #[error(
+        "an older overbridge has a check queued, so the queue runs in time order until it leaves"
+    )]
     Unranked,
+    #[error("that check already finished")]
     Gone,
-    Save(String),
-}
-
-impl fmt::Display for MoveError {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Running => {
-                out.write_str("a running check has already started; only waiting checks move")
-            }
-            Self::Unranked => out.write_str(
-                "an older overbridge has a check queued, so the queue runs in time order until it leaves",
-            ),
-            Self::Gone => out.write_str("that check already finished"),
-            Self::Save(why) => write!(out, "error: could not save the queue order: {why}"),
-        }
-    }
+    #[error("error: could not save the queue order: {0}")]
+    Read(#[from] OverridesError),
+    #[error("error: could not save the queue order: {0}")]
+    Write(#[from] FsError),
 }
 
 #[must_use]
@@ -193,11 +188,13 @@ impl Source for Disk {
         if let Some(refusal) = move_refusal(&rows, selected) {
             return Err(refusal);
         }
-        let overrides = read_overrides_for_write(&dir).map_err(MoveError::Save)?;
+        let overrides = read_overrides_for_write(&dir)?;
 
-        moved_overrides(&rows, selected, step, &overrides).map_or(Ok(()), |next| {
-            write_overrides(&dir, &next).map_err(|err| MoveError::Save(err.to_string()))
-        })
+        if let Some(next) = moved_overrides(&rows, selected, step, &overrides) {
+            write_overrides(&dir, &next)?;
+        }
+
+        Ok(())
     }
 
     fn kill_check(&mut self, name: &str) -> Option<Ticket> {
