@@ -198,6 +198,39 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_answer_is_served_after_a_refresh() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let store = WorklistStore::default();
+        let guessed = |at| {
+            let mut blocked = row("app", "u");
+            blocked["guesses"] = json!([{"id": "app#2", "quote": "after #2"}]);
+            let mut blocker = row("app", "u");
+            blocker["id"] = json!("2");
+            let reads = vec![Read {
+                rows: vec![blocked, blocker],
+                ..Read::default()
+            }];
+
+            store.merge(&[], reads, at);
+        };
+
+        store.serve_from(dir.path().to_path_buf());
+        worklist_guess::run(dir.path(), &["app#1", "app#2", "link"]).expect("saved");
+        guessed(10);
+        guessed(20);
+
+        let served = store.served().expect("held");
+
+        assert_eq!(
+            (
+                &served["rows"][0]["blockedBy"],
+                &served["rows"][0]["guesses"]
+            ),
+            (&json!(["app#2"]), &json!([]))
+        );
+    }
+
+    #[test]
     fn an_empty_store_asks_for_one_refresh_a_minute() {
         let store = WorklistStore::default();
         let start = Instant::now();

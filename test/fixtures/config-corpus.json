@@ -789,7 +789,7 @@
   {
     "name": "pm full",
     "kind": "repo",
-    "yaml": "project-management:\n  name: github\n  project: a/b\n  tech-debt: label:debt\n  branch: '{type}/{id}-{slug}'\n  workspace: '{repo}-{number}'\n  branch-types: { bug: fix, default: feat }\n  issue-type: Task\n  worklist-jql: ''\n  worklist-scope: all\n  worklist-project: Dav/2\n  worklist-statuses: [todo]\n",
+    "yaml": "project-management:\n  name: github\n  project: a/b\n  tech-debt: label:debt\n  branch: '{type}/{id}-{slug}'\n  workspace: '{repo}-{number}'\n  branch-types: { bug: fix, default: feat }\n  issue-type: Task\n  worklist-jql: ''\n  worklist-scope: all\n  worklist-project: Dav/2\n  worklist-statuses: [todo]\n  worklist-join: false\n",
     "expect": {
       "ok": {
         "version": 1,
@@ -915,7 +915,8 @@
           "worklistProject": "Dav/2",
           "worklistStatuses": [
             "todo"
-          ]
+          ],
+          "worklistJoin": false
         }
       }
     }
