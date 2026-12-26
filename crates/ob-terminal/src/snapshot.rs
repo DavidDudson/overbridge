@@ -1,3 +1,4 @@
+use crate::links::Link;
 use crate::selection::{Highlight, Scrollback};
 
 /// The renderer maps it through its theme.
@@ -87,5 +88,6 @@ pub struct Snapshot {
     pub cursor: Option<Cursor>,
     /// One entry per row that has any.
     pub selection: Vec<Highlight>,
+    pub links: Vec<Link>,
     pub scrollback: Scrollback,
 }
