@@ -11,6 +11,8 @@ use ob_proto::gui::perf::{
 };
 use serde::Deserialize;
 
+use num_traits::ToPrimitive as _;
+
 use crate::commands::{COMMAND_COLUMNS, mean_ctx};
 use crate::dash_builder::default_order;
 use crate::dash_rows::{
@@ -585,11 +587,7 @@ pub fn perf_of(
     let empty = Window::default();
     let data = views.windows.get(window).unwrap_or(&empty);
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a timestamp in milliseconds fits an i64"
-    )]
-    let now = views.at.map_or(0, |at| at as i64);
+    let now = views.at.and_then(|at| at.to_i64()).unwrap_or_default();
 
     Perf {
         at: opt(views.at),

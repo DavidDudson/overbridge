@@ -180,10 +180,8 @@ mod tests {
 
     #[test]
     fn a_workspace_row_reads_memory_then_cpu() {
-        let first: Vec<String> = rows(&perf())
-            .into_iter()
-            .map(|(row, _)| row)
-            .collect::<Vec<_>>()[0]
+        let first: Vec<String> = rows(&perf())[0]
+            .0
             .cells
             .iter()
             .map(|cell| cell.text.clone())
