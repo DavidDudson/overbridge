@@ -68,7 +68,7 @@ pub(crate) fn meter(steps: &StepList, theme: &Theme) -> Div {
         }))
 }
 
-fn mark(mark: StepMark, theme: &Theme) -> Div {
+pub(crate) fn mark(mark: StepMark, theme: &Theme) -> Div {
     let side = px(f32::from(size::STEP_MARK));
     let colour = ink(theme, mark_token(mark));
     let slot = div()

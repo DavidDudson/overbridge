@@ -52,6 +52,8 @@ removed w5
 ./.overbridge/artifacts/w1/a.html
 ./.overbridge/context
 ./.overbridge/context/w1.json
+./.overbridge/outcomes
+./.overbridge/outcomes/w5.json
 ./.overbridge/phase
 ./.overbridge/phase/w1.json
 ./.overbridge/pr-view

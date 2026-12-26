@@ -48,6 +48,7 @@ fn ticket_for(meta: &Path, plan: &Plan, queued_at_ms: i64, hold: Option<&Stamped
 fn append_history(meta: &Path, run: &Run<'_>) {
     // best effort: the exit code never depends on the history
     drop(record::append(&meta.join("history"), run));
+    crate::outcome_facts::ran(meta, run);
 }
 
 /// Queue, wait for the turn and run the command, recording the run. Returns the exit code, or the signal's when one stopped it.

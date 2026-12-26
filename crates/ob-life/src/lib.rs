@@ -78,6 +78,7 @@ mod rm_cache;
 mod rm_finish;
 mod rm_folder;
 mod rm_orphan;
+mod rm_outcome;
 mod rm_recheck;
 mod rm_run;
 mod rm_sessions;

@@ -201,6 +201,24 @@ fn refusals_exit_1_before_anything_runs(#[case] args: &[&str], #[case] said: &st
     assert_eq!(file.tickets(), Vec::<String>::new());
 }
 
+#[test]
+fn a_run_and_a_reused_pass_are_counted_in_the_outcome_record() {
+    let file = Fixture::new("");
+    let script = counted(&file, "outcome.sh", "exit 0");
+
+    file.check(&["--", "sh", &script]);
+    file.check(&["--", "sh", &script]);
+
+    let text = std::fs::read_to_string(file.meta().join("outcomes/cq.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let check = &record["layers"]["app@main"]["checks"][0];
+
+    assert_eq!(
+        (&check["runs"], &check["reused"], &check["last"]),
+        (&1.into(), &1.into(), &"passed".into())
+    );
+}
+
 /// The kind of each history record, with the outcome of a reuse.
 fn recorded(file: &Fixture) -> Vec<String> {
     file.history()

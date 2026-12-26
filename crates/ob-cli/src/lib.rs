@@ -33,6 +33,7 @@ pub mod table;
 mod top_buttons;
 mod top_item;
 pub mod top_json;
+mod top_outcome;
 mod top_prs;
 pub mod top_refresh;
 pub mod worklist;

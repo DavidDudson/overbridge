@@ -401,6 +401,40 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
 }
 
 #[test]
+fn a_refresh_records_each_claimed_pr_in_the_outcome_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap().join("root");
+    copy(&golden().join("top-pr-root"), &root);
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: None,
+    };
+    let gh = FileGh {
+        dir: golden().join("top-pr-gh"),
+    };
+    let ports = Ports {
+        gh: &gh,
+        worklist: &|| None,
+        held: &|_| None,
+        shared: Shared::NONE,
+    };
+
+    let cache = read(&env, &["--ws", "merged"], &ports).unwrap().cache;
+    let outcome = ob_fs::outcome::read(&env.meta(), "merged")
+        .unwrap()
+        .unwrap();
+    let states: Vec<_> = outcome
+        .layers
+        .values()
+        .filter_map(|layer| layer.pr.as_ref()?.state.as_deref())
+        .collect();
+
+    assert!(cache.get("merged").is_some());
+    assert_eq!(states, ["merged"]);
+}
+
+#[test]
 fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();

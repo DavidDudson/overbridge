@@ -25,6 +25,7 @@ pub(crate) enum Place {
     Running,
     Perf,
     Checks,
+    Finished,
     Top,
     Turns,
     Diff,
@@ -311,8 +312,10 @@ const COMPOSER: &[Row] = &[
     row(&["escape"], "Clear"),
 ];
 
+const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
+
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 14] = [
+const PANES: [(Place, &str, &[Row]); 15] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -320,6 +323,7 @@ const PANES: [(Place, &str, &[Row]); 14] = [
     (Place::Running, "Running", RUNNING),
     (Place::Perf, "Perf", PERF),
     (Place::Checks, "Checks", CHECKS),
+    (Place::Finished, "Finished", FINISHED),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -522,8 +526,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ChecksPane, Fetch, FetchError, HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane,
-        RequestsPane, TopPane, TurnsPane, WorklistPane,
+        ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane, PerfView, ProposalsPane,
+        PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -597,6 +601,26 @@ mod tests {
         move |key| pane().key(key) == KeyOutcome::Consumed
     }
 
+    fn consumes_once<V>(mut pane: Box<dyn Pane<V>>, key: &Key) -> bool {
+        pane.key(key) == KeyOutcome::Consumed
+    }
+
+    fn perf_taken() -> BTreeSet<String> {
+        let showing = |view| {
+            move |key: &Key| {
+                let mut pane = PerfPane::default();
+                pane.show(view);
+                consumes_once(Box::new(pane), key)
+            }
+        };
+        taken(true, consumes(|| Box::new(PerfPane::default())))
+            .into_iter()
+            .chain(taken(false, showing(PerfView::Checks)))
+            .chain(taken(false, showing(PerfView::Commands)))
+            .chain(["y", "n"].map(str::to_owned))
+            .collect()
+    }
+
     #[test]
     fn a_pane_has_a_row_for_each_key_it_takes_and_no_other() {
         let cases = [
@@ -630,29 +654,7 @@ mod tests {
                     Running::default().key(key).0 == KeyOutcome::Consumed
                 }),
             ),
-            (
-                Place::Perf,
-                taken(true, consumes(|| Box::new(PerfPane::default())))
-                    .into_iter()
-                    .chain(taken(
-                        false,
-                        consumes(|| {
-                            let mut pane = PerfPane::default();
-                            pane.show(PerfView::Checks);
-                            Box::new(pane)
-                        }),
-                    ))
-                    .chain(taken(
-                        false,
-                        consumes(|| {
-                            let mut pane = PerfPane::default();
-                            pane.show(PerfView::Commands);
-                            Box::new(pane)
-                        }),
-                    ))
-                    .chain(["y", "n"].map(str::to_owned))
-                    .collect(),
-            ),
+            (Place::Perf, perf_taken()),
             (
                 Place::Checks,
                 taken(true, |key| {
@@ -663,6 +665,12 @@ mod tests {
                     });
                     ChecksPane::new().key(key) == KeyOutcome::Consumed
                         || runs.key(key) == KeyOutcome::Consumed
+                }),
+            ),
+            (
+                Place::Finished,
+                taken(true, |key| {
+                    FinishedPane::default().key(key) == KeyOutcome::Consumed
                 }),
             ),
             (
@@ -712,9 +720,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 17);
+        assert_eq!(from_window.len(), 18);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 17);
+        assert_eq!(from_diff.len(), 18);
     }
 
     #[test]

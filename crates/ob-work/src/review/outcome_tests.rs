@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use ob_cli::Env;
+use ob_fs::outcome::Disposition;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
@@ -122,6 +123,22 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
     )
     .expect("findings");
 
+    let meta = root.path().join(".overbridge");
+    ob_fs::outcome::update(&meta, "alpha", "app", 1, |layer| {
+        layer.review.get_or_insert_default().add(
+            [],
+            ["a", "b"].map(|id| ob_fs::outcome::Finding {
+                id: id.to_owned(),
+                severity: "nit".to_owned(),
+                disposition: Disposition::Open,
+                reason: None,
+                summary: None,
+                location: None,
+            }),
+        );
+    })
+    .expect("record");
+
     let env = Env {
         root: root.path().to_path_buf(),
         cwd: root.path().to_path_buf(),
@@ -152,7 +169,24 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
         .map(|line| serde_json::from_str(line).expect("json"))
         .collect();
 
+    let became: Vec<_> = ob_fs::outcome::read(&meta, "alpha")
+        .expect("read")
+        .expect("record")
+        .layers
+        .into_values()
+        .filter_map(|layer| layer.review)
+        .flat_map(|review| review.findings)
+        .map(|finding| (finding.id, finding.disposition))
+        .collect();
+
     assert_eq!(exit, Exit::Code(0));
+    assert_eq!(
+        became,
+        [
+            ("a".to_owned(), Disposition::Open),
+            ("b".to_owned(), Disposition::Fixed),
+        ]
+    );
     assert_eq!(
         written,
         [

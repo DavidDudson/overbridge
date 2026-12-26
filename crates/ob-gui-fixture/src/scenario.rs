@@ -32,11 +32,13 @@ pub enum Scenario {
     /// One workspace per pane header case: no PR, draft, failing, stacked and multi-repo.
     Headers,
     Orchestrator,
+    /// The Finished screen, open.
+    Finished,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -54,6 +56,7 @@ impl Scenario {
         Self::Restoring,
         Self::Headers,
         Self::Orchestrator,
+        Self::Finished,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -77,16 +80,15 @@ impl Scenario {
             Self::Restoring => "restoring",
             Self::Headers => "headers",
             Self::Orchestrator => "orchestrator",
+            Self::Finished => "finished",
         }
     }
 
     #[must_use]
-    pub const fn opens(self) -> Option<&'static str> {
-        if matches!(self, Self::Orchestrator) {
-            Some("@root")
-        } else {
-            None
-        }
+    pub fn opens(self) -> Option<&'static str> {
+        [(Self::Orchestrator, "@root"), (Self::Finished, "@finished")]
+            .into_iter()
+            .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
     }
 
     #[must_use]
@@ -117,7 +119,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished"
         );
     }
 }

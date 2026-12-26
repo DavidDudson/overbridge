@@ -10,6 +10,7 @@ use ob_testkit::{fixture, read_json};
 use ob_view::apps::{self, apps};
 use ob_view::apps_usage::{self, apps_usage};
 use ob_view::components::components;
+use ob_view::finished;
 use ob_view::held::{self, held};
 use ob_view::proposals::{self, proposals};
 use ob_view::prs::{self, prs};
@@ -82,6 +83,12 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             }),
             "gui-tasks" => build(&input, &file, |index: tasks::Input| -> TaskStatus {
                 tasks(&index)
+            }),
+            "gui-finished" => build(&input, &file, |index: finished::ListInput| {
+                finished::list(&index)
+            }),
+            "gui-finished-summary" => build(&input, &file, |index: finished::Input| {
+                finished::summary(&index)
             }),
             "gui-held" => build(&input, &file, |index: held::Input| -> HeldReview {
                 held(index)

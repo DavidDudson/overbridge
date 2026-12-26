@@ -36,6 +36,8 @@ removed w1
 ./.overbridge/agent/w9.json
 ./.overbridge/artifacts
 ./.overbridge/context
+./.overbridge/outcomes
+./.overbridge/outcomes/w1.json
 ./.overbridge/phase
 ./.overbridge/pr-view
 ./.overbridge/progress

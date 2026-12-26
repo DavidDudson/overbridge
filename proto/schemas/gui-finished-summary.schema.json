@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "FinishedLink": {
+      "description": "Something shown elsewhere: a published artifact, a pull request or a retained file.",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "target": {
+          "description": "A web URL, or an absolute path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "target"
+      ],
+      "type": "object"
+    },
+    "FinishedStep": {
+      "properties": {
+        "body": {
+          "description": "The step's outcome, templated from the record; empty when it has nothing to add.",
+          "type": "string"
+        },
+        "images": {
+          "description": "Retained screenshots, as absolute paths.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/FinishedLink"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StepStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent when the step's state was not recorded."
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "body",
+        "images",
+        "links"
+      ],
+      "type": "object"
+    },
+    "StepStatus": {
+      "examples": [
+        "pending",
+        "running",
+        "done",
+        "failed",
+        "skipped",
+        "not-needed",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One finished workspace with what became of every step.",
+  "properties": {
+    "at": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "ended": {
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/FinishedStep"
+      },
+      "type": "array"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "ended",
+    "at",
+    "steps"
+  ],
+  "title": "FinishedSummary",
+  "type": "object"
+}

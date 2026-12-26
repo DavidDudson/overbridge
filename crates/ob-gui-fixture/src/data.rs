@@ -52,6 +52,9 @@ const CHECKS_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.
 const CHECKS_RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
 const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
+const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
+const FINISHED_SUMMARY: &str =
+    include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const LOG_PATH: &str = "/ci/logs";
@@ -90,6 +93,7 @@ struct Views {
     apps: Value,
     apps_usage: Value,
     procs: Value,
+    finished: Value,
 }
 
 fn load(text: &str) -> Value {
@@ -111,6 +115,7 @@ fn full() -> Views {
         apps: load(&APPS.replace(r#""w1""#, r#""ws1""#)),
         apps_usage: load(&APPS_USAGE.replace(r#""w1""#, r#""ws1""#)),
         procs: load(PROCS),
+        finished: load(FINISHED),
     }
 }
 
@@ -125,6 +130,7 @@ fn empty() -> Views {
         local: load(LOCAL_EMPTY),
         apps: load(APPS_EMPTY),
         apps_usage: json!({ "rows": [] }),
+        finished: json!({ "rows": [] }),
         ..full()
     }
 }
@@ -419,6 +425,18 @@ fn serve(views: &Views) -> Table {
         set(&mut calls, "view", json!(view));
         put(format!("/view/checks/{view}"), &calls);
     }
+    put("/view/finished".to_owned(), &views.finished);
+    for row in rows(&views.finished, "rows") {
+        let Some(ws) = row.get("ws").and_then(Value::as_str) else {
+            continue;
+        };
+        let mut summary = load(FINISHED_SUMMARY);
+        if let (Some(summary), Some(row)) = (summary.as_object_mut(), row.as_object()) {
+            summary.remove("title");
+            summary.extend(row.clone());
+        }
+        put(format!("/view/finished/{ws}"), &summary);
+    }
     for item in rows(&views.sidebar, "workspaces") {
         let Some(ws) = item.get("ws").and_then(Value::as_str) else {
             continue;
@@ -484,6 +502,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/pr-diff",
         "/view/pr-threads",
         "/view/stats",
+        "/view/finished",
         "/view/perf/1h",
         "/view/perf/24h",
         "/view/perf/7d",
@@ -516,7 +535,7 @@ fn failing(status: u16, message: &str) -> Table {
 pub(crate) fn table(scenario: Scenario) -> Table {
     let mut views = full();
     match scenario {
-        Scenario::Full => {}
+        Scenario::Full | Scenario::Finished => {}
         Scenario::Empty => views = empty(),
         Scenario::Many => many(&mut views),
         Scenario::Long => each_view(&mut views, |value| {
@@ -620,6 +639,10 @@ mod tests {
                 "/view/components",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
+                "/view/finished",
+                "/view/finished/w1",
+                "/view/finished/w2",
+                "/view/finished/w3",
                 "/view/held/app-review-7",
                 "/view/local/ws1",
                 "/view/local/ws2",
@@ -700,8 +723,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 27]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 27]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 28]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 28]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

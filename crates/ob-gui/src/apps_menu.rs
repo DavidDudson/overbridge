@@ -212,6 +212,8 @@ impl AppsMenu {
             | ViewKey::CheckViews(_)
             | ViewKey::AppsUsage
             | ViewKey::Components
+            | ViewKey::Finished
+            | ViewKey::FinishedSummary(_)
             | ViewKey::Thread
             | ViewKey::Checks => false,
         }

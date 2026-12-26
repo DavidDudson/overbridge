@@ -1,0 +1,290 @@
+{
+  "records": {
+    "w1": {
+      "updatedAt": 900,
+      "end": {
+        "at": 1000,
+        "title": "Cache the list",
+        "cause": "cleanup",
+        "reason": null,
+        "followUps": [
+          "9"
+        ],
+        "steps": [
+          {
+            "key": "plan",
+            "label": "plan",
+            "state": "done"
+          },
+          {
+            "key": "checks",
+            "label": "checks",
+            "state": "done"
+          },
+          {
+            "key": "benchmark",
+            "label": "benchmark",
+            "state": "skipped",
+            "reason": "waived: too small"
+          },
+          {
+            "key": "ai-review",
+            "label": "AI review",
+            "state": "not-needed",
+            "reason": "no bot"
+          }
+        ]
+      },
+      "layers": {
+        "app@1-cache": {
+          "repo": "app",
+          "branch": "1-cache",
+          "updatedAt": 900,
+          "checks": [
+            {
+              "command": "cargo test -p app",
+              "runs": 3,
+              "reused": 1,
+              "last": "passed",
+              "lastReused": false,
+              "runMs": 1250,
+              "at": 5
+            }
+          ],
+          "receipts": [
+            {
+              "id": "a",
+              "title": "Menu",
+              "kind": "screenshot",
+              "files": [
+                "outcomes/w1.files/aa.png"
+              ]
+            },
+            {
+              "id": "b",
+              "title": "Log",
+              "kind": "transcript",
+              "files": [
+                "outcomes/w1.files/bb.md"
+              ]
+            },
+            {
+              "id": "c",
+              "title": "Demo",
+              "kind": "recording",
+              "url": "https://example.com/c"
+            },
+            {
+              "id": "d",
+              "title": "Load",
+              "kind": "perf",
+              "waived": "no data"
+            }
+          ],
+          "benchmarks": [
+            {
+              "receipt": "d",
+              "name": "load",
+              "unit": "ms",
+              "setup": "10k rows",
+              "target": 500,
+              "before": [
+                930,
+                902,
+                911
+              ],
+              "after": [
+                400,
+                420
+              ]
+            }
+          ],
+          "review": {
+            "personas": [
+              "correctness"
+            ],
+            "findings": [
+              {
+                "id": "f1",
+                "severity": "major",
+                "disposition": "dismissed",
+                "reason": "left unfixed"
+              }
+            ]
+          },
+          "proposals": [
+            {
+              "id": 1,
+              "kind": "comment",
+              "file": "a.rs",
+              "why": "explains the bound",
+              "decision": "approved"
+            }
+          ],
+          "pr": {
+            "number": 12,
+            "url": "https://example.com/pr/12",
+            "state": "merged",
+            "review": "APPROVED",
+            "checks": {
+              "passed": 4,
+              "pending": 0,
+              "failing": []
+            }
+          }
+        }
+      }
+    },
+    "w2": {
+      "updatedAt": 2000,
+      "end": {
+        "at": 2000,
+        "cause": "kill",
+        "reason": "spike done"
+      },
+      "layers": {}
+    },
+    "w3": {
+      "updatedAt": 50,
+      "layers": {}
+    },
+    "w4": {
+      "updatedAt": 900,
+      "end": {
+        "at": 1000,
+        "title": "Cache the list",
+        "cause": "cleanup",
+        "reason": null,
+        "followUps": [
+          "9"
+        ],
+        "steps": [
+          {
+            "key": "plan",
+            "label": "plan",
+            "state": "done"
+          },
+          {
+            "key": "checks",
+            "label": "checks",
+            "state": "done"
+          },
+          {
+            "key": "benchmark",
+            "label": "benchmark",
+            "state": "skipped",
+            "reason": "waived: too small"
+          },
+          {
+            "key": "ai-review",
+            "label": "AI review",
+            "state": "not-needed",
+            "reason": "no bot"
+          }
+        ]
+      },
+      "layers": {
+        "app@1-cache": {
+          "repo": "app",
+          "branch": "1-cache",
+          "updatedAt": 900,
+          "checks": [
+            {
+              "command": "cargo test -p app",
+              "runs": 3,
+              "reused": 1,
+              "last": "passed",
+              "lastReused": false,
+              "runMs": 1250,
+              "at": 5
+            }
+          ],
+          "receipts": [
+            {
+              "id": "a",
+              "title": "Menu",
+              "kind": "screenshot",
+              "files": [
+                "outcomes/w1.files/aa.png"
+              ]
+            },
+            {
+              "id": "b",
+              "title": "Log",
+              "kind": "transcript",
+              "files": [
+                "outcomes/w1.files/bb.md"
+              ]
+            },
+            {
+              "id": "c",
+              "title": "Demo",
+              "kind": "recording",
+              "url": "https://example.com/c"
+            },
+            {
+              "id": "d",
+              "title": "Load",
+              "kind": "perf",
+              "waived": "no data"
+            }
+          ],
+          "benchmarks": [
+            {
+              "receipt": "d",
+              "name": "load",
+              "unit": "ms",
+              "setup": "10k rows",
+              "target": 500,
+              "before": [
+                930,
+                902,
+                911
+              ],
+              "after": [
+                400,
+                420
+              ]
+            }
+          ],
+          "review": {
+            "personas": [
+              "correctness"
+            ],
+            "findings": [
+              {
+                "id": "f1",
+                "severity": "major",
+                "disposition": "dismissed",
+                "reason": "left unfixed"
+              }
+            ]
+          },
+          "proposals": [
+            {
+              "id": 1,
+              "kind": "comment",
+              "file": "a.rs",
+              "why": "explains the bound",
+              "decision": "approved"
+            }
+          ],
+          "pr": {
+            "number": 12,
+            "url": "https://example.com/pr/12",
+            "state": "merged",
+            "review": "APPROVED",
+            "checks": {
+              "passed": 4,
+              "pending": 0,
+              "failing": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "live": [
+    "w4"
+  ]
+}

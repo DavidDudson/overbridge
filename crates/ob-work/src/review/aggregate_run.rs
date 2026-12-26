@@ -239,6 +239,7 @@ impl Recording<'_> {
             io,
         );
 
+        keep_outcome(&meta, self.ws, (&self.record, &self.stored), io.now_ms);
         if !append_history(&meta, self.ws, &self.record) {
             drop(writeln!(
                 io.err,
@@ -253,6 +254,46 @@ impl Recording<'_> {
             ));
         }
     }
+}
+
+/// The panel's reviewers and findings, for the workspace's outcome record. Best effort.
+fn keep_outcome(meta: &Path, ws: &str, (record, stored): (&Value, &[Value]), now: u64) {
+    let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+    let Some(repo) = text(record, "repo") else {
+        return;
+    };
+    let personas = record
+        .get("reviewers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|one| text(one, "status").as_deref() != Some("skipped"))
+        .filter_map(|one| text(one, "name"));
+    let findings = stored
+        .iter()
+        .filter(|one| text(one, "kind").as_deref() == Some("finding"))
+        .filter_map(|one| {
+            let line = one
+                .get("line")
+                .and_then(Value::as_u64)
+                .filter(|line| *line > 0);
+
+            Some(ob_fs::outcome::Finding {
+                id: text(one, "id")?,
+                severity: text(one, "severity")?,
+                disposition: ob_fs::outcome::Disposition::Open,
+                reason: None,
+                summary: text(one, "summary"),
+                location: text(one, "file").map(|file| match line {
+                    Some(line) => format!("{file}:{line}"),
+                    None => file,
+                }),
+            })
+        });
+
+    drop(ob_fs::outcome::update(meta, ws, &repo, now, |layer| {
+        layer.review.get_or_insert_default().add(personas, findings);
+    }));
 }
 
 /// Everything `run` reads from the folder.

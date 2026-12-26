@@ -1918,6 +1918,23 @@ state:
 In the GUI, a sidebar card draws the owed steps as a meter with a done/total count. The hover card and the workspace's ticket
 pane list each one with its state as a shape and colour and one line on what is left.
 
+### Step outcomes
+
+As a step finishes, its tool writes the result to `<meta>/outcomes/<workspace>.json` (mode 0600), kept per repo and
+branch and left in place when the workspace is removed. It holds each check command (redacted) with its runs, reused
+results, last result and duration, and each receipt with its published URL or a retained copy, waivers and benchmark
+runs. It also holds the local review's personas and each finding's severity and disposition; each proposal's kind, file,
+reason and decision; and each PR's link, state, review decision and checks, as the top panel last read them.
+A missing section means nothing was recorded. Bounds: 200 records and 200 MiB in all, the longest untouched going
+first; retained files up to 5 MiB each and 20 MiB a workspace.
+
+### Finished screen
+
+The GUI's Finished screen (F8) lists the removed workspaces that left a record, newest first, each with how it ended and
+when. Removing a workspace records its ending: merged, or why it ended with no PR. The summary of the picked one lists
+every step with its state and reason, what the step produced, its retained screenshots and its links. A step with no
+state reads "not recorded". Up and down move the selection.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with:

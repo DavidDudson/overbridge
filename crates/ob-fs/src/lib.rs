@@ -9,6 +9,7 @@ pub mod inbox;
 mod jsonl;
 mod lock;
 mod meta;
+pub mod outcome;
 mod progress;
 mod readonly;
 mod rolling;

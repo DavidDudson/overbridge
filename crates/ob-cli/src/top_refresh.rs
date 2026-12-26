@@ -218,13 +218,28 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
     );
 
     let text = format!("{}\n", Json::Obj(cache).pretty());
+    let cache: Value = serde_json::from_str(&text).ok()?;
+
+    record_outcome(env, &ws, &claims, &cache);
 
     Some(Refreshed {
-        cache: serde_json::from_str(&text).ok()?,
+        cache,
         ws,
         text,
         messages: message.into_iter().collect(),
     })
+}
+
+fn record_outcome(env: &Env, ws: &str, claims: &[Claim], cache: &Value) {
+    let prs = claims
+        .iter()
+        .filter_map(|claim| Some((claim.repo.as_str(), claim.pr?)));
+    let at = now_ms().and_then(|at| at.parse().ok()).unwrap_or_default();
+
+    let stacked =
+        crate::top_outcome::stacked(&env.root, claims.iter().map(|claim| claim.repo.as_str()));
+
+    crate::top_outcome::keep(&env.meta(), ws, prs, (cache, &stacked), at);
 }
 
 /// What every repo's button refresh shares.

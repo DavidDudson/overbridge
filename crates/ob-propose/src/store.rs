@@ -137,12 +137,14 @@ pub fn update_batch<E>(
     let guard = StateLock::acquire(&lock_file, LockPolicy::default(), &SystemPace)
         .map_err(|held| UpdateError::Held(format!("{} ({held})", lock_file.display())))?;
 
-    let outcome = change(read_batch(meta, ws))
+    let before = read_batch(meta, ws);
+    let outcome = change(before.clone())
         .map_err(UpdateError::Refused)
         .and_then(|next| {
             let body = serde_json::to_string(&next).map_err(io::Error::other)?;
 
             write_atomic_mode(&file, body.as_bytes(), 0o600).map_err(io::Error::other)?;
+            crate::outcome::keep(meta, ws, &before, &next);
 
             Ok(next)
         });
