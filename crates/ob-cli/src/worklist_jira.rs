@@ -475,14 +475,14 @@ fn add_epic_progress(ctx: &Ctx<'_>, rows: &mut [Value]) {
 
 const PARENT_BATCH: usize = 20;
 
-fn children_of(ctx: &Ctx<'_>, parents: &[&str]) -> Option<Vec<Value>> {
+fn children_of(ctx: &Ctx<'_>, parents: &[&str]) -> Result<Option<Vec<Value>>, Fail> {
     let jql = format!("project IS NOT EMPTY AND parent in ({})", parents.join(","));
     let children = match search(ctx, &jql, "the subtasks") {
         Err(Fail::Failed(why)) if why.contains(NO_RESULT) => Vec::new(),
-        found => found.ok()?,
+        found => found?,
     };
 
-    (children.len() < SEARCH_PAGE).then_some(children)
+    Ok((children.len() < SEARCH_PAGE).then_some(children))
 }
 
 fn add_subtask_progress(ctx: &Ctx<'_>, rows: &mut [Value]) {
@@ -491,16 +491,14 @@ fn add_subtask_progress(ctx: &Ctx<'_>, rows: &mut [Value]) {
             .iter()
             .filter_map(|row| row.get("id").and_then(Value::as_str))
             .collect();
-        let children = children_of(ctx, &keys).or_else(|| {
-            keys.iter()
-                .filter_map(|&key| children_of(ctx, &[key]))
-                .reduce(|mut all, more| {
-                    all.extend(more);
-                    all
-                })
-        });
-        let Some(children) = children else {
-            continue;
+        let children = match children_of(ctx, &keys) {
+            Ok(Some(children)) => children,
+            Ok(None) => keys
+                .iter()
+                .filter_map(|&key| children_of(ctx, &[key]).ok().flatten())
+                .flatten()
+                .collect(),
+            Err(_) => return,
         };
         let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
 
@@ -821,6 +819,29 @@ mod tests {
                 .contains("jira:ticket:ENG-0"),
             true
         );
+    }
+
+    #[test]
+    fn a_failed_subtask_search_is_not_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let runner = Fake {
+            replies: Vec::new(),
+            calls: RefCell::new(Vec::new()),
+        };
+        let ctx = Ctx {
+            runner: &runner,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let mut rows: Vec<Value> = (0..25)
+            .map(|number| json!({"id": format!("ENG-{number}")}))
+            .collect();
+
+        add_subtask_progress(&ctx, &mut rows);
+
+        assert_eq!(runner.calls.borrow().len(), 1);
     }
 
     #[test]

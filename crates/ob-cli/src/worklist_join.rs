@@ -278,6 +278,25 @@ fn realias(row: &mut Map<String, Value>, own: &str, aliases: &HashMap<String, St
     }
 }
 
+fn realias_finished(row: &mut Map<String, Value>, own: &str, aliases: &HashMap<String, String>) {
+    let Some(Value::Array(blockers)) = row.get_mut("finishedBlockers") else {
+        return;
+    };
+    let mut seen = HashSet::new();
+
+    blockers.retain_mut(|blocker| {
+        let held = text(blocker, "id");
+        let id = aliases.get(held).map_or(held, String::as_str).to_owned();
+        let keep = id != own && seen.insert(id.clone());
+
+        if let Value::Object(fields) = blocker {
+            fields.insert("id".to_owned(), json!(id));
+        }
+
+        keep
+    });
+}
+
 /// Gives a fresh ticket what it had from the reads that did not happen, as absorbed rows are never cached apart:
 /// all of a `failed` repo, and the PR links of an `unread` one.
 pub(crate) fn carry_joined(
@@ -407,6 +426,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
                 }
                 realias(fields, &own, &aliases);
                 extend(fields, "finishedBlockers", into.finished_blockers);
+                realias_finished(fields, &own, &aliases);
                 extend(fields, "labels", into.labels);
                 extend(fields, "repos", into.repos);
                 extend(fields, "links", own_pulls);
@@ -570,6 +590,22 @@ mod tests {
             .collect();
 
         assert_eq!(found, ["ENG-1", "ENG-2", "#3"]);
+    }
+
+    #[test]
+    fn a_finished_blocker_follows_the_ticket_its_issue_became() {
+        let rows = vec![
+            issue("ENG-1", &json!({ "repo": "ENG" })),
+            issue("5", &json!({ "title": "ENG-1" })),
+            issue(
+                "6",
+                &json!({ "finishedBlockers": [{ "id": "app#5", "title": "t", "url": "u" }] }),
+            ),
+        ];
+
+        let out = join_rows(rows, &[]);
+
+        assert_eq!(out[1]["finishedBlockers"][0]["id"], "ENG-1");
     }
 
     #[test]
