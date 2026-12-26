@@ -167,10 +167,12 @@ pub(crate) struct Panel {
     pub(crate) pane: Option<DiffPane>,
     pub(crate) keyboard: Option<Keyboard>,
     pub(crate) ticking: Option<gpui::Task<()>>,
+    pub(crate) last: Option<DiffPanel>,
 }
 
 impl Panel {
     pub(crate) fn fill(&mut self, read: &DiffPanel, theme: &Theme) {
+        self.last = Some(read.clone());
         let mut files: Vec<FileDiff> = Vec::new();
         let mut focus: Vec<Option<FileFocus>> = Vec::new();
         let mut repos = Vec::new();

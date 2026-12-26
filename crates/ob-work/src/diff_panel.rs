@@ -148,7 +148,11 @@ fn step(state: &State, event: Event<'_>) -> Option<Stepped> {
         }
         (State::Closed { seq } | State::Open { seq, .. }, Event::Toggle { target, now }) => {
             let seq = seq.checked_add(1)?;
-            let shut = matches!(state, State::Open { target: open, .. } if same(open, target));
+            let shut = matches!(
+                state,
+                State::Open { target: open, last_input_at, .. }
+                    if same(open, target) && now.saturating_sub(*last_input_at) < IDLE_MS
+            );
 
             Some(Stepped::To(if shut {
                 State::Closed { seq }
@@ -561,6 +565,20 @@ mod tests {
     }
 
     #[test]
+    fn a_press_on_a_panel_left_idle_opens_it_again() {
+        let open = toggled(&CLOSED, &edit(), 5);
+
+        assert_eq!(
+            toggled(&open, &edit(), 30_005),
+            State::Open {
+                target: edit(),
+                seq: 2,
+                last_input_at: 30_005
+            }
+        );
+    }
+
+    #[test]
     fn a_close_shuts_an_open_panel_and_leaves_a_closed_one_unwritten() {
         let open = toggled(&CLOSED, &edit(), 5);
 
@@ -924,4 +942,3 @@ mod tests {
         );
     }
 }
-

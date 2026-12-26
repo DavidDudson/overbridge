@@ -5927,7 +5927,8 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let dir = std::env::temp_dir().join(format!("obg-panel-{}", std::process::id()));
-        let (_, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+        let (_, posted) =
+            crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, DIFF_REPLY);
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut made = None;

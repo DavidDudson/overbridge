@@ -19,16 +19,20 @@ pub(super) fn read_panel(shell: &mut Shell, ws: &str, body: &str, cx: &Context<'
     let Ok(read) = serde_json::from_str::<DiffPanel>(body) else {
         return false;
     };
-    match shell.over.peek.state.apply(ws, &read, Instant::now()) {
+    apply_panel(shell, ws, &read, cx)
+}
+
+fn apply_panel(shell: &mut Shell, ws: &str, read: &DiffPanel, cx: &Context<'_, Shell>) -> bool {
+    match shell.over.peek.state.apply(ws, read, Instant::now()) {
         Change::None => false,
         Change::Opened => {
-            shell.over.peek.fill(&read, &shell.theme);
+            shell.over.peek.fill(read, &shell.theme);
             shell.over.peek.keyboard = Some(Keyboard::Take);
             tick_panel(shell, cx);
             true
         }
         Change::Retargeted => {
-            shell.over.peek.fill(&read, &shell.theme);
+            shell.over.peek.fill(read, &shell.theme);
             true
         }
         Change::Closed(open) => {
@@ -79,7 +83,7 @@ fn on_tick(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
 fn send_panel(shell: &mut Shell, action: Action, ws: String, seq: u64, cx: &Context<'_, Shell>) {
     let pending = match shell.diffs.prepare_panel(action, &ws, seq) {
         Ok(pending) => pending,
-        Err(message) => return panel_failed(shell, ws, seq, message),
+        Err(message) => return panel_failed(shell, ws, seq, message, cx),
     };
     cx.spawn(async move |this, cx| {
         let sent = cx
@@ -88,7 +92,7 @@ fn send_panel(shell: &mut Shell, action: Action, ws: String, seq: u64, cx: &Cont
             .await;
         if let Err(message) = sent {
             this.update(cx, |shell, cx| {
-                panel_failed(shell, ws, seq, message);
+                panel_failed(shell, ws, seq, message, cx);
                 cx.notify();
             })
             .unwrap_or_default();
@@ -97,8 +101,15 @@ fn send_panel(shell: &mut Shell, action: Action, ws: String, seq: u64, cx: &Cont
     .detach();
 }
 
-fn panel_failed(shell: &mut Shell, ws: String, seq: u64, message: String) {
+fn panel_failed(shell: &mut Shell, ws: String, seq: u64, message: String, cx: &Context<'_, Shell>) {
     shell.over.peek.state.restore(&ws, seq);
+    let hidden = shell.over.peek.state.current().is_none();
+    if let Some(last) = shell.over.peek.last.clone()
+        && hidden
+        && last.seq == seq
+    {
+        apply_panel(shell, &ws, &last, cx);
+    }
     shell.diff_error = Some((ws, message));
 }
 
