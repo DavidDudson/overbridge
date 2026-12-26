@@ -170,7 +170,6 @@ values! {
     /// Milliseconds. A state change draws at once; only the running glyph moves.
     motion:
     GLYPH_TURN_MS = 1600,
-    NOTICE_MS = 8000,
 }
 
 pub mod graph {

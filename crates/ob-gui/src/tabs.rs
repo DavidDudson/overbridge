@@ -258,6 +258,10 @@ impl Tabs {
         &mut self.held
     }
 
+    pub(crate) const fn prs(&self) -> &PrsPane {
+        &self.prs
+    }
+
     pub(crate) fn reviews_waiting(&self) -> usize {
         self.prs.waiting()
     }

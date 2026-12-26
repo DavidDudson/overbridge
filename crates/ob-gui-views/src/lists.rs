@@ -15,7 +15,7 @@ use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
-use crate::prs::sections;
+use crate::prs::{Stage, sections, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
@@ -818,6 +818,36 @@ impl PrsPane {
                 .filter(|(bucket, _)| *bucket == Bucket::Ready)
                 .count()
         })
+    }
+
+    /// Your pull requests with nothing left between them and a merge. A gated one waits on its gate.
+    pub fn ready_to_merge(&self) -> impl Iterator<Item = &PrRow> {
+        self.mine
+            .model()
+            .into_iter()
+            .flat_map(|list| &list.rows)
+            .filter(|row| stage_of(row) == Stage::Ready)
+            .filter(|row| row.gated != Some(true) && row.silenced != Some(true))
+    }
+
+    /// The reviews asked of you that are ready for you, in the list's order.
+    pub fn to_review(&self) -> impl Iterator<Item = &PrRow> {
+        self.asked
+            .model()
+            .into_iter()
+            .flat_map(|list| arranged(&list.rows, self.sort))
+            .filter(|(bucket, _)| *bucket == Bucket::Ready)
+            .map(|(_, row)| row)
+    }
+
+    /// Your gated pull requests, by repo name and number.
+    pub fn gated(&self) -> impl Iterator<Item = (&str, u64)> {
+        self.mine
+            .model()
+            .into_iter()
+            .flat_map(|list| &list.rows)
+            .filter(|row| row.gated == Some(true))
+            .map(|row| (row.repo.as_str(), row.number))
     }
 
     pub const fn take_call(&mut self) -> Option<ActionCall> {

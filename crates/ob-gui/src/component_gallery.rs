@@ -12,8 +12,8 @@ use gpui_component::{Icon, Sizable as _};
 use ob_diff::parse_diff;
 use ob_gui_api::metrics::size;
 use ob_gui_api::{
-    Action, Activity, Card, ContextUse, Face, Key, Modifiers, Notice, NoticeKind, Pane as _,
-    Priority, Progress, Size, Theme,
+    Action, Activity, Card, ContextUse, Face, Key, Modifiers, Pane as _, Priority, Progress, Size,
+    Theme,
 };
 use ob_gui_diff::{Findings, HeldMark, Tier};
 use ob_gui_diff_gpui::DiffPane;
@@ -38,11 +38,12 @@ use crate::fleet_tree::FleetTree;
 use crate::hatch::Hatch;
 use crate::key_groups::Place;
 use crate::lucide::Lucide;
+use crate::needed::{Needed, Section, Spot};
+use crate::needed_view;
 use crate::overlays::command_palette::{CommandPalette, Entry as PaletteEntry, Group};
 use crate::overlays::context_menu::{ContextMenu, Entry, Item, OpenMenu};
 use crate::overlays::dialog::Dialog;
 use crate::overlays::key_hint::KeyHint;
-use crate::overlays::notification::{NoticeStack, card};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::{self, Tooltip};
 use crate::pane_frame::PaneFrame;
@@ -85,6 +86,7 @@ type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 const WIDGETS: [Widget; 36] = [
     ("Button", buttons),
     ("IconButton", icon_buttons),
+    ("NeededPanel", needed_panel),
     ("Checkbox", checkboxes),
     ("Switch", switches),
     ("SegmentedControl", segmented_controls),
@@ -108,7 +110,6 @@ const WIDGETS: [Widget; 36] = [
     ("Tooltip", tooltips),
     ("ContextMenu", context_menus),
     ("Dialog", dialogs),
-    ("Notification", notifications),
     ("CommandPalette", command_palettes),
     ("Message", samples::messages),
     ("ToolCall", samples::tool_calls),
@@ -857,81 +858,41 @@ fn dialogs(theme: &Theme) -> Vec<AnyElement> {
     .into()
 }
 
-fn sample_notices() -> [Notice; 3] {
-    let notice = |kind, title: &str, detail: &str, action: Option<&str>| Notice {
-        kind,
+fn needed_panel(theme: &Theme) -> Vec<AnyElement> {
+    let item = |section, icon, title: &str, detail: &str| Needed {
+        section,
+        target: Spot::Orchestrator,
+        icon,
         title: title.to_owned(),
         detail: detail.to_owned(),
-        action: action.map(str::to_owned),
-        target: None,
     };
-    [
-        notice(
-            NoticeKind::NeedsYou,
-            "#4119 needs your input",
-            "Waiting on an answer.",
-            Some("Open workspace"),
+    let items = [
+        item(
+            Section::Agents,
+            Lucide::CircleQuestionMark,
+            "#4119",
+            "Which database should the migration target?",
         ),
-        notice(
-            NoticeKind::Done,
-            "#4102 is ready to merge",
-            "Approved, 14 checks passed. Finished in 6m02s.",
-            Some("Open workspace"),
+        item(Section::Agents, Lucide::CircleX, "#4088", "2 checks failed"),
+        item(
+            Section::Mergeable,
+            Lucide::GitMerge,
+            "app#4102",
+            "Add idempotency keys",
         ),
-        notice(
-            NoticeKind::Failed,
-            "#4088 failed CI",
-            "2 checks failed.",
-            None,
+        item(
+            Section::Reviews,
+            Lucide::GitPullRequest,
+            "app#4127",
+            "Upgrade tokio to 1.44",
         ),
-    ]
-}
+    ];
+    let ignore: needed_view::OnPress = Rc::new(|_, _, _| {});
 
-/// Posts to a live stack, so leaving and hovering can be watched.
-#[derive(IntoElement)]
-struct StackSample {
-    theme: Theme,
-}
-
-impl RenderOnce for StackSample {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let stack = window.use_keyed_state("gallery-notices", cx, |_, cx| {
-            cx.new(|cx| NoticeStack::new(&self.theme, cx))
-        });
-        let stack = stack.read(cx).clone();
-        stack.update(cx, |stack, _| stack.set_theme(self.theme.clone()));
-        let target = stack.clone();
-        let post =
-            Button::new("gallery-notice", "Post notices", &self.theme).on_click(move |_, _, cx| {
-                for notice in sample_notices() {
-                    target.update(cx, |stack, cx| stack.post(notice, cx));
-                }
-            });
-        div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(GAP))
-            .child(post)
-            .child(stack)
-    }
-}
-
-fn notifications(theme: &Theme) -> Vec<AnyElement> {
-    let cards = sample_notices().into_iter().zip(0..).map(|(notice, id)| {
-        card(
-            id,
-            &notice,
-            theme,
-            Box::new(|_, _, _| {}),
-            Box::new(|_, _, _| {}),
-        )
-        .into_any_element()
-    });
-    let live = StackSample {
-        theme: theme.clone(),
-    };
-    cards.chain([live.into_any_element()]).collect()
+    [&items[..], &[]]
+        .into_iter()
+        .map(|shown| needed_view::panel(shown, theme, &ignore).into_any_element())
+        .collect()
 }
 
 fn palette_groups() -> Vec<Group> {

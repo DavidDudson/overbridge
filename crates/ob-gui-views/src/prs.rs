@@ -1,6 +1,4 @@
 //! PRs grouped by stage (what to do about each), what needs the user first.
-//!
-//! The model has no gated field, so a gated PR with green checks shows as ready.
 
 use ob_proto::gui::{PrRow, Prs};
 
@@ -213,6 +211,7 @@ mod tests {
             auto_merge: None,
             merged: None,
             ci: None,
+            gated: None,
             failing: None,
             decision: None,
             head: None,
