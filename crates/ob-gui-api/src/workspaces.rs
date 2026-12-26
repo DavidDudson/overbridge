@@ -84,6 +84,13 @@ pub struct LastTurn {
     pub edits: u64,
 }
 
+/// Acceptance criteria and dropped tasks are in neither number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskTally {
+    pub done: u64,
+    pub total: u64,
+}
+
 /// Each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Face {
@@ -103,6 +110,8 @@ pub struct Face {
     pub remove_error: Option<String>,
     pub turn: Option<LastTurn>,
     pub inbox: u64,
+    /// None with no task to count.
+    pub task_tally: Option<TaskTally>,
     /// Newest first, one line each.
     pub tools: Vec<String>,
 }

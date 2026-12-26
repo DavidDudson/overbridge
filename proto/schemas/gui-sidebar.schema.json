@@ -589,6 +589,15 @@
           ],
           "description": "The workspace's task counts; absent with no task list."
         },
+        "tasksDone": {
+          "description": "Tasks resolved done, acceptance criteria aside; absent with no task list.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "title": {
           "description": "The work item's title with no id or conventional prefix; absent when none is known.",
           "type": [

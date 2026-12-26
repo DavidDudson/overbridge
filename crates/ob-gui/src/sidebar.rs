@@ -3,6 +3,7 @@
 use ob_gui_api::{
     Activity, Card, CheckResult, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk,
     LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Target,
+    TaskTally,
 };
 use ob_gui_views::step_list;
 use ob_proto::gui::{
@@ -589,8 +590,18 @@ fn face(row: &SidebarRow) -> Face {
             edits: turn.edits.unwrap_or(0),
         }),
         inbox: row.inbox_unread.unwrap_or(0),
+        task_tally: task_tally(row),
         tools: row.recent_tools.iter().map(tool_line).collect(),
     }
+}
+
+fn task_tally(row: &SidebarRow) -> Option<TaskTally> {
+    let (counts, done) = row.tasks.zip(row.tasks_done)?;
+    let total = done
+        .saturating_add(counts.left)
+        .saturating_add(counts.blocked);
+
+    (total > 0).then_some(TaskTally { done, total })
 }
 
 /// A shell call by what it ran, any other by its name.
@@ -629,7 +640,7 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress};
+    use ob_gui_api::{Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress, TaskTally};
     use ob_gui_api::{Command, Listing, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
@@ -860,6 +871,7 @@ mod tests {
                     edits: 3,
                 }),
                 inbox: 2,
+                task_tally: Some(TaskTally { done: 1, total: 2 }),
                 tools: vec!["run  cargo clippy".to_owned(), "edit".to_owned()],
                 ..Face::default()
             })

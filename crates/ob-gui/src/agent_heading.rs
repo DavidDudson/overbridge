@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, FontWeight, IntoElement as _, ParentElement as _, Styled as _, div, px, rgb,
 };
 use ob_gui_api::metrics::{space, text};
-use ob_gui_api::{Claim, ContextUse, Theme, Token};
+use ob_gui_api::{Claim, ContextUse, Face, TaskTally, Theme, Token};
 use ob_gui_views::{cpu_text, memory_text};
 use ob_proto::gui::perf::{PerfProcGroup, ProcKind, Procs};
 use ob_proto::gui::{Agent, AgentSettings};
@@ -24,6 +24,24 @@ pub(crate) struct Heading {
     branch: Option<String>,
     running: Running,
     context: Option<ContextUse>,
+    counts: Counts,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Counts {
+    tasks: Option<String>,
+    unread: Option<String>,
+}
+
+impl Counts {
+    fn of(face: &Face) -> Self {
+        Self {
+            tasks: face
+                .task_tally
+                .map(|TaskTally { done, total }| format!("tasks {done}/{total}")),
+            unread: (face.inbox > 0).then(|| format!("{} unread", face.inbox)),
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -68,11 +86,12 @@ impl AgentHeading {
         before != shown.map(|ws| self.running(ws))
     }
 
-    pub(crate) fn of(&self, ws: &str, claims: &[Claim], context: Option<ContextUse>) -> Heading {
+    pub(crate) fn of(&self, ws: &str, claims: &[Claim], face: Option<&Face>) -> Heading {
         Heading {
             branch: branch(claims),
             running: self.running(ws),
-            context,
+            context: face.and_then(|face| face.context),
+            counts: face.map_or_else(Counts::default, Counts::of),
         }
     }
 
@@ -175,6 +194,8 @@ impl Heading {
                     .children(self.branch),
             )
             .children(picker)
+            .children(self.counts.tasks.map(fact))
+            .children(self.counts.unread.map(fact))
             .children(self.running.subagents.map(fact))
             .children(self.running.usage.map(fact))
             .children(context)
@@ -272,6 +293,31 @@ mod tests {
     }
 
     #[test]
+    fn the_heading_counts_tasks_and_unread_messages() {
+        let cases = [
+            (None, 0, None, None),
+            (Some((0, 2)), 1, Some("tasks 0/2"), Some("1 unread")),
+            (Some((5, 5)), 12, Some("tasks 5/5"), Some("12 unread")),
+        ];
+        for (tally, inbox, tasks, unread) in cases {
+            let face = Face {
+                task_tally: tally.map(|(done, total)| TaskTally { done, total }),
+                inbox,
+                ..Face::default()
+            };
+            let heading = AgentHeading::default().of("w1", &[], Some(&face));
+
+            assert_eq!(
+                heading.counts,
+                Counts {
+                    tasks: tasks.map(str::to_owned),
+                    unread: unread.map(str::to_owned),
+                }
+            );
+        }
+    }
+
+    #[test]
     fn the_heading_names_the_branch_and_keeps_the_context() {
         let context = ContextUse {
             pct: 62,
@@ -287,7 +333,11 @@ mod tests {
             ),
         ];
         for (claims, want) in cases {
-            let heading = AgentHeading::default().of("w1", &claims, Some(context));
+            let face = Face {
+                context: Some(context),
+                ..Face::default()
+            };
+            let heading = AgentHeading::default().of("w1", &claims, Some(&face));
 
             assert_eq!(
                 (heading.branch.as_deref(), heading.context),

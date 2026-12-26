@@ -519,6 +519,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     review,
                     waiting_since,
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
+                    tasks_done: ob_task::done_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     decor: decor_of(input, ws),
                 }
             })
