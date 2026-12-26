@@ -137,6 +137,7 @@ values! {
     FILTER_FIELD = 280,
     PERF_NAV = 200,
     TABLE_NUMBER = 96,
+    TABLE_TEXT = 144,
 }
 
 values! {
