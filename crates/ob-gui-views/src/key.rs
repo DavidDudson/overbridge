@@ -117,7 +117,8 @@ pub(crate) const fn is_hidden(ch: char) -> bool {
 }
 
 impl ViewKey {
-    /// None for a key this build does not know. `prlist:<kind>` and `prs:<kind>` name one view, as do `perf` and `stats`.
+    /// None for a key this build does not know. `prlist:<kind>` and `prs:<kind>` name one view. A rebuild publishes `perf` and `stats`; only
+    /// `stats` names a view, so it is read once.
     #[must_use]
     pub fn from_changed(key: &str) -> Option<Self> {
         let (head, arg) = match key.split_once(':') {
@@ -137,7 +138,7 @@ impl ViewKey {
             ("review", None) => Some(Self::Review),
             ("procs", None) => Some(Self::Procs),
             ("thread", None) => Some(Self::Thread),
-            ("stats" | "perf", None) => Some(Self::Stats),
+            ("stats", None) => Some(Self::Stats),
             ("checks", None) => Some(Self::Checks),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
             ("agent", Some("@root")) => Some(Self::Agent("@root".to_owned())),
@@ -203,7 +204,7 @@ mod tests {
     #[case::diff_ws_with_path("diff:../x", None)]
     #[case::prs_new("prs:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
     #[case::prs_old("prlist:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
-    #[case::perf("perf", Some(ViewKey::Stats))]
+    #[case::perf_rides_with_stats("perf", None)]
     #[case::stats("stats", Some(ViewKey::Stats))]
     #[case::proposals("proposals", Some(ViewKey::Proposals))]
     #[case::procs("procs", Some(ViewKey::Procs))]
