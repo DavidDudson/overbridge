@@ -24,7 +24,7 @@ use serde_json::json;
 use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 use crate::daemon::bind;
 use crate::error::Failure;
-use crate::session::{Event, Session};
+use crate::session::{Attachment, Event, Session};
 use crate::spec::{Size, Spawn};
 
 const TAG_HELLO: u8 = 2;
@@ -234,17 +234,24 @@ pub fn hold(backend: &dyn Backend, hold: &Holding<'_>) -> io::Result<()> {
         .name("ob-holder-accept".into())
         .spawn(move || accept(&listener, &serving, &told))?;
     // wait for the exit, then for an owner to hear it (or the linger)
-    while let Ok(event) = watching.events.recv() {
-        if matches!(event, Event::Exit(_)) {
-            break;
-        }
-    }
+    wait_for_exit(&session, watching);
     was_told.recv_timeout(linger).unwrap_or(());
     drop(fs::remove_file(&sock));
     drop(fs::remove_file(id_path(dir, stem)));
     drop(fs::remove_file(version_path(dir, stem)));
 
     Ok(())
+}
+
+/// A watcher that fell behind is dropped like any client, which says nothing about the child: it attaches again.
+fn wait_for_exit(session: &Session, mut watching: Attachment) {
+    loop {
+        match watching.events.recv() {
+            Ok(Event::Exit(_)) => return,
+            Ok(Event::Output(_)) => {}
+            Err(_) => watching = session.attach(),
+        }
+    }
 }
 
 fn accept(listener: &UnixListener, session: &Arc<Session>, told: &Sender<()>) {
@@ -473,6 +480,22 @@ fn dial(sock: &Path) -> io::Result<(Wire, Option<u32>, UnixStream)> {
     Ok((wire, hello.pid, stream))
 }
 
+/// Only a socket that is gone or refuses says the holder left; any other failure is tried again.
+fn dial_again(sock: &Path) -> io::Result<(Wire, Option<u32>, UnixStream)> {
+    let began = Instant::now();
+    loop {
+        thread::park_timeout(POLL);
+        match dial(sock) {
+            Err(err)
+                if !matches!(
+                    err.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) && began.elapsed() < START_WAIT => {}
+            dialled => return dialled,
+        }
+    }
+}
+
 fn connect(sock: &Path) -> io::Result<Spawned> {
     let (wire, pid, stream) = dial(sock)?;
     let (exit, exited) = channel();
@@ -509,8 +532,7 @@ struct Output {
 impl Output {
     /// A holder drops an owner that falls behind, so a stream that ends says nothing about the child.
     fn redial(&mut self) -> io::Result<()> {
-        thread::park_timeout(POLL);
-        let (wire, _, stream) = dial(&self.sock)?;
+        let (wire, _, stream) = dial_again(&self.sock)?;
         self.wire = wire;
         *lock(&self.stream) = stream;
         self.pending = RESET.to_vec();
