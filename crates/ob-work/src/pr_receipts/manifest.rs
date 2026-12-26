@@ -45,6 +45,7 @@ pub(super) struct Receipt {
     pub setup: Option<String>,
     #[serde(default)]
     pub metrics: Vec<Metric>,
+    pub chart: Option<String>,
     /// Why the user accepted shipping without this receipt.
     pub waived: Option<String>,
 }
