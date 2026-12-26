@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Write;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -109,7 +109,9 @@ fn modified_ms(file: &Path) -> u64 {
         .and_then(|meta| meta.modified())
         .ok()
         .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 fn newest_first(dir: &Path) -> Vec<PathBuf> {
@@ -277,8 +279,7 @@ fn latest(context: &Context<'_>) -> Result<Latest, String> {
             repos: Vec::new(),
         });
     };
-    let body =
-        fs::read_to_string(&file).map_err(|fault| format!("{}: {fault}", file.display()))?;
+    let body = fs::read_to_string(&file).map_err(|fault| format!("{}: {fault}", file.display()))?;
     let noted = section(&body, "## In progress").join("\n");
     let held = context.claims();
     let repos: Vec<RepoState> = recorded(&body)
@@ -335,7 +336,7 @@ fn skeleton(context: &Context<'_>, reason: &str) -> String {
     let rows: String = context
         .claims()
         .iter()
-        .map(|(repo, _, _)| format!("{}\n", row_of(context, repo)))
+        .flat_map(|(repo, _, _)| [row_of(context, repo), "\n".to_owned()])
         .collect();
 
     format!(
@@ -360,10 +361,10 @@ fn create(context: &Context<'_>, reason: &str, session: &str) -> Result<Written,
 
 fn picked_up(context: &Context<'_>, named: Option<&str>) -> Result<Written, String> {
     let dir = context.dir();
-    let file = match named {
-        Some(named) => Path::new(named).file_name().map(|name| dir.join(name)),
-        None => newest_first(&dir).into_iter().next(),
-    };
+    let file = named.map_or_else(
+        || newest_first(&dir).into_iter().next(),
+        |named| Path::new(named).file_name().map(|name| dir.join(name)),
+    );
     let file = file
         .filter(|file| file.is_file())
         .ok_or_else(|| "no such handoff in this workspace".to_owned())?;

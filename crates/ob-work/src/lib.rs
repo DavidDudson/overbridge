@@ -234,10 +234,15 @@ fn prs_act(env: &Env, rest: &[&str], io: &mut Io<'_>) -> Exit {
     } else {
         std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
     };
-    pr_act::run(env, &pr_act::GhProc {
-        cwd: &cwd,
-        limit: pr_act::LIMIT,
-    }, rest, io)
+    pr_act::run(
+        env,
+        &pr_act::GhProc {
+            cwd: &cwd,
+            limit: pr_act::LIMIT,
+        },
+        rest,
+        io,
+    )
 }
 
 fn pr_action(env: &Env, server: &dyn Server, asked: (&str, &[&str]), io: &mut Io<'_>) -> Exit {

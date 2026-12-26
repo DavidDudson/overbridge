@@ -75,7 +75,9 @@ fn list<'a>(node: &'a Value, key: &str) -> &'a [Value] {
 }
 
 fn by(node: &Value, who: &str) -> bool {
-    text(node, "/author/login").to_ascii_lowercase().contains(who)
+    text(node, "/author/login")
+        .to_ascii_lowercase()
+        .contains(who)
 }
 
 fn copilot_events(gh: &dyn Gh, target: &Target) -> Result<bool, String> {
@@ -103,7 +105,9 @@ fn copilot_seen(view: &Value) -> Option<&'static str> {
         return Some("already reviewed");
     }
     let waiting = list(view, "reviewRequests").iter().any(|node| {
-        text(node, "/login").to_ascii_lowercase().contains("copilot")
+        text(node, "/login")
+            .to_ascii_lowercase()
+            .contains("copilot")
     });
 
     waiting.then_some("already requested")
@@ -189,8 +193,7 @@ impl<'a> Signals<'a> {
 
     fn description(&self) -> String {
         self.check
-            .map(|node| text(node, "/description").to_ascii_lowercase())
-            .unwrap_or_default()
+            .map_or_default(|node| text(node, "/description").to_ascii_lowercase())
     }
 
     fn state(&self, now: Timestamp, pending: SignedDuration) -> CodeRabbitState {
@@ -244,7 +247,9 @@ fn blocked(signals: &Signals<'_>, now: Timestamp, pending: SignedDuration) -> Op
         CodeRabbitState::Reviewed { .. } if !described.contains("skipped") => {
             Some("already reviewed")
         }
-        _ => signals.skip_notice().then_some("it skipped the review"),
+        CodeRabbitState::Reviewed { .. } | CodeRabbitState::Skipped | CodeRabbitState::Absent => {
+            signals.skip_notice().then_some("it skipped the review")
+        }
     }
 }
 
@@ -274,13 +279,7 @@ fn ineligible(view: &Value, repo: Repo, signals: &Signals<'_>) -> Option<&'stati
         .then_some("its config reviews drafts without asking")
 }
 
-fn coderabbit(
-    gh: &dyn Gh,
-    target: &Target,
-    view: &Value,
-    repo: Repo,
-    now: Timestamp,
-) -> Verdict {
+fn coderabbit(gh: &dyn Gh, target: &Target, view: &Value, repo: Repo, now: Timestamp) -> Verdict {
     let pr = target.pr.to_string();
     let found = call(
         gh,

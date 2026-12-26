@@ -79,7 +79,10 @@ fn the_newest_handoff_is_judged_against_the_checkout(
     let got = latest(&context)?;
 
     assert_eq!(got.verdict, Some(wanted));
-    assert_eq!(got.handoff.map(|found| found.next), Some("ship-pr".to_owned()));
+    assert_eq!(
+        got.handoff.map(|found| found.next),
+        Some("ship-pr".to_owned())
+    );
     Ok(())
 }
 
@@ -94,11 +97,26 @@ fn a_new_handoff_is_listed_until_picked_up() -> Result<(), String> {
         written.path.file_name().and_then(|name| name.to_str()),
         Some("19700101-0000-01234567.md")
     );
-    assert_eq!(body.lines().last(), Some("| app | feat/x | abc1234 | none |"));
-    assert_eq!(listing(&context).handoffs.first().map(|found| found.picked_up), Some(false));
+    assert_eq!(
+        body.lines().last(),
+        Some("| app | feat/x | abc1234 | none |")
+    );
+    assert_eq!(
+        listing(&context)
+            .handoffs
+            .first()
+            .map(|found| found.picked_up),
+        Some(false)
+    );
 
     picked_up(&context, None)?;
 
-    assert_eq!(listing(&context).handoffs.first().map(|found| found.picked_up), Some(true));
+    assert_eq!(
+        listing(&context)
+            .handoffs
+            .first()
+            .map(|found| found.picked_up),
+        Some(true)
+    );
     Ok(())
 }
