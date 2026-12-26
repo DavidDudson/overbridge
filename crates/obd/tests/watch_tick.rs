@@ -1,4 +1,5 @@
 //! The watch tick over a fake `WatchPort`: what it enrolls, fires, removes and nudges, and that it fires nothing twice.
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use ob_proto::agent::AgentState;
@@ -11,6 +12,7 @@ use obd::watch_tick::{
     WatchStore, WsCache, watch_tick,
 };
 use serde_json::{Value, json};
+use tracing::Level;
 
 /// 2026-12-01T00:00:00Z
 const T0: u64 = 1_796_083_200_000;
@@ -28,6 +30,7 @@ struct Fake {
     causes: Vec<ob_watch::Cause>,
     removed: Vec<String>,
     fail_delivery: Option<String>,
+    warned: RefCell<Vec<String>>,
     red: BTreeMap<String, MainBreak>,
     holder: Result<Option<String>, String>,
 }
@@ -45,7 +48,11 @@ impl WatchStore for Fake {
     fn now(&self) -> u64 {
         self.now
     }
-    fn log(&self, _line: &str) {}
+    fn log(&self, level: Level, line: &str) {
+        if level == Level::WARN {
+            self.warned.borrow_mut().push(line.to_owned());
+        }
+    }
 }
 
 impl WatchPrs for Fake {
@@ -199,6 +206,7 @@ fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
         causes: Vec::new(),
         removed: Vec::new(),
         fail_delivery: None,
+        warned: RefCell::default(),
         red: BTreeMap::new(),
         holder: Ok(None),
     }
@@ -370,6 +378,11 @@ fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() -> Res<()>
     assert_eq!(
         report.fired[0].outcome, "failed: no tab; retrying after 30m",
         "a failed delivery is recorded and held back until the retry time, check 1"
+    );
+    assert_eq!(
+        *file.warned.borrow(),
+        ["acme/app#7: failed: no tab; retrying after 30m"],
+        "a failed delivery is logged at warn"
     );
     assert_eq!(
         file.state.watching.as_ref().unwrap()["acme/app#7"]

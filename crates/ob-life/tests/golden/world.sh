@@ -246,8 +246,9 @@ case "$1 $2" in
     fi ;;
   "stack --version") [ -e "$here/no-stack" ] && exit 1; echo "gh-stack 1" ;;
   "stack checkout")
+    git symbolic-ref -q HEAD >/dev/null || { echo "finding current branch: git: not on any branch" >&2; exit 1; }
     git branch feat/layer-a main
-    git switch -q --no-track -c feat/layer-b main
+    git switch -q feat/layer-b 2>/dev/null || git switch -q --no-track -c feat/layer-b main
     printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"feat/layer-a","pullRequest":{"number":8}},{"branch":"feat/layer-b","pullRequest":{"number":7}}]}]}\n' > "$(git rev-parse --path-format=absolute --git-common-dir)/gh-stack" ;;
   *) echo "fake gh: $*" >&2; exit 2 ;;
 esac

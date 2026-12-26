@@ -125,6 +125,7 @@ checkout-pr-url | w2 | checkout app https://github.com/o/r/pull/5
 checkout-pr-unknown | w2 | checkout app '#99'
 checkout-pr-fork | w2 | checkout app '#6'
 checkout-pr-stack | w2 | checkout app '#7'
+checkout-pr-stack-adds-repo | w5 | checkout app '#7'
 checkoutnostack-pr-single-layer | w2 | checkout app '#7'
 checkoutheld-stack-claimed | w2 | checkout app '#7'
 checkoutremoving-note | w2 | checkout app feat/x

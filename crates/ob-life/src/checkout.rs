@@ -225,7 +225,14 @@ fn claim_target(
 
         match (&target.remote, &target.url) {
             // a URL, because gh stack reads a bare number as a stack number first
-            (Some(_), Some(url)) => gh.stack_checkout(url)?,
+            (Some(_), Some(url)) => {
+                // gh stack needs a current branch, and a freshly added worktree is detached
+                if current_branch(&tree).is_none() {
+                    ob_git::switch_to(&tree, &target.branch, &target.base, GIT_LIMIT)
+                        .map_err(|fault| git_said(&fault))?;
+                }
+                gh.stack_checkout(url)?;
+            }
             (Some(_), None) | (None, _) => {
                 ob_git::switch_to(&tree, &target.branch, &target.base, GIT_LIMIT)
                     .map_err(|fault| git_said(&fault))?;

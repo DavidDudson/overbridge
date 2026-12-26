@@ -28,6 +28,7 @@ use ob_watch::{
 
 use crate::reclaim_run::iso;
 use crate::watch_nudge::{NudgeInput, NudgeReport, StackLayer, nudge_tick};
+use tracing::Level;
 
 /// The @prs list is trusted for triggers while younger than this; the tick refreshes it first.
 pub const WATCH_ROWS_MAX_AGE_MS: u64 = 15 * 60_000;
@@ -107,7 +108,7 @@ pub trait WatchStore {
     /// Now, in ms since the epoch.
     fn now(&self) -> u64;
     /// One log line.
-    fn log(&self, line: &str);
+    fn log(&self, level: Level, line: &str);
 }
 
 /// What the PR list and its context bundles hold.
@@ -677,7 +678,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 continue;
             }
             let refusal = self.port.remove(ws);
-            self.port.log(&refusal.clone().unwrap_or_else(|| {
+            self.port.log(Level::INFO, &refusal.clone().unwrap_or_else(|| {
                 format!(
                     "removing {ws}: watched and idle for {}m",
                     self.config.idle_minutes
@@ -885,7 +886,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
             match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
                 Ok(owner) => owner,
                 Err(err) => {
-                    self.port.log(&format!(
+                    self.port.log(Level::INFO, &format!(
                         "{key}: could not tell which workspace holds it: {err}"
                     ));
                     return None;
@@ -914,22 +915,23 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let prompt = self.task_for(triggers, row, layer_of(state, entry).as_ref());
         let now_iso = iso_ms(now);
         let causes = ob_watch::causes_of_triggers(triggers, &entry.slug, entry.pr);
-        let outcome = match self.port.deliver(entry, &prompt, &causes) {
+        let (level, outcome) = match self.port.deliver(entry, &prompt, &causes) {
             Ok(outcome) => {
                 self.settle(key, &|elem| mark_fired(elem, triggers, &now_iso));
-                outcome
+                (Level::INFO, outcome)
             }
             Err(failure) => {
                 self.settle(key, &|elem| {
                     mark_failed(elem, &failure.to_string(), &now_iso)
                 });
-                format!(
+                let said = format!(
                     "failed: {failure}; retrying after {}m",
                     WATCH_RETRY_MS / 60_000
-                )
+                );
+                (Level::WARN, said)
             }
         };
-        self.port.log(&format!("{key}: {outcome}"));
+        self.port.log(level, &format!("{key}: {outcome}"));
         self.report.fired.push(Fired {
             key: key.to_owned(),
             prompt,
