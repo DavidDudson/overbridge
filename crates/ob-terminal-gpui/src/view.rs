@@ -846,6 +846,10 @@ impl std::fmt::Debug for TerminalView {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::{ClipboardItem, Entity, TestAppContext, VisualTestContext, point};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -870,5 +874,96 @@ mod tests {
                 (FontWeight::SEMIBOLD, off)
             ]
         );
+    }
+
+    type Seen = Rc<RefCell<Vec<TerminalEvent>>>;
+
+    fn window(cx: &mut TestAppContext) -> (Entity<TerminalView>, Seen, &mut VisualTestContext) {
+        let seen = Seen::default();
+        let sink = Rc::clone(&seen);
+        let (view, cx) = cx.add_window_view(move |_window, cx| {
+            TerminalView::new(cx, TerminalConfig::default(), move |event| {
+                sink.borrow_mut().push(event);
+            })
+        });
+        cx.run_until_parked();
+        (view, seen, cx)
+    }
+
+    /// Each pointer event's phase and whether it carries Shift.
+    fn gestures(seen: &Seen) -> Vec<(PointerPhase, bool)> {
+        seen.borrow()
+            .iter()
+            .filter_map(|event| match event {
+                TerminalEvent::Pointer {
+                    phase, modifiers, ..
+                } => Some((*phase, modifiers.contains(Modifiers::SHIFT))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[gpui::test]
+    fn a_shift_drag_keeps_shift_and_ends_outside_the_terminal(cx: &mut TestAppContext) {
+        let (_view, seen, cx) = window(cx);
+        let inside = point(px(40.0), px(30.0));
+        let outside = point(px(-20.0), px(-20.0));
+
+        cx.simulate_mouse_down(inside, MouseButton::Left, gpui::Modifiers::shift());
+        cx.simulate_mouse_move(
+            point(px(90.0), px(30.0)),
+            MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        cx.simulate_mouse_up(outside, MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_up(outside, MouseButton::Left, gpui::Modifiers::none());
+
+        assert_eq!(
+            gestures(&seen),
+            [
+                (PointerPhase::Down, true),
+                (PointerPhase::Drag, true),
+                (PointerPhase::Up, true)
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn control_shift_c_copies_and_v_pastes_the_clipboard(cx: &mut TestAppContext) {
+        let (view, seen, cx) = window(cx);
+        cx.write_to_clipboard(ClipboardItem::new_string("ls -l".to_owned()));
+        cx.update(|window, cx| {
+            let focus = view.read(cx).focus_handle().clone();
+            window.focus(&focus, cx);
+        });
+        seen.borrow_mut().clear();
+
+        cx.simulate_keystrokes("ctrl-shift-c ctrl-shift-v");
+
+        assert_eq!(
+            *seen.borrow(),
+            [
+                TerminalEvent::Copy,
+                TerminalEvent::Paste("ls -l".to_owned())
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn the_hint_stays_for_its_time_after_the_latest_copy(cx: &mut TestAppContext) {
+        let (view, _seen, cx) = window(cx);
+        let shown = |cx: &mut VisualTestContext| view.update(cx, |view, _cx| view.hint.shown());
+        let wait = |cx: &mut VisualTestContext, millis| {
+            cx.executor().advance_clock(Duration::from_millis(millis));
+            cx.run_until_parked();
+        };
+
+        view.update(cx, TerminalView::copied);
+        wait(cx, 1000);
+        view.update(cx, TerminalView::copied);
+        wait(cx, 1000);
+        assert!(shown(cx));
+        wait(cx, 600);
+        assert!(!shown(cx));
     }
 }

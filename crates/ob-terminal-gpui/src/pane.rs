@@ -518,6 +518,19 @@ mod tests {
 
     use super::*;
 
+    #[gpui::test]
+    fn a_selection_reaches_the_clipboard_and_the_primary_selection(cx: &mut gpui::TestAppContext) {
+        cx.update(|app| copy_selection("hello".to_owned(), app));
+
+        let text = |item: Option<ClipboardItem>| item.and_then(|item| item.text());
+        assert_eq!(text(cx.read_from_clipboard()), Some("hello".to_owned()));
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        assert_eq!(
+            text(cx.update(|app| app.read_from_primary())),
+            Some("hello".to_owned())
+        );
+    }
+
     #[test]
     fn a_pane_has_a_stable_session_id_per_workspace_and_kind() {
         assert_eq!(session_id("gui-x", PaneKind::Claude), "agent-gui-x");
