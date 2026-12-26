@@ -339,6 +339,40 @@ fn filed_note(id: &str) -> String {
     )
 }
 
+/// The repo holding the items: the tracker project when it is `owner/repo`, else the folder's.
+fn tracker_repo(project: Option<&str>, local: impl FnOnce() -> Option<String>) -> Option<String> {
+    project
+        .filter(|name| ob_ws::is_owner_repo(name))
+        .map(str::to_owned)
+        .or_else(local)
+}
+
+/// Issue `number` with its body and comments, through the server's cache.
+pub(crate) fn read_issue(
+    env: &Env,
+    server: &dyn Server,
+    dir: &std::path::Path,
+    project: Option<&str>,
+    number: u64,
+) -> Option<ob_gh::GhItem> {
+    let request = ob_gh::GhRequest::Items {
+        repo: tracker_repo(project, || crate::gh::slug_of_dir(dir))?,
+        numbers: vec![number],
+        need: ob_gh::Need::Meta,
+        fresh: false,
+        body: true,
+        links: true,
+        heads: std::collections::BTreeMap::new(),
+    };
+    let world = brief_run::World { dir, env, server };
+
+    brief::Facts::ask(&world, &request)
+        .ok()?
+        .items?
+        .remove(&number)?
+        .item
+}
+
 /// Reads the text of a file, or of stdin for `-`.
 pub(crate) type Reader<'read> = dyn Fn(&str) -> Result<String, Refusal> + 'read;
 

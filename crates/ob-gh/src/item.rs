@@ -49,6 +49,19 @@ pub struct ClosedBy {
     pub state: String,
 }
 
+/// An issue another one points at: its parent, a sub-issue or a blocker.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemRef {
+    /// Issue number.
+    pub number: u64,
+    /// `owner/name`.
+    pub repo: String,
+    /// `OPEN` or `CLOSED`.
+    pub state: String,
+    /// Title.
+    pub title: String,
+}
+
 /// One issue or PR. Optional fields are absent when the kind has none or a seeded entry never held them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,6 +130,15 @@ pub struct GhItem {
     /// Issue: PRs that close it.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub closed_by: Option<Vec<ClosedBy>>,
+    /// Issue: its parent issue.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub parent: Option<ItemRef>,
+    /// Issue: its sub-issues.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub sub_issues: Option<Vec<ItemRef>>,
+    /// Issue: the issues that block it.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub blocked_by: Option<Vec<ItemRef>>,
     /// Issue: the newest comments, oldest first.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub comments: Option<Vec<ItemComment>>,
@@ -157,7 +179,7 @@ impl GhItem {
 }
 
 /// Fields a caller may pick with `--fields`; every item has the first group, PRs the second.
-pub(crate) const ITEM_FIELDS: [&str; 16] = [
+pub(crate) const ITEM_FIELDS: [&str; 19] = [
     "number",
     "kind",
     "repo",
@@ -174,6 +196,9 @@ pub(crate) const ITEM_FIELDS: [&str; 16] = [
     "commentCount",
     "assignees",
     "milestone",
+    "parent",
+    "subIssues",
+    "blockedBy",
 ];
 /// PR-only fields.
 pub(crate) const PR_ONLY_FIELDS: [&str; 10] = [

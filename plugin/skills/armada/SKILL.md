@@ -11,7 +11,7 @@ Only the user or the orchestrator manages armadas. Inside a workspace, say that 
 
 ## 1. Gather the items
 
-- An epic: read its sub-issues and their blocked-by links from the tracker. On GitHub, run `gh api --paginate repos/<owner>/<repo>/issues/<n>/sub_issues`, then `gh api --paginate repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by` for each (the guard refuses `gh api graphql` to the orchestrator); for Jira, use the Jira tools.
+- An epic: read its sub-issues and their blocked-by links from the tracker. On GitHub, run `mcp__overbridge__gh_issues {"numbers": ["<n>"], "repo": "<owner>/<repo>", "fields": ["subIssues"]}`, then one call over all the sub-issues with `"fields": ["number", "title", "blockedBy"]`; for Jira, use the Jira tools.
 - A list or goal: take the items the user names. File missing tickets only when the user asks.
 
 Note each item's repo, id, title and blockers.

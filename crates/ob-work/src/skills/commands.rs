@@ -49,7 +49,7 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     (
         "gh prs",
         &[
-            "head", "search", "state", "repo", "limit", "fields", "json", "fresh",
+            "head", "base", "search", "state", "repo", "limit", "fields", "json", "fresh",
         ],
     ),
     ("gh search", &["repo", "type", "limit", "json", "fresh"]),

@@ -23,7 +23,7 @@ Apply what it cannot judge to `findings`, in this order:
 - **Out-of-lane duplicates.** Lanes don't overlap by design, so a duplicate means a persona strayed: drop the out-of-lane one. Also drop a `code-review` finding that names the same problem as a persona's elsewhere in the file, is squarely in `persona-structure`'s lane (when that persona ran), or is listed as an explicit exception in an in-lane persona's SKILL.md.
 - **Pairs that can land on the same line.** `persona-production-protector` (irreversible change) vs `persona-database` drop/rename sequencing: keep database's mechanics finding and fold the rollback verdict into its `detail`. `persona-tests` versus a behaviour persona (`persona-failure-paths`, `persona-ui-input`) on the same code: keep both, side by side.
 
-**Read `aggregate-cases.md` when** `copilotBodies` is above 0 (Copilot review bodies carry no line, so the command could not match them), or PRs are stacked above this branch (`gh pr list --base <branch> --state open`; the stack check runs after triage).
+**Read `aggregate-cases.md` when** `copilotBodies` is above 0 (Copilot review bodies carry no line, so the command could not match them), or PRs are stacked above this branch (`overbridge gh prs --base <branch>`; the stack check runs after triage).
 
 **Triage for merge, not polish.** The panel protects production and gets the change merged. Apply these with the plan's `own`:
 

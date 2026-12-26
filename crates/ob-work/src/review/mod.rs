@@ -11,6 +11,7 @@ mod coderabbit;
 mod coderabbit_run;
 #[cfg(test)]
 mod coderabbit_tests;
+mod context;
 pub(crate) mod facts;
 #[cfg(test)]
 mod glob_tests;
@@ -280,6 +281,16 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     print(io, &show_text(&next))
 }
 
+/// `review plan` with a server to read the work item through.
+pub(crate) fn run_plan(
+    env: &Env,
+    server: &dyn crate::Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
+    plan::run(env, server, args, io)
+}
+
 /// Run `review <words>` (the words after `review`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     run_as(env, args, io, &crate::audited::is_agent)
@@ -293,7 +304,7 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
-        ["plan", rest @ ..] => plan::run(env, rest, io),
+        ["plan", rest @ ..] => plan::run(env, &crate::NoServer, rest, io),
         ["coderabbit", rest @ ..] => coderabbit_run::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
         ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),

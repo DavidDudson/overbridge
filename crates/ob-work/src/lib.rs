@@ -286,6 +286,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["review", "approve", ws, since] if !ws.starts_with('-') && !since.starts_with('-') => {
             Exit::Fallback
         }
+        ["review", "plan", rest @ ..] => review::run_plan(env, server, rest, io),
         ["review", rest @ ..] => review::run(env, rest, io),
         ["ship", rest @ ..] => ship::run(env, &GitCli, rest, io),
         ["stack", "policy", rest @ ..] => stack_policy::run(env, rest, io),
