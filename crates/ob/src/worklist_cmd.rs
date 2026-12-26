@@ -41,7 +41,14 @@ pub(crate) fn shared_get(path: &str) -> Option<(u16, String)> {
 }
 
 pub(crate) fn shared_post(path: &str, body: &str) -> Option<(u16, String)> {
-    call("POST", path, Some(body.to_owned()), SHARED)
+    // a whole list is read before a refresh answers
+    let limit = if path.starts_with("/refresh/") {
+        REFRESH
+    } else {
+        SHARED
+    };
+
+    call("POST", path, Some(body.to_owned()), limit)
 }
 
 pub(crate) fn fetch() -> Option<Value> {

@@ -68,7 +68,7 @@ fn keep(kept: &mut BTreeMap<u64, Value>, page: &Value) {
             && pr.get("isCrossRepository") != Some(&Value::Bool(true))
             && let Some(head) = text(pr, "/headRefName").filter(|head| has_prefixed_key(head))
         {
-            let slim = json!({ "number": number, "state": "MERGED", "headRefName": head,
+            let slim = json!({ "number": number, "url": pr.get("url"), "state": "MERGED", "headRefName": head,
                 "updatedAt": pr.get("updatedAt") });
 
             kept.insert(number, slim);
