@@ -119,6 +119,7 @@ tree-sitter-bash = { version = "0.25", default-features = false }
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences), so JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
 
+# Validated binary replies from obd to its Rust clients; unaligned lets a reply be read from any buffer.
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "unaligned"] }
 
 # JSON Schema generation for the wire types in ob-proto.

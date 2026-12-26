@@ -340,6 +340,7 @@ pub async fn answer(
 }
 
 #[must_use]
+// rkyv has no unknown-field handling, so only this exact build gets it; the version gate compares version strings alone.
 pub fn wants_rkyv(headers: &HeaderMap, stamp: Option<&str>) -> bool {
     let named = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
 
