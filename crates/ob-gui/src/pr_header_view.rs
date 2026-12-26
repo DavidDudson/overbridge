@@ -13,6 +13,7 @@ use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
 use crate::pr_header::{self, CARD_ROW, ROW};
@@ -271,7 +272,10 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
     let (body, token) = match &log.state {
         State::Loading => ("Reading the log…", Token::InkMuted),
         State::Read(text) => (text.as_str(), Token::Ink),
-        State::Failed(why) => (why.as_str(), Token::StatusFailed),
+        State::Failed(why) => {
+            lines_view::fault(why);
+            ("Log unavailable", Token::InkMuted)
+        }
     };
 
     surface(div(), theme, radius::POPUP)

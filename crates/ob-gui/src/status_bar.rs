@@ -11,6 +11,7 @@ use gpui::{
 };
 use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
+use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{CheckResult, LimitRisk, MainCheck, MainCi, MainState, ServerFacts, Theme, Token};
@@ -20,7 +21,9 @@ use ob_units::{Duration as Span, Millis};
 
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
+use crate::error_log::{self, Fault};
 use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
 use crate::overlays::tooltip;
 use crate::screens::Screen;
 use crate::versions;
@@ -81,6 +84,8 @@ pub(crate) struct StatusFacts {
     /// None while nothing counts the running apps, which leaves them out.
     pub(crate) apps: Option<u32>,
     pub(crate) limits: Vec<Limit>,
+    /// The newest first; empty leaves the icon out.
+    pub(crate) errors: Vec<Fault>,
 }
 
 pub(crate) fn running_apps(body: &str) -> Option<u32> {
@@ -440,6 +445,15 @@ impl RenderOnce for StatusBar {
                 )
             })
         });
+        let errors = facts.errors;
+        let errors = (!errors.is_empty()).then(|| {
+            let item = draw.item("status-errors", None).child(
+                Icon::new(Lucide::CircleX)
+                    .with_size(px(f32::from(size::ICON)))
+                    .text_color(draw.colour(Token::StatusFailed)),
+            );
+            draw.tipped(item, move || error_log::tip(&errors, epoch_ms(), spelled))
+        });
         Bar::new()
             .h(px(f32::from(size::STATUS_BAR)))
             .flex_none()
@@ -467,7 +481,7 @@ impl RenderOnce for StatusBar {
                                 }),
                             ),
                     )
-                    .child(row(space::S16).children(limits)),
+                    .child(row(space::S16).children(limits).children(errors)),
             )
     }
 }

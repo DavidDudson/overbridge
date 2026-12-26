@@ -96,6 +96,8 @@ pub struct Face {
     pub ask: Option<String>,
     pub progress: Option<Progress>,
     pub errors: u64,
+    /// Why the last removal failed.
+    pub remove_error: Option<String>,
     pub turn: Option<LastTurn>,
     pub inbox: u64,
     /// Newest first, one line each.

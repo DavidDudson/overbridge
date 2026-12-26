@@ -1,4 +1,5 @@
 //! A plate per workspace that needs the user, then a count per state for the rest.
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString};
@@ -29,6 +30,7 @@ fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
 struct Standing {
     selected: bool,
     attaching: bool,
+    removing: bool,
 }
 
 fn label(card: &Card, attaching: bool) -> String {
@@ -50,7 +52,9 @@ fn plate(
 ) -> impl IntoElement {
     let name = card.ws.clone();
     let pick = Rc::clone(pick);
-    let state = if standing.attaching {
+    let state = if standing.removing {
+        StatePlate::new(theme, CardLook::removing(card).plate())
+    } else if standing.attaching {
         StatePlate::new(theme, CardLook::attaching(card).plate()).icon(Lucide::Ellipsis)
     } else {
         StatePlate::new(theme, CardLook::of(card).plate())
@@ -108,12 +112,19 @@ fn count(block: &str, badge: &Badge, theme: &Theme, open: Option<&Open>) -> impl
     )
 }
 
+/// What this window knows about a card beyond the server's read.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Marks<'a> {
+    pub(crate) restore: Option<&'a Restore>,
+    pub(crate) leaving: &'a HashMap<String, Option<String>>,
+}
+
 pub(crate) fn plates(
     workspaces: &Workspaces,
     theme: &Theme,
     pick: &Pick,
     pointer: &Pointer,
-    restore: Option<&Restore>,
+    marks: Marks<'_>,
 ) -> impl IntoElement {
     let shown = rail(workspaces.cards(), workspaces.listing());
     let line = ink(theme, Token::Line);
@@ -130,10 +141,13 @@ pub(crate) fn plates(
         .children(shown.plates.into_iter().map(|(card, number)| {
             let selected = workspaces.focused() == Some(card.ws.as_str());
 
-            let attaching = restore.is_some_and(|restore| restore.pending.contains(&card.ws));
+            let attaching = marks
+                .restore
+                .is_some_and(|restore| restore.pending.contains(&card.ws));
             let standing = Standing {
                 selected,
                 attaching,
+                removing: marks.leaving.contains_key(&card.ws),
             };
             let hover = Rc::clone(&pointer.hover);
             let hovered = card.ws.clone();

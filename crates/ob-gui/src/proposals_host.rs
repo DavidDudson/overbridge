@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use ob_gui_api::{Key, KeyOutcome, Pane as _, Token};
+use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_views::{ActionCall, EditTarget, FetchError, ProposalsPane, ViewKey, ViewLine};
 use serde_json::Value;
 
@@ -253,7 +253,7 @@ impl ProposalsHost {
     pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
         let mut lines = self.pane.view();
         if let Some(note) = &self.note {
-            lines.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
+            lines.push(ViewLine::fault(note));
         }
 
         lines

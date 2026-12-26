@@ -313,6 +313,19 @@ impl<T: Clone + Send + 'static> Cache<T> {
         }
     }
 
+    /// Drops `key` and its value, unless a fetch for it is running.
+    pub fn forget(&self, key: &str) {
+        let mut map = lock(&self.inner.map);
+        let idle = map
+            .by_key
+            .get(key)
+            .is_some_and(|slot| lock(slot).flight.is_none());
+
+        if idle {
+            map.by_key.shift_remove(key);
+        }
+    }
+
     /// Running or queued.
     #[must_use]
     pub fn busy(&self) -> bool {
