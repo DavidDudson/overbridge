@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex};
 
 use crate::common::{Fake, Shared, locked};
 use ob_gh::{
-    FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, PrListKind, carry_seen_at, detail_graphql,
-    gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews, review_query,
-    search_graphql,
+    FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, PrListKind, ReviewRead, carry_seen_at,
+    detail_graphql, gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews,
+    review_detail_query, search_graphql,
 };
+use ob_prlist::Reuse;
 use pretty_assertions::assert_eq;
 use regress::Regex;
 use serde_json::{Value, json};
@@ -95,10 +96,10 @@ fn queries_are_the_typescript_ones() {
         let got = merged_query(&orgs_of(case), case["now"].as_u64().unwrap());
         assert_eq!(got, case["expected"].as_str().unwrap());
     }
-    for case in text["reviewQueries"].as_array().unwrap() {
-        let size = usize::try_from(case["pageSize"].as_u64().unwrap()).unwrap();
-        assert_eq!(review_query(size), case["expected"].as_str().unwrap());
-    }
+    assert_eq!(
+        review_detail_query(),
+        text["reviewDetailQuery"].as_str().unwrap()
+    );
 }
 
 #[tokio::test]
@@ -153,8 +154,13 @@ async fn reviews_are_read_as_the_typescript_code_reads_them() {
             .iter()
             .map(|row| (row["q"].as_str().unwrap().to_owned(), row["reply"].clone()))
             .collect();
+        let detail = case["detail"].clone();
         let fake = Fake::new(move |_, vars| {
-            replies.get(vars["q"].as_str().unwrap()).map_or_else(
+            let scripted = match vars.get("ids") {
+                Some(_) => Some(&detail),
+                None => replies.get(vars["q"].as_str().unwrap()),
+            };
+            scripted.map_or_else(
                 || Err(GhError::Paused("no scripted reply".into())),
                 reply_of,
             )
@@ -168,20 +174,32 @@ async fn reviews_are_read_as_the_typescript_code_reads_them() {
         let got = outcome(
             read_reviews(
                 &Shared(Arc::clone(&fake)),
-                &orgs_of(case),
-                &sizes,
-                case["login"].as_str().unwrap(),
-                false,
+                ReviewRead {
+                    orgs: &orgs_of(case),
+                    page_sizes: &sizes,
+                    login: case["login"].as_str().unwrap(),
+                    forced: false,
+                },
+                Reuse {
+                    kept: Vec::new(),
+                    ids: texts(&case["ids"]),
+                },
             )
             .await,
         );
         assert_eq!(got.to_string(), case["expected"].to_string(), "{name}");
 
-        let seen: Vec<Value> = locked(&fake.calls)
+        let (details, searches): (Vec<_>, Vec<_>) = locked(&fake.calls)
+            .clone()
+            .into_iter()
+            .partition(|call| call.1.get("ids").is_some());
+        let seen: Vec<Value> = searches
             .iter()
             .map(|call| json!({ "q": call.1["q"], "query": call.0 }))
             .collect();
         assert_eq!(Value::Array(seen), case["calls"], "{name}: searches");
+        assert_eq!(details.len(), 1, "{name}: one detail read");
+        assert_eq!(details[0].1["ids"], case["ids"], "{name}: by id");
     }
 }
 
@@ -231,6 +249,8 @@ async fn the_full_read_carries_what_the_user_saw() {
         page_sizes: &[100],
         login: None,
         old_rows: &old,
+        listed: &[],
+        signature: None,
         now: 1_773_145_815_250,
         forced: true,
     };
@@ -265,6 +285,8 @@ async fn the_reviews_read_needs_a_login() {
         page_sizes: &[],
         login: None,
         old_rows: &[],
+        listed: &[],
+        signature: None,
         now: 0,
         forced: false,
     };

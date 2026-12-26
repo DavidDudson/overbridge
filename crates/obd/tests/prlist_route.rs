@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use ob_gh::{
     GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RateGate, RestReply, detail_graphql,
+    review_detail_query,
 };
 use obd::daemon::{Config, Daemon};
 use obd::events::EventStream;
@@ -91,6 +92,8 @@ impl Shared {
             "search"
         } else if query == detail_graphql() {
             "details"
+        } else if query == review_detail_query() {
+            "review-details"
         } else {
             "reviews"
         };
@@ -104,8 +107,9 @@ impl Shared {
         Ok(match label {
             "probe" => {
                 let at = locked(&func.updated).clone();
-                json!({ "data": { "search": { "nodes": [{ "url": "https://github.com/o/r/pull/1", "updatedAt": at }] } } })
+                json!({ "data": { "search": { "nodes": [{ "id": "PR_1", "url": "https://github.com/o/r/pull/1", "updatedAt": at }] } } })
             }
+            "review-details" => json!({ "data": { "nodes": [] } }),
             "search" => {
                 json!({ "data": { "search": { "nodes": [{ "id": "PR_1" }] }, "recent": { "nodes": [] } } })
             }

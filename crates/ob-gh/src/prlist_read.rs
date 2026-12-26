@@ -7,6 +7,7 @@ use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::Poll;
 
+use ob_prlist::split_reuse;
 use serde_json::{Value, json};
 
 use crate::GhError;
@@ -16,7 +17,7 @@ use crate::prlist::{FullRead, PrListKind};
 use crate::probe::{MAX_PAGE_SIZE, search_query};
 use crate::query::str_of;
 use crate::reply_error::ReplyError;
-use crate::review_rows::read_reviews;
+use crate::review_rows::{ReviewRead, read_reviews};
 use crate::rows::{merged_row_of, open_row_of};
 use crate::time::{date_text, iso_text};
 
@@ -225,7 +226,14 @@ pub async fn read_full_rows<Gql: GraphQl>(
         }
         PrListKind::Reviews => {
             let login = req.login.ok_or("the reviews list needs your login")?;
-            read_reviews(gql, req.orgs, req.page_sizes, login, req.forced).await?
+            let reuse = split_reuse(req.listed, req.signature, req.old_rows);
+            let ask = ReviewRead {
+                orgs: req.orgs,
+                page_sizes: req.page_sizes,
+                login,
+                forced: req.forced,
+            };
+            read_reviews(gql, ask, reuse).await?
         }
     };
     Ok(carry_seen_at(&rows, req.old_rows, &iso_text(req.now)))
