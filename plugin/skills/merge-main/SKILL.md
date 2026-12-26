@@ -66,7 +66,7 @@ Otherwise it enables `rerere` and fetches the default branch on its own. (A mult
 **Rebase only, branch built on a merged branch.** `staleBase: true` means the branch was stacked on another one. If that branch has since merged (especially by squash), the default branch holds its changes under different SHAs. A plain rebase then replays the stale originals and conflicts on each. Rebase only your own commits, before any rebasing `sync-main`:
 
 ```sh
-git branch <branch>-pre-rebase-backup                 # before the rebase
+git branch -f <branch>-pre-rebase-backup              # before the rebase; stop if it fails
 git log --oneline <oldBaseTip>..HEAD                  # lists exactly your commits
 git rebase --onto origin/<default> <oldBaseTip>
 ```
