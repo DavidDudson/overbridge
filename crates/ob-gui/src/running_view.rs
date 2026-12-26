@@ -362,12 +362,12 @@ pub(crate) fn screen(
                 .min_h_0()
                 .overflow_y_scroll()
                 .track_scroll(scroll)
-                .children(rows),
-        )
-        .children(
-            running
-                .note()
-                .map(|note| said(Token::InkMuted, note.to_owned())),
+                .children(rows)
+                .children(
+                    running
+                        .note()
+                        .map(|note| said(Token::InkMuted, note.to_owned())),
+                ),
         )
         .child(
             div()
