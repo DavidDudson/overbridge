@@ -6,7 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use ob_cli::Env;
+use ob_cli::worklist_values::Values;
+use ob_cli::{Env, gh_facts};
 use ob_gh::{
     ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, parse_utc, scan_mentions,
     system_clock,
@@ -615,7 +616,11 @@ fn served_scan(
 const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// The scan with this process's own GitHub client, for a server that cannot take it.
-fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError> {
+fn local_scan(
+    urls: &[String],
+    meta: &Path,
+    now_ms: i64,
+) -> Result<BTreeMap<String, String>, SilenceError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -628,15 +633,23 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError>
             let gh = GhClient::connect(ClientConfig::default(), gate)
                 .await
                 .map_err(|event| user_failed(&event))?;
-            let reply = gh
-                .get("/user", &[])
-                .await
-                .map_err(|event| user_failed(&event))?;
-            let me = serde_json::from_str::<Value>(&reply.body)
-                .ok()
-                .and_then(|value| text(&value, "login"))
-                .filter(|line| reply.status == 200 && !line.is_empty())
-                .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
+            let values = Values::new(meta);
+            let vars = |key: &str| std::env::var(key).ok();
+            let me = if let Some(me) = gh_facts::kept_login(&values, &vars, now_ms) {
+                me
+            } else {
+                let reply = gh
+                    .get("/user", &[])
+                    .await
+                    .map_err(|event| user_failed(&event))?;
+                let me = serde_json::from_str::<Value>(&reply.body)
+                    .ok()
+                    .and_then(|value| text(&value, "login"))
+                    .filter(|line| reply.status == 200 && !line.is_empty())
+                    .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
+                gh_facts::keep_login(&values, &vars, now_ms, &me);
+                me
+            };
 
             scan_mentions(&gh, urls, &me).await.map_err(SilenceError)
         }))
@@ -687,7 +700,8 @@ fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
         let found = if urls.is_empty() {
             Ok(BTreeMap::new())
         } else {
-            served_scan(server, &urls).unwrap_or_else(|| local_scan(&urls))
+            served_scan(server, &urls)
+                .unwrap_or_else(|| local_scan(&urls, &meta, i64::try_from(now).unwrap_or_default()))
         };
         let cache = match found {
             Ok(found) => Mentions {

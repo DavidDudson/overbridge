@@ -130,12 +130,15 @@ pub(crate) fn hold(
             .map(|out| out.trim().to_owned())
     };
     let me = gh_facts::login(values, &vars, now_ms, &mut fetch);
-    let settings = gh_facts::repo(values, &vars, now_ms, repo, &mut fetch);
-    let (Some(me), Some(settings)) = (me, settings) else {
+    let Some(me) = me else {
         return Err(failed);
     };
+    let settings = read(
+        gh,
+        &["repo", "view", repo, "--json", "owner,defaultBranchRef"],
+    )?;
 
-    if !settings.owner.eq_ignore_ascii_case(&me) {
+    if !text(&settings, "/owner/login").eq_ignore_ascii_case(&me) {
         return Err("not a repo you own".to_owned());
     }
     let pr = read(
@@ -151,7 +154,7 @@ pub(crate) fn hold(
         ],
     )?;
 
-    if let Some(why) = pr_hold(&pr, &settings.default_branch, head) {
+    if let Some(why) = pr_hold(&pr, text(&settings, "/defaultBranchRef/name"), head) {
         return Err(why.to_owned());
     }
     if !text(&pr, "/author/login").eq_ignore_ascii_case(&me) {

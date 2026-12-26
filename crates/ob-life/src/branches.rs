@@ -58,7 +58,8 @@ pub(crate) enum Fate {
 pub(crate) trait RepoGit {
     fn locals(&self) -> Result<Vec<Local>, ReadError>;
     /// The PRs headed by these branches; one that cannot be read has none, which only ever keeps more branches.
-    fn prs(&self, branches: &[Local]) -> Vec<Pr>;
+    /// With `reuse`, a finished PR read earlier for the same tip may answer; never pass it before a delete.
+    fn prs(&self, branches: &[Local], reuse: bool) -> Vec<Pr>;
     /// Claimed, claimed-stack, checked-out and default branches, which must stay.
     ///
     /// # Errors
@@ -129,7 +130,7 @@ pub(crate) fn prune(
         .filter(|local| !protected.contains(&local.name))
         .cloned()
         .collect();
-    let prs = git.prs(&asked);
+    let prs = git.prs(&asked, dry_run);
     let mut report = Report::default();
 
     for local in locals {
@@ -173,7 +174,7 @@ mod tests {
                 .collect())
         }
 
-        fn prs(&self, _: &[Local]) -> Vec<Pr> {
+        fn prs(&self, _: &[Local], _: bool) -> Vec<Pr> {
             self.prs
                 .iter()
                 .map(|(head, oid, state)| Pr {

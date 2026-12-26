@@ -171,13 +171,17 @@ impl RepoGit for Real<'_> {
             .collect())
     }
 
-    fn prs(&self, branches: &[Local]) -> Vec<Pr> {
+    fn prs(&self, branches: &[Local], reuse: bool) -> Vec<Pr> {
         let values = Values::new(&self.root.join(".overbridge"));
         let now = now_ms();
         let repo = &self.spec.name;
         let (kept, unread): (Vec<_>, Vec<_>) = branches
             .iter()
-            .map(|local| (local, kept_pr(&values, repo, local, now)))
+            .map(|local| {
+                let kept = reuse.then(|| kept_pr(&values, repo, local, now));
+
+                (local, kept.flatten())
+            })
             .partition(|(_, kept)| kept.is_some());
         let unread: Vec<&Local> = unread.into_iter().map(|(local, _)| local).collect();
         let read: Vec<Pr> = unread
@@ -391,15 +395,17 @@ mod tests {
             ("open".to_owned(), PrState::Open),
         ];
 
-        assert_eq!(states(real.prs(&locals)), want);
-        real.prs(&locals[..1]);
-        real.prs(&locals[1..]);
+        assert_eq!(states(real.prs(&locals, true)), want);
+        real.prs(&locals[..1], true);
+        real.prs(&locals[1..], true);
+        real.prs(&locals[..1], false);
 
         assert_eq!(
             *forge.asked.lock().unwrap(),
             [
                 vec!["h0=done".to_owned(), "h1=open".to_owned()],
                 vec!["h0=open".to_owned()],
+                vec!["h0=done".to_owned()],
             ]
         );
     }

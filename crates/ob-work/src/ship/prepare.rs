@@ -31,15 +31,6 @@ impl Said {
     }
 }
 
-pub(super) const PERMISSION: [&str; 6] = [
-    "repo",
-    "view",
-    "--json",
-    "viewerPermission",
-    "--jq",
-    ".viewerPermission",
-];
-
 /// The programs the document is read through.
 pub(super) trait Run {
     fn git(&self, args: &[&str]) -> Said;
@@ -50,7 +41,7 @@ pub(super) trait Run {
     fn viewer(&self) -> Option<String>;
     /// The viewer's role on the repo of the working folder, as `gh` printed it.
     fn viewer_permission(&self) -> Said {
-        self.gh(&PERMISSION)
+        self.gh(&ob_cli::gh_facts::ROLE)
     }
 }
 

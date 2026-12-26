@@ -228,33 +228,30 @@ impl Run for Real<'_> {
     }
 
     fn viewer_permission(&self) -> Said {
-        let Some(slug) = crate::gh::slug_of_dir(self.dir) else {
-            return self.gh(&super::prepare::PERMISSION);
-        };
-        let mut failed = None;
-        let found = gh_facts::repo(
+        let mut said = None;
+        let role = gh_facts::role(
             &Values::new(&self.env.meta()),
             &var,
             now_ms(),
-            &slug,
+            self.dir,
             |args| {
-                let said = self.gh(args);
-                let read = said.ok.then(|| said.stdout.clone());
-                failed = (!said.ok).then_some(said);
+                let reply = self.gh(args);
+                let read = reply.ok.then(|| reply.stdout.clone());
+                said = Some(reply);
 
                 read
             },
         );
 
-        match (found, failed) {
-            (Some(repo), _) => Said {
+        match (role, said) {
+            (Some(stdout), _) => Said {
                 ok: true,
                 code: Some(0),
-                stdout: repo.permission,
+                stdout,
                 stderr: String::new(),
             },
             (None, Some(said)) => said,
-            (None, None) => self.gh(&super::prepare::PERMISSION),
+            (None, None) => self.gh(&gh_facts::ROLE),
         }
     }
 }
