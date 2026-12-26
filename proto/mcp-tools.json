@@ -1798,6 +1798,36 @@
           "description": "New body",
           "type": "string",
           "example": "The new body text."
+        },
+        {
+          "name": "title",
+          "description": "New title",
+          "type": "string",
+          "example": "A better title"
+        },
+        {
+          "name": "add-label",
+          "description": "Labels to add, comma-separated",
+          "type": "string",
+          "example": "bug"
+        },
+        {
+          "name": "remove-label",
+          "description": "Labels to remove, comma-separated",
+          "type": "string",
+          "example": "triage"
+        },
+        {
+          "name": "add-assignee",
+          "description": "Logins to assign, comma-separated; @me is you",
+          "type": "string",
+          "example": "@me"
+        },
+        {
+          "name": "remove-assignee",
+          "description": "Logins to unassign, comma-separated",
+          "type": "string",
+          "example": "@me"
         }
       ],
       "readOnly": false,
@@ -1807,7 +1837,61 @@
         "item",
         "edit"
       ],
-      "description": "Replace a work item's body."
+      "description": "Change a work item's title, body, labels or assignees. Pass at least one."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "body",
+          "description": "The comment text",
+          "type": "string",
+          "example": "Fixed in the last commit."
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_comment",
+      "cli": [
+        "item",
+        "comment"
+      ],
+      "description": "Add a comment to a work item."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "status",
+          "description": "Jira only: the state to move to; To Do when unset",
+          "type": "string",
+          "example": "Backlog"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_reopen",
+      "cli": [
+        "item",
+        "reopen"
+      ],
+      "description": "Reopen a closed work item."
     },
     {
       "positionals": [

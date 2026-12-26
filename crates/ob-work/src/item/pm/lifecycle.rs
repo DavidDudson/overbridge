@@ -150,6 +150,61 @@ pub(crate) fn close_item(provider: &Provider<'_>, id: &str) -> Result<(), Refusa
     }
 }
 
+/// Add `text` as a new comment.
+pub(crate) fn add_comment(provider: &Provider<'_>, id: &str, text: &str) -> Result<(), Refusal> {
+    match provider.settings.kind {
+        Kind::Github => {
+            let number = issue_number(id)?;
+            let repo = provider.repo()?;
+
+            provider.wrote(
+                "gh",
+                &["issue", "comment", &number, "-R", &repo, "--body", text],
+                &format!("github: commenting on #{number} failed"),
+            )
+        }
+        Kind::Jira => {
+            let ticket = provider.normalize(id);
+
+            provider.wrote(
+                "jira",
+                &["issue", "comment", "add", &ticket, text, "--no-input"],
+                &format!("jira: commenting on {ticket} failed"),
+            )
+        }
+    }
+}
+
+/// Open a closed item again. Jira moves it to `status`, `To Do` when unset.
+pub(crate) fn reopen_item(
+    provider: &Provider<'_>,
+    id: &str,
+    status: Option<&str>,
+) -> Result<(), Refusal> {
+    match provider.settings.kind {
+        Kind::Github => {
+            let number = issue_number(id)?;
+            let repo = provider.repo()?;
+
+            provider.wrote(
+                "gh",
+                &["issue", "reopen", &number, "-R", &repo],
+                &format!("github: reopening #{number} failed"),
+            )
+        }
+        Kind::Jira => {
+            let ticket = provider.normalize(id);
+            let target = status.unwrap_or("To Do");
+
+            provider.wrote(
+                "jira",
+                &["issue", "move", &ticket, target],
+                &format!("jira: moving {ticket} to {target} failed"),
+            )
+        }
+    }
+}
+
 /// Comment on the item unless a line of its comments already says `text`; whether a comment was added.
 pub(crate) fn comment_item(provider: &Provider<'_>, id: &str, text: &str) -> Result<bool, Refusal> {
     let (listed, added, what) = match provider.settings.kind {

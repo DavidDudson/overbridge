@@ -451,6 +451,11 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 touched = touched.saturating_add(1);
             }
         }
+        // a named write can move an item in or out of any held search
+        if !numbers.is_empty() {
+            touched = touched.saturating_add(state.lists.len());
+            state.lists.clear();
+        }
         drop(state);
 
         touched

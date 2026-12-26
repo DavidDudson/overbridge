@@ -20,8 +20,10 @@ mod write;
 pub use facts::ItemFacts;
 pub(crate) use facts::facts;
 
-pub(super) use lifecycle::{close_item, comment_item, find_by_body, is_done, parent_of};
-pub(super) use write::NewItem;
+pub(super) use lifecycle::{
+    add_comment, close_item, comment_item, find_by_body, is_done, parent_of, reopen_item,
+};
+pub(super) use write::{Edit, NewItem};
 
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(60);

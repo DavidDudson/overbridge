@@ -3,6 +3,17 @@
 
 use super::{Kind, Provider, Ran, Refusal, WorkItem, is_digits};
 
+/// What `item edit` changes; an empty list or `None` leaves that part alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Edit {
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub add_labels: Vec<String>,
+    pub remove_labels: Vec<String>,
+    pub add_assignees: Vec<String>,
+    pub remove_assignees: Vec<String>,
+}
+
 /// An item to file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NewItem {
@@ -218,42 +229,86 @@ impl Provider<'_> {
         self.create_item(&filed)
     }
 
-    /// Replace an item's body.
-    pub(crate) fn update_item_body(&self, id: &str, body: &str) -> Result<(), Refusal> {
-        let id = self.normalize(id);
-        let (program, args, what) = match self.settings.kind {
-            Kind::Github => {
-                let repo = self.repo()?;
+    /// The GitHub repo whose cached reads a write makes old.
+    pub(crate) fn cached_repo(&self) -> Option<String> {
+        match self.settings.kind {
+            Kind::Github => self.repo().ok(),
+            Kind::Jira => None,
+        }
+    }
 
-                (
-                    "gh",
-                    vec![
-                        "issue".to_owned(),
-                        "edit".to_owned(),
-                        id.clone(),
-                        "-R".to_owned(),
-                        repo,
-                        "--body".to_owned(),
-                        body.to_owned(),
-                    ],
-                    format!("github: updating #{id} failed"),
-                )
-            }
-            Kind::Jira => (
-                "jira",
-                vec![
-                    "issue".to_owned(),
-                    "edit".to_owned(),
-                    id.clone(),
-                    "-b".to_owned(),
-                    body.to_owned(),
-                    "--no-input".to_owned(),
-                ],
-                format!("jira: updating {id} failed"),
-            ),
+    /// Change an item's title, body, labels and assignees.
+    pub(crate) fn edit_item(&self, id: &str, edit: &Edit) -> Result<(), Refusal> {
+        match self.settings.kind {
+            Kind::Github => self.edit_issue(id, edit),
+            Kind::Jira => self.edit_ticket(id, edit),
+        }
+    }
+
+    fn edit_issue(&self, id: &str, edit: &Edit) -> Result<(), Refusal> {
+        let number = self.normalize(id);
+        let repo = self.repo()?;
+        let lists = [
+            ("--add-label", &edit.add_labels),
+            ("--remove-label", &edit.remove_labels),
+            ("--add-assignee", &edit.add_assignees),
+            ("--remove-assignee", &edit.remove_assignees),
+        ];
+        let args: Vec<&str> = ["issue", "edit", &number, "-R", &repo]
+            .into_iter()
+            .chain(edit.title.iter().flat_map(|title| ["--title", title]))
+            .chain(edit.body.iter().flat_map(|body| ["--body", body]))
+            .chain(
+                lists
+                    .iter()
+                    .flat_map(|(flag, names)| names.iter().flat_map(|name| [*flag, name])),
+            )
+            .collect();
+
+        self.wrote("gh", &args, &format!("github: updating #{number} failed"))
+    }
+
+    fn edit_ticket(&self, id: &str, edit: &Edit) -> Result<(), Refusal> {
+        let ticket = self.normalize(id);
+        let what = format!("jira: updating {ticket} failed");
+        // jira holds one assignee, and `x` unassigns
+        let assignee = match (edit.add_assignees.as_slice(), edit.remove_assignees.as_slice()) {
+            ([], []) => None,
+            ([], _) => Some("x"),
+            ([who], _) => Some(who.as_str()),
+            _ => return Err(Refusal("jira: a ticket takes one assignee".to_owned())),
         };
-        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let ran = self.cli.run(program, &refs);
+        // jira-cli removes a label named with a leading `-`
+        let removed: Vec<String> = edit.remove_labels.iter().map(|name| format!("-{name}")).collect();
+        let changes: Vec<&str> = edit
+            .title
+            .iter()
+            .flat_map(|title| ["-s", title])
+            .chain(edit.body.iter().flat_map(|body| ["-b", body]))
+            .chain(
+                edit.add_labels
+                    .iter()
+                    .chain(&removed)
+                    .flat_map(|label| ["-l", label]),
+            )
+            .collect();
+
+        if !changes.is_empty() {
+            let args: Vec<&str> = ["issue", "edit", &ticket]
+                .into_iter()
+                .chain(changes)
+                .chain(["--no-input"])
+                .collect();
+            self.wrote("jira", &args, &what)?;
+        }
+        assignee.map_or(Ok(()), |who| {
+            self.wrote("jira", &["issue", "assign", &ticket, who], &what)
+        })
+    }
+
+    /// Run a write; `what` opens its failure message.
+    pub(super) fn wrote(&self, program: &str, args: &[&str], what: &str) -> Result<(), Refusal> {
+        let ran = self.cli.run(program, args);
 
         if ran.ok {
             Ok(())

@@ -1,4 +1,4 @@
-//! `item create|edit`: pins each write's exact `gh` or `jira` command line; a recorder stands in for the programs (process boundary).
+//! `item create|edit|comment|reopen`: pins each write's exact `gh` or `jira` command line; a recorder stands in for the programs (process boundary).
 
 use std::cell::RefCell;
 
@@ -8,7 +8,7 @@ use rstest::rstest;
 
 use super::pm::Ran;
 use super::{Cli, Refusal, Seams, run};
-use crate::{Exit, Io, NoServer};
+use crate::{Exit, Io, NoServer, Server};
 
 const GITHUB: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n  tech-debt: label:debt\n";
 const GITHUB_PARENT: &str =
@@ -59,6 +59,16 @@ fn item(
     replies: Vec<(&'static str, Ran)>,
     file: Option<&str>,
 ) -> (Exit, String, String, Vec<String>) {
+    item_on(&NoServer, config, args, replies, file)
+}
+
+fn item_on(
+    server: &dyn Server,
+    config: &str,
+    args: &[&str],
+    replies: Vec<(&'static str, Ran)>,
+    file: Option<&str>,
+) -> (Exit, String, String, Vec<String>) {
     let scratch = tempfile::tempdir().unwrap();
     let dir = scratch.path().canonicalize().unwrap();
     let recorder = Recorder {
@@ -87,7 +97,7 @@ fn item(
             cli: Some(&recorder),
             facts: None,
             read: Some(&read),
-            server: &NoServer,
+            server,
         },
         args,
         &mut Io {
@@ -168,6 +178,55 @@ fn item(
     vec![],
     "",
     &["jira issue edit ENG-5 -b New --no-input"],
+)]
+#[case::github_edit_all(
+    GITHUB,
+    &["edit", "12", "--title", "N", "--add-label", "a,b", "--remove-label", "c", "--add-assignee", "kim", "--remove-assignee", "lee"],
+    vec![],
+    "",
+    &["gh issue edit 12 -R acme/app --title N --add-label a --add-label b --remove-label c --add-assignee kim --remove-assignee lee"],
+)]
+#[case::jira_edit_all(
+    JIRA,
+    &["edit", "5", "--title", "N", "--add-label", "a", "--remove-label", "c", "--add-assignee", "kim"],
+    vec![],
+    "",
+    &["jira issue edit ENG-5 -s N -l a -l -c --no-input", "jira issue assign ENG-5 kim"],
+)]
+#[case::jira_unassign(
+    JIRA,
+    &["edit", "5", "--remove-assignee", "kim"],
+    vec![],
+    "",
+    &["jira issue assign ENG-5 x"],
+)]
+#[case::github_comment(
+    GITHUB,
+    &["comment", "#12", "--body", "Hi"],
+    vec![],
+    "",
+    &["gh issue comment 12 -R acme/app --body Hi"],
+)]
+#[case::jira_comment(
+    JIRA,
+    &["comment", "eng-5", "--body", "Hi"],
+    vec![],
+    "",
+    &["jira issue comment add ENG-5 Hi --no-input"],
+)]
+#[case::github_reopen(
+    GITHUB,
+    &["reopen", "12"],
+    vec![],
+    "",
+    &["gh issue reopen 12 -R acme/app"],
+)]
+#[case::jira_reopen(
+    JIRA,
+    &["reopen", "5", "--status", "Backlog"],
+    vec![],
+    "",
+    &["jira issue move ENG-5 Backlog"],
 )]
 fn writes_run_the_command_lines_typescript_ran(
     #[case] config: &str,
@@ -429,4 +488,45 @@ fn a_gap_title_is_its_first_line(#[case] gap: &str, #[case] title: &str) {
 #[case::jira("eng-5", "[overbridge-gap-of: ENG-5]")]
 fn a_gap_marker_names_its_item(#[case] id: &str, #[case] marker: &str) {
     assert_eq!(super::close::gap_marker(id), marker);
+}
+
+/// Records each path posted to the server.
+#[derive(Default)]
+struct Posted(std::sync::Mutex<Vec<String>>);
+
+impl Server for Posted {
+    fn post(&self, path: &str, _body: &str) -> Option<(u16, String)> {
+        self.0.lock().unwrap().push(path.to_owned());
+        None
+    }
+}
+
+#[rstest]
+#[case::edit(GITHUB, &["edit", "12", "--body", "B"], vec![], &["/gh/invalidate?repo=acme/app&numbers=12"])]
+#[case::comment(GITHUB, &["comment", "12", "--body", "B"], vec![], &["/gh/invalidate?repo=acme/app&numbers=12"])]
+#[case::reopen(GITHUB, &["reopen", "#12"], vec![], &["/gh/invalidate?repo=acme/app&numbers=12"])]
+#[case::close(GITHUB, &["close", "12", "--done"], vec![], &["/gh/invalidate?repo=acme/app&numbers=12"])]
+#[case::create_under_a_parent(
+    GITHUB,
+    &["create", "--title", "T", "--body", "B", "--parent", "3"],
+    vec![
+        ("gh issue create", said("https://github.com/acme/app/issues/15")),
+        ("gh api repos/acme/app/issues/15", said("9001")),
+    ],
+    &["/gh/invalidate?repo=acme/app&numbers=3,15"],
+)]
+#[case::failed_edit(GITHUB, &["edit", "12", "--body", "B"], vec![("gh issue edit", failed("no"))], &["/gh/invalidate?repo=acme/app&numbers=12"])]
+#[case::a_read(GITHUB, &["view", "12"], vec![], &[])]
+#[case::jira_is_not_cached(JIRA, &["comment", "5", "--body", "B"], vec![], &[])]
+fn a_write_drops_the_cached_reads_of_what_it_changed(
+    #[case] config: &str,
+    #[case] args: &[&str],
+    #[case] replies: Vec<(&'static str, Ran)>,
+    #[case] posted: &[&str],
+) {
+    let server = Posted::default();
+
+    item_on(&server, config, args, replies, None);
+
+    assert_eq!(*server.0.lock().unwrap(), posted);
 }
