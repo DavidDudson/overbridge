@@ -52,6 +52,14 @@ pub(crate) fn clean(text: &str) -> String {
 }
 
 impl OrchestratorThread {
+    /// The pending question's text, while one waits for an answer.
+    pub(crate) fn question(&self) -> Option<String> {
+        Asked::pending(self.transcript.blocks())?
+            .questions
+            .first()
+            .map(|asked| clean(&asked.text))
+    }
+
     pub(crate) fn apply(&mut self, body: Result<String, String>) -> bool {
         let Ok(body) = body else { return false };
         if body == self.body {

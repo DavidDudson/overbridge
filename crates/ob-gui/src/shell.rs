@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
-    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
-    FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative, rgb,
+    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
+    Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle,
+    SharedString, Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative,
+    rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -42,10 +43,9 @@ use crate::agent_picker_view::{self, PickerPress};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
-use crate::changes::Change;
 use crate::chords::{
-    CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_waiting,
-    is_open_editor, is_resume, is_toggle_composer, is_toggle_diff, is_toggle_perf,
+    CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
+    is_next_waiting, is_open_editor, is_resume, is_toggle_composer, is_toggle_diff, is_toggle_perf,
     is_toggle_proposals, is_toggle_requests, is_toggle_review, is_toggle_shell, is_toggle_top,
     is_toggle_turns, plain_alt, tab_move, under_agent,
 };
@@ -74,13 +74,14 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::matches_panel::matches_panel;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
+use crate::needed::{self, Needed, Spot};
+use crate::needed_view;
 use crate::options::Options;
 use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::overlays::dialog::Dialog as ConfirmDialog;
-use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
@@ -140,8 +141,6 @@ const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
-/// From the right edge and from the status bar.
-const NOTICES_GAP: u16 = space::S12;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
 
 const fn header_height(placement: Placement) -> u16 {
@@ -311,9 +310,7 @@ pub(crate) struct Shell {
     merges: Merges,
     /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
-    notices: Entity<NoticeStack>,
-    /// Runs a notice's Go there.
-    _chosen: Subscription,
+    needed: needed::Menu,
     palette: Option<PaletteState>,
     /// Newest first.
     recents: Vec<SharedString>,
@@ -415,13 +412,8 @@ impl Shell {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
-        let notices = cx.new(|cx| NoticeStack::new(&launch.theme, cx));
-        let chosen = cx.subscribe_in(&notices, window, |shell, _, Chosen(ws), window, cx| {
-            shell.go_to(ws, window, cx);
-        });
         Self {
-            notices,
-            _chosen: chosen,
+            needed: needed::Menu::default(),
             work_filter: Self::work_filter_field(window, cx),
             work_scroll: ScrollHandle::new(),
             palette: None,
@@ -1767,9 +1759,15 @@ impl Shell {
         let select = cx.entity().downgrade();
         let help = select.clone();
         let waiting = self.waiting_buttons(cx);
+        let trailing = div()
+            .flex()
+            .flex_none()
+            .gap(px(f32::from(space::S4)))
+            .child(waiting)
+            .child(self.needed_button(cx));
 
         TitleBar::new(items, screens::active(self.open_tab()), &self.theme)
-            .trailing(waiting)
+            .trailing(trailing)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
             })
@@ -2660,18 +2658,114 @@ impl Shell {
         })
     }
 
-    fn tell(&self, changes: Vec<Change>, cx: &mut Context<'_, Self>) {
-        if changes.is_empty() {
-            return;
+    /// Taken before the panes, so a focused terminal never passes the key on to its agent.
+    fn close_needed_on_escape(&mut self, event: &KeyDownEvent) -> bool {
+        let closes = self.needed.open && key_of(&event.keystroke).name == "escape";
+        if closes {
+            self.needed.open = false;
         }
-        self.notices.update(cx, |notices, cx| {
-            for change in changes {
-                match change {
-                    Change::Post(notice) => notices.post(notice, cx),
-                    Change::Clear(ws) => notices.clear(&ws, cx),
+
+        closes
+    }
+
+    fn needed_items(&self) -> Vec<Needed> {
+        let prs = self.tabs.prs();
+        let question = self
+            .thread
+            .question()
+            .or_else(|| self.thread.facts.waits().map(str::to_owned));
+
+        needed::needed(&needed::Sources {
+            cards: self.controller.workspaces().cards(),
+            question: question.as_deref(),
+            ready: prs.ready_to_merge().collect(),
+            gated: prs.gated().collect(),
+            reviews: prs.to_review().collect(),
+        })
+    }
+
+    fn open_needed(&mut self, item: &Needed, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.needed.open = false;
+        match &item.target {
+            Spot::Workspace(ws) => self.follow(Goto::Workspace(ws.clone()), window, cx),
+            Spot::Url(url) => self.follow(Goto::Url(url.clone()), window, cx),
+            Spot::Orchestrator => {
+                if let Some(screen) = SCREENS
+                    .iter()
+                    .find(|row| row.tab == Some(Tab::Orchestrator))
+                {
+                    self.show_screen(screen, window, cx);
                 }
             }
-        });
+        }
+        cx.notify();
+    }
+
+    fn close_needed_from_outside(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.needed.over_button {
+            self.needed.open = false;
+            cx.notify();
+        }
+    }
+
+    fn open_next_needed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let items = self.needed_items();
+        let Some(item) = needed::after(&items, self.needed.last.as_ref()) else {
+            self.notice = Some("Nothing needs you".to_owned());
+            cx.notify();
+            return;
+        };
+        self.needed.last = Some(item.clone());
+        self.open_needed(item, window, cx);
+    }
+
+    fn needed_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let count = self.needed_items().len();
+        let shell = cx.entity().downgrade();
+        let hover = shell.clone();
+
+        div()
+            .id("needed-hover")
+            .flex_none()
+            .on_hover(move |&over, _, cx| {
+                let _gone = hover.update(cx, |shell, _| shell.needed.over_button = over);
+            })
+            .child(
+                Button::new("title-needed", count.to_string(), &self.theme)
+                    .icon(Lucide::Bell)
+                    .hint("Alt-G")
+                    .on_click(move |_, _, cx| {
+                        let _gone = shell.update(cx, |shell, cx| {
+                            shell.needed.open = !shell.needed.open;
+                            cx.notify();
+                        });
+                    }),
+            )
+    }
+
+    /// Under the title bar's right end, over the panes.
+    fn needed_layer(&self, cx: &Context<'_, Self>) -> Option<Deferred> {
+        self.needed.open.then(|| {
+            let shell = cx.entity().downgrade();
+            let on_press: needed_view::OnPress = Rc::new(move |press, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| match press {
+                    needed_view::Press::Close => shell.close_needed_from_outside(cx),
+                    needed_view::Press::Open(item) => shell.open_needed(&item, window, cx),
+                });
+            });
+
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(f32::from(size::TITLE_BAR)))
+                    .right(px(f32::from(space::S8)))
+                    .child(needed_view::panel(
+                        &self.needed_items(),
+                        &self.theme,
+                        &on_press,
+                    )),
+            )
+        })
     }
 
     fn follow(&mut self, goto: Goto, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2705,11 +2799,10 @@ impl Shell {
     }
 
     fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
-        let (changed, notices) = self
+        let changed = self
             .controller
             .apply_sidebar(body)
             .map_err(|error| format!("bad workspace list: {error}"))?;
-        self.tell(notices, cx);
         if changed {
             cx.notify();
         }
@@ -2927,15 +3020,6 @@ impl Shell {
         })
     }
 
-    /// Over the panes, under the gallery and palette.
-    fn notices_layer(&self) -> Div {
-        div()
-            .absolute()
-            .right(px(f32::from(NOTICES_GAP)))
-            .bottom(px(f32::from(NOTICES_GAP) + f32::from(size::STATUS_BAR)))
-            .child(self.notices.clone())
-    }
-
     fn gallery_layer(&self) -> Option<Stateful<Div>> {
         (self.cover == Cover::Gallery).then(|| {
             let rows = gallery::rows(
@@ -2963,8 +3047,6 @@ impl Shell {
         self.review_diff.set_theme(theme.clone());
         kit::apply(&theme, cx);
         self.terminals.set_theme(theme.clone());
-        self.notices
-            .update(cx, |notices, _| notices.set_theme(theme.clone()));
         self.theme = theme;
         cx.notify();
     }
@@ -2988,7 +3070,6 @@ impl Shell {
             return;
         }
         if let Some(scenario) = stub::scenario_of(button) {
-            self.controller.forget_states();
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
                 format!("Scenario: {}", scenario.name())
@@ -4311,6 +4392,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        if is_next_needed(event) {
+            self.open_next_needed(window, cx);
+            return true;
+        }
         if is_next_waiting(event) {
             self.controller.open_next_waiting();
         } else if is_close_tab(event) {
@@ -6097,7 +6182,8 @@ impl Shell {
                     return;
                 }
                 this.leave_full_diff(event);
-                if this.on_log_escape(event)
+                if this.close_needed_on_escape(event)
+                    || this.on_log_escape(event)
                     || this.on_palette_key(event, window, cx)
                     || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, window, cx)
@@ -6117,7 +6203,7 @@ impl Shell {
             .children(self.disconnected_banner(cx))
             .child(main)
             .child(self.status_bar(cx))
-            .child(self.notices_layer())
+            .children(self.needed_layer(cx))
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
             .into_any_element()
@@ -6962,90 +7048,35 @@ mod tests {
     }
 
     #[gpui::test]
-    #[expect(clippy::arithmetic_side_effects, reason = "a point inside the card")]
-    fn a_toasts_button_chooses_its_workspace_once(cx: &mut TestAppContext) {
+    fn alt_g_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
         let (shell, cx) = bare_shell(cx);
-        let chosen = Rc::new(Cell::new(0_u32));
-        let _counting = cx.update(|_, cx| {
-            let chosen = Rc::clone(&chosen);
-            let notices = shell.read(cx).notices.clone();
-            cx.subscribe(&notices, move |_, _: &Chosen, _| {
-                chosen.set(chosen.get().saturating_add(1));
-            })
+        let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut sidebar: serde_json::Value = serde_json::from_str(fixture).expect("the fixture");
+        let first = sidebar["workspaces"][0].clone();
+        let row = |ws: &str, since: u64| {
+            let mut row = first.clone();
+            row["ws"] = ws.into();
+            row["group"] = "waiting-for-input".into();
+            row["waitingSince"] = since.into();
+            row
+        };
+        sidebar["workspaces"] = vec![row("late", 9), row("early", 2)].into();
+        shell.update(cx, |shell, _| {
+            shell
+                .controller
+                .apply_sidebar(&sidebar.to_string())
+                .expect("a sidebar");
         });
-        shell.update(cx, |shell, cx| {
-            shell.notices.update(cx, |stack, cx| {
-                stack.post(
-                    ob_gui_api::Notice {
-                        kind: ob_gui_api::NoticeKind::NeedsYou,
-                        title: "work needs you".to_owned(),
-                        detail: "a question".to_owned(),
-                        action: Some("Open".to_owned()),
-                        target: Some("work".to_owned()),
-                    },
-                    cx,
-                );
-            });
-        });
-        cx.run_until_parked();
-        let card = cx.debug_bounds("notice").expect("a notice");
-
-        // The button sits just left of Dismiss.
-        cx.simulate_click(
-            gpui::point(card.right() - px(70.0), card.center().y),
-            gpui::Modifiers::default(),
-        );
-        cx.run_until_parked();
-
-        assert_eq!(chosen.get(), 1);
-    }
-
-    #[gpui::test]
-    #[expect(clippy::arithmetic_side_effects, reason = "a point inside the card")]
-    fn a_left_click_on_a_toast_opens_its_workspace_and_dismiss_does_not(cx: &mut TestAppContext) {
-        let (shell, cx) = bare_shell(cx);
-        shell.update(cx, |shell, cx| {
-            shell.controller =
-                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
-            cx.notify();
-        });
-        let mut clicked = |from_right: bool| {
-            shell.update(cx, |shell, cx| {
-                shell.controller.close_tab();
-                shell.notices.update(cx, |stack, cx| {
-                    stack.post(
-                        ob_gui_api::Notice {
-                            kind: ob_gui_api::NoticeKind::NeedsYou,
-                            title: "work needs you".to_owned(),
-                            detail: "a question".to_owned(),
-                            action: Some("Open".to_owned()),
-                            target: Some("work".to_owned()),
-                        },
-                        cx,
-                    );
-                });
-            });
-            cx.run_until_parked();
-            let card = cx.debug_bounds("notice").expect("a notice");
-            let across = if from_right {
-                card.right() - px(20.0)
-            } else {
-                card.left() + px(20.0)
-            };
-            cx.simulate_click(
-                gpui::point(across, card.center().y),
-                gpui::Modifiers::default(),
-            );
-            cx.run_until_parked();
+        let focused = |cx: &mut VisualTestContext| {
+            cx.simulate_keystrokes("alt-g");
             shell.read_with(cx, |shell, _| {
                 shell.controller.workspaces().focused().map(str::to_owned)
             })
         };
 
-        // Dismiss is the last thing in the card.
-        let seen = [clicked(true), clicked(false)];
+        let got = [focused(cx), focused(cx)];
 
-        assert_eq!(seen, [None, Some("work".to_owned())]);
+        assert_eq!(got, [Some("early".to_owned()), Some("late".to_owned())]);
     }
 
     #[gpui::test]

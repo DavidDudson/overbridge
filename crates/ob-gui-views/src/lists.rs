@@ -17,7 +17,7 @@ use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::matches::{self, Matches};
-use crate::prs::sections;
+use crate::prs::{Stage, sections, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
@@ -972,6 +972,35 @@ impl PrsPane {
                 .filter(|(bucket, _)| *bucket == Bucket::Ready)
                 .count()
         })
+    }
+
+    /// Your pull requests with nothing left between them and a merge. A gated one waits on its gate.
+    pub fn ready_to_merge(&self) -> impl Iterator<Item = &PrRow> {
+        self.mine
+            .model()
+            .into_iter()
+            .flat_map(|list| &list.rows)
+            .filter(|row| stage_of(row) == Stage::Ready)
+            .filter(|row| row.silenced != Some(true))
+    }
+
+    /// The reviews asked of you that are ready for you, in the list's order.
+    pub fn to_review(&self) -> impl Iterator<Item = &PrRow> {
+        self.asked
+            .model()
+            .into_iter()
+            .flat_map(|list| arranged(&list.rows, self.sort))
+            .filter(|(bucket, _)| *bucket == Bucket::Ready)
+            .map(|(_, row)| row)
+    }
+
+    /// Your gated pull requests, by repo name and number.
+    pub fn gated(&self) -> impl Iterator<Item = &PrRow> {
+        self.mine
+            .model()
+            .into_iter()
+            .flat_map(|list| &list.rows)
+            .filter(|row| row.gated == Some(true))
     }
 
     pub const fn take_call(&mut self) -> Option<ActionCall> {
@@ -1961,6 +1990,29 @@ mod tests {
             .count();
 
         assert_eq!(headings, 1);
+    }
+
+    #[test]
+    fn only_a_ready_pr_that_is_neither_gated_nor_silenced_is_one_to_merge() {
+        let row = |number: u64, extra: &str| {
+            format!(
+                r#"{{"repo":"app","number":{number},"title":"t","url":"u","author":"me","draft":false,"updatedAt":"2026-01-04T00:00:00Z"{extra}}}"#
+            )
+        };
+        let rows = format!(
+            r#"{{"kind":"prs","at":1,"rows":[{},{},{},{}]}}"#,
+            row(1, ""),
+            row(2, r#","gated":true"#),
+            row(3, r#","silenced":true"#),
+            row(4, r#","ci":"failure""#)
+        );
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&rows), PrKind::Prs);
+
+        let ready: Vec<u64> = pane.ready_to_merge().map(|pr| pr.number).collect();
+        let gated: Vec<u64> = pane.gated().map(|pr| pr.number).collect();
+
+        assert_eq!((ready, gated), (vec![1], vec![2]));
     }
 
     #[test]
