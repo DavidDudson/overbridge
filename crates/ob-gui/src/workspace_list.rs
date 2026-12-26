@@ -9,7 +9,7 @@ use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Action, Card, Row, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
-use ob_state::Group;
+use ob_state::{Group, REVIEWS};
 
 use crate::card_menu::{choices, pull_request};
 use crate::controls::ringed_field;
@@ -102,6 +102,10 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
 
 /// The colour of a section's name, as the TUI colours it; a decorator's group has none of its own.
 fn head_ink(section: &str) -> Token {
+    if section == REVIEWS {
+        return Token::InkMuted;
+    }
+
     Group::ALL
         .into_iter()
         .find(|group| group.label() == section)

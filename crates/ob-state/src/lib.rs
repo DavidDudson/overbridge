@@ -8,6 +8,7 @@ mod adapt;
 mod card;
 mod config;
 mod event;
+mod finish;
 mod gauge;
 mod group;
 mod label;
@@ -27,9 +28,11 @@ pub use event::{
     CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent,
     WatchEvent,
 };
+pub use finish::{Finish, FinishFacts, Finisher, finish_of, standing};
 pub use gauge::{Gauge, gauge_of};
 pub use group::{
-    Block, Group, GroupFacts, Rank, busy_headline, check_name, group_of, order, rank_of,
+    Block, Flags, Group, GroupFacts, REVIEWS, Rank, busy_headline, check_name, group_of, order,
+    rank_of,
 };
 pub use label::{Headline, card_id, sidebar_label};
 pub use limits::{Limit, Limits};

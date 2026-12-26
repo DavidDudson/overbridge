@@ -457,6 +457,10 @@
           },
           "type": "array"
         },
+        "review": {
+          "description": "A review environment, listed apart from the groups.",
+          "type": "boolean"
+        },
         "state": {
           "anyOf": [
             {

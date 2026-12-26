@@ -9,7 +9,7 @@ use ob_proto::gui::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_state::{Block, Group, Rank, natural, order};
+use ob_state::{Block, Group, REVIEWS, Rank, natural, order};
 
 /// In the server's order; `arranged` puts them in list order.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
@@ -382,6 +382,23 @@ pub(crate) fn view_caption(
 /// A list with a card that has no rank keeps the server's order. The `held` card keeps the state group and times it had, so it
 /// stays where it is.
 pub(crate) fn arranged(
+    list: Vec<Card>,
+    held: Option<&Card>,
+    how: &Arrangement,
+    decor: &Decorations,
+) -> Vec<Card> {
+    // review environments have no rank, so they stay out of the sort and follow every group
+    let (reviews, list): (Vec<Card>, Vec<Card>) = list
+        .into_iter()
+        .partition(|card| card.block.as_deref() == Some(REVIEWS));
+
+    ranked_first(list, held, how, decor)
+        .into_iter()
+        .chain(reviews)
+        .collect()
+}
+
+fn ranked_first(
     mut list: Vec<Card>,
     held: Option<&Card>,
     how: &Arrangement,
@@ -477,7 +494,11 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         group: row.group.clone(),
         waiting_since: row.waiting_since,
         face: face(row),
-        block: block_of(row.group.as_deref()),
+        block: if row.review {
+            Some(REVIEWS.to_owned())
+        } else {
+            block_of(row.group.as_deref())
+        },
         since: row.agent.since,
         background: row
             .group
@@ -1103,6 +1124,27 @@ mod tests {
                 .count(),
             3
         );
+    }
+
+    #[test]
+    fn review_environments_follow_every_group_without_stopping_the_sort() {
+        let mut review = grouped("a-review", "idle", None);
+
+        review.group = None;
+        review.block = Some(ob_state::REVIEWS.to_owned());
+
+        let list = arranged(
+            vec![
+                review,
+                grouped("idle", "idle", None),
+                grouped("ask", "waiting-for-input", Some(1)),
+            ],
+            None,
+            &Arrangement::default(),
+            &Decorations::default(),
+        );
+
+        assert_eq!(names(&list), ["ask", "idle", "a-review"]);
     }
 
     #[test]

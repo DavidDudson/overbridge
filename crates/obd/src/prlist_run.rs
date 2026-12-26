@@ -405,7 +405,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let perf = PerfHandle::new(&cfg.root).reading(analytics.clone());
     core.set_perf(perf.holding(core.tops().clone()));
     // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
-    core.set_view(ViewHandle::new(&cfg.root));
+    core.set_view(ViewHandle::new(&cfg.root).reading(Arc::clone(core.machine())));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
     core.set_analytics(analytics);
     core.set_sweep(SweepHandle::live(&cfg.root));

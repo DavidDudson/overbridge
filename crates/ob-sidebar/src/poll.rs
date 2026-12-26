@@ -48,7 +48,7 @@ pub fn with_finish(mut judged: Entry, finish: Option<Finish>) -> Entry {
     let watching = judged.section == Section::Watching;
     // work waiting for a local review is meant to be unpushed
     let expected = judged.checks.is_some() || judged.section == Section::LocalReview;
-    let finish = finish.filter(|found| !(expected && *found == Finish::Stalled));
+    let finish = ob_state::standing(finish, expected);
     let stalled =
         finish == Some(Finish::Stalled) && judged.state == Some(ob_proto::agent::AgentState::Done);
 

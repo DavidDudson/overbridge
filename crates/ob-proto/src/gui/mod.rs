@@ -536,6 +536,9 @@ pub struct SidebarRow {
     pub repos: Vec<RepoClaim>,
     pub iceboxed: bool,
     pub blocked: bool,
+    /// A review environment, listed apart from the groups.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review: bool,
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
