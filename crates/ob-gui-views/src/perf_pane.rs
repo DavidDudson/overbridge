@@ -5,6 +5,7 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_history::History;
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
@@ -143,6 +144,7 @@ pub struct PerfPane {
     stats: Slot<Stats>,
     findings: usize,
     tables: [TableState; 3],
+    history: [TableState; 3],
     usage: TableState,
     reload: bool,
 }
@@ -207,15 +209,17 @@ impl PerfPane {
     }
 
     fn columns(&self) -> &'static [Column] {
-        if self.view == PerfView::Usage {
-            &perf_usage::COLUMNS
-        } else {
-            &COLUMNS
+        match History::of(self.view) {
+            Some(list) => list.columns(),
+            None if self.view == PerfView::Usage => &perf_usage::COLUMNS,
+            None => &COLUMNS,
         }
     }
 
     fn state_mut(&mut self) -> Option<&mut TableState> {
-        if self.view == PerfView::Usage {
+        if let Some(list) = History::of(self.view) {
+            self.history.get_mut(list.slot())
+        } else if self.view == PerfView::Usage {
             Some(&mut self.usage)
         } else {
             self.tables.get_mut(self.findings)
@@ -232,6 +236,12 @@ impl PerfPane {
 
     #[must_use]
     pub fn table(&self) -> Option<Table> {
+        if let Some(list) = History::of(self.view) {
+            let rows = list.rows(self.perf.model()?);
+            let state = self.history.get(list.slot())?;
+
+            return Some(state.table(list.columns(), rows));
+        }
         if self.view == PerfView::Usage {
             let rows = perf_usage::rows(self.perf.model()?);
             return Some(self.usage.table(&perf_usage::COLUMNS, rows));
@@ -259,15 +269,20 @@ impl PerfPane {
             .filter(|_| self.view != PerfView::Findings)
             .and_then(|perf| perf.problem.as_deref());
         let mut out: Vec<ViewLine> = error.into_iter().chain(problem).map(error_line).collect();
-        let empty = if self.view == PerfView::Findings {
-            (waiting && out.is_empty()).then_some("no stats yet")
-        } else if self.view == PerfView::Usage {
-            self.perf
+        let empty = match History::of(self.view) {
+            Some(list) => self
+                .table()
+                .is_some_and(|table| table.rows.is_empty())
+                .then_some(list.empty()),
+            None if self.view == PerfView::Findings => {
+                (waiting && out.is_empty()).then_some("no stats yet")
+            }
+            None if self.view == PerfView::Usage => self
+                .perf
                 .model()
                 .is_some_and(|perf| perf.usage.is_empty() && out.is_empty())
-                .then_some("no samples yet. The server records every perf.usage-interval-seconds")
-        } else {
-            Some("not in the window yet: see ob perf")
+                .then_some("no samples yet. The server records every perf.usage-interval-seconds"),
+            None => Some("not in the window yet: see ob perf"),
         };
         if let Some(text) = empty {
             out.push(ViewLine::plain(text, Token::InkMuted));
@@ -286,6 +301,15 @@ impl PerfPane {
 
     #[must_use]
     pub fn footer(&self) -> Vec<ViewLine> {
+        if let Some(list) = History::of(self.view) {
+            let picked = self
+                .table()
+                .and_then(|table| table.rows.into_iter().nth(table.selected?));
+
+            return picked
+                .zip(self.perf.model())
+                .map_or_else(Vec::new, |(row, perf)| list.detail(perf, &row.id));
+        }
         let Some(stats) = self
             .stats
             .model()
