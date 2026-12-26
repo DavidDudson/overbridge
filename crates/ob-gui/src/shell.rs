@@ -1838,6 +1838,9 @@ impl Shell {
         self.cover = Cover::None;
         self.over.full = None;
         self.controller.turn_to(screen.screen);
+        if screen.screen == Screen::Fleet {
+            self.pick_fleet();
+        }
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(tab) => {
@@ -3143,10 +3146,31 @@ impl Shell {
             .map_err(|error| format!("bad workspace list: {error}"))?;
         if changed {
             self.forget_unlisted();
+            self.keep_picked();
             cx.notify();
         }
 
         Ok(())
+    }
+
+    /// Shows the workspace that needs you most, in the order of `needed.rs`; see [`Workspaces::open_own`] for none.
+    fn pick_fleet(&mut self) {
+        let needed = self.needed_items();
+        let wanted = needed
+            .iter()
+            .filter(|item| item.section != needed::Section::Reviews)
+            .filter_map(|item| match &item.target {
+                Spot::Workspace(ws) => Some(ws.as_str()),
+                Spot::Orchestrator | Spot::Url(_) => None,
+            });
+        self.controller.open_own(wanted);
+    }
+
+    /// Picks only with nothing shown, so a list read never moves the selection.
+    fn keep_picked(&mut self) {
+        if self.controller.workspaces().focused().is_none() {
+            self.pick_fleet();
+        }
     }
 
     /// Drops what is held for a workspace the list no longer names.
@@ -4812,6 +4836,7 @@ impl Shell {
     }
 
     fn show_focused_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.keep_picked();
         self.leave_orchestrator();
         self.sync_top(cx);
         if self.diff_workspace().is_some() {
@@ -7798,7 +7823,12 @@ mod tests {
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
-        (made.expect("a shell"), cx)
+        let shell = made.expect("a shell");
+        // A shown workspace attaches its terminal, which must never reach this machine's sessions.
+        shell.update(cx, |shell, _| {
+            shell.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
+        });
+        (shell, cx)
     }
 
     #[gpui::test]
@@ -7957,6 +7987,95 @@ mod tests {
         });
 
         assert_eq!(held, ([(true, true), (false, false)], true));
+    }
+
+    /// Own workspaces in this order, each with its attention group.
+    fn listed(rows: &[(&str, &str)]) -> String {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(ws, group)| {
+                serde_json::json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                    "blocked": false, "group": group})
+            })
+            .collect();
+
+        serde_json::json!({ "workspaces": rows }).to_string()
+    }
+
+    fn shown_ws(shell: &Shell) -> Option<String> {
+        shell
+            .controller
+            .workspaces()
+            .focused_listed()
+            .map(str::to_owned)
+    }
+
+    #[gpui::test]
+    fn the_first_list_shows_the_waiting_workspace_and_a_later_one_keeps_it(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, cx) = bare_shell(cx);
+
+        let (first, later, expanded) = shell.update(cx, |shell, cx| {
+            let one = listed(&[("idle", "idle"), ("asks", "waiting-for-input")]);
+            shell.take_sidebar(&one, cx).expect("reads");
+            let first = shown_ws(shell);
+            let two = listed(&[("idle", "waiting-for-input"), ("asks", "idle")]);
+            shell.take_sidebar(&two, cx).expect("reads");
+
+            (first, shown_ws(shell), !shell.controller.collapsed())
+        });
+
+        assert_eq!(first.as_deref(), Some("asks"));
+        assert_eq!(later.as_deref(), Some("asks"));
+        assert!(expanded);
+    }
+
+    #[gpui::test]
+    fn losing_the_only_shown_workspace_shows_another(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+
+        let shown = shell.update(cx, |shell, cx| {
+            let one = listed(&[("a", "idle"), ("b", "idle")]);
+            shell.take_sidebar(&one, cx).expect("reads");
+            let two = listed(&[("b", "idle")]);
+            shell.take_sidebar(&two, cx).expect("reads");
+
+            shown_ws(shell)
+        });
+
+        assert_eq!(shown.as_deref(), Some("b"));
+    }
+
+    #[gpui::test]
+    fn the_fleet_tab_moves_to_what_needs_you_and_a_picked_workspace_stays(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let fleet = SCREENS
+            .iter()
+            .find(|row| row.screen == Screen::Fleet)
+            .expect("a row");
+
+        shell.update(cx, |shell, cx| {
+            let one = listed(&[("idle", "idle"), ("asks", "waiting-for-input")]);
+            shell.take_sidebar(&one, cx).expect("reads");
+        });
+        let picked = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.follow(Goto::Workspace("idle".to_owned()), window, cx);
+
+                shown_ws(shell)
+            })
+        });
+        let clicked = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.show_screen(fleet, window, cx);
+
+                shown_ws(shell)
+            })
+        });
+
+        assert_eq!(picked.as_deref(), Some("idle"));
+        assert_eq!(clicked.as_deref(), Some("asks"));
     }
 
     #[gpui::test]

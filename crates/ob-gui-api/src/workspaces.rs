@@ -398,6 +398,26 @@ impl Workspaces {
         }
     }
 
+    /// Fleet's pick, opened: the first of `wanted` that is one of your own, else the focused one, else the one focused
+    /// last, else the first in list order that is not iceboxed. None with none of those.
+    pub fn open_own<'a>(&mut self, wanted: impl IntoIterator<Item = &'a str>) -> Option<&str> {
+        let own = |ws: &str| self.card(ws).is_some_and(|card| Listing::Own.admits(card));
+        let name = wanted
+            .into_iter()
+            .find(|ws| own(ws))
+            .or_else(|| self.focused().filter(|ws| own(ws)))
+            .map(str::to_owned)
+            .or_else(|| self.last_visited(Listing::Own))
+            .or_else(|| {
+                self.cards
+                    .iter()
+                    .find(|card| Listing::Own.admits(card) && !card.iceboxed)
+                    .map(|card| card.ws.clone())
+            })?;
+
+        self.open(&name)
+    }
+
     fn last_visited(&self, listing: Listing) -> Option<String> {
         self.visited
             .iter()
@@ -1175,6 +1195,58 @@ mod tests {
         }
         let mut quiet = Workspaces::new(vec![card("a")]);
         assert_eq!(quiet.open_next_waiting(), None);
+    }
+
+    #[test]
+    fn your_own_pick_is_the_wanted_then_the_shown_then_the_last_visited_then_the_first() {
+        let cards = || {
+            vec![
+                Card {
+                    iceboxed: true,
+                    ..card("ice")
+                },
+                Card {
+                    review: true,
+                    ..card("theirs")
+                },
+                card("a"),
+                card("b"),
+                card("c"),
+            ]
+        };
+        let table: [(&[&str], &[&str], &str); 5] = [
+            (&[], &[], "a"),
+            (&[], &["b"], "b"),
+            (&["b"], &["c"], "c"),
+            (&["b"], &["theirs", "gone", "c"], "c"),
+            (&["b", "theirs"], &[], "b"),
+        ];
+        for (opened, wanted, expect) in table {
+            let mut list = Workspaces::new(cards());
+            for ws in opened {
+                list.open(ws);
+            }
+            let picked = list.open_own(wanted.iter().copied());
+
+            assert_eq!(picked, Some(expect), "{opened:?} {wanted:?}");
+        }
+    }
+
+    #[test]
+    fn your_own_pick_opens_nothing_when_there_are_only_reviews_or_frozen() {
+        let mut list = Workspaces::new(vec![
+            Card {
+                iceboxed: true,
+                ..card("ice")
+            },
+            Card {
+                review: true,
+                ..card("theirs")
+            },
+        ]);
+
+        assert_eq!(list.open_own([]), None);
+        assert_eq!(list.tabs(), Vec::<String>::new());
     }
 
     #[test]
