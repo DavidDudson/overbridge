@@ -13,7 +13,7 @@
       "agent/ws1.origin.json": "{\"turn\":\"<uuid>\",\"taint\":[],\"startedAt\":<ms>,\"session\":\"s1\"}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"SessionStart\",\"session\":\"s1\",\"source\":\"resume\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

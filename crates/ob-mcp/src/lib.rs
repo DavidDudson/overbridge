@@ -13,4 +13,5 @@ pub mod server;
 pub mod table;
 
 pub use app::{ServeError, run_child, run_stdio};
+pub use native::from_files;
 pub use server::{Exec, Ran, Server, Spill, Who};

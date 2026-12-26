@@ -22,8 +22,8 @@ fn the_perf_views_count_the_tasks_of_the_state_file_without_their_titles() {
     )
     .unwrap_or_else(|err| panic!("{err}"));
 
-    let text =
-        ob_history_native::fold_perf(&meta, rows_as_left).unwrap_or_else(|err| panic!("{err}"));
+    let text = ob_history_native::fold_perf(&meta, rows_as_left, &|_| None)
+        .unwrap_or_else(|err| panic!("{err}"));
     let views: Value = serde_json::from_str(&text).unwrap_or_else(|err| panic!("{err}"));
     assert_eq!(
         views["windows"]["all"]["tasks"],

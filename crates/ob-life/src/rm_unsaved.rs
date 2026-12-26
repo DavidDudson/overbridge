@@ -1,14 +1,14 @@
 //! The check before a removal: does the workspace hold work that would be lost.
 
 use crate::hosted::SessionApi;
+use std::cell::Cell;
 use std::io::Write;
 
 use ob_cli::Env;
-use ob_cli::refresh::Exit;
 use ob_git::{Git, GitRead as _};
 use serde_json::Value;
 
-use crate::rm_cache::{Record, claimed_cache, read_top_cache};
+use crate::rm_cache::{Record, claimed_cache, held_top, top_record};
 use crate::rm_types::{Claim, RemoveError, failed, tree};
 
 /// What the check reads: whose work, in which worktrees.
@@ -19,8 +19,8 @@ pub(crate) struct Site<'site> {
 }
 
 /// The cache's merged PR heads, unless a claim moved since it was built (it then describes the old branch).
-fn merged_heads(site: &Site<'_>) -> Option<Record> {
-    let cache = claimed_cache(read_top_cache(&site.env.meta(), site.ws), site.claims);
+fn merged_heads(site: &Site<'_>, top: Option<&Record>) -> Option<Record> {
+    let cache = claimed_cache(top?.clone(), site.claims);
 
     match cache.get("merged") {
         Some(Value::Object(heads)) => Some(heads.clone()),
@@ -68,8 +68,8 @@ pub(crate) fn git_clean(site: &Site<'_>, git: &Git) -> bool {
 }
 
 /// Whether removing the workspace loses no work, with the cache read now.
-pub(crate) fn no_unsaved_work(site: &Site<'_>, git: &Git) -> bool {
-    merged_heads(site).map_or_else(
+pub(crate) fn no_unsaved_work(site: &Site<'_>, git: &Git, top: Option<&Record>) -> bool {
+    merged_heads(site, top).map_or_else(
         || git_clean(site, git),
         |heads| merged_clean(site, git, &heads),
     )
@@ -85,23 +85,47 @@ pub(crate) fn work_list(obd: Option<&dyn SessionApi>) -> Option<Value> {
 
 /// Re-read the PRs, since a stale cache hides a squash merge. An unreadable PR keeps the old cache and notes it on
 /// `err`.
-pub(crate) fn refresh(site: &Site<'_>, obd: Option<&dyn SessionApi>, err: &mut dyn Write) {
-    match ob_cli::top_refresh::run(
-        site.env,
-        &ob_cli::GitCli,
-        &["--ws", site.ws],
-        &|| work_list(obd),
-        &mut |_line| {},
-    ) {
-        Exit::Code(0) => {}
-        Exit::Code(_) | Exit::Fallback => {
-            drop(writeln!(
-                err,
-                "could not read the pull requests of {} again. Using what was cached",
-                site.ws
-            ));
-        }
+pub(crate) fn read_again(env: &Env, ws: &str, obd: Option<&dyn SessionApi>) -> Option<Record> {
+    let unread = Cell::new(false);
+    let found = ob_cli::top_refresh::read_live(env, &["--ws", ws], &|| work_list(obd), &|held| {
+        let answer = obd.and_then(|api| api.call("GET", &format!("/view/top-data/{held}"), None));
+
+        unread.set(
+            !answer
+                .as_ref()
+                .is_some_and(|reply| matches!(reply.status, 200 | 404)),
+        );
+
+        answer
+            .filter(|reply| reply.status == 200)
+            .and_then(|reply| serde_json::from_str(&reply.body).ok())
+    })?;
+
+    if !unread.get()
+        && let (Some(api), Ok(body)) = (obd, serde_json::to_vec(&found.cache))
+    {
+        let path = format!("/refresh/top/{ws}/result");
+
+        let _handed = api.call("POST", &path, Some(&body));
     }
+
+    top_record(Some(found.cache))
+}
+
+pub(crate) fn refresh(
+    site: &Site<'_>,
+    obd: Option<&dyn SessionApi>,
+    err: &mut dyn Write,
+) -> Option<Record> {
+    read_again(site.env, site.ws, obd).or_else(|| {
+        drop(writeln!(
+            err,
+            "could not read the pull requests of {} again. Using what was cached",
+            site.ws
+        ));
+
+        held_top(obd, site.ws)
+    })
 }
 
 /// Fail when removing the workspace would lose uncommitted, unpushed or unmerged work.
@@ -126,10 +150,10 @@ pub(crate) fn refuse_unsaved(
         )));
     }
 
-    if !no_unsaved_work(site, &git) {
-        refresh(site, obd, err);
+    if !no_unsaved_work(site, &git, held_top(obd, site.ws).as_ref()) {
+        let again = refresh(site, obd, err);
 
-        if !no_unsaved_work(site, &git) {
+        if !no_unsaved_work(site, &git, again.as_ref()) {
             return Err(failed(format!(
                 "{} has unpushed or unmerged commits (use --force to discard)",
                 site.ws

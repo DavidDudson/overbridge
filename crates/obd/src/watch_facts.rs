@@ -13,6 +13,8 @@ use ob_proto::state::State;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use crate::top_store::TopStore;
+
 const KINDS: [&str; 7] = [
     "rules", "docs", "markdown", "comments", "code", "other", "reply",
 ];
@@ -23,12 +25,6 @@ const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited
 #[must_use]
 pub(crate) fn turn_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.turn.json"))
-}
-
-/// `<meta>/top/<ws>.json`.
-#[must_use]
-pub(crate) fn top_cache_path(meta: &Path, ws: &str) -> PathBuf {
-    meta.join("top").join(format!("{ws}.json"))
 }
 
 /// `<meta>/propose/<ws>.json`.
@@ -168,10 +164,14 @@ fn is_top_cache(opts: &Map<String, Value>) -> bool {
 ///
 /// # Errors
 /// `no workspace '<ws>'`.
-pub(crate) fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts, String> {
-    let raw = read_json(&top_cache_path(meta, ws));
+pub(crate) fn claimed_cache(
+    tops: &TopStore,
+    state: &State,
+    ws: &str,
+) -> Result<CacheFacts, String> {
+    let raw = tops.get(ws);
     let Some(obj) = raw
-        .as_ref()
+        .as_deref()
         .and_then(Value::as_object)
         .filter(|opts| is_top_cache(opts))
     else {
@@ -446,6 +446,14 @@ mod tests {
         r#"{"links":[],"at":1,"title":"T","prsOpen":true,"branches":{"r":"b"}}"#;
     const CACHE_MERGED: &str = r#"{"links":[],"at":1,"merged":{"r":"abc"},"branches":{"r":"b"}}"#;
 
+    fn held(ws: &str, text: &str) -> TopStore {
+        let tops = TopStore::default();
+        if let Ok(value) = serde_json::from_str(text) {
+            tops.offer(ws, value);
+        }
+        tops
+    }
+
     fn cache(open: Option<bool>, merged: Option<&str>, title: Option<&str>) -> CacheFacts {
         let merged = merged.map(|handle| Map::from_iter([("r".to_owned(), json!(handle))]));
         CacheFacts {
@@ -474,26 +482,24 @@ mod tests {
         #[case] claims: &[(&str, &str)],
         #[case] want: Option<CacheFacts>,
     ) {
-        let dir = tempfile::tempdir().expect("tmp");
-        put(dir.path(), "top/w.json", text);
-        assert_eq!(claimed_cache(dir.path(), &state(claims), "w").ok(), want);
+        assert_eq!(
+            claimed_cache(&held("w", text), &state(claims), "w").ok(),
+            want
+        );
     }
 
     #[test]
     fn claimed_cache_missing_file_is_empty_even_for_unknown_workspace() {
-        let dir = tempfile::tempdir().expect("tmp");
         assert_eq!(
-            claimed_cache(dir.path(), &state(&[]), "ghost"),
+            claimed_cache(&TopStore::default(), &state(&[]), "ghost"),
             Ok(cache(None, None, None))
         );
     }
 
     #[test]
     fn claimed_cache_unknown_workspace_errors_when_it_must_compare() {
-        let dir = tempfile::tempdir().expect("tmp");
-        put(dir.path(), "top/ghost.json", CACHE_OPEN);
         assert_eq!(
-            claimed_cache(dir.path(), &state(&[]), "ghost"),
+            claimed_cache(&held("ghost", CACHE_OPEN), &state(&[]), "ghost"),
             Err("no workspace 'ghost'".to_owned())
         );
     }

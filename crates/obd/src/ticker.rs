@@ -110,6 +110,7 @@ impl TickDeps for SystemDeps {
                 taken: self.taken.as_ref(),
                 previous: self.core.usage().last().as_deref(),
                 held: self.core.machine().pressure().as_ref(),
+                tops: self.core.tops(),
                 now: now_ms(),
                 dry_run: false,
             })
@@ -127,7 +128,10 @@ impl TickDeps for SystemDeps {
                 &self.meta,
                 &self.rt,
                 &self.caches.env,
-                procs.map(Vec::as_slice),
+                priority_run::Seen {
+                    shared: procs.map(Vec::as_slice),
+                    tops: self.core.tops(),
+                },
             )
             .map(|report| self.core.machine().keep_priority(report)),
             _ => Err(format!("the {} pass cannot run in the tick", pass.name()).into()),

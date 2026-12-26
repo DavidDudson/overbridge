@@ -25,7 +25,7 @@ use crate::missing_path::{RealFs, missing_read, scope_for};
 use crate::poll_nudge::poll_advice_for;
 use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
-use crate::refresh::{cache_stale, claim};
+use crate::refresh::claim;
 use crate::repl_chain::chain_advice_for;
 use crate::sandbox;
 use crate::session::{
@@ -817,9 +817,8 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     state(&call, (timer, ports));
 
     if let Some(name) = env.name.as_deref()
-        && cache_stale(&meta, name, (ports.now)())
-        && !timer.run("refresh", || (ports.notify_refresh)(name))
         && claim(&meta, name, (ports.now)())
+        && !timer.run("refresh", || (ports.notify_refresh)(name))
     {
         (ports.spawn_refresh)(name);
     }

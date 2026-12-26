@@ -15,7 +15,7 @@
       "agent/ws1.watch-turn": "",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"UserPromptSubmit\",\"session\":\"s1\",\"chars\":39,\"auto\":true}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

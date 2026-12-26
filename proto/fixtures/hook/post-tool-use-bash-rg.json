@@ -20,7 +20,7 @@
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUse\",\"tool\":\"Bash\",\"id\":\"t6\",\"cls\":\"other\",\"label\":\"rg\",\"out\":15,\"lines\":1}\n",
       "read-nudge/ws1.json": "{\"searches\":[{\"at\":<ms>,\"files\":[\"src/a.ts\"]}]}",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

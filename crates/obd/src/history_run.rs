@@ -2,10 +2,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use ob_history::store::{Files, Logs, safe_name};
 use ob_history_native::{Asked, serve_logs};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::analytics_run::AnalyticsHandle;
 use crate::handler::Reply;
+use crate::top_store::TopStore;
 
 pub const ROUTE: &str = "/history";
 pub(crate) const BODY_MAX: usize = 64 * 1024;
@@ -35,7 +36,7 @@ fn unavailable(why: &str) -> Reply {
     Reply::json(502, &json!({ "error": why }))
 }
 
-pub(crate) fn answer(analytics: &AnalyticsHandle, body: &[u8]) -> Reply {
+pub(crate) fn answer(analytics: &AnalyticsHandle, body: &[u8], tops: &TopStore) -> Reply {
     let Ok(asked) = serde_json::from_slice::<Asked>(body) else {
         return Reply::json(400, &json!({ "error": "body must be a history request" }));
     };
@@ -51,6 +52,7 @@ pub(crate) fn answer(analytics: &AnalyticsHandle, body: &[u8]) -> Reply {
         analytics.meta(),
         &snapshot,
         asked.tz.as_deref(),
+        &|ws| tops.get(ws).map(|held| Value::clone(&held)),
     );
     if snapshot.failed.load(Ordering::Relaxed) {
         return unavailable("analytics cannot be read");
@@ -86,12 +88,12 @@ mod tests {
         let root = root_with_a_job();
         let meta = meta_dir(root.path());
         let asked: Asked = serde_json::from_slice(BODY).unwrap();
-        let from_files = ob_history_native::serve_cli(&asked.argv, &meta);
+        let from_files = ob_history_native::serve_cli(&asked.argv, &meta, &|_| None);
         let handle = AnalyticsHandle::new(root.path());
-        assert_eq!(answer(&handle, BODY).status, 200);
+        assert_eq!(answer(&handle, BODY, &TopStore::default()).status, 200);
         std::fs::write(meta.join("job-history/server.jsonl"), "").unwrap();
 
-        let reply = answer(&handle, BODY);
+        let reply = answer(&handle, BODY, &TopStore::default());
 
         assert_eq!(
             serde_json::from_str::<Served>(&reply.body).unwrap(),
@@ -105,7 +107,11 @@ mod tests {
         let root = root_with_a_job();
         std::fs::create_dir_all(ob_analytics::path(&meta_dir(root.path()))).unwrap();
 
-        let reply = answer(&AnalyticsHandle::new(root.path()), BODY);
+        let reply = answer(
+            &AnalyticsHandle::new(root.path()),
+            BODY,
+            &TopStore::default(),
+        );
 
         assert_eq!(reply.status, 502);
     }

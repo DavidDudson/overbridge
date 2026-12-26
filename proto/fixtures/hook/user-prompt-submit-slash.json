@@ -15,7 +15,7 @@
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"UserPromptSubmit\",\"session\":\"s1\",\"chars\":21}\n",
       "human-input/ws1.jsonl": "{\"at\":<ms>,\"ws\":\"ws1\",\"chars\":21,\"text\":\"/overbridge:pickup 12\",\"session\":\"s1\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

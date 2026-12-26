@@ -20,7 +20,7 @@ use crate::failure::Failure;
 use crate::opening::{Opening, log, open_tab, tab_command};
 use crate::rm::{RemoveIo, claims_of, limits, listed_workspaces, millis, remove_workspace};
 use crate::rm_apps::stop_apps;
-use crate::rm_cache::{Record, claimed_cache, pr_fate, read_top_cache, sidebar_label};
+use crate::rm_cache::{Record, claimed_cache, held_top, pr_fate, sidebar_label};
 use crate::rm_recheck::{Kept, Subject, cleanable, created_ms, field_truthy, recorded_stage};
 use crate::rm_types::{RemoveError, failed, from_failure, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work, refresh};
@@ -50,7 +50,11 @@ fn read_record(env: &Env, ws: &str) -> Result<Record, RemoveError> {
 }
 
 /// Re-read `ws` from the network and fail when it is no longer cleanable.
-fn recheck_cleanable(ctx: &mut Ctx<'_>, ws: &str, git_limit: Duration) -> Result<(), RemoveError> {
+fn recheck_cleanable(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    git_limit: Duration,
+) -> Result<Option<Record>, RemoveError> {
     let record = read_record(ctx.env, ws)?;
     let claims = claims_of(ws, &record)?;
     let site = Site {
@@ -61,25 +65,28 @@ fn recheck_cleanable(ctx: &mut Ctx<'_>, ws: &str, git_limit: Duration) -> Result
 
     let obd = ctx.obd.map(|api| -> &dyn crate::SessionApi { api });
 
-    refresh(&site, obd, &mut *ctx.err);
+    let top = refresh(&site, obd, &mut *ctx.err);
     let record = read_record(ctx.env, ws)?;
     let subject = Subject {
         site: &site,
         record: &record,
+        top: top.as_ref(),
         now_ms: now_ms(),
         git_limit,
     };
     let verdict = cleanable(&subject).or_else(|kept| {
         if !field_truthy(&record, "review") {
             Err(kept)
-        } else if no_unsaved_work(&site, &ob_git::Git::default()) {
+        } else if no_unsaved_work(&site, &ob_git::Git::default(), top.as_ref()) {
             Ok(())
         } else {
             Err(Kept::Unsaved)
         }
     });
 
-    verdict.map_err(|kept| failed(format!("{ws} {kept}; not removed")))
+    verdict
+        .map(|()| top)
+        .map_err(|kept| failed(format!("{ws} {kept}; not removed")))
 }
 
 /// What the worker does once the tab is gone: everything up to and including the removal and its log line.
@@ -104,18 +111,27 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
         );
     }
 
-    if !kill {
-        recheck_cleanable(ctx, ws, millis(section.git_timeout))?;
-    }
+    let checked = if kill {
+        None
+    } else {
+        recheck_cleanable(ctx, ws, millis(section.git_timeout))?
+    };
     let claims = claims_of(ws, &read_record(env, ws)?)?;
 
     let repos: Vec<String> = claims.iter().map(|claim| claim.repo.clone()).collect();
 
     stop_apps(&env.root, ws, &repos)?;
     // a removal must not fail for want of a link snapshot
-    drop(ob_history_native::snapshot_links(&env.meta(), ws));
     let meta = env.meta();
-    let fate = pr_fate(&claimed_cache(read_top_cache(&meta, ws), &claims));
+    let top =
+        checked.or_else(|| held_top(ctx.obd.map(|api| -> &dyn crate::SessionApi { api }), ws));
+    let held = top.clone().map(Value::Object);
+    drop(ob_history_native::snapshot_links(
+        &env.meta(),
+        ws,
+        held.as_ref(),
+    ));
+    let fate = pr_fate(&claimed_cache(top.unwrap_or_default(), &claims));
     let stage = recorded_stage(&meta, ws, job.created);
     let mut io = RemoveIo {
         err: &mut *ctx.err,
@@ -232,7 +248,8 @@ pub(crate) fn finish_removal(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure>
     let listed =
         listed_workspaces(ctx.env).map_err(|RemoveError::Failed(text)| Failure::say(text))?;
     let record = listed.get(ws).and_then(Value::as_object);
-    let label = sidebar_label(ws, &read_top_cache(&ctx.env.meta(), ws));
+    let held = held_top(ctx.obd.map(|api| -> &dyn crate::SessionApi { api }), ws);
+    let label = sidebar_label(ws, &held.unwrap_or_default());
     let cause = record
         .and_then(|found| found.get("removing")?.get("cause")?.as_str())
         .unwrap_or(DEFAULT_CAUSE)

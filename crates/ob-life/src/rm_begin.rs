@@ -16,6 +16,7 @@ use crate::next::{Attention, attention_tabs, landing_tab};
 use crate::opening::sidebar_pane_in;
 use crate::order::is_removing;
 use crate::rm::{claims_of, limits, listed_workspaces};
+use crate::rm_cache::top_record;
 use crate::rm_finish::KILL;
 use crate::rm_types::{RemoveError, failed, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work};
@@ -66,6 +67,7 @@ pub struct BeginIo<'io> {
     pub mux: &'io dyn Session,
     /// Starts the detached worker for a workspace and returns its pid; see [`worker_spawner`].
     pub spawn: &'io dyn Fn(&str) -> Result<u32, SpawnError>,
+    pub top: &'io dyn Fn(&str) -> Option<Value>,
 }
 
 impl std::fmt::Debug for BeginIo<'_> {
@@ -247,7 +249,7 @@ pub fn begin_removal(
             claims: &claims,
         };
 
-        if !no_unsaved_work(&site, &Git::default()) {
+        if !no_unsaved_work(&site, &Git::default(), top_record((io.top)(ws)).as_ref()) {
             return Err(failed(format!(
                 "{ws} has uncommitted changes or unpushed commits. Not removing"
             )));

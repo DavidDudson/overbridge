@@ -36,6 +36,11 @@ pub struct InProcess {
 
 pub type ServeHistory = fn(&[String], &std::path::Path) -> ob_history_native::Served;
 
+#[must_use]
+pub fn from_files(argv: &[String], meta: &std::path::Path) -> ob_history_native::Served {
+    ob_history_native::serve_cli(argv, meta, &|_| None)
+}
+
 impl InProcess {
     #[must_use]
     pub fn new(meta: Option<PathBuf>, commands: Vec<String>, fallback: Box<dyn Exec>) -> Self {
@@ -44,7 +49,7 @@ impl InProcess {
             commands,
             fallback,
             env: Env::from_process(),
-            history: ob_history_native::serve_cli,
+            history: from_files,
         }
     }
 
@@ -237,11 +242,7 @@ impl InProcess {
         self.commands.iter().any(|ch| ch == command)
     }
 
-    fn served(
-        &self,
-        argv: &[String],
-        serve: fn(&[String], &std::path::Path) -> ob_history_native::Served,
-    ) -> Ran {
+    fn served(&self, argv: &[String], serve: ServeHistory) -> Ran {
         let Some(meta) = self.meta.as_deref() else {
             return Ran {
                 code: 1,

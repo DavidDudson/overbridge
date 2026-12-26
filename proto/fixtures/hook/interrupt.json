@@ -12,7 +12,7 @@
     "files": {
       "agent/ws1.calls/.stopped": "",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

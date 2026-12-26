@@ -1,6 +1,7 @@
 //! What the meta directory files say of one workspace, as `ob-state` facts. A missing or misshapen file leaves its
 //! facts absent.
 
+use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
@@ -100,8 +101,8 @@ fn check_facts(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Vec<CheckF
 }
 
 /// From the first PR of the top cache.
-fn pr_facts(meta: &Path, ws: &str) -> Option<PrFacts> {
-    let cache = caches::top(meta, ws).cache;
+fn pr_facts(held: Option<&Value>, ws: &str) -> Option<PrFacts> {
+    let cache = caches::top(held, ws).cache;
     let link = cache.links.into_iter().find(|link| link.pr.is_some())?;
     let pr = link.pr?;
     let status = link.status.unwrap_or(PrStatus::Unknown);
@@ -162,6 +163,7 @@ fn watch_facts(state: &StateIn, ws: &str) -> Option<WatchFacts> {
 pub(crate) struct Live<'a> {
     pub requests: u32,
     pub alive: &'a dyn Fn(u32) -> bool,
+    pub held: Option<&'a Value>,
 }
 
 /// `requests` counts requests awaiting an answer.
@@ -177,7 +179,7 @@ pub(crate) fn gather(
         agent: agent_facts(agent),
         phase: phase_facts(meta, ws),
         checks: check_facts(meta, ws, live.alive),
-        pr: pr_facts(meta, ws),
+        pr: pr_facts(live.held, ws),
         watch: watch_facts(state, ws),
         marks: Marks {
             requests: live.requests,
