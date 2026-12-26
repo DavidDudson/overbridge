@@ -109,7 +109,7 @@ impl HeldPane {
             _ if !self.focused => return KeyOutcome::Ignored,
             "escape" => self.focused = false,
             "j" | "down" => {
-                self.cursor = self.cursor.saturating_add(1).min(count.saturating_sub(1))
+                self.cursor = self.cursor.saturating_add(1).min(count.saturating_sub(1));
             }
             "k" | "up" => self.cursor = self.cursor.saturating_sub(1),
             "space" => self.toggle(false),
