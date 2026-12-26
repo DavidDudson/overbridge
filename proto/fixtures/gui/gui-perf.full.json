@@ -658,6 +658,10 @@
     "memAvailMinKb": 100,
     "memTotalKb": 16000,
     "lastAt": 900,
+    "lastCpu": 1.5,
+    "lastLoad": 0.5,
+    "lastMemPct": 3,
+    "lastStall": 0,
     "cpu": [
       1.5,
       null

@@ -136,6 +136,7 @@ values! {
     GAUGE_SEGMENT_HEIGHT = 8,
     FILTER_FIELD = 280,
     PERF_NAV = 200,
+    PERF_GRAPH = 140,
     TABLE_NUMBER = 96,
     TABLE_TEXT = 144,
 }

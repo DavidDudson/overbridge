@@ -8,6 +8,7 @@ use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_history::History;
+use crate::perf_machine::{self, MachinePanel};
 use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
@@ -86,7 +87,7 @@ impl PerfView {
     pub const fn windowed(self) -> bool {
         !matches!(
             self,
-            Self::Machine | Self::Procs | Self::Checks | Self::Findings
+            Self::Procs | Self::Checks | Self::Findings
         )
     }
 
@@ -352,6 +353,12 @@ impl PerfPane {
             return none
                 .then_some("no samples yet. The server records every perf.usage-interval-seconds");
         }
+        if self.view == PerfView::Machine {
+            let none = self.perf.model()?.machine.is_none() && errors.is_empty();
+            return none.then_some(
+                "no machine samples yet. The server records every perf.usage-interval-seconds",
+            );
+        }
         if !matches!(self.view, PerfView::Findings | PerfView::Sessions) {
             return Some("not in the window yet: see ob perf");
         }
@@ -370,6 +377,14 @@ impl PerfPane {
             .model()
             .filter(|_| self.view == PerfView::Usage)
             .map_or_else(Vec::new, perf_usage::limits)
+    }
+
+    #[must_use]
+    pub fn machine(&self) -> Option<MachinePanel> {
+        self.perf
+            .model()
+            .filter(|_| self.view == PerfView::Machine)
+            .and_then(perf_machine::panel)
     }
 
     #[must_use]
@@ -621,12 +636,38 @@ mod tests {
         let first = path(&pane);
         press(&mut pane, "w");
         let next = path(&pane);
-        pane.show(PerfView::Machine);
+        pane.show(PerfView::Procs);
         press(&mut pane, "w");
 
         assert_eq!(
             (first.as_str(), next.as_str(), path(&pane).as_str()),
             ("/view/perf/24h", "/view/perf/7d", "/view/perf/7d")
+        );
+    }
+
+    #[test]
+    fn the_machine_view_draws_the_picked_window_and_says_when_it_has_no_samples() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Machine);
+        press(&mut pane, "w");
+        let key = ViewKey::Perf(PerfWindow::Week);
+
+        pane.refresh(&Canned(PERF.to_owned()), &key);
+        let drawn = pane.machine().map(|panel| panel.graphs.len());
+        let mut bare: Perf = serde_json::from_str(PERF).unwrap();
+        bare.machine = None;
+        pane.refresh(&Canned(serde_json::to_string(&bare).unwrap()), &key);
+        let notes: Vec<String> = pane
+            .notes()
+            .iter()
+            .map(|line| line.spans.iter().map(|span| span.text.as_str()).collect())
+            .collect();
+
+        assert_eq!((drawn, pane.machine()), (Some(4), None));
+        assert!(
+            notes
+                .last()
+                .is_some_and(|note| note.starts_with("no machine samples yet"))
         );
     }
 

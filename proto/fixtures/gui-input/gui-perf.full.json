@@ -482,6 +482,10 @@
             "memAvailMinKb": 100,
             "last": {
               "memTotalKb": 16000,
+              "cpu": 1.5,
+              "load1": 0.5,
+              "memUsedPercent": 3,
+              "psiMemory": 0,
               "at": 900
             }
           },

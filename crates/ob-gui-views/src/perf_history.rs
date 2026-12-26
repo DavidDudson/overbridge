@@ -127,7 +127,7 @@ impl History {
     }
 }
 
-fn now(perf: &Perf) -> i64 {
+pub(crate) fn now(perf: &Perf) -> i64 {
     perf.at
         .as_ref()
         .map_or(0, |at| format!("{:.0}", at.get()).parse().unwrap_or(0))
@@ -146,7 +146,7 @@ fn unsigned(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-fn duration(ms: i64) -> String {
+pub(crate) fn duration(ms: i64) -> String {
     let ms = unsigned(ms);
     let seconds = ms.saturating_add(500) / 1000;
 
@@ -178,7 +178,7 @@ fn tokens(value: i64) -> String {
     }
 }
 
-fn age(now: i64, then: i64) -> String {
+pub(crate) fn age(now: i64, then: i64) -> String {
     let ms = unsigned(now.saturating_sub(then));
 
     ShortAge::from(Millis::from(ms)).to_string()
