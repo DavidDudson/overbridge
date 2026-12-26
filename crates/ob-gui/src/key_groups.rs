@@ -118,6 +118,7 @@ const PERF: &[Row] = &[
     row(&["enter"], "Open the section's view"),
     row(&["/"], "Filter rows"),
     row(&["x"], "Problems only"),
+    row(&["t"], "Slow threshold"),
     row(&["v"], "Next view"),
     row(&["w"], "Next window"),
     row(&[" "], "Open or close a process group"),

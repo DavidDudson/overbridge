@@ -2613,6 +2613,10 @@ impl Shell {
                 {
                     self.read_tab(Tab::Checks, cx);
                 }
+                let perf = self.tabs.perf_shown();
+                if !queue && self.overlay == Overlay::Tab(Tab::Perf) {
+                    self.read_view(perf.runs_key(), cx);
+                }
                 false
             }
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
