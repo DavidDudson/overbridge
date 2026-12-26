@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use crate::num::{last_index, num};
-use crate::record::{EngineError, Reclaim, Record, WsRecords};
+use crate::record::{Denial, EngineError, Reclaim, Record, WsRecords};
 
 fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
     map.insert(key.to_owned(), value);
@@ -60,9 +60,8 @@ pub(crate) fn locale_cmp(left: &str, second: &str) -> Ordering {
 /// Reclaim rows as a JSON array.
 #[must_use]
 pub(crate) fn reclaims(within: &[WsRecords<'_>]) -> Value {
-    let mut rows: Vec<(f64, Value)> = Vec::new();
-    for weight in within {
-        let list: Vec<&Reclaim> = weight
+    reclaim_rows(within.iter().map(|weight| {
+        let list = weight
             .records
             .iter()
             .filter_map(|rec| {
@@ -73,6 +72,15 @@ pub(crate) fn reclaims(within: &[WsRecords<'_>]) -> Value {
                 }
             })
             .collect();
+        (weight.ws, list)
+    }))
+}
+
+/// [`reclaims`] over each workspace's reclaims in file order.
+#[must_use]
+pub(crate) fn reclaim_rows<'a>(lists: impl Iterator<Item = (&'a str, Vec<&'a Reclaim>)>) -> Value {
+    let mut rows: Vec<(f64, Value)> = Vec::new();
+    for (ws, list) in lists {
         let mut newest: Option<&Reclaim> = None;
         for rec in &list {
             if !newest.is_some_and(|left| rec.at <= left.at) {
@@ -105,7 +113,7 @@ pub(crate) fn reclaims(within: &[WsRecords<'_>]) -> Value {
             _ => first.to_owned(),
         };
         let mut row = Map::new();
-        put(&mut row, "ws", Value::String(weight.ws.to_owned()));
+        put(&mut row, "ws", Value::String(ws.to_owned()));
         put(&mut row, "count", count(ended().count()));
         put(
             &mut row,
@@ -143,49 +151,58 @@ struct Case {
 /// Denial rows as a JSON array.
 #[must_use]
 pub(crate) fn denials(within: &[WsRecords<'_>]) -> Value {
+    denial_rows(within.iter().flat_map(|weight| {
+        weight.records.iter().filter_map(move |rec| {
+            if let Record::Denial(data) = rec {
+                Some((weight.ws, data))
+            } else {
+                None
+            }
+        })
+    }))
+}
+
+/// [`denials`] over every denial, each with its workspace, in workspace order.
+#[must_use]
+pub(crate) fn denial_rows<'a>(found: impl Iterator<Item = (&'a str, &'a Denial)>) -> Value {
     let mut index: HashMap<(&str, &str), usize> = HashMap::new();
     let mut cases: Vec<Case> = Vec::new();
-    for weight in within {
-        for rec in &weight.records {
-            let Record::Denial(data) = rec else {
-                continue;
-            };
-            let slot = *index
-                .entry((data.source.as_str(), data.rule.as_str()))
-                .or_insert_with(|| {
-                    cases.push(Case {
-                        source: data.source.clone(),
-                        rule: data.rule.clone(),
-                        reason: data.reason.clone(),
-                        count: 0.0,
-                        workspaces: Vec::new(),
-                        tools: Vec::new(),
-                        classes: Vec::new(),
-                        first_at: data.at,
-                        last_at: data.at,
-                    });
-                    last_index(&cases)
+    for (ws, data) in found {
+        let slot = *index
+            .entry((data.source.as_str(), data.rule.as_str()))
+            .or_insert_with(|| {
+                cases.push(Case {
+                    source: data.source.clone(),
+                    rule: data.rule.clone(),
+                    reason: data.reason.clone(),
+                    count: 0.0,
+                    workspaces: Vec::new(),
+                    tools: Vec::new(),
+                    classes: Vec::new(),
+                    first_at: data.at,
+                    last_at: data.at,
                 });
-            let Some(ch) = cases.get_mut(slot) else {
-                continue;
-            };
-            if data.at >= ch.last_at {
-                ch.reason.clone_from(&data.reason);
-            }
-            ch.count += 1.0;
-            ch.first_at = ch.first_at.min(data.at);
-            ch.last_at = ch.last_at.max(data.at);
-            if !ch.workspaces.iter().any(|elem| elem == weight.ws) {
-                ch.workspaces.push(weight.ws.to_owned());
-            }
-            if !ch.tools.contains(&data.tool) {
-                ch.tools.push(data.tool.clone());
-            }
-            if let Some(cls) = data.cls.as_ref().filter(|string| !string.is_empty())
-                && !ch.classes.contains(cls)
-            {
-                ch.classes.push(cls.clone());
-            }
+                last_index(&cases)
+            });
+        let Some(ch) = cases.get_mut(slot) else {
+            continue;
+        };
+        if data.at >= ch.last_at {
+            ch.reason.clone_from(&data.reason);
+        }
+        ch.count += 1.0;
+        ch.first_at = ch.first_at.min(data.at);
+        ch.last_at = ch.last_at.max(data.at);
+        if !ch.workspaces.iter().any(|elem| elem == ws) {
+            ch.workspaces.push(ws.to_owned());
+        }
+        if !ch.tools.contains(&data.tool) {
+            ch.tools.push(data.tool.clone());
+        }
+        if let Some(cls) = data.cls.as_ref().filter(|string| !string.is_empty())
+            && !ch.classes.contains(cls)
+        {
+            ch.classes.push(cls.clone());
         }
     }
     for ch in &mut cases {
