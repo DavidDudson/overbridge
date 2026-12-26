@@ -1998,6 +1998,7 @@ impl Shell {
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
+            Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
@@ -5641,6 +5642,7 @@ impl Shell {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
+    Review(String),
     Bound,
     Started { repo: String, id: String },
 }
@@ -5650,6 +5652,9 @@ impl Reply {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
             ("binding-run", ..) => Self::Bound,
+            ("review-send" | "review-dismiss", ..) if word("workspace").is_some() => {
+                Self::Review(word("workspace").unwrap_or_default().to_owned())
+            }
             ("start", Some(repo), Some(id)) => Self::Started {
                 repo: repo.to_owned(),
                 id: id.to_owned(),

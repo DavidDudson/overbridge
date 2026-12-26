@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
 use ob_proto::gui::{EnvStatus, FindingSeverity, HeldFinding, HeldFindings, HeldReview};
 
 use crate::call::{ActionCall, review_toggle_call};
 use crate::fetch::Fetch;
-use crate::finish::Finish;
+use crate::finish::{Finish, Sending};
 use crate::key::ViewKey;
 use crate::lines::ViewLine;
 use crate::slot::Slot;
@@ -19,6 +21,7 @@ pub struct HeldPane {
     sent: bool,
     refused: Option<String>,
     finish: Option<Finish>,
+    in_flight: BTreeMap<String, Sending>,
 }
 
 impl HeldPane {
@@ -27,6 +30,7 @@ impl HeldPane {
             *self = Self {
                 ws: ws.map(str::to_owned),
                 stale: true,
+                in_flight: std::mem::take(&mut self.in_flight),
                 ..Self::default()
             };
         }
@@ -67,12 +71,18 @@ impl HeldPane {
     }
 
     pub fn posted(&mut self, result: &Result<String, String>) {
-        if let Some(finish) = &mut self.finish {
-            finish.posted(result);
-            self.stale = true;
-        }
         if std::mem::take(&mut self.sent) {
             self.refused = result.as_ref().err().cloned();
+            self.stale = true;
+        }
+    }
+
+    pub fn finished(&mut self, ws: &str, result: &Result<String, String>) {
+        self.in_flight.remove(ws);
+        if self.ws.as_deref() == Some(ws)
+            && let Some(finish) = &mut self.finish
+        {
+            finish.posted(result);
             self.stale = true;
         }
     }
@@ -108,7 +118,9 @@ impl HeldPane {
     pub fn key(&mut self, key: &Key) -> KeyOutcome {
         let opens = key.modifiers == Modifiers::SHIFT && key.name == "f";
         if opens && self.finish.is_none() && !self.sent && self.review.model().is_some() {
-            self.finish = Some(Finish::default());
+            let busy = self.ws.as_ref().and_then(|ws| self.in_flight.get(ws));
+            self.finish =
+                Some(busy.map_or_else(Finish::default, |sending| Finish::waiting(*sending)));
             return KeyOutcome::Consumed;
         }
         if key.modifiers != Modifiers::NONE {
@@ -117,6 +129,12 @@ impl HeldPane {
         if let (Some(finish), Some(review)) = (&mut self.finish, self.review.model()) {
             if !finish.key(&key.name, review, &mut self.call) {
                 self.finish = None;
+            }
+            if self.call.is_some()
+                && let Some(ws) = &self.ws
+                && let Some(sending) = self.finish.as_ref().and_then(Finish::sending)
+            {
+                self.in_flight.insert(ws.clone(), sending);
             }
             return KeyOutcome::Consumed;
         }
@@ -344,6 +362,22 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_for_a_review_left_behind_does_not_finish_the_one_shown() {
+        let mut pane = shown(HELD);
+        pane.want(Some("app-review-7"));
+        pane.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        });
+        press(&mut pane, "d");
+        press(&mut pane, "enter");
+        pane.take_call();
+        pane.finished("app-review-8", &Ok("dismissed app-review-8".to_owned()));
+
+        assert!(text(&pane).iter().any(|line| line == "sending\u{2026}"));
+    }
+
+    #[test]
     fn shift_f_opens_the_finish_panel_and_escape_leaves_it() {
         let mut pane = shown(HELD);
         pane.key(&Key {
@@ -354,7 +388,7 @@ mod tests {
         press(&mut pane, "enter");
 
         assert_eq!(pane.take_call(), Some(review_dismiss_call("app-review-7")));
-        pane.posted(&Ok("dismissed app-review-7".to_owned()));
+        pane.finished("app-review-7", &Ok("dismissed app-review-7".to_owned()));
         assert!(
             text(&pane)
                 .iter()

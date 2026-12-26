@@ -213,6 +213,10 @@ impl Tabs {
             }
         }
     }
+    pub(crate) fn finished(&mut self, ws: &str, result: &Result<String, String>) {
+        self.held.finished(ws, result);
+    }
+
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
             Tab::Work => self.work.key(key),

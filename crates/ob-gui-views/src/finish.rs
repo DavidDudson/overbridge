@@ -31,13 +31,26 @@ impl Choice {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sending {
+    Review,
+    Dismiss,
+}
+
+type Basis = (Option<String>, bool, Option<bool>);
+
+fn basis(review: &HeldReview) -> Basis {
+    (held_at(review), sent_already(review), review.new_commits)
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Finish {
     chosen: Option<(Choice, Option<String>)>,
-    force: bool,
-    sending: bool,
+    force: Option<Basis>,
+    sending: Option<Sending>,
+    spent: bool,
     refused_without_force: bool,
-    scroll: usize,
+    scroll: Option<usize>,
     outcome: Option<Result<String, String>>,
 }
 
@@ -54,8 +67,24 @@ impl Finish {
         self.refused_without_force || review.new_commits == Some(true) || sent_already(review)
     }
 
-    const fn spent(&self) -> bool {
-        matches!(self.outcome, Some(Err(_))) && !self.refused_without_force
+    pub(crate) const fn sending(&self) -> Option<Sending> {
+        self.sending
+    }
+
+    fn forced(&self, review: &HeldReview) -> bool {
+        self.needs_force(review) && self.force.as_ref() == Some(&basis(review))
+    }
+
+    pub(crate) const fn waiting(sending: Sending) -> Self {
+        Self {
+            chosen: None,
+            force: None,
+            sending: Some(sending),
+            spent: false,
+            refused_without_force: false,
+            scroll: None,
+            outcome: None,
+        }
     }
 
     fn current(&self, review: &HeldReview) -> Option<Choice> {
@@ -71,18 +100,23 @@ impl Finish {
         review: &HeldReview,
         call: &mut Option<ActionCall>,
     ) -> bool {
-        if self.sending {
+        if self.sending.is_some() {
             return true;
         }
         match name {
             "escape" => return false,
-            "j" | "down" => self.scroll = self.scroll.saturating_add(1),
-            "k" | "up" => self.scroll = self.scroll.saturating_sub(1),
-            "f" if self.needs_force(review) => self.force = !self.force,
+            "j" | "down" => {
+                let end = self.body(review).len();
+                self.scroll = Some(self.scroll.map_or(1, |at| at.saturating_add(1)).min(end));
+            }
+            "k" | "up" => self.scroll = self.scroll.map(|at| at.saturating_sub(1)),
+            "f" if self.needs_force(review) => {
+                self.force = (!self.forced(review)).then(|| basis(review));
+            }
             "enter" => *call = self.confirm(review),
             _ => {
                 if let Some((_, choice, _)) = CHOICES.iter().find(|(key, ..)| *key == name)
-                    && !self.spent()
+                    && !self.spent
                     && (choice.event().is_none() || review.held.is_some())
                 {
                     self.chosen = Some((*choice, held_at(review)));
@@ -97,25 +131,39 @@ impl Finish {
         let choice = self.current(review)?;
         let call = match (choice.event(), &review.held) {
             (None, _) => review_dismiss_call(&review.ws),
-            (Some(event), Some(held)) if !self.needs_force(review) || self.force => {
-                review_send_call(&review.ws, event, &held.at, self.force)
+            (Some(event), Some(held)) if !self.needs_force(review) || self.forced(review) => {
+                review_send_call(&review.ws, event, &held.at, self.forced(review))
             }
             _ => return None,
         };
         self.chosen = None;
-        self.sending = true;
+        self.sending = Some(if choice == Choice::Dismiss {
+            Sending::Dismiss
+        } else {
+            Sending::Review
+        });
         self.outcome = None;
 
         Some(call)
     }
 
     pub(crate) fn posted(&mut self, result: &Result<String, String>) {
-        if std::mem::take(&mut self.sending) {
-            self.refused_without_force = result
+        if let Some(sending) = self.sending.take() {
+            let dismissing = sending == Sending::Dismiss;
+            let outcome = match result {
+                Ok(said)
+                    if dismissing && !said.lines().any(|line| line.starts_with("dismissed ")) =>
+                {
+                    Err(said.clone())
+                }
+                other => other.clone(),
+            };
+            self.refused_without_force = outcome
                 .as_ref()
                 .is_err_and(|why| why.contains("pass --force"));
-            self.force = false;
-            self.outcome = Some(result.clone());
+            self.spent = !dismissing && outcome.is_err() && !self.refused_without_force;
+            self.force = None;
+            self.outcome = Some(outcome);
         }
     }
 
@@ -133,21 +181,33 @@ impl Finish {
             ));
         }
         self.status_lines(review, chosen, &mut lines);
+        let mut body = self.body(review);
+        let selected = match self.scroll {
+            Some(0) => lines.first_mut(),
+            Some(at) => {
+                let last = body.len().saturating_sub(1);
+                body.get_mut(at.saturating_sub(1).min(last))
+            }
+            None => None,
+        };
+        if let Some(line) = selected {
+            line.selected = true;
+        }
+        lines.append(&mut body);
+
+        lines
+    }
+
+    fn body(&self, review: &HeldReview) -> Vec<ViewLine> {
+        let chosen = self.current(review);
         let mut body = Vec::new();
         if let Some(held) = &review.held
             && chosen != Some(Choice::Dismiss)
         {
             sent_lines(held, chosen, &mut body);
         }
-        let at = self.scroll.min(body.len().saturating_sub(1));
-        if self.scroll > 0
-            && let Some(line) = body.get_mut(at)
-        {
-            line.selected = true;
-        }
-        lines.append(&mut body);
 
-        lines
+        body
     }
 
     fn status_lines(&self, review: &HeldReview, chosen: Option<Choice>, lines: &mut Vec<ViewLine>) {
@@ -164,7 +224,7 @@ impl Finish {
             ));
         }
         if self.needs_force(review) {
-            let force = if self.force { "x" } else { " " };
+            let force = if self.forced(review) { "x" } else { " " };
             lines.push(ViewLine::plain(
                 format!("[{force}] f Send anyway"),
                 Token::StatusAttention,
@@ -180,9 +240,9 @@ impl Finish {
             }
             None => {}
         }
-        let hint = if self.sending {
+        let hint = if self.sending.is_some() {
             "sending\u{2026}"
-        } else if self.spent() {
+        } else if self.spent {
             "Check the PR, then esc and F to try again"
         } else {
             match chosen {
@@ -288,6 +348,52 @@ mod tests {
         review.held.as_mut().expect("held").at = "later".to_owned();
 
         assert_eq!(press(&mut finish, &review, &["enter"]), None);
+    }
+
+    #[test]
+    fn a_force_ticked_before_a_new_hold_is_not_sent() {
+        let mut review = review("ready", true);
+        let mut finish = Finish::default();
+        press(&mut finish, &review, &["c", "f"]);
+        review.held.as_mut().expect("held").at = "later".to_owned();
+
+        assert_eq!(press(&mut finish, &review, &["c", "enter"]), None);
+    }
+
+    #[test]
+    fn a_refused_dismiss_is_a_failure_that_can_be_tried_again() {
+        let review = review("ready", false);
+        let mut finish = Finish::default();
+        press(&mut finish, &review, &["d", "enter"]);
+        finish.posted(&Ok("app-review-7 has unsaved work".to_owned()));
+
+        assert!(
+            finish
+                .lines(&review)
+                .iter()
+                .any(|line| line.text() == "! app-review-7 has unsaved work")
+        );
+        assert_eq!(
+            press(&mut finish, &review, &["d", "enter"]),
+            Some(review_dismiss_call(WS))
+        );
+    }
+
+    #[test]
+    fn scrolling_back_reaches_the_title() {
+        let review = review("ready", false);
+        let mut finish = Finish::default();
+        press(&mut finish, &review, &["j", "j", "j", "j", "j", "j"]);
+        for _ in 0..3 {
+            press(&mut finish, &review, &["k"]);
+        }
+
+        assert!(
+            finish
+                .lines(&review)
+                .first()
+                .is_some_and(|line| line.selected)
+        );
     }
 
     #[rstest]
