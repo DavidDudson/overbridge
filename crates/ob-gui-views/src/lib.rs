@@ -17,6 +17,7 @@ mod perf_procs;
 mod perf_sessions;
 mod perf_usage;
 mod proposal_diff;
+mod proposal_notes;
 mod proposals_pane;
 mod prs;
 mod requests;

@@ -136,10 +136,6 @@ impl ProposalsHost {
         self.pane.anchor()
     }
 
-    pub(crate) const fn seen_top(&mut self, top: usize) {
-        self.pane.seen_top(top);
-    }
-
     /// Returns whether to redraw.
     pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
         let fetch = Prefetched {
