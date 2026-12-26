@@ -1,2 +1,6 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+[env]
+# obd's jemalloc: give freed pages back after 1 s, not the default 10 s, so RSS drops soon after a rebuild.
+JEMALLOC_SYS_WITH_MALLOC_CONF = "dirty_decay_ms:1000,muzzy_decay_ms:0"
