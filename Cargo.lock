@@ -5400,6 +5400,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-finish"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-git",
+ "ob-state",
+ "serde_json",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "ob-frame"
 version = "0.1.0-dev"
 dependencies = [
@@ -6193,6 +6203,7 @@ dependencies = [
  "ob-config",
  "ob-decor",
  "ob-feed",
+ "ob-finish",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -6608,6 +6619,7 @@ dependencies = [
  "ob-config",
  "ob-diff",
  "ob-findings",
+ "ob-finish",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -6631,8 +6643,10 @@ dependencies = [
  "ob-pty",
  "ob-section",
  "ob-shellview",
+ "ob-sidebar",
  "ob-spawn",
  "ob-stacks",
+ "ob-state",
  "ob-sweep",
  "ob-task",
  "ob-turn",

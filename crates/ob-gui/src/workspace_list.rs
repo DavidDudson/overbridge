@@ -9,7 +9,7 @@ use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Action, Card, Row, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
-use ob_state::Block;
+use ob_state::{Group, REVIEWS};
 
 use crate::card_menu::{choices, pull_request};
 use crate::controls::ringed_field;
@@ -100,17 +100,30 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
     Tooltip::new(id, label, face, theme)
 }
 
-/// The colour of a block's name; a decorator's group has none of its own.
-fn head_ink(block: &str) -> Token {
-    [
-        (Block::NeedsYou, Token::StatusAttention),
-        (Block::Active, Token::StatusRunning),
-        (Block::Quiet, Token::InkMuted),
-        (Block::Frozen, Token::InkMuted),
-    ]
-    .into_iter()
-    .find(|(known, _)| known.label() == block)
-    .map_or(Token::InkBright, |(_, token)| token)
+/// The colour of a section's name, as the TUI colours it; a decorator's group has none of its own.
+fn head_ink(section: &str) -> Token {
+    if section == REVIEWS {
+        return Token::InkMuted;
+    }
+
+    Group::ALL
+        .into_iter()
+        .find(|group| group.label() == section)
+        .map_or(Token::InkBright, |group| match group {
+            Group::Stuck | Group::CiFailing | Group::Conflict => Token::StatusFailed,
+            Group::BurningTokens => Token::StatusRunning,
+            Group::WaitingOnChecks
+            | Group::WaitingOnOthers
+            | Group::Idle
+            | Group::Done
+            | Group::Iceboxed => Token::InkMuted,
+            Group::CommentProposals
+            | Group::WaitingForInput
+            | Group::PlanToApprove
+            | Group::Requests
+            | Group::ReviewReady
+            | Group::ChangesRequested => Token::StatusAttention,
+        })
 }
 
 /// Without its click.
@@ -324,12 +337,13 @@ mod tests {
     use super::{ListState, Shown, head_ink, shown};
 
     #[test]
-    fn a_block_name_takes_its_blocks_colour_and_a_decorator_group_none() {
+    fn a_section_name_takes_the_tuis_colour_and_a_decorator_group_none() {
         let cases = [
-            ("needs you", Token::StatusAttention),
-            ("active", Token::StatusRunning),
-            ("quiet", Token::InkMuted),
-            ("iceboxed", Token::InkMuted),
+            ("Needs input", Token::StatusAttention),
+            ("CI failing", Token::StatusFailed),
+            ("Working", Token::StatusRunning),
+            ("Waiting on checks", Token::InkMuted),
+            ("Iceboxed", Token::InkMuted),
             ("web", Token::InkBright),
         ];
 

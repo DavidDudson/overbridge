@@ -1,7 +1,8 @@
 //! What obd's reaper left for the sidebars; a pane only reads it.
 
-use ob_sidebar::Reaped;
 use serde_json::Value;
+
+use crate::reap::Reaped;
 
 /// Older marks are hidden: the keep tick that writes them has stopped.
 const MAX_AGE_MS: f64 = 60_000.0;

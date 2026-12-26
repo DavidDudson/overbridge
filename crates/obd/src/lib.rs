@@ -78,6 +78,7 @@ pub mod usage_record;
 pub mod version;
 mod view_apps;
 mod view_extra;
+mod view_marks;
 mod view_run;
 mod wake_live;
 mod wake_run;

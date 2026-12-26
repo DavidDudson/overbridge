@@ -10,7 +10,7 @@ use ob_proto::gui::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_state::{Block, Group, Rank, natural, order};
+use ob_state::{Block, Group, REVIEWS, Rank, natural, order};
 
 /// In the server's order; `arranged` puts them in list order.
 pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
@@ -103,11 +103,19 @@ fn main_check(read: &ob_proto::gui::MainCheck) -> Option<MainCheck> {
 fn block_of(group: Option<&str>) -> Option<String> {
     group
         .and_then(Group::from_key)
-        .map(|found| found.block().label().to_owned())
+        .map(|found| found.label().to_owned())
 }
 
-pub(crate) const fn first_open() -> &'static str {
-    Block::NeedsYou.label()
+/// The sections open at start: each group that needs the user.
+pub(crate) fn first_open() -> impl Iterator<Item = &'static str> {
+    Group::ALL
+        .into_iter()
+        .filter(|group| group.block() == Block::NeedsYou)
+        .map(Group::label)
+}
+
+pub(crate) fn opens_first(section: &str) -> bool {
+    first_open().any(|open| open == section)
 }
 
 pub(crate) fn block_name(block: &str) -> String {
@@ -400,6 +408,23 @@ pub(crate) fn view_caption(
 /// A list with a card that has no rank keeps the server's order. The `held` card keeps the state group and times it had, so it
 /// stays where it is.
 pub(crate) fn arranged(
+    list: Vec<Card>,
+    held: Option<&Card>,
+    how: &Arrangement,
+    decor: &Decorations,
+) -> Vec<Card> {
+    // review environments have no rank, so they stay out of the sort and follow every group
+    let (reviews, list): (Vec<Card>, Vec<Card>) = list
+        .into_iter()
+        .partition(|card| card.block.as_deref() == Some(REVIEWS));
+
+    ranked_first(list, held, how, decor)
+        .into_iter()
+        .chain(reviews)
+        .collect()
+}
+
+fn ranked_first(
     mut list: Vec<Card>,
     held: Option<&Card>,
     how: &Arrangement,
@@ -438,14 +463,10 @@ pub(crate) fn arranged(
         })
         .collect();
     let Some(ranked) = ranked else {
-        // A block gets one head, so its cards must stay together.
+        // A section gets one head, so its cards must stay together.
         list.sort_by_key(|card| {
-            let block = card
-                .group
-                .as_deref()
-                .and_then(Group::from_key)
-                .map(Group::block);
-            (block.is_none(), block)
+            let group = card.group.as_deref().and_then(Group::from_key);
+            (group.is_none(), group)
         });
         return list;
     };
@@ -499,7 +520,11 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         group: row.group.clone(),
         waiting_since: row.waiting_since,
         face: face(row),
-        block: block_of(row.group.as_deref()),
+        block: if row.review {
+            Some(REVIEWS.to_owned())
+        } else {
+            block_of(row.group.as_deref())
+        },
         since: row.agent.since,
         background: row
             .group
@@ -919,12 +944,12 @@ mod tests {
         assert_eq!(
             blocks,
             [
-                "Needs you",
-                "Needs you",
-                "Needs you",
-                "Active",
-                "Active",
-                "Quiet",
+                "Comment proposals",
+                "Needs input",
+                "Needs input",
+                "Working",
+                "Working",
+                "Idle",
                 "Iceboxed"
             ]
         );
@@ -1086,7 +1111,7 @@ mod tests {
     }
 
     #[test]
-    fn a_block_has_one_badge_per_state_in_list_order() {
+    fn a_section_has_one_badge_for_its_state_in_list_order() {
         let list = [
             grouped("w1", "waiting-on-others", None),
             grouped("ask", "waiting-for-input", None),
@@ -1099,11 +1124,8 @@ mod tests {
         };
 
         assert_eq!(
-            badges(&list, "active"),
-            [
-                badge(Group::BurningTokens, &["b1"]),
-                badge(Group::WaitingOnOthers, &["w1", "w2"]),
-            ]
+            badges(&list, "Waiting on others"),
+            [badge(Group::WaitingOnOthers, &["w1", "w2"])]
         );
     }
 
@@ -1128,6 +1150,27 @@ mod tests {
                 .count(),
             3
         );
+    }
+
+    #[test]
+    fn review_environments_follow_every_group_without_stopping_the_sort() {
+        let mut review = grouped("a-review", "idle", None);
+
+        review.group = None;
+        review.block = Some(ob_state::REVIEWS.to_owned());
+
+        let list = arranged(
+            vec![
+                review,
+                grouped("idle", "idle", None),
+                grouped("ask", "waiting-for-input", Some(1)),
+            ],
+            None,
+            &Arrangement::default(),
+            &Decorations::default(),
+        );
+
+        assert_eq!(names(&list), ["ask", "idle", "a-review"]);
     }
 
     #[test]

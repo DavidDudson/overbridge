@@ -25,13 +25,7 @@ pub enum Section {
     Watching,
 }
 
-/// A stopped agent's verdict: finished, or stalled with work left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Finish {
-    Finished,
-    Stalled,
-}
+pub use ob_state::Finish;
 
 /// What the root config's decorators said of a workspace: sort values and groups by decorator id.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]

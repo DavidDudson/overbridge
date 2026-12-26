@@ -2,7 +2,7 @@
 //! the sidebar knows (a failed read, a kept merge, a stalled stop, a local review waiting).
 
 use ob_proto::agent::AgentState;
-use ob_state::{Block, Group, GroupFacts, Rank, busy_headline, rank_of};
+use ob_state::{Block, Flags, Group, GroupFacts, Rank, busy_headline, rank_of};
 
 use crate::entry::{Entry, Finish, Section};
 
@@ -19,7 +19,7 @@ impl Lane {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Group(group) => group.label(),
-            Self::Reviews => "Reviews",
+            Self::Reviews => ob_state::REVIEWS,
         }
     }
 
@@ -68,17 +68,16 @@ pub(crate) fn rank_of_entry(entry: &Entry) -> Option<Rank> {
         .as_deref()
         .is_some_and(|text| !text.is_empty());
 
-    if entry.failed() || blocked || entry.marks.unsaved || entry.finish == Some(Finish::Stalled) {
-        pending.push(("stuck-failure", at));
-    }
+    let flags = Flags {
+        stuck: entry.failed()
+            || blocked
+            || entry.marks.unsaved
+            || entry.finish == Some(Finish::Stalled),
+        checks: entry.checks.is_some(),
+        review_to_read: entry.section == Section::LocalReview,
+    };
 
-    if entry.checks.is_some() {
-        pending.push(("checks", at));
-    }
-
-    if entry.section == Section::LocalReview {
-        pending.push(("review-to-read", at));
-    }
+    pending.extend(flags.pending(at));
 
     let headline = match (&entry.card, &entry.state) {
         (Some(card), _) => card.headline.key.as_str(),
