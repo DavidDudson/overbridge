@@ -520,7 +520,10 @@ fn dial_again(sock: &Path) -> io::Result<(Wire, Option<u32>, UnixStream)> {
 fn connect(sock: &Path) -> io::Result<Spawned> {
     let (wire, pid, stream) = dial(sock)?;
     let (exit, exited) = channel();
-    let shared = Arc::new(Mutex::new(stream));
+    let shared = Arc::new(Link {
+        current: Mutex::new(Arc::new(stream)),
+        sending: Mutex::new(()),
+    });
 
     Ok(Spawned {
         pid,
@@ -538,15 +541,25 @@ fn connect(sock: &Path) -> io::Result<Spawned> {
     })
 }
 
-fn send(stream: &Mutex<UnixStream>, tag: u8, payload: &[u8]) -> io::Result<()> {
-    lock(stream).write_all(&encode(tag, payload))
+/// The owner's way to the holder, which a redial replaces.
+struct Link {
+    current: Mutex<Arc<UnixStream>>,
+    /// Keeps frames whole. A redial never waits for it: a write can block for as long as the child reads nothing.
+    sending: Mutex<()>,
+}
+
+fn send(link: &Link, tag: u8, payload: &[u8]) -> io::Result<()> {
+    let _order = lock(&link.sending);
+    let stream = Arc::clone(&lock(&link.current));
+
+    (&*stream).write_all(&encode(tag, payload))
 }
 
 struct Output {
     sock: PathBuf,
     wire: Wire,
     /// Shared with [`Input`] and [`Steer`], so both follow a redial.
-    stream: Arc<Mutex<UnixStream>>,
+    stream: Arc<Link>,
     pending: Vec<u8>,
     /// The next output frame is a redialled holder's replay.
     replaying: bool,
@@ -567,7 +580,7 @@ impl Output {
     fn redial(&mut self) -> io::Result<()> {
         let (wire, _, stream) = dial_again(&self.sock)?;
         self.wire = wire;
-        *lock(&self.stream) = stream;
+        *lock(&self.stream.current) = Arc::new(stream);
         self.pending = RESET.to_vec();
         self.replaying = true;
 
@@ -619,7 +632,7 @@ impl Read for Output {
     }
 }
 
-struct Input(Arc<Mutex<UnixStream>>);
+struct Input(Arc<Link>);
 
 impl Write for Input {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
@@ -633,7 +646,7 @@ impl Write for Input {
     }
 }
 
-struct Steer(Arc<Mutex<UnixStream>>);
+struct Steer(Arc<Link>);
 
 impl Control for Steer {
     fn resize(&self, size: Size) -> Result<(), Failure> {

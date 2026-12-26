@@ -6,7 +6,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -555,6 +555,56 @@ fn a_redialled_replay_is_one_quiet_chunk() -> io::Result<()> {
     assert!(
         String::from_utf8_lossy(&replay).contains("xflood over"),
         "quieted"
+    );
+    fake.finish(0).map_err(io::Error::other)?;
+
+    Ok(())
+}
+
+#[test]
+fn a_write_the_child_does_not_read_does_not_hold_up_the_redial() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    let host = host_over(&pty, dir.path());
+    host.spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    let adopt = || {
+        adopt_all(dir.path())
+            .pop()
+            .ok_or_else(|| io::Error::other("no holder"))
+    };
+    let (_, slow) = adopt()?;
+    let (mut reader, mut writer) = (slow.reader, slow.writer);
+    // the child reads nothing while this is held
+    let written = Arc::clone(&fake.written);
+    let unread = written
+        .lock()
+        .map_err(|err| io::Error::other(err.to_string()))?;
+    // more than the socket holds
+    let paste =
+        thread::spawn(move || (0..64).try_for_each(|_| writer.write_all(&[b'p'; 64 * 1024])));
+    for _ in 0..2000 {
+        fake.emit(&[b'x'; 4096]).map_err(io::Error::other)?;
+    }
+    fake.emit(b"flood over").map_err(io::Error::other)?;
+    assert!(
+        until(|| adopt().is_ok_and(|(_, mut fresh)| reads(&mut fresh.reader, "flood over"))),
+        "the holder has it all"
+    );
+    let (back, came_back) = channel();
+    thread::spawn(move || back.send(reads(&mut reader, "flood over")));
+
+    assert_eq!(came_back.recv_timeout(DEADLINE), Ok(true), "redialled");
+
+    drop(unread);
+    assert!(paste.join().is_ok_and(|sent| sent.is_ok()), "all sent");
+    assert!(
+        until(|| fake
+            .written
+            .lock()
+            .is_ok_and(|bytes| bytes.len() == 4 << 20)),
+        "all of it reaches the child"
     );
     fake.finish(0).map_err(io::Error::other)?;
 

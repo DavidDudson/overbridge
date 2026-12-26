@@ -12,7 +12,8 @@ pub(crate) fn quiet(replay: &[u8]) -> Vec<u8> {
     let mut rest = replay;
     while !rest.is_empty() {
         let (piece, tail) = rest.split_at(piece_len(rest).min(rest.len()));
-        if !acts(piece) {
+        // a string cut off by the replay's end finishes in live output: dropping its head would print the rest
+        if (tail.is_empty() && unfinished(piece)) || !acts(piece) {
             out.extend_from_slice(piece);
         }
         rest = tail;
@@ -59,6 +60,11 @@ fn string_len(rest: &[u8], bell_ends: bool) -> usize {
     }
 }
 
+fn unfinished(piece: &[u8]) -> bool {
+    matches!(piece, [ESC, b']' | b'P' | b'_', ..])
+        && !(piece.ends_with(&[BEL]) || piece.ends_with(b"\x1b\\"))
+}
+
 fn acts(piece: &[u8]) -> bool {
     match piece {
         [BEL | ENQ] | [ESC, b'Z'] => true,
@@ -74,6 +80,10 @@ fn acts(piece: &[u8]) -> bool {
                 (Some(b'$' | b'+'), Some(b'q'))
             )
         }
+        // a kitty graphics query
+        [ESC, b'_', b'G', body @ ..] => body
+            .split(|byte| matches!(*byte, b',' | b';' | ESC))
+            .any(|key| key == b"a=q"),
         _ => false,
     }
 }
@@ -98,7 +108,7 @@ fn csi_asks(body: &[u8], last: u8) -> bool {
     }
 }
 
-/// A clipboard write, or a colour query.
+/// A clipboard write, a notification or a colour query.
 fn osc_acts(body: &[u8]) -> bool {
     let body = body
         .strip_suffix(b"\x07")
@@ -106,7 +116,9 @@ fn osc_acts(body: &[u8]) -> bool {
         .unwrap_or(body);
     let mut fields = body.split(|byte| *byte == b';');
     match fields.next().and_then(number) {
-        Some(52) => true,
+        Some(52 | 99 | 777) => true,
+        // `9;4` draws progress; any other `9` notifies
+        Some(9) => fields.next() != Some(b"4"),
         Some(4 | 5 | 10..=19) => fields.any(|field| field == b"?"),
         _ => false,
     }
@@ -133,7 +145,11 @@ mod tests {
         "\x1b[1;31mx\x1b[2J\x1b[?1049h\x1b[>4n\x1b[>1u\x1b[22;0t",
         "\x1b[1;31mx\x1b[2J\x1b[?1049h\x1b[>4n\x1b[>1u\x1b[22;0t"
     )]
+    #[case::notification("\x1b]9;done\x07\x1b]99;;x\x07\x1b]777;notify;a;b\x07", "")]
+    #[case::progress("\x1b]9;4;1;50\x07", "\x1b]9;4;1;50\x07")]
+    #[case::graphics_query("\x1b_Gi=1,a=q;AAAA\x1b\\", "")]
     #[case::cut_off("x\x1b[6", "x\x1b[6")]
+    #[case::cut_off_copy("x\x1b]52;c;aGVs", "x\x1b]52;c;aGVs")]
     fn drops_only_what_acts_again(#[case] replay: &str, #[case] want: &str) {
         assert_eq!(quiet(replay.as_bytes()), want.as_bytes());
     }
