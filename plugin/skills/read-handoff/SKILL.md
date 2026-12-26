@@ -15,49 +15,41 @@ Extension files can add to this skill without changing it. Run `overbridge skill
 
 A section a `write` extension adds may be missing from a handoff, so treat such sections as optional. Such a handoff was written before the extension, or by `icebox` or `relaunch`.
 
-## Step 1: Find the handoff directory
+## Step 1: Ask for the newest handoff
 
 Accept an optional argument: `--list`, or `--then <request>`. `overbridge thaw --prompt` passes `--then` when someone asked the thawed workspace for something. Check for `--then` first: everything after it is the request, word for word, even when it contains `--list`.
 
-The directory is `$OVERBRIDGE_ROOT/<workspace>/.overbridge/handoffs/`. The workspace is the `workspace` that `skill begin` returned (the same as `overbridge whoami`: it follows `$OVERBRIDGE_NAME`, then cwd). It sits beside the repo worktrees, outside every repo, so nothing in it can be committed.
-
-Handoffs are per workspace. The guard blocks other workspaces, so never read or act on another workspace's handoff.
-
-## Step 2: Pick the newest file
-
 ```sh
-ls -t <handoff dir>/*.md
+overbridge handoff latest
 ```
 
-Take the first. With `--list`, show the five newest instead (name, modified time, `Next:` line, and whether a `.picked-up` marker sits beside it), then stop.
+It reads only this workspace's handoffs and returns `handoff` (`path`, `old`, `pickedUp`, `next`), an overall `verdict`, and each repo's `verdict` with `why`. Never read or act on another workspace's handoff.
 
-If there is none, say so and stop. Don't rebuild the context from git history unprompted. Offer `pickup` or `overbridge status` instead.
+## Step 2: Decide whether to use it
 
-If the newest file is more than a working day old, or already has a `.picked-up` marker, say so and ask before continuing from it.
+With `--list`, run `overbridge handoff latest --list`, show the five entries, then stop.
+
+If `handoff` is null, say so and stop. Don't rebuild the context from git history unprompted. Offer `pickup` or `overbridge status` instead.
+
+If it is `old` or `pickedUp`, say so and ask before continuing from it.
 
 With `--then`, never stop or ask here: the request is the newer instruction and nobody may be watching. An old or picked-up handoff is mentioned and read anyway. With no handoff, say so and go straight to the request.
 
 ## Step 3: Read it and check for drift
 
-Read the whole file. Then check its `## State` table against `overbridge status` and each repo:
+Read the whole file, then act on `verdict`:
 
-```sh
-git -C <repo> rev-parse --abbrev-ref HEAD
-git -C <repo> rev-parse --short HEAD
-git -C <repo> status -s
-git -C <repo> merge-base --is-ancestor <recorded SHA> HEAD && echo descendant
-```
-
-- **Matches** → carry on.
-- **Moved forward** (the ancestry check prints `descendant`, because someone pushed or merged the default branch) → mention it and carry on.
-- **Different branch, missing commit, lost claim, or unlisted changes** → stop and show the user the difference. A lost claim is one the workspace no longer holds. Unlisted changes are uncommitted changes the handoff doesn't list. Don't continue on a checkout the handoff doesn't describe. To get back on a branch, use `overbridge checkout <repo> <branch>`; never `git switch`.
+- `match` → carry on.
+- `moved-forward` → mention it and carry on.
+- `drift` → stop and show the user each repo's `why`. Don't continue on a checkout the handoff doesn't describe. To get back on a branch, use `overbridge checkout <repo> <branch>`; never `git switch`.
+- null → the handoff has no `## State` rows: say so and carry on with care.
 
 `ext: resume`: once the checkout matches or has moved forward, follow `ext.resume` from `skill begin` if present. It can give a check to run first, or how to treat a section a `write` extension added. If it stops you, stop here: Step 4 has not marked the handoff picked up, so the next session can read it again.
 
 ## Step 4: Mark it picked up
 
 ```sh
-touch <handoff>.md.picked-up
+overbridge handoff picked-up <file>
 ```
 
 This stops `--list` from offering the same handoff as unread.

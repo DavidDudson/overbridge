@@ -234,6 +234,17 @@ impl WorklistPane {
         }
     }
 
+    pub fn pick_node(&mut self, index: usize) {
+        let listed = self
+            .slot
+            .model()
+            .is_some_and(|list| index < self.shown(list).len());
+
+        if listed {
+            self.select(index);
+        }
+    }
+
     #[must_use]
     pub fn detail(&self) -> Option<WorkDetail> {
         let list = self.slot.model()?;
@@ -1375,6 +1386,17 @@ mod tests {
             [pane.take_filter_focus(), pane.take_filter_focus()],
             [true, false]
         );
+    }
+
+    #[test]
+    fn a_click_on_a_node_with_no_row_keeps_the_selection() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&listing(&MIXED));
+        pane.pick_node(1);
+
+        pane.pick_node(9);
+
+        assert_eq!(pane.cursor(), 1);
     }
 
     #[test]

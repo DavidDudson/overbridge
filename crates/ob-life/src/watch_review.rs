@@ -132,6 +132,10 @@ impl World<'_, '_> {
     }
 }
 
+fn asked_of_me(row: &Value) -> bool {
+    row.get("reviewRequested").and_then(Value::as_bool) != Some(false)
+}
+
 fn review_record(row: &ReviewRow, since: &str) -> Value {
     let mut review =
         json!({"slug": row.repo, "pr": row.number, "status": "preparing", "since": since});
@@ -243,6 +247,7 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
     let rows: Vec<ReviewRow> = cache
         .rows
         .iter()
+        .filter(|row| asked_of_me(row))
         .filter_map(|row| serde_json::from_value(row.clone()).ok())
         .collect();
     let read = fresh_review_rows(Some(cache.at), cache.error.is_some(), rows, ctx.now_ms);
@@ -283,6 +288,12 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dropped_approval_nobody_asked_about_opens_no_review() {
+        assert!(!asked_of_me(&json!({ "reviewRequested": false })));
+        assert!(asked_of_me(&json!({ "number": 1 })));
+    }
 
     #[test]
     fn a_review_record_keeps_the_pr_head_and_base() {

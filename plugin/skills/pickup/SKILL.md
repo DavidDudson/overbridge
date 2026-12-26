@@ -180,7 +180,7 @@ A task resolution is not a thread resolution: the rules on replies above still d
 `ext: fix`: use `ext.fix` from `skill begin` if present (how to apply and reply to feedback).
 
 Approvals come from `overbridge ship prepare`'s `approvals`, or the "Approvals" section in the workspace's `CLAUDE.md`. In a fix:
-- While `approvals.comments` is `true`, add no comments or commented-out code.
+- While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
 - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for while `approvals.comments` is `true` is an Ask item, not a Fix.
 
 In that mode, when the fixes changed code, run `propose-changes` in comments mode after the checks below pass and before the push. Commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`. Skip it for a task with only a CI fix or a reply (no new code).
@@ -192,7 +192,7 @@ overbridge config get commands.typecheck
 overbridge config get commands.test
 ```
 
-Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 124 means it hit the hard time limit: split it into smaller, tighter-scoped checks and run each. Report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU and 75 that no turn came: report it rather than retrying in a loop.
+Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 124 means it hit the hard time limit: split it into smaller, tighter-scoped checks and run each. Report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU: report it rather than retrying in a loop. On exit 75, follow `../ship-pr/check.md`.
 
 An unset command means the repo has none. Run the smallest scope that covers the change.
 

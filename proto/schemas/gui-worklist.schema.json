@@ -32,6 +32,25 @@
       ],
       "type": "object"
     },
+    "FinishedBlocker": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "url"
+      ],
+      "type": "object"
+    },
     "Frees": {
       "description": "How much work waits on an item.",
       "properties": {
@@ -323,6 +342,12 @@
             "null"
           ]
         },
+        "finishedBlockers": {
+          "items": {
+            "$ref": "#/$defs/FinishedBlocker"
+          },
+          "type": "array"
+        },
         "frees": {
           "anyOf": [
             {
@@ -453,6 +478,16 @@
           "format": "uint",
           "minimum": 0,
           "type": "integer"
+        },
+        "subtaskProgress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EpicProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "title": {
           "type": "string"

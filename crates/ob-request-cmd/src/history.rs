@@ -27,7 +27,7 @@ fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
     let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
     let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
-    fs::write(file, format!("{kept}\n"))
+    ob_fs::write_atomic_mode(file, format!("{kept}\n").as_bytes(), 0o600).map_err(Into::into)
 }
 
 pub(crate) struct Event<'a> {
