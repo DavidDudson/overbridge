@@ -110,7 +110,7 @@ fn item(
     GITHUB,
     &["create", "--title", "Add it", "--body", "Why", "--label", "a", "--label", "b"],
     vec![("gh issue create", said("https://github.com/acme/app/issues/15\n"))],
-    r#"{"id":"15","title":"Add it","url":"https://github.com/acme/app/issues/15","note":"If filing was your whole task, run cleanup_mark now (reason \"ticket filed\", items every id you filed, this one is 15). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
+    r#"{"id":"15","title":"Add it","url":"https://github.com/acme/app/issues/15","note":"If filing was your whole task, run cleanup_mark once every ticket you were asked for is filed (reason \"ticket filed\", items every id you filed, this one is 15). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
     &["gh issue create -R acme/app --title Add it --body Why --label a --label b"],
 )]
 #[case::github_parent(
@@ -120,7 +120,7 @@ fn item(
         ("gh issue create", said("https://github.com/acme/app/issues/15")),
         ("gh api repos/acme/app/issues/15", said("9001")),
     ],
-    r#"{"id":"15","title":"T","url":"https://github.com/acme/app/issues/15","note":"If filing was your whole task, run cleanup_mark now (reason \"ticket filed\", items every id you filed, this one is 15). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
+    r#"{"id":"15","title":"T","url":"https://github.com/acme/app/issues/15","note":"If filing was your whole task, run cleanup_mark once every ticket you were asked for is filed (reason \"ticket filed\", items every id you filed, this one is 15). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
     &[
         "gh issue create -R acme/app --title T --body B",
         "gh api repos/acme/app/issues/15 -q .id",
@@ -131,7 +131,7 @@ fn item(
     GITHUB,
     &["create", "--title", "T", "--body", "B", "--tech-debt"],
     vec![("gh issue create", said("https://github.com/acme/app/issues/16"))],
-    r#"{"id":"16","title":"T","url":"https://github.com/acme/app/issues/16","note":"If filing was your whole task, run cleanup_mark now (reason \"ticket filed\", items every id you filed, this one is 16). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
+    r#"{"id":"16","title":"T","url":"https://github.com/acme/app/issues/16","note":"If filing was your whole task, run cleanup_mark once every ticket you were asked for is filed (reason \"ticket filed\", items every id you filed, this one is 16). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
     &["gh issue create -R acme/app --title T --body B --label debt"],
 )]
 #[case::github_tech_debt_parent(
@@ -141,7 +141,7 @@ fn item(
         ("gh issue create", said("https://github.com/acme/app/issues/17")),
         ("gh api repos/acme/app/issues/17", said("42")),
     ],
-    r#"{"id":"17","title":"T","url":"https://github.com/acme/app/issues/17","note":"If filing was your whole task, run cleanup_mark now (reason \"ticket filed\", items every id you filed, this one is 17). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
+    r#"{"id":"17","title":"T","url":"https://github.com/acme/app/issues/17","note":"If filing was your whole task, run cleanup_mark once every ticket you were asked for is filed (reason \"ticket filed\", items every id you filed, this one is 17). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
     &[
         "gh issue create -R acme/app --title T --body B",
         "gh api repos/acme/app/issues/17 -q .id",
@@ -152,7 +152,7 @@ fn item(
     JIRA,
     &["create", "--title", "T", "--body", "B", "--label", "x", "--parent", "5"],
     vec![("jira issue create", said("created\nhttps://x.atlassian.net/browse/ENG-9\n"))],
-    r#"{"id":"ENG-9","title":"T","url":"https://x.atlassian.net/browse/ENG-9","note":"If filing was your whole task, run cleanup_mark now (reason \"ticket filed\", items every id you filed, this one is ENG-9). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
+    r#"{"id":"ENG-9","title":"T","url":"https://x.atlassian.net/browse/ENG-9","note":"If filing was your whole task, run cleanup_mark once every ticket you were asked for is filed (reason \"ticket filed\", items every id you filed, this one is ENG-9). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."}"#,
     &["jira issue create -p ENG -t Story -s T -b B --no-input -l x -P ENG-5"],
 )]
 #[case::github_edit(

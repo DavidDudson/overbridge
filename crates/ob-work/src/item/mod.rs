@@ -281,7 +281,7 @@ fn act(
 /// What `item create` tells the agent: only it knows whether filing was the whole task, so code never marks.
 fn filed_note(id: &str) -> String {
     format!(
-        "If filing was your whole task, run cleanup_mark now (reason \"ticket filed\", items every id you filed, this one is {id}). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."
+        "If filing was your whole task, run cleanup_mark once every ticket you were asked for is filed (reason \"ticket filed\", items every id you filed, this one is {id}). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."
     )
 }
 
