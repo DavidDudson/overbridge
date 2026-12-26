@@ -58,7 +58,7 @@ mod other {
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use std::fs::{self, File, OpenOptions};
+    use std::fs::{self, File, OpenOptions, TryLockError};
     use std::io::{self, Read as _, Write as _};
     use std::os::unix::fs::OpenOptionsExt as _;
     use std::path::{Path, PathBuf};
@@ -74,6 +74,9 @@ mod linux {
 
     /// How long a broker rests between looks at the other runs.
     const REST: Duration = Duration::from_millis(100);
+    const LOCK_PAUSE: Duration = Duration::from_millis(5);
+    /// About a second of pauses.
+    const LOCK_TRIES: u32 = 200;
     static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
     /// The files of one run.
@@ -88,11 +91,19 @@ mod linux {
         held: usize,
     }
 
+    /// The lock all brokers share. Its holder may be a stopped process, so the wait for it is
+    /// bounded: no run's start or end hangs on another.
     fn locked(dir: &Path) -> io::Result<File> {
         let file = File::create(dir.join("lock"))?;
-        file.lock()?;
+        for _ in 0..LOCK_TRIES {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(TryLockError::WouldBlock) => thread::park_timeout(LOCK_PAUSE),
+                Err(TryLockError::Error(err)) => return Err(err),
+            }
+        }
 
-        Ok(file)
+        Err(io::ErrorKind::TimedOut.into())
     }
 
     /// The tokens a live run holds; a dead run's files are removed.
@@ -349,6 +360,15 @@ mod tests {
 
             assert_eq!(drain(&lone), 7);
             assert!(!tmp.path().join("999-0.run").exists());
+        }
+
+        #[test]
+        fn a_stuck_lock_holder_does_not_hang_a_start() {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let stuck = fs::File::create(tmp.path().join("lock")).expect("lock file");
+            stuck.lock().expect("lock");
+
+            assert!(Broker::start(&jobs(tmp.path())).is_none());
         }
 
         #[test]

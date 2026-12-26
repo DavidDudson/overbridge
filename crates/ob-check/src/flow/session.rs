@@ -299,8 +299,15 @@ impl Session<'_, '_> {
             jobs: shared_jobs(
                 plan.caps.job_budget,
                 plan.heavy && uses_cargo(&plan.inv.cmd),
+                &plan.inv.cmd,
                 meta,
-                self.ctx.vars,
+                &|key| {
+                    let inline = plan.inv.env.iter().find(|(name, _)| name == key);
+
+                    inline
+                        .map(|(_, value)| value.clone())
+                        .or_else(|| (self.ctx.vars)(key))
+                },
             ),
         };
         let limits = Limits {
