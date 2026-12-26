@@ -26,6 +26,7 @@ use ob_watch::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
+use tracing::Level;
 
 use crate::files::pid_alive;
 use crate::reclaim_run::iso;
@@ -309,8 +310,12 @@ impl WatchStore for Port<'_> {
     fn now(&self) -> u64 {
         epoch_ms()
     }
-    fn log(&self, line: &str) {
-        tracing::info!("watch: {line}");
+    fn log(&self, level: Level, line: &str) {
+        if level == Level::WARN {
+            tracing::warn!("watch: {line}");
+        } else {
+            tracing::info!("watch: {line}");
+        }
     }
 }
 

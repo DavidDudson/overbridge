@@ -16,6 +16,7 @@ use ob_watch::{
     is_paused, is_resting, main_break_of, match_watch_key, need_hash, needs_of, nudge_message,
     record_sent, route_main_fix, watch_key, without_main_only,
 };
+use tracing::Level;
 
 use crate::reclaim_run::iso;
 use crate::watch_tick::{WatchPort, WatchRows, row_of};
@@ -557,11 +558,14 @@ fn flag_stuck<Param: WatchPort>(
     if rec.is_some_and(|reply| reply.flagged.is_none()) {
         let flagged = ctx.now_iso.clone();
         flag_nudge(port, &unit.key, &flagged, prs);
-        port.log(&format!(
-            "{}: still needs the same after {} nudges. Flagged in @prs, not nudged again",
-            unit.key,
-            rec.map_or(0, |reply| reply.count)
-        ));
+        port.log(
+            Level::INFO,
+            &format!(
+                "{}: still needs the same after {} nudges. Flagged in @prs, not nudged again",
+                unit.key,
+                rec.map_or(0, |reply| reply.count)
+            ),
+        );
     }
 }
 
@@ -583,7 +587,7 @@ fn send_nudge<Param: WatchPort>(
     } = pending;
     let prompt = nudge_message(layers, role.as_ref());
     let causes = causes_of_layers(layers, &unit.slug);
-    let outcome = match port.nudge(&unit.ws, &prompt, &causes) {
+    let (level, outcome) = match port.nudge(&unit.ws, &prompt, &causes) {
         Ok(()) => {
             let sent = NudgeRecord {
                 prs: Some(prs.clone()),
@@ -595,12 +599,13 @@ fn send_nudge<Param: WatchPort>(
                     .get_or_insert_with(BTreeMap::new)
                     .insert(unit.key.clone(), sent.clone());
             });
-            format!(
+            let said = format!(
                 "nudged {} ({} PR{} with needs)",
                 unit.ws,
                 needy.len(),
                 if needy.len() == 1 { "" } else { "s" }
-            )
+            );
+            (Level::INFO, said)
         }
         Err(err) => {
             let failed = NudgeRecord {
@@ -618,13 +623,14 @@ fn send_nudge<Param: WatchPort>(
                     .get_or_insert_with(BTreeMap::new)
                     .insert(unit.key.clone(), failed.clone());
             });
-            format!(
+            let said = format!(
                 "failed: {err}; retrying after {}m",
                 ctx.config.nudge.cooldown_minutes
-            )
+            );
+            (Level::WARN, said)
         }
     };
-    port.log(&format!("{}: {outcome}", unit.key));
+    port.log(level, &format!("{}: {outcome}", unit.key));
     report.nudged.push(Nudged {
         key: unit.key.clone(),
         ws: unit.ws.clone(),
