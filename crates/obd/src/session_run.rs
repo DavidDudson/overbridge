@@ -585,12 +585,16 @@ async fn next_restart(
 }
 
 fn log_restart(id: &str, restart: &Restart) {
-    let (streak, delay_ms) = (restart.streak, restart.delay.as_millis());
-    if streak < LOOPING_STREAK {
+    let delay_ms = restart.delay.as_millis();
+    if restart.streak < LOOPING_STREAK {
         tracing::info!(session = %id, delay_ms, "starting the agent again");
     } else {
-        tracing::warn!(session = %id, streak, delay_ms, "the agent keeps exiting at once; starting it again");
+        log_looping(id, restart.streak, delay_ms);
     }
+}
+
+fn log_looping(id: &str, streak: u32, delay_ms: u128) {
+    tracing::warn!(session = %id, streak, delay_ms, "the agent keeps exiting at once; starting it again");
 }
 
 /// Whether the agent ended for good, and the relaunch request that still counts.
