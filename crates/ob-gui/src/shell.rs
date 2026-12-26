@@ -1839,7 +1839,7 @@ impl Shell {
         self.over.full = None;
         self.controller.turn_to(screen.screen);
         if screen.screen == Screen::Fleet {
-            self.pick_fleet();
+            self.pick_fleet(None);
         }
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
@@ -3146,7 +3146,7 @@ impl Shell {
             .map_err(|error| format!("bad workspace list: {error}"))?;
         if changed {
             self.forget_unlisted();
-            self.keep_picked();
+            self.keep_picked(None);
             cx.notify();
         }
 
@@ -3154,7 +3154,7 @@ impl Shell {
     }
 
     /// Shows the workspace that needs you most, in the order of `needed.rs`; see [`Workspaces::open_own`] for none.
-    fn pick_fleet(&mut self) {
+    fn pick_fleet(&mut self, closed: Option<&str>) {
         let needed = self.needed_items();
         let wanted = needed
             .iter()
@@ -3163,13 +3163,13 @@ impl Shell {
                 Spot::Workspace(ws) => Some(ws.as_str()),
                 Spot::Orchestrator | Spot::Url(_) => None,
             });
-        self.controller.open_own(wanted);
+        self.controller.open_own(wanted, closed);
     }
 
-    /// Picks only with nothing shown, so a list read never moves the selection.
-    fn keep_picked(&mut self) {
-        if self.controller.workspaces().focused().is_none() {
-            self.pick_fleet();
+    /// Picks only with nothing shown, so a list read never moves the selection, and never behind the Reviews screen.
+    fn keep_picked(&mut self, closed: Option<&str>) {
+        if self.controller.workspaces().focused().is_none() && self.open_tab() != Some(Tab::Prs) {
+            self.pick_fleet(closed);
         }
     }
 
@@ -4821,7 +4821,9 @@ impl Shell {
         if is_next_waiting(event) {
             self.controller.open_next_waiting();
         } else if is_close_tab(event) {
+            let closed = self.controller.workspaces().focused().map(str::to_owned);
             self.controller.close_tab();
+            self.keep_picked(closed.as_deref());
         } else if let Some(tab) = tab_move(plain_alt(event), &event.keystroke.key) {
             match tab {
                 TabMove::Cycle(forward) => self.controller.cycle_tab(forward),
@@ -4836,7 +4838,6 @@ impl Shell {
     }
 
     fn show_focused_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.keep_picked();
         self.leave_orchestrator();
         self.sync_top(cx);
         if self.diff_workspace().is_some() {

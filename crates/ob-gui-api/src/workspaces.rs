@@ -398,22 +398,31 @@ impl Workspaces {
         }
     }
 
-    /// Fleet's pick, opened: the first of `wanted` that is one of your own, else the focused one, else the one focused
-    /// last, else the first in list order that is not iceboxed. None with none of those.
-    pub fn open_own<'a>(&mut self, wanted: impl IntoIterator<Item = &'a str>) -> Option<&str> {
+    /// Fleet's pick, opened: the first of `wanted` that is one of your own and not iceboxed, else the focused own one,
+    /// else the one focused last, else the first in list order that is not iceboxed. `passed_over`, a tab just closed,
+    /// is picked only with nothing else. None with none of those.
+    pub fn open_own<'a>(
+        &mut self,
+        wanted: impl IntoIterator<Item = &'a str>,
+        passed_over: Option<&str>,
+    ) -> Option<&str> {
         let own = |ws: &str| self.card(ws).is_some_and(|card| Listing::Own.admits(card));
+        let awake = |card: &&Card| Listing::Own.admits(card) && !card.iceboxed;
+        let other = |ws: &str| Some(ws) != passed_over;
         let name = wanted
             .into_iter()
-            .find(|ws| own(ws))
+            .find(|ws| other(ws) && self.card(ws).as_ref().is_some_and(awake))
             .or_else(|| self.focused().filter(|ws| own(ws)))
             .map(str::to_owned)
             .or_else(|| self.last_visited(Listing::Own))
             .or_else(|| {
                 self.cards
                     .iter()
-                    .find(|card| Listing::Own.admits(card) && !card.iceboxed)
+                    .filter(awake)
+                    .find(|card| other(&card.ws))
                     .map(|card| card.ws.clone())
-            })?;
+            })
+            .or_else(|| passed_over.filter(|ws| own(ws)).map(str::to_owned))?;
 
         self.open(&name)
     }
@@ -1197,6 +1206,9 @@ mod tests {
         assert_eq!(quiet.open_next_waiting(), None);
     }
 
+    /// Opened tabs, wanted, a tab just closed, the pick.
+    type Pick<'a> = (&'a [&'a str], &'a [&'a str], Option<&'a str>, &'a str);
+
     #[test]
     fn your_own_pick_is_the_wanted_then_the_shown_then_the_last_visited_then_the_first() {
         let cards = || {
@@ -1214,19 +1226,21 @@ mod tests {
                 card("c"),
             ]
         };
-        let table: [(&[&str], &[&str], &str); 5] = [
-            (&[], &[], "a"),
-            (&[], &["b"], "b"),
-            (&["b"], &["c"], "c"),
-            (&["b"], &["theirs", "gone", "c"], "c"),
-            (&["b", "theirs"], &[], "b"),
+        let table: [Pick<'_>; 7] = [
+            (&[], &[], None, "a"),
+            (&[], &["b"], None, "b"),
+            (&["b"], &["c"], None, "c"),
+            (&["b"], &["theirs", "gone", "ice", "c"], None, "c"),
+            (&["b", "theirs"], &[], None, "b"),
+            (&[], &[], Some("a"), "b"),
+            (&[], &["b"], Some("b"), "a"),
         ];
-        for (opened, wanted, expect) in table {
+        for (opened, wanted, closed, expect) in table {
             let mut list = Workspaces::new(cards());
             for ws in opened {
                 list.open(ws);
             }
-            let picked = list.open_own(wanted.iter().copied());
+            let picked = list.open_own(wanted.iter().copied(), closed);
 
             assert_eq!(picked, Some(expect), "{opened:?} {wanted:?}");
         }
@@ -1245,7 +1259,7 @@ mod tests {
             },
         ]);
 
-        assert_eq!(list.open_own([]), None);
+        assert_eq!(list.open_own([], None), None);
         assert_eq!(list.tabs(), Vec::<String>::new());
     }
 

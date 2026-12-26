@@ -300,8 +300,12 @@ impl Controller {
     }
 
     /// See [`Workspaces::open_own`].
-    pub(crate) fn open_own<'a>(&mut self, wanted: impl IntoIterator<Item = &'a str>) {
-        self.workspaces.open_own(wanted);
+    pub(crate) fn open_own<'a>(
+        &mut self,
+        wanted: impl IntoIterator<Item = &'a str>,
+        passed_over: Option<&str>,
+    ) {
+        self.workspaces.open_own(wanted, passed_over);
     }
 
     /// The rail has no place for the prompt, which would go on taking every key.
@@ -715,10 +719,9 @@ impl Controller {
     fn expand_for(&mut self, action: Action) -> bool {
         let hidden = self.collapsed() && !matches!(action, Action::New | Action::Quit);
         if hidden {
-            self.toggle_sidebar();
-        } else {
-            self.set_column(Column::List);
+            self.leave_list();
         }
+        self.set_column(Column::List);
         hidden
     }
 
