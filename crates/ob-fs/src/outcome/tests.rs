@@ -125,6 +125,28 @@ fn a_new_capture_or_a_waiver_drops_the_earlier_reference_and_its_copy() {
 }
 
 #[test]
+fn an_unreadable_capture_keeps_the_earlier_reference() {
+    let receipt = |digest: Option<&str>, url: Option<&str>| Receipt {
+        id: "a".to_owned(),
+        title: "Card".to_owned(),
+        kind: "screenshot".to_owned(),
+        url: url.map(str::to_owned),
+        files: Vec::new(),
+        waived: None,
+        digest: digest.map(str::to_owned),
+    };
+    let mut layer = Layer::default();
+
+    layer.receipts([receipt(Some("1"), Some("https://example.test/1"))]);
+    layer.receipts([receipt(None, None)]);
+
+    assert_eq!(
+        layer.receipts,
+        Some(vec![receipt(Some("1"), Some("https://example.test/1"))])
+    );
+}
+
+#[test]
 fn a_file_over_the_bound_is_not_retained() {
     let meta = tempfile::tempdir().unwrap();
     let over = vec![0; usize::try_from(MAX_FILE_BYTES).unwrap() + 1];

@@ -135,8 +135,12 @@ pub fn clipped(text: &str) -> String {
 
 impl Receipt {
     fn inherit(&mut self, old: &Self) {
-        if self.waived.is_some() || self.digest != old.digest {
+        if self.waived.is_some() || self.digest.is_some() && self.digest != old.digest {
             return;
+        }
+        // an unreadable capture says nothing new, so the earlier one stands
+        if self.digest.is_none() {
+            self.digest.clone_from(&old.digest);
         }
         if self.url.is_none() {
             self.url.clone_from(&old.url);

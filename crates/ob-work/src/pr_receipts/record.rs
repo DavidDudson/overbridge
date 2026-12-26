@@ -69,6 +69,7 @@ fn kept(
             outcome::retain(&env.meta(), ws, bytes.as_deref()?, extension)
         })
         .collect();
+    let unread = receipt.kind != Kind::Perf && held.iter().any(|(_, bytes)| bytes.is_none());
     let numbers = receipt
         .metrics
         .iter()
@@ -87,7 +88,7 @@ fn kept(
         url: url.map(str::to_owned),
         files,
         waived,
-        digest: Some(outcome::digest(&captured)),
+        digest: (!unread).then(|| outcome::digest(&captured)),
     }
 }
 
