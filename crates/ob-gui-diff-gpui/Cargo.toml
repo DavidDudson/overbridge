@@ -19,7 +19,7 @@ ob-action = { path = "../ob-action" }
 tree-sitter = "0.27.3"
 tree-sitter-highlight = "0.27.3"
 tree-sitter-json = "0.24.8"
-tree-sitter-rust = "0.24.2"
+tree-sitter-rust.workspace = true
 
 [dev-dependencies]
 ob-proto = { path = "../ob-proto" }
