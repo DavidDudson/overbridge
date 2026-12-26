@@ -13,6 +13,7 @@ use crate::checks_view;
 use crate::events::Events;
 use crate::handler::Reply;
 use crate::perf_run::PerfHandle;
+use crate::perf_thresholds;
 use crate::view_extra::{self, PERF_MAX_AGE_MS};
 
 const CHECKS: &str = "perf/checks";
@@ -120,7 +121,12 @@ async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str
     let views = current(handle, events).await.views;
     let problem = handle.last_error();
 
-    blocking(handle, move |_| model(&perf_of(window, &views, problem))).await
+    blocking(handle, move |found| {
+        let thresholds = perf_thresholds::of(found.root());
+
+        model(&perf_of(window, &views, problem, &thresholds))
+    })
+    .await
 }
 
 async fn folded_reply(handle: &PerfHandle, events: &Events) -> Reply {

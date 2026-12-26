@@ -491,6 +491,16 @@
       },
       "type": "object"
     },
+    "PerfGraph": {
+      "examples": [
+        "cpu",
+        "memory",
+        "load",
+        "pressure",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "PerfHour": {
       "description": "Queue pressure in one hour of the day.",
       "properties": {
@@ -648,6 +658,18 @@
         },
         "pct": {
           "$ref": "#/$defs/PerfStat"
+        },
+        "projectedPct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "resetsAt": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -705,6 +727,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "from": {
+          "type": [
+            "number",
+            "null"
           ]
         },
         "lastAt": {
@@ -790,6 +818,18 @@
         },
         "swapUsedPct": {
           "$ref": "#/$defs/PerfStat"
+        },
+        "thresholds": {
+          "items": {
+            "$ref": "#/$defs/PerfThreshold"
+          },
+          "type": "array"
+        },
+        "to": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1402,6 +1442,33 @@
         "removed"
       ],
       "type": "object"
+    },
+    "PerfThreshold": {
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "graph": {
+          "$ref": "#/$defs/PerfGraph"
+        },
+        "kind": {
+          "$ref": "#/$defs/PerfThresholdKind"
+        }
+      },
+      "required": [
+        "graph",
+        "kind",
+        "at"
+      ],
+      "type": "object"
+    },
+    "PerfThresholdKind": {
+      "examples": [
+        "queue-pauses",
+        "checks-slow",
+        "unknown"
+      ],
+      "type": "string"
     },
     "PerfTokens": {
       "description": "Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.",

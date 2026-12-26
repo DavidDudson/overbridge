@@ -456,6 +456,10 @@ pub struct PerfLimit {
     pub last_pct: Figure,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burn_per_hour: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_pct: Option<Figure>,
 }
 
 /// Claude's usage limits.
@@ -496,6 +500,36 @@ pub struct PerfMachine {
     pub mem: Vec<Option<Figure>>,
     pub load: Vec<Option<Figure>>,
     pub stall: Vec<Option<Figure>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thresholds: Vec<PerfThreshold>,
+}
+
+wire_enum! {
+    PerfGraph {
+        Cpu => "cpu",
+        Memory => "memory",
+        Load => "load",
+        Pressure => "pressure",
+    }
+}
+
+wire_enum! {
+    PerfThresholdKind {
+        QueuePauses => "queue-pauses",
+        ChecksSlow => "checks-slow",
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfThreshold {
+    pub graph: PerfGraph,
+    pub kind: PerfThresholdKind,
+    pub at: Figure,
 }
 
 /// The operation an error failed in.

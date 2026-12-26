@@ -27,6 +27,7 @@ const TTL_MS: i64 = 5_000;
 const STALE_MS: i64 = 60_000;
 
 struct Inner {
+    root: std::path::PathBuf,
     meta: std::path::PathBuf,
     cache: Cache<i64>,
     /// Why the last rebuild failed, so an `async=1` caller hears of it on its next call.
@@ -53,6 +54,7 @@ impl PerfHandle {
     pub(crate) fn new(root: &std::path::Path) -> Self {
         Self {
             inner: Arc::new(Inner {
+                root: root.to_owned(),
                 meta: meta_dir(root),
                 cache: Cache::new(Options {
                     max_in_flight: 1,
@@ -87,6 +89,10 @@ impl PerfHandle {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub(crate) fn root(&self) -> &std::path::Path {
+        &self.inner.root
     }
 
     pub(crate) fn meta(&self) -> &std::path::Path {

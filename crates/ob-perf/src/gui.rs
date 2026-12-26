@@ -6,7 +6,8 @@ use ob_proto::gui::perf::{
     PerfDashboard, PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit,
     PerfLimits, PerfMachine, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim, PerfRepo,
     PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent, PerfSubagents, PerfSummary,
-    PerfTally, PerfTask, PerfTokens, PerfUsage, PerfWaits, PerfWorkspace, ProcKind, Procs,
+    PerfTally, PerfTask, PerfThreshold, PerfTokens, PerfUsage, PerfWaits, PerfWorkspace, ProcKind,
+    Procs,
 };
 use serde::Deserialize;
 
@@ -43,6 +44,8 @@ pub struct Input {
     pub views: Views,
     #[serde(default)]
     pub problem: Option<String>,
+    #[serde(default)]
+    pub thresholds: Vec<PerfThreshold>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -459,6 +462,8 @@ fn limit(found: LimitStats) -> PerfLimit {
         pct: stat(found.pct),
         last_pct: Figure::from(found.last.pct),
         burn_per_hour: opt(found.burn_per_hour),
+        resets_at: opt(found.last.resets_at),
+        projected_pct: opt(found.projected_pct),
     }
 }
 
@@ -495,6 +500,9 @@ fn machine(found: &MachineView) -> PerfMachine {
         mem: series(&found.mem),
         load: series(&found.load),
         stall: series(&found.stall),
+        from: opt(found.from),
+        to: opt(found.to),
+        thresholds: Vec::new(),
     }
 }
 
@@ -522,11 +530,21 @@ fn error(found: &ErrorRow) -> PerfError {
 /// A window `perf.json` does not hold has no rows.
 #[must_use]
 pub fn perf(input: Input) -> Perf {
-    perf_of(&input.window, &input.views, input.problem)
+    perf_of(
+        &input.window,
+        &input.views,
+        input.problem,
+        &input.thresholds,
+    )
 }
 
 #[must_use]
-pub fn perf_of(window: &str, views: &Views, problem: Option<String>) -> Perf {
+pub fn perf_of(
+    window: &str,
+    views: &Views,
+    problem: Option<String>,
+    thresholds: &[PerfThreshold],
+) -> Perf {
     let empty = Window::default();
     let data = views.windows.get(window).unwrap_or(&empty);
 
@@ -546,7 +564,10 @@ pub fn perf_of(window: &str, views: &Views, problem: Option<String>) -> Perf {
         denials: capped(&list_denials(&data.denials, None), denial),
         usage: capped(&list_usage(&data.usage, None), usage),
         limits: data.limits.map(limits),
-        machine: data.machine.as_ref().map(machine),
+        machine: data.machine.as_ref().map(|found| PerfMachine {
+            thresholds: thresholds.to_vec(),
+            ..machine(found)
+        }),
         errors: capped(&list_errors(&data.errors, None), error),
         calls: data.calls.iter().map(call).collect(),
         window: window.to_owned(),

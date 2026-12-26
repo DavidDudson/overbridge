@@ -12,7 +12,7 @@ use crate::lines::{ViewLine, error_line};
 use crate::perf_checks::PerfChecks;
 use crate::perf_dashboard::{Dashboard, dashboard};
 use crate::perf_history::{CallFilter, History};
-use crate::perf_machine::{self, MachinePanel};
+use crate::perf_machine::{self, Hovered, MachinePanel};
 use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
@@ -164,6 +164,7 @@ pub struct PerfPane {
     procs: ProcTree,
     reload: bool,
     checks: PerfChecks,
+    hovered: Hovered,
     /// The table as last built; anything that changes what it shows clears it.
     built: OnceCell<Option<Rc<Table>>>,
 }
@@ -212,11 +213,13 @@ impl PerfPane {
     pub fn show(&mut self, view: PerfView) {
         self.stale();
         self.view = view;
+        self.hovered = None;
     }
 
     pub fn set_window(&mut self, window: PerfWindow) {
         if self.window != window {
             self.stale();
+            self.hovered = None;
             self.window = window;
             self.perf = Slot::new();
         }
@@ -533,7 +536,15 @@ impl PerfPane {
         self.perf
             .model()
             .filter(|_| self.view == PerfView::Machine)
-            .and_then(perf_machine::panel)
+            .and_then(|perf| perf_machine::panel(perf, self.hovered))
+    }
+
+    pub fn hover(&mut self, graph: usize, sample: usize, entered: bool) {
+        match entered {
+            true => self.hovered = Some((graph, sample)),
+            false if self.hovered == Some((graph, sample)) => self.hovered = None,
+            false => {}
+        }
     }
 
     #[must_use]
@@ -841,6 +852,38 @@ mod tests {
             notes
                 .last()
                 .is_some_and(|note| note.starts_with("No machine samples in this window"))
+        );
+    }
+
+    #[test]
+    fn leaving_a_sample_clears_the_readout_only_if_it_is_still_the_hovered_one() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Machine);
+        pane.refresh(&Canned(PERF.to_owned()), &ViewKey::Perf(pane.window()));
+        let cursor = |pane: &PerfPane| pane.machine().and_then(|panel| panel.graphs[0].cursor);
+
+        pane.hover(0, 0, true);
+        pane.hover(0, 1, true);
+        pane.hover(0, 0, false);
+        let kept = cursor(&pane);
+        pane.hover(0, 1, false);
+
+        assert_eq!((kept, cursor(&pane)), (Some(1.0), None));
+    }
+
+    #[test]
+    fn leaving_the_view_drops_the_readout() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Machine);
+        pane.refresh(&Canned(PERF.to_owned()), &ViewKey::Perf(pane.window()));
+        pane.hover(0, 0, true);
+
+        pane.show(PerfView::Dashboard);
+        pane.show(PerfView::Machine);
+
+        assert_eq!(
+            pane.machine().and_then(|panel| panel.graphs[0].cursor),
+            None
         );
     }
 
