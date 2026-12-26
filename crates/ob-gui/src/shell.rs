@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
     FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, rgb,
+    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -1460,6 +1460,7 @@ impl Shell {
     ) {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.review_diff.stale();
+            self.tabs.held().stale();
         }
         let suggested = match (key, &body) {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
@@ -2869,15 +2870,30 @@ impl Shell {
         if let Some(job) = self.review_diff.want(self.tabs.review_targets()) {
             self.load_review_diff(job, cx);
         }
+        if let Some(view) = self.tabs.want_held() {
+            self.read_view(view, cx);
+        }
+        self.review_diff.mark(self.tabs.held().model());
+        let held = self.tabs.held().view();
         let width = f32::from(window.viewport_size().width);
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
         let beside = review_list(width);
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close (D)", cx);
         }
         let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
-            return lines().into_any_element();
+            let all = [rows, &held].concat();
+            return lines_view::scrolled(&all, &self.theme, &self.reviews_scroll)
+                .into_any_element();
         };
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
+        let findings = (!held.is_empty()).then(|| {
+            div()
+                .id("review-held")
+                .flex_none()
+                .max_h(relative(0.4))
+                .overflow_y_scroll()
+                .child(lines_view::listed_wrapping(&held, &self.theme))
+        });
         let lines = div()
             .id("review-list")
             .w(px(list))
@@ -2892,6 +2908,7 @@ impl Shell {
             .h_full()
             .flex()
             .flex_col()
+            .children(findings)
             .child(self.review_diff_area(window, "Full diff (D)", cx));
         div()
             .size_full()

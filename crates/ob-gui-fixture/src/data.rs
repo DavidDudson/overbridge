@@ -6,6 +6,8 @@ use crate::scenario::Scenario;
 
 const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
+const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
+const REVIEW_WS: &str = "app-review-7";
 const HEADERS: [(&str, &str); 5] = [
     (
         "bare",
@@ -120,6 +122,21 @@ fn empty() -> Views {
         apps_usage: json!({ "rows": [] }),
         ..full()
     }
+}
+
+fn held_review() -> Value {
+    let mut held = load(HELD);
+    set(&mut held, "slug", json!("app"));
+    if let Some(findings) = held
+        .pointer_mut("/held/findings")
+        .and_then(Value::as_array_mut)
+    {
+        for (finding, line) in findings.iter_mut().zip([21, 23]) {
+            set(finding, "file", json!("src/planner/retry.rs"));
+            set(finding, "line", json!(line));
+        }
+    }
+    held
 }
 
 fn set(value: &mut Value, key: &str, new: Value) {
@@ -358,7 +375,15 @@ fn serve(views: &Views) -> Table {
     put("/view/prs/prs".to_owned(), &views.prs);
     let mut reviews = views.prs.clone();
     set(&mut reviews, "kind", json!("reviews"));
+    if let Some(first) = reviews.pointer_mut("/rows/0") {
+        set(
+            first,
+            "review",
+            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2}),
+        );
+    }
     put("/view/prs/reviews".to_owned(), &reviews);
+    put(format!("/view/held/{REVIEW_WS}"), &held_review());
     put(
         "/view/pr-diff".to_owned(),
         &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
@@ -536,6 +561,7 @@ mod tests {
                 "/view/bindings",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
+                "/view/held/app-review-7",
                 "/view/local/ws1",
                 "/view/local/ws2",
                 "/view/menu/ws1",

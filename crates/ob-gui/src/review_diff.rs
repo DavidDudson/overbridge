@@ -1,9 +1,10 @@
-use ob_action::DiffView;
+use ob_action::{DiffView, HeldMark, Tier};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
-use ob_gui_diff::{PrHead, RepoSection};
+use ob_gui_diff::{Findings, PrHead, RepoSection};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
 use ob_gui_views::{Fetch as _, ReviewTarget};
+use ob_proto::gui::{FindingSeverity, HeldReview};
 
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
@@ -53,6 +54,7 @@ pub(crate) struct ReviewDiff {
     ticket: u64,
     pane: Option<DiffPane>,
     read: Vec<(String, Option<String>)>,
+    sections: Vec<(String, u64, usize)>,
     loading: bool,
     stale: bool,
     full: bool,
@@ -61,6 +63,44 @@ pub(crate) struct ReviewDiff {
 fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
     let id = |target: &ReviewTarget| (target.repo.clone(), target.number);
     left.iter().map(id).eq(right.iter().map(id))
+}
+
+fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -> Findings {
+    let Some((review, held)) = review.and_then(|review| Some((review, review.held.as_ref()?)))
+    else {
+        return Findings::default();
+    };
+    let marks = held
+        .findings
+        .iter()
+        .map(|found| HeldMark {
+            repo: review.slug.clone(),
+            file: found.file.clone(),
+            line: usize::try_from(found.line).unwrap_or(0),
+            severity: match found.severity {
+                FindingSeverity::ChangeRequested => Tier::ChangeRequested,
+                FindingSeverity::Nit => Tier::Nit,
+                FindingSeverity::Future | FindingSeverity::Unknown => Tier::Future,
+            },
+            keep: found.send,
+            stale: review.new_commits == Some(true),
+            summary: found.summary.clone(),
+        })
+        .collect();
+    let files = sections
+        .iter()
+        .flat_map(|(repo, number, files)| {
+            let held_here = *number == review.pr && repo.eq_ignore_ascii_case(&review.slug);
+            let name = if held_here {
+                review.slug.clone()
+            } else {
+                format!("{repo}#{number}")
+            };
+            std::iter::repeat_n(name, *files)
+        })
+        .collect();
+
+    Findings::new(marks).in_repos(files)
 }
 
 fn head_of(target: &ReviewTarget) -> PrHead {
@@ -132,6 +172,7 @@ impl ReviewDiff {
         let mut focus = Vec::new();
         let mut repos = Vec::new();
         let mut read = Vec::new();
+        let mut sections = Vec::new();
         for (target, found) in loaded.reads {
             let parts = match found {
                 Ok(view) => view
@@ -148,6 +189,7 @@ impl ReviewDiff {
                 };
                 focus.extend(focus_of(&parsed, notes));
                 read.push((diff, error.clone()));
+                sections.push((target.repo.clone(), target.number, parsed.len()));
                 repos.push(RepoSection {
                     name: target.repo.clone(),
                     error,
@@ -173,7 +215,15 @@ impl ReviewDiff {
         }
         pane.set_repos(repos);
         self.read = read;
+        self.sections = sections;
         true
+    }
+
+    pub(crate) fn mark(&mut self, review: Option<&HeldReview>) {
+        let findings = findings_of(review, &self.sections);
+        if let Some(pane) = &mut self.pane {
+            pane.set_findings(findings);
+        }
     }
 
     pub(crate) const fn pane(&mut self) -> Option<&mut DiffPane> {
@@ -294,6 +344,32 @@ mod tests {
                 ListRow::File { .. } => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn held_findings_mark_only_their_own_pr_and_no_line_once_it_moved() {
+        let path = "src/a.ts";
+        let sections = [
+            ("acme/web".to_owned(), 7, 1),
+            ("acme/app".to_owned(), 9, 1),
+            ("Acme/App".to_owned(), 7, 1),
+        ];
+        let mut review: HeldReview = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-held.full.json"
+        ))
+        .expect("fixture");
+        let marked = |review: &HeldReview| {
+            let findings = findings_of(Some(review), &sections);
+            [0, 1, 2].map(|file| findings.on_line(file, path, 3).is_some())
+        };
+
+        let moved = marked(&review);
+        review.new_commits = Some(false);
+
+        assert_eq!(
+            (moved, marked(&review)),
+            ([false, false, false], [false, false, true])
+        );
     }
 
     #[test]
