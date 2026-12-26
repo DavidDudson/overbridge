@@ -108,7 +108,7 @@ struct ErrorBody {
 /// 404 says what is missing.
 fn explain(status: u16, message: String) -> String {
     if status == 404 && message == "not found" {
-        "the running obd has no such route (an older build, or still starting); restart it"
+        "the running server has no such route (an older build, or still starting); restart it"
             .to_owned()
     } else {
         message
@@ -350,9 +350,9 @@ mod tests {
         assert_eq!(
             (bare.to_string(), own.to_string()),
             (
-                "server answered 404: the running obd has no such route (an older build, or still starting); restart it"
+                "Server answered 404: the running server has no such route (an older build, or still starting); restart it"
                     .to_owned(),
-                "server answered 404: no workspace w9".to_owned()
+                "Server answered 404: no workspace w9".to_owned()
             )
         );
     }
@@ -414,7 +414,7 @@ mod tests {
         assert_eq!(daemon.view_as::<DiffView>("/view/diff/w", &id), Ok(view));
         assert_eq!(
             daemon.view_as::<DiffView>("/view/diff/w", &id),
-            Err("server answered 500: diff read aborted".to_owned())
+            Err("Server answered 500: diff read aborted".to_owned())
         );
         for head in server.join().expect("server") {
             assert!(head.contains("accept: application/x-rkyv\r\n"), "{head}");

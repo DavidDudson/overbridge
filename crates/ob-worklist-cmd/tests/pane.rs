@@ -212,7 +212,7 @@ fn v_shows_the_frozen_workspaces_z_thaws_one_and_v_returns() {
     let mut pane = Worklist::new(host);
 
     key(&mut pane, "v");
-    assert!(screen(&pane).contains("Frozen"));
+    assert!(screen(&pane).contains("Iceboxed"));
     key(&mut pane, "j");
     assert_eq!(key(&mut pane, "z"), Flow::Work);
     assert!(screen(&pane).contains("thawing ws2…"));
@@ -220,7 +220,7 @@ fn v_shows_the_frozen_workspaces_z_thaws_one_and_v_returns() {
     assert_eq!(pane.host().thawed, vec!["ws2".to_owned()]);
     assert!(!screen(&pane).contains("ws2"));
     key(&mut pane, "v");
-    assert!(screen(&pane).contains("Tickets"));
+    assert!(screen(&pane).contains("Work"));
 }
 
 #[test]

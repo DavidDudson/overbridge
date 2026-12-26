@@ -15,9 +15,9 @@ impl Bucket {
     #[must_use]
     pub(crate) const fn title(self) -> &'static str {
         match self {
-            Self::Ready => "Ready for you",
-            Self::Reading => "Agent is reading",
-            Self::Author => "Waiting on the author",
+            Self::Ready => "Ready to review",
+            Self::Reading => "Agent reviewing",
+            Self::Author => "Awaiting author",
             Self::Silenced => "Silenced",
         }
     }

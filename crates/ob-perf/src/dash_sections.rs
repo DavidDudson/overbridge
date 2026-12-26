@@ -150,7 +150,7 @@ fn prs_section(builder: &mut Builder<'_>) {
     let (rows, _) = builder.open(
         Table {
             id: "prs",
-            title: "Pull requests",
+            title: "PRs",
             limit: 12,
         },
         &PR_COLUMNS,

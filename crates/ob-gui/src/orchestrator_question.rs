@@ -12,7 +12,7 @@ use crate::orchestrator_thread::clean;
 use crate::shell::Shell;
 
 const TOOL: &str = "AskUserQuestion";
-const OTHER: &str = "Type something else";
+const OTHER: &str = "Other answer";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Asked {

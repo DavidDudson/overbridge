@@ -154,7 +154,7 @@ impl PerfChecks {
         };
         let running = queue.checks.iter().filter(|check| check.running).count();
         let summary = if queue.checks.is_empty() {
-            "no checks queued".to_owned()
+            "No checks queued".to_owned()
         } else {
             format!(
                 "{running} running, {} waiting",
@@ -229,7 +229,7 @@ impl PerfChecks {
             return;
         };
         if !self.in_queue_order() {
-            self.failed = Some("sort by Order to move a check".to_owned());
+            self.failed = Some("Sort by Order to move a check".to_owned());
         } else if self.find(&id).is_some_and(|check| !check.running) {
             self.post(CHECK_MOVE, &[("id", &id), ("to", to)]);
         }

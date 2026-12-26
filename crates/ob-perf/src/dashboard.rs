@@ -17,7 +17,7 @@ const DASHBOARD_CHROME: usize = 3;
 
 const BAR_WIDTH_CELLS: usize = 20;
 
-const LEGEND: &str = "j/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r reload   q quit   w window";
+const LEGEND: &str = "j/k scroll   g/G ends   </> column   tab table   v view   S asc/desc   r refresh   q quit   w window";
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
 #[serde(default)]
@@ -744,7 +744,7 @@ pub fn render_dashboard(lines: &[String], offset: usize, frame: &ViewFrame<'_>) 
     let inner = frame.width.saturating_sub(4);
     let body = frame.height.saturating_sub(DASHBOARD_CHROME).max(1);
     let mut rows = vec![box_top(
-        &format!("Stats dashboard · {}", frame.window_label),
+        &format!("Perf dashboard · {}", frame.window_label),
         frame.width,
     )];
 

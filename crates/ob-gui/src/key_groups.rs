@@ -53,10 +53,10 @@ const WORK: &[Row] = &[
     row(&["<", "["], "Sort by the column to the left"),
     row(&[">", "]"], "Sort by the column to the right"),
     row(&["S"], "Reverse the sort"),
-    row(&["r"], "Read the boards again"),
+    row(&["r"], "Refresh boards"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
-    row(&["n"], "Loop on the ticket"),
+    row(&["n"], "Start loop on the ticket"),
     row(&["e"], "Group by epic"),
     row(&["v"], "Switch between list and graph"),
     row(&["+", "=", "-"], "Zoom the graph"),
@@ -88,7 +88,7 @@ const REVIEWS: &[Row] = &[
     row(&["f"], "Move to or from the findings"),
     row(
         &["F"],
-        "Finish the review: comment, approve, changes or dismiss",
+        "Finish the review: comment, approve, request changes or dismiss",
     ),
     row(&[" "], "Turn a finding on or off"),
     row(&["a"], "Turn every finding on or off"),
@@ -117,7 +117,7 @@ const PERF: &[Row] = &[
     row(&["d"], "Kill the check"),
     row(&["y"], "Confirm the kill"),
     row(&["n"], "Keep the check"),
-    row(&["r"], "Reload"),
+    row(&["r"], "Refresh"),
     row(&["tab"], "Next findings table or call filter"),
     CLOSE,
 ];
@@ -130,7 +130,7 @@ const CHECKS: &[Row] = &[
     row(&[">", "]"], "Sort by the next column"),
     row(&["<", "["], "Sort by the previous column"),
     row(&["S"], "Flip the sort"),
-    row(&["r"], "Read again"),
+    row(&["r"], "Refresh"),
     row(&["w"], "Next time window"),
     row(&["/"], "Next filter"),
     row(&["t"], "Next filter threshold"),
@@ -160,9 +160,9 @@ const RUNNING: &[Row] = &[
     row(&["l"], "Open its whole log"),
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
-    row(&["x"], "Stop the left over apps"),
+    row(&["x"], "Stop leftover apps"),
     row(&["1", "2", "3", "4", "5"], "Toggle a filter chip"),
-    row(&["<", ">"], "Sort column"),
+    row(&["<", ">"], "Sort by column"),
     row(&["S"], "Reverse the sort"),
     CLOSE,
 ];
@@ -207,7 +207,7 @@ const TURNS: &[Row] = &[
     row(&["e"], "Open the file in the editor"),
     row(&["a"], "Show all turns or the latest three"),
     row(&["t"], "Category totals"),
-    row(&["m"], "Diff: everything or focused"),
+    row(&["m"], "Diff: focused or everything"),
     row(&["c"], "Diff: more context"),
     row(&["escape"], "Close"),
 ];
@@ -232,7 +232,7 @@ const DIFF: &[Row] = &[
     row(&["e"], "Expand all"),
     row(&["m"], "Unified or split"),
     row(&["enter"], "Open or close a hidden file"),
-    row(&["a"], "Focused or everything"),
+    row(&["a"], "Diff: focused or everything"),
     row(&["c"], "Relaxed context"),
     row(&["v"], "Select lines"),
     row(&["y"], "Copy"),
@@ -276,7 +276,7 @@ const CHUNKS: &[Row] = &[
     row(&["c"], "Add a note"),
     row(&["s"], "Send the notes"),
     row(&["y"], "Approve"),
-    row(&["r"], "Reload"),
+    row(&["r"], "Refresh"),
     row(&["q", "escape"], "Back to the list"),
 ];
 pub(crate) const ANSWER: &str = "1";
@@ -379,7 +379,7 @@ fn window(leader: Option<&str>) -> Group {
         rows.push(binding(
             leader,
             key_label(leader),
-            "Then a top button's key",
+            "Prefix for top button keys",
         ));
         rows.push(binding(
             TOGGLE_SIDEBAR_COMMAND,
@@ -394,10 +394,14 @@ fn window(leader: Option<&str>) -> Group {
         rows.extend(
             [
                 ("leader:apps", "1-9", "Start or stop an app"),
-                ("leader:links", "i p u w c", "Open a pull request or link"),
+                ("leader:links", "i p u w c", "Open a PR or link"),
                 ("leader:diff", DIFF_KEY, "Show or hide the diff"),
                 ("leader:shell", SHELL_KEY, "Show or hide the shell"),
-                ("leader:back", BACK_KEY, "Back, which the window has not"),
+                (
+                    "leader:back",
+                    BACK_KEY,
+                    "Back (not available in the window)",
+                ),
                 ("leader:clean-up", CLEAN_UP_KEY, "Clean up"),
             ]
             .map(|(id, key, does)| binding(id, format!("{} {key}", key_label(leader)), does)),
@@ -710,7 +714,7 @@ mod tests {
         assert!(has(
             &rows(Place::Window, Some("ctrl-space")),
             "Ctrl-Space",
-            "Then a top button's key"
+            "Prefix for top button keys"
         ));
     }
 }

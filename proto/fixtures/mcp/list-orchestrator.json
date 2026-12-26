@@ -738,7 +738,7 @@
           },
           {
             "name": "worklist",
-            "description": "The Tickets tab's cached work list.",
+            "description": "The Work tab's cached work list.",
             "inputSchema": {
               "type": "object",
               "properties": {},

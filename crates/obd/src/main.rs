@@ -17,7 +17,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::fmt::writer::MakeWriterExt as _;
 
 #[derive(Debug, Parser)]
-#[command(name = "obd", version, about = "overbridge daemon")]
+#[command(name = "obd", version, about = "overbridge server")]
 struct Cli {
     /// Names the socket and pid file (`<stem>.sock`, `<stem>.pid`).
     #[arg(long, default_value = "obd")]
@@ -66,7 +66,7 @@ fn own_passes(names: &[String]) -> anyhow::Result<Vec<pass::Name>> {
     for name in names {
         let pass = pass::Name::parse(name)
             .filter(|item| SUPPORTED.contains(item))
-            .ok_or_else(|| anyhow::anyhow!("obd cannot run the {name} pass yet"))?;
+            .ok_or_else(|| anyhow::anyhow!("the server cannot run the {name} pass yet"))?;
         if !out.contains(&pass) {
             out.push(pass);
         }
@@ -367,6 +367,6 @@ mod tests {
             ]
         );
         let err = own_passes(&names(&["nap"])).unwrap_err().to_string();
-        assert_eq!(err, "obd cannot run the nap pass yet");
+        assert_eq!(err, "the server cannot run the nap pass yet");
     }
 }

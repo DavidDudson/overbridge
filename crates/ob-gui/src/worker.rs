@@ -313,13 +313,13 @@ impl Worker {
         if !(200..300).contains(&reply.status) {
             return format!(
                 "{key}: {}",
-                said("error").unwrap_or("the server refused it")
+                said("error").unwrap_or("The server refused it")
             );
         }
         said("open").map_or_else(
-            || format!("ran {key}"),
+            || format!("Ran {key}"),
             |url| {
-                open_link(url).map_or_else(|error| error.to_string(), |()| format!("opened {url}"))
+                open_link(url).map_or_else(|error| error.to_string(), |()| format!("Opened {url}"))
             },
         )
     }
@@ -330,13 +330,13 @@ impl Worker {
                 let sent = self.daemon.post(&request.path);
                 let told = sent
                     .err()
-                    .is_none_or(|error| self.tell(Event::Note(format!("refresh: {error}"))));
+                    .is_none_or(|error| self.tell(Event::Note(format!("Refresh: {error}"))));
 
                 told && self.read_all()
             }
             Command::Open(url) => {
                 let text = open_link(&url)
-                    .map_or_else(|error| error.to_string(), |()| format!("opened {url}"));
+                    .map_or_else(|error| error.to_string(), |()| format!("Opened {url}"));
 
                 self.tell(Event::Note(text))
             }
@@ -657,9 +657,9 @@ mod tests {
         assert_eq!(
             notes,
             [
-                "ran app/check".to_owned(),
+                "Ran app/check".to_owned(),
                 "app/nope: no such button in the config".to_owned(),
-                "ran app/odd".to_owned(),
+                "Ran app/odd".to_owned(),
             ]
         );
         assert_eq!(

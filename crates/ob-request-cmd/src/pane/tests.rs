@@ -169,13 +169,13 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             Verdict::Once,
             true,
             false,
-            "running in the daemon. The output goes to the agent",
+            "running in the server. The output goes to the agent",
         ),
         (
             Verdict::Workspace,
             true,
             true,
-            "allowed once: the agent's tool call goes ahead",
+            "approved once: the agent's tool call goes ahead",
         ),
         (Verdict::Once, false, false, "failed: changed since shown"),
         (
@@ -188,7 +188,7 @@ fn the_daemons_answer_is_worded_for_the_decision() {
             Verdict::Deny,
             true,
             true,
-            "declined. The agent is told to continue with other work",
+            "denied. The agent is told to continue with other work",
         ),
     ];
 

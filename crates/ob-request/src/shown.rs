@@ -73,7 +73,7 @@ pub enum Held {
 pub fn waiting(held: Held, open_tasks: usize) -> String {
     let what = match held {
         Held::Permission => {
-            "the agent waits on this tool call. Unanswered, it is declined and the agent continues"
+            "the agent waits on this tool call. Unanswered, it is denied and the agent continues"
         }
         Held::Sudo => "nothing runs here. The agent may work on",
         Held::Command => "nothing runs until you decide. The agent may wait or work on",
@@ -149,7 +149,7 @@ mod tests {
     #[case::permission(
         Held::Permission,
         2,
-        "the agent waits on this tool call. Unanswered, it is declined and the agent continues. 2 tasks open in this workspace"
+        "the agent waits on this tool call. Unanswered, it is denied and the agent continues. 2 tasks open in this workspace"
     )]
     fn what_waits_is_worded_by_kind_and_open_tasks(
         #[case] held: Held,

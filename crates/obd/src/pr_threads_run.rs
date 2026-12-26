@@ -66,8 +66,7 @@ fn failed(error: String) -> PrThreads {
 fn view_of(reply: &Value) -> PrThreads {
     let Some(all) = reply.pointer("/data/repository/pullRequest/reviewThreads") else {
         return failed(
-            text(reply, "/errors/0/message")
-                .unwrap_or_else(|| "GitHub returned no pull request".to_owned()),
+            text(reply, "/errors/0/message").unwrap_or_else(|| "GitHub returned no PR".to_owned()),
         );
     };
     let threads = nodes(all, "/nodes");
@@ -114,7 +113,7 @@ pub fn writer(core: Arc<Core>) -> ThreadWriter {
     Arc::new(move |write| {
         let handle = core
             .pr_diff()
-            .ok_or("obd has no GitHub access, so nothing was sent")?;
+            .ok_or("The server has no GitHub access, so nothing was sent")?;
         let (query, variables) = request_of(write);
         let runtime = Handle::try_current().map_err(|error| error.to_string())?;
         let answered = runtime
@@ -240,7 +239,7 @@ mod tests {
         assert!(view_of(&reply(&json!([]), true)).cut);
         assert_eq!(
             view_of(&json!({ "data": { "repository": null } })).error,
-            Some("GitHub returned no pull request".to_owned())
+            Some("GitHub returned no PR".to_owned())
         );
     }
 }

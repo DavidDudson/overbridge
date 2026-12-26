@@ -141,7 +141,11 @@ fn ratios(metrics: &[Metric]) -> Option<String> {
         .map(|(_, percent)| number(*percent))
         .collect::<Vec<_>>()
         .join(", ");
-    let top = bars.iter().map(|(_, percent)| *percent).fold(100.0, f64::max) * 1.1;
+    let top = bars
+        .iter()
+        .map(|(_, percent)| *percent)
+        .fold(100.0, f64::max)
+        * 1.1;
     let direction = match better {
         Better::Lower => "lower",
         Better::Higher => "higher",

@@ -272,7 +272,7 @@ fn panel_header(shell: &Shell, open: &Open, cx: &Context<'_, Shell>) -> Div {
         .child(
             div()
                 .text_color(muted)
-                .child(format!("closes in {seconds}s")),
+                .child(format!("Closes in {seconds}s")),
         )
         .child(close)
 }

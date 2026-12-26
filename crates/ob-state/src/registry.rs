@@ -127,13 +127,7 @@ const DEFAULTS: &[(&str, Class, &str, &str, &str)] = &[
         "yellow",
         "changes requested",
     ),
-    (
-        "run.working",
-        Class::Running,
-        "Cog",
-        "blue",
-        "burning tokens",
-    ),
+    ("run.working", Class::Running, "Cog", "blue", "working"),
     (
         "run.background",
         Class::Running,

@@ -123,7 +123,7 @@ impl CardsPane {
     #[must_use]
     pub fn lines(&self) -> Vec<ViewLine> {
         if self.cards.is_empty() {
-            return vec![ViewLine::plain("no tool calls yet", Token::InkMuted)];
+            return vec![ViewLine::plain("No tool calls yet", Token::InkMuted)];
         }
         let mut out = Vec::new();
         for (position, row) in self.rows().iter().enumerate() {
@@ -164,7 +164,7 @@ impl CardsPane {
 
 impl Pane<Vec<ViewLine>> for CardsPane {
     fn title(&self) -> String {
-        "tool calls".to_owned()
+        "Tool calls".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -294,13 +294,13 @@ mod tests {
     #[test]
     fn an_empty_pane_says_so_and_shell_keys_pass_through() {
         let mut pane = CardsPane::new();
-        assert_eq!(texts(&mut pane), ["no tool calls yet"]);
+        assert_eq!(texts(&mut pane), ["No tool calls yet"]);
 
         let quit = Key {
             name: "q".to_owned(),
             modifiers: Modifiers::CTRL,
         };
         assert_eq!(pane.key(&quit), KeyOutcome::Ignored);
-        assert_eq!(pane.title(), "tool calls");
+        assert_eq!(pane.title(), "Tool calls");
     }
 }

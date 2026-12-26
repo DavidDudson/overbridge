@@ -159,7 +159,7 @@ impl RenderOnce for PlanList {
                 .py(px(f32::from(space::S4)))
                 .typeset(text::LABEL)
                 .text_color(colour(Token::InkMuted))
-                .child("The agent writes its list once you approve the plan.")
+                .child("Written after plan approval")
         });
         div()
             .flex()

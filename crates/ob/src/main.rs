@@ -1062,7 +1062,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let open = || {
         if api.is_none() {
             return Some(
-                "the review pane needs the daemon. Start it with `overbridge serve`".to_owned(),
+                "the review pane needs the server. Start it with `overbridge serve`".to_owned(),
             );
         }
 
@@ -1262,7 +1262,7 @@ fn host_review(env: &Env, ws: &str) -> bool {
     if hosted.is_none() {
         writeln!(
             std::io::stderr(),
-            "overbridge: the review pane needs the daemon. Start it with `overbridge serve`"
+            "overbridge: the review pane needs the server. Start it with `overbridge serve`"
         )
         .unwrap_or_default();
     }

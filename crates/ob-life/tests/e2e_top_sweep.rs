@@ -359,14 +359,14 @@ fn a_blocker_that_vanished_is_surfaced_once() -> Res<()> {
     assert!(
         first
             .err
-            .contains("w1 stays frozen: w9 is gone and no merge was recorded"),
+            .contains("w1 stays iceboxed: w9 is gone and no merge was recorded"),
         "{}",
         first.err
     );
 
     let second = sweep(&world)?;
 
-    assert!(!second.err.contains("w1 stays frozen"), "{}", second.err);
+    assert!(!second.err.contains("w1 stays iceboxed"), "{}", second.err);
     assert_eq!(
         state(&world)?["workspaces"]["w1"]["iceboxed"]["blocked"]["gone"],
         mark

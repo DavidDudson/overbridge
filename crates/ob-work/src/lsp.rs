@@ -57,7 +57,7 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
         [] => return fail(io, USAGE),
     };
     let Some((status, text)) = reply else {
-        return fail(io, "the overbridge daemon does not answer");
+        return fail(io, "the overbridge server does not answer");
     };
 
     if status == 200 {
@@ -384,6 +384,6 @@ mod tests {
 
         let (exit, _out, err) = ask(&["status"], &Fake::default());
         assert_eq!(exit, Exit::Code(1));
-        assert_eq!(err, "overbridge: the overbridge daemon does not answer\n");
+        assert_eq!(err, "overbridge: the overbridge server does not answer\n");
     }
 }

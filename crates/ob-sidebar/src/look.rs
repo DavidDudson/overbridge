@@ -168,7 +168,7 @@ pub(crate) fn alternate<'a>(first: &'a str, second: &'a str, now: f64) -> &'a st
 #[must_use]
 pub fn badge_text(badge: &TabBadge, width: usize, now: f64, animated: bool) -> String {
     if badge.count == 0 {
-        return "nothing waiting".to_owned();
+        return "Nothing waiting".to_owned();
     }
 
     if let Some(summary) = &badge.summary {

@@ -56,7 +56,7 @@ fn body(removal: &Removal, theme: &Theme) -> AnyElement {
             .child(
                 row(theme, Token::StatusFailed)
                     .child(icon(Lucide::TriangleAlert, Token::StatusFailed, theme))
-                    .child("These exist only on this machine"),
+                    .child("Only on this machine"),
             )
             .children(removal.losses.iter().map(|loss| {
                 row(theme, Token::InkBright)

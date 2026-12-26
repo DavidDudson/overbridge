@@ -747,9 +747,9 @@ fn menu_entries() -> Vec<Entry> {
     vec![
         Entry::Header("#4119 Waiting".into()),
         Entry::Item(Item::new("Open in editor").key("e").on_click(|_, _| {})),
-        Entry::Item(Item::new("Open pull request").key("o")),
+        Entry::Item(Item::new("Open PR").key("o")),
         Entry::Separator,
-        Entry::Item(Item::new("Thaw").key("f").disabled("not frozen")),
+        Entry::Item(Item::new("Thaw").key("f").disabled("not iceboxed")),
         Entry::Separator,
         Entry::Item(Item::new("Remove workspace…").key("shift-x").destructive()),
     ]
@@ -804,7 +804,7 @@ fn dialogs(theme: &Theme) -> Vec<AnyElement> {
         "The branch is merged and the workspace stays open.",
         "Merge",
     )
-    .other("Open pull request", |_, _| {})
+    .other("Open PR", |_, _| {})
     .body(|| div().child("2 commits, 9 files").into_any_element())
     .width(580)
     .on_confirm(|_, _| {});
@@ -870,13 +870,13 @@ fn sample_notices() -> [Notice; 3] {
             NoticeKind::NeedsYou,
             "#4119 needs your input",
             "Waiting on an answer.",
-            Some("Go there"),
+            Some("Open workspace"),
         ),
         notice(
             NoticeKind::Done,
             "#4102 is ready to merge",
             "Approved, 14 checks passed. Finished in 6m02s.",
-            Some("Go there"),
+            Some("Open workspace"),
         ),
         notice(
             NoticeKind::Failed,

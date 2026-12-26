@@ -163,7 +163,7 @@ mod cases {
                 key: "enter".to_owned()
             }]),
             Footer::Error {
-                message: "note: nothing typed, so nothing done".to_owned()
+                message: "note: no text entered; not run".to_owned()
             }
         );
     }

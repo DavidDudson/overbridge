@@ -63,7 +63,7 @@ fn threads_path(target: &ReviewTarget) -> String {
 }
 
 fn read<View: DeserializeOwned>(daemon: Option<&Daemon>, path: &str) -> Result<View, String> {
-    let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
+    let daemon = daemon.ok_or("No server: cannot load the diff")?;
     let body = daemon.get(path).map_err(|error| error.to_string())?;
     serde_json::from_str(&body).map_err(|error| error.to_string())
 }
@@ -151,9 +151,9 @@ fn shortfall(threads: &Result<PrThreads, String>) -> Option<String> {
         Ok(found) => found
             .error
             .as_ref()
-            .map(|error| format!("threads: {error}"))
-            .or_else(|| found.cut.then(|| "threads: not all were read".to_owned())),
-        Err(error) => Some(format!("threads: {error}")),
+            .map(|error| format!("Threads: {error}"))
+            .or_else(|| found.cut.then(|| "Threads: not all were read".to_owned())),
+        Err(error) => Some(format!("Threads: {error}")),
     }
 }
 
@@ -326,11 +326,11 @@ impl ReviewDiff {
 
     pub(crate) const fn status(&self) -> &'static str {
         if self.loading {
-            "reading the diff\u{2026}"
+            "Reading the diff\u{2026}"
         } else if self.targets.is_empty() {
-            "no review selected"
+            "No review selected"
         } else {
-            "no open PRs in this review"
+            "No open PRs in this review"
         }
     }
 
@@ -440,7 +440,7 @@ impl ReviewDiff {
                     body,
                 } => {
                     self.ask = Some(Ask {
-                        title: "Post this reply to GitHub?",
+                        title: "Post reply to GitHub?",
                         confirm: "Post reply",
                         call: ActionCall::thread_reply(&thread, &body),
                         said: format!("{about}: {body}"),
@@ -450,7 +450,7 @@ impl ReviewDiff {
                 }
                 Effect::ThreadResolve { thread, about } => {
                     self.ask = Some(Ask {
-                        title: "Resolve this thread on GitHub?",
+                        title: "Resolve thread on GitHub?",
                         confirm: "Resolve",
                         call: ActionCall::thread_resolve(&thread),
                         said: about,
@@ -597,7 +597,7 @@ mod tests {
                 ListRow::File { .. } => None,
             })
             .collect();
-        assert_eq!(said, ["no diff \u{b7} threads: no threads"]);
+        assert_eq!(said, ["no diff \u{b7} Threads: no threads"]);
     }
 
     #[test]

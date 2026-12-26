@@ -100,7 +100,7 @@ fn panel(handle: &DiffHandle, ws: &str, now_ms: i64) -> Result<DiffPanel, Failur
             let title = view
                 .turn
                 .as_ref()
-                .map_or_else(|| "turn".to_owned(), |turn| format!("turn {}", turn.clock));
+                .map_or_else(|| "Turn".to_owned(), |turn| format!("Turn {}", turn.clock));
 
             (title, view.repos, view.note)
         }
@@ -110,7 +110,7 @@ fn panel(handle: &DiffHandle, ws: &str, now_ms: i64) -> Result<DiffPanel, Failur
                 |_| path.trim_start_matches('/').to_owned(),
                 |rel| rel.to_string_lossy().into_owned(),
             );
-            let title = format!("edit \u{b7} {shown}");
+            let title = format!("Edit \u{b7} {shown}");
             let recorded = ob_work::recorded_edit(&meta, ws, &id);
             let repos = match (recorded, turn_at) {
                 (Some((_, patch)), _) => vec![recorded_part(&shown, &patch)],
@@ -119,7 +119,7 @@ fn panel(handle: &DiffHandle, ws: &str, now_ms: i64) -> Result<DiffPanel, Failur
             };
             let note = repos
                 .is_empty()
-                .then(|| "no record of that edit".to_owned());
+                .then(|| "No record of that edit".to_owned());
 
             (title, repos, note)
         }
@@ -190,7 +190,7 @@ mod tests {
             (
                 4,
                 true,
-                "edit \u{b7} app/a.rs",
+                "Edit \u{b7} app/a.rs",
                 Some((
                     "app",
                     "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,1 +1,1 @@\n-x a/app/\n+y\n"
@@ -205,7 +205,7 @@ mod tests {
         r#"{"open":true,"seq":2,"lastInputAt":1,"target":{"kind":"edit","id":"gone","path":"/x/a.rs"}}"#,
         2,
         true,
-        Some("no record of that edit")
+        Some("No record of that edit")
     )]
     #[case::an_idle_one(
         r#"{"open":true,"seq":3,"lastInputAt":-30000,"target":{"kind":"turn","at":1}}"#,

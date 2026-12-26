@@ -692,15 +692,15 @@ fn detail_rows(entry: &Entry, tool_calls: &[ToolCall], now: f64) -> Vec<String> 
         .collect();
 
     if rows.is_empty() {
-        rows.push("no PR yet".to_owned());
+        rows.push("No PR yet".to_owned());
     }
 
     rows.extend(ci_row(entry));
 
     if tool_calls.is_empty() {
-        rows.push("no tool calls yet".to_owned());
+        rows.push("No tool calls yet".to_owned());
     } else {
-        rows.push("last tools:".to_owned());
+        rows.push("Recent tool calls".to_owned());
         rows.extend(
             tool_calls
                 .iter()

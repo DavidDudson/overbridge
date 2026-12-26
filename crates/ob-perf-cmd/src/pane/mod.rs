@@ -650,7 +650,7 @@ impl Pane for PerfPane<'_> {
             "q" | "ctrl-c" => return Flow::Quit,
             "v" => self.next_view(),
             "r" => {
-                "reloading…".clone_into(&mut self.notice);
+                "refreshing…".clone_into(&mut self.notice);
 
                 return Flow::Work;
             }

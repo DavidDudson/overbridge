@@ -200,7 +200,7 @@ mod cases {
 
         assert_eq!(
             plain(header_at(&list, 0, 30)),
-            "── \u{f0493} Burning Tokens (2) ──────"
+            "── \u{f0493} Working (2) ─────────────"
         );
         assert_eq!(
             plain(header_at(&list, 2, 30)),
@@ -214,7 +214,7 @@ mod cases {
 
         assert_eq!(
             plain(header_at(&folded, 0, 30)),
-            "── \u{f0493} Burning Tokens (2) ▸ ────"
+            "── \u{f0493} Working (2) ▸ ───────────"
         );
     }
 }

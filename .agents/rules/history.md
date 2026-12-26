@@ -29,7 +29,7 @@ paths:
 - Put a new history field in `ClaudeRecord` and the hook's enrichment.
 - Keep `bash_pattern.rs` storing the shape of a call, never its words.
 - Keep `docs/stats-export.md` and its sample in step with `DenialRecord` and the export lines.
-- Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
+- Add a Work sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
 - Never store prompt text, Bash text or secrets in history, the perf views or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` and ask wording (questions, options, answers) only in `<meta>/asks/<ws>.jsonl` (both 0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
 - Keep the `tasks` record and the `tasks` rows of the perf views to counts. Live rows come from `state.json` through the counter the caller passes to `fold_perf`; history serves only removed workspaces.

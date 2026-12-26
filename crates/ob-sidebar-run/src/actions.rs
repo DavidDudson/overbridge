@@ -107,7 +107,7 @@ impl ActionHost for MuxActions<'_> {
             size: None,
         });
 
-        (!opened).then(|| "could not open the artifacts viewer".to_owned())
+        (!opened).then(|| "Could not open the artifacts viewer".to_owned())
     }
 
     fn proposals_waiting(&mut self) -> bool {

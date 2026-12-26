@@ -257,7 +257,7 @@ impl TopPane {
 
 impl Pane<TopView> for TopPane {
     fn title(&self) -> String {
-        format!("top: {}", self.ws)
+        format!("Top: {}", self.ws)
     }
 
     fn focus_changed(&mut self, focused: bool) {

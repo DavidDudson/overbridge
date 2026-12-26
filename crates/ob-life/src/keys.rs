@@ -109,7 +109,7 @@ const SIDEBAR: &[(&str, &str)] = &[
     ("q", "quit"),
     ("?", "help"),
     ("a", "next tab needing you"),
-    ("p", "the Stats tab"),
+    ("p", "the Perf tab"),
     ("A", "the artifacts viewer"),
     ("R", "review proposals"),
     ("f", "focus"),

@@ -11,7 +11,7 @@ const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█
 const NO_SAMPLES: &str =
     "no machine samples yet. The server records every perf.usage-interval-seconds";
 
-const LEGEND: &str = "j/k move   g/G ends   v view   r reload   q quit   w window";
+const LEGEND: &str = "j/k move   g/G ends   v view   r refresh   q quit   w window";
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct MachineLast {

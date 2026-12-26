@@ -76,9 +76,9 @@ impl ProcTree {
             .collect();
         if out.is_empty() && self.groups().is_empty() {
             let text = if model.is_none() {
-                "reading processes"
+                "Reading processes…"
             } else {
-                "no processes sampled yet. The server samples every 10 s"
+                "No processes sampled yet. The server samples every 10 s"
             };
             out.push(ViewLine::plain(text, Token::InkMuted));
         }

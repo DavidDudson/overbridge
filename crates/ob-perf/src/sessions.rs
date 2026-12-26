@@ -453,7 +453,7 @@ fn render(page: &Page<'_>, cursor: ListCursor, frame: &ViewFrame<'_>) -> Vec<Str
     let inner = frame.width.saturating_sub(4);
     let body = frame.height.saturating_sub(page.chrome).max(1);
     let legend = format!(
-        "j/k move   g/G ends   </> column   v view   S asc/desc   r reload   q quit   w window   {}",
+        "j/k move   g/G ends   </> column   v view   S asc/desc   r refresh   q quit   w window   {}",
         page.other
     );
     let mut rows = vec![
@@ -505,7 +505,7 @@ pub fn render_sessions(
 
     render(
         &Page {
-            title: sorted_title("Stats", frame.window_label, &title),
+            title: sorted_title("Perf", frame.window_label, &title),
             header,
             lines: list
                 .iter()
@@ -546,7 +546,7 @@ pub fn render_repos(
 
     render(
         &Page {
-            title: sorted_title("Stats by repo", frame.window_label, &title),
+            title: sorted_title("Perf by repo", frame.window_label, &title),
             header,
             lines: list
                 .iter()

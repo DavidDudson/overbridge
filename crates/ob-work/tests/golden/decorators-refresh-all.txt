@@ -1,3 +1,3 @@
 lint: runs on the next sidebar poll
-board: runs on the next Tickets, Pull Requests poll
+board: runs on the next Work, PRs poll
 ci: runs on the next sidebar poll

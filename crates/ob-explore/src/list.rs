@@ -41,7 +41,7 @@ fn read_all(pipe: Option<std::process::ChildStderr>) -> impl FnOnce() -> String 
 /// Empty when it said nothing and succeeded.
 fn sync_message(status: Option<std::process::ExitStatus>, said: &str) -> String {
     let Some(done) = status else {
-        return "sync failed: timed out".to_owned();
+        return "Sync failed: timed out".to_owned();
     };
 
     if done.success() {
@@ -53,10 +53,10 @@ fn sync_message(status: Option<std::process::ExitStatus>, said: &str) -> String 
             .code()
             .map_or_else(|| "signal".to_owned(), |code| code.to_string());
 
-        return format!("sync failed: exit {code}");
+        return format!("Sync failed: exit {code}");
     }
 
-    format!("sync failed: {said}")
+    format!("Sync failed: {said}")
 }
 
 enum Checkout {
@@ -89,7 +89,7 @@ impl List<'_> {
     /// Runs `overbridge explore sync <repo>` as a child; the message is empty on success.
     fn sync(&self, repo: &str) -> String {
         let Some((program, rest)) = self.host.self_command.split_first() else {
-            return "sync failed: no command to run".to_owned();
+            return "Sync failed: no command to run".to_owned();
         };
         let started = Command::new(program)
             .args(rest)
@@ -100,7 +100,7 @@ impl List<'_> {
             .spawn();
         let mut child = match started {
             Ok(child) => child,
-            Err(error) => return format!("sync failed: {error}"),
+            Err(error) => return format!("Sync failed: {error}"),
         };
         let reader = thread::spawn(read_all(child.stderr.take()));
         let status = wait_within(&mut child, SYNC_LIMIT);
@@ -121,7 +121,7 @@ impl List<'_> {
         }
 
         Checkout::Missing(if note.is_empty() {
-            format!("could not check out {repo}")
+            format!("Could not check out {repo}")
         } else {
             note
         })
@@ -165,7 +165,7 @@ impl List<'_> {
 
         if !self.has_checkout(&repo) {
             self.message = Some(format!(
-                "checking out {repo} on {}…",
+                "Checking out {repo} on {}…",
                 branch_of(self.host.root, &repo)
             ));
         }

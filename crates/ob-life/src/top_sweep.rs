@@ -422,7 +422,7 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
                 log(
                     ctx,
                     &format!(
-                        "{ws} stays frozen: {}. Run `overbridge thaw {ws}` or block it on something else",
+                        "{ws} stays iceboxed: {}. Run `overbridge thaw {ws}` or block it on something else",
                         decision.why
                     ),
                 );

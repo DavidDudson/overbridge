@@ -66,8 +66,8 @@ overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [
                                                   # --when-idle: no handoff or message; obd restarts the agent after its turn, any other supervisor refuses mid-turn
                                                   # no model: print the one it starts on. Agents may run it (the orchestrator for any workspace, an agent for its own)
 overbridge model <name> --check                   # run the model its claude starts on through the installed claude (one real request); exit 1 on unrecognized_model
-overbridge perf                                   # the Stats tab's (@perf) pane; v reaches the tool denials view, the hook latency view (p50/p95/max per hook), the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
-overbridge worklist                               # the @work tab's pane (Tickets); v shows the frozen workspaces, z thaws one (z in a sidebar iceboxes its workspace)
+overbridge perf                                   # the Perf tab's (@perf) pane; v reaches the tool denials view, the hook latency view (p50/p95/max per hook), the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
+overbridge worklist                               # the @work tab's pane (Work); v shows the iceboxed workspaces, z thaws one (z in a sidebar iceboxes its workspace)
 overbridge explore [sync <repo>|shell <repo>]     # the @explore tab's pane: pick a repo, run its apps and editor on a default-branch checkout; sync fast-forwards it when clean
 overbridge status --all
 

@@ -171,7 +171,7 @@ impl HeldPane {
             self.review_lines(review, &mut lines);
         } else if self.review.error().is_none() {
             lines.push(ViewLine::plain(
-                "reading the review\u{2026}",
+                "Reading the review\u{2026}",
                 Token::InkMuted,
             ));
         }
@@ -224,15 +224,15 @@ impl HeldPane {
             lines.push(ViewLine::plain(format!("Read {when}"), Token::InkMuted));
         }
         if !held.does.is_empty() {
-            lines.push(ViewLine::plain("What it does", Token::InkBright));
+            lines.push(ViewLine::plain("Change", Token::InkBright));
             lines.push(ViewLine::plain(clean(&held.does), Token::Ink));
         }
         if !held.summary.is_empty() {
-            lines.push(ViewLine::plain("The panel's take", Token::InkBright));
+            lines.push(ViewLine::plain("Panel summary", Token::InkBright));
             lines.push(ViewLine::plain(clean(&held.summary), Token::Ink));
         }
         if !held.checked.is_empty() {
-            lines.push(ViewLine::plain("What the agent checked", Token::InkBright));
+            lines.push(ViewLine::plain("Agent checks", Token::InkBright));
             lines.extend(held.checked.iter().map(check_line));
         }
         if !held.skim.is_empty() {

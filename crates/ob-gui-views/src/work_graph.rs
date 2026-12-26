@@ -27,7 +27,7 @@ impl EdgeKind {
         match self {
             Self::Waits => "Waiting on it",
             Self::Finished => "Finished, no longer in the way",
-            Self::Guess => "Our guess, not confirmed",
+            Self::Guess => "Guess, not confirmed",
         }
     }
 }

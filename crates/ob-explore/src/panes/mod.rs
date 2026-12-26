@@ -110,7 +110,7 @@ pub fn explore_dir(root: &Path, repo: &str) -> std::path::PathBuf {
 fn open_pane(repo: &str, kind: Kind, host: &Host<'_>) -> Option<String> {
     let Some(anchor) = host.mux.own_pane_id() else {
         return Some(format!(
-            "could not find this pane to open the {} {}",
+            "Could not find this pane to open the {} {}",
             kind.word(),
             kind.place()
         ));
@@ -135,7 +135,7 @@ fn open_pane(repo: &str, kind: Kind, host: &Host<'_>) -> Option<String> {
         size: kind.size().map(str::to_owned),
     };
 
-    (!host.mux.new_pane(&pane)).then(|| format!("could not open the {}", kind.word()))
+    (!host.mux.new_pane(&pane)).then(|| format!("Could not open the {}", kind.word()))
 }
 
 fn close_all(host: &Host<'_>, ids: &[&MuxPane]) {

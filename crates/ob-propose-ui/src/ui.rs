@@ -414,7 +414,7 @@ fn head_rows(batch: &Batch, proposal: &ChangeProposal) -> Vec<String> {
     let mut rows = vec![
         format!(
             "{}{}",
-            bold(&format!("propose {place} of {}", batch.proposals.len())),
+            bold(&format!("Proposal {place} of {}", batch.proposals.len())),
             dim(&format!(
                 " · {decided} decided · {} · {} in {}{revision}{applied}",
                 proposal.kind.word(),
@@ -422,11 +422,11 @@ fn head_rows(batch: &Batch, proposal: &ChangeProposal) -> Vec<String> {
                 safe(&proposal.dir)
             ))
         ),
-        dim(&format!("why: {}", safe(&proposal.why))),
+        dim(&format!("Reason: {}", safe(&proposal.why))),
     ];
 
     if let Some(error) = &proposal.error {
-        rows.push(colorize(&format!("could not apply: {}", safe(error)), RED));
+        rows.push(colorize(&format!("Could not apply: {}", safe(error)), RED));
     }
 
     rows
@@ -435,7 +435,7 @@ fn head_rows(batch: &Batch, proposal: &ChangeProposal) -> Vec<String> {
 fn rest_lines(batch: &Batch) -> Vec<String> {
     if batch.is_done() {
         let mut rows = vec![
-            bold("all proposals decided"),
+            bold("All proposals decided"),
             String::new(),
             result_of(batch).summary,
             String::new(),
@@ -457,7 +457,7 @@ fn rest_lines(batch: &Batch) -> Vec<String> {
         }
 
         rows.push(String::new());
-        rows.push(dim("the agent has the result. Press any key to close"));
+        rows.push(dim("The agent has the result. Press any key to close"));
 
         return rows;
     }
@@ -467,7 +467,7 @@ fn rest_lines(batch: &Batch) -> Vec<String> {
         .iter()
         .map(|proposal| proposal.id)
         .collect();
-    let mut rows = vec![bold("waiting for the agent to revise"), String::new()];
+    let mut rows = vec![bold("Waiting for the agent to revise"), String::new()];
 
     for proposal in batch
         .proposals
@@ -487,11 +487,6 @@ fn rest_lines(batch: &Batch) -> Vec<String> {
             safe(proposal.note.as_deref().unwrap_or(""))
         ));
     }
-
-    rows.push(String::new());
-    rows.push(dim(
-        "the revised proposal appears here when the agent submits it",
-    ));
 
     rows
 }
@@ -519,18 +514,15 @@ pub(crate) fn body_height(rows: usize, proposal: Option<&ChangeProposal>, batch:
 pub(crate) fn screen(state: &UiState, batch: &Batch, rows: usize, cols: usize) -> Vec<String> {
     let shown = current_of(state, batch);
     let head = shown.map_or_else(
-        || vec![bold("propose")],
+        || vec![bold("Proposals")],
         |proposal| head_rows(batch, proposal),
     );
     let height = rows.saturating_sub(head.len().saturating_add(1)).max(1);
     let body = body_of(batch, shown, cols);
     let foot = if state.mode == Mode::Note {
-        format!(
-            "change> {}█   Enter sends it to the agent, Esc cancels",
-            state.input
-        )
+        format!("change> {}█   ⏎ send to agent   esc cancel", state.input)
     } else if let Some(why) = &state.notice {
-        colorize(&format!("not done: {}", safe(why)), RED)
+        colorize(&format!("Not done: {}", safe(why)), RED)
     } else if shown.is_some() {
         FOOTER.to_owned()
     } else {

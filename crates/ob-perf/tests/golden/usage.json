@@ -109,7 +109,7 @@
     "\u001b[38;5;245m│\u001b[0m memory  p95 3.7G, max 3.8G; CPU p95 288%, max 299%; up to 40 processes                                     \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m seen    289 samples covering 12h00m (7.1% of the window) , last 2h ago                                     \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window          \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -262,7 +262,7 @@
     "\u001b[38;5;245m│\u001b[0m memory  p95 1.0G, max 1.5G; CPU p95 10%, max 11%; up to 5 processes                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m seen    10 samples covering 1m40s (0.0% of the window) , last 0m ago                                       \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m limits  session 48% (peak 100%, 16.0%/h); weekly 91% (peak 100%)                                           \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window          \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -488,7 +488,7 @@
     "\u001b[38;5;245m│\u001b[0m memory  p95 900K, max 1023K; CPU p95 0.4%, max 1.0%; up to 2 processes                                     \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m seen    3 samples covering 15m00s , last 1d ago                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window          \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -596,7 +596,7 @@
     "\u001b[38;5;245m│\u001b[0m memory  p95 3.6G, max 3.8G; CPU p95 284%, max 300%; up to 40 processes                                     \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m seen    289 samples covering 12h00m (7.1% of the window) , last 1m ago                                     \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window          \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -706,7 +706,7 @@
     "\u001b[38;5;245m│\u001b[0m memory  p95 3.7G, max 3.8G; CPU p95 288%, max 299%; up to 40 processes                                                                   \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m seen    289 samples covering 12h00m (7.1% of the window) , last 2h ago                                                                   \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 4 workspaces \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -738,7 +738,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window          \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 workspaces \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   }

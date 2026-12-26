@@ -408,7 +408,7 @@ mod tests {
             go(&env, &["refresh", "b"]),
             (
                 Exit::Code(0),
-                "b: runs on the next Tickets, Pull Requests poll\n".to_owned(),
+                "b: runs on the next Work, PRs poll\n".to_owned(),
                 String::new()
             )
         );

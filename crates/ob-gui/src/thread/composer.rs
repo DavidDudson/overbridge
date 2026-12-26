@@ -39,7 +39,7 @@ const fn placeholder(running: bool) -> &'static str {
     if running {
         "Queue a follow-up. It sends when this turn ends."
     } else {
-        "Tell the agent what to do"
+        "Message the agent"
     }
 }
 

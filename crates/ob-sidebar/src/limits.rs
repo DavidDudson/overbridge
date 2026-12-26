@@ -130,7 +130,7 @@ pub fn limit_rows(
     let secs = now / 1000.0;
     let five = Window {
         icon: HOURGLASS,
-        name: "Hourly",
+        name: "5-hour",
         secs: FIVE_HOUR_SECS,
         hours: None,
     };

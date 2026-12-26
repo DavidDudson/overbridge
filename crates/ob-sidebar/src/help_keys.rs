@@ -31,11 +31,11 @@ const NAVIGATE: Pairs = &[
     ("1-9", "go to workspace"),
     ("click", "go to tab"),
     ("a", "next tab needing you"),
-    ("p", "Stats tab"),
+    ("p", "Perf tab"),
 ];
 const WORKSPACE: Pairs = &[
     ("n", "new workspace"),
-    ("z", "freeze (icebox)"),
+    ("z", "icebox"),
     ("R", "review proposals"),
     ("d d", "kill, twice to confirm"),
     ("␣", "expand this card"),
@@ -48,12 +48,12 @@ const LIST: Pairs = &[
 ];
 const OTHER: Pairs = &[
     ("A", "artifacts viewer"),
-    ("?", "this help"),
+    ("?", "keys"),
     ("q", "quit sidebar"),
 ];
 const TICKETS: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("</>", "column"),
     ("⏎", "go"),
     ("l", "open"),
@@ -69,7 +69,7 @@ const TICKETS: Pairs = &[
 ];
 const PULL_REQUESTS: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("⏎", "go"),
     ("␣", "more"),
     ("tab", "table"),
@@ -87,7 +87,7 @@ const PULL_REQUESTS: Pairs = &[
 ];
 const REQUESTS: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("A", "approve once"),
     ("d", "deny"),
     ("q", "quit"),
@@ -95,7 +95,7 @@ const REQUESTS: Pairs = &[
 ];
 const LOCAL_REVIEW: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("⏎", "review chunk by chunk"),
     ("z", "thaw"),
     ("d", "drop from this list"),
@@ -104,7 +104,7 @@ const LOCAL_REVIEW: Pairs = &[
 ];
 const STATS: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("</>", "column"),
     ("/", "filter"),
     ("v", "view"),
@@ -113,13 +113,13 @@ const STATS: Pairs = &[
     ("S", "asc/desc"),
     ("r", "refresh"),
     ("q", "quit"),
-    ("t", "filter threshold (commands) / tree (procs)"),
+    ("t", "slow / large threshold / tree (procs)"),
     ("w", "window"),
     ("b", "group by"),
 ];
 const EXPLORE: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("⏎", "open"),
     ("q", "quit"),
 ];
@@ -132,32 +132,32 @@ const REVIEWS_TABLE: Pairs = &[
 ];
 const CHECKS: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("</>", "column"),
     ("d", "stop check"),
     ("v", "view"),
     ("S", "asc/desc"),
     ("r", "refresh"),
     ("q", "quit"),
-    ("K/J", "move ticket up / down"),
+    ("K/J", "move check up / down"),
 ];
 const CALLS: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("</>", "column"),
     ("/", "filter"),
     ("v", "view"),
     ("S", "asc/desc"),
     ("r", "refresh"),
     ("q", "quit"),
-    ("t", "threshold of the slow / large filter"),
+    ("t", "slow / large threshold"),
     ("w", "window"),
 ];
 const FROZEN: Pairs = &[
     ("j/k", "move"),
-    ("g/G", "ends"),
+    ("g/G", "first / last"),
     ("z", "thaw"),
-    ("v", "tickets"),
+    ("v", "work"),
     ("r", "refresh"),
     ("q", "quit"),
 ];
@@ -174,16 +174,16 @@ type PaneTable = (&'static str, &'static str, Pairs);
 
 /// Every pane's keys in the order the tabs run, then the sub-views that live inside them.
 const PANES: [PaneTable; 10] = [
-    ("worklist", "Tickets", TICKETS),
-    ("prs", "Pull Requests", PULL_REQUESTS),
+    ("worklist", "Work", TICKETS),
+    ("prs", "PRs", PULL_REQUESTS),
     ("requests", "Requests", REQUESTS),
     ("local-review-pane", "Local review", LOCAL_REVIEW),
-    ("perf", "Stats", STATS),
+    ("perf", "Perf", STATS),
     ("explore", "Explore", EXPLORE),
-    ("prs", "Pull Requests · reviews table", REVIEWS_TABLE),
-    ("perf", "Stats · checks", CHECKS),
-    ("perf", "Stats · calls and check runs", CALLS),
-    ("worklist", "Tickets · frozen", FROZEN),
+    ("prs", "PRs · reviews table", REVIEWS_TABLE),
+    ("perf", "Perf · checks", CHECKS),
+    ("perf", "Perf · calls and check runs", CALLS),
+    ("worklist", "Work · iceboxed", FROZEN),
 ];
 
 /// Panes whose first group is a main group (the rest are sub-views).

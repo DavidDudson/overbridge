@@ -17,7 +17,7 @@ const STAGES: [&str; 11] = [
     "Implement",
     "Check",
     "Review",
-    "Pull request",
+    "PR",
     "CI",
     "AI review",
     "Human review",
@@ -120,7 +120,7 @@ fn checks(card: &Card) -> Option<String> {
     } else if all(Ci::Passing) {
         "passed".to_owned()
     } else {
-        "not known".to_owned()
+        "unknown".to_owned()
     })
 }
 
@@ -409,7 +409,7 @@ mod tests {
                         ("Review", idle)
                     ]
                 ),
-                ("Remote", vec![("Pull request", idle), ("CI", "failed")]),
+                ("Remote", vec![("PR", idle), ("CI", "failed")]),
                 ("People", vec![("AI review", idle), ("Human review", idle)]),
                 (
                     "Land",
@@ -423,13 +423,13 @@ mod tests {
     fn checks_name_what_fails_before_saying_anything_else() {
         let cases = [
             (vec![], None),
-            (vec![claim(None, &[])], Some("not known")),
+            (vec![claim(None, &[])], Some("unknown")),
             (vec![claim(Some(Ci::Passing), &[])], Some("passed")),
             (vec![claim(Some(Ci::Pending), &[])], Some("running")),
             (vec![claim(Some(Ci::Failing), &[])], Some("failing")),
             (
                 vec![claim(Some(Ci::Passing), &[]), claim(None, &[])],
-                Some("not known"),
+                Some("unknown"),
             ),
             (
                 vec![

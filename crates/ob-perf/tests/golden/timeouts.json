@@ -115,7 +115,7 @@
     "\u001b[38;5;245m│\u001b[0m timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = no queue turn within wait-seconds (75)              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m p95 run 290s, 14 passed, 2 failed, 0 killed                                                                                              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m raise it (root config.yml): check-queue: { timeout-rules: [{ match: \"cargo test -p ob-history\", seconds: 450 }] }                        \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 commands, 14 of 40 runs stopped \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -226,7 +226,7 @@
     "\u001b[38;5;245m│\u001b[0m timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = no queue turn within wait-seconds (75)              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m p95 run 290s, 14 passed, 2 failed, 0 killed                                                                                              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m raise it (root config.yml): check-queue: { timeout-rules: [{ match: \"cargo test -p ob-history\", seconds: 450 }] }                        \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 commands, 14 of 40 runs stopped \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -448,7 +448,7 @@
     "\u001b[38;5;245m│\u001b[0m timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = no queue turn within wait-seconds (75)              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m p95 run 290s, 14 passed, 2 failed, 0 killed                                                                                              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m raise it (root config.yml): check-queue: { timeout-rules: [{ match: \"cargo test -p ob-history\", seconds: 450 }] }                        \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 commands, 14 of 40 runs stopped \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -559,7 +559,7 @@
     "\u001b[38;5;245m│\u001b[0m timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = … \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m p95 run 0s, 3 passed, 0 failed, 0 killed                                               \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m raise it (root config.yml): check-queue: { timeout-rules: [{ match: \"eslint\", seconds… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 commands, 14 of 40 runs stopped \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -662,7 +662,7 @@
     "\u001b[38;5;245m│\u001b[0m timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = no queue turn within wait-seconds (75)              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m p95 run 119s, 4 passed, 1 failed, 0 killed                                                                                               \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 commands, 14 of 40 runs stopped \u001b[0m\u001b[38;5;245m──────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -692,7 +692,7 @@
     "\u001b[38;5;245m│\u001b[0m timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = no queue turn within wait-seconds (75)              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                          \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 commands, 0 of 0 runs stopped \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   }

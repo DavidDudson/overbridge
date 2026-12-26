@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::frame::{ListCursor, VIEW_CHROME, ViewFrame, filler_rows, footer_row, selectable_rows};
 use crate::text::{pad_end, pad_start};
 
-const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window";
+const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct HookRow {

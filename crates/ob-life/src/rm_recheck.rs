@@ -60,7 +60,7 @@ pub(crate) enum Kept {
     Unfinished,
     #[error("is no longer clean (uncommitted or unpushed work)")]
     Unsaved,
-    #[error("has unknown pull requests (the server holds none)")]
+    #[error("has unknown PRs (the server holds none)")]
     Unknown,
 }
 
@@ -288,7 +288,7 @@ mod tests {
                     "w1 is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits)"
                         .to_owned()
                 ),
-                Some("w1 has unknown pull requests (the server holds none)".to_owned()),
+                Some("w1 has unknown PRs (the server holds none)".to_owned()),
             ]
         );
     }

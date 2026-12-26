@@ -461,7 +461,7 @@ fn text(rows: &[Row], before: Week, after: Week) -> String {
         "  long read characters {:.0} / {:.0}",
         before.long_read_chars, after.long_read_chars
     ));
-    out.push("servers: no obd host yet".to_owned());
+    out.push("servers: no language server host yet".to_owned());
 
     out.join("\n")
 }

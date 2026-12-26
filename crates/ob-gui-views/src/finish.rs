@@ -16,7 +16,7 @@ enum Choice {
 const CHOICES: [(&str, Choice, &str); 4] = [
     ("c", Choice::Comment, "Comment"),
     ("a", Choice::Approve, "Approve"),
-    ("r", Choice::RequestChanges, "Ask for changes"),
+    ("r", Choice::RequestChanges, "Request changes"),
     ("d", Choice::Dismiss, "Dismiss"),
 ];
 

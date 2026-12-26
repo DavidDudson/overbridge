@@ -266,7 +266,7 @@ impl TurnsPane {
         let rows = self.rows();
         if rows.is_empty() {
             if self.slot.error().is_none() {
-                out.push(plain(ViewLine::plain("no turns yet", Token::InkMuted)));
+                out.push(plain(ViewLine::plain("No turns yet", Token::InkMuted)));
             }
 
             return out;
@@ -399,7 +399,7 @@ fn checks_span(turn: &Turn) -> Span {
 fn detail_line(turn: &Turn) -> ViewLine {
     let mut words = Vec::new();
     if turn.files.is_empty() {
-        words.push("Changed no files.".to_owned());
+        words.push("No files changed.".to_owned());
     }
     if let Some(after) = turn.context_after {
         words.push(format!("Context was {} after this turn.", compact(after)));
@@ -461,7 +461,7 @@ fn row_line(row: &Row<'_>) -> ViewLine {
 
 impl Pane<Vec<ViewLine>> for TurnsPane {
     fn title(&self) -> String {
-        format!("turns {}", self.ws)
+        format!("Turns {}", self.ws)
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -672,7 +672,7 @@ mod tests {
             texts(&mut pane)[1..],
             [
                 "v p                                               1.0s     -4k     5  ✗  +0 -0",
-                "    Changed no files. Context was 84k after this turn. Checks: 2 run, 1 failed.",
+                "    No files changed. Context was 84k after this turn. Checks: 2 run, 1 failed.",
                 "Totals by category",
                 "  implementing     4 turns   12m05s    1.2M tokens",
             ]
@@ -720,14 +720,19 @@ mod tests {
 
         assert_eq!(
             texts(&mut pane),
-            ["! server unavailable: socket closed", HEADER, NOW, FIRST]
+            [
+                "! Server unavailable: socket closed. Check that the server is running",
+                HEADER,
+                NOW,
+                FIRST
+            ]
         );
     }
 
     #[test]
     fn an_empty_pane_says_so_and_the_shell_keys_pass_through() {
         let mut pane = TurnsPane::new("ws1");
-        assert_eq!(texts(&mut pane), ["no turns yet"]);
+        assert_eq!(texts(&mut pane), ["No turns yet"]);
         assert_eq!(pane.summary(true).text(), "v 0 turns");
 
         let quit = Key {
@@ -735,7 +740,7 @@ mod tests {
             modifiers: Modifiers::CTRL,
         };
         assert_eq!(pane.key(&quit), KeyOutcome::Ignored);
-        assert_eq!(pane.title(), "turns ws1");
+        assert_eq!(pane.title(), "Turns ws1");
         assert_eq!(pane.view_key(), ViewKey::Turns("ws1".to_owned()));
     }
 

@@ -41,7 +41,7 @@ pub(crate) fn picks(list: &Worklist, starts: &Starts) -> Option<Picks> {
 
     let summary = match ready.len() {
         0 => return None,
-        1 => "1 ticket has nothing in the way.".to_owned(),
+        1 => "1 ticket has nothing in the way".to_owned(),
         count => format!("{count} tickets have nothing in the way. Highest priority first."),
     };
     let picks = ready
@@ -68,7 +68,7 @@ fn pick(work: &WorkRow, reasons: &[String], starts: &Starts) -> Pick {
             .map(|priority| format!("P{priority}")),
         title: work.title.clone(),
         why: why(reasons),
-        start: starts.buttons(work, "Loop"),
+        start: starts.buttons(work, "Start loop"),
         notes: starts.notes(work),
     }
 }
@@ -95,7 +95,7 @@ fn why(reasons: &[String]) -> String {
         .map(|reason| clause(reason))
         .collect();
     let Some(last) = clauses.pop() else {
-        return "Nothing is in its way.".to_owned();
+        return "Nothing is in its way".to_owned();
     };
     let joined = if clauses.is_empty() {
         last
@@ -184,7 +184,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::only_ready(&["ready"], "Nothing is in its way.")]
+    #[case::only_ready(&["ready"], "Nothing is in its way")]
     #[case::one_reason(&["ready", "priority p1"], "Priority P1.")]
     #[case::all_reasons(
         &["ready", "priority p0", "class urgent", "unblocks 2", "parent in progress"],

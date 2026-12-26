@@ -120,7 +120,7 @@ pub(crate) fn refresh(
     read_again(site.env, site.ws, obd).or_else(|| {
         drop(writeln!(
             err,
-            "could not read the pull requests of {} again. Using what was cached",
+            "could not read the PRs of {} again. Using what was cached",
             site.ws
         ));
 

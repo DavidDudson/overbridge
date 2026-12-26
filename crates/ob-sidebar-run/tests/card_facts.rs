@@ -128,7 +128,7 @@ mod cases {
         rig.json("meta/top/ws.json", &json!({ "draftOnly": true, "prActiveAt": NOW - 345_600_000.0, "links": [], "at": NOW }));
         assert_eq!(
             rig.reader().facts("ws", &record).idle_hint.as_deref(),
-            Some("draft PRs idle 4d · icebox?")
+            Some("draft PRs idle 4d · icebox")
         );
         rig.json(
             "meta/agent/ws.json",

@@ -114,7 +114,7 @@ fn post(
     let started = Instant::now();
     let Some(reply) = client.call("POST", ROUTE, &opts) else {
         return if started.elapsed() >= CONNECT_BOUND {
-            Sent::Indeterminate("the daemon did not answer in time".to_owned())
+            Sent::Indeterminate("the server did not answer in time".to_owned())
         } else {
             Sent::Unreachable
         };
@@ -132,7 +132,7 @@ fn post(
                 .unwrap_or(reply.body),
         }),
         404 | 405 => Sent::Unreachable,
-        status => Sent::Indeterminate(format!("the daemon answered {status}")),
+        status => Sent::Indeterminate(format!("the server answered {status}")),
     }
 }
 
@@ -345,7 +345,7 @@ mod tests {
 
         assert_eq!(
             sent,
-            Sent::Indeterminate("the daemon answered 500".to_owned())
+            Sent::Indeterminate("the server answered 500".to_owned())
         );
     }
 

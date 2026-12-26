@@ -32,13 +32,13 @@ pub struct QueueData {
 
 #[derive(Debug, Error)]
 pub enum MoveError {
-    #[error("a running check has already started; only waiting checks move")]
+    #[error("A running check has already started; only waiting checks move")]
     Running,
     #[error(
-        "an older overbridge has a check queued, so the queue runs in time order until it leaves"
+        "An older overbridge has a check queued, so the queue runs in time order until it leaves"
     )]
     Unranked,
-    #[error("that check already finished")]
+    #[error("That check already finished")]
     Gone,
     #[error("error: could not save the queue order: {0}")]
     Read(#[from] OverridesError),

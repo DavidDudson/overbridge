@@ -114,7 +114,7 @@ fn press(view: &mut Controller, source: &mut Fake, keys: &[&str]) -> String {
 }
 
 #[rstest]
-#[case::confirmed(&["j", "d", "y"], vec!["000000000000002-2.json"], "killed ws/app: test")]
+#[case::confirmed(&["j", "d", "y"], vec!["000000000000002-2.json"], "Killed ws/app: test")]
 #[case::cancelled(&["d", "j", "y"], vec![], "K/J T/B reorder")]
 fn d_kills_only_after_y(#[case] keys: &[&str], #[case] killed: Vec<&str>, #[case] shown: &str) {
     let mut source = queued();
@@ -133,7 +133,7 @@ fn moves_are_refused_until_the_queue_is_in_run_order() {
 
     let screen = press(&mut view, &mut source, &[">", ">", "J"]);
 
-    assert!(screen.contains("sort by # (queue order) to move checks"));
+    assert!(screen.contains("Sort by # (queue order) to move checks"));
     assert_eq!(source.moved, vec![]);
 }
 

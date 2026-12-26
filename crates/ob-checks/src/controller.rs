@@ -288,7 +288,7 @@ impl Controller {
         if let Some(row) = self.queue.rows.get(self.selected) {
             self.killing = Some(file_name(&row.ticket));
             self.message = format!(
-                "kill {}? y to confirm, any other key cancels",
+                "Kill {}? y to confirm, any other key cancels",
                 describe(row)
             );
         }
@@ -298,12 +298,12 @@ impl Controller {
         match source.kill_check(name) {
             Some(ticket) => {
                 self.message = strip_control(&format!(
-                    "killed {}/{}: {}",
+                    "Killed {}/{}: {}",
                     ticket.ws, ticket.repo, ticket.command
                 ));
                 self.reload(source, now);
             }
-            None => "that check already finished".clone_into(&mut self.message),
+            None => "That check already finished".clone_into(&mut self.message),
         }
     }
 
@@ -317,7 +317,7 @@ impl Controller {
         if running {
             self.message = MoveError::Running.to_string();
         } else if !is_queue_order(self.sort()) {
-            "sort by # (queue order) to move checks".clone_into(&mut self.message);
+            "Sort by # (queue order) to move checks".clone_into(&mut self.message);
         } else if let Some(name) = self.selected_key() {
             if let Err(why) = source.move_check(&name, step) {
                 self.message = why.to_string();

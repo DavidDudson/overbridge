@@ -342,7 +342,7 @@ impl ProposalsPane {
 
     fn start_line_note(&mut self) {
         if self.row().is_some_and(|row| row.status != "pending") {
-            self.note = Some("already sent back: wait for the revision".to_owned());
+            self.note = Some("Already sent back: wait for the revision".to_owned());
             return;
         }
         let at = self.scroll;
@@ -350,7 +350,7 @@ impl ProposalsPane {
             .row()
             .is_some_and(|row| line_names(&row.diff).get(at).is_some_and(Option::is_some));
         if !named {
-            self.note = Some("move to a line of the change first".to_owned());
+            self.note = Some("Move to a line of the change first".to_owned());
             return;
         }
         let text = self
@@ -407,7 +407,7 @@ impl ProposalsPane {
         if self.row().is_some_and(|row| row.kind == "reply") {
             self.start_edit();
         } else if self.line_notes().is_some_and(|notes| notes.len() > 0) {
-            self.note = Some("an edit sends no line notes: discard them with x first".to_owned());
+            self.note = Some("An edit sends no line notes: discard them with x first".to_owned());
         } else {
             self.choose(Verdict::Edit);
         }
@@ -439,7 +439,7 @@ impl ProposalsPane {
             return;
         }
         let Some(picked) = self.picked.take() else {
-            self.note = Some("pick a proposal and a choice first".to_owned());
+            self.note = Some("Pick a proposal and a choice first".to_owned());
             return;
         };
         self.send(&picked);
@@ -449,7 +449,7 @@ impl ProposalsPane {
         if self.under_agent {
             self.note = Some(UNDER_AGENT.to_owned());
         } else if !self.current(picked) {
-            self.note = Some("the proposal changed or is gone: read it again".to_owned());
+            self.note = Some("The proposal changed or is gone: read it again".to_owned());
         } else {
             self.calls.push(self.call(picked));
             self.edit = self.edit_target(picked);
@@ -482,7 +482,7 @@ impl ProposalsPane {
         self.calls.extend(calls);
         self.note = (!stale.is_empty()).then(|| {
             format!(
-                "skipped {} of {}: changed or gone, read again",
+                "Skipped {} of {}: changed or gone, read again",
                 numbers(stale.into_iter()),
                 all.ws
             )
@@ -503,9 +503,9 @@ impl ProposalsPane {
             && (rewrite || self.line_notes().is_none_or(|notes| notes.len() == 0))
         {
             let asked = if rewrite {
-                "write the reply first"
+                "Write the reply first"
             } else {
-                "write what to change first"
+                "Write what to change first"
             };
             self.note = Some(asked.to_owned());
             self.noting = Some((picked, None, text));
@@ -524,15 +524,12 @@ impl ProposalsPane {
         let mut out: Vec<ViewLine> = self.slot.error().map(error_line).into_iter().collect();
         let Some(model) = self.slot.model() else {
             if out.is_empty() {
-                out.push(ViewLine::plain("no proposals read yet", Token::InkMuted));
+                out.push(ViewLine::plain("Loading proposals…", Token::InkMuted));
             }
             return out;
         };
         match self.row() {
-            None => out.push(ViewLine::plain(
-                "nothing is proposed to you",
-                Token::InkMuted,
-            )),
+            None => out.push(ViewLine::plain("No pending proposals", Token::InkMuted)),
             Some(row) => {
                 out.extend(header(row, self.cursor, model.rows.len()));
                 out.extend(self.noted_diff(&row.diff));
@@ -673,7 +670,7 @@ fn header(row: &ProposalRow, index: usize, total: usize) -> Vec<ViewLine> {
     }
     if let Some(error) = &row.error {
         out.push(ViewLine::plain(
-            format!("could not apply: {error}"),
+            format!("Could not apply: {error}"),
             Token::StatusFailed,
         ));
     }
@@ -689,7 +686,7 @@ fn reply_body(diff: &str) -> String {
         .join("\n")
 }
 
-const UNDER_AGENT: &str = "an agent runs this window: proposals are for the user";
+const UNDER_AGENT: &str = "An agent runs this window: proposals are for the user";
 
 fn call_for(picked: &Picked) -> ActionCall {
     proposal_decide_call(&picked.ws, picked.id, picked.rev, &picked.verdict)
@@ -722,7 +719,7 @@ fn numbers<'a>(picks: impl Iterator<Item = &'a Picked>) -> String {
 
 impl Pane<Vec<ViewLine>> for ProposalsPane {
     fn title(&self) -> String {
-        "proposals".to_owned()
+        "Proposals".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -1015,7 +1012,7 @@ mod tests {
         assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! an agent runs this window: proposals are for the user")
+            Some("! An agent runs this window: proposals are for the user")
         );
     }
 
@@ -1030,7 +1027,7 @@ mod tests {
         assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! pick a proposal and a choice first")
+            Some("! Pick a proposal and a choice first")
         );
     }
 
@@ -1067,7 +1064,7 @@ mod tests {
                 "ws1#3 · comment · revision 2 · already in the tree",
                 "in    /w/ws1/app",
                 "why   document it",
-                "could not apply: patch does not apply",
+                "Could not apply: patch does not apply",
                 "",
                 "@@ -1 +1,2 @@",
                 " a",
@@ -1141,7 +1138,7 @@ mod tests {
         assert_eq!(pane.writing(), false);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! already sent back: wait for the revision")
+            Some("! Already sent back: wait for the revision")
         );
     }
 
@@ -1260,7 +1257,7 @@ mod tests {
         assert_eq!(pane.take_call(), [approval("ws1", 2, 1)]);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! skipped #1 #3 of ws1: changed or gone, read again")
+            Some("! Skipped #1 #3 of ws1: changed or gone, read again")
         );
     }
 }

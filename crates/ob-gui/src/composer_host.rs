@@ -28,7 +28,7 @@ impl Send {
     /// Why obd did not take the message.
     pub(crate) fn run(self) -> Option<String> {
         self.actions.lock().map_or_else(
-            |_| Some("actions are unavailable".to_owned()),
+            |_| Some("Actions unavailable: action state lock failed".to_owned()),
             |mut actions| actions.post(&self.call).err(),
         )
     }
@@ -110,7 +110,9 @@ impl ComposerHost {
                     });
                 }
                 Intent::Interrupt | Intent::CycleMode | Intent::CycleModel => {
-                    self.note = Some("obd has no action for that yet".to_owned());
+                    self.note = Some(
+                        "Server has no action for interrupt, mode or model changes yet".to_owned(),
+                    );
                 }
             }
         }

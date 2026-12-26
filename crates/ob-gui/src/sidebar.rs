@@ -213,7 +213,7 @@ impl ListSort {
     fn label(&self) -> Option<String> {
         match self {
             Self::Wait => None,
-            Self::Name => Some("sorted a-z".to_owned()),
+            Self::Name => Some("sorted by name".to_owned()),
             Self::Age => Some("sorted by age".to_owned()),
             Self::Decor(id) => Some(format!("sorted by {id}")),
         }
@@ -615,7 +615,7 @@ mod tests {
                 ("needs you", "asks".to_owned()),
                 ("active", "busy".to_owned()),
                 ("quiet", "idle".to_owned()),
-                ("frozen", "frozen".to_owned()),
+                ("iceboxed", "frozen".to_owned()),
             ]
         );
     }
@@ -892,7 +892,7 @@ mod tests {
                 "Active",
                 "Active",
                 "Quiet",
-                "Frozen"
+                "Iceboxed"
             ]
         );
     }
@@ -929,7 +929,7 @@ mod tests {
     fn the_caption_names_only_what_differs_from_the_default_view() {
         for (sort, hidden, expect) in [
             (ListSort::Wait, None, None),
-            (ListSort::Name, None, Some("sorted a-z")),
+            (ListSort::Name, None, Some("sorted by name")),
             (ListSort::Wait, Some(2), Some("needs you only, 2 hidden")),
             (
                 ListSort::Age,

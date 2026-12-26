@@ -106,7 +106,7 @@ fn a_ticket_in_several_repos_asks_which() {
     let mut pane = Tickets::default();
 
     assert_eq!(press(&mut pane, &["n"], &all), [Effect::None]);
-    assert_eq!(pane.message, "start app#1 in: 1 web  2 api   esc cancel");
+    assert_eq!(pane.message, "Start app#1 in: 1 web  2 api   esc cancel");
     assert_eq!(
         press(&mut pane, &["3", "x"], &all),
         [Effect::None, Effect::None]
@@ -222,7 +222,7 @@ fn digits_pick_only_the_offered_repos() {
     assert_eq!(pick_repo("12", &repos), None);
     assert_eq!(
         repo_prompt("k", &repos),
-        "start k in: 1 a  2 b   esc cancel"
+        "Start k in: 1 a  2 b   esc cancel"
     );
 }
 

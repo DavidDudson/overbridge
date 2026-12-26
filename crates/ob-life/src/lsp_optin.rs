@@ -92,7 +92,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "opted in. A server starts on the first lsp_* query, only if lsp.enabled is true in the root config"
         }
         (true, false) => "already opted in",
-        (false, true) => "opted out. The daemon stops its servers on its next sweep",
+        (false, true) => "opted out. The server stops its language servers on its next sweep",
         (false, false) => "was not opted in",
     };
     drop(writeln!(ctx.err, "{name}: language servers {words}"));

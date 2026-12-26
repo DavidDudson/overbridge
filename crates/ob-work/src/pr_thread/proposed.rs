@@ -38,8 +38,8 @@ fn quote(host: &dyn Host, ws: &str, id: &str) -> Result<QuotedThread, String> {
     }
     let parsed: Value = serde_json::from_str(&said.stdout)
         .map_err(|_unreadable| "could not read the thread: gh printed no JSON".to_owned())?;
-    let thread = thread_from(&parsed)
-        .ok_or_else(|| format!("{id} is not a pull request review thread id"))?;
+    let thread =
+        thread_from(&parsed).ok_or_else(|| format!("{id} is not a PR review thread id"))?;
     let held = host.held(ws).map_err(|refusal| refusal.0)?;
 
     if let Some(why) = unclaimed(&thread, &held) {

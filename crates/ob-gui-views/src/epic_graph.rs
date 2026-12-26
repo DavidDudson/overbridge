@@ -273,7 +273,7 @@ fn finished(epic: &Epic<'_>) -> Span {
     }
     let total = epic.tasks().count();
     if total == 0 {
-        return Span::new("Not known", Token::InkMuted);
+        return Span::new("Unknown", Token::InkMuted);
     }
     let done = epic
         .tasks()
@@ -611,7 +611,7 @@ mod tests {
         let bare = drawn(&[alone], &[], None);
 
         assert_eq!(both.nodes.len(), 1);
-        assert_eq!(bare.nodes[0].facts[3].1.text, "Not known");
+        assert_eq!(bare.nodes[0].facts[3].1.text, "Unknown");
     }
 
     #[test]

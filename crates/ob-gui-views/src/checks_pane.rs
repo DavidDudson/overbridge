@@ -17,11 +17,11 @@ use crate::lines::{Span, ViewLine, error_line, step};
 use crate::slot::Slot;
 
 const VIEWS: [(ChecksViewName, &str); 5] = [
-    (ChecksViewName::Queue, "queue"),
-    (ChecksViewName::Runs, "check runs"),
+    (ChecksViewName::Queue, "Queue"),
+    (ChecksViewName::Runs, "Check runs"),
     (ChecksViewName::Bash, "Bash calls"),
     (ChecksViewName::Repl, "REPL calls"),
-    (ChecksViewName::Tools, "tool calls"),
+    (ChecksViewName::Tools, "Tool calls"),
 ];
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 const CELL_MAX: usize = 28;
@@ -329,13 +329,13 @@ impl ChecksPane {
         match way {
             None => {
                 self.message = format!(
-                    "kill {}? y to confirm, any other key cancels",
+                    "Kill {}? y to confirm, any other key cancels",
                     described(&row)
                 );
                 self.confirm = Some(row.key);
             }
             Some(_) if row.running => {
-                "a running check has already started; only waiting checks move"
+                "A running check has already started; only waiting checks move"
                     .clone_into(&mut self.message);
             }
             Some(_)
@@ -343,7 +343,7 @@ impl ChecksPane {
                     .sort()
                     .is_some_and(|sort| sort.column != "0" || sort.desc) =>
             {
-                "sort by # (queue order) to move checks".clone_into(&mut self.message);
+                "Sort by # (queue order) to move checks".clone_into(&mut self.message);
             }
             Some(way) => {
                 self.call = Some(check_move_call(&row.key, way));
@@ -355,7 +355,7 @@ impl ChecksPane {
 
     fn note_kill(&mut self, ticket: &str) {
         if let Some(row) = self.rows().iter().find(|row| row.key == ticket) {
-            self.done = format!("killed {}", described(row));
+            self.done = format!("Killed {}", described(row));
         }
     }
 
@@ -401,7 +401,7 @@ impl ChecksPane {
         out.push(tabs(self.view));
         let Some(model) = self.slot.model() else {
             if out.len() == 1 {
-                out.push(ViewLine::plain("reading", Token::InkMuted));
+                out.push(ViewLine::plain("Reading\u{2026}", Token::InkMuted));
             }
             return (out, Vec::new());
         };
@@ -477,8 +477,8 @@ impl ChecksPane {
         };
         let note = self.filter.note();
         let span = match model.window.as_deref() {
-            None | Some("all") => "all time".to_owned(),
-            Some(window) => format!("last {window}"),
+            None | Some("all") => "All time".to_owned(),
+            Some(window) => format!("Last {window}"),
         };
         let shown = format!("{span} · {} of {}", rows.len(), model.rows.len());
 
@@ -492,7 +492,7 @@ impl ChecksPane {
     fn empty(&self) -> String {
         let noun = match self.view {
             ChecksViewName::Queue => {
-                return "no checks queued. `overbridge check <repo> -- <cmd>` queues one"
+                return "No checks queued. `overbridge check <repo> -- <cmd>` queues one"
                     .to_owned();
             }
             ChecksViewName::Runs => "check runs",
@@ -503,9 +503,9 @@ impl ChecksPane {
         let note = self.filter.note();
 
         match (note.is_empty(), self.view) {
-            (false, _) => format!("no {noun} match {note}"),
-            (true, ChecksViewName::Runs) => "no checks finished in this window".to_owned(),
-            (true, _) => format!("no {noun} in this window"),
+            (false, _) => format!("No {noun} match {note}"),
+            (true, ChecksViewName::Runs) => "No checks finished in this window".to_owned(),
+            (true, _) => format!("No {noun} in this window"),
         }
     }
 }
@@ -693,8 +693,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::running(&["K"], "a running check has already started; only waiting checks move")]
-    #[case::sorted(&["j", ">", ">", "K"], "sort by # (queue order) to move checks")]
+    #[case::running(&["K"], "A running check has already started; only waiting checks move")]
+    #[case::sorted(&["j", ">", ">", "K"], "Sort by # (queue order) to move checks")]
     fn a_move_out_of_queue_order_is_refused(#[case] keys: &[&str], #[case] why: &str) {
         let mut pane = read(QUEUE, keys);
 
@@ -706,7 +706,7 @@ mod tests {
         let mut pane = read(QUEUE, &["j", "d"]);
         assert_eq!(
             message(&pane),
-            "kill dark-mode/api: cargo test -p api? y to confirm, any other key cancels"
+            "Kill dark-mode/api: cargo test -p api? y to confirm, any other key cancels"
         );
         assert_eq!(sent(&mut pane), None);
 
@@ -722,7 +722,7 @@ mod tests {
             ))
         );
         pane.posted(Ok(()));
-        assert_eq!(message(&pane), "killed dark-mode/api: cargo test -p api");
+        assert_eq!(message(&pane), "Killed dark-mode/api: cargo test -p api");
     }
 
     #[test]
@@ -739,7 +739,7 @@ mod tests {
         let pane = read(QUEUE, &["j", "d"]);
         let (pinned, listed) = pane.parts();
 
-        assert!(pinned.iter().any(|line| line.text().starts_with("kill ")));
+        assert!(pinned.iter().any(|line| line.text().starts_with("Kill ")));
         assert_eq!(pinned.iter().filter(|line| line.selected).count(), 0);
         assert_eq!(listed.iter().position(|line| line.selected), Some(1));
     }
@@ -751,7 +751,7 @@ mod tests {
         pane.refresh(&AllTime);
         let status = pane.lines().get(1).map_or_default(ViewLine::text);
 
-        assert!(status.starts_with("all time · 2 of 2"), "{status}");
+        assert!(status.starts_with("All time · 2 of 2"), "{status}");
     }
 
     #[test]
@@ -763,7 +763,7 @@ mod tests {
         assert_eq!(
             pane.lines().get(1).map(ViewLine::text),
             Some(
-                "last 24h · 1 of 2 · failed · 1 runs · 1 not ok · ran 1m35s · waited 4s".to_owned()
+                "Last 24h · 1 of 2 · failed · 1 runs · 1 not ok · ran 1m35s · waited 4s".to_owned()
             )
         );
     }

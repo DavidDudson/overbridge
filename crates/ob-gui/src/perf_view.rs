@@ -196,7 +196,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     let filtering = (view == PerfView::Calls).then(|| call_filters(pane, theme, pick));
     let reload = {
         let pick = Rc::clone(pick);
-        Button::new("perf-reload", "Reload", theme)
+        Button::new("perf-reload", "Refresh", theme)
             .variant(Variant::Ghost)
             .hint("r")
             .on_click(move |_, window, cx| pick(Pick::Reload, window, cx))

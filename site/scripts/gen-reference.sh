@@ -85,7 +85,7 @@ head_of() { # title weight source
     "## Leader chord\n\nPress the leader, `C-Space` by default, then a top panel button key: " + (.press | map(code) | join(" ")) + ". `[keys] leader` in `repos.toml` changes the leader.\n",
     "The tables below list one use per key. A key with two uses, such as `A` in Pull Requests, shows one of them. The number keys are taken in every pane. [Key bindings](@/docs/reference/manual.md#key-bindings) covers adding your own.\n",
     pane("Sidebar"; .owners.sidebar),
-    pane("Tickets tab"; .owners.tickets),
+    pane("Work tab"; .owners.tickets),
     pane("Pull Requests tab"; .owners.prs)
   ' "$root/crates/ob-life/tests/fixtures/key-owners.json"
 } > "$out/reference/keys.md"

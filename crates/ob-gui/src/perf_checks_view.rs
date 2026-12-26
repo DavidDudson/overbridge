@@ -31,14 +31,14 @@ pub(crate) fn bar(checks: &PerfChecks, theme: &Theme, pick: &OnPick) -> Option<A
                 .into_any_element(),
             press(
                 "check-kill-yes",
-                "Kill it",
+                "Kill check",
                 ("y", false),
                 "y",
                 Variant::Danger,
             ),
             press(
                 "check-kill-no",
-                "Keep it",
+                "Keep check",
                 ("n", false),
                 "n",
                 Variant::Ghost,

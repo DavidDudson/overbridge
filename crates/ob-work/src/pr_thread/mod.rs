@@ -107,8 +107,7 @@ fn read_thread(host: &dyn Host, id: &str) -> Result<Thread, Refusal> {
     let parsed: Value = serde_json::from_str(&said.stdout)
         .map_err(|_unreadable| Refusal::new("could not read the thread: gh printed no JSON"))?;
 
-    thread_from(&parsed)
-        .ok_or_else(|| Refusal(format!("{id} is not a pull request review thread id")))
+    thread_from(&parsed).ok_or_else(|| Refusal(format!("{id} is not a PR review thread id")))
 }
 
 fn id_ok(id: &str) -> bool {

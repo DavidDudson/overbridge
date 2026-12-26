@@ -234,7 +234,7 @@ fn detail_lines(row: Option<&ErrorRow>, now: i64) -> [String; 3] {
     ]
 }
 
-const HINT: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window; overbridge logs tail for the lines";
+const HINT: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window; overbridge logs tail for the lines";
 
 /// The selected row's workspaces, build and stack show below.
 #[must_use]

@@ -11,8 +11,8 @@ use crate::pr_log::State;
 use crate::running_list::{self, Chip};
 use crate::status_bar;
 
-pub(crate) const NO_APPS: &str = "No repo has apps to run.";
-pub(crate) const NOTHING_MATCHES: &str = "Nothing matches.";
+pub(crate) const NO_APPS: &str = "No repo has apps to run";
+pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
@@ -126,9 +126,9 @@ impl Entry {
         let (port, preferred) = self.app.port.zip(self.preferred_port)?;
 
         Some(if port == preferred {
-            format!(":{port}, the usual one")
+            format!(":{port} (preferred)")
         } else {
-            format!(":{port}, as :{preferred} was taken")
+            format!(":{port} (:{preferred} taken)")
         })
     }
 
@@ -814,13 +814,13 @@ mod tests {
                 AppStarter::User,
                 3000,
                 "by you, 5m ago",
-                ":3000, the usual one",
+                ":3000 (preferred)",
             ),
             (
                 AppStarter::Agent,
                 3001,
                 "by an agent, 5m ago",
-                ":3000, as :3001 was taken",
+                ":3000 (:3001 taken)",
             ),
         ] {
             let mut entry = loaded().selected().expect("a selection");
@@ -845,7 +845,7 @@ mod tests {
         assert_eq!(running.note(), None);
         assert!(running.apply(&down));
 
-        assert_eq!(running.note(), Some("Cannot read the apps."));
+        assert_eq!(running.note(), Some("Cannot read apps"));
         assert_eq!(running.entries().len(), 6);
     }
 
@@ -896,7 +896,7 @@ mod tests {
 
         press(&mut running, "4");
 
-        assert_eq!(running.note(), Some("Nothing matches."));
+        assert_eq!(running.note(), Some("Nothing matches"));
         assert_eq!(press(&mut running, "s"), None);
         assert_eq!(running.left_over().len(), 2);
     }

@@ -311,9 +311,9 @@ mod tests {
         let cases = [
             (plain(), Token::InkBright),
             (plain().destructive(), Token::StatusFailed),
-            (plain().disabled("not frozen"), Token::InkMuted),
+            (plain().disabled("not iceboxed"), Token::InkMuted),
             (
-                plain().destructive().disabled("not frozen"),
+                plain().destructive().disabled("not iceboxed"),
                 Token::InkMuted,
             ),
         ];

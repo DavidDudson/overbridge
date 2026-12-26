@@ -55,7 +55,7 @@ fn limit(label: &'static str, found: Option<PerfLimit>) -> LimitRow {
         return LimitRow {
             label,
             used_pct: None,
-            text: "no samples".to_owned(),
+            text: "No samples".to_owned(),
         };
     };
     let burn = found
@@ -186,7 +186,7 @@ mod tests {
                     Some(48),
                     "48% used · peak 100% · 16.0%/h".to_owned()
                 ),
-                ("Weekly limit", None, "no samples".to_owned()),
+                ("Weekly limit", None, "No samples".to_owned()),
             ]
         );
     }

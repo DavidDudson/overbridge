@@ -26,7 +26,7 @@ fn hint_text(count: f64) -> Option<String> {
     (count > 0.0).then(|| {
         let plural = if (count - 1.0).abs() < f64::EPSILON { "" } else { "s" };
 
-        format!("{count} new internal error{plural}: overbridge history --by errors, or the Stats errors view")
+        format!("{count} new internal error{plural}: overbridge history --by errors, or the Perf errors view")
     })
 }
 

@@ -139,7 +139,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     let go = entry.goes_to.clone().map(|ws| {
         button(
             ("running-go", index),
-            "Go to",
+            "Go to workspace",
             Intent::GoTo(ws),
             theme,
             on_intent,
@@ -210,7 +210,14 @@ fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
     div()
         .flex()
         .flex_col()
-        .child(said(Token::InkBright, "Stop these apps?".to_owned()))
+        .child(said(
+            Token::InkBright,
+            if asking.len() == 1 {
+                "Stop 1 app?".to_owned()
+            } else {
+                format!("Stop {} apps?", asking.len())
+            },
+        ))
         .child(
             div()
                 .flex()
@@ -281,7 +288,7 @@ fn stop_left(running: &Running, down: bool, theme: &Theme, on_intent: &OnIntent)
     (left > 0 && running.asking().is_empty()).then(|| {
         Button::new(
             ("running-stop-left", 0_usize),
-            format!("Stop the {left} left over"),
+            format!("Stop {left} leftover"),
             theme,
         )
         .on_click({

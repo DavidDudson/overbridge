@@ -23,7 +23,7 @@ pub(crate) fn sync_message(done: std::io::Result<ob_spawn::Captured>) -> String 
             let said = found.stderr.trim();
 
             format!(
-                "sync failed: {}",
+                "Sync failed: {}",
                 if said.is_empty() {
                     "exited with an error"
                 } else {
@@ -31,7 +31,7 @@ pub(crate) fn sync_message(done: std::io::Result<ob_spawn::Captured>) -> String 
                 }
             )
         }
-        Err(fault) => format!("sync failed: {fault}"),
+        Err(fault) => format!("Sync failed: {fault}"),
     }
 }
 
@@ -165,11 +165,11 @@ mod tests {
         );
         assert_eq!(
             sync_message(Ok(captured(false, "dirty tree\n"))),
-            "sync failed: dirty tree"
+            "Sync failed: dirty tree"
         );
         assert_eq!(
             sync_message(Ok(captured(false, ""))),
-            "sync failed: exited with an error"
+            "Sync failed: exited with an error"
         );
     }
 

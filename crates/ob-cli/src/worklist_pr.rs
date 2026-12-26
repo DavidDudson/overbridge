@@ -57,7 +57,7 @@ pub(crate) fn add_issue_facts(
         let read = repository_of(
             ctx,
             slug,
-            "pull requests",
+            "PRs",
             &format!(
                 "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} {BLOCKING} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
             ),
@@ -247,7 +247,7 @@ fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<(Vec<Found>, Value), String> 
         let repository = repository_of(
             ctx,
             slug,
-            "pull requests",
+            "PRs",
             &format!(
                 "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{open:pullRequests(states:OPEN,first:{PAGE},orderBy:{{field:CREATED_AT,direction:DESC}}{cursor}){{pageInfo{{hasNextPage endCursor}} nodes{{{LIGHT_FIELDS}}}}}{merged}}}}}"
             ),
@@ -309,7 +309,7 @@ fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> (Vec<Found>, O
                 let stop = rate_limited(&why);
 
                 failure = Some(format!(
-                    "searching the merged pull requests of {} failed: {why}",
+                    "searching the merged PRs of {} failed: {why}",
                     slugs.join(", ")
                 ));
 
@@ -345,7 +345,7 @@ fn read_pulls(ctx: &Ctx<'_>, slug: &str, numbers: &[u64]) -> Result<Vec<(u64, Va
     let repository = repository_of(
         ctx,
         slug,
-        "pull requests",
+        "PRs",
         &format!(
             "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}}"
         ),
@@ -952,7 +952,7 @@ mod tests {
 
         assert_eq!(
             read,
-            Err("searching the merged pull requests of acme/app failed: HTTP 502".to_owned())
+            Err("searching the merged PRs of acme/app failed: HTTP 502".to_owned())
         );
         assert_eq!(numbers.first(), Some(&Some(1)));
     }
@@ -964,7 +964,7 @@ mod tests {
 
         assert_eq!(
             read,
-            Err("reading the pull requests of acme/app failed: API rate limit exceeded".to_owned())
+            Err("reading the PRs of acme/app failed: API rate limit exceeded".to_owned())
         );
         assert_eq!(numbers, [None]);
         assert_eq!(runner.asked.borrow().len(), 1);
@@ -991,7 +991,7 @@ mod tests {
 
         assert_eq!(
             found,
-            Err("reading the pull requests of acme/gone failed: HTTP 502".to_owned())
+            Err("reading the PRs of acme/gone failed: HTTP 502".to_owned())
         );
         assert_eq!(
             rows.map(|row| row.pointer("/pr/number").and_then(Value::as_u64)),

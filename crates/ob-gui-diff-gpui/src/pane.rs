@@ -189,7 +189,7 @@ fn bar_text(
     files: usize,
 ) -> (String, Option<String>) {
     let place = current.map_or_else(
-        || "no files".to_owned(),
+        || "No files".to_owned(),
         |file| {
             let repo = repo_of(repos, file).map_or("", |repo| repo.name.as_str());
             format!("{repo} \u{b7} {} of {files} files", file.saturating_add(1))
@@ -567,7 +567,7 @@ impl DiffPane {
             let action = if self.sending.is_empty() {
                 "ctrl-enter: send to the agent"
             } else {
-                "sending"
+                "Sending…"
             };
             lines.push(StripLine {
                 token: Token::InkMuted,
@@ -711,16 +711,16 @@ impl DiffPane {
 
     fn refusal(&self, command: Command) -> Option<&'static str> {
         if command == Command::DropOutdated && self.scope != Scope::Branch {
-            return Some("switch to the branch scope to remove outdated comments");
+            return Some("Switch to the branch scope to remove outdated comments");
         }
         let Command::Patch(action) = command else {
             return None;
         };
         if !self.scope.patchable() {
-            return Some("switch to uncommitted to stage or revert");
+            return Some("Switch to uncommitted to stage or revert");
         }
         (action == PatchAction::Revert && self.state.cursor_hunk_hides_changes())
-            .then_some("this hunk has hidden lines: press a to see them before reverting")
+            .then_some("This hunk has hidden lines: press a to see them before reverting")
     }
 
     pub fn goto_file(&mut self, file: usize) {
@@ -747,7 +747,7 @@ impl DiffPane {
     fn step_edit(&mut self, older: bool) {
         match self.trail.step(self.state.current_file(), older) {
             Some(file) => self.goto_file(file),
-            None => self.refused = Some("no recent edit in this diff"),
+            None => self.refused = Some("No recent edit in this diff"),
         }
     }
 
@@ -1178,7 +1178,7 @@ impl DiffPane {
                     });
                 match error {
                     Some(error) => line.child(self.part(Token::StatusFailed, error)),
-                    None if *files == 0 => line.child(self.part(Token::InkMuted, "no changes")),
+                    None if *files == 0 => line.child(self.part(Token::InkMuted, "No changes")),
                     None => line.child(self.part(Token::InkMuted, &format!("{files} files"))),
                 }
             }
@@ -1335,7 +1335,7 @@ impl DiffPane {
                 div()
                     .px(px(f32::from(space::S8)))
                     .text_color(self.colour(Token::InkMuted))
-                    .child("every change is hidden: press a to see everything"),
+                    .child("Every change is hidden: press a to see everything"),
             ]
         } else {
             rows
@@ -1399,7 +1399,7 @@ impl DiffPane {
 
 impl Pane<AnyElement> for DiffPane {
     fn title(&self) -> String {
-        format!("diff ({} files)", self.state.files().len())
+        format!("Diff ({} files)", self.state.files().len())
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
@@ -1610,7 +1610,7 @@ mod tests {
                 )
             ),
             (
-                (Vec::new(), Some("switch to uncommitted to stage or revert")),
+                (Vec::new(), Some("Switch to uncommitted to stage or revert")),
                 vec![Effect::Scope(Scope::Uncommitted)],
                 true
             )
@@ -1785,7 +1785,7 @@ mod tests {
             (why_view(pane.state(), 1), risk_view(pane.state(), 0)),
             (
                 Some(RowView::Why {
-                    text: "A tool writes this, so read what it is made from instead.".to_owned()
+                    text: "Generated file: review its source instead".to_owned()
                 }),
                 Some(RowView::Risk {
                     text: "\u{25b2} L1\u{2013}4 risk: drops a lock".to_owned()
@@ -2019,7 +2019,7 @@ mod tests {
                     "lib \u{b7} 2 of 3 files".to_owned(),
                     Some("1 of 3 repos failed".to_owned())
                 ),
-                ("no files".to_owned(), None)
+                ("No files".to_owned(), None)
             ]
         );
     }
