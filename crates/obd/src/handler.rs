@@ -44,7 +44,9 @@ use crate::worklist_store::{RESULT_ROUTE as WORKLIST_RESULT, WorklistStore};
 
 /// The handshake route.
 pub const HELLO: &str = "/v1/hello";
-pub use ob_proto::identity::{BUILD_HEADER, VERSION_HEADER};
+pub const VERSION_HEADER: &str = "x-overbridge-version";
+/// The caller's build time (seconds since epoch), sent only when it has one.
+pub const BUILD_HEADER: &str = "x-overbridge-build";
 
 /// A daemon with no request for this long, and nothing open, exits.
 pub const IDLE_EXIT: Duration = Duration::from_mins(10);
@@ -108,6 +110,10 @@ impl Core {
     #[must_use]
     pub(crate) const fn upstream(&self) -> Option<&Upstream> {
         self.upstream.as_ref()
+    }
+
+    pub(crate) fn stamp(&self) -> Option<String> {
+        self.id.stamp()
     }
 
     #[must_use]

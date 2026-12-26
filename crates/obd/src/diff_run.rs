@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use crate::daemon::reply;
 use crate::diff_notes::notes_of;
-use crate::handler::{Reply, VERSION_HEADER};
+use crate::handler::Reply;
 use crate::prlist_store::PrListStore;
 use crate::upstream::{Body, full};
 
@@ -340,11 +340,12 @@ pub async fn answer(
 }
 
 #[must_use]
-pub fn wants_rkyv(headers: &HeaderMap) -> bool {
+pub fn wants_rkyv(headers: &HeaderMap, stamp: Option<&str>) -> bool {
     let named = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
 
     named(ACCEPT.as_str()) == Some(wire::RKYV)
-        && named(VERSION_HEADER).is_some_and(|version| !version.is_empty())
+        && stamp.is_some()
+        && named(wire::RKYV_BUILD_HEADER) == stamp
 }
 
 fn respond(view: &DiffView, rkyv: bool) -> Response<Body> {
@@ -532,11 +533,16 @@ mod tests {
     }
 
     #[rstest]
-    #[case::a_named_build_accepting_rkyv(&[("accept", wire::RKYV), (VERSION_HEADER, "v1")], true)]
-    #[case::no_build_named(&[("accept", wire::RKYV)], false)]
-    #[case::an_empty_version(&[("accept", wire::RKYV), (VERSION_HEADER, "")], false)]
-    #[case::json_wanted(&[(VERSION_HEADER, "v1")], false)]
-    fn only_a_named_build_gets_rkyv(#[case] sent: &[(&str, &str)], #[case] want: bool) {
+    #[case::the_same_build(&[("accept", wire::RKYV), (wire::RKYV_BUILD_HEADER, "v1 7")], Some("v1 7"), true)]
+    #[case::a_rebuild_of_the_same_version(&[("accept", wire::RKYV), (wire::RKYV_BUILD_HEADER, "v1 7")], Some("v1 8"), false)]
+    #[case::a_daemon_without_a_build_time(&[("accept", wire::RKYV), (wire::RKYV_BUILD_HEADER, "v1 7")], None, false)]
+    #[case::no_build_named(&[("accept", wire::RKYV)], None, false)]
+    #[case::json_wanted(&[(wire::RKYV_BUILD_HEADER, "v1 7")], Some("v1 7"), false)]
+    fn only_the_daemon_s_own_build_gets_rkyv(
+        #[case] sent: &[(&str, &str)],
+        #[case] own: Option<&str>,
+        #[case] want: bool,
+    ) {
         let mut headers = HeaderMap::new();
         for (name, value) in sent {
             headers.insert(
@@ -545,7 +551,7 @@ mod tests {
             );
         }
 
-        assert_eq!(wants_rkyv(&headers), want);
+        assert_eq!(wants_rkyv(&headers, own), want);
     }
 
     #[rstest]

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ob_gui_views::{Fetch, FetchError};
-use ob_proto::identity::{BUILD_HEADER, BuildId, VERSION_HEADER, resolve_id};
+use ob_proto::identity::{BuildId, resolve_id};
 use ob_proto::wire;
 use rkyv::Archive;
 use rkyv::api::high::{HighDeserializer, HighValidator};
@@ -81,15 +81,13 @@ fn parse_reply(raw: &[u8]) -> Result<Raw, FetchError> {
 }
 
 fn archive_headers(id: &BuildId) -> String {
-    let built = id
-        .build_time
-        .map_or_else(String::new, |time| format!("{BUILD_HEADER}: {time}\r\n"));
-
-    format!(
-        "accept: {}\r\n{VERSION_HEADER}: {}\r\n{built}",
-        wire::RKYV,
-        id.version
-    )
+    id.stamp().map_or_else(String::new, |stamp| {
+        format!(
+            "accept: {}\r\n{}: {stamp}\r\n",
+            wire::RKYV,
+            wire::RKYV_BUILD_HEADER
+        )
+    })
 }
 
 fn own_build() -> BuildId {
@@ -219,8 +217,17 @@ impl Daemon {
         T::Archived: for<'a> CheckBytes<HighValidator<'a, rkyv::rancor::Error>>
             + rkyv::Deserialize<T, HighDeserializer<rkyv::rancor::Error>>,
     {
+        self.view_as(path, &own_build())
+    }
+
+    fn view_as<T>(&self, path: &str, id: &BuildId) -> Result<T, String>
+    where
+        T: DeserializeOwned + Archive,
+        T::Archived: for<'a> CheckBytes<HighValidator<'a, rkyv::rancor::Error>>
+            + rkyv::Deserialize<T, HighDeserializer<rkyv::rancor::Error>>,
+    {
         let raw = self
-            .exchange("GET", path, &archive_headers(&own_build()), "")
+            .exchange("GET", path, &archive_headers(id), "")
             .map_err(|error| error.to_string())?;
         if raw.reply.status != 200 {
             return Err(failure(raw.reply).to_string());
@@ -371,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn a_view_reads_rkyv_or_json_and_keeps_a_build_refusal() {
+    fn a_view_reads_rkyv_or_json_and_names_only_its_rkyv_build() {
         let dir = PathBuf::from("/tmp").join(format!("obgv-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let view = DiffView {
@@ -383,7 +390,7 @@ mod tests {
         let replies = [
             archived,
             b"HTTP/1.0 200 OK\r\n\r\n{\"repos\":[],\"note\":\"nothing\"}".to_vec(),
-            b"HTTP/1.0 409 Conflict\r\n\r\n{\"error\":\"version mismatch\"}".to_vec(),
+            b"HTTP/1.0 500 Error\r\n\r\n{\"error\":\"diff read aborted\"}".to_vec(),
         ];
         let listener = UnixListener::bind(dir.join("s.sock")).expect("binds");
         let server = std::thread::spawn(move || {
@@ -395,16 +402,24 @@ mod tests {
             })
         });
         let daemon = daemon_in(&dir);
+        let id = BuildId {
+            version: "v1".to_owned(),
+            build_time: Some(7.0),
+        };
 
-        assert_eq!(daemon.view::<DiffView>("/view/diff/w"), Ok(view.clone()));
-        assert_eq!(daemon.view::<DiffView>("/view/diff/w"), Ok(view));
         assert_eq!(
-            daemon.view::<DiffView>("/view/diff/w"),
-            Err("server answered 409: version mismatch".to_owned())
+            daemon.view_as::<DiffView>("/view/diff/w", &id),
+            Ok(view.clone())
+        );
+        assert_eq!(daemon.view_as::<DiffView>("/view/diff/w", &id), Ok(view));
+        assert_eq!(
+            daemon.view_as::<DiffView>("/view/diff/w", &id),
+            Err("server answered 500: diff read aborted".to_owned())
         );
         for head in server.join().expect("server") {
             assert!(head.contains("accept: application/x-rkyv\r\n"), "{head}");
-            assert!(head.contains("x-overbridge-version: "), "{head}");
+            assert!(head.contains("x-overbridge-rkyv-build: v1 7\r\n"), "{head}");
+            assert!(!head.contains("x-overbridge-version"), "{head}");
         }
         std::fs::remove_dir_all(&dir).expect("removes");
     }

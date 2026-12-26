@@ -1,7 +1,3 @@
-pub const VERSION_HEADER: &str = "x-overbridge-version";
-/// The caller's build time (seconds since epoch), sent only when it has one.
-pub const BUILD_HEADER: &str = "x-overbridge-build";
-
 /// The identity a client and the server compare.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildId {
@@ -16,6 +12,12 @@ impl BuildId {
     pub fn parse_time(raw: Option<&str>) -> Option<f64> {
         let count: f64 = raw?.trim().parse().ok()?;
         (count.is_finite() && count > 0.0).then_some(count)
+    }
+
+    #[must_use]
+    pub fn stamp(&self) -> Option<String> {
+        self.build_time
+            .map(|time| format!("{} {time}", self.version))
     }
 }
 

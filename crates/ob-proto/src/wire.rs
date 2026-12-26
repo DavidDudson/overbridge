@@ -6,6 +6,7 @@ use rkyv::util::AlignedVec;
 use rkyv::{Archive, Deserialize, Serialize};
 
 pub const RKYV: &str = "application/x-rkyv";
+pub const RKYV_BUILD_HEADER: &str = "x-overbridge-rkyv-build";
 
 #[expect(clippy::missing_errors_doc, reason = "the error is rkyv's own")]
 pub fn encode<T>(value: &T) -> Result<Vec<u8>, Error>

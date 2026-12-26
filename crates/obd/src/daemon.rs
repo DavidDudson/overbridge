@@ -780,7 +780,7 @@ async fn diff_view(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> 
     let local = core.diffs().zip(crate::local_run::local_of(path));
     let menu = core.diffs().zip(crate::menu_run::menu_of(path));
     if let Some((handle, ws)) = diff {
-        let rkyv = crate::diff_run::wants_rkyv(req.headers());
+        let rkyv = crate::diff_run::wants_rkyv(req.headers(), core.stamp().as_deref());
         return crate::diff_run::answer(handle, ws, query, rkyv).await;
     }
     let answered = if let Some((handle, ws)) = local {
