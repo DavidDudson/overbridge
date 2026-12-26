@@ -6,6 +6,7 @@ on:
 permissions:
   contents: read
 
+# Its own workflow, so a slow macOS runner never holds release.yml's concurrency group and delays the next release.
 jobs:
   build:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -41,6 +42,7 @@ jobs:
           ASSETS: ${{ runner.temp }}/assets
         run: gh release upload "$GITHUB_REF_NAME" "$ASSETS"/*.tar.gz "$ASSETS"/*.sha256 --repo "$GITHUB_REPOSITORY" --clobber
 
+  # Commits the formula to the Homebrew tap; skipped until HOMEBREW_TAP_TOKEN is set, so a release never fails without it.
   tap:
     needs: attach
     if: "!contains(github.ref_name, '-nightly.')"
@@ -64,6 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # A slow build of an older release must not move the formula back.
           latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           if [ "$latest" != "$GITHUB_REF_NAME" ]; then echo "$latest is newer; leaving the formula"; exit 0; fi
           VERSION="${GITHUB_REF_NAME#v}"

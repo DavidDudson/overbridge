@@ -111,6 +111,7 @@ jobs:
           sha=$(git rev-parse HEAD)
           git push -qf origin "HEAD:refs/heads/release-tmp/$tag"
           trap 'git push -q origin ":refs/heads/release-tmp/$tag"' EXIT
+          # A draft has no tag: it goes public, and the tag appears, only once the Linux assets are attached.
           gh release create "$tag" "$ASSETS"/*.tar.gz "$ASSETS"/*.sha256 --repo "$GITHUB_REPOSITORY" \
             --target "$sha" --generate-notes --notes-start-tag "$LAST" "${flags[@]}" --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
