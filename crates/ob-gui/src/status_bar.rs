@@ -18,6 +18,7 @@ use ob_proto::gui::{Apps, Components, RunStatus};
 use ob_proto::identity::BuildId;
 use ob_units::{Duration as Span, Millis};
 
+use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::overlays::tooltip;
@@ -295,15 +296,13 @@ struct Draw {
 impl Draw {
     /// Only an item that opens a screen looks clickable.
     fn item(&self, id: impl Into<SharedString>, opens: Option<Screen>) -> Stateful<Div> {
-        let hover = paint(&self.theme, Some(Token::Hull));
         let id: SharedString = id.into();
         let selector = id.clone();
         row(space::S4)
             .id(id)
             .debug_selector(move || selector.to_string())
             .when_some(self.on_open.clone().zip(opens), |item, (open, screen)| {
-                item.cursor_pointer()
-                    .hover(move |style| style.bg(hover))
+                item.clickable(&self.theme)
                     .on_click(move |_, window, cx| open(screen, window, cx))
             })
     }

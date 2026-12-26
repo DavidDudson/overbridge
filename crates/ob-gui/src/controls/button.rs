@@ -1,3 +1,4 @@
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, ElementId, FocusHandle, FontWeight, IntoElement, ParentElement as _,
     RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -10,6 +11,8 @@ use ob_gui_api::{Theme, Token};
 use super::{paint, ring_token, ringed};
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
+
+const PRIMARY_HOVER_OPACITY: f32 = 0.8;
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -64,10 +67,12 @@ const fn look(variant: Variant, disabled: bool) -> Look {
             hover_border: border,
         };
     }
-    let (hover_fill, hover_border) = match variant {
-        Variant::Primary => (fill, Some(Token::InkBright)),
-        Variant::Secondary | Variant::Ghost | Variant::Danger => (Some(Token::Hull), border),
+    // A button on a hovered row already sits on hull, so the border has to show the hover too.
+    let hover_fill = match variant {
+        Variant::Primary => fill,
+        Variant::Secondary | Variant::Ghost | Variant::Danger => Some(Token::Hull),
     };
+    let hover_border = Some(Token::InkBright);
     Look {
         fill,
         border,
@@ -182,12 +187,18 @@ impl RenderOnce for Button {
         } else {
             text::LABEL
         };
+        // Hull under `PrimaryInk` is unreadable in high contrast, so a primary dims its own fill.
+        let hover_opacity = if self.variant == Variant::Primary && !self.disabled {
+            PRIMARY_HOVER_OPACITY
+        } else {
+            1.0
+        };
         // The library takes a custom variant's hover border from its base colour.
         let variant = ButtonCustomVariant::new(cx)
             .color(colour(look.hover_border))
             .foreground(label)
-            .hover(colour(look.hover_fill))
-            .active(colour(look.hover_fill));
+            .hover(colour(look.hover_fill).opacity(hover_opacity))
+            .active(colour(look.hover_fill).opacity(hover_opacity));
         let content = div()
             .flex()
             .items_center()
@@ -222,6 +233,7 @@ impl RenderOnce for Button {
             .rounded(px(f32::from(radius::CONTROL)))
             .border_1()
             .border_color(colour(look.border))
+            .when(!self.disabled, gpui::Styled::cursor_pointer)
             .bg(colour(look.fill))
             .text_color(label)
             .child(content);
@@ -263,7 +275,7 @@ mod tests {
                 Some(Edge),
                 InkBright,
                 Some(Hull),
-                Some(Edge),
+                Some(InkBright),
             ),
             (
                 Variant::Ghost,
@@ -272,7 +284,7 @@ mod tests {
                 None,
                 InkBright,
                 Some(Hull),
-                None,
+                Some(InkBright),
             ),
             (
                 Variant::Danger,
@@ -281,7 +293,7 @@ mod tests {
                 Some(FAILED),
                 FAILED,
                 Some(Hull),
-                Some(FAILED),
+                Some(InkBright),
             ),
             (
                 Variant::Primary,

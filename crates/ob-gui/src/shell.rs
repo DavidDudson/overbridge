@@ -54,7 +54,9 @@ use crate::controller::{
     Controller, DIFF_KEY, MORE_KEY, OPEN_PALETTE, Outcome, SHELL_KEY, TOGGLE_SIDEBAR_KEY,
 };
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
+use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, Placement};
@@ -3898,15 +3900,13 @@ impl Shell {
 
     /// A click starts it.
     fn suggestion_row(&self, item: &WorkRow, row: Div, cx: &Context<'_, Self>) -> AnyElement {
-        let hull = rgb(self.theme.color(Token::Hull).hex());
         let call = start_call(&item.repo, &item.id);
 
         row.id(SharedString::from(format!(
             "suggested-{}-{}",
             item.repo, item.id
         )))
-        .cursor_pointer()
-        .hover(move |style| style.bg(hull))
+        .clickable(&self.theme)
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.carry_out(Outcome::Act(call.clone()), window, cx);
             cx.notify();
@@ -6122,7 +6122,16 @@ impl Shell {
                 pr_header::height(&self.header(), self.apps_present()),
             );
             let shell = cx.entity().downgrade();
-            let row = move |index: usize, line: Div| turn_row(shell.clone(), index, line);
+            let theme = &self.theme;
+            let cursor = parts
+                .rows
+                .as_deref()
+                .and_then(|rows| rows.iter().position(|row| row.selected));
+            let row = move |index: usize, line: Div| {
+                let line = line.clickable_unless(cursor == Some(index), theme);
+                turn_row(shell.clone(), index, line)
+            };
+            let summary_hover = paint(theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
             turns_drawer(&self.theme, budget, &parts, edge, &row).child(
                 div()
                     .id("turns-summary")
@@ -6132,6 +6141,8 @@ impl Shell {
                     .right_0()
                     .h(px(drawer_height(None, 0.0)))
                     .cursor_pointer()
+                    // It lies over the summary's text, so its fill lets that show through.
+                    .hover(move |style| style.bg(summary_hover))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
             )
         });
@@ -6469,9 +6480,10 @@ fn list_pointer(
     }
 }
 
+const SUMMARY_HOVER_OPACITY: f32 = 0.6;
+
 fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
     line.id(("turn-row", index))
-        .cursor_pointer()
         .on_click(move |_, window, cx| {
             shell
                 .update(cx, |shell, cx| shell.click_turns(index, window, cx))
