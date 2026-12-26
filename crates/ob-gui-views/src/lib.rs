@@ -25,6 +25,7 @@ mod perf_machine;
 mod perf_narrow;
 mod perf_pane;
 mod perf_procs;
+mod perf_runs;
 mod perf_sessions;
 mod perf_usage;
 mod proposal_diff;

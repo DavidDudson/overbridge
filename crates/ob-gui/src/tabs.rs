@@ -195,7 +195,11 @@ impl Tabs {
             ViewKey::Stats => open == Some(Tab::Perf),
             ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
-            ViewKey::CheckViews(_) => open == Some(Tab::Checks) && *key == self.checks.view_key(),
+            ViewKey::CheckViews(_) => match open {
+                Some(Tab::Checks) => *key == self.checks.view_key(),
+                Some(Tab::Perf) => *key == self.perf.runs_key(),
+                _ => false,
+            },
             ViewKey::Sidebar
             | ViewKey::Apps
             | ViewKey::Components
@@ -220,7 +224,7 @@ impl Tabs {
 
     pub(crate) fn views(&self, tab: Tab) -> Vec<ViewKey> {
         match tab {
-            Tab::Perf => self.perf.view_keys().to_vec(),
+            Tab::Perf => self.perf.view_keys(),
             Tab::Checks => vec![self.checks.view_key()],
             Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
             Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
@@ -255,7 +259,11 @@ impl Tabs {
             ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs | ViewKey::Checks => {
                 self.perf.refresh(&fetch, key)
             }
-            ViewKey::CheckViews(_) => *key == self.checks.view_key() && self.checks.refresh(&fetch),
+            ViewKey::CheckViews(_) => {
+                let checks = *key == self.checks.view_key() && self.checks.refresh(&fetch);
+                // Both tabs may read the same runs.
+                self.perf.refresh(&fetch, key) || checks
+            }
             ViewKey::Worklist | ViewKey::WorklistScope(_) => {
                 *key == self.work.view_key() && self.work.refresh(&fetch)
             }

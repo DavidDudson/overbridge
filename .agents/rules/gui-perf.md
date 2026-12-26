@@ -21,3 +21,4 @@ paths:
 - Build the Perf models (`ob_proto::gui::perf`) in `ob_perf::gui`, not `ob-view`, so their order and figures are the pane's own. `obd`'s `perf_view.rs` serves them.
 - Send where overbridge acts on load (`PerfMachine.thresholds`) from obd (`perf_thresholds.rs`), read from the root config; a pane never reads config. A new level is a row there.
 - Decide what marks a Perf row (its problem and filter chips) in `ob_perf`'s `marks.rs`, and send it as `PerfMarks`; a pane filters on the marks and judges no threshold itself.
+- Check runs is the exception: it reads `/view/checks/runs/<window>` and marks a run slow in the pane (`perf_runs.rs`), since a key steps that threshold. Read it only while the view shows.

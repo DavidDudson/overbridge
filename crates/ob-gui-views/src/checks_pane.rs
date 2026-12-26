@@ -513,7 +513,7 @@ fn described(row: &ChecksRow) -> String {
     plain(&format!("{}/{}: {}", cell(1), cell(2), cell(6)))
 }
 
-const fn token(tone: ChecksTone) -> Token {
+pub(crate) const fn token(tone: ChecksTone) -> Token {
     match tone {
         ChecksTone::Plain | ChecksTone::Unknown => Token::Ink,
         ChecksTone::Ok => Token::StatusDone,
