@@ -513,6 +513,75 @@ fn docs_allowlist_names_the_file() -> Result<(), String> {
     Ok(())
 }
 
+const FAKE_GH: &str = r#"
+gh() {
+  local arg number=
+  for arg in "$@"; do
+    case $arg in number=*) number=${arg#number=} ;; esac
+  done
+  case "$1 $2" in
+    "api graphql")
+      if [ -n "$number" ]; then
+        cat "$FAKE/parent-$number.json"
+      else
+        cat "$FAKE/open.json"
+        echo '{"data":{"repository":{"issues":{"nodes":[]}}}}' >"$FAKE/open.json"
+      fi
+      ;;
+    *) echo "$2 $3" >>"$FAKE/calls" ;;
+  esac
+}
+"#;
+
+fn close_parents(replies: &[(&str, &str)], reopened: &str) -> Result<String, String> {
+    let fake = tempfile::tempdir().map_err(|error| error.to_string())?;
+    for (file, reply) in replies.iter().chain(&[("gh.sh", FAKE_GH), ("calls", "")]) {
+        fs::write(fake.path().join(file), reply).map_err(|error| error.to_string())?;
+    }
+    let dir = fake.path().to_str().ok_or("path is not UTF-8")?;
+    let source = format!("{dir}/gh.sh");
+    let env = [
+        ("BASH_ENV", source.as_str()),
+        ("FAKE", dir),
+        ("GITHUB_REPOSITORY", "owner/name"),
+        ("REOPENED", reopened),
+    ];
+    let (code, _, err) = run_script("close-parents.sh", &[], "", &env)?;
+    assert_eq!(code, 0, "{err}");
+
+    fs::read_to_string(fake.path().join("calls")).map_err(|error| error.to_string())
+}
+
+#[test]
+fn only_a_parent_with_nothing_left_is_closed() -> Result<(), String> {
+    let open = r#"{"data":{"repository":{"issues":{"nodes":[
+        {"number":1,"body":"- [x] done","subIssuesSummary":{"total":2,"completed":2}},
+        {"number":2,"body":"","subIssuesSummary":{"total":2,"completed":1}},
+        {"number":3,"body":"","subIssuesSummary":{"total":0,"completed":0}},
+        {"number":4,"body":"Acceptance\n- [ ] verify","subIssuesSummary":{"total":1,"completed":1}}
+    ]}}}}"#;
+
+    assert_eq!(close_parents(&[("open.json", open)], "")?, "close 1\n");
+    Ok(())
+}
+
+#[test]
+fn a_reopened_child_reopens_only_parents_closed_as_completed() -> Result<(), String> {
+    let parent = |number: u32, reason: &str| {
+        format!(
+            r#"{{"data":{{"repository":{{"issue":{{"parent":{{"number":{number},"state":"CLOSED","stateReason":"{reason}"}}}}}}}}}}"#
+        )
+    };
+    let (of_ten, of_nine) = (parent(9, "COMPLETED"), parent(8, "NOT_PLANNED"));
+    let replies = [
+        ("parent-10.json", of_ten.as_str()),
+        ("parent-9.json", of_nine.as_str()),
+    ];
+
+    assert_eq!(close_parents(&replies, "10")?, "reopen 9\n");
+    Ok(())
+}
+
 /// The one file that may spell a colour.
 const TOKEN_MODULE: &str = "crates/ob-gui-api/src/theme.rs";
 
