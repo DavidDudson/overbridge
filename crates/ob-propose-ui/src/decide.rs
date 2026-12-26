@@ -11,7 +11,8 @@ use ob_propose::{Status, lock_decisions};
 use crate::act::{ActDeps, act_noted};
 use crate::ui::Action;
 
-const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]";
+const USAGE: &str =
+    "usage: propose-ui decide <id> <rev> <approve|deny|change|edit|rewrite> [--note text]";
 
 type Parsed = (u64, u64, Action, Option<String>);
 
@@ -34,6 +35,7 @@ fn parse(words: &[String]) -> Result<Parsed, String> {
         ("deny", note) => (Action::Deny, note),
         ("edit", None) => (Action::Edit, None),
         ("change", Some(note)) => (Action::Change(note), None),
+        ("rewrite", Some(body)) => (Action::Rewrite(body), None),
         _ => return Err(USAGE.to_owned()),
     };
 
@@ -66,7 +68,10 @@ mod tests {
     use std::cell::RefCell;
     use std::path::Path;
 
-    use ob_propose::{ApplyMode, Kind, ModelError, NewProposal, add, read_batch, update_batch};
+    use ob_propose::{
+        ApplyMode, Kind, ModelError, NewProposal, NewReply, ReplyTarget, add, add_reply,
+        read_batch, update_batch,
+    };
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -94,6 +99,8 @@ mod tests {
         applies: RefCell<Vec<ApplyMode>>,
         typed: RefCell<Vec<String>>,
         fail_apply: bool,
+        sent: RefCell<Vec<(String, String)>>,
+        refuse_send: bool,
     }
 
     fn run(world: &World, meta: &Path, text: &str) -> Result<String, String> {
@@ -105,6 +112,13 @@ mod tests {
             world.typed.borrow_mut().push(text.to_owned());
             true
         };
+        let send = |reply: &ReplyTarget| {
+            world
+                .sent
+                .borrow_mut()
+                .push((reply.thread.clone(), reply.body.clone()));
+            world.refuse_send.then(|| "offline".to_owned())
+        };
         let deps = ActDeps {
             meta,
             ws: WS,
@@ -112,6 +126,7 @@ mod tests {
             edit: &|_file, _line| None,
             alive: &|_pid| false,
             type_text: &type_text,
+            send: &send,
         };
 
         decide(&deps, &words(text))
@@ -122,7 +137,62 @@ mod tests {
             applies: RefCell::new(vec![]),
             typed: RefCell::new(vec![]),
             fail_apply,
+            sent: RefCell::new(vec![]),
+            refuse_send: false,
         }
+    }
+
+    fn seeded_reply(meta: &Path) {
+        let new = NewReply {
+            thread: "PRRT_1".to_owned(),
+            place: "o/r#7 a.rs:4".to_owned(),
+            comments: vec![("ann".to_owned(), "why?".to_owned())],
+            body: "because".to_owned(),
+            why: "answers it".to_owned(),
+        };
+
+        update_batch::<ModelError>(meta, WS, |batch| Ok(add_reply(&batch, new).0)).expect("seed");
+    }
+
+    #[test]
+    fn a_reply_is_sent_only_on_approval_and_as_last_rewritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let item = world(false);
+
+        seeded_reply(dir.path());
+        let rewritten = run(&item, dir.path(), "1 0 rewrite --note fixed");
+        let unsent = item.sent.borrow().len();
+        let stale = run(&item, dir.path(), "1 0 approve");
+        let approved = run(&item, dir.path(), "1 1 approve");
+
+        assert_eq!(
+            (rewritten, unsent, stale.is_err(), approved),
+            (Ok("pending".to_owned()), 0, true, Ok("approved".to_owned()))
+        );
+        assert_eq!(
+            *item.sent.borrow(),
+            vec![("PRRT_1".to_owned(), "fixed".to_owned())]
+        );
+        assert_eq!(
+            read_batch(dir.path(), WS).proposals[0].diff,
+            "@@ o/r#7 a.rs:4 @@\n ann wrote:\n   why?\n+fixed"
+        );
+    }
+
+    #[test]
+    fn a_denied_reply_is_never_sent_and_a_failed_send_stays_pending() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut item = world(false);
+
+        item.refuse_send = true;
+        seeded_reply(dir.path());
+        let failed = run(&item, dir.path(), "1 0 approve");
+        let denied = run(&item, dir.path(), "1 0 deny");
+
+        assert_eq!(
+            (failed, denied, item.sent.borrow().len()),
+            (Err("offline".to_owned()), Ok("denied".to_owned()), 1)
+        );
     }
 
     #[test]
@@ -218,6 +288,7 @@ mod tests {
                     edit: &|_, _| None,
                     alive: &|_| false,
                     type_text: &type_text,
+                    send: &|_| None,
                 },
                 &words,
             );
@@ -276,6 +347,7 @@ mod tests {
             edit: &|_, _| None,
             alive: &|_| false,
             type_text: &|_| true,
+            send: &|_| None,
         };
 
         seeded(meta);

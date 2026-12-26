@@ -75,27 +75,28 @@ values! {
     ROW = 28,
     /// Per tree level.
     TREE_INDENT = 18,
-    CARD = 58,
+    CARD = 64,
     CARD_COMPACT = 36,
-    CARD_TALL = 80,
+    CARD_TALL = 88,
     /// Between a workspace card's plate and its lines, and after the lines.
-    CARD_GAP = 10,
+    CARD_GAP = 12,
     PRIORITY_ICON = 14,
     HOVER_CARD = 378,
     HOVER_LABEL = 72,
     TRACK_STEP = 8,
     STATE_PLATE = 28,
-    CONTROL = 28,
+    CONTROL = 32,
+    CONTROL_BAR = 28,
     /// Widest transcript prose and rows.
     READING = 720,
     TOOL_ROW = 24,
-    DRAWER_PAD = 10,
+    DRAWER_PAD = 12,
     MIN_TERMINAL = 120,
     VERB_COLUMN = 48,
     PICKER = 160,
-    BUTTON_PAD = 10,
-    TITLE_BAR = 36,
-    PANE_HEADER = 32,
+    BUTTON_PAD = 16,
+    TITLE_BAR = 44,
+    PANE_HEADER = 40,
     BLOCK_HEAD = 32,
     BADGE = 20,
     VACANT = 560,
@@ -111,7 +112,7 @@ values! {
     TRACK_GAP = 1,
     TAB_UNDERLINE = 3,
     /// Top border included.
-    STATUS_BAR = 25,
+    STATUS_BAR = 29,
     STATUS_MARK = 8,
     /// Shows how much of a usage limit is spent.
     USAGE_RING = 14,
@@ -136,6 +137,7 @@ values! {
     FILTER_FIELD = 280,
     PERF_NAV = 200,
     TABLE_NUMBER = 96,
+    TABLE_TEXT = 144,
 }
 
 values! {
@@ -174,10 +176,14 @@ pub mod running {
     pub const APP_MIN: f32 = 120.0;
     pub const SAID_MAX: f32 = 120.0;
     pub const PORT: f32 = 64.0;
-    pub const OWNER: f32 = 220.0;
-    pub const STATUS: f32 = 170.0;
+    pub const OWNER: f32 = 140.0;
+    pub const STARTED: f32 = 72.0;
+    pub const CPU: f32 = 48.0;
+    pub const MEMORY: f32 = 72.0;
+    pub const UP: f32 = 56.0;
+    pub const STATUS: f32 = 150.0;
     pub const PROBLEM: f32 = 220.0;
-    pub const ACTIONS: f32 = 240.0;
+    pub const ACTIONS: f32 = 180.0;
     pub const PANEL: f32 = 380.0;
     pub const PANEL_BELOW: f32 = 280.0;
     pub const FACT: f32 = 72.0;

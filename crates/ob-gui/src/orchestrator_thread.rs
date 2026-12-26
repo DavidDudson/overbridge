@@ -10,6 +10,7 @@ use ob_gui_chat::{Block, ChatEvent, Tool, Transcript};
 use serde::Deserialize;
 
 use crate::fonts::Typeset as _;
+use crate::orchestrator_question::Asked;
 use crate::shell::Shell;
 use crate::thread::message::{Author, Message};
 use crate::thread::tool_call::{Outcome, ToolCall};
@@ -22,6 +23,14 @@ struct Read {
     events: Vec<ChatEvent>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Answering {
+    Ignored,
+    Failed,
+    Answered,
+    Typing,
+}
+
 #[derive(Default)]
 pub(crate) struct OrchestratorThread {
     body: String,
@@ -30,10 +39,11 @@ pub(crate) struct OrchestratorThread {
     seen: bool,
     open: HashSet<(String, bool)>,
     all: HashSet<String>,
+    sent: Option<String>,
     scroll: ScrollHandle,
 }
 
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .filter(|ch| matches!(ch, '\n' | '\t') || !ch.is_control())
         .collect()
@@ -76,14 +86,40 @@ impl OrchestratorThread {
         self.terminal = terminal;
     }
 
+    pub(crate) fn choose(&mut self, number: usize, send: impl FnOnce(&str) -> bool) -> Answering {
+        let Some(asked) = Asked::pending(self.transcript.blocks()) else {
+            return Answering::Ignored;
+        };
+        let Some(last) = asked.numbers() else {
+            return Answering::Ignored;
+        };
+        if !(1..=last).contains(&number) || self.sent.as_ref() == Some(&asked.id) {
+            return Answering::Ignored;
+        }
+        if !send(&number.to_string()) {
+            return Answering::Failed;
+        }
+        if number == last {
+            return Answering::Typing;
+        }
+        self.sent = Some(asked.id);
+
+        Answering::Answered
+    }
+
     pub(crate) fn render(&self, theme: &Theme, shell: &WeakEntity<Shell>) -> AnyElement {
         let blocks = self.transcript.blocks();
         let first = blocks.len().saturating_sub(SHOWN);
+        let asked = Asked::pending(blocks);
+        let settled = blocks.len().saturating_sub(usize::from(asked.is_some()));
         let turns = blocks
             .iter()
             .enumerate()
+            .take(settled)
             .skip(first)
             .filter_map(|(index, block)| self.turn(index, block, theme, shell));
+        let question =
+            asked.map(|asked| asked.render(self.sent.as_ref() == Some(&asked.id), theme, shell));
 
         div()
             .id("orchestrator-thread")
@@ -95,6 +131,7 @@ impl OrchestratorThread {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .children(turns)
+            .children(question)
             .into_any_element()
     }
 
@@ -226,6 +263,44 @@ mod tests {
         thread.apply(Ok(r#"{"events":[]}"#.to_owned()));
 
         assert!(thread.shown());
+    }
+
+    #[test]
+    fn a_number_answers_the_pending_question_once() {
+        let asked = r#"{"events":[{"type":"tool-start","id":"q1","name":"AskUserQuestion","input":"{\"questions\":[{\"question\":\"Go?\",\"options\":[{\"label\":\"Yes\"},{\"label\":\"No\"}]}]}"}]}"#;
+        let mut thread = OrchestratorThread::default();
+        thread.apply(Ok(asked.to_owned()));
+        let mut typed = String::new();
+        let mut choose = |thread: &mut OrchestratorThread, number, up| {
+            thread.choose(number, |keys| {
+                typed.push_str(keys);
+                up
+            })
+        };
+
+        let got = [
+            choose(&mut thread, 0, true),
+            choose(&mut thread, 4, true),
+            choose(&mut thread, 3, true),
+            choose(&mut thread, 2, false),
+            choose(&mut thread, 2, true),
+            choose(&mut thread, 1, true),
+        ];
+
+        assert_eq!(
+            (got, typed.as_str()),
+            (
+                [
+                    Answering::Ignored,
+                    Answering::Ignored,
+                    Answering::Typing,
+                    Answering::Failed,
+                    Answering::Answered,
+                    Answering::Ignored
+                ],
+                "322"
+            )
+        );
     }
 
     #[test]

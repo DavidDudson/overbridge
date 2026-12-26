@@ -32,7 +32,7 @@ pub(crate) struct Loaded {
 }
 
 /// Nothing for a repo it could not read.
-fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocus>> {
+pub(crate) fn focus_of(files: &[FileDiff], notes: Option<DiffNotes>) -> Vec<Option<FileFocus>> {
     let Some(notes) = notes else {
         return files.iter().map(|_file| None).collect();
     };
@@ -123,6 +123,7 @@ impl Loader {
                 name: repo.repo,
                 error,
                 files: parsed.len(),
+                head: None,
             });
             files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
         }
@@ -558,7 +559,9 @@ mod tests {
         let headers: Vec<(String, usize, Option<String>)> = rows
             .into_iter()
             .filter_map(|row| match row {
-                ListRow::Repo { name, files, error } => Some((name, files, error)),
+                ListRow::Repo {
+                    name, files, error, ..
+                } => Some((name, files, error)),
                 ListRow::File { .. } => None,
             })
             .collect();

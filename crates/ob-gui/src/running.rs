@@ -1,10 +1,12 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers};
 use ob_gui_views::FetchError;
-use ob_proto::gui::{AppRow, Apps, LeftOver, RunStatus};
+use ob_proto::gui::{AppRow, AppStarter, AppUsage, Apps, AppsUsage, LeftOver, RunStatus};
 
 use crate::apps_menu::{self, Row};
+use crate::fleet;
 use crate::pr_log::State;
 use crate::status_bar;
 
@@ -13,10 +15,57 @@ pub(crate) const NO_APPS: &str = "No repo has apps to run.";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub(crate) app: Row,
+    pub(crate) figures: Option<Figures>,
     pub(crate) owner: String,
     pub(crate) goes_to: Option<String>,
     pub(crate) problem: Option<&'static str>,
     pub(crate) left_over: bool,
+    pub(crate) started_by: Option<AppStarter>,
+    started_at_ms: Option<u64>,
+    preferred_port: Option<u16>,
+}
+
+pub(crate) const fn starter_name(starter: Option<AppStarter>) -> Option<&'static str> {
+    match starter {
+        Some(AppStarter::User) => Some("you"),
+        Some(AppStarter::Agent) => Some("an agent"),
+        Some(AppStarter::Unknown) | None => None,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Figures {
+    pub(crate) cpu: String,
+    pub(crate) memory: String,
+    pub(crate) up: String,
+}
+
+fn memory(kb: u64) -> String {
+    const MIB: u64 = 1024;
+    const GIB: u64 = 1024 * MIB;
+    match kb {
+        0..MIB => format!("{kb} KB"),
+        _ if kb.saturating_add(MIB / 2) / MIB < 1024 => {
+            format!("{} MB", kb.saturating_add(MIB / 2) / MIB)
+        }
+        _ => {
+            let tenths = kb.saturating_mul(10).saturating_add(GIB / 2) / GIB;
+            format!("{}.{} GB", tenths / 10, tenths % 10)
+        }
+    }
+}
+
+fn figures(used: &AppUsage) -> Figures {
+    Figures {
+        cpu: used
+            .cpu_pct
+            .map_or_else(String::new, |cpu| format!("{:.0}%", cpu.get())),
+        memory: memory(used.memory_kb),
+        up: match used.up_seconds {
+            0..60 => "<1m".to_owned(),
+            seconds => fleet::age(seconds),
+        },
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,17 +103,55 @@ impl Entry {
         )
     }
 
-    pub(crate) fn facts(&self) -> Vec<(&'static str, String)> {
-        let address = self.app.url.as_deref().map(printable);
+    fn started(&self, now_ms: u64) -> Option<String> {
+        let by = starter_name(self.started_by)?;
+        let ago = self.started_at_ms.map(|at| {
+            let secs = now_ms.saturating_sub(at) / 1000;
 
-        vec![
+            match fleet::age(secs).as_str() {
+                "now" => ", just now".to_owned(),
+                age => format!(", {age} ago"),
+            }
+        });
+
+        Some(format!("by {by}{}", ago.unwrap_or_default()))
+    }
+
+    fn port_reason(&self) -> Option<String> {
+        let (port, preferred) = self.app.port.zip(self.preferred_port)?;
+
+        Some(if port == preferred {
+            format!(":{port}, the usual one")
+        } else {
+            format!(":{port}, as :{preferred} was taken")
+        })
+    }
+
+    pub(crate) fn facts(&self, now_ms: u64) -> Vec<(&'static str, String)> {
+        let address = self.app.url.as_deref().map(printable);
+        let status = self.figures.as_ref().map_or_else(
+            || self.app.state.to_owned(),
+            |used| {
+                let cpu = match used.cpu.as_str() {
+                    "" => String::new(),
+                    cpu => format!("{cpu} CPU, "),
+                };
+
+                format!("{}, {cpu}{}, up {}", self.app.state, used.memory, used.up)
+            },
+        );
+        let mut facts = vec![
             (
                 "Address",
                 address.unwrap_or_else(|| "not serving".to_owned()),
             ),
             ("Runs in", printable(&self.app.dir)),
-            ("Status", self.app.state.to_owned()),
-        ]
+            ("Status", status),
+        ];
+        facts.extend(self.started(now_ms).map(|started| ("Started", started)));
+        facts.extend(self.port_reason().map(|reason| ("Port", reason)));
+
+        facts
     }
 }
 
@@ -84,6 +171,7 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
 
     Entry {
         app: row,
+        figures: None,
         owner: printable(&if main {
             format!("{} · {}", app.owner, app.repo)
         } else {
@@ -92,12 +180,16 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
         goes_to: (!main && app.left_over != Some(LeftOver::Gone)).then(|| app.workspace.clone()),
         problem: problem(app),
         left_over: app.left_over.is_some(),
+        started_by: app.started_by,
+        started_at_ms: app.started_at_ms,
+        preferred_port: app.preferred_port,
     }
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Running {
     apps: Option<Apps>,
+    usage: HashMap<(String, String, String), AppUsage>,
     unreadable: bool,
     selected: Option<(String, String, String)>,
     failure: Option<String>,
@@ -124,11 +216,53 @@ impl Running {
         changed
     }
 
+    pub(crate) fn apply_usage(&mut self, body: &Result<String, FetchError>) -> bool {
+        let read = body
+            .as_ref()
+            .ok()
+            .and_then(|text| serde_json::from_str::<AppsUsage>(text).ok());
+        let usage = read.map_or_else(HashMap::new, |read| {
+            read.rows
+                .into_iter()
+                .map(|row| {
+                    let key = (row.workspace.clone(), row.repo.clone(), row.id.clone());
+
+                    (key, row)
+                })
+                .collect()
+        });
+        let before = (self.entries(), self.total_memory());
+        self.usage = usage;
+
+        before != (self.entries(), self.total_memory())
+    }
+
+    fn used(&self, app: &Row) -> Option<&AppUsage> {
+        let (workspace, repo, id) = app.key();
+
+        self.usage
+            .get(&(workspace.to_owned(), repo.to_owned(), id.to_owned()))
+            .filter(|_| app.on)
+    }
+
+    pub(crate) fn total_memory(&self) -> Option<String> {
+        let used: Vec<u64> = self
+            .entries()
+            .iter()
+            .filter_map(|entry| Some(self.used(&entry.app)?.memory_kb))
+            .collect();
+
+        (!used.is_empty()).then(|| memory(used.iter().sum()))
+    }
+
     pub(crate) fn entries(&self) -> Vec<Entry> {
         let Some(apps) = &self.apps else {
             return Vec::new();
         };
         let mut entries: Vec<Entry> = apps.rows.iter().map(|app| entry(app, &apps.rows)).collect();
+        for entry in &mut entries {
+            entry.figures = self.used(&entry.app).map(figures);
+        }
         entries.sort_by_key(|entry| !entry.app.on);
 
         entries
@@ -232,11 +366,7 @@ impl Running {
     }
 
     pub(crate) fn failed(&mut self, verb: &str, row: &Row, said: &str) {
-        let said = printable(&format!(
-            "{verb} {} failed: {}",
-            row.label,
-            said.trim_end()
-        ));
+        let said = printable(&format!("{verb} {} failed: {}", row.label, said.trim_end()));
         self.failure = Some(match self.failure.take() {
             Some(earlier) => format!("{earlier}\n{said}"),
             None => said,
@@ -390,6 +520,56 @@ mod tests {
             ]
         );
         assert_eq!(loaded().count(), Some(2));
+    }
+
+    #[test]
+    fn memory_takes_the_unit_its_rounded_figure_fits() {
+        assert_eq!(
+            [512, 153_600, 1_048_063, 1_048_064, 1_572_864].map(memory),
+            ["512 KB", "150 MB", "1023 MB", "1.0 GB", "1.5 GB"]
+        );
+    }
+
+    #[test]
+    fn a_running_app_shows_its_figures_and_adds_to_the_total() {
+        const USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
+        let mut running = loaded();
+
+        assert_eq!(running.total_memory(), None);
+        assert!(running.apply_usage(&Ok(USAGE.to_owned())));
+        assert!(!running.apply_usage(&Ok(USAGE.to_owned())));
+
+        let shown: Vec<_> = running
+            .entries()
+            .into_iter()
+            .filter_map(|entry| {
+                let figures = entry.figures?;
+
+                Some((entry.owner, figures.cpu, figures.memory, figures.up))
+            })
+            .collect();
+        let shown: Vec<_> = shown
+            .iter()
+            .map(|(owner, cpu, memory, up)| {
+                (owner.as_str(), cpu.as_str(), memory.as_str(), up.as_str())
+            })
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                ("w1", "38%", "150 MB", "10m"),
+                ("w1", "12%", "1.5 GB", "<1m"),
+                ("review-7", "0%", "512 KB", "15m"),
+            ]
+        );
+        assert_eq!(running.total_memory(), Some("1.6 GB".to_owned()));
+        assert_eq!(
+            running.selected().map(|entry| entry.facts(0)[2].clone()),
+            Some(("Status", "running, 38% CPU, 150 MB, up 10m".to_owned()))
+        );
+        assert!(running.apply_usage(&Err(FetchError::Unavailable("502".to_owned()))));
+        assert_eq!(running.total_memory(), None);
     }
 
     #[test]
@@ -551,9 +731,37 @@ mod tests {
 
         assert_eq!(entry.title(), "Site on :3000");
         assert_eq!(
-            entry.facts()[0],
+            entry.facts(0)[0],
             ("Address", "http://localhost:3000/".to_owned())
         );
+    }
+
+    #[test]
+    fn the_panel_says_who_started_it_and_why_it_has_its_port() {
+        for (by, preferred, started, port) in [
+            (
+                AppStarter::User,
+                3000,
+                "by you, 5m ago",
+                ":3000, the usual one",
+            ),
+            (
+                AppStarter::Agent,
+                3001,
+                "by an agent, 5m ago",
+                ":3000, as :3001 was taken",
+            ),
+        ] {
+            let mut entry = loaded().selected().expect("a selection");
+            entry.started_by = Some(by);
+            entry.started_at_ms = Some(1_000);
+            entry.preferred_port = Some(preferred);
+
+            assert_eq!(
+                entry.facts(301_000)[3..],
+                [("Started", started.to_owned()), ("Port", port.to_owned())]
+            );
+        }
     }
 
     #[test]

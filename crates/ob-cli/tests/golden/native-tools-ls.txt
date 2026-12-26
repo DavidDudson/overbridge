@@ -81,6 +81,7 @@ mcp__overbridge__review_mark [workspace]        overbridge review mark
 mcp__overbridge__ship_prepare [workspace]       overbridge ship prepare
 mcp__overbridge__propose_add [any]              overbridge propose add
 mcp__overbridge__propose_add_comments [any]     overbridge propose add-comments
+mcp__overbridge__propose_reply [workspace]      overbridge propose reply
 mcp__overbridge__propose_update [any]           overbridge propose update
 mcp__overbridge__propose_review [any]           overbridge propose review
 mcp__overbridge__propose_status [any]           overbridge propose status

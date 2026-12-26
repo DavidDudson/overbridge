@@ -1,6 +1,6 @@
 use ob_argv::ArgError;
 use ob_config::ConfigError;
-use ob_request_policy::WHY_MAX;
+use ob_request_policy::{CLAIM_MAX, WHY_MAX};
 
 use crate::reply::USAGE;
 use crate::store::StoreError;
@@ -19,6 +19,8 @@ pub(crate) enum CommandError {
     WhyMissing,
     #[error("--why is longer than {WHY_MAX} characters", WHY_MAX = WHY_MAX)]
     WhyLong,
+    #[error("{name} is longer than {CLAIM_MAX} characters", CLAIM_MAX = CLAIM_MAX)]
+    ClaimLong { name: &'static str },
     #[error("no command given\n{USAGE}", USAGE = USAGE)]
     NoCommand,
     #[error("--{name} expects a whole number of seconds, {min} or more (got '{text}')")]

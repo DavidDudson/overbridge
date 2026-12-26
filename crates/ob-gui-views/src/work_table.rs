@@ -8,6 +8,7 @@ use ob_worklist::{
 use crate::epics::EpicHead;
 use crate::lines::{Mark, Span, ViewLine};
 use crate::work_decor;
+use crate::work_people;
 use crate::worklist::{Ready, Row, epic_text, has_epic, natural_key};
 
 pub(crate) const LOWEST_PRIORITY: u8 = 3;
@@ -45,7 +46,12 @@ pub struct WorkTable {
 struct TicketColumn<'model> {
     weight: u8,
     sort: Column<Row<'model>>,
-    cell: fn(&Row<'model>, i64) -> Span,
+    cell: fn(&Row<'model>, &Seen<'_>) -> Span,
+}
+
+struct Seen<'a> {
+    now_ms: i64,
+    viewers: &'a [String],
 }
 
 fn number(value: usize) -> Cell {
@@ -89,7 +95,15 @@ fn ticket_span(row: &Row<'_>) -> Span {
     span
 }
 
-fn columns<'model>() -> [TicketColumn<'model>; 7] {
+fn columns<'model>() -> Vec<TicketColumn<'model>> {
+    ticket_columns()
+        .into_iter()
+        .chain(people_columns())
+        .chain([updated_column()])
+        .collect()
+}
+
+fn ticket_columns<'model>() -> [TicketColumn<'model>; 6] {
     [
         TicketColumn {
             weight: 12,
@@ -170,18 +184,84 @@ fn columns<'model>() -> [TicketColumn<'model>; 7] {
             },
             cell: |row, _| Span::new(epic_text(row.work), Token::InkMuted),
         },
+    ]
+}
+
+fn people_columns<'model>() -> [TicketColumn<'model>; 4] {
+    [
         TicketColumn {
-            weight: 9,
+            weight: 10,
             sort: Column {
-                id: "updated",
-                label: "Updated",
+                id: "owner",
+                label: "Owner",
+                kind: Kind::Text,
+                starts_asc: true,
+                value: |row| row.work.owner.as_deref().and_then(text),
+            },
+            cell: |row, _| work_people::owner_span(row.work),
+        },
+        TicketColumn {
+            weight: 14,
+            sort: Column {
+                id: "pr",
+                label: "PR",
+                kind: Kind::Number,
+                starts_asc: true,
+                value: |row| {
+                    row.work
+                        .pr
+                        .as_ref()
+                        .and_then(|pr| i64::try_from(pr.number).ok())
+                        .map(Cell::Number)
+                },
+            },
+            cell: |row, _| work_people::pr_span(row.work),
+        },
+        TicketColumn {
+            weight: 22,
+            sort: Column {
+                id: "reviewer",
+                label: "Reviewer",
+                kind: Kind::Text,
+                starts_asc: true,
+                value: |row| {
+                    let lead = work_people::lead_reviewer(row.work, row.viewers)?;
+
+                    text(work_people::name_of(row.viewers, &lead.login))
+                },
+            },
+            cell: |row, seen| work_people::reviewer_span(row.work, seen.viewers),
+        },
+        TicketColumn {
+            weight: 6,
+            sort: Column {
+                id: "frees",
+                label: "Frees",
                 kind: Kind::Number,
                 starts_asc: false,
-                value: |row| timestamp_order(&row.work.updated_at),
+                value: |row| {
+                    Some(work_people::frees_total(row.work))
+                        .filter(|total| *total > 0)
+                        .map(number)
+                },
             },
-            cell: |row, now_ms| Span::new(age(&row.work.updated_at, now_ms), Token::InkMuted),
+            cell: |row, _| work_people::frees_span(row.work),
         },
     ]
+}
+
+fn updated_column<'model>() -> TicketColumn<'model> {
+    TicketColumn {
+        weight: 9,
+        sort: Column {
+            id: "updated",
+            label: "Updated",
+            kind: Kind::Number,
+            starts_asc: false,
+            value: |row| timestamp_order(&row.work.updated_at),
+        },
+        cell: |row, seen| Span::new(age(&row.work.updated_at, seen.now_ms), Token::InkMuted),
+    }
 }
 
 fn visible<'model>(list: &Worklist) -> Vec<TicketColumn<'model>> {
@@ -272,6 +352,10 @@ pub(crate) fn heads(list: &Worklist, sort: SortState) -> Vec<TableHead> {
 pub(crate) fn cells(list: &Worklist, row: &Row<'_>, now_ms: i64) -> ViewLine {
     let silenced = row.work.ranking.as_ref().is_some_and(|rank| rank.silenced);
     let mut spans = Vec::new();
+    let seen = Seen {
+        now_ms,
+        viewers: &list.viewers,
+    };
 
     for column in visible(list) {
         if column.sort.id == TITLE {
@@ -281,7 +365,7 @@ pub(crate) fn cells(list: &Worklist, row: &Row<'_>, now_ms: i64) -> ViewLine {
                     .map(|name| work_decor::field(row.work, name)),
             );
         }
-        spans.push((column.cell)(row, now_ms));
+        spans.push((column.cell)(row, &seen));
     }
     if silenced {
         for span in &mut spans {

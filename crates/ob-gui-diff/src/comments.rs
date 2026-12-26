@@ -368,6 +368,7 @@ mod tests {
             name: name.to_owned(),
             error: None,
             files: 1,
+            head: None,
         });
         let at = HunkId { file: 1, hunk: 0 };
         let mut comments = Comments::default();

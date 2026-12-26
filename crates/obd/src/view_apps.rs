@@ -4,11 +4,11 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
-use ob_apps::{Found, Procs as _, Status, System, runs_under};
+use ob_apps::{Found, Procs as _, Record, Starter, Status, System, runs_under};
 use ob_config::{RootLayers, load_config_file, load_root_layers};
 use ob_guard::ship_ask::mark_live;
 use ob_proc::tree::is_gone;
-use ob_proto::gui::{LeftOver, RunStatus};
+use ob_proto::gui::{AppStarter, LeftOver, RunStatus};
 use ob_view::apps::{AppIn, CheckoutIn, Input};
 use serde_json::{Value, json};
 
@@ -120,6 +120,19 @@ fn left_over(root: &Path, ws: &str, record: Option<&Value>, status: Status) -> O
     finished.then_some(LeftOver::Finished)
 }
 
+const fn starter_word(starter: Starter) -> AppStarter {
+    match starter {
+        Starter::User => AppStarter::User,
+        Starter::Agent => AppStarter::Agent,
+    }
+}
+
+fn started_at(record: Option<Record>) -> Option<u64> {
+    record
+        .map(|record| record.started_at_ms)
+        .filter(|at| *at > 0)
+}
+
 fn app_of(
     root: &Path,
     ws: &str,
@@ -139,7 +152,8 @@ fn app_of(
         spec,
     };
     let status = ob_apps::status_of(root, &System, ws, &found);
-    let port = ob_apps::read_record(root, ws, repo, &found.spec.id).and_then(|record| record.port);
+    let recorded = ob_apps::read_record(root, ws, repo, &found.spec.id);
+    let port = recorded.and_then(|record| record.port);
     let url = (status != Status::Stopped)
         .then(|| ob_apps::url_of(found.spec.ready_url(), port))
         .flatten();
@@ -151,6 +165,9 @@ fn app_of(
         available,
         port,
         url,
+        started_by: recorded.and_then(|record| record.by).map(starter_word),
+        started_at_ms: started_at(recorded),
+        preferred_port: recorded.and_then(|record| record.preferred),
         dir: found
             .dir
             .join(&found.spec.dir)
@@ -212,6 +229,9 @@ fn gone_app(root: &Path, ws: &str, repo: &str, id: String) -> Option<AppIn> {
         available: true,
         port: record.port,
         url: ob_apps::url_of(None, record.port),
+        started_by: record.by.map(starter_word),
+        started_at_ms: started_at(Some(record)),
+        preferred_port: record.preferred,
         dir: root.join(ws).to_string_lossy().into_owned(),
         log: ob_apps::log_path(root, ws, repo, &id)
             .to_string_lossy()

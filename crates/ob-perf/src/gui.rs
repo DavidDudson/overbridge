@@ -530,6 +530,7 @@ fn process(found: &ProcNode) -> PerfProc {
         label: found.label.clone(),
         cpu_pct: Figure::from(found.cpu_percent),
         rss_kb: Figure::from(found.rss_kb),
+        elapsed_seconds: Figure::from(found.elapsed_seconds),
         children: by_cpu(&found.children).into_iter().map(process).collect(),
     }
 }

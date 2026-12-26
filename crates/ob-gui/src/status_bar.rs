@@ -289,7 +289,7 @@ impl RenderOnce for StatusBar {
             .flex_none()
             .w_full()
             .py_0()
-            .px(px(f32::from(space::S12)))
+            .px(px(f32::from(space::S16)))
             .typeset(text::CAPTION)
             .text_color(draw.colour(Token::InkMuted))
             // The library's two ends would clip the limits as fast as a long repo list.

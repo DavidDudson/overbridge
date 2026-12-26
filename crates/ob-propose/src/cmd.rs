@@ -11,13 +11,16 @@ use serde_json::json;
 
 use crate::apply::ApplyMode;
 use crate::classify::{Kind, classify, code_refusal, parse_patch};
-use crate::model::{Batch, NewProposal, Status, add, result_of, revise};
+use crate::model::{
+    Batch, ModelError, NewProposal, NewReply, Status, add, add_reply, result_of, revise,
+};
 use crate::review::{Clock, review};
 use crate::store::{UpdateError, lock_decisions, read_batch, update_batch};
 
 pub const ROUTES: &[&[&str]] = &[
     &["propose", "add"],
     &["propose", "add-comments"],
+    &["propose", "reply"],
     &["propose", "update"],
     &["propose", "status"],
     &["propose", "clear"],
@@ -26,7 +29,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["propose", "open"],
 ];
 
-const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear\n       overbridge propose withdraw <id>";
+const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose reply <thread-id> --body <text> --why <reason>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear\n       overbridge propose withdraw <id>";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Reply {
@@ -150,7 +153,7 @@ fn check(
     let gated = match kind {
         Kind::Rules | Kind::Docs | Kind::Markdown => prose_kind(&file),
         Kind::Comments => Some("comments"),
-        Kind::Code | Kind::Other => None,
+        Kind::Code | Kind::Other | Kind::Reply => None,
     };
 
     if let Some(name) = gated.filter(|_| in_workspace)
@@ -203,7 +206,7 @@ impl Parsed {
 }
 
 /// Their value may start with dashes: a unified diff begins `---`.
-const VALUE_FLAGS: [&str; 3] = ["--why", "--patch", "--diff"];
+const VALUE_FLAGS: [&str; 4] = ["--why", "--patch", "--diff", "--body"];
 
 /// `strings` are flags that take a value.
 fn parse(
@@ -404,6 +407,9 @@ fn update(env: &Env<'_>, args: &[String]) -> Reply {
     else {
         return Reply::refused(&format!("no proposal {id}"));
     };
+    if old.reply.is_some() {
+        return Reply::refused(&ModelError::ReplyNotRevisable { id }.to_string());
+    }
     let diff = match diff_of(env, &parsed) {
         Ok(diff) => diff,
         Err(reply) => return reply,
@@ -562,6 +568,67 @@ fn review_command(env: &Env<'_>, args: &[String]) -> Reply {
     match review(env.meta, env.ws, seconds, env.clock) {
         Ok(reviewed) => Reply::json(0, &reviewed),
         Err(error) => Reply::refused(&error.to_string()),
+    }
+}
+
+const MAX_REPLY: usize = 20_000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quote {
+    pub place: String,
+    pub comments: Vec<(String, String)>,
+}
+
+#[must_use]
+pub fn reply(
+    meta: &Path,
+    ws: &str,
+    args: &[String],
+    quote: &dyn Fn(&str) -> Result<Quote, String>,
+) -> Reply {
+    let parsed = match parse(args, &["--body", "--why"], &[], true) {
+        Ok(parsed) => parsed,
+        Err(refusal) => return Reply::thrown(&refusal.to_string()),
+    };
+    let [thread] = parsed.positionals.as_slice() else {
+        return Reply::thrown(USAGE);
+    };
+    let body = parsed.value("--body").map_or("", str::trim);
+    let why = parsed.value("--why").map_or("", str::trim);
+
+    if body.is_empty() || why.is_empty() {
+        return Reply::refused("a reply needs --body and --why");
+    }
+
+    if body.len() > MAX_REPLY {
+        return Reply::refused(&format!("the reply is longer than {MAX_REPLY} bytes"));
+    }
+    let quoted = match quote(thread) {
+        Ok(quoted) => quoted,
+        Err(why) => return Reply::refused(&why),
+    };
+    let new = NewReply {
+        thread: thread.clone(),
+        place: quoted.place,
+        comments: quoted.comments,
+        body: body.replace('\r', ""),
+        why: why.to_owned(),
+    };
+    let mut id = 0;
+    let stored = update_batch::<String>(meta, ws, |batch| {
+        let (next, added) = add_reply(&batch, new);
+
+        id = added;
+
+        Ok(next)
+    });
+
+    match stored {
+        Ok(next) => Reply::json(
+            0,
+            &json!({"ok": true, "id": id, "kind": Kind::Reply, "pending": pending(&next)}),
+        ),
+        Err(error) => Reply::thrown(&error.to_string()),
     }
 }
 
