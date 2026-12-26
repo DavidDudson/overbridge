@@ -515,6 +515,20 @@ fn checks_command(first: &GhRead) -> String {
         )
 }
 
+/// `ci logs` reads one run a call.
+fn logs_command(reads: &[GhRead]) -> String {
+    let runs: Vec<String> = distinct(reads.iter().flat_map(|result| &result.numbers))
+        .into_iter()
+        .map(|run| format!("overbridge ci logs <repo> --run {run}"))
+        .collect();
+
+    if runs.is_empty() {
+        "overbridge ci logs <repo> --run <id>".to_owned()
+    } else {
+        runs.join(" && ")
+    }
+}
+
 /// Heads fetched once are diffed locally, each repo from its own remote.
 fn fetch_command(reads: &[GhRead]) -> String {
     distinct(reads.iter().map(|result| result.repo.as_deref()))
@@ -586,13 +600,7 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
         }
         "pr checks" => checks_command(first),
         "pr diff" => fetch_command(reads),
-        "run view" => format!(
-            "overbridge ci logs <repo> --run {}",
-            first
-                .numbers
-                .first()
-                .map_or_else(|| "<id>".to_owned(), u64::to_string)
-        ),
+        "run view" => logs_command(reads),
         "run list" => "overbridge pr checks".to_owned(),
         "pr list" => pr_list_command(reads, &repo),
         "issue list" => format!(
@@ -854,6 +862,10 @@ mod tests {
             (
                 "gh run view 9 --log-failed",
                 "overbridge ci logs <repo> --run 9",
+            ),
+            (
+                "gh run view 9; gh run view 10",
+                "overbridge ci logs <repo> --run 9 && overbridge ci logs <repo> --run 10",
             ),
             (
                 "gh run view --attempt 2 9",
