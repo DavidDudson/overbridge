@@ -76,6 +76,7 @@ ob-top-run = 5        # the top pane on this machine: the snapshot it draws, `to
 ob-prs-run = 5        # the Pull Requests pane on this machine: reads silence, watch and claims of ob-work and ob-watch
 ob-mcp = 4
 ob-mods = 4
+ob-migrate = 4
 ob-mux = 2
 ob-proc = 2
 ob-pty = 3

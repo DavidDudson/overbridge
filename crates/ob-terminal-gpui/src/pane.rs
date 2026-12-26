@@ -110,6 +110,8 @@ impl Default for PaneConfig {
 }
 
 enum Update {
+    /// The selection, asked for by a release or a key.
+    Copied(String),
     Frame {
         snapshot: Snapshot,
         modes: InputModes,
@@ -119,32 +121,23 @@ enum Update {
     Failed(String),
 }
 
-enum Job {
-    Do(Command),
-    Copy(mpsc::Sender<Option<String>>),
+fn apply(session: &mut Session, command: Command) -> Result<(), SessionError> {
+    match command {
+        Command::Resize { columns, rows } => session.resize(columns, rows)?,
+        Command::Begin { kind, cell, side } => {
+            session.screen_mut().begin_selection(kind, cell, side);
+        }
+        Command::Extend { cell, side } => session.screen_mut().update_selection(cell, side),
+        Command::Scroll(by) => session.screen_mut().scroll(by),
+        Command::Deselect => session.screen_mut().clear_selection(),
+        // answered by the reader, which holds the way back to the UI
+        Command::Copy => {}
+    }
+    Ok(())
 }
 
-fn apply(session: &mut Session, job: Job) -> Result<bool, SessionError> {
-    match job {
-        Job::Do(command) => {
-            match command {
-                Command::Resize { columns, rows } => session.resize(columns, rows)?,
-                Command::Begin { kind, cell, side } => {
-                    session.screen_mut().begin_selection(kind, cell, side);
-                }
-                Command::Extend { cell, side } => session.screen_mut().update_selection(cell, side),
-                Command::Scroll(by) => session.screen_mut().scroll(by),
-                Command::Deselect => session.screen_mut().clear_selection(),
-            }
-            Ok(true)
-        }
-        Job::Copy(reply) => {
-            reply
-                .send(session.screen().selected_text())
-                .unwrap_or_default();
-            Ok(false)
-        }
-    }
+fn copyable(screen: &Screen) -> Option<String> {
+    screen.selected_text().filter(|text| !text.is_empty())
 }
 
 fn frame(screen: &Screen) -> Update {
@@ -162,7 +155,7 @@ fn deliver(updates: &Sender<Update>, update: Update) -> bool {
 /// False when the thread should end.
 fn round(
     session: &mut Session,
-    jobs: &mpsc::Receiver<Job>,
+    jobs: &mpsc::Receiver<Command>,
     updates: &Sender<Update>,
     (interval, visible): (Duration, bool),
     dirty: &mut bool,
@@ -192,13 +185,20 @@ fn round(
             Err(mpsc::TryRecvError::Empty) => break,
             Err(mpsc::TryRecvError::Disconnected) => return false,
         };
-        match apply(session, job) {
-            Ok(touched) => changed |= touched,
-            Err(err) => {
-                deliver(updates, Update::Failed(err.to_string()));
+        // a plain click selects nothing, and must not overwrite the clipboard
+        if job == Command::Copy {
+            if copyable(session.screen())
+                .is_some_and(|text| !deliver(updates, Update::Copied(text)))
+            {
                 return false;
             }
+            continue;
         }
+        if let Err(err) = apply(session, job) {
+            deliver(updates, Update::Failed(err.to_string()));
+            return false;
+        }
+        changed = true;
     }
     *dirty |= changed;
     // a hidden pane keeps its screen current but sends nothing, so the window never wakes; the newest screen goes
@@ -220,7 +220,7 @@ fn round(
 /// Ends with the session or when the pane is dropped.
 fn read_loop(
     mut session: Session,
-    jobs: &mpsc::Receiver<Job>,
+    jobs: &mpsc::Receiver<Command>,
     updates: &Sender<Update>,
     waits: &Waits,
 ) {
@@ -263,7 +263,11 @@ fn handle_notice(notice: Notice, ui: &Ui, cx: &AsyncApp) {
         Notice::Title(title) => *ui.shared.title.borrow_mut() = title,
         Notice::ResetTitle => *ui.shared.title.borrow_mut() = ui.shared.default_title.to_string(),
         Notice::Clipboard { text, .. } if text.len() <= ui.clipboard_limit => {
+            let hint = !text.is_empty();
             cx.update(|app| app.write_to_clipboard(ClipboardItem::new_string(text)));
+            if hint {
+                show_copied(ui, cx);
+            }
         }
         Notice::ColorRequest(query) => {
             let [_, red, green, blue] = ui.palette.resolve_index(query.index()).to_be_bytes();
@@ -273,6 +277,20 @@ fn handle_notice(notice: Notice, ui: &Ui, cx: &AsyncApp) {
         }
         Notice::Clipboard { .. } | Notice::Bell | Notice::Reply(_) => {}
     }
+}
+
+fn show_copied(ui: &Ui, cx: &AsyncApp) {
+    // the pane may be gone by now
+    cx.update(|app| ui.view.update(app, TerminalView::copied))
+        .unwrap_or_default();
+}
+
+/// Both, so either paste gesture gets it.
+fn copy_selection(text: String, cx: &App) {
+    let item = ClipboardItem::new_string(text);
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    cx.write_to_primary(item.clone());
+    cx.write_to_clipboard(item);
 }
 
 struct Ui {
@@ -286,6 +304,11 @@ struct Ui {
 /// False when the loop should end.
 fn on_update(update: Update, ui: &Ui, cx: &mut AsyncApp) -> bool {
     match update {
+        Update::Copied(text) => {
+            cx.update(|app| copy_selection(text, app));
+            show_copied(ui, cx);
+            true
+        }
         Update::Frame { snapshot, modes } => {
             ui.shared.modes.set(modes);
             ui.view
@@ -315,12 +338,12 @@ fn dispatch(
     event: &TerminalEvent,
     modes: InputModes,
     writer: &mpsc::Sender<Vec<u8>>,
-    jobs: &mpsc::Sender<Job>,
+    jobs: &mpsc::Sender<Command>,
 ) {
     for action in route(event, modes) {
         match action {
             Action::Write(bytes) => writer.send(bytes).unwrap_or_default(),
-            Action::Command(command) => jobs.send(Job::Do(command)).unwrap_or_default(),
+            Action::Command(command) => jobs.send(command).unwrap_or_default(),
         }
     }
 }
@@ -330,7 +353,7 @@ pub struct TerminalPane {
     shared: Shared,
     kind: PaneKind,
     writer: mpsc::Sender<Vec<u8>>,
-    jobs: mpsc::Sender<Job>,
+    jobs: mpsc::Sender<Command>,
     visible: Arc<AtomicBool>,
 }
 
@@ -456,20 +479,8 @@ impl TerminalPane {
             .unwrap_or_default();
     }
 
-    #[must_use]
-    pub fn selected_text(&self) -> Option<String> {
-        let (reply, answer) = mpsc::channel();
-        self.jobs.send(Job::Copy(reply)).ok()?;
-        answer
-            .recv_timeout(Duration::from_millis(200))
-            .ok()
-            .flatten()
-    }
-
     pub fn scroll(&self, by: ScrollBy) {
-        self.jobs
-            .send(Job::Do(Command::Scroll(by)))
-            .unwrap_or_default();
+        self.jobs.send(Command::Scroll(by)).unwrap_or_default();
     }
 
     /// The shell then closes an editor pane and refreshes the view it was opened from.
@@ -505,9 +516,70 @@ impl Pane<AnyElement> for TerminalPane {
 
 #[cfg(test)]
 mod tests {
+    use ob_terminal::{CellPoint, CellSide, ClipboardTarget, SelectionKind};
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[gpui::test]
+    fn a_selection_and_a_program_write_reach_the_clipboard_and_show_the_hint(
+        cx: &gpui::TestAppContext,
+    ) {
+        let mut app = cx.to_async();
+        let view = app
+            .update(|app| app.new(|cx| TerminalView::new(cx, TerminalConfig::default(), |_| {})));
+        let ui = Ui {
+            clipboard_limit: 16,
+            view: view.downgrade(),
+            shared: Shared {
+                default_title: Rc::from("shell"),
+                title: Rc::default(),
+                modes: Rc::new(Cell::new(InputModes::DEFAULT)),
+                status: Rc::default(),
+                exited: Rc::default(),
+            },
+            palette: Palette::default(),
+            writer: mpsc::channel().0,
+        };
+        let shown = |cx: &gpui::TestAppContext| view.read_with(cx, |view, _| view.hint_shown());
+        let clipboard =
+            |cx: &gpui::TestAppContext| cx.read_from_clipboard().and_then(|item| item.text());
+
+        on_update(Update::Copied("picked".to_owned()), &ui, &mut app);
+        assert_eq!(
+            (clipboard(cx), shown(cx)),
+            (Some("picked".to_owned()), true)
+        );
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        assert_eq!(
+            app.update(|app| app.read_from_primary().and_then(|item| item.text())),
+            Some("picked".to_owned())
+        );
+
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.executor().run_until_parked();
+        let write = Notice::Clipboard {
+            target: ClipboardTarget::Clipboard,
+            text: "osc".to_owned(),
+        };
+        handle_notice(write, &ui, &app);
+        assert_eq!((clipboard(cx), shown(cx)), (Some("osc".to_owned()), true));
+    }
+
+    #[test]
+    fn a_click_selects_nothing_to_copy() {
+        let mut screen = Screen::new(20, 2, ScreenConfig::default());
+        screen.feed(b"hello");
+        screen.begin_selection(
+            SelectionKind::Simple,
+            CellPoint { row: 0, column: 1 },
+            CellSide::Left,
+        );
+        assert_eq!(copyable(&screen), None);
+
+        screen.update_selection(CellPoint { row: 0, column: 3 }, CellSide::Right);
+        assert_eq!(copyable(&screen), Some("ell".to_owned()));
+    }
 
     #[test]
     fn a_pane_has_a_stable_session_id_per_workspace_and_kind() {

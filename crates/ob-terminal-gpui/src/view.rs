@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::time::Duration;
 
 use gpui::{
     App, Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
@@ -8,7 +9,7 @@ use gpui::{
     Styled as _, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div,
     fill, px, rgb,
 };
-use ob_gui_api::metrics::space;
+use ob_gui_api::metrics::{motion, radius, space, text};
 use ob_terminal::{
     CellPoint, CellSide, Cursor, CursorShape, Intensity, KeyEvent, KeyKind, Modifiers,
     MouseButton as TermButton, Paint, Run, Snapshot, Style,
@@ -17,7 +18,8 @@ use ob_terminal::{
 use crate::boxdraw;
 use crate::cursor::{self, Phase};
 use crate::grid::{Metrics, advance_cells};
-use crate::keys::key_event;
+use crate::hint::Hint;
+use crate::keys::{Shortcut, key_event, shortcut};
 use crate::palette::Palette;
 
 #[derive(Debug, Clone)]
@@ -70,6 +72,10 @@ pub enum TerminalEvent {
     Key(KeyEvent),
     /// Committed by the input method; write as typed text.
     Text(String),
+    /// From the clipboard; encode with `ob_terminal::encode_paste`.
+    Paste(String),
+    /// Copy the selection, if there is one.
+    Copy,
     Resize {
         columns: u16,
         rows: u16,
@@ -145,6 +151,13 @@ pub struct TerminalView {
     last_drag: Option<(CellPoint, CellSide)>,
     /// Some only while a focused cursor blinks; dropping it stops the timer.
     blink: Option<Blink>,
+    /// Shift as held at the press, for the whole gesture: letting go early still ends a selection.
+    pressed_shift: bool,
+    /// A left press here has not been released yet.
+    pressed: bool,
+    /// The key a chord took, whose release the program must not see either.
+    chord_key: Option<String>,
+    hint: Hint,
     sink: Sink,
 }
 
@@ -184,6 +197,10 @@ impl TerminalView {
             preedit: String::new(),
             last_drag: None,
             blink: None,
+            pressed_shift: false,
+            pressed: false,
+            chord_key: None,
+            hint: Hint::default(),
             sink: Box::new(sink),
         }
     }
@@ -238,6 +255,32 @@ impl TerminalView {
         self.blink.is_some()
     }
 
+    /// Shows the "Copied" hint for a moment.
+    pub fn copied(&mut self, cx: &mut Context<'_, Self>) {
+        let ticket = self.hint.flash();
+        cx.spawn(async move |view, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(u64::from(motion::COPIED_MS)))
+                .await;
+            // the pane may be gone by now
+            view.update(cx, |view, cx| view.expire_hint(ticket, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn hint_shown(&self) -> bool {
+        self.hint.shown()
+    }
+
+    fn expire_hint(&mut self, ticket: u64, cx: &mut Context<'_, Self>) {
+        if self.hint.expire(ticket) {
+            cx.notify();
+        }
+    }
+
     fn emit(&mut self, event: TerminalEvent) {
         (self.sink)(event);
     }
@@ -281,11 +324,35 @@ impl TerminalView {
     }
 
     /// False when the terminal has no use for the key.
-    fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind) -> bool {
+    fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind, cx: &App) -> bool {
+        // by key alone: control or shift may be let go first
+        let taken = self.chord_key.as_ref() == Some(&keystroke.key);
+        if kind == KeyKind::Release && taken {
+            self.chord_key = None;
+            return true;
+        }
+        if kind != KeyKind::Release
+            && let Some(chord) = shortcut(keystroke)
+        {
+            self.chord_key = Some(keystroke.key.clone());
+            self.chord(chord, cx);
+            return true;
+        }
         key_event(keystroke, kind).is_some_and(|event| {
             self.emit(TerminalEvent::Key(event));
             true
         })
+    }
+
+    fn chord(&mut self, chord: Shortcut, cx: &App) {
+        match chord {
+            Shortcut::Copy => self.emit(TerminalEvent::Copy),
+            Shortcut::Paste => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.emit(TerminalEvent::Paste(text));
+                }
+            }
+        }
     }
 
     fn pointer(
@@ -298,6 +365,19 @@ impl TerminalView {
         let Some(button) = terminal_button(button) else {
             return;
         };
+        // the shift of the left gesture, which another button must not change
+        let mut shift = modifiers.shift;
+        if button == TermButton::Left {
+            if phase == PointerPhase::Down {
+                self.pressed = true;
+                self.pressed_shift = shift;
+            } else if !self.pressed {
+                // pressed elsewhere: not a selection of ours
+                return;
+            }
+            shift = self.pressed_shift;
+            self.pressed = phase != PointerPhase::Up;
+        }
         let (cell, side) = self.cell_at(position);
         if phase == PointerPhase::Drag {
             if self.last_drag == Some((cell, side)) {
@@ -307,6 +387,7 @@ impl TerminalView {
         } else {
             self.last_drag = None;
         }
+        let modifiers = gpui::Modifiers { shift, ..modifiers };
         self.emit(TerminalEvent::Pointer {
             phase,
             button,
@@ -656,6 +737,7 @@ impl Render for TerminalView {
         let view = cx.entity();
         let paint_view = view.clone();
         div()
+            .relative()
             .size_full()
             .px(px(f32::from(space::S12)))
             .py(px(f32::from(space::S8)))
@@ -668,7 +750,7 @@ impl Render for TerminalView {
                 } else {
                     KeyKind::Press
                 };
-                if this.key(&event.keystroke, kind) {
+                if this.key(&event.keystroke, kind, cx) {
                     // the next paint starts a new blink, lit
                     this.blink = None;
                     cx.notify();
@@ -676,7 +758,7 @@ impl Render for TerminalView {
                 }
             }))
             .on_key_up(cx.listener(|this, event: &KeyUpEvent, _window, cx| {
-                if this.key(&event.keystroke, KeyKind::Release) {
+                if this.key(&event.keystroke, KeyKind::Release, cx) {
                     cx.stop_propagation();
                 }
             }))
@@ -686,6 +768,7 @@ impl Render for TerminalView {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up(MouseButton::Middle, cx.listener(Self::mouse_up))
             .on_mouse_up(MouseButton::Right, cx.listener(Self::mouse_up))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_scroll(cx.listener(Self::scroll))
             .child(
@@ -705,7 +788,24 @@ impl Render for TerminalView {
                 )
                 .size_full(),
             )
+            .children(self.hint.shown().then(|| copied_hint(&self.config.palette)))
     }
+}
+
+/// Over the top right corner; takes neither focus nor room from the grid.
+fn copied_hint(palette: &Palette) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(px(f32::from(space::S8)))
+        .right(px(f32::from(space::S12)))
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S4)))
+        .rounded(px(f32::from(radius::CONTROL)))
+        .bg(rgb(palette.selection))
+        .text_color(rgb(palette.foreground))
+        .text_size(px(f32::from(text::CAPTION.size)))
+        .line_height(px(f32::from(text::CAPTION.line_height)))
+        .child("Copied")
 }
 
 fn utf16_len(text: &str) -> usize {
@@ -819,6 +919,10 @@ impl std::fmt::Debug for TerminalView {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::{ClipboardItem, Entity, TestAppContext, VisualTestContext, point};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -843,5 +947,110 @@ mod tests {
                 (FontWeight::SEMIBOLD, off)
             ]
         );
+    }
+
+    type Seen = Rc<RefCell<Vec<TerminalEvent>>>;
+
+    fn window(cx: &mut TestAppContext) -> (Entity<TerminalView>, Seen, &mut VisualTestContext) {
+        let seen = Seen::default();
+        let sink = Rc::clone(&seen);
+        let (view, cx) = cx.add_window_view(move |_window, cx| {
+            TerminalView::new(cx, TerminalConfig::default(), move |event| {
+                sink.borrow_mut().push(event);
+            })
+        });
+        cx.run_until_parked();
+        (view, seen, cx)
+    }
+
+    /// Each pointer event's phase and whether it carries Shift.
+    fn gestures(seen: &Seen) -> Vec<(PointerPhase, bool)> {
+        seen.borrow()
+            .iter()
+            .filter_map(|event| {
+                let TerminalEvent::Pointer {
+                    phase, modifiers, ..
+                } = event
+                else {
+                    return None;
+                };
+                Some((*phase, modifiers.contains(Modifiers::SHIFT)))
+            })
+            .collect()
+    }
+
+    #[gpui::test]
+    fn a_shift_drag_keeps_shift_and_ends_outside_the_terminal(cx: &mut TestAppContext) {
+        let (_view, seen, cx) = window(cx);
+        let inside = point(px(40.0), px(30.0));
+        let outside = point(px(-20.0), px(-20.0));
+
+        cx.simulate_mouse_down(inside, MouseButton::Left, gpui::Modifiers::shift());
+        cx.simulate_mouse_move(
+            point(px(90.0), px(30.0)),
+            MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        cx.simulate_mouse_down(inside, MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(outside, MouseButton::Left, gpui::Modifiers::none());
+        // a release with no press here is someone else's gesture
+        cx.simulate_mouse_up(inside, MouseButton::Left, gpui::Modifiers::none());
+
+        assert_eq!(
+            gestures(&seen),
+            [
+                (PointerPhase::Down, true),
+                (PointerPhase::Drag, true),
+                (PointerPhase::Down, false),
+                (PointerPhase::Up, true)
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn control_shift_c_copies_and_v_pastes_the_clipboard(cx: &mut TestAppContext) {
+        let (view, seen, cx) = window(cx);
+        cx.write_to_clipboard(ClipboardItem::new_string("ls -l".to_owned()));
+        cx.update(|window, cx| {
+            let focus = view.read(cx).focus_handle().clone();
+            window.focus(&focus, cx);
+        });
+        seen.borrow_mut().clear();
+
+        cx.simulate_keystrokes("ctrl-shift-c ctrl-shift-v");
+        // shift let go before the key
+        cx.simulate_event(KeyUpEvent {
+            keystroke: gpui::Keystroke {
+                modifiers: gpui::Modifiers::control(),
+                key: "v".to_owned(),
+                key_char: None,
+            },
+        });
+
+        assert_eq!(
+            *seen.borrow(),
+            [
+                TerminalEvent::Copy,
+                TerminalEvent::Paste("ls -l".to_owned())
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn the_hint_stays_for_its_time_after_the_latest_copy(cx: &mut TestAppContext) {
+        let (view, _seen, cx) = window(cx);
+        let shown = |cx: &mut VisualTestContext| view.update(cx, |view, _cx| view.hint.shown());
+        let wait = |cx: &mut VisualTestContext, millis| {
+            cx.executor().advance_clock(Duration::from_millis(millis));
+            cx.run_until_parked();
+        };
+
+        view.update(cx, TerminalView::copied);
+        wait(cx, 1000);
+        view.update(cx, TerminalView::copied);
+        wait(cx, 1000);
+        assert!(shown(cx));
+        wait(cx, 600);
+        assert!(!shown(cx));
     }
 }

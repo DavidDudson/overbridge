@@ -20,8 +20,9 @@ use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip;
+use crate::screens::Screen;
 
-type OnOpen = Rc<dyn Fn(StatusTarget, &mut Window, &mut App)>;
+type OnOpen = Rc<dyn Fn(Screen, &mut Window, &mut App)>;
 
 /// So no state is told by colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,15 +132,6 @@ pub(crate) fn epoch_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// A repo or a limit is its index in [`StatusFacts`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StatusTarget {
-    Server,
-    Main(usize),
-    Apps,
-    Limit(usize),
-}
-
 #[derive(IntoElement)]
 pub(crate) struct StatusBar {
     facts: StatusFacts,
@@ -158,7 +150,7 @@ impl StatusBar {
 
     pub(crate) fn on_open(
         mut self,
-        handler: impl Fn(StatusTarget, &mut Window, &mut App) + 'static,
+        handler: impl Fn(Screen, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_open = Some(Rc::new(handler));
         self
@@ -171,14 +163,18 @@ struct Draw {
 }
 
 impl Draw {
-    fn item(&self, id: impl Into<SharedString>, target: StatusTarget) -> Stateful<Div> {
+    /// Only an item that opens a screen looks clickable.
+    fn item(&self, id: impl Into<SharedString>, opens: Option<Screen>) -> Stateful<Div> {
         let hover = paint(&self.theme, Some(Token::Hull));
+        let id: SharedString = id.into();
+        let selector = id.clone();
         row(space::S4)
-            .id(id.into())
-            .when_some(self.on_open.clone(), |item, open| {
+            .id(id)
+            .debug_selector(move || selector.to_string())
+            .when_some(self.on_open.clone().zip(opens), |item, (open, screen)| {
                 item.cursor_pointer()
                     .hover(move |style| style.bg(hover))
-                    .on_click(move |_, window, cx| open(target, window, cx))
+                    .on_click(move |_, window, cx| open(screen, window, cx))
             })
     }
 
@@ -225,6 +221,15 @@ impl Draw {
     }
 }
 
+/// None when nothing runs, which leaves the item out.
+fn apps_label(running: u32) -> Option<String> {
+    match running {
+        0 => None,
+        1 => Some("1 app running".to_owned()),
+        count => Some(format!("{count} apps running")),
+    }
+}
+
 fn row(gap: u16) -> Div {
     div()
         .flex()
@@ -240,7 +245,7 @@ impl RenderOnce for StatusBar {
             on_open: self.on_open,
         };
         let facts = self.facts;
-        let server = draw.item("status-server", StatusTarget::Server);
+        let server = draw.item("status-server", None);
         let server = match facts.server {
             Server::Connecting => server.child("Connecting\u{2026}"),
             Server::Connected => server.child("Connected"),
@@ -256,28 +261,16 @@ impl RenderOnce for StatusBar {
         let mains = (!facts.mains.is_empty()).then(|| {
             row(space::S8)
                 .child("main")
-                .children(
-                    facts
-                        .mains
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, (name, state))| {
-                            let id = SharedString::from(format!("status-main-{name}"));
-                            draw.item(id, StatusTarget::Main(index))
-                                .child(draw.mark(state))
-                                .child(name)
-                        }),
-                )
+                .children(facts.mains.into_iter().map(|(name, state)| {
+                    let id = SharedString::from(format!("status-main-{name}"));
+                    draw.item(id, None).child(draw.mark(state)).child(name)
+                }))
         });
-        let apps = facts.apps.map(|running| match running {
-            0 => "No apps running".to_owned(),
-            1 => "1 app running".to_owned(),
-            count => format!("{count} apps running"),
-        });
-        let limits = facts.limits.into_iter().enumerate().map(|(index, limit)| {
+        let apps = facts.apps.and_then(apps_label);
+        let limits = facts.limits.into_iter().map(|limit| {
             let id = SharedString::from(format!("status-limit-{}", limit.name));
             let item = draw
-                .item(id, StatusTarget::Limit(index))
+                .item(id, None)
                 .child(draw.ring(limit.percent))
                 .child(limit.name.clone());
             draw.tipped(item, move || {
@@ -306,7 +299,8 @@ impl RenderOnce for StatusBar {
                             .children(mains)
                             .children(
                                 apps.map(|apps| {
-                                    draw.item("status-apps", StatusTarget::Apps).child(apps)
+                                    draw.item("status-apps", Some(Screen::Running))
+                                        .child(apps)
                                 }),
                             ),
                     )
@@ -378,6 +372,18 @@ mod tests {
 
         assert_eq!(running_apps(body), Some(2));
         assert_eq!(running_apps("not json"), None);
+    }
+
+    #[test]
+    fn apps_item_is_left_out_when_nothing_runs() {
+        let cases = [
+            (0, None),
+            (1, Some("1 app running")),
+            (3, Some("3 apps running")),
+        ];
+        for (running, expected) in cases {
+            assert_eq!(apps_label(running).as_deref(), expected, "{running}");
+        }
     }
 
     #[test]

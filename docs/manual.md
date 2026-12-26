@@ -647,9 +647,23 @@ Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `ove
 
 Verify an archive's build provenance attestation: `gh attestation verify <archive> --repo DavidDudson/overbridge`.
 
-### Upgrading
+### Upgrade and migrate
 
-Unpack the new archive over the old, `share/overbridge` included, and restart running Claude sessions.
+```sh
+overbridge upgrade [<version>]   # update this install, then run the new binary's migrate
+overbridge migrate [--dry-run]   # apply what is pending; --dry-run lists it
+```
+
+`upgrade` updates the install it runs from:
+
+- **Release archive:** it downloads the release, checks its `.sha256` and swaps `ob`, `obd`, `ob-hook` and `share/overbridge` in the archive's folder. It needs `curl` and `tar`.
+- **Homebrew:** it runs `brew upgrade overbridge`. Homebrew installs only the latest release.
+- **Nix:** it changes nothing and prints what to run. Run `overbridge migrate` after the rebuild.
+- **A source build:** it changes nothing. Update it the way you built it, then run `overbridge migrate`.
+
+It then points Claude's plugin marketplace at the new plugins, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions.
+
+`migrate` applies, in order, each change to your config and state that a newer release needs, and records it in `<root>/.overbridge/migrations.json`, so it runs once. A migration that fails changes nothing and names its guide. A step you must do by hand is printed with its guide. Under Claude only `--dry-run` runs. A downgrade undoes no migration.
 
 ### Version
 
@@ -1012,6 +1026,7 @@ out; move it up if it must run.
 | `project-management.issue-type` | `Task` | Jira issue type for new items |
 | `project-management.worklist-project` | none | GitHub only: a Projects v2 board, `<owner>/<number>` (or a bare number for the repo's owner), such as `DavidDudson/2`. `@work` then lists that board's issues for the repo, assigned to you or not, not only yours. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | every Status but Done | With `worklist-project`: the board Status values to list, such as `[Backlog, Ready]` |
+| `project-management.worklist-join` | `true` | `@work` joins a GitHub issue or PR naming a Jira key into that ticket's row. `false` keeps this repo's issues as their own rows and leaves its PRs unlinked |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira only: JQL that narrows `@work` to some of your open tickets. `""` lists every open ticket. Repos on the same project and filter share one read, so each ticket appears once and `n` asks which repo to start it in |
 | `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's issues that sit on a Projects v2 board; `all` is both |
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |

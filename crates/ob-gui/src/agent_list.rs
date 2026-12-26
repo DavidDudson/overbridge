@@ -48,7 +48,7 @@ const fn state_of(plate: PlateState) -> AgentState {
         | PlateState::Ready => AgentState::NeedsYou,
         PlateState::CiFailing | PlateState::Conflict => AgentState::Failed,
         PlateState::BurningTokens => AgentState::Running,
-        PlateState::Waiting => AgentState::Queued,
+        PlateState::WaitingOnChecks | PlateState::WaitingOnOthers => AgentState::Queued,
         PlateState::Idle | PlateState::Iceboxed => AgentState::Idle,
         PlateState::Done => AgentState::Done,
     }
