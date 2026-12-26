@@ -20,9 +20,10 @@ No findings: say so and stop. Panels record theirs at `review aggregate`, bots' 
 Reading the numbers:
 
 - **actioned** and **noise** are shares of *decided* findings (actioned plus not-actioned, `needs-human` included). **left** counts the `needs-human` ones: decided and not fixed. Duplicates the aggregate dropped count as overlap and are in neither share. **open** has no decision yet: a high open share means capture is being skipped: fix that before judging a reviewer.
-- **noise** counts every not-actioned reason except `deferred-followup` and `needs-human`.
+- **noise** counts every not-actioned reason except `deferred-followup`, `needs-human` and `left-unfixed`.
 - **overlap** is the share of a row's findings that another persona, bot or tool (another reviewer, on the reviewer rows) also raised, or that the aggregate dropped as a duplicate; **unique** is the rest. **uniqueActioned** (in the JSON) is what only that reviewer gave and someone acted on.
 - **ignored** is the last-resort reason. A reviewer or a workspace with many `ignored` means the taxonomy is not being used: say so, and read those notes.
+- **left-unfixed** is the default `review outcome` records for a skipped finding. It counts as decided, so many of them mean specific reasons are being skipped: fix that before judging a reviewer's noise share.
 
 ## 2. Find the noise
 

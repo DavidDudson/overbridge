@@ -35,7 +35,7 @@ One proposal per file and topic; several small ones review faster than one large
 
 ## 2. Review
 
-Call `propose_review`. It opens the review in the workspace's diff pane, in place of the diff, and waits. The user sees one proposal at a time, with its place ("2 of 5") and your reason:
+Call `propose_review` without asking first: the review is where the user decides. It opens the review in the workspace's diff pane, in place of the diff, and waits. The user sees one proposal at a time, with its place ("2 of 5") and your reason:
 
 | Key | Does |
 | --- | ---- |

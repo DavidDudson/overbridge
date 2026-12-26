@@ -140,7 +140,12 @@ fn a_profile_the_caller_asked_for_is_left_to_them() {
     );
     file.check(&["--", "sh", &script]);
 
-    assert_eq!(std::fs::read_to_string(seen).unwrap(), "unset\n");
+    // the child inherits this process's env, which holds a profile when the tests run under a check
+    let inherited = std::env::var("NX_PROFILE").unwrap_or_else(|_| "unset".to_owned());
+    assert_eq!(
+        std::fs::read_to_string(seen).unwrap(),
+        format!("{inherited}\n")
+    );
 }
 
 #[test]

@@ -9,9 +9,17 @@ export const PollCost = {
   None: 'none',
   /** Only the sleeps it names count, since the rest of its run is real work. */
   Sleeps: 'sleeps',
-  /** Its whole run counts: a Poll, or a loop that sleeps until something changes. */
+  /** Its whole run counts: a loop that sleeps until something changes. */
   Elapsed: 'elapsed',
+  /** A Poll: its whole run counts, unless it starts while a required wait is pending. */
+  Poll: 'poll',
 }
+
+/** Calls whose wait needs no ask: any subagent, the CodeRabbit review, and the user deciding in the diff pane. */
+const REQUIRED_WAIT_TOOLS = new Set([ToolName.Agent, 'mcp__overbridge__review_coderabbit', 'mcp__overbridge__propose_review'])
+
+/** How long a launched background agent frees Polls when its end is never seen. */
+export const AGENT_WAIT_MS = 30 * 60_000
 
 /** What a call's input says about polling before it runs. */
 
@@ -68,7 +76,7 @@ const scriptPlan = (code) => {
 /** Whether a call polls (Code Mode's Poll, a shell `sleep`, a script that sleeps or sets an interval) and how long it says it waits. */
 export const pollPlanOf = (tool, input) => {
   if (tool === ToolName.Poll) {
-    return { cost: PollCost.Elapsed, plannedMs: 0 }
+    return { cost: PollCost.Poll, plannedMs: 0 }
   }
   if (tool === ToolName.Bash && typeof input.command === 'string') {
     return shellPlan(input.command)
@@ -101,9 +109,29 @@ const questionText = (input) =>
 export const createPollGate = () => {
   const state = { waitedMs: 0, coveredUntilMs: 0, isGranted: false, isRefused: false }
 
+  /** Ids of required-wait calls in flight and of the background agents they launched. A user prompt leaves them: they still run. */
+  const pending = new Map()
+  const isWaiting = (nowMs) => [...pending.values()].some(untilMs => nowMs < untilMs)
+  const isFree = (plan, nowMs) => plan.cost === PollCost.None || (plan.cost === PollCost.Poll && isWaiting(nowMs))
+
   return {
-    denialFor(plan) {
-      if (plan.cost === PollCost.None || state.isGranted || state.waitedMs + plan.plannedMs <= POLL_BUDGET_MS) {
+    isFree,
+    callStarted(tool, callId) {
+      if (REQUIRED_WAIT_TOOLS.has(tool)) {
+        pending.set(callId, Infinity)
+      }
+    },
+    callEnded(callId, result, nowMs) {
+      pending.delete(callId)
+      if (result?.status === 'async_launched' && typeof result.agentId === 'string') {
+        pending.set(result.agentId, nowMs + AGENT_WAIT_MS)
+      }
+    },
+    agentEnded(agentId) {
+      pending.delete(agentId)
+    },
+    denialFor(plan, nowMs) {
+      if (isFree(plan, nowMs) || state.isGranted || state.waitedMs + plan.plannedMs <= POLL_BUDGET_MS) {
         return undefined
       }
       state.isRefused = true
@@ -113,7 +141,7 @@ export const createPollGate = () => {
       const elapsedMs = Math.max(0, endedMs - startedMs)
       if (plan.cost === PollCost.Sleeps) {
         state.waitedMs += Math.min(plan.plannedMs, elapsedMs)
-      } else if (plan.cost === PollCost.Elapsed) {
+      } else if (plan.cost === PollCost.Elapsed || plan.cost === PollCost.Poll) {
         state.waitedMs += Math.max(0, endedMs - Math.max(startedMs, state.coveredUntilMs))
         state.coveredUntilMs = Math.max(state.coveredUntilMs, endedMs)
       }
