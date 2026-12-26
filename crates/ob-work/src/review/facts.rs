@@ -140,11 +140,26 @@ const fn lock_policy() -> LockPolicy {
     )
 }
 
-/// Count the ids in `ids` the panel's `<outcome>Ids` does not hold yet into its `<outcome>` count.
-fn settle(review: &mut Map<String, Value>, outcome: &str, ids: &BTreeSet<&str>) {
+/// Count the ids in `ids` the panel's `<outcome>Ids` does not hold yet into its `<outcome>` count, and take them out of
+/// `other`'s, so the newest outcome wins.
+fn settle(review: &mut Map<String, Value>, outcome: &str, other: &str, ids: &BTreeSet<&str>) {
     if ids.is_empty() {
         return;
     }
+    recount(review, outcome, |held| {
+        held.extend(ids.iter().map(|id| (*id).to_owned()));
+    });
+    recount(review, other, |held| {
+        held.retain(|id| !ids.contains(id.as_str()));
+    });
+}
+
+/// Apply `change` to the `<outcome>Ids` list and move the `<outcome>` count by as many ids as the list gained or lost.
+fn recount(
+    review: &mut Map<String, Value>,
+    outcome: &str,
+    change: impl FnOnce(&mut BTreeSet<String>),
+) {
     let list = format!("{outcome}Ids");
     let mut held: BTreeSet<String> =
         review
@@ -158,15 +173,17 @@ fn settle(review: &mut Map<String, Value>, outcome: &str, ids: &BTreeSet<&str>) 
                     .collect()
             });
     let before = review.get(outcome).and_then(Value::as_u64).unwrap_or(0);
-    let added = ids
-        .iter()
-        .filter(|id| held.insert((**id).to_owned()))
-        .count();
+    let listed = held.len();
 
-    review.insert(
-        outcome.to_owned(),
-        json!(before.saturating_add(u64::try_from(added).unwrap_or(0))),
-    );
+    change(&mut held);
+    if held.len() == listed {
+        return;
+    }
+    let count = before
+        .saturating_add(u64::try_from(held.len()).unwrap_or(0))
+        .saturating_sub(u64::try_from(listed).unwrap_or(0));
+
+    review.insert(outcome.to_owned(), json!(count));
     review.insert(list, json!(held));
 }
 
@@ -198,8 +215,8 @@ pub(super) fn record_settled(
     if let Some(mut facts) = facts
         && let Some(Value::Object(review)) = facts.get_mut("review")
     {
-        settle(review, "fixed", fixed);
-        settle(review, "skipped", skipped);
+        settle(review, "fixed", "skipped", fixed);
+        settle(review, "skipped", "fixed", skipped);
         facts.insert("v".to_owned(), json!(VERSION));
 
         drop(ob_fs::write_atomic_mode(
@@ -271,4 +288,21 @@ pub(super) fn record_review(meta: &Path, ws: &str, findings: u64, at_ms: u64) ->
     drop(held);
 
     known
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_re_recorded_finding_counts_once_under_its_newest_outcome() {
+        let mut review = Map::new();
+        settle(&mut review, "fixed", "skipped", &BTreeSet::from(["a", "b"]));
+        settle(&mut review, "skipped", "fixed", &BTreeSet::from(["a"]));
+
+        assert_eq!(
+            Value::Object(review),
+            json!({ "fixed": 1, "fixedIds": ["b"], "skipped": 1, "skippedIds": ["a"] })
+        );
+    }
 }

@@ -1062,7 +1062,7 @@ fn command_label(command: &str) -> String {
 const TASK_RUNNERS: [&str; 6] = ["just", "make", "task", "nx", "turbo", "mise"];
 const PACKAGE_MANAGERS: [&str; 4] = ["bun", "npm", "pnpm", "yarn"];
 const EXEC_WORDS: [&str; 4] = ["run", "x", "exec", "dlx"];
-const VALUE_FLAGS: [&str; 16] = [
+const VALUE_FLAGS: [&str; 20] = [
     "-C",
     "-f",
     "-d",
@@ -1077,6 +1077,10 @@ const VALUE_FLAGS: [&str; 16] = [
     "--filter",
     "--cwd",
     "--prefix",
+    "--manifest-path",
+    "--config",
+    "--color",
+    "-Z",
     "--workspace",
     "--set",
 ];
@@ -1111,13 +1115,14 @@ const CHECK_TOOLS: [(&str, bool); 15] = [
     ("jest", false),
     ("tsc", false),
     ("eslint", false),
-    ("ruff", false),
+    ("ruff", true),
     ("pytest", false),
     ("mypy", false),
 ];
 
 /// What a check runs, whatever its arguments: `cargo test`, `just check`, `nx lint`, `vitest`. A later pass of the same
-/// family covers a failure. A command with no known tool is its own family, so only its own pass covers it.
+/// family covers a failure. A command with no known tool is its own family, so only its own pass covers it. So is one whose
+/// target is not clear: several targets, or a wrapper.
 fn check_family(command: &str) -> String {
     let words: Vec<&str> = command
         .split_whitespace()
@@ -1147,6 +1152,9 @@ fn check_family(command: &str) -> String {
     }
     let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
     let args = runner_args(rest);
+    if MULTI_TARGET.contains(&name) {
+        return format!("{name} {}", args.join(" "));
+    }
     let mut verbs = args
         .iter()
         .copied()
@@ -1154,20 +1162,32 @@ fn check_family(command: &str) -> String {
     let verb = match verbs.next() {
         // `nx affected -t lint` and `nx run app:lint` both run the target
         Some("affected" | "run-many") => target_of(rest),
-        Some(first) => Some(first.rsplit(':').next().unwrap_or(first)),
-        None => None,
+        Some("workspace" | "xtask") => None,
+        Some(first) if name == "mise" && !rest.contains(&"run") => {
+            (!rest.iter().any(|word| EXEC_WORDS.contains(word))).then_some(first)
+        }
+        // `app:lint[:config]` is an nx target; elsewhere a colon is part of the script's name
+        Some(first) if name == "nx" => Some(first.split(':').nth(1).unwrap_or(first)),
+        first => first,
     };
     verb.map_or_else(|| words.join(" "), |verb| format!("{name} {verb}"))
 }
 
-/// The value of nx's target flag.
+/// Runners that take several targets in one command, so every argument names what they run.
+const MULTI_TARGET: [&str; 4] = ["just", "make", "task", "turbo"];
+
+/// The value of nx's target flag, when it names one target.
 fn target_of<'a>(words: &[&'a str]) -> Option<&'a str> {
     words
         .iter()
         .enumerate()
         .find_map(|(at, word)| match word.split_once('=') {
             Some(("-t" | "--target" | "--targets", value)) => Some(value),
-            None if ["-t", "--target", "--targets"].contains(word) => {
+            None if ["-t", "--target", "--targets"].contains(word)
+                && words
+                    .get(at.saturating_add(2))
+                    .is_none_or(|next| next.starts_with('-')) =>
+            {
                 words.get(at.saturating_add(1)).copied()
             }
             _ => None,

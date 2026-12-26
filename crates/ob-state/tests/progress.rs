@@ -183,69 +183,85 @@ fn check_fix_cell_by_outcome() {
 
 #[test]
 fn a_later_pass_of_the_same_check_family_covers_a_failure() {
-    let table = [
-        (
-            "a narrower rerun",
-            "r\tcargo test -p a -p b",
-            "r\tcargo test -p a",
-            Cell::Done,
-        ),
-        (
-            "another filter",
-            "r\tcargo test -p a",
-            "r\tcargo +nightly test some_test",
-            Cell::Done,
-        ),
-        (
-            "a spec of the same runner",
-            "r\tvitest run --changed origin/main",
-            "r\tpnpm exec vitest run a.spec.ts",
-            Cell::Done,
-        ),
-        (
-            "a wrapped recipe",
-            "r\tnix develop -c just check",
-            "r\tjust check",
-            Cell::Done,
-        ),
-        (
-            "the same nx target",
-            "r\tnx affected -t lint",
-            "r\tnx run app:lint",
-            Cell::Done,
-        ),
-        (
-            "another nx target",
-            "r\tnx affected -t lint",
-            "r\tnx affected -t test",
-            Cell::Failed,
-        ),
-        (
-            "another verb",
-            "r\tcargo clippy -p a",
-            "r\tcargo test -p a",
-            Cell::Failed,
-        ),
-        (
-            "another recipe",
-            "r\tjust check",
-            "r\tjust gui-test",
-            Cell::Failed,
-        ),
-        (
-            "another repo",
-            "r\tcargo test",
-            "s\tcargo test",
-            Cell::Failed,
-        ),
-        (
-            "an unknown tool",
-            "r\t./gate.sh a",
-            "r\t./gate.sh b",
-            Cell::Failed,
-        ),
-    ];
-    for (name, failed, passed, expected) in table {
+    assert_after_a_later_pass(
+        Cell::Done,
+        &[
+            (
+                "a narrower rerun",
+                "r\tcargo test -p a -p b",
+                "r\tcargo test -p a",
+            ),
+            (
+                "another filter",
+                "r\tcargo test -p a",
+                "r\tcargo +nightly test some_test",
+            ),
+            (
+                "a spec of the same runner",
+                "r\tvitest run --changed origin/main",
+                "r\tpnpm exec vitest run a.spec.ts",
+            ),
+            (
+                "a wrapped recipe",
+                "r\tnix develop -c just check",
+                "r\tjust check",
+            ),
+            (
+                "the same nx target",
+                "r\tnx affected -t lint",
+                "r\tnx run app:lint",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_later_pass_of_another_check_leaves_the_failure_red() {
+    assert_after_a_later_pass(
+        Cell::Failed,
+        &[
+            (
+                "another nx target",
+                "r\tnx affected -t lint",
+                "r\tnx affected -t test",
+            ),
+            (
+                "another script of one prefix",
+                "r\tpnpm test:unit",
+                "r\tpnpm build:unit",
+            ),
+            (
+                "fewer nx targets",
+                "r\tnx affected -t lint test",
+                "r\tnx affected -t lint",
+            ),
+            ("fewer make targets", "r\tmake lint test", "r\tmake lint"),
+            (
+                "another tool behind a wrapper",
+                "r\tmise exec -- cargo test",
+                "r\tmise exec -- cargo clippy",
+            ),
+            (
+                "another verb after a cargo flag",
+                "r\tcargo --color always test",
+                "r\tcargo --color always clippy",
+            ),
+            (
+                "a format check after a lint",
+                "r\truff check .",
+                "r\truff format --check .",
+            ),
+            ("another verb", "r\tcargo clippy -p a", "r\tcargo test -p a"),
+            ("another recipe", "r\tjust check", "r\tjust gui-test"),
+            ("another repo", "r\tcargo test", "s\tcargo test"),
+            ("an unknown tool", "r\t./gate.sh a", "r\t./gate.sh b"),
+        ],
+    );
+}
+
+/// Each row: a case, a failed `repo\tcommand` and the one that passed after it.
+fn assert_after_a_later_pass(expected: Cell, table: &[(&str, &str, &str)]) {
+    for &(name, failed, passed) in table {
         let local = checks(&[(failed, None, Some(T0)), (passed, Some(T0_PLUS_1), None)]);
         assert_eq!(
             cell_of(&with_local(local), Stage::CheckFix),
