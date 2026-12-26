@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::Stats;
-use ob_proto::gui::perf::Perf;
+use ob_proto::gui::perf::{MAX_ROWS, Perf};
 
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
@@ -442,8 +442,37 @@ impl PerfPane {
         let mut out: Vec<ViewLine> = error.into_iter().chain(problem).map(error_line).collect();
         let empty = self.empty_note(waiting, &out);
         out.extend(empty.map(|text| ViewLine::plain(text, Token::InkMuted)));
+        out.extend(self.cut().then(|| {
+            ViewLine::plain(
+                format!("First {MAX_ROWS} rows by default order; sorting stays within them"),
+                Token::InkMuted,
+            )
+        }));
 
         out
+    }
+
+    fn cut(&self) -> bool {
+        let Some(perf) = self.perf.model() else {
+            return false;
+        };
+        let held = match self.view {
+            PerfView::Commands => perf.commands.len(),
+            PerfView::Denials => perf.denials.len(),
+            PerfView::Errors => perf.errors.len(),
+            PerfView::Usage => perf.usage.len(),
+            PerfView::Sessions if self.by == SessionsBy::Repo => perf.repos.len(),
+            PerfView::Dashboard
+            | PerfView::Sessions
+            | PerfView::Machine
+            | PerfView::Procs
+            | PerfView::Checks
+            | PerfView::CheckRuns
+            | PerfView::Calls
+            | PerfView::Findings => 0,
+        };
+
+        held >= MAX_ROWS
     }
 
     fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
@@ -861,6 +890,23 @@ mod tests {
             .iter()
             .map(|row| row.cells[at].text.clone())
             .collect()
+    }
+
+    #[test]
+    fn a_list_the_server_cut_says_so() {
+        let mut perf: serde_json::Value = serde_json::from_str(PERF).expect("json");
+        let denial = perf["denials"][0].clone();
+        perf["denials"] = vec![denial; 500].into();
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Denials);
+        pane.refresh(&Canned(perf.to_string()), &ViewKey::Perf(pane.window()));
+
+        let notes: Vec<String> = pane.notes().into_iter().map(|line| line.text()).collect();
+
+        assert_eq!(
+            notes,
+            ["First 500 rows by default order; sorting stays within them"]
+        );
     }
 
     #[test]

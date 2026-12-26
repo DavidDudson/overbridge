@@ -2,7 +2,7 @@
 
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
-    Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle,
+    MAX_ROWS, Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle,
     PerfDashboard, PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit,
     PerfLimits, PerfMachine, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim, PerfRepo,
     PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent, PerfSubagents, PerfSummary,
@@ -35,8 +35,6 @@ use crate::{
 
 // used when `perf.json` names none
 const IDLE_DAYS: f64 = 7.0;
-// the calls list is cut to the same count when `perf.json` is built
-const MAX_ROWS: usize = 500;
 
 #[derive(Debug, Default, Deserialize)]
 pub struct Input {
@@ -536,7 +534,7 @@ pub fn perf_of(window: &str, views: &Views, problem: Option<String>) -> Perf {
         at: opt(views.at),
         problem,
         dashboard: dashboard(views, data),
-        workspaces: capped(
+        workspaces: all(
             &list_sessions(&data.workspaces, Some(WORKSPACE_DEFAULT)),
             workspace,
         ),
