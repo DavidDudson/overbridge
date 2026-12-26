@@ -272,7 +272,11 @@ impl PrListDeps for Deps {
         tokio::time::sleep(Duration::from_millis(5)).await;
         let scripted = locked(&self.0.sigs).get(query).cloned();
         let (signature, count) = scripted.unwrap_or_else(|| (format!("S{number}"), 3));
-        Ok(Probe { signature, count })
+        Ok(Probe {
+            signature,
+            count,
+            found: Vec::new(),
+        })
     }
     fn notifs(
         &self,
