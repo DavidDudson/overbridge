@@ -71,6 +71,13 @@
         "rssKb": {
           "type": "number"
         },
+        "series": {
+          "description": "A workspace's recent samples, oldest first, ending with this one.",
+          "items": {
+            "$ref": "#/$defs/PerfProcPoint"
+          },
+          "type": "array"
+        },
         "subagents": {
           "items": {
             "$ref": "#/$defs/PerfSubagent"
@@ -90,6 +97,22 @@
         "rssKb",
         "roots",
         "subagents"
+      ],
+      "type": "object"
+    },
+    "PerfProcPoint": {
+      "description": "One past sample of a group.",
+      "properties": {
+        "cpuPct": {
+          "type": "number"
+        },
+        "rssKb": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "cpuPct",
+        "rssKb"
       ],
       "type": "object"
     },

@@ -149,6 +149,9 @@ values! {
     FILTER_FIELD = 280,
     PERF_NAV = 200,
     PERF_GRAPH = 140,
+    /// The agent header's usage popover and each graph in it.
+    USAGE_PANEL = 360,
+    USAGE_GRAPH = 48,
     TABLE_NUMBER = 96,
     TABLE_TEXT = 144,
 }

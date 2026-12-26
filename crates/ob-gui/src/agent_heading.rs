@@ -1,25 +1,29 @@
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, FontWeight, IntoElement as _, ParentElement as _, Styled as _, div, px, rgb,
 };
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Claim, ContextUse, Face, TaskTally, Theme, Token};
-use ob_gui_views::{cpu_text, memory_text};
-use ob_proto::gui::perf::{PerfProcGroup, ProcKind, Procs};
+use ob_gui_views::{UsageChip, UsageDetail, usage_chips, usage_detail};
+use ob_proto::gui::perf::{ProcKind, Procs};
 use ob_proto::gui::{Agent, AgentSettings};
 
+use crate::agent_usage_view::{OnUsage, UsageChips, UsageInput};
 use crate::context_gauge::hot;
 use crate::context_ring::ContextRing;
 use crate::fonts::Typeset as _;
 
 const AGENT: &str = "Claude Code";
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq)]
 struct Running {
-    subagents: Option<String>,
-    usage: Option<String>,
+    chips: Vec<UsageChip>,
+    /// Only while the popover is open, so a closed one never redraws for it.
+    detail: Option<UsageDetail>,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Heading {
     branch: Option<String>,
     running: Running,
@@ -48,6 +52,10 @@ impl Counts {
 pub(crate) struct AgentHeading {
     procs: Option<Procs>,
     settings: Option<(String, AgentSettings)>,
+    /// The workspace whose popover a press holds open.
+    pinned: Option<String>,
+    over_chips: bool,
+    over_panel: bool,
 }
 
 impl AgentHeading {
@@ -86,6 +94,32 @@ impl AgentHeading {
         before != shown.map(|ws| self.running(ws))
     }
 
+    /// Whether the header changed.
+    pub(crate) fn usage_input(&mut self, ws: &str, input: UsageInput) -> bool {
+        let before = self.running(ws);
+        match input {
+            UsageInput::OverChips(over) => self.over_chips = over,
+            UsageInput::OverPanel(over) => self.over_panel = over,
+            UsageInput::Press => {
+                self.pinned = match self.pinned.as_deref() {
+                    Some(pinned) if pinned == ws => {
+                        self.over_chips = false;
+                        None
+                    }
+                    _ => Some(ws.to_owned()),
+                };
+            }
+            // a press on the chips is outside the popover too, and `Press` answers it
+            UsageInput::Away if !self.over_chips => {
+                self.pinned = None;
+                self.over_panel = false;
+            }
+            UsageInput::Away => {}
+        }
+
+        before != self.running(ws)
+    }
+
     pub(crate) fn of(&self, ws: &str, claims: &[Claim], face: Option<&Face>) -> Heading {
         Heading {
             branch: branch(claims),
@@ -107,13 +141,11 @@ impl AgentHeading {
                     .find(|group| group.kind == ProcKind::Workspace && group.name == ws)
             });
 
+        let open = self.over_chips || self.over_panel || self.pinned.as_deref() == Some(ws);
+
         group.map_or_else(Running::default, |group| Running {
-            subagents: match group.subagents.len() {
-                0 => None,
-                1 => Some("1 subagent".to_owned()),
-                many => Some(format!("{many} subagents")),
-            },
-            usage: Some(usage(group)),
+            chips: usage_chips(group),
+            detail: open.then(|| usage_detail(group)),
         })
     }
 }
@@ -126,13 +158,6 @@ fn branch(claims: &[Claim]) -> Option<String> {
         0 => first.to_owned(),
         more => format!("{first} +{more}"),
     })
-}
-
-fn usage(group: &PerfProcGroup) -> String {
-    let cpu = cpu_text(group.cpu_pct.get());
-    let memory = memory_text(group.rss_kb.get());
-
-    format!("cpu {cpu} \u{b7} {memory} \u{b7} {} procs", group.procs)
 }
 
 fn percent(context: ContextUse) -> String {
@@ -161,18 +186,25 @@ pub(crate) fn context_fact(theme: &Theme, context: ContextUse) -> AnyElement {
 }
 
 impl Heading {
-    pub(crate) fn element(self, theme: &Theme, picker: Option<AnyElement>) -> AnyElement {
+    pub(crate) fn element(
+        self,
+        theme: &Theme,
+        picker: Option<AnyElement>,
+        on_usage: &OnUsage,
+    ) -> AnyElement {
         let muted = rgb(theme.color(Token::InkMuted).hex());
-        let fact = |words: String| {
+        let Running { chips, detail } = self.running;
+        let chips = (!chips.is_empty())
+            .then(|| UsageChips::new(chips, detail, theme.clone(), Rc::clone(on_usage)));
+        let context = self.context.map(|context| context_fact(theme, context));
+        let count = |words: String| {
             div()
                 .min_w_0()
                 .truncate()
-                .typeset(text::LABEL)
                 .text_color(muted)
                 .child(words)
+                .flex_none()
         };
-        let context = self.context.map(|context| context_fact(theme, context));
-        let count = |words: String| fact(words).flex_none();
 
         div()
             .flex()
@@ -182,7 +214,8 @@ impl Heading {
             .gap(px(f32::from(space::S8)))
             .child(
                 div()
-                    .flex_none()
+                    .min_w_0()
+                    .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(AGENT),
             )
@@ -197,8 +230,7 @@ impl Heading {
             .children(picker)
             .children(self.counts.tasks.map(count))
             .children(self.counts.unread.map(count))
-            .children(self.running.subagents.map(fact))
-            .children(self.running.usage.map(fact))
+            .children(chips)
             .children(context)
             .into_any_element()
     }
@@ -210,9 +242,9 @@ mod tests {
 
     use super::*;
 
-    fn procs(at: &str, cpu: &str, kb: u64, subagents: &str) -> String {
+    fn procs(at: &str, cpu: &str, kb: u64) -> String {
         format!(
-            r#"{{{at}"groups":[{{"name":"w1","kind":"workspace","urgent":false,"procs":3,"cpuPct":{cpu},"rssKb":{kb},"roots":[],"subagents":[{subagents}]}}]}}"#
+            r#"{{{at}"groups":[{{"name":"w1","kind":"workspace","urgent":false,"procs":3,"cpuPct":{cpu},"rssKb":{kb},"roots":[],"subagents":[],"series":[{{"cpuPct":{cpu},"rssKb":{kb}}}]}}]}}"#
         )
     }
 
@@ -226,50 +258,37 @@ mod tests {
         }
     }
 
+    fn texts(running: &Running) -> Vec<&str> {
+        running
+            .chips
+            .iter()
+            .map(|chip| chip.text.as_str())
+            .collect()
+    }
+
     #[test]
-    fn the_heading_says_what_the_workspace_runs() {
-        let one = r#"{"id":"a","kind":"x"}"#;
-        let two = r#"{"id":"a","kind":"x"},{"id":"b","kind":"x"}"#;
+    fn the_heading_shows_the_shown_workspace_s_sample() {
         let cases = [
             (
-                procs(r#""at":1,"#, "15.4", 3_250_586, two),
+                procs(r#""at":1,"#, "15", 2048),
                 "w1",
-                Some("2 subagents"),
-                Some("cpu 15% \u{b7} 3.1G \u{b7} 3 procs"),
+                vec!["15%", "2M", "3"],
             ),
-            (
-                procs(r#""at":1,"#, "2.25", 2048, one),
-                "w1",
-                Some("1 subagent"),
-                Some("cpu 2.2% \u{b7} 2M \u{b7} 3 procs"),
-            ),
-            (
-                procs(r#""at":1,"#, "0", 512, ""),
-                "w1",
-                None,
-                Some("cpu 0.0% \u{b7} 512K \u{b7} 3 procs"),
-            ),
-            (procs("", "15", 512, one), "w1", None, None),
-            (procs(r#""at":1,"#, "15", 512, one), "w2", None, None),
+            (procs("", "15", 512), "w1", vec![]),
+            (procs(r#""at":1,"#, "15", 512), "w2", vec![]),
         ];
-        for (body, ws, subagents, usage) in cases {
+        for (body, ws, want) in cases {
             let mut heading = AgentHeading::default();
             heading.apply(&body, Some(ws));
 
-            assert_eq!(
-                heading.of(ws, &[], None).running,
-                Running {
-                    subagents: subagents.map(str::to_owned),
-                    usage: usage.map(str::to_owned),
-                }
-            );
+            assert_eq!(texts(&heading.of(ws, &[], None).running), want);
         }
     }
 
     #[test]
-    fn a_sample_redraws_only_when_the_shown_words_change() {
+    fn a_sample_redraws_only_when_what_is_shown_changes() {
         let mut heading = AgentHeading::default();
-        let sample = |at: &str, cpu: &str| procs(at, cpu, 512, "");
+        let sample = |at: &str, cpu: &str| procs(at, cpu, 512);
 
         let changes = [
             heading.apply(&sample(r#""at":1,"#, "15"), Some("w1")),
@@ -284,6 +303,33 @@ mod tests {
             [heading.forget(Some("w1")), heading.forget(Some("w1"))],
             [true, false]
         );
+    }
+
+    #[test]
+    fn hover_opens_the_popover_and_a_press_holds_it() {
+        use UsageInput::{Away, OverChips, OverPanel, Press};
+
+        let mut heading = AgentHeading::default();
+        heading.apply(&procs(r#""at":1,"#, "15", 512), Some("w1"));
+        let steps = [
+            (OverChips(true), true),
+            (OverPanel(true), true),
+            (OverChips(false), true),
+            (OverPanel(false), false),
+            (OverChips(true), true),
+            (Press, true),
+            (Away, true),
+            (OverChips(false), true),
+            (Away, false),
+            (Press, true),
+            (Press, false),
+        ];
+        for (at, (input, open)) in steps.into_iter().enumerate() {
+            heading.usage_input("w1", input);
+
+            let shown = heading.of("w1", &[], None).running.detail.is_some();
+            assert_eq!(shown, open, "step {at}: {input:?}");
+        }
     }
 
     #[test]

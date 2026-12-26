@@ -1,0 +1,244 @@
+//! A workspace's usage as the agent header shows it: a chip per measure, and the popover's graphs and process list.
+
+use ob_proto::gui::perf::{PerfProc, PerfProcGroup};
+
+use crate::perf_procs::{cpu_text, memory_text};
+
+/// Process rows the popover lists before it only counts the rest.
+const MOST_ROWS: usize = 12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heat {
+    Normal,
+    Attention,
+    High,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measure {
+    Cpu,
+    Memory,
+    Procs,
+}
+
+impl Measure {
+    /// Where `attention` and `high` start: CPU in percent of one core, memory in KB, processes by count.
+    const fn levels(self) -> (f64, f64) {
+        const GIB: f64 = 1024.0 * 1024.0;
+
+        match self {
+            Self::Cpu => (200.0, 400.0),
+            Self::Memory => (4.0 * GIB, 8.0 * GIB),
+            Self::Procs => (50.0, 150.0),
+        }
+    }
+
+    fn heat(self, value: f64) -> Heat {
+        let (attention, high) = self.levels();
+        if value >= high {
+            Heat::High
+        } else if value >= attention {
+            Heat::Attention
+        } else {
+            Heat::Normal
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageChip {
+    pub measure: Measure,
+    pub text: String,
+    pub heat: Heat,
+}
+
+fn chip(measure: Measure, value: f64, text: String) -> UsageChip {
+    UsageChip {
+        measure,
+        text,
+        heat: measure.heat(value),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsageGraph {
+    pub measure: Measure,
+    /// The newest value and the graph's top.
+    pub text: String,
+    pub heat: Heat,
+    /// `(across, up)` in 0..=1, oldest first.
+    pub points: Vec<(f32, f32)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessLine {
+    pub depth: u16,
+    pub label: String,
+    pub figures: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsageDetail {
+    pub graphs: [UsageGraph; 2],
+    pub processes: Vec<ProcessLine>,
+    pub more: usize,
+    pub subagents: Vec<String>,
+}
+
+#[must_use]
+pub fn usage_chips(group: &PerfProcGroup) -> Vec<UsageChip> {
+    let cpu = group.cpu_pct.get();
+    let memory = group.rss_kb.get();
+    let counted = u32::try_from(group.procs).unwrap_or(u32::MAX);
+
+    vec![
+        chip(Measure::Cpu, cpu, cpu_text(cpu)),
+        chip(Measure::Memory, memory, memory_text(memory)),
+        chip(Measure::Procs, f64::from(counted), group.procs.to_string()),
+    ]
+}
+
+/// The top is the largest sample, never under `floor`, so a quiet workspace draws low.
+fn graph(measure: Measure, samples: &[f64], floor: f64, text: fn(f64) -> String) -> UsageGraph {
+    let latest = samples.last().copied().unwrap_or_default();
+    let top = samples.iter().copied().fold(floor, f64::max);
+    let last = u16::try_from(samples.len().saturating_sub(1).max(1)).unwrap_or(u16::MAX);
+    let step = f32::from(last).recip();
+    let points = (0_u16..)
+        .zip(samples)
+        .map(|(at, value)| (f32::from(at) * step, share(*value, top)))
+        .collect();
+
+    UsageGraph {
+        measure,
+        text: format!("{}  \u{b7}  top {}", text(latest), text(top)),
+        heat: measure.heat(latest),
+        points,
+    }
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    reason = "a share of the graph's height, 0..=1"
+)]
+fn share(value: f64, top: f64) -> f32 {
+    (value / top).clamp(0.0, 1.0) as f32
+}
+
+fn processes<'a>(found: &'a [PerfProc], depth: u16) -> Box<dyn Iterator<Item = ProcessLine> + 'a> {
+    Box::new(found.iter().flat_map(move |process| {
+        let line = ProcessLine {
+            depth,
+            label: process
+                .label
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .collect(),
+            figures: format!(
+                "{}  {}",
+                cpu_text(process.cpu_pct.get()),
+                memory_text(process.rss_kb.get())
+            ),
+        };
+
+        std::iter::once(line).chain(processes(&process.children, depth.saturating_add(1)))
+    }))
+}
+
+#[must_use]
+pub fn usage_detail(group: &PerfProcGroup) -> UsageDetail {
+    let cpu: Vec<f64> = group.series.iter().map(|at| at.cpu_pct.get()).collect();
+    let memory: Vec<f64> = group.series.iter().map(|at| at.rss_kb.get()).collect();
+    let all: Vec<ProcessLine> = processes(&group.roots, 0).collect();
+    let more = all.len().saturating_sub(MOST_ROWS);
+
+    UsageDetail {
+        graphs: [
+            graph(Measure::Cpu, &cpu, 100.0, cpu_text),
+            graph(Measure::Memory, &memory, 1024.0 * 1024.0, memory_text),
+        ],
+        processes: all.into_iter().take(MOST_ROWS).collect(),
+        more,
+        subagents: group
+            .subagents
+            .iter()
+            .map(|agent| agent.kind.chars().filter(|ch| !ch.is_control()).collect())
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn group(cpu: f64, kb: u64, procs: u64, more: &Value) -> PerfProcGroup {
+        let mut found = json!({
+            "name": "w", "kind": "workspace", "urgent": false, "procs": procs,
+            "cpuPct": cpu, "rssKb": kb, "roots": [], "subagents": [],
+        });
+        if let (Some(into), Some(from)) = (found.as_object_mut(), more.as_object()) {
+            into.extend(from.clone());
+        }
+        serde_json::from_value(found).unwrap()
+    }
+
+    #[test]
+    fn each_chip_heats_at_its_own_levels() {
+        use Heat::{Attention, High, Normal};
+
+        const GIB: u64 = 1024 * 1024;
+        let cases = [
+            (199.0, 4 * GIB - 1, 49, [Normal, Normal, Normal]),
+            (200.0, 4 * GIB, 50, [Attention, Attention, Attention]),
+            (400.0, 8 * GIB, 150, [High, High, High]),
+        ];
+        for (cpu, kb, procs, want) in cases {
+            let heats: Vec<Heat> = usage_chips(&group(cpu, kb, procs, &json!({})))
+                .iter()
+                .map(|chip| chip.heat)
+                .collect();
+
+            assert_eq!(heats, want);
+        }
+    }
+
+    #[test]
+    fn a_graph_scales_to_its_largest_sample_but_never_below_its_floor() {
+        let series = json!({"series": [
+            {"cpuPct": 50, "rssKb": 524_288},
+            {"cpuPct": 200, "rssKb": 524_288},
+            {"cpuPct": 100, "rssKb": 524_288},
+        ]});
+        let [cpu, memory] = usage_detail(&group(100.0, 524_288, 1, &series)).graphs;
+
+        assert_eq!(cpu.points, [(0.0, 0.25), (0.5, 1.0), (1.0, 0.5)]);
+        assert_eq!(cpu.text, "100%  \u{b7}  top 200%");
+        assert_eq!(memory.points, [(0.0, 0.5), (0.5, 0.5), (1.0, 0.5)]);
+    }
+
+    #[test]
+    fn the_process_tree_is_indented_and_cut() {
+        let proc = |label: &str, children: Value| {
+            json!({"pid": 1, "comm": "c", "label": label, "cpuPct": 1, "rssKb": 2048,
+                   "elapsedSeconds": 1, "children": children})
+        };
+        let children: Vec<Value> = (0..13)
+            .map(|at| proc(&format!("t{at}\u{1b}"), json!([])))
+            .collect();
+        let found = json!({"roots": [proc("claude", json!(children))]});
+        let detail = usage_detail(&group(1.0, 1, 14, &found));
+        let lines: Vec<(u16, &str)> = detail
+            .processes
+            .iter()
+            .map(|line| (line.depth, line.label.as_str()))
+            .collect();
+
+        assert_eq!(lines.first().copied(), Some((0, "claude")));
+        assert_eq!(lines.get(1).copied(), Some((1, "t0")));
+        assert_eq!((lines.len(), detail.more), (12, 2));
+    }
+}

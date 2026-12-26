@@ -1,11 +1,14 @@
 //! `GET /view/perf/<window>` and `GET /view/procs` answered in obd.
 
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_perf::gui::{perf_of, procs_of};
 use ob_perf::{UsageSnapshot, Views, WINDOWS};
-use ob_proc::usage::Snapshot;
+use ob_proc::usage::{GroupKind, Snapshot};
+use ob_proto::gui::Figure;
+use ob_proto::gui::perf::{PerfProcPoint, ProcKind, Procs};
 use serde::Serialize;
 use serde_json::json;
 
@@ -22,19 +25,57 @@ const PERF: &str = "perf";
 const STATS: &str = "stats";
 const USAGE: &str = "usage";
 
+/// Samples kept per workspace: ten minutes of the server's 10 s passes.
+const SERIES: usize = 60;
+
 #[derive(Debug, Default)]
-pub(crate) struct UsageStore(Mutex<Option<Arc<Snapshot>>>);
+pub(crate) struct UsageStore(Mutex<Kept>);
+
+#[derive(Debug, Default)]
+struct Kept {
+    last: Option<Arc<Snapshot>>,
+    /// In memory only, so a restarted server starts its graphs again.
+    series: HashMap<String, VecDeque<PerfProcPoint>>,
+}
 
 impl UsageStore {
     pub(crate) fn keep(&self, snapshot: Snapshot) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(snapshot));
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut before = std::mem::take(&mut kept.series);
+        for group in &snapshot.groups {
+            if group.kind != GroupKind::Workspace {
+                continue;
+            }
+            let mut series = before.remove(&group.name).unwrap_or_default();
+            series.push_back(PerfProcPoint {
+                cpu_pct: Figure::from(group.cpu_percent),
+                rss_kb: Figure::from(f64::from(u32::try_from(group.rss_kb).unwrap_or(u32::MAX))),
+            });
+            if series.len() > SERIES {
+                series.pop_front();
+            }
+            kept.series.insert(group.name.clone(), series);
+        }
+        kept.last = Some(Arc::new(snapshot));
     }
 
     pub(crate) fn last(&self) -> Option<Arc<Snapshot>> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+            .last
             .clone()
+    }
+
+    fn add_series(&self, procs: &mut Procs) {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        for group in &mut procs.groups {
+            if group.kind == ProcKind::Workspace
+                && let Some(series) = kept.series.get(&group.name)
+            {
+                group.series = series.iter().copied().collect();
+            }
+        }
     }
 }
 
@@ -196,7 +237,10 @@ pub(crate) fn sample_reply(usage: &UsageStore, rest: &str) -> Option<Reply> {
                 .and_then(|snapshot| serde_json::to_value(&*snapshot).ok())
                 .and_then(|value| serde_json::from_value(value).ok());
 
-            Some(model(&procs_of(seen.as_ref(), None)))
+            let mut procs = procs_of(seen.as_ref(), None);
+            usage.add_series(&mut procs);
+
+            Some(model(&procs))
         }
         USAGE => Some(model(&usage.last().as_deref())),
         _ => None,
@@ -444,6 +488,48 @@ mod tests {
             [before, same_rebuild, rebuilt, total().await],
             [json!(0), json!(0), json!(1), json!(0)]
         );
+    }
+
+    #[test]
+    fn procs_carry_each_workspace_s_recent_samples() {
+        let usage = UsageStore::default();
+        let group = |name: &str, kind: &str, cpu: usize| {
+            json!({
+                "name": name, "kind": kind, "cpuPercent": cpu, "rssKb": 2048,
+                "procs": 1, "roots": [], "subagents": [],
+            })
+        };
+        for at in 0..=SERIES {
+            usage.keep(
+                serde_json::from_value(json!({
+                    "at": at, "cpuSeconds": {},
+                    "groups": [group("w1", "workspace", at), group("s", "server", at)],
+                }))
+                .expect("snapshot"),
+            );
+        }
+        let reply = sample_reply(&usage, "procs").expect("claimed");
+        let procs: Procs = serde_json::from_str(&reply.body).expect("procs");
+        let cpu = |name: &str| {
+            let group = procs.groups.iter().find(|group| group.name == name);
+
+            group
+                .expect("group")
+                .series
+                .iter()
+                .map(|point| point.cpu_pct.get())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            (
+                cpu("w1").len(),
+                cpu("w1").first().copied(),
+                cpu("w1").last().copied()
+            ),
+            (60, Some(1.0), Some(60.0))
+        );
+        assert_eq!(cpu("s"), Vec::<f64>::new());
     }
 
     #[test]

@@ -40,6 +40,7 @@ use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
 use crate::agent_picker;
 use crate::agent_picker_view::{self, PickerPress};
+use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
@@ -5202,6 +5203,21 @@ impl Shell {
         cx.notify();
     }
 
+    fn usage_sender(ws: &str, cx: &Context<'_, Self>) -> OnUsage {
+        let shell = cx.weak_entity();
+        let ws = ws.to_owned();
+
+        Rc::new(move |input, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.usage_input(&ws, input, cx));
+        })
+    }
+
+    fn usage_input(&mut self, ws: &str, input: UsageInput, cx: &mut Context<'_, Self>) {
+        if self.heading.usage_input(ws, input) {
+            cx.notify();
+        }
+    }
+
     fn picker_button(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let shown = agent_picker::picker(self.heading.settings(ws)?, None);
         let shell = cx.entity().downgrade();
@@ -5459,7 +5475,11 @@ impl Shell {
                     card.map_or(&[], |card| &card.claims),
                     card.map(|card| &card.face),
                 )
-                .element(&self.theme, self.picker_button(ws, cx))
+                .element(
+                    &self.theme,
+                    self.picker_button(ws, cx),
+                    &Self::usage_sender(ws, cx),
+                )
         } else {
             div().flex_1().child(ws.to_owned()).into_any_element()
         };

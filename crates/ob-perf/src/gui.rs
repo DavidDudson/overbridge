@@ -657,6 +657,7 @@ fn group(found: &UsageGroup) -> PerfProcGroup {
             id: agent.id.clone(),
             kind: agent.kind.clone(),
         }),
+        series: Vec::new(),
     }
 }
 
