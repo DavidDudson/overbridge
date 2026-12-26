@@ -154,7 +154,8 @@ fn coderabbit_is_asked_once() -> Result<(), String> {
     let ask = ["gh pr comment", "@coderabbitai review"];
 
     assert_eq!(lines_with(&resolve, &ask), Vec::<&str>::new());
-    assert_eq!(lines_with(&ship, &ask).len(), 1);
+    assert_eq!(lines_with(&ship, &ask), Vec::<&str>::new());
+    assert!(ship.contains("overbridge pr request-reviews"));
     Ok(())
 }
 

@@ -53,6 +53,10 @@ mcp__overbridge__pr_reply [workspace]           overbridge pr reply
 mcp__overbridge__pr_resolve [workspace]         overbridge pr resolve
 mcp__overbridge__pr_receipts [workspace]        overbridge pr receipts
 mcp__overbridge__pr_body [any]                  overbridge pr body
+mcp__overbridge__pr_request_reviews [workspace] overbridge pr request-reviews
+mcp__overbridge__handoff_latest [workspace]     overbridge handoff latest
+mcp__overbridge__handoff_new [workspace]        overbridge handoff new
+mcp__overbridge__handoff_picked_up [workspace]  overbridge handoff picked-up
 mcp__overbridge__plan_page [workspace]          overbridge plan page
 mcp__overbridge__item_view [any]                overbridge item view
 mcp__overbridge__item_brief [any]               overbridge item brief

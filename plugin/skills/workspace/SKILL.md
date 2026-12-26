@@ -63,6 +63,8 @@ overbridge repo unlock [repo]               # git says index.lock exists and non
 overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or compare a rev; prints its path. `ls`, `rm <path>`; removed with the workspace
 overbridge pr receipts <repo> receipts.json    # check (--check) or publish a PR's evidence (pr-artifacts: true)
 overbridge pr body --check --type fix --body "<body>"   # validate a PR body against the template
+overbridge pr request-reviews [repo]        # ask Copilot and CodeRabbit once; prints what was requested or why not
+overbridge handoff latest [--list]          # newest handoff and drift per repo; also handoff new, handoff picked-up
 overbridge pr reply <thread-id> --body t    # a bot's review thread on your PR (see pickup); `pr resolve <thread-id>`
 ```
 

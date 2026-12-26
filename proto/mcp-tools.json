@@ -1328,6 +1328,89 @@
     {
       "positionals": [
         {
+          "name": "repo",
+          "description": "Repo in this workspace",
+          "required": false,
+          "example": "app"
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "Another layer's PR number (default: the claimed PR)",
+          "type": "number",
+          "example": 7
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "pr_request_reviews",
+      "cli": [
+        "pr",
+        "request-reviews"
+      ],
+      "description": "Ask Copilot, and CodeRabbit on a draft it has not answered, to review the PR, never twice; returns what was requested or why not."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "list",
+          "description": "List the five newest instead",
+          "type": "boolean",
+          "example": true
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "handoff_latest",
+      "cli": [
+        "handoff",
+        "latest"
+      ],
+      "description": "The workspace's newest handoff and whether each repo still matches its State table."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "reason",
+          "description": "context or manual (default manual)",
+          "type": "string",
+          "example": "context"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "handoff_new",
+      "cli": [
+        "handoff",
+        "new"
+      ],
+      "description": "Create a handoff file with the State table filled from the checkouts; prints its path."
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "Handoff file name or path (default: the newest)",
+          "required": false,
+          "example": "20261226-1030-abcd1234.md"
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "handoff_picked_up",
+      "cli": [
+        "handoff",
+        "picked-up"
+      ],
+      "description": "Mark a handoff as picked up."
+    },
+    {
+      "positionals": [
+        {
           "name": "manifest",
           "description": "Path to the plan JSON manifest",
           "required": true,
