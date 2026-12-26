@@ -5,6 +5,7 @@ use ob_check::{Exit, Sources, run};
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
+use std::os::unix::fs::PermissionsExt as _;
 
 pub(crate) struct Outcome {
     pub(crate) exit: Exit,
@@ -294,6 +295,43 @@ fn tail_and_grep_shape_a_failures_output() {
         res.log.first().map(String::as_str),
         Some("... 1 earlier lines not shown (--tail 1)\nerror: boom")
     );
+}
+
+#[rstest]
+#[case::quick_history(true, Exit::Code(0))]
+#[case::no_history(false, Exit::Code(75))]
+fn a_heavy_check_skips_a_full_heavy_slot_only_with_quick_history(
+    #[case] seeded: bool,
+    #[case] exit: Exit,
+) {
+    let file = Fixture::new("");
+    std::fs::write(
+        file.root().join("cq").join("app").join("overbridge.yml"),
+        "check-queue:\n  wait-seconds: 1\n  skip-queue-seconds: 10\n",
+    )
+    .unwrap();
+    let queue = file.meta().join("check-queue");
+    std::fs::create_dir_all(&queue).unwrap();
+    let pid = std::process::id();
+    let holder = format!(
+        r#"{{"pid":{pid},"ws":"other","repo":"app","command":"busy","queuedAtMs":1,"runPid":{pid},"runningSinceMs":1,"heavy":true}}"#
+    );
+    std::fs::write(queue.join(format!("{:015}-{pid}.json", 1)), holder).unwrap();
+    // a test runner's name, so the check is classed heavy
+    let script = counted(&file, "jest", "");
+    let runner = file.root().join("scripts").join("jest");
+    let body = std::fs::read_to_string(&runner).unwrap();
+    std::fs::write(&runner, format!("#!/bin/sh\n{body}")).unwrap();
+    std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if seeded {
+        std::fs::write(
+            file.meta().join("check-estimates.json"),
+            format!(r#"{{"cmd app {script} a.spec.js":[800,900,700]}}"#),
+        )
+        .unwrap();
+    }
+
+    assert_eq!(file.check(&["--", &script, "a.spec.js"]).exit, exit);
 }
 
 #[test]

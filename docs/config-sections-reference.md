@@ -20,6 +20,7 @@ Reload: restart. Set from: the root config.yml and a repo's overbridge.yml.
 | `checkq.history.kept-runs` | integer | `20` | Run times kept per repo and exact command. |
 | `checkq.queue.load-settle` | string (such as 30s) | `"1m"` | How long the 1-minute load average takes to show a new run. |
 | `checkq.queue.skip-min-runs` | integer | `3` | Passing runs of the exact command a queue skip needs. |
+| `checkq.queue.skip-max-peak` | string (such as 64MiB) | `"1GiB"` | Largest recorded memory peak at which a quick heavy check still skips the queue. |
 
 ## life
 

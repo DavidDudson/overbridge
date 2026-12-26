@@ -1,5 +1,6 @@
 //! Whether a ticket may start now.
 
+use crate::estimate::Estimate;
 use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};
 
 /// What holds a ticket back, or `Start`.
@@ -31,6 +32,8 @@ pub struct Settings {
     pub load_settle_ms: u64,
     /// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue (`checkq.queue.skip-min-runs`).
     pub skip_min_runs: usize,
+    /// The largest recorded memory peak a heavy check may have and still skip (`checkq.queue.skip-max-peak`).
+    pub skip_max_peak_bytes: u64,
     pub heavy_memory_floor_bytes: u64,
 }
 
@@ -136,11 +139,31 @@ fn is_memory_short(
         .is_some_and(|left| left < settings.heavy_memory_floor_bytes)
 }
 
-/// Whether a check this quick starts at once instead of queueing. `run_ms` and `runs` are the exact command's own.
+/// What a check costs beyond its run time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Weight {
+    Light,
+    Heavy { peak_bytes: Option<u64> },
+}
+
+/// Whether a check this quick starts at once instead of queueing. `estimate` is the exact command's own.
+///
+/// A light check is judged by its usual run. A heavy one is bimodal (cached or a full compile), so
+/// every kept run must be quick and its recorded memory peak, if any, small.
 #[must_use]
-pub fn skips_queue(estimate: Option<(u64, usize)>, settings: &Settings) -> bool {
-    estimate.is_some_and(|(run_ms, runs)| {
-        runs >= settings.skip_min_runs && run_ms < settings.skip_queue_seconds.saturating_mul(1_000)
+pub fn skips_queue(estimate: Option<Estimate>, weight: Weight, settings: &Settings) -> bool {
+    estimate.is_some_and(|past| {
+        let (run_ms, small) = match weight {
+            Weight::Light => (past.run_ms, true),
+            Weight::Heavy { peak_bytes } => (
+                past.max_ms,
+                peak_bytes.is_none_or(|peak| peak <= settings.skip_max_peak_bytes),
+            ),
+        };
+
+        small
+            && past.runs >= settings.skip_min_runs
+            && run_ms < settings.skip_queue_seconds.saturating_mul(1_000)
     })
 }
 
@@ -237,6 +260,7 @@ mod tests {
             load_settle_ms: 60_000,
             heavy_memory_floor_bytes: 0,
             skip_min_runs: 3,
+            skip_max_peak_bytes: 1_000,
         }
     }
 
@@ -560,12 +584,35 @@ mod tests {
         );
     }
 
-    #[test]
-    fn skips_the_queue_only_after_three_quick_runs() {
-        let text = settings();
-        assert!(skips_queue(Some((4_999, 3)), &text));
-        assert!(!skips_queue(Some((4_999, 2)), &text));
-        assert!(!skips_queue(Some((5_000, 9)), &text));
-        assert!(!skips_queue(None, &text));
+    #[rstest]
+    #[case::light_quick(past(4_999, 3, 4_999), Weight::Light, true)]
+    #[case::light_too_few_runs(past(4_999, 2, 4_999), Weight::Light, false)]
+    #[case::light_slow(past(5_000, 9, 5_000), Weight::Light, false)]
+    #[case::light_one_slow_run(past(900, 9, 60_000), Weight::Light, true)]
+    #[case::light_without_history(None, Weight::Light, false)]
+    #[case::heavy_quick(past(800, 3, 900), Weight::Heavy { peak_bytes: None }, true)]
+    #[case::heavy_small_peak(past(800, 3, 900), Weight::Heavy { peak_bytes: Some(1_000) }, true)]
+    #[case::heavy_large_peak(past(800, 3, 900), Weight::Heavy { peak_bytes: Some(1_001) }, false)]
+    #[case::heavy_one_slow_run(past(900, 9, 60_000), Weight::Heavy { peak_bytes: None }, false)]
+    #[case::heavy_too_few_runs(past(800, 2, 900), Weight::Heavy { peak_bytes: None }, false)]
+    #[case::heavy_without_history(None, Weight::Heavy { peak_bytes: None }, false)]
+    fn skips_the_queue(
+        #[case] estimate: Option<Estimate>,
+        #[case] weight: Weight,
+        #[case] skips: bool,
+    ) {
+        assert_eq!(skips_queue(estimate, weight, &settings()), skips);
+    }
+
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "reads as the Option a case passes"
+    )]
+    fn past(run_ms: u64, runs: usize, max_ms: u64) -> Option<Estimate> {
+        Some(Estimate {
+            run_ms,
+            runs,
+            max_ms,
+        })
     }
 }

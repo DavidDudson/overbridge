@@ -64,6 +64,8 @@ pub struct Queue {
     pub load_settle: Duration,
     /// Passing runs of the exact command a queue skip needs.
     pub skip_min_runs: u32,
+    /// Largest recorded memory peak at which a quick heavy check still skips the queue.
+    pub skip_max_peak: ByteSize,
 }
 
 impl Default for Cache {
@@ -116,6 +118,7 @@ impl Default for Queue {
         Self {
             load_settle: Duration::from(Millis::from(60_000)),
             skip_min_runs: 3,
+            skip_max_peak: ByteSize::from(Bytes::from(1_073_741_824)),
         }
     }
 }
@@ -196,6 +199,12 @@ impl Queue {
     pub fn skip_min_runs(&self) -> usize {
         usize::try_from(self.skip_min_runs).unwrap_or(usize::MAX)
     }
+
+    /// The largest peak a skipping heavy check may have, in bytes.
+    #[must_use]
+    pub fn skip_max_peak_bytes(&self) -> u64 {
+        Bytes::from(self.skip_max_peak).into()
+    }
 }
 
 impl Section for CheckqSection {
@@ -223,7 +232,7 @@ mod tests {
                 "cache": { "kept-passes": 500, "failure-max-age": "10m", "test-failure-max-age": "2m", "network-failure-patterns": [] },
                 "output": { "tail-lines": 40, "tail-chars": 4000, "keep-size": "4000000B" },
                 "history": { "kept-runs": 20 },
-                "queue": { "load-settle": "1m", "skip-min-runs": 3 },
+                "queue": { "load-settle": "1m", "skip-min-runs": 3, "skip-max-peak": "1GiB" },
             })
         );
     }

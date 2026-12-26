@@ -40,6 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         skip_queue_seconds: 0,
         load_settle_ms: 60_000,
         skip_min_runs: 3,
+        skip_max_peak_bytes: 1 << 30,
         heavy_memory_floor_bytes: 0,
     };
     let clock = SystemClock;

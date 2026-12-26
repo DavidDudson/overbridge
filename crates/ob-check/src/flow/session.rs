@@ -3,8 +3,8 @@
 use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
-    WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
-    peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
+    WaitConfig, Watcher, Weight, Who, check_env, file_name, has_view, is_review, kill_grace_ms,
+    kill_group, peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
     record_waits, recorded_for, redact_command, refused, skips_queue, supervise, system_clock_ms,
     usage_report_path, wait_for_start,
 };
@@ -168,16 +168,17 @@ impl Session<'_, '_> {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let shared = &self.watcher.shared;
         let cfg = &plan.gate;
-        let estimate = recorded_for(
-            &read_estimates(meta),
-            &plan.target.repo,
-            &redact_command(&plan.command),
-        )
-        .map(|err| (err.run_ms, err.runs));
+        let command = redact_command(&plan.command);
+        let estimate = recorded_for(&read_estimates(meta), &plan.target.repo, &command);
+        let weight = if plan.heavy {
+            Weight::Heavy {
+                peak_bytes: peak_for(&read_peaks(meta), &plan.target.repo, &command),
+            }
+        } else {
+            Weight::Light
+        };
 
-        if skips_queue(estimate, cfg)
-            && !(plan.heavy && (cfg.heavy_max_parallel > 0 || self.me.peak_bytes.is_some()))
-        {
+        if skips_queue(estimate, weight, cfg) {
             return Ok(None);
         }
         let wait_cfg = WaitConfig {

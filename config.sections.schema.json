@@ -159,12 +159,22 @@
               "format": "uint32",
               "minimum": 0,
               "default": 3
+            },
+            "skip-max-peak": {
+              "description": "Largest recorded memory peak at which a quick heavy check still skips the queue.",
+              "type": "string",
+              "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+              "examples": [
+                "64MiB"
+              ],
+              "default": "1GiB"
             }
           },
           "additionalProperties": false,
           "default": {
             "load-settle": "1m",
-            "skip-min-runs": 3
+            "skip-min-runs": 3,
+            "skip-max-peak": "1GiB"
           }
         }
       },
