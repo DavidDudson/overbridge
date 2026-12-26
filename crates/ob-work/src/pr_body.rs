@@ -1,0 +1,481 @@
+use std::io::Read;
+
+use serde_json::json;
+
+use crate::{Exit, Io};
+
+const TEMPLATE: &str = include_str!("../../../plugin/skills/ship-pr/TEMPLATE.md");
+const USAGE: &str =
+    "usage: overbridge pr body --check --type <type> (--body <text> | --body-file -)";
+const TYPES: &[&str] = &[
+    "feat",
+    "fix",
+    "perf",
+    "refactor",
+    "dependencies",
+    "deps",
+    "docs",
+    "chore",
+    "test",
+    "ci",
+    "build",
+    "style",
+    "revert",
+];
+const HTML: &[&str] = &["<details>", "<summary>", "<br>"];
+const CLOSERS: &[&str] = &[
+    "close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved",
+];
+
+struct Line<'body> {
+    number: usize,
+    text: &'body str,
+    fenced: bool,
+    folded: bool,
+}
+
+impl Line<'_> {
+    const fn open(&self) -> bool {
+        !self.fenced && !self.folded
+    }
+}
+
+fn lines(body: &str) -> Vec<Line<'_>> {
+    let (mut fenced, mut folded) = (false, 0_usize);
+
+    body.lines()
+        .enumerate()
+        .map(|(index, raw)| {
+            let text = raw.trim();
+            let fence = text.starts_with("```");
+            let inside = fenced || fence;
+            fenced ^= fence;
+
+            if !inside && text.starts_with("<details") {
+                folded = folded.saturating_add(1);
+            }
+            let line = Line {
+                number: index.saturating_add(1),
+                text,
+                fenced: inside,
+                folded: folded > 0,
+            };
+
+            if !inside && text.contains("</details>") {
+                folded = folded.saturating_sub(1);
+            }
+
+            line
+        })
+        .collect()
+}
+
+fn placeholders() -> Vec<&'static str> {
+    TEMPLATE
+        .match_indices('<')
+        .filter_map(|(start, _)| {
+            let rest = TEMPLATE.get(start..)?;
+            let found = rest.get(..=rest.find('>')?)?;
+            let plain = !found.contains('\n')
+                && !found.starts_with("</")
+                && !found.starts_with("<!")
+                && !HTML.contains(&found);
+
+            plain.then_some(found)
+        })
+        .collect()
+}
+
+fn at(line: &Line<'_>, message: &str) -> String {
+    format!("line {}: {message}", line.number)
+}
+
+fn unfilled(all: &[Line<'_>]) -> Vec<String> {
+    let known = placeholders();
+
+    all.iter()
+        .filter(|line| !line.fenced)
+        .flat_map(|line| {
+            known
+                .iter()
+                .filter(|name| without_code(line.text).contains(*name))
+                .map(|name| at(line, &format!("placeholder {name} is left in")))
+        })
+        .collect()
+}
+
+fn is_heading(text: &str) -> bool {
+    text.starts_with('#') && text.trim_start_matches('#').starts_with(' ')
+}
+
+fn is_checkbox(text: &str) -> bool {
+    ["- [ ]", "- [x]", "- [X]", "* [ ]", "* [x]"]
+        .iter()
+        .any(|mark| text.starts_with(mark))
+}
+
+fn is_empty_label(all: &[Line<'_>], index: usize) -> bool {
+    let Some(line) = all.get(index) else {
+        return false;
+    };
+    let Some((label, value)) = line.text.split_once(":**") else {
+        return false;
+    };
+    let value = value.trim().trim_end_matches('.').to_ascii_lowercase();
+    let alone = all
+        .get(index.saturating_add(1))
+        .is_none_or(|next| next.text.is_empty());
+
+    label.starts_with("**")
+        && (matches!(value.as_str(), "none" | "n/a") || value.is_empty() && alone)
+}
+
+fn shape(all: &[Line<'_>]) -> Vec<String> {
+    let mut found = Vec::new();
+
+    for (index, line) in all.iter().enumerate().filter(|(_, line)| line.open()) {
+        if is_heading(line.text) {
+            found.push(at(line, "no headings"));
+        }
+
+        if is_checkbox(line.text) {
+            found.push(at(line, "no checklists"));
+        }
+
+        if is_empty_label(all, index) {
+            found.push(at(line, "drop the empty label"));
+        }
+    }
+
+    found
+}
+
+fn core(all: &[Line<'_>]) -> Vec<String> {
+    let mut found = Vec::new();
+    let first = all.iter().find(|line| !line.text.is_empty());
+
+    if first.is_none_or(|line| {
+        line.text.starts_with(['-', '*', '#', '<']) || line.text.starts_with("```")
+    }) {
+        found.push("the body opens with the why, unlabelled".to_owned());
+    }
+
+    if !all
+        .iter()
+        .any(|line| line.open() && line.text.starts_with("- ") && !is_checkbox(line.text))
+    {
+        found.push("no change bullet".to_owned());
+    }
+
+    found
+}
+
+fn labelled(all: &[Line<'_>], label: &str) -> bool {
+    all.iter()
+        .any(|line| !line.fenced && line.text.starts_with(label))
+}
+
+fn dependencies_at(all: &[Line<'_>]) -> Option<usize> {
+    all.iter()
+        .position(|line| !line.fenced && line.text.starts_with("<summary>Dependencies:"))
+}
+
+fn spacing(all: &[Line<'_>], start: usize) -> Vec<String> {
+    let blank = |index: usize| all.get(index).is_some_and(|line| line.text.is_empty());
+    let end = all
+        .iter()
+        .enumerate()
+        .skip(start)
+        .find(|(_, line)| !line.fenced && line.text == "</details>");
+    let spaced = blank(start.saturating_add(1))
+        && end.is_some_and(|(index, _)| blank(index.saturating_sub(1)));
+
+    all.get(start)
+        .filter(|_| !spaced)
+        .map(|line| {
+            at(
+                line,
+                "keep a blank line after </summary> and before </details>",
+            )
+        })
+        .into_iter()
+        .collect()
+}
+
+fn block(all: &[Line<'_>], kind: &str) -> Vec<String> {
+    let needed: &[&str] = match kind {
+        "fix" => &["**Cause:**", "**Before → after:**"],
+        "refactor" => &["**Unchanged:**"],
+        _ => &[],
+    };
+    let mut found: Vec<String> = needed
+        .iter()
+        .filter(|label| !labelled(all, label))
+        .map(|label| format!("a {kind} PR needs a {label} line"))
+        .collect();
+    let dependencies = dependencies_at(all);
+
+    if matches!(kind, "dependencies" | "deps") && dependencies.is_none() {
+        found.push("a dependency PR needs the <details> Dependencies block".to_owned());
+    }
+
+    if kind != "feat" && labelled(all, "**Flag ") {
+        found.push("only a feat PR has a Flag line".to_owned());
+    }
+    found.extend(
+        dependencies
+            .into_iter()
+            .flat_map(|start| spacing(all, start)),
+    );
+
+    found
+}
+
+fn without_code(text: &str) -> String {
+    text.split('`').step_by(2).collect::<Vec<_>>().join(" ")
+}
+
+fn is_reference(word: &str) -> bool {
+    let number = word.split_once('#').map(|(_, number)| number);
+
+    word.starts_with("https://")
+        || number.is_some_and(|number| number.starts_with(|first: char| first.is_ascii_digit()))
+}
+
+fn closes(text: &str, keywords: &[&str]) -> bool {
+    let plain = without_code(text);
+    let words: Vec<&str> = plain.split_whitespace().collect();
+
+    words.windows(2).any(|pair| match pair {
+        [keyword, reference] => {
+            let keyword = keyword.trim_end_matches(':').to_ascii_lowercase();
+
+            keywords.contains(&keyword.as_str()) && is_reference(reference)
+        }
+        _ => false,
+    })
+}
+
+fn is_closing_line(text: &str) -> bool {
+    let mut words = text.split_whitespace();
+    let keyword = words
+        .next()
+        .map(|word| word.trim_end_matches(':').to_ascii_lowercase());
+    let known = keyword.is_some_and(|word| word == "refs" || CLOSERS.contains(&word.as_str()));
+
+    known && words.next().is_some_and(is_reference)
+}
+
+fn is_footer(text: &str) -> bool {
+    text.is_empty()
+        || text.starts_with('🤖')
+        || text.starts_with("Generated with ")
+        || text
+            .split_once(": ")
+            .is_some_and(|(key, _)| key.to_ascii_lowercase().ends_with("-by"))
+        || is_closing_line(text)
+}
+
+fn closing(all: &[Line<'_>]) -> Vec<String> {
+    let mut found: Vec<String> = all
+        .iter()
+        .filter(|line| !line.fenced && !is_closing_line(line.text))
+        .filter(|line| closes(line.text, CLOSERS))
+        .map(|line| {
+            at(
+                line,
+                "a closing keyword goes on a line of its own at the end",
+            )
+        })
+        .collect();
+    let late = all
+        .iter()
+        .skip_while(|line| line.fenced || !is_closing_line(line.text))
+        .find(|line| !is_footer(line.text));
+
+    found.extend(late.map(|line| at(line, "nothing but the footer follows the closing line")));
+
+    found
+}
+
+fn problems(body: &str, kind: &str) -> Vec<String> {
+    let all = lines(body);
+
+    [
+        unfilled(&all),
+        shape(&all),
+        core(&all),
+        block(&all, kind),
+        closing(&all),
+    ]
+    .concat()
+}
+
+struct Asked<'args> {
+    kind: &'args str,
+    body: &'args str,
+    from_stdin: bool,
+}
+
+fn parse<'args>(args: &[&'args str]) -> Option<Asked<'args>> {
+    let mut words = args.iter().copied();
+    let (mut check, mut kind, mut body, mut file) = (false, None, None, None);
+
+    while let Some(word) = words.next() {
+        match word {
+            "--check" => check = true,
+            "--type" => kind = Some(words.next()?),
+            "--body" => body = Some(words.next()?),
+            "--body-file" => file = Some(words.next()?),
+            _ => return None,
+        }
+    }
+    let kind = kind.filter(|kind| check && TYPES.contains(kind))?;
+
+    match (body, file) {
+        (Some(body), None) => Some(Asked {
+            kind,
+            body,
+            from_stdin: false,
+        }),
+        (None, Some("-")) => Some(Asked {
+            kind,
+            body: "",
+            from_stdin: true,
+        }),
+        _ => None,
+    }
+}
+
+pub(crate) fn run(args: &[&str], stdin: &mut dyn Read, io: &mut Io<'_>) -> Exit {
+    let Some(asked) = parse(args) else {
+        writeln!(io.err, "overbridge: {USAGE}").unwrap_or_default();
+
+        return Exit::Code(1);
+    };
+    let mut piped = String::new();
+
+    if asked.from_stdin && stdin.read_to_string(&mut piped).is_err() {
+        writeln!(io.err, "overbridge: cannot read stdin").unwrap_or_default();
+
+        return Exit::Code(1);
+    }
+    let body = if asked.from_stdin {
+        piped.as_str()
+    } else {
+        asked.body
+    };
+    let found = problems(body, asked.kind);
+    let out = json!({ "ok": found.is_empty(), "problems": found });
+    writeln!(io.out, "{out}").unwrap_or_default();
+
+    Exit::Code(i32::from(!found.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    const WHY: &str = "Selecting a row loses the scroll.\n\n- selecting a row now keeps it\n";
+
+    #[rstest]
+    #[case::feat("feat", "\n<!-- receipts -->\n\nCloses #12\n\n🤖 Generated with x\n")]
+    #[case::fix(
+        "fix",
+        "\n**Cause:** a reset\n**Before → after:** jumps; stays\n\nRefs o/r#3\n"
+    )]
+    #[case::deps(
+        "deps",
+        "\n<details>\n<summary>Dependencies: added</summary>\n\n### x\n- [ ] y\n\n</details>\n"
+    )]
+    #[case::code_is_not_read("docs", "\n```\n# a\n<why: x> fixes #1\n```\n`Vec<u8>`<br>\n")]
+    #[case::placeholder_in_code("docs", "\nSee `<Closes #123>`.\n")]
+    #[case::other_trailers("docs", "\nCloses #1\n\nSigned-off-by: a\nGenerated with x\n")]
+    fn a_filled_body_passes(#[case] kind: &str, #[case] rest: &str) {
+        assert_eq!(
+            problems(&format!("{WHY}{rest}"), kind),
+            Vec::<String>::new()
+        );
+    }
+
+    #[rstest]
+    #[case::placeholder(
+        "feat",
+        "<Closes #123>",
+        "line 4: placeholder <Closes #123> is left in"
+    )]
+    #[case::heading("feat", "## Summary", "line 4: no headings")]
+    #[case::checklist("feat", "- [ ] tested", "line 4: no checklists")]
+    #[case::empty_label("feat", "**Risk:** None", "line 4: drop the empty label")]
+    #[case::flag("chore", "**Flag `k`:** off", "only a feat PR has a Flag line")]
+    #[case::refactor("refactor", "", "a refactor PR needs a **Unchanged:** line")]
+    #[case::deps("deps", "", "a dependency PR needs the <details> Dependencies block")]
+    #[case::spacing(
+        "chore",
+        "<details>\n<summary>Dependencies: added</summary>\nx\n</details>",
+        "line 5: keep a blank line after </summary> and before </details>"
+    )]
+    #[case::inline_close(
+        "feat",
+        "This fixes #4 too",
+        "line 4: a closing keyword goes on a line of its own at the end"
+    )]
+    #[case::not_last(
+        "feat",
+        "Closes #4\n\nMore",
+        "line 6: nothing but the footer follows the closing line"
+    )]
+    fn each_rule_names_its_line(#[case] kind: &str, #[case] rest: &str, #[case] want: &str) {
+        assert_eq!(problems(&format!("{WHY}{rest}"), kind), [want]);
+    }
+
+    #[test]
+    fn a_why_may_open_with_inline_code() {
+        assert_eq!(
+            problems("`ls` loses the scroll.\n\n- it keeps it\n", "docs"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_body_without_a_why_or_bullets_fails_both() {
+        assert_eq!(
+            problems("**Why:** x", "docs"),
+            [
+                "the body opens with the why, unlabelled",
+                "no change bullet"
+            ]
+        );
+    }
+
+    #[rstest]
+    #[case::clean(&["--check", "--type", "docs", "--body-file", "-"], 0, "{\"ok\":true,\"problems\":[]}\n")]
+    #[case::found(
+        &["--check", "--type", "refactor", "--body", "why\n\n- x"],
+        1,
+        "{\"ok\":false,\"problems\":[\"a refactor PR needs a **Unchanged:** line\"]}\n"
+    )]
+    #[case::unknown_type(&["--check", "--type", "nope", "--body", "x"], 1, "")]
+    #[case::no_check(&["--type", "docs", "--body", "x"], 1, "")]
+    fn the_command_prints_json_and_exits_by_it(
+        #[case] args: &[&str],
+        #[case] code: i32,
+        #[case] printed: &str,
+    ) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            args,
+            &mut WHY.as_bytes(),
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert_eq!(exit, Exit::Code(code));
+        assert_eq!(String::from_utf8(out).unwrap(), printed);
+    }
+}

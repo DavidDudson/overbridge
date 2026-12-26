@@ -502,7 +502,7 @@ pub fn render(rows: &[PrRow], state: &State<'_>) -> Vec<String> {
         String::new()
     };
     let mut out = vec![
-        box_top(&format!("{busy}Pull Request Reviews"), ui.width),
+        box_top(&format!("{busy}PR Reviews"), ui.width),
         box_row(&head_text(&columns, &fields, inner)),
     ];
     let visible: Vec<Line<Group>> = lines_of(rows)

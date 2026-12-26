@@ -164,7 +164,7 @@ The need-set is hashed per PR (the head commit is not in it). The same hash is n
 `watch.nudge-cooldown-minutes` (30), and after `watch.nudge-max` sends (3) of one unchanged need-set the watch stops: the PR
 shows ⚠ in @prs and `watch ls` lists it as STUCK. A changed need-set resets the count. The watch never nudges a busy or
 asking agent, a workspace a trigger just woke, a paused PR (`w`) or one stopped with `watch rm`, a review environment, or an
-iceboxed workspace; with `watch.nudge-thaw: true` the nudge goes to the iceboxed one's inbox and thaws it, unless it was frozen by hand.
+iceboxed workspace; with `watch.nudge-thaw: true` the nudge goes to the iceboxed one's inbox and thaws it, unless it was iceboxed by hand.
 `watch.nudge: false` turns nudges off.
 
 **Saving CI.** Every requested fix ends in a push and every push runs CI, so the watch skips two cases:
@@ -223,9 +223,9 @@ draft PR). It refuses if any repo has uncommitted or unpushed work. Otherwise it
 queued checks, writes a handoff to `<ws>/.overbridge/handoffs/` (reason `icebox`), closes its tab and marks it
 iceboxed. Claims and worktrees stay, so nothing else can take its branch or PR. No sidebar card;
 `status` marks it `iceboxed`, and `up`/`layout` leave it out. `z` in a workspace's sidebar
-iceboxes that workspace; a refusal (unsaved work) shows in the sidebar footer. In the Tickets tab (`@work`), `v`
-switches to the frozen view, which lists every iceboxed workspace with age and claims, including ticketless task workspaces;
-`z` there thaws the selected one, and `v` again returns to tickets.
+iceboxes that workspace; a refusal (unsaved work) shows in the sidebar footer. In the Work tab (`@work`), `v`
+switches to the iceboxed view, which lists every iceboxed workspace with age and claims, including ticketless task workspaces;
+`z` there thaws the selected one, and `v` again returns to work.
 `overbridge thaw <name>` reopens the tab, and the agent continues its conversation and reads the handoff. `--prompt <text>`
 gives it a request to carry out after the handoff, in place of the handoff's Next line. The orchestrator thaws this way
 when asked to pick up a PR whose branch an iceboxed workspace claims, and `overbridge start` or `overbridge tab` passes
@@ -235,13 +235,13 @@ iceboxing a workspace whose claimed PRs are all drafts, untouched that long: its
 `draft PRs idle <n>d · icebox?` unless the agent is waiting on you. Run `overbridge icebox <name>` to act; it only suggests.
 
 Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), `inbox-wait` (`icebox --wait-inbox`, which keeps queued checks and accepts unsaved work), `check-wait`, `local review`, `blocked` (below) or `paused` (set by the machine-pressure loop's pause step, see
-Machine pressure). `status` and the frozen view
+Machine pressure). `status` and the iceboxed view
 show it; a record from before reasons reads as `frozen`, or `blocked` when it names a blocker.
 
 **Inbox and tasks.** A work-requesting event opens a task, or reopens the done one of the same source (blocked and skipped ones stay): a merge conflict, red CI, review comments, a failed check, a merged or broken blocker, a message, a proposal change or a finished background agent (launched by the main session). Passed checks and notices open none. `overbridge inbox ls [--unread] [--json]` lists events, most urgent first, without marking them. `overbridge inbox wait [--timeout <seconds>] [--json]` returns the unread events, else the first to arrive, and marks them read; the default limit is 300 seconds and the largest 540.
 
 **Waking.** An unread inbox event revives its workspace: a dead session reopens on its conversation for an event less than a day old, and an iceboxed one is thawed when its reason lets the event through. `info` and `agent-done` events never reopen or thaw a workspace. An iceboxed
-workspace takes events of any age; `blocked`, `paused` and `local review` take only those that arrived after it was frozen.
+workspace takes events of any age; `blocked`, `paused` and `local review` take only those that arrived after it was iceboxed.
 
 | Reason | Check results | Tasks (review, CI, conflict, proposal, blocker) |
 | --- | --- | --- |
@@ -249,12 +249,12 @@ workspace takes events of any age; `blocked`, `paused` and `local review` take o
 | `blocked` | stays | thaws, lifting the block |
 | `paused`, `local review`, `check-wait`, `inbox-wait` | thaws | thaws |
 
-**Block.** `overbridge block <name> --on <workspace>` freezes a workspace until another merges.
+**Block.** `overbridge block <name> --on <workspace>` iceboxes a workspace until another merges.
 It is `icebox` (same refusals, handoff and closed tab, claims kept) plus a record of the blocker and its branch and PR.
-`status` and the frozen view show `blocked on <ws> (<repo>:<branch> #<pr>)`. The merged-PR sweep (`overbridge top sweep`,
+`status` and the iceboxed view show `blocked on <ws> (<repo>:<branch> #<pr>)`. The merged-PR sweep (`overbridge top sweep`,
 run by the server and the sidebars) writes to its inbox once the blocker's PRs merged, or once the sweep's own cleanup removed the
 blocker as merged, which thaws it. A blocker removed any other way
-(Cleanup, kill, watch, session end) or lost with no record is never taken for a merge: the workspace stays frozen and
+(Cleanup, kill, watch, session end) or lost with no record is never taken for a merge: the workspace stays iceboxed and
 shows `blocker <ws> removed, not merged`; `thaw <name>` it by hand or block it on something else. Refused: itself, a
 missing or departing blocker, and a cycle. An agent may block only its own workspace; the orchestrator any. `thaw`
 clears the block.
@@ -264,7 +264,7 @@ PR you did not open. The watch must be on (`watch.enabled`) and the PR open; fai
 recorded as seen. Each watch tick reads every blocking PR, one batched call per repo through the server's item store, and
 writes to its inbox, which thaws it, when the PR merges (with a note to merge the default branch), or when its CI fails or it conflicts on a
 head the block had not seen (with a note naming the change, so the agent can block again or carry on). A PR closed without
-merging leaves the workspace frozen and shows `blocker <owner/name#n> closed, not merged`.
+merging leaves the workspace iceboxed and shows `blocker <owner/name#n> closed, not merged`.
 
 **Explore.** The `@explore` orchestration tab (`overbridge explore`) shows a repo as it is on its default
 branch, nothing claimed. A picked repo gets a detached checkout of `origin/<default>` at `<root>/@explore/<repo>`,
@@ -424,7 +424,7 @@ finished check is seen only at the next full list read.
 
 An armada runs an epic or a set of tickets: a list of items and what each waits on. overbridge starts a workspace for each unblocked item and the next ones as their blockers allow. The `armada` skill gathers the items, proposes missing dependencies and creates it once you agree.
 
-- `overbridge armada create <name> --file <json> [--mode merge|pr]`, `ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick`. A workspace's agent reports a block with `armada blocked --on <item> --why <text>`: the workspace is frozen and thawed when it can go on.
+- `overbridge armada create <name> --file <json> [--mode merge|pr]`, `ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick`. A workspace's agent reports a block with `armada blocked --on <item> --why <text>`: the workspace is iceboxed and thawed when it can go on.
 - `merge` mode: an item starts once its blockers merge, and every PR targets the default branch.
 - `pr` mode: an item starts once its blocker's PR is up, on top of that branch. `stack.style: gh-stack` also links the PRs with `gh stack link`; `branch` only bases them; `none` follows merge rules. A stack is linear and at most `stack.max-depth` deep.
 - The watch runs it (`watch.enabled`). Root `config.yml` holds `armada.mode` and `armada.max-parallel`.
@@ -507,7 +507,7 @@ Skills call commands for the panel's deterministic parts and keep only the judge
   - It prints a `summary`: counts, the ranked findings, coverage per reviewer and the exact next steps.
   - `review plan` prints `waves`, the reviewers to start together (`review.max-parallel`, else the `agent-gate`).
 - `overbridge review outcome <dir> --fixed <ids> --skipped <ids> [--confirmed <ids>] [--contradicted <ids>]` records what became of findings (ids from the summary). The newest outcome wins; the sidebar card shows `last review: N findings, M fixed, age`.
-- `overbridge review stats [--days n] [--repo r] [--ws w] [--json]` reads these records from all workspaces: runs, total, median and p95 time, findings per run and by severity, fixed and duplicate rates, skips, cost, a ranking by useful findings per minute and per dollar, and reviewers finding nothing or only duplicates. Older records lacking these fields are backfilled on read (trigger from the Skill calls, queue wait and cost from the subagent records; nothing is rewritten). The Stats tab's Mob review view adds recent runs and findings (`s` sort, `f` repo, `b` workspace, Enter runs). `overbridge history --by reviews` and `stats export` (`review` and `reviewer` lines) carry it too.
+- `overbridge review stats [--days n] [--repo r] [--ws w] [--json]` reads these records from all workspaces: runs, total, median and p95 time, findings per run and by severity, fixed and duplicate rates, skips, cost, a ranking by useful findings per minute and per dollar, and reviewers finding nothing or only duplicates. Older records lacking these fields are backfilled on read (trigger from the Skill calls, queue wait and cost from the subagent records; nothing is rewritten). The Perf tab's Mob review view adds recent runs and findings (`s` sort, `f` repo, `b` workspace, Enter runs). `overbridge history --by reviews` and `stats export` (`review` and `reviewer` lines) carry it too.
 - `overbridge review mark` records the worktree's tree as reviewed, so `review plan` reports `alreadyReviewed` for it.
 - `overbridge skills lint [plugin dir...]` checks skill files: links and `Step N` references resolve, personas have their sections in order, a valid guard and a row in `panel.md`. `just check` runs it.
 
@@ -854,7 +854,7 @@ defaults:
    or when its process group uses no CPU for `stall-seconds` (exit 137). A call unable to start within `wait-seconds`
    gives up with exit 75. Otherwise it exits with the command's code. Each run's history record splits its
    wait by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`, `memory` floor,
-   `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Stats tab sum by hour.
+   `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Perf tab sum by hour.
 5. **Wake.** An agent never waits on a busy queue. Its check waits at most `check-wake.agent-wait-seconds` (30), then
    keeps its place as a detached run and exits 75, and the agent ends its turn. `check --changed` queues its remaining
    steps the same way and lists them as `queued`. When all the call's checks end, the watch tick puts the
@@ -909,7 +909,7 @@ Each command's limit comes from the root `config.yml` (`crates/ob-checkq/src/tim
 1. A `timeout-rules` entry (`{ match, seconds }`; the command contains `match`, first match wins, not capped).
 2. Else `timeout-seconds`, or `heavy-timeout-seconds` (default 360) for a heavy command. Then a command that has passed before gets at least `timeout-headroom` (default 2) times its usual run time, up to `max-timeout-seconds` (default 480).
 
-When the limit is not the plain default, the check prints it and its source, and each check record keeps it (`limitS`). The Stats tab's `timeouts` view (`v`) shows, per repo and command, how many runs hit the limit, stalled or gave up waiting for a turn, their limit, the slowest passing run, and the rule that would fit. The tab sidebar shows each running command, how long
+When the limit is not the plain default, the check prints it and its source, and each check record keeps it (`limitS`). The Perf tab's `timeouts` view (`v`) shows, per repo and command, how many runs hit the limit, stalled or gave up waiting for a turn, their limit, the slowest passing run, and the rule that would fit. The tab sidebar shows each running command, how long
 it has run, and who is waiting, under a count of running and queued checks.
 
 **Priority.** Each workspace has a class, and checks start by class, then by queue time. The root `config.yml`
@@ -944,7 +944,7 @@ Each sidebar workspace card shows its class icon under the agent glyph.
 
 The `@work` list (and `overbridge worklist show`) uses the same classes as its second ranking layer: among ready
 items with the same Jira priority, a higher class comes first. The list opens in this ranked order; `s`, `<`/`>` and `S`
-sort it by another column (see Sorting Stats tables and Tickets). An item takes the highest class any of its repos'
+sort it by another column (see Sorting Perf tables and the Work list). An item takes the highest class any of its repos'
 rules give it. It has no branch until it starts, so `branch` rules never match it.
 
 **CPU priority.** The class also sets how much CPU a workspace gets. Every 20 seconds the server sets the nice value of
@@ -973,7 +973,7 @@ priority-classes:
 While an older overbridge's queued check waits or runs, every process sorts by queue time alone, as the
 older one does, so the two never wait on each other. Classes and moves apply again once it leaves the queue.
 
-The Stats tab (`@perf`) shows the queue as its checks view, which `v` reaches after the procs view. It lists
+The Perf tab (`@perf`) shows the queue as its checks view, which `v` reaches after the procs view. It lists
 running checks first, then waiting ones in start order. The sidebar Stats card shows the
 count and one icon per check: 󰓦 running, then 󰔟 waiting. Keys:
 
@@ -1055,13 +1055,14 @@ out; move it up if it must run.
 | `review.exclude` | `[]` | personas to skip, applied after selection |
 | `review.local-dir` | `.overbridge/personas` | repo-local personas, relative to the repo root |
 | `review.max-parallel` | agent gate | Max reviewers a panel starts at once (1 to 20). `review plan` splits the panel into waves of this size; unset uses the root `agent-gate`'s `max-running`, or 20 with the gate off |
-| `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Stats tab's Mob review view and the export. `false` records nothing |
+| `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Perf tab's Mob review view and the export. `false` records nothing |
 | `review.coderabbit.enabled` | `auto` | the CodeRabbit CLI as a panel reviewer (`coderabbit-cli`). `auto` runs it when `coderabbit` is installed and signed in, else shows `skipped (<reason>)` in the coverage table; `true` makes a missing or signed-out CLI a `failed` reviewer; `false` leaves it out. An explicit `review.personas` list leaves it out unless the list names `coderabbit-cli` or this is `true`; `review.exclude: [coderabbit-cli]` also drops it |
 | `review.coderabbit.flags` | `[]` | extra arguments for `coderabbit review` (`--deep`, `--context`, …). overbridge sets `--agent`, the scope and the base itself, and refuses `--api-key` (sign in once with `coderabbit auth login`) |
 | `review.coderabbit.timeout-seconds` | `300` | longest the local CLI review runs (1 to 7200) before it is killed and reported as `timed out`; CodeRabbit is advisory, so the panel never waits longer (its own docs put a review at 7 to 30+ minutes) |
 | `review.coderabbit.pending-seconds` | `300` | how long a running CodeRabbit check on a PR reads as `reviewing` (1 to 3600) before it counts as absent. A CodeRabbit that is rate limited, skipped, paused, failed or past this window never holds a PR, wakes a watch or triggers a nudge |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
 | `agent.approvals` | comments only | root `config.yml` only: which changes need the user's approval. See [Approvals](#approvals) |
+| `agent.local-review` | unset | root `config.yml` only: whether finished work waits for your local review before it ships. Order: repo, owner, root `defaults`, then `watch.local-review`, then your GitHub role: off when ADMIN (owner), on for MAINTAIN, WRITE or an unknown role. A repo that needs none ships without asking; a workspace with several repos needs review when any of them does. The role is read when the workspace is set up and at each `ship prepare`, and cached in `<root>/.overbridge/repo-roles.json` |
 | `agent.close-fully` | unset | never partially close an item: the PR closes it and each unmet criterion becomes a follow-up ticket listed in the PR body. Unset: on when your GitHub role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role. Order: repo, owner, root `defaults`, role |
 | `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). The `pr_status` tool reports them apart from the other checks |
 | `branch.unique` | `collision` | when `start` and `item brief` add a time stamp to an item's branch name (`<id>-<type>-<slug>-<stamp>`; the stamp is the minutes since the Unix epoch in base 36, six characters, UTC, and the slug is cut so the name keeps its length). `collision`: only when the plain name exists locally or on origin and is not the item's live branch (an open PR, a claim, or commits ahead of the default branch that no merged PR took), so a stale squash-merged branch is never checked out again and a live one stays resumable. `always`: every proposal. `never`: the plain name. `start --unique` stamps once. A stamped name still names its item |
@@ -1259,8 +1260,8 @@ Like hooks, buttons are only read from the root `config.yml`, because `status` r
 ### Decorators
 
 `decorators` in the root `config.yml` adds your facts to sidebar workspace cards: badges on a card's status
-line, a sort order and a grouping. With `lists`, it also adds to the Tickets and Pull Requests lists: badges after a row's title
-and columns before it (see [Decorating the Tickets and Pull Requests lists](#decorating-the-tickets-and-pull-requests-lists)).
+line, a sort order and a grouping. With `lists`, it also adds to the Work and PRs lists: badges after a row's title
+and columns before it (see [Decorating the Work and PRs lists](#decorating-the-work-and-prs-lists)).
 Each decorator is a command that reads a list's rows as JSON on stdin and prints what it adds to each. It is root-only, like
 `hooks` and `buttons`, since it runs without a key press.
 
@@ -1316,7 +1317,7 @@ changes decorator output, such as a note or priority, to show the change at once
 decorators` lists each decorator's last run, rows and error per list, and whether a refresh is waiting. `overbridge
 decorators run <id> [--list tickets|prs]` runs one by hand, unless another run holds its lock.
 
-#### Decorating the Tickets and Pull Requests lists
+#### Decorating the Work and PRs lists
 
 A decorator whose `lists` names `tickets` or `prs` runs once per list it names, each run on that list's rows, with its own
 record (`<meta>/decorators/<id>@<list>.json`; the cards keep `<id>.json`) and lock. The pane that shows the list starts it,
@@ -1326,7 +1327,7 @@ badges after it. One command can serve several lists:
 `OVERBRIDGE_DECORATOR_LIST` and the stdin's top key say which list's rows it was given.
 
 - **`tickets`**: stdin `{ "tickets": [ { "key", "id", "title", "status", "ready", "repo", "url", "type", "labels", "epic",
-  "epicTitle" } ] }`, every ticket the Tickets tab ranks. A row's key is `key`, the item column's text (`ENG-123`).
+  "epicTitle" } ] }`, every ticket the Work tab ranks. A row's key is `key`, the item column's text (`ENG-123`).
 - **`prs`**: stdin `{ "viewer", "prs": [ { "table", "repo", "number", "url", "title", "author", "draft", "head", "decision",
   "reviews" } ] }`, both tables' rows: `table` is `mine` (my PRs) or `reviews` (the reviews asked of me), `viewer` is who
   `gh` is signed in as, the login the reviews list was last read for (omitted until that list is read once), and `reviews`, on the reviews table's rows, is each
@@ -1338,10 +1339,10 @@ is up to three `{ "<column>": "<text>" }`; each column name a decorator gives (a
 before the title, headed by the name (cut to 12 columns, values to 16), and narrow panes drop the last columns before
 shortening the title. A run is due when the list's rows change (in what a decorator reads: a re-rank or a newer update
 time alone reruns nothing), after `refresh-seconds`, or on a refresh. If no decorator names a list, its pane reads
-and runs nothing. Sorting by a field column comes with the sortable Tickets list.
+and runs nothing. Sorting by a field column comes with the sortable Work list.
 
 For example, two decorators of your own: a re-review marker on a review request whose latest review of yours is not on
-the head commit, and the PR number beside a Jira key in Tickets.
+the head commit, and the PR number beside a Jira key in Work.
 
 ```yaml
 decorators:
@@ -1363,8 +1364,8 @@ jq '.viewer as $me | [.prs[] | select(.table == "reviews") | . as $p
 
 ### Key bindings
 
-`bindings` in the root `config.yml` binds a command to run, or a text to send to an agent, to a key that the sidebar, the Tickets tab
-(`@work`) or the Pull Requests tab (`@prs`) does not use. It is read only from the root `config.yml`, like hooks and buttons,
+`bindings` in the root `config.yml` binds a command to run, or a text to send to an agent, to a key that the sidebar, the Work tab
+(`@work`) or the PRs tab (`@prs`) does not use. It is read only from the root `config.yml`, like hooks and buttons,
 because a key press runs it.
 
 ```yaml
@@ -1383,7 +1384,7 @@ bindings:
   `m`). `overbridge config check` of the root `config.yml` refuses such a binding and names what
   uses the key, as does an `overbridge config set` that adds one. A repo's `config check` only warns, so a key that
   a later release takes never fails every repo's check before you move your binding.
-- **`label`** (required) names the key in the Tickets and Pull Requests legends and in the sidebar's `?` help panel, which
+- **`label`** (required) names the key in the Work and PRs legends and in the sidebar's `?` help panel, which
   lists every pane's bindings (the sidebar has no legend). `overbridge keys` lists every binding, and says nothing
   about bindings when there is no block.
 - **`run`** is a `sh -c` command. It runs in the overbridge root as a child of the pane, so the pane keeps drawing, and is stopped
@@ -1400,7 +1401,7 @@ bindings:
   submits, and nothing in a paste is read as a pane key.
 
 A pane runs one binding at a time: while one runs, another binding key says so instead of starting a second. In the
-Pull Requests pane a binding runs beside a list refresh, and the focused list does not refresh while a prompt is open.
+PRs pane a binding runs beside a list refresh, and the focused list does not refresh while a prompt is open.
 
 The GUI's Work screen lists the `tickets` bindings above the list and runs one on the selected ticket. A binding with a
 `prompt` asks on that line (Enter runs, Esc cancels). It reads the block when the screen opens and on `r`.
@@ -1706,9 +1707,9 @@ Turn time splits into model, tool time, time **blocked on the user**, **idle** t
 - Blocked is the agent unable to go on: a permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call (`question`, the whole call).
 - Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt). A gap over 30 minutes is `away`, not idle.
 - `--json` keeps `userMs` (= `idleMs`) and `permissionMs` for older readers, and adds `blockedMs`, `questionMs`, `idleMs`, tool calls per turn (`toolCalls`, `maxCallsPerTurn`, `toolFailures`), `interrupted` turns and `tokens` (input, output, cache write and read, hit rate = cache read / all input, context mean and peak).
-- Each workspace's text summary adds a `tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section. Its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`).
+- Each workspace's text summary adds a `tokens` and a `context` line, and the Perf (`@perf`) dashboard a Tokens section. Its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`).
 - `--by repo` totals the check runs of every workspace per repo.
-- `--by calls` lists the calls themselves (`--tool bash|repl|poll|all`, newest first, at most 200 in text). The filters keep the problem ones and combine: `--slower-than 1m`, `--larger-than 50k` (output characters), `--failed`, `--retried`. `--by commands` takes `--slower-than` and `--failed`. They are the same rows the Stats tab filters.
+- `--by calls` lists the calls themselves (`--tool bash|repl|poll|all`, newest first, at most 200 in text). The filters keep the problem ones and combine: `--slower-than 1m`, `--larger-than 50k` (output characters), `--failed`, `--retried`. `--by commands` takes `--slower-than` and `--failed`. They are the same rows the Perf tab filters.
 
 **Cost** in USD comes from the root `config.yml`'s `prices` (`prices: {<model or model prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}`, USD per million tokens; only `input` and `output` are required). A turn is priced only when every kind of token it used has a price: with no price the cost is absent (`n/a`), never $0. History and `@perf` show cost per workspace, turn and session, and per PR.
 
@@ -1742,7 +1743,7 @@ A command with no limit of its own stops after 15 minutes (a hang backstop; exit
 
 They live in `<meta>/usage-history/<workspace>.jsonl`, `@machine.jsonl` and `@limits.jsonl` (each cut to its newest half past 3 MB, so the workspace history is never crowded out). `ob-history` folds them into time-weighted average, p95 and maximum, and time under pressure, never filling in a gap where the server was down. Memory is the sum of each process's resident set, so pages shared between processes count more than once; CPU is the share over the 10 s before the sample.
 
-The Stats tab shows them as the `usage` view (a `top`-style table: memory and CPU now, average, p95 and maximum per workspace, sortable) and the `machine` view (CPU, memory, load and memory-stall sparklines with the time under pressure).
+The Perf tab shows them as the `usage` view (a `top`-style table: memory and CPU now, average, p95 and maximum per workspace, sortable) and the `machine` view (CPU, memory, load and memory-stall sparklines with the time under pressure).
 
 The `@limits` series is Claude's usage limits. Each interval, when the statusline has written `<meta>/limits.json` since the last record (it writes only while a session runs, so an idle machine adds nothing), a `limit-sample` keeps the percent used and the reset time of the session (five-hour) and weekly windows, at about 130 bytes a record. The folds give the average, p95 and peak percent used, the burn rate (percent per hour over the elapsed part of the newest window, unset in its first tenth) and from it the time to the limit and the percent at the reset.
 
@@ -1751,14 +1752,14 @@ The machine view shows the limits under the machine's rows, and the usage view's
 
 - A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class.
 - It never keeps the prompt or the command. For the three sources that are not the guard, the reason is fixed wording rather than Claude's text.
-- The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen. `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it.
+- The Perf tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen. `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it.
 - The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `ob stats export` writes a `denial` line per case (see [docs/stats-export.md](stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
 
 `overbridge history --by asks` lists every `AskUserQuestion` call: workspace, skill, questions, options, answer, wait and outcome (`answered`, `declined`, `refused` by the guard, or `open`). The hook records them in `<meta>/asks/<workspace>.jsonl` (mode 0600, secrets blanked, newest kept under a size cap). With `OVERBRIDGE_NO_HUMAN_TEXT` set only counts and times are kept. The `audit-history` skill (asks mode) judges which asks were unneeded and proposes a fix for each pattern.
 
-The **Stats** orchestration tab (`overbridge perf`, `p` or `overbridge go perf`; its id is `@perf`) has these views, switched with `v`:
+The **Perf** orchestration tab (`overbridge perf`, `p` or `overbridge go perf`; its id is `@perf`) has these views, switched with `v`:
 
 - **dashboard** (home): sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace. `j`/`k` scroll, `g`/`G` jump.
 - **sessions** (below).
@@ -1815,11 +1816,11 @@ Each record also carries the cpu the process used, the children it started under
 - Sources are the startup memory files (`memory`: CLAUDE.md, AGENTS.md and rules, path shortened to `~/`), a nested CLAUDE.md or rule pulled in by reading a folder (`nested`, tied to the call whose result it arrived beside), and the skill list, MCP and agent listings, hook context and session context.
 - A record keeps paths of memory files and tool names, never prompt or command text.
 
-The view ranks tools (Bash by pattern) by tokens added and loads by source. The Stats tab shows the same as a `context` column (mean tokens a run added) in the commands view and in the bash, repl and tool calls and check runs views, and `--by calls` prints it per call. Turns without the record show `-`.
+The view ranks tools (Bash by pattern) by tokens added and loads by source. The Perf tab shows the same as a `context` column (mean tokens a run added) in the commands view and in the bash, repl and tool calls and check runs views, and `--by calls` prints it per call. Turns without the record show `-`.
 
 `--by hooks` is where the hook processes' time goes. Every `overbridge guard`, `hook` and `ob-hook agent-gate` run writes one record to `<meta>/hook-timing/<ws>.jsonl` (a file of its own capped at 1 MB, so the volume never shortens the Claude history; never the payload). The record holds the hook, Claude's event, the tool name, the time from process start to exit, the boot before its own code ran, and its time in each stage: `stdin`, `config`, `state`, `rules`, `history`, `server`, `refresh`, `wait`.
 
-The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Stats tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below. It reads the timing files directly, so the perf views are unchanged.
+The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Perf tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below. It reads the timing files directly, so the perf views are unchanged.
 
 **Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it. A killed guard lets the call through, and its `PreToolUse` goes unrecorded (the `--by hooks` view counts those). So the work is kept small and bounded:
 
@@ -1871,7 +1872,7 @@ The format is versioned and documented in [docs/stats-export.md](stats-export.md
 
 Each tab runs its own copy and marks its own tab.
 
-Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `burning tokens`, `waiting on checks`, `needs input`, `finished`, `background tasks`, `idle`, `ended` or `no session`.
+Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `working`, `waiting on checks`, `needs input`, `finished`, `background tasks`, `idle`, `ended` or `no session`.
 
 The bar shows where the work is in its lifecycle (`crates/ob-state/src/progress.rs`), one cell per stage, with a fix cell after each gate that can find problems:
 
@@ -1964,11 +1965,11 @@ and `server not sampling` means there is no sample from the last 30 s, so the se
 
 Space opens a row's process tree, with the subagents its Claude is running under it, and `t` opens every tree. `s` sorts by CPU, memory or name. While the view is focused it samples every 2 s. Otherwise it shows the server's last sample, taken every 10 s; with the server down, usage is not measured. CPU is the share of one core used since the last sample. `overbridge usage` prints the same groups (`--json` for the groups with their trees).
 
-**Removing and freezing.** `z` iceboxes the sidebar's own workspace (see Icebox); the Tickets tab's frozen view thaws it. `d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup but whatever its state, so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it.
+**Removing and iceboxing.** `z` iceboxes the sidebar's own workspace (see Icebox); the Work tab's iceboxed view thaws it. `d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup but whatever its state, so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it.
 
 The new tab's sidebar takes focus so stepping continues. The list scrolls to keep the current tab visible. Long titles wrap under their text (up to three rows).
 
-The sidebar has two frames. The **Orchestration** frame is on top, lists the orchestration tabs and does not scroll. Its cards have no number and no agent glyph: Orchestrator (`@root`), Tickets (`@work`), Pull Requests (`@prs`), Requests (`@requests`), Stats (`@perf`) and Explore (`@explore`). Each list tab shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as `Orchestrator  finished 4m · last turn 2m14s · 3 edits`. The next sidebar poll closes an `@checks`, `@frozen` or `@reviews` tab that a session still has from an older build.
+The sidebar has two frames. The **Orchestration** frame is on top, lists the orchestration tabs and does not scroll. Its cards have no number and no agent glyph: Orchestrator (`@root`), Work (`@work`), PRs (`@prs`), Requests (`@requests`), Perf (`@perf`) and Explore (`@explore`). Each list tab shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as `Orchestrator  finished 4m · last turn 2m14s · 3 edits`. The next sidebar poll closes an `@checks`, `@frozen` or `@reviews` tab that a session still has from an older build.
 
 The Orchestrator tab runs Claude in the overbridge root (`$OVERBRIDGE_ROOT`, `~/workspaces` by default). That Claude coordinates and doesn't do the work itself.
 
@@ -1983,7 +1984,7 @@ The **Workspaces** frame is below it. Up, down, clicks and `overbridge next` tre
 `s` cycles the workspace order:
 
 - a-z (the default);
-- by status (faults, then agents that want you, then Burning Tokens, then the rest);
+- by status (faults, then agents that want you, then Working, then the rest);
 - by age (longest in its state first).
 
 The mode shows in the Workspaces title. Every mode ends in the workspace name, so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the sidebar follow the order shown. The multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles the same three orders (by status by default: conflicts first).
@@ -1994,14 +1995,14 @@ When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also st
 
 | block | groups, in order |
 | --- | --- |
-| Needs you | comment proposals, waiting for input (a permission or a question), plan to approve, requests, stuck (a failed read, a kept merge, unsaved work or a stalled stop), review ready (a local review, a mergeable PR), CI failing, conflict, changes requested |
-| Active | Burning Tokens (Claude or a subagent is working, or fixing a failure), waiting on checks (a queued or running check or CI, including a turn blocked on `overbridge check`), waiting on others (a reviewer, the merge queue, a draft, a background shell, a mob review with no one working) |
+| Needs you | comment proposals, needs input (a permission or a question), plan to approve, requests, stuck (a failed read, a kept merge, unsaved work or a stalled stop), review ready (a local review, a mergeable PR), CI failing, conflict, changes requested |
+| Active | Working (Claude or a subagent is working, or fixing a failure), waiting on checks (a queued or running check or CI, including a turn blocked on `overbridge check`), waiting on others (a reviewer, the merge queue, a draft, a background shell, a mob review with no one working) |
 | Quiet | idle (an agent at rest, a watched PR), done (merged, closed, marked for cleanup) |
 
 - CI failing and conflict head a card only while nothing is under way (no working agent, background shell, local check or CI run); otherwise the card sits under Active.
 - Inside a group the workspace waiting longest on you comes first, then the name.
 - Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block.
-- `c` folds the selected workspace's group to its first card (its header then reads `Burning Tokens (3) ▸`) or opens it again. The choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session.
+- `c` folds the selected workspace's group to its first card (its header then reads `Working (3) ▸`) or opens it again. The choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session.
 - The order changes only when a workspace's state does, so a refresh never moves the selected workspace, which both sidebars track by name.
 - The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`. The GUI lists iceboxed workspaces last under Iceboxed.
 
@@ -2010,7 +2011,7 @@ Orchestration tab names start with `@`, which a workspace name can't, so an orch
 An orchestration tab always stays open. `overbridge rm @root` refuses it, and Cleanup never offers it. When its Claude session ends, a fresh one starts in the same pane; a session that keeps exiting within a few seconds waits a little longer each time (up to 30s). When the tab is closed, the next sidebar poll opens it again at the front and returns focus to the tab you were on. A lock in `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
 **Keys.** Every list pane shares one key table (`crates/ob-life/src/keys.rs`), so a key means the same thing in the sidebar, `@prs`,
-`@work` (and its frozen view), `@perf` (and its check views) and the explore repo list. A pane answers only to the actions it has,
+`@work` (and its iceboxed view), `@perf` (and its check views) and the explore repo list. A pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
 | Key | Action | Key | Action |
@@ -2018,28 +2019,28 @@ and its footer legend is built from the same table.
 | `j`/`k`, `↑`/`↓` | move | `o` | open in browser |
 | `g` / `G` | top / bottom | `x` | silence / un-silence |
 | `⏎` | primary action on the row | `d` | kill (asks again) |
-| `l`, `→` | drill in | `z` | freeze / thaw |
+| `l`, `→` | drill in | `z` | icebox / thaw |
 | `esc`, `h`, `←` | back, cancel, clear filter | `r` | refresh |
 | `/` | filter | `␣` | expand (a stack in `@prs`) |
 | `s` | cycle sort | `q` | quit |
-| `<` / `>`, `[` / `]` | sort column left / right (Stats tables, Tickets) | `S` | flip ascending / descending (Stats tables, Tickets) |
+| `<` / `>`, `[` / `]` | sort column left / right (Perf tables, Work) | `S` | flip ascending / descending (Perf tables, Work) |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
-| `f` | cycle source filter (sidebar: focus, hiding Burning Tokens, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
+| `f` | cycle source filter (sidebar: focus, hiding Working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
-**Sorting Stats tables and Tickets.** In the dashboard's tables, `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the sort keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls.
+**Sorting Perf tables and the Work list.** In the dashboard's tables, `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the sort keys then sort it. Every list in the Perf tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls.
 
 - `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` steps through the view's preset columns.
 - The sorted column's header shows ▲ or ▼. The choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order.
 - In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way.
 - Columns are declared with a typed comparator, so a new column is one row in its view's list.
 
-The Tickets tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item, then back to that ranked list with its plain title.
+The Work tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item, then back to that ranked list with its plain title.
 
 - By epic: tickets group under their epic's title (A to Z, those with none last) and keep their rank inside each group. The step is skipped when no ticket has an epic.
 - By priority: tickets order by their priority field (p0 first, none last), then by priority class (see Check queue's Priority), regardless of readiness. Priority is a sort, not a column, so no header cell is marked.
 - `<`/`>` reach every printed column (`#`, ready, stream, item, epic, title) and `S` flips the direction of any sort. Equal values keep their rank.
 
-The frame's title names the sort (`Tickets · by epic ▲`), which matters for priority and when the pane is too narrow for the epic column. The choice lasts while the pane runs. The frozen view (`v`) and a ticket's detail keep their own keys.
+The frame's title names the sort (`Work · by epic ▲`), which matters for priority and when the pane is too narrow for the epic column. The choice lasts while the pane runs. The iceboxed view (`v`) and a ticket's detail keep their own keys.
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader
 (`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it. The next key is a
@@ -2049,7 +2050,7 @@ bindings in its generated config. `overbridge keys` prints the table and the lea
 
 Pane-only keys: `K`/`J`/`T`/`B` reorder a waiting check, `w` cycles the `@perf` window and `b` its grouping.
 
-**Pull Requests tab.** `@prs` lists GitHub PRs through `gh search` in two tables, one above the other: the open PRs you opened, then the open PRs waiting for your review.
+**PRs tab.** `@prs` lists GitHub PRs through `gh search` in two tables, one above the other: the open PRs you opened, then the open PRs waiting for your review.
 
 - `j`/`k` move, and moving past the last row of one table goes on into the other. `tab` jumps between them.
 - `o` opens the PR in a browser, and `r` refreshes the table the cursor is in. Each table also refreshes every minute.
@@ -2167,7 +2168,7 @@ layout = "auto"           # auto, compact or wide
 
 With `motion = "while-active"` (the default), cards move as follows:
 
-- a card's 󰓦 becomes a clock hand turning a quarter each second, only while its agent is burning tokens;
+- a card's 󰓦 becomes a clock hand turning a quarter each second, only while its agent is working;
 - a waiting card pulses to a bell, background work to a full hourglass, ended work with unsaved changes to a flash;
 - a PR chip with a merge conflict pulses.
 
@@ -2187,7 +2188,7 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` freezes the selected workspace (thaws a frozen one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added, tool calls, checks and diff size. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
+In the window, `z` iceboxes the selected workspace (thaws an iceboxed one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added, tool calls, checks and diff size. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
@@ -2209,13 +2210,13 @@ the repo next. Enter runs `overbridge start`, which opens the item's workspace i
 it already has one. Esc cancels. While the prompt is open, every key goes into it. If the start fails (unknown repo,
 item not found, or a refused claim), the footer shows the error until you press another key.
 
-At the foot sit Claude's usage limits (Hourly = 5-hour window, Weekly), coloured green, yellow or red by
-projected usage at reset, and nothing else. A prompt, a running start or freeze, or an error takes one row below them
+At the foot sit Claude's usage limits (5-hour, Weekly), coloured green, yellow or red by
+projected usage at reset, and nothing else. A prompt, a running start or icebox, or an error takes one row below them
 while it lasts. Claude's statusline script writes them to
 `<meta>/limits.json` as `{"at": <ms>, "fiveHour": {"pct", "resetsAt"}, "weekly": {...}}` (`resetsAt` in epoch
 seconds); unknown or over six hours old shows `–`.
 
-A busy card also shows a context gauge, `burning tokens ▕███░░▏62%`, with `↻` for 30 minutes after a compaction. Claude's
+A busy card also shows a context gauge, `working ▕███░░▏62%`, with `↻` for 30 minutes after a compaction. Claude's
 statusline writes the percent to `<meta>/context/<ws>.json` as `{"at": <ms>, "pct": 62}` (read only while under ten
 minutes old). The selected card shows a last-turn receipt (`last turn 2m14s · 3 edits · 1 error`) from
 `<meta>/agent/<ws>.turn.json`, which the agent hook updates only on a prompt, an edit tool, a failure, a stop or a
@@ -2247,7 +2248,7 @@ Each workspace's `.claude/settings.json` registers `overbridge hook` for `Sessio
 - The hook never blocks or fails the agent and loads none of the rest of the CLI.
 - A `busy` state with no update for 10 minutes (the agent died mid-turn) and any state older than a day show as unknown.
 
-When the top panel's cache is over a minute old, the hook asks the server (below) to refresh it, without waiting. With no server running it starts one `overbridge top refresh` in the background, at most once per 30 seconds.
+At most once a minute per workspace, the hook asks the server (below) to refresh the top panel's data, without waiting. With no server running it starts one `overbridge top refresh` in the background, at most once per 30 seconds.
 
 An agent that stops right after an *automatic* compaction (`PreCompact` with trigger `auto`, then `Stop` with no
 tool call or prompt between) is restarted: the `Stop` hook blocks the stop once with a "continue where you left off"
@@ -2430,7 +2431,7 @@ Every caught-and-swallowed error and every crash goes through `reportError(compo
 stack frame (a loop writes one record a minute with its count). `overbridge logs ls`, `logs tail [component] [--lines n] [--level l]` and
 `logs path [component]` read the logs and change nothing.
 
-The Stats tab's **errors** view (`v`) lists one row per fingerprint (component, count, workspaces, first and last seen, newest message; `s` orders by count, last seen, first seen or component, `w` cycles the window), with the selected row's stack and failed operation below it. Opening it marks the errors seen: until then a sidebar footer row says how many new ones appeared. `overbridge history --by errors [--json]` prints the same table, and `ob stats export` writes an `error` line per fingerprint (see [docs/stats-export.md](stats-export.md)).
+The Perf tab's **errors** view (`v`) lists one row per fingerprint (component, count, workspaces, first and last seen, newest message; `s` orders by count, last seen, first seen or component, `w` cycles the window), with the selected row's stack and failed operation below it. Opening it marks the errors seen: until then a sidebar footer row says how many new ones appeared. `overbridge history --by errors [--json]` prints the same table, and `ob stats export` writes an `error` line per fingerprint (see [docs/stats-export.md](stats-export.md)).
 
 ### Bulk GitHub reads (`overbridge gh`)
 
@@ -2548,8 +2549,8 @@ A REPL script that makes `CHAIN_AT` (30) Bash calls, failed ones included, gets 
 
 `overbridge serve` runs `obd`, one long-running daemon per workspaces root. It owns the top-panel refresh: the panel,
 the agent hook and the merged-PR sweep all ask it, so three triggers on one workspace inside a minute cause one
-refresh, and no child process is started per refresh. Panes still read `top/<ws>.json`, so the server is a faster
-writer, not a dependency for drawing.
+refresh, and no child process is started per refresh. The server keeps the top data in memory: with it down, panes
+show the data as unknown, and after a restart each workspace is unknown until its next refresh.
 
 - Clients start it on demand (at most once per 30 s) and it exits after 10 minutes with no request. It listens on
   `<meta>/server.sock` (mode 0600; under `$XDG_RUNTIME_DIR` when that path is too long), pid in `<meta>/server.pid`
@@ -2624,7 +2625,7 @@ Every review finding is kept with its source, reviewer, file and line, severity 
 - **Capture.** `review aggregate` stores every finding of the panel, the ones its own filters dropped too (those get a `not-actioned` / `duplicate` or `nitpick-style` decision by `aggregate`). `findings ingest` stores a PR's bot-opened review threads; `pickup` runs it before it replies or resolves. The agent tool `findings_add` takes a finding the threads do not hold; `findings_dispose`, `findings_add`, `findings_link` and `findings_taxonomy` are MCP tools served by the Rust `ob-findings` crate and have no CLI form.
 - **Decisions.** `findings dispose --items '[{"id":..,"outcome":"actioned"|"not-actioned","reason":..,"note":..}]'` records what became of findings (the id is the finding's or its thread's). A not-actioned finding needs a `reason` and a one-line `note`; the call refuses the whole batch otherwise. `findings taxonomy` lists the reasons: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate`, `deferred-followup`, `needs-human` and, as a last resort, `ignored` (its note must say why nothing else fits). `deferred-followup` and `needs-human` do not count as noise; `needs-human` stays undecided. `mob-review`'s apply step and `pickup` call it.
 - **Overlap.** Findings of different reviewers in one workspace are one issue when they are on the same file and spot (within 3 lines, then 10, then anywhere in the file) and share enough wording (Jaccard over the summary and the start of the text: 0.1, 0.25, 0.4; 0.5 with no file), or when an agent links them (`findings link`) or gives them a `dedupeKey`.
-- **Stats.** `findings stats` (also appended to `review stats`, and the Stats tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the open count, overlap and unique share, the top reasons, the source-by-source overlap matrix and the issues several sources raised. `findings ls --full` lists each with its text and decision.
+- **Stats.** `findings stats` (also appended to `review stats`, and the Perf tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the open count, overlap and unique share, the top reasons, the source-by-source overlap matrix and the issues several sources raised. `findings ls --full` lists each with its text and decision.
 - **Skill.** `audit-history` (reviews mode) reads these and recommends which personas and bots to trim or retune, which rules to change, the repeated false positives and the coverage two sources duplicate.
 
 ## Extending

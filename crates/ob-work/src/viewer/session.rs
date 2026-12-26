@@ -304,7 +304,14 @@ impl<'a, T: Term> Session<'a, T> {
 
     fn close_panel(&mut self) {
         // a close that was not stored leaves the panel open, or the next poll would reopen it
-        if store(&self.deps.meta(), self.deps.ws, Event::Close, LOCK_WAIT).is_ok() {
+        if store(
+            &self.deps.meta(),
+            self.deps.ws,
+            Event::Close { seq: None },
+            LOCK_WAIT,
+        )
+        .is_ok()
+        {
             self.leave_panel();
         } else {
             "could not close the panel. Try again".clone_into(&mut self.note);

@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use serde_json::Value;
 
 use crate::client::{GhClient, GhError, RestReply};
@@ -35,19 +37,132 @@ pub async fn open_pr_diff(
     client: &GhClient,
     repo: &str,
     number: u64,
+    since: Option<&str>,
 ) -> Result<Option<String>, GhError> {
     if !is_slug(repo) {
         return Err(GhError::Transport(format!("not a repository: {repo}")));
     }
     let path = format!("/repos/{repo}/pulls/{number}");
     let pull = ok(client.rest_get(&path, &[], false).await?)?;
-    let state = serde_json::from_str::<Value>(&pull)
-        .ok()
-        .and_then(|pull| pull.get("state")?.as_str().map(str::to_owned));
-    if state.as_deref() != Some("open") {
+    let pull = serde_json::from_str::<Value>(&pull).unwrap_or_default();
+    if pull.get("state").and_then(Value::as_str) != Some("open") {
         return Ok(None);
     }
-    ok(client.rest_get(&path, &[("accept", DIFF)], false).await?).map(Some)
+    let whole = ok(client.rest_get(&path, &[("accept", DIFF)], false).await?)?;
+    let Some(since) = since else {
+        return Ok(Some(whole));
+    };
+    let head = pull
+        .pointer("/head/sha")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if !is_commit(since) || !is_commit(head) {
+        return Err(GhError::Transport(format!("not a commit: {since}")));
+    }
+    let base = pull
+        .pointer("/base/sha")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let new = compare(client, repo, since, head).await?;
+    let approved = compare(client, repo, base, since).await?;
+    Ok(Some(of_the_pr(&new, &whole, &approved)))
+}
+
+async fn compare(client: &GhClient, repo: &str, from: &str, to: &str) -> Result<String, GhError> {
+    let path = format!("/repos/{repo}/compare/{from}...{to}");
+    ok(client.rest_get(&path, &[("accept", DIFF)], false).await?)
+}
+
+fn is_commit(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
+fn path_of(header: &str) -> Option<&str> {
+    let names = header.strip_prefix("diff --git ")?.trim_end();
+    let found = names
+        .rsplit_once(" b/")
+        .or_else(|| names.rsplit_once(" \"b/"));
+    Some(found.map_or(names, |(_, path)| path.trim_end_matches('"')))
+}
+
+type Changes<'diff> = HashMap<&'diff str, HashSet<&'diff str>>;
+
+fn changes(diff: &str) -> Changes<'_> {
+    let mut found = Changes::new();
+    let mut path = "";
+    let mut in_hunk = false;
+    for line in diff.lines() {
+        if let Some(next) = path_of(line) {
+            path = next;
+            in_hunk = false;
+            found.entry(path).or_default();
+        } else if line.starts_with("@@") {
+            in_hunk = true;
+        } else if in_hunk && line.starts_with(['+', '-']) {
+            found.entry(path).or_default().insert(line);
+        }
+    }
+    found
+}
+
+fn is_the_prs(line: &str, path: &str, whole: &Changes<'_>, approved: &Changes<'_>) -> bool {
+    let undone = match line.split_at_checked(1) {
+        Some(("+", body)) => format!("-{body}"),
+        Some(("-", body)) => format!("+{body}"),
+        _ => return false,
+    };
+    let holds = |diff: &Changes<'_>, wanted: &str| {
+        diff.get(path).is_some_and(|lines| lines.contains(wanted))
+    };
+    holds(whole, line) || holds(approved, &undone)
+}
+
+fn parts_of<'diff>(text: &'diff str, marker: &str) -> Vec<&'diff str> {
+    let cuts: Vec<usize> = text
+        .split_inclusive('\n')
+        .scan(0_usize, |at, line| {
+            let start = *at;
+            *at = start.saturating_add(line.len());
+            Some(line.starts_with(marker).then_some(start))
+        })
+        .flatten()
+        .collect();
+    let mut rest = text;
+    let mut parts = Vec::new();
+    for cut in cuts.into_iter().rev() {
+        if let Some((before, part)) = rest.split_at_checked(cut) {
+            parts.push(part);
+            rest = before;
+        }
+    }
+    parts.push(rest);
+    parts.reverse();
+    parts
+}
+
+fn of_the_pr(new: &str, whole: &str, approved: &str) -> String {
+    let (whole, approved) = (changes(whole), changes(approved));
+    parts_of(new, "diff --git ")
+        .into_iter()
+        .filter_map(|file| {
+            let path = path_of(file.lines().next()?)?;
+            if !whole.contains_key(path) && !approved.contains_key(path) {
+                return None;
+            }
+            let parts = parts_of(file, "@@");
+            let (header, hunks) = parts.split_first()?;
+            let kept: String = hunks
+                .iter()
+                .filter(|hunk| {
+                    hunk.lines()
+                        .skip(1)
+                        .any(|line| is_the_prs(line, path, &whole, &approved))
+                })
+                .copied()
+                .collect();
+            (hunks.is_empty() || !kept.is_empty()).then(|| format!("{header}{kept}"))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -68,12 +183,41 @@ mod tests {
                 Reply::json(200, r#"{"state":"open"}"#)
             }
             ("/repos/acme/app/pulls/1", true) => Reply::json(200, "diff --git a/x b/x\n"),
+            ("/repos/acme/app/pulls/4", false) => Reply::json(
+                200,
+                r#"{"state":"open","head":{"sha":"b2"},"base":{"sha":"c3"}}"#,
+            ),
+            ("/repos/acme/app/pulls/4", true) => Reply::json(
+                200,
+                "diff --git a/x b/x\n@@ -1 +1,3 @@\n+one\n+two\n\
+                 diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n",
+            ),
+            ("/repos/acme/app/compare/c3...a1", true) => Reply::json(
+                200,
+                "diff --git a/x b/x\n@@ -1 +1,2 @@\n+one\n\
+                 diff --git a/gone b/gone\n@@ -1 +1 @@\n+fix\n",
+            ),
+            ("/repos/acme/app/compare/a1...b2", true) => Reply::json(
+                200,
+                "diff --git a/base b/base\n@@ -1 +1 @@\n+merged\n\
+                 diff --git a/x b/x\n@@ -1 +1 @@\n+two\n@@ -9 +9 @@\n+merged\n\
+                 diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n\
+                 diff --git a/gone b/gone\n@@ -1 +1 @@\n-fix\n",
+            ),
             ("/repos/acme/app/pulls/2", false) => Reply::json(200, r#"{"state":"closed"}"#),
             _ => Reply::json(406, "too large"),
         }
     }
 
     async fn read(repo: &str, number: u64) -> (Result<Option<String>, String>, usize) {
+        read_since(repo, number, None).await
+    }
+
+    async fn read_since(
+        repo: &str,
+        number: u64,
+        since: Option<&str>,
+    ) -> (Result<Option<String>, String>, usize) {
         let stub = Stub::start(pulls).await;
         let config = ClientConfig {
             api_base: stub.url(),
@@ -82,7 +226,7 @@ mod tests {
         };
         let gate = Arc::new(RateGate::new(system_clock()));
         let client = GhClient::connect(config, gate).await.unwrap();
-        let found = open_pr_diff(&client, repo, number).await;
+        let found = open_pr_diff(&client, repo, number, since).await;
         (
             found.map_err(|error| error.to_string()),
             stub.requests().len(),
@@ -96,6 +240,29 @@ mod tests {
             (Ok(Some("diff --git a/x b/x\n".to_owned())), 2)
         );
         assert_eq!(read("acme/app", 2).await, (Ok(None), 1));
+    }
+
+    #[tokio::test]
+    async fn since_a_commit_drops_what_the_base_brought_and_keeps_what_was_undone() {
+        assert_eq!(
+            read_since("acme/app", 4, Some("a1")).await,
+            (
+                Ok(Some(
+                    "diff --git a/x b/x\n@@ -1 +1 @@\n+two\n\
+                     diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n\
+                     diff --git a/gone b/gone\n@@ -1 +1 @@\n-fix\n"
+                        .to_owned()
+                )),
+                4
+            )
+        );
+        assert_eq!(
+            read_since("acme/app", 4, Some("a1/../x")).await,
+            (
+                Err("GitHub request failed: not a commit: a1/../x".to_owned()),
+                2
+            )
+        );
     }
 
     #[tokio::test]

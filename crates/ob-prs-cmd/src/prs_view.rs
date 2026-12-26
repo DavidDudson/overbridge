@@ -628,7 +628,7 @@ fn bottom_row(rows: &[PrRow], ui: &ViewState<'_>) -> String {
 pub fn render(rows: &[PrRow], ui: &ViewState<'_>) -> Vec<String> {
     let layout = layout_of(ui);
     let body = ui.height.saturating_sub(PRS_CHROME).max(1);
-    let mut out = vec![box_top("Pull Requests", ui.width), head_row(&layout)];
+    let mut out = vec![box_top("PRs", ui.width), head_row(&layout)];
     let visible: Vec<Line<Stage>> = lines_of(rows)
         .into_iter()
         .skip(ui.offset)

@@ -13,7 +13,7 @@ use ob_top_cmd::{Actions, App, Done, Due, Failure, Job, Refresher, Rows, Snapsho
 
 use crate::panel::Panel;
 use crate::press::drain_presses;
-use crate::read::{Cleanable, Sample, System, workspace_scope};
+use crate::read::{Cleanable, Sample, System, Tops, workspace_scope};
 use crate::snapshot::Scope;
 use crate::task::Task;
 use crate::top_run::without_via_ob;
@@ -55,6 +55,7 @@ pub(crate) struct Parts<'a> {
     pub remove: Remove<'a>,
     pub cleanable: Cleanable<'a>,
     pub sample: Sample<'a>,
+    pub tops: Tops<'a>,
     pub panel: Option<Panel<'a>>,
 }
 
@@ -93,7 +94,7 @@ impl<'a> Machine<'a> {
     pub(crate) fn new(parts: Parts<'a>) -> Self {
         Self {
             env: parts.env,
-            system: System::new(parts.env, parts.cleanable, parts.sample),
+            system: System::new(parts.env, parts.cleanable, parts.sample, parts.tops),
             ws: parts.ws,
             scope: parts.scope,
             mux: parts.mux,
@@ -135,14 +136,24 @@ pub(crate) fn outcome(
 
             (done.success, said)
         }
-        Err(fault) if fault.kind() == std::io::ErrorKind::TimedOut => (
-            false,
-            format!(
-                "timed out after {}s. Check the PR before retrying",
-                limit.as_secs()
-            ),
-        ),
-        Err(fault) => (false, format!("could not run {}: {fault}", words.join(" "))),
+        Err(fault) if fault.kind() == std::io::ErrorKind::TimedOut => {
+            let advice = if matches!(words, [verb, action, ..] if verb == "prs" && action == "act")
+            {
+                ". Check the PR before retrying"
+            } else {
+                ""
+            };
+
+            (
+                false,
+                format!(
+                    "{} timed out after {}s{advice}",
+                    words.join(" "),
+                    limit.as_secs()
+                ),
+            )
+        }
+        Err(fault) => (false, format!("Could not run {}: {fault}", words.join(" "))),
     }
 }
 
@@ -188,7 +199,7 @@ fn words_for(
     slug: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Vec<String>, Failure> {
     let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
-    let gone = || Failure("that button is no longer there".to_owned());
+    let gone = || Failure("Button no longer configured".to_owned());
     let pr_ref = |pr: &ob_top_cmd::PrTarget| {
         slug(&pr.dir)
             .map(|slug| format!("{slug}#{}", pr.number))
@@ -353,7 +364,7 @@ impl Source for Machine<'_> {
     fn last_log(&mut self, app: &App) -> String {
         let path = ob_apps::log_path(&self.env.root, &self.ws, &app.repo, &app.id);
         let line = std::fs::read_to_string(&path).map_or_else(
-            |_missing| "no log yet".to_owned(),
+            |_missing| "No log yet".to_owned(),
             |text| {
                 text.trim_end()
                     .lines()
@@ -382,7 +393,7 @@ impl Refresher for Machine<'_> {
         let done = self
             .refresh
             .as_ref()?
-            .poll(|| Err(Failure("the refresh ended without an answer".to_owned())));
+            .poll(|| Err(Failure("The refresh ended without an answer".to_owned())));
 
         if done.is_some() {
             self.refresh = None;
@@ -429,7 +440,7 @@ impl Actions for Machine<'_> {
             task.poll(|| Done {
                 job: job.clone(),
                 ok: false,
-                message: "the command ended without an answer".to_owned(),
+                message: "The command ended without an answer".to_owned(),
             })
             .map(|done| (at, done))
         })?;
@@ -546,7 +557,7 @@ mod tests {
             (Ok(said(false, "", "")), (false, "app web start failed")),
             (
                 Err(std::io::Error::from(std::io::ErrorKind::TimedOut)),
-                (false, "timed out after 120s. Check the PR before retrying"),
+                (false, "app web start timed out after 120s"),
             ),
         ];
 
@@ -615,7 +626,7 @@ mod tests {
         );
         assert_eq!(
             words_for(&Job::Start(3), &snap, "w1", &no_slug),
-            Err(Failure("that button is no longer there".to_owned()))
+            Err(Failure("Button no longer configured".to_owned()))
         );
     }
 

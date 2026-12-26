@@ -134,7 +134,7 @@
     "b:?"
    ],
    "dropped": true,
-   "why": "frozen"
+   "why": "iceboxed"
   },
   {
    "ws": "ws10",
@@ -143,7 +143,7 @@
     "a:feat/x #7"
    ],
    "dropped": false,
-   "why": "frozen"
+   "why": "iceboxed"
   },
   {
    "ws": "blk",
@@ -193,11 +193,11 @@
     "message": ""
    },
    "rows": [
-    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Frozen \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    age  claims                                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Iceboxed \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mWorkspace                    Age  Claims                                                        \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[7mearly                        6d     · paused                                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m ws9                          5d   a:feat/y  b:?  · dropped  · frozen                             \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m ws10                         5d   a:feat/x #7  · frozen                                          \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ws9                          5d   a:feat/y  b:?  · dropped  · iceboxed                           \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ws10                         5d   a:feat/x #7  · iceboxed                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blk                          5d   r:b  · blocked on other (r:b2 #4)                              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blkgone                      4d     · blocker other removed, not merged                          \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blkpr                        3d     · blocked on o/r#9                                           \u001b[38;5;245m│\u001b[0m",
@@ -211,8 +211,8 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                  \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   z thaw   v tickets   r refresh   q quit                                   \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 frozen \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G first / last   z thaw   v work   r refresh   q quit                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 iceboxed \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
   {
@@ -224,14 +224,14 @@
     "message": "thawed ws"
    },
    "rows": [
-    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Frozen \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────╮\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    age  claims                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m ws9                          5d   a:feat/y  b:?  · dropped  · fro… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[7mws10                         5d   a:feat/x #7  · frozen           \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Iceboxed \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mWorkspace                    Age  Claims                          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ws9                          5d   a:feat/y  b:?  · dropped  · ice… \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[7mws10                         5d   a:feat/x #7  · iceboxed         \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blk                          5d   r:b  · blocked on other (r:b2 #… \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blkgone                      4d     · blocker other removed, not … \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[1mthawed ws                                                         \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 frozen \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────╯\u001b[0m"
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 iceboxed \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
   {
@@ -243,18 +243,18 @@
     "message": "error: boom"
    },
    "rows": [
-    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Frozen \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────╮\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    age  claims                \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Iceboxed \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mWorkspace                    Age  Claims                \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m early                        6d     · paused             \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[7mws9                          5d   a:feat/y  b:?  · drop…\u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m ws10                         5d   a:feat/x #7  · frozen  \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m ws10                         5d   a:feat/x #7  · icebox… \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blk                          5d   r:b  · blocked on oth… \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blkgone                      4d     · blocker other rem… \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blkpr                        3d     · blocked on o/r#9   \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m blkprgone                    2d     · blocker o/r#9 clo… \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m legacy                       1d     · blocked on o       \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[31merror: boom                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 frozen \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────╯\u001b[0m"
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 iceboxed \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────╯\u001b[0m"
    ]
   },
   {
@@ -266,23 +266,23 @@
     "message": ""
    },
    "rows": [
-    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Frozen \u001b[0m\u001b[38;5;245m─────────────────────────────╮\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    age  c…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Iceboxed \u001b[0m\u001b[38;5;245m───────────────────────────╮\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mWorkspace                    Age  C…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[7mearly                        6d    …\u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   z thaw   v ti…\u001b[0m \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 frozen \u001b[0m\u001b[38;5;245m───────────────────────────╯\u001b[0m"
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G first / last   z tha…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 8 iceboxed \u001b[0m\u001b[38;5;245m─────────────────────────╯\u001b[0m"
    ]
   }
  ],
  "empty": [
-  "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Frozen \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────╮\u001b[0m",
-  "\u001b[38;5;245m│\u001b[0m \u001b[2mworkspace                    age  claims                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
-  "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing frozen. Press z in a workspace's sidebar to freeze it               \u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Iceboxed \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────╮\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mWorkspace                    Age  Claims                                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mNothing iceboxed. Press z in a workspace's sidebar to icebox it             \u001b[0m \u001b[38;5;245m│\u001b[0m",
   "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
   "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
   "\u001b[38;5;245m│\u001b[0m                                                                              \u001b[38;5;245m│\u001b[0m",
-  "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   z thaw   v tickets   r refresh   q quit               \u001b[0m \u001b[38;5;245m│\u001b[0m",
-  "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 frozen \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────╯\u001b[0m"
+  "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G first / last   z thaw   v work   r refresh   q quit          \u001b[0m \u001b[38;5;245m│\u001b[0m",
+  "\u001b[38;5;245m╰─\u001b[0m\u001b[34m 0 iceboxed \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────╯\u001b[0m"
  ],
  "ages": [
   {

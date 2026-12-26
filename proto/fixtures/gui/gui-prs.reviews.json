@@ -34,7 +34,8 @@
         "head": "aaa",
         "at": "2026-01-03T00:00:00Z",
         "kept": 1,
-        "held": 2
+        "held": 2,
+        "look": 1
       },
       "change": [
         { "repo": "acme/app", "number": 7, "url": "https://example.test/app/pull/7", "order": 1, "ci": "success", "listed": true },

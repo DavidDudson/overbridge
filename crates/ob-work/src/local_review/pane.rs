@@ -167,7 +167,7 @@ impl<H: Host> Pane<H> {
         if !self.still_current(review) {
             if let Some(open) = self.review.as_mut() {
                 open.notice = format!(
-                    "{ws} changed since this review opened (a commit, PR or cleared mark). Press r to reload the diff"
+                    "{ws} changed since this review opened (a commit, PR or cleared mark). Press r to refresh the diff"
                 );
             }
 

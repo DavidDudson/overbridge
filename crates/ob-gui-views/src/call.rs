@@ -9,6 +9,9 @@ const SEND: &str = "send";
 const SHIP_REQUEST: &str = "ship-request";
 const PROPOSAL_DECIDE: &str = "proposal-decide";
 const REVIEW_APPROVE: &str = "review-approve";
+const REVIEW_TOGGLE: &str = "review-toggle";
+const REVIEW_SEND: &str = "review-send";
+const REVIEW_DISMISS: &str = "review-dismiss";
 
 const ICEBOX: &str = "icebox";
 const THAW: &str = "thaw";
@@ -19,6 +22,8 @@ const START: &str = "start";
 
 const SILENCE_TOGGLE: &str = "silence-toggle";
 const BINDING_RUN: &str = "binding-run";
+const CHECK_MOVE: &str = "check-move";
+const CHECK_KILL: &str = "check-kill";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
@@ -28,6 +33,19 @@ pub struct ActionCall {
 }
 
 impl ActionCall {
+    #[must_use]
+    pub fn thread_reply(thread: &str, body: &str) -> Self {
+        Self::new(
+            "thread-reply",
+            [("thread", Value::from(thread)), ("body", Value::from(body))],
+        )
+    }
+
+    #[must_use]
+    pub fn thread_resolve(thread: &str) -> Self {
+        Self::new("thread-resolve", [("thread", Value::from(thread))])
+    }
+
     fn new(action: &'static str, args: impl IntoIterator<Item = (&'static str, Value)>) -> Self {
         Self {
             action,
@@ -75,6 +93,16 @@ pub(crate) fn binding_run_call(
     call
 }
 
+#[must_use]
+pub fn check_move_call(ticket: &str, step: &str) -> ActionCall {
+    ActionCall::new(CHECK_MOVE, [("id", ticket.into()), ("to", step.into())])
+}
+
+#[must_use]
+pub fn check_kill_call(ticket: &str) -> ActionCall {
+    ActionCall::new(CHECK_KILL, [("id", ticket.into())])
+}
+
 /// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {
@@ -109,6 +137,37 @@ pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
         REVIEW_APPROVE,
         [("workspace", workspace.into()), ("since", since.into())],
     )
+}
+
+#[must_use]
+pub fn review_toggle_call(workspace: &str, id: &str, keep: bool, at: &str) -> ActionCall {
+    ActionCall::new(
+        REVIEW_TOGGLE,
+        [
+            ("workspace", workspace.into()),
+            ("id", id.into()),
+            ("keep", keep.into()),
+            ("at", at.into()),
+        ],
+    )
+}
+
+#[must_use]
+pub fn review_send_call(workspace: &str, event: &str, at: &str, force: bool) -> ActionCall {
+    ActionCall::new(
+        REVIEW_SEND,
+        [
+            ("workspace", workspace.into()),
+            ("event", event.into()),
+            ("at", at.into()),
+            ("force", force.into()),
+        ],
+    )
+}
+
+#[must_use]
+pub fn review_dismiss_call(workspace: &str) -> ActionCall {
+    ActionCall::new(REVIEW_DISMISS, [("workspace", workspace.into())])
 }
 
 /// `rev` is the revision the person was shown.

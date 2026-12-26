@@ -15,11 +15,13 @@ use ob_ws::{Conversation, Reopen, ensure_agent_pane};
 use serde_json::{Map, Value, json};
 
 use crate::failure::Failure;
+use crate::hosted::SessionApi;
 use crate::keep_fault::{cache_fault, workspace_fault};
 use crate::keep_tabs::ensure_orchestration_tabs;
 use crate::layout::{agent_dir, own_command};
 use crate::rm::{claims_of, listed_workspaces};
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
+use crate::rm_cache::held_value;
 use crate::rm_types::RemoveError;
 use crate::rm_unsaved::{Site, git_clean};
 use crate::state::{read_state_value, repo_names, workspaces_of};
@@ -86,6 +88,7 @@ struct World<'world> {
     mux: &'world dyn Session,
     now_ms: u64,
     own: Vec<String>,
+    obd: Option<&'world dyn SessionApi>,
 }
 
 fn port_error(fault: impl std::fmt::Display) -> PortError {
@@ -124,6 +127,7 @@ impl ReapPort for World<'_> {
             now_ms: self.now_ms,
             mux: self.mux,
             spawn: &spawn,
+            top: &|held| held_value(self.obd, held),
         };
 
         match begin_removal(self.env, ws, &begin, &io) {
@@ -195,13 +199,15 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result
             }
         }
     }
+    let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });
     let world = World {
         env: ctx.env,
         mux,
         now_ms: ctx.now_ms,
         own: own_command(ctx),
+        obd,
     };
-    let found = candidates(workspaces, &|ws| cache_fault(&meta, ws));
+    let found = candidates(workspaces, &|ws| cache_fault(held_value(obd, ws).as_ref()));
     let reaped = Reaper::new().reap(&found, ctx.now_ms, &world);
 
     writeln!(ctx.out, "{}", reap_marks(&reaped, ctx.now_ms))

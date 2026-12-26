@@ -1,8 +1,6 @@
 //! Why a state record or top cache file cannot be trusted. The keep tick leaves that workspace alone and
 //! publishes the reason for the sidebar.
 
-use std::path::Path;
-
 use serde_json::{Map, Value};
 
 use crate::rm_cache::top_cache_fault;
@@ -180,21 +178,13 @@ pub(crate) fn workspace_fault(record: Option<&Value>) -> Option<String> {
         .map(|fault| format!("state record has a bad launch: {fault}"))
 }
 
-/// Why the top cache file of `ws` cannot be trusted, or none when it is missing or well formed.
 #[must_use]
-pub(crate) fn cache_fault(meta: &Path, ws: &str) -> Option<String> {
-    let path = meta.join("top").join(format!("{ws}.json"));
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(error) => return Some(format!("top cache: {error}")),
-    };
-    let raw: Value = match serde_json::from_str(&text) {
-        Ok(raw) => raw,
-        Err(error) => return Some(format!("top cache: {error}")),
+pub(crate) fn cache_fault(held: Option<&Value>) -> Option<String> {
+    let Some(raw) = held else {
+        return Some("top cache: unknown (the server holds none)".to_owned());
     };
 
-    top_cache_fault(&raw).map(|fault| format!("top cache: {fault}"))
+    top_cache_fault(raw).map(|fault| format!("top cache: {fault}"))
 }
 
 #[cfg(test)]
@@ -230,22 +220,21 @@ mod tests {
     }
 
     #[test]
-    fn a_cache_file_is_trusted_unless_misshapen() {
-        let dir = tempfile::tempdir().expect("dir");
-        let top = dir.path().join("top");
-
-        std::fs::create_dir_all(&top).expect("top");
-        std::fs::write(top.join("a.json"), r#"{"links":[],"at":1}"#).expect("a");
-        std::fs::write(top.join("b.json"), r#"{"links":[],"at":"x"}"#).expect("b");
-        std::fs::write(top.join("c.json"), "[]").expect("c");
+    fn a_held_cache_is_trusted_only_when_known_and_well_formed() {
+        let held = [
+            Some(json!({"links": [], "at": 1})),
+            Some(json!({"links": [], "at": "x"})),
+            Some(json!([])),
+            None,
+        ];
 
         assert_eq!(
-            ["a", "b", "c", "none"].map(|ws| cache_fault(dir.path(), ws)),
+            held.map(|cache| cache_fault(cache.as_ref())),
             [
                 None,
                 Some("top cache: at is a string".to_owned()),
                 Some("top cache: expected a mapping, got an array".to_owned()),
-                None
+                Some("top cache: unknown (the server holds none)".to_owned())
             ]
         );
     }

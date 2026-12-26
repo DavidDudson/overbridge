@@ -263,7 +263,7 @@ fn ago(now: i64, then: i64) -> String {
     format_elapsed(now.saturating_sub(then))
 }
 
-fn row_text(row: &CheckRow, now: i64) -> String {
+pub(crate) fn queue_cells(row: &CheckRow, now: i64) -> [String; 7] {
     let ticket = &row.ticket;
     let state = if row.running {
         format!("▶ {}", ago(now, ticket.running_since_ms.unwrap_or(now)))
@@ -271,15 +271,29 @@ fn row_text(row: &CheckRow, now: i64) -> String {
         format!("⧗ {}", ago(now, ticket.queued_at_ms))
     };
 
+    [
+        strip_control(class_icon(ticket).unwrap_or("")),
+        strip_control(&ticket.ws),
+        strip_control(&ticket.repo),
+        state,
+        est_text(row.eta),
+        eta_text(row),
+        strip_control(&ticket.command),
+    ]
+}
+
+fn row_text(row: &CheckRow, now: i64) -> String {
+    let [_, _, _, state, est, eta, command] = queue_cells(row, now);
+    let ticket = &row.ticket;
+
     format!(
-        "{} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {command}",
         icon_cell(class_icon(ticket), ICON_COLUMNS),
         column(&ticket.ws, WS_COLUMNS),
         column(&ticket.repo, REPO_COLUMNS),
         cell(&state, STATE_COLUMNS),
-        cell(&est_text(row.eta), EST_COLUMNS),
-        cell(&eta_text(row), ETA_COLUMNS),
-        strip_control(&ticket.command),
+        cell(&est, EST_COLUMNS),
+        cell(&eta, ETA_COLUMNS),
     )
 }
 

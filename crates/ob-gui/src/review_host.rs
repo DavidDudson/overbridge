@@ -50,12 +50,12 @@ pub(crate) enum Done {
 }
 
 fn no_obd() -> String {
-    "no obd socket: the review is served by obd".to_owned()
+    "No server: cannot load the review".to_owned()
 }
 
 fn read_list(daemon: Option<&Daemon>) -> Result<String, FetchError> {
     daemon.map_or_else(
-        || Err(FetchError::Unavailable("no obd socket".to_owned())),
+        || Err(FetchError::Unavailable("no server socket".to_owned())),
         |daemon| daemon.get(&ViewKey::Review.path()),
     )
 }
@@ -90,7 +90,7 @@ fn call_of(out: Outbound) -> Result<ActionCall, String> {
         Outbound::Thaw { ws, prompt } => Ok(thaw_prompt_call(&ws, &prompt)),
         Outbound::Approve { ws, since } => Ok(review_approve_call(&ws, &since)),
         Outbound::Clear { ws } => Err(format!(
-            "a mark is cleared from a terminal: overbridge local-review clear {ws}"
+            "A mark is cleared from a terminal: overbridge local-review clear {ws}"
         )),
     }
 }
@@ -98,7 +98,7 @@ fn call_of(out: Outbound) -> Result<ActionCall, String> {
 impl Job {
     fn post(&self, call: &ActionCall) -> Result<(), String> {
         self.actions.lock().map_or_else(
-            |_| Err("actions are unavailable".to_owned()),
+            |_| Err("Actions unavailable: action state lock failed".to_owned()),
             |mut actions| actions.post(call),
         )
     }
@@ -253,9 +253,9 @@ impl ReviewHost {
 }
 
 fn list_lines(rows: &[ob_gui_diff::ListLine], selected: usize, notice: &str) -> Vec<ViewLine> {
-    let mut lines = vec![ViewLine::plain("local review", Token::InkBright)];
+    let mut lines = vec![ViewLine::plain("Local review", Token::InkBright)];
     if rows.is_empty() {
-        lines.push(ViewLine::plain("nothing waits for review", Token::InkMuted));
+        lines.push(ViewLine::plain("Nothing waits for review", Token::InkMuted));
     }
     for (at, row) in rows.iter().enumerate() {
         let ice = if row.iceboxed { " · iceboxed" } else { "" };
@@ -315,7 +315,7 @@ fn chunk_lines(chunk: &ob_gui_diff::ChunkView) -> Vec<ViewLine> {
         lines.push(ViewLine::plain(chunk.notice.clone(), Token::InkBright));
     }
     lines.push(ViewLine::plain(
-        "] next · [ previous · } risky · j k scroll · c note · s send · y approve · r reload · q back",
+        "] next · [ previous · } risky · j k scroll · c note · s send · y approve · r refresh · q back",
         Token::InkMuted,
     ));
 

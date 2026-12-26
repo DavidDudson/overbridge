@@ -3,8 +3,8 @@
 
 use ob_proto::gui::{
     Agent, Apps, AppsUsage, Bindings, Changed, Diff, DiffNotes, HeldReview, Hello, LocalWork,
-    Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats, TaskStatus, Top,
-    TopMenu, Turns, Worklist,
+    PrThreads, Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats,
+    TaskStatus, Top, TopMenu, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
@@ -52,11 +52,13 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-perf" => round_trip::<ob_proto::gui::perf::Perf>(&json, &file),
             "gui-procs" => round_trip::<ob_proto::gui::perf::Procs>(&json, &file),
             "gui-check-queue" => round_trip::<ob_proto::gui::check_queue::CheckQueue>(&json, &file),
+            "gui-checks" => round_trip::<ob_proto::gui::checks::Checks>(&json, &file),
             "gui-turns" => round_trip::<Turns>(&json, &file),
             "gui-requests" => round_trip::<Requests>(&json, &file),
             "gui-proposals" => round_trip::<Proposals>(&json, &file),
             "gui-review" => round_trip::<Review>(&json, &file),
             "gui-held" => round_trip::<HeldReview>(&json, &file),
+            "gui-pr-threads" => round_trip::<PrThreads>(&json, &file),
             "gui-diff" => round_trip::<Diff>(&json, &file),
             "gui-tasks" => round_trip::<TaskStatus>(&json, &file),
             "gui-apps" => round_trip::<Apps>(&json, &file),

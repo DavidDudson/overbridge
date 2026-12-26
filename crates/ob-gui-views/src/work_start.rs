@@ -125,8 +125,8 @@ impl Starts {
     fn line(repo: &str, run: &Run) -> ViewLine {
         let key = &run.key;
         run.refused.as_ref().map_or_else(
-            || ViewLine::plain(format!("starting {key} in {repo}…"), Token::InkMuted),
-            |error| error_line(&format!("could not start {key} in {repo}: {error}")),
+            || ViewLine::plain(format!("Starting {key} in {repo}…"), Token::InkMuted),
+            |error| error_line(&format!("Could not start {key} in {repo}: {error}")),
         )
     }
 
@@ -146,7 +146,7 @@ impl Starts {
             .collect()
     }
 
-    pub(crate) fn buttons(&self, work: &WorkRow) -> Vec<StartButton> {
+    pub(crate) fn buttons(&self, work: &WorkRow, idle: &str) -> Vec<StartButton> {
         let repos = row_repos(work);
         let several = repos.len() > 1;
 
@@ -154,9 +154,10 @@ impl Starts {
             .into_iter()
             .map(|repo| {
                 let starting = self.starting(repo, &work.id);
-                let verb = if starting { "Starting" } else { "Loop on it" };
+                let verb = if starting { "Starting" } else { idle };
                 let label = match (several, starting) {
-                    (true, _) => format!("{verb} in {repo}"),
+                    (true, false) => format!("{verb} in {repo}"),
+                    (true, true) => format!("{verb} in {repo}…"),
                     (false, true) => format!("{verb}…"),
                     (false, false) => verb.to_owned(),
                 };

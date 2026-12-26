@@ -111,10 +111,10 @@ fn blocked(key: &str, state: &State<'_>) -> Option<&'static str> {
         ),
         "alt-]" | "alt-[" => (state.tabs > 0, "no tab is open"),
         "alt-w" => (state.waiting > 0, "no workspace is waiting"),
-        MORE_COMMAND if state.covered => (false, "something covers the pane"),
+        MORE_COMMAND if state.covered => (false, "an overlay covers the pane"),
         MORE_COMMAND => (state.focused, NO_WORKSPACE),
         leader if state.leader == Some(leader) && state.covered => {
-            (false, "something covers the pane")
+            (false, "an overlay covers the pane")
         }
         leader if state.leader == Some(leader) => (state.focused, NO_WORKSPACE),
         _ => (true, ""),
@@ -172,7 +172,7 @@ impl Builder {
         // A field would take a key that types; the composer's own rows are what it reads.
         let typed = state.typing && group != Place::Composer && row.key.chars().count() == 1;
         let reason = if group == state.here {
-            typed.then(|| "a field has the keyboard".to_owned())
+            typed.then(|| "a text field has focus".to_owned())
         } else {
             Some(format!("only in {title}"))
         };
@@ -305,7 +305,7 @@ pub(crate) fn model(state: &State<'_>) -> Model {
     Model {
         groups: vec![
             group("Actions", builder.actions),
-            group("Go to", builder.goto),
+            group("Navigation", builder.goto),
         ],
         choices: builder.choices,
     }
@@ -475,7 +475,7 @@ mod tests {
         for (focused, covered, reason) in [
             (true, false, None),
             (false, false, Some("no workspace is open")),
-            (true, true, Some("something covers the pane")),
+            (true, true, Some("an overlay covers the pane")),
         ] {
             let model = model(&State {
                 focused,
@@ -598,7 +598,7 @@ mod tests {
             [
                 None,
                 Some("no row is selected".to_owned()),
-                Some("a field has the keyboard".to_owned()),
+                Some("a text field has focus".to_owned()),
             ]
         );
         assert_eq!(reason("key:alt-."), Some("no workspaces".to_owned()));

@@ -59,7 +59,7 @@ impl ChildRunner {
     pub fn start(&mut self, what: &str, ends: Ends, args: &[&str]) -> Option<Footer> {
         let Some((first, rest)) = self.program.split_first() else {
             return Some(Footer::Error {
-                message: format!("could not run {what}: no overbridge command"),
+                message: format!("Could not run {what}: no overbridge command"),
             });
         };
         let spawned = Command::new(first)
@@ -82,7 +82,7 @@ impl ChildRunner {
                 None
             }
             Err(why) => Some(Footer::Error {
-                message: format!("could not run {what}: {why}"),
+                message: format!("Could not run {what}: {why}"),
             }),
         }
     }

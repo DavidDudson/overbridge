@@ -38,6 +38,9 @@ pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
     Stale(ViewKey),
     AppLogs,
+    ChecksStale {
+        queue: bool,
+    },
     /// For the pane's message row.
     Note(String),
     /// Only the workspace list's threads send this.
@@ -98,6 +101,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
                 ViewKey::Worklist,
                 ViewKey::Turns(ws.to_owned()),
                 ViewKey::Agent(ws.to_owned()),
+                ViewKey::DiffPanel(ws.to_owned()),
             ]
         },
     )
@@ -108,7 +112,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
         keys.push(ViewKey::Review);
-        keys.extend([ViewKey::Stats, ViewKey::Worklist]);
+        keys.extend([ViewKey::Stats, ViewKey::Worklist, ViewKey::Checks]);
     }
 
     keys
@@ -179,6 +183,7 @@ impl Worker {
         views(self.ws.as_deref())
             .into_iter()
             .all(|key| self.read(key))
+            && (self.ws.is_some() || self.read(ViewKey::Checks))
     }
 
     /// For the status bar; false once the window is gone.
@@ -195,12 +200,28 @@ impl Worker {
         self.ws.is_some() || self.tell(Event::Stale(key))
     }
 
+    fn checks_stale(&self, queue: bool) -> bool {
+        self.ws.is_some() || self.tell(Event::ChecksStale { queue })
+    }
+
     fn reread(&self, update: Update) -> bool {
         match update {
             Update::Hello(_) => true,
-            Update::Reload => self.stale(ViewKey::AppsUsage) && self.read_all(),
+            Update::Reload => {
+                self.stale(ViewKey::AppsUsage)
+                    && self.read_all()
+                    && self.checks_stale(true)
+                    && self.checks_stale(false)
+            }
+            Update::Changed(name) if name == "checks:queue" => self.checks_stale(true),
+            Update::Changed(name) if name == "checks:history" => self.checks_stale(false),
             Update::Changed(name) if ViewKey::from_changed(&name) == Some(ViewKey::AppsUsage) => {
                 self.stale(ViewKey::AppsUsage)
+            }
+            Update::Changed(name)
+                if matches!(ViewKey::from_changed(&name), Some(ViewKey::Held(_))) =>
+            {
+                ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
             }
             Update::Changed(name) if name == "applogs" => {
                 self.ws.is_some() || self.tell(Event::AppLogs)
@@ -294,13 +315,13 @@ impl Worker {
         if !(200..300).contains(&reply.status) {
             return format!(
                 "{key}: {}",
-                said("error").unwrap_or("the server refused it")
+                said("error").unwrap_or("The server refused it")
             );
         }
         said("open").map_or_else(
-            || format!("ran {key}"),
+            || format!("Ran {key}"),
             |url| {
-                open_link(url).map_or_else(|error| error.to_string(), |()| format!("opened {url}"))
+                open_link(url).map_or_else(|error| error.to_string(), |()| format!("Opened {url}"))
             },
         )
     }
@@ -311,13 +332,13 @@ impl Worker {
                 let sent = self.daemon.post(&request.path);
                 let told = sent
                     .err()
-                    .is_none_or(|error| self.tell(Event::Note(format!("refresh: {error}"))));
+                    .is_none_or(|error| self.tell(Event::Note(format!("Refresh: {error}"))));
 
                 told && self.read_all()
             }
             Command::Open(url) => {
                 let text = open_link(&url)
-                    .map_or_else(|error| error.to_string(), |()| format!("opened {url}"));
+                    .map_or_else(|error| error.to_string(), |()| format!("Opened {url}"));
 
                 self.tell(Event::Note(text))
             }
@@ -394,6 +415,11 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn the_workspace_list_watches_the_check_queue() {
+        assert!(watched(None).contains(&ViewKey::Checks));
+    }
 
     fn settings(pairs: &[(&str, &str)]) -> Settings {
         Settings::from_lookup(|name| {
@@ -507,10 +533,12 @@ mod tests {
                     | ViewKey::Prs(_)
                     | ViewKey::Requests
                     | ViewKey::Proposals
-                    | ViewKey::Agent(_),
+                    | ViewKey::Agent(_)
+                    | ViewKey::Checks,
                     _,
                 )
                 | Event::Stale(_)
+                | Event::ChecksStale { .. }
                 | Event::AppLogs => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),
@@ -633,9 +661,9 @@ mod tests {
         assert_eq!(
             notes,
             [
-                "ran app/check".to_owned(),
+                "Ran app/check".to_owned(),
                 "app/nope: no such button in the config".to_owned(),
-                "ran app/odd".to_owned(),
+                "Ran app/odd".to_owned(),
             ]
         );
         assert_eq!(

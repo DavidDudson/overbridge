@@ -28,15 +28,15 @@ pub fn reasons(note: &FileNote) -> Vec<&HideReason> {
 #[must_use]
 pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
     Some(match reason {
-        HideReason::Format => "Only spacing and line breaks changed.",
-        HideReason::Imports => "Only import lines changed.",
-        HideReason::Moved => "The same code, moved to another place.",
-        HideReason::Comments => "Only comments changed, no code.",
-        HideReason::Generated => "A tool writes this, so read what it is made from instead.",
-        HideReason::Renamed => "Only the name of the file changed.",
-        HideReason::Mode => "Only the file mode changed.",
-        HideReason::Tests => "A new test or story file, which ships no product code.",
-        HideReason::Repeated => "The same edit, line for line, as a file shown above.",
+        HideReason::Format => "Only spacing and line breaks changed",
+        HideReason::Imports => "Only import lines changed",
+        HideReason::Moved => "The same code, moved to another place",
+        HideReason::Comments => "Only comments changed, no code",
+        HideReason::Generated => "Generated file: review its source instead",
+        HideReason::Renamed => "Only the name of the file changed",
+        HideReason::Mode => "Only the file mode changed",
+        HideReason::Tests => "A new test or story file, which ships no product code",
+        HideReason::Repeated => "The same edit, line for line, as a file shown above",
         HideReason::Docs => "Documentation only. Agent instruction files are never hidden.",
         HideReason::Identifiers => {
             "One name became another the same way everywhere, and no added line uses the old one."
@@ -44,8 +44,8 @@ pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
         HideReason::Threaded => {
             "The same words were added or removed on several lines, and the first is shown."
         }
-        HideReason::Modifiers => "Only export, readonly, declare or override changed.",
-        HideReason::Mirrors => "Restates a setting that another changed file already names.",
+        HideReason::Modifiers => "Only export, readonly, declare or override changed",
+        HideReason::Mirrors => "Restates a setting that another changed file already names",
         HideReason::Unknown => return None,
     })
 }
@@ -280,6 +280,7 @@ mod tests {
                 Row::Gap { lines, .. } => format!("G{lines}"),
                 Row::Pair { .. } => "P".to_owned(),
                 Row::Note { .. } | Row::Loose { .. } => "N".to_owned(),
+                Row::Thread { .. } => "T".to_owned(),
                 Row::Why { file } => format!("Y{file}"),
                 Row::Risk { .. } => "R".to_owned(),
                 Row::Hidden { file } => {

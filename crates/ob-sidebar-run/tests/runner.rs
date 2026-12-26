@@ -87,7 +87,7 @@ mod cases {
         assert_eq!(
             ChildRunner::new(Vec::new()).start("start", Ends::Footer, &[]),
             Some(Footer::Error {
-                message: "could not run start: no overbridge command".to_owned()
+                message: "Could not run start: no overbridge command".to_owned()
             })
         );
     }

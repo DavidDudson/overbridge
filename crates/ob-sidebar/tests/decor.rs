@@ -41,6 +41,26 @@ mod cases {
     }
 
     #[test]
+    fn decorators_keep_the_old_lane_names_for_renamed_groups() {
+        let list: Vec<Entry> = parse(&json!([
+            { "tab": "a", "section": "workspaces", "state": "busy" },
+            { "tab": "b", "section": "workspaces", "state": "waiting" },
+        ]));
+        let lanes: Vec<Option<String>> = decor_input(&list, &BTreeMap::new())
+            .into_iter()
+            .map(|row| row.lane)
+            .collect();
+
+        assert_eq!(
+            lanes,
+            [
+                Some("Burning Tokens".to_owned()),
+                Some("Waiting for input".to_owned())
+            ]
+        );
+    }
+
+    #[test]
     fn decorators_see_and_decorate_the_workspace_cards() {
         let golden: Value =
             serde_json::from_str(include_str!("golden/decor.json")).expect("golden json");

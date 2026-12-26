@@ -10,7 +10,7 @@ use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
 use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection, Risks, Trail};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
-use ob_gui_views::{ActionCall, Fetch as _, send_call};
+use ob_gui_views::{ActionCall, send_call};
 use ob_proto::gui::{DiffNotes, Risk};
 
 use crate::actions::{Actions, Pending};
@@ -93,7 +93,7 @@ pub(crate) struct Loader {
 }
 
 fn no_daemon() -> String {
-    "no obd socket: the diff is served by obd".to_owned()
+    "No server: cannot load the diff".to_owned()
 }
 
 impl Loader {
@@ -101,14 +101,13 @@ impl Loader {
     pub(crate) fn load(&self) -> Result<Loaded, String> {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let turn = self.at.map_or_else(String::new, |at| format!("&at={at}"));
-        let body = daemon
-            .get(&format!(
+        let view: DiffView = daemon
+            .view(&format!(
                 "/view/diff/{}?scope={}{turn}",
                 self.ws,
                 self.scope.word()
             ))
             .map_err(|error| hinted(&error))?;
-        let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
         let mut focus = Vec::new();
         let mut repos = Vec::new();
@@ -144,7 +143,7 @@ impl Loader {
 
 /// A daemon that does not host the action API answers with an error, so say where to look.
 fn hinted(error: &impl std::fmt::Display) -> String {
-    format!("{error} (the diff comes from obd, started with --action-arg)")
+    format!("{error} (the diff comes from the server, started with --action-arg)")
 }
 
 const fn kind_of(action: PatchAction) -> &'static str {
@@ -278,9 +277,12 @@ impl Diffs {
         &mut self,
         workspace: &str,
         at: u64,
-        (repo, path): (&str, &str),
+        file: Option<(&str, &str)>,
     ) -> Result<(), String> {
         self.switch(workspace, Scope::Turn, Some(at))?;
+        let Some((repo, path)) = file else {
+            return Ok(());
+        };
         let folders = self.folders.get(workspace);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         let found = pane
@@ -375,6 +377,25 @@ impl Diffs {
 
     pub(crate) fn prepare_send(&mut self, workspace: &str, text: &str) -> Result<Pending, String> {
         self.actions.prepare(&send_call(workspace, text))
+    }
+
+    pub(crate) fn prepare_panel(
+        &mut self,
+        action: Action,
+        workspace: &str,
+        seq: u64,
+    ) -> Result<Pending, String> {
+        let args = [
+            ("workspace", workspace.to_owned()),
+            ("seq", seq.to_string()),
+        ]
+        .map(|(name, value)| (name.to_owned(), serde_json::Value::String(value)))
+        .into_iter()
+        .collect();
+        self.actions.prepare(&ActionCall {
+            action: action.name(),
+            args,
+        })
     }
 
     pub(crate) fn sent(&mut self, workspace: &str, accepted: bool) {
@@ -574,12 +595,11 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_pick_from_the_turns_panel_asks_for_that_turn() {
-        let dir = PathBuf::from("/tmp").join(format!("obg-turn-{}", std::process::id()));
+    fn asked_on_a_turn_pick(name: &str, file: Option<(&str, &str)>) {
+        let dir = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
         let (mut diffs, sent) = diffs_on(&dir, "{}");
         diffs.open("work").expect("opens");
-        let shown = diffs.show_turn("work", 1000, ("repo", "a.txt"));
+        let shown = diffs.show_turn("work", 1000, file);
         let asked = sent.lock().expect("lock").last().cloned();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
@@ -590,6 +610,16 @@ mod tests {
                 Some("GET /view/diff/work?scope=turn&at=1000 HTTP/1.0")
             )
         );
+    }
+
+    #[test]
+    fn a_pick_from_the_turns_panel_asks_for_that_turn() {
+        asked_on_a_turn_pick("turn", Some(("repo", "a.txt")));
+    }
+
+    #[test]
+    fn a_turn_with_no_recorded_files_still_asks_for_that_turn() {
+        asked_on_a_turn_pick("bare-turn", None);
     }
 
     #[test]

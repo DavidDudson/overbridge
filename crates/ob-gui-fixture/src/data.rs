@@ -6,6 +6,8 @@ use crate::scenario::Scenario;
 
 const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
+const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
+const REVIEW_WS: &str = "app-review-7";
 const HEADERS: [(&str, &str); 5] = [
     (
         "bare",
@@ -33,6 +35,7 @@ const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.fu
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
 const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+const CHECK_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-check-queue.full.json");
 const PERF_WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
 const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
@@ -44,6 +47,9 @@ const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.jso
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
 const APPS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-apps.empty.json");
+const CHECKS_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
+const CHECKS_RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
+const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
@@ -120,6 +126,21 @@ fn empty() -> Views {
         apps_usage: json!({ "rows": [] }),
         ..full()
     }
+}
+
+fn held_review() -> Value {
+    let mut held = load(HELD);
+    set(&mut held, "slug", json!("app"));
+    if let Some(findings) = held
+        .pointer_mut("/held/findings")
+        .and_then(Value::as_array_mut)
+    {
+        for (finding, line) in findings.iter_mut().zip([21, 23]) {
+            set(finding, "file", json!("src/planner/retry.rs"));
+            set(finding, "line", json!(line));
+        }
+    }
+    held
 }
 
 fn set(value: &mut Value, key: &str, new: Value) {
@@ -358,22 +379,39 @@ fn serve(views: &Views) -> Table {
     put("/view/prs/prs".to_owned(), &views.prs);
     let mut reviews = views.prs.clone();
     set(&mut reviews, "kind", json!("reviews"));
+    if let Some(first) = reviews.pointer_mut("/rows/0") {
+        set(
+            first,
+            "review",
+            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2, "look": 1}),
+        );
+    }
     put("/view/prs/reviews".to_owned(), &reviews);
+    put(format!("/view/held/{REVIEW_WS}"), &held_review());
     put(
         "/view/pr-diff".to_owned(),
         &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
     );
+    put("/view/pr-threads".to_owned(), &review_threads());
     put("/view/stats".to_owned(), &views.stats);
     for window in PERF_WINDOWS {
         let mut perf = load(PERF);
         set(&mut perf, "window", json!(window));
         put(format!("/view/perf/{window}"), &perf);
     }
+    put("/view/perf/checks".to_owned(), &load(CHECK_QUEUE));
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
+    put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
+    put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
+    for view in ["bash", "repl", "tools"] {
+        let mut calls = load(CHECKS_CALLS);
+        set(&mut calls, "view", json!(view));
+        put(format!("/view/checks/{view}"), &calls);
+    }
     for item in rows(&views.sidebar, "workspaces") {
         let Some(ws) = item.get("ws").and_then(Value::as_str) else {
             continue;
@@ -410,6 +448,19 @@ fn serve(views: &Views) -> Table {
     table
 }
 
+fn review_threads() -> Value {
+    let said = |author: &str, body: &str| json!({"author": author, "bot": false, "at": "2026-12-01T10:00:00Z", "body": body});
+    json!({"cut": false, "threads": [
+        {"id": "PRRT_open", "path": "src/planner/retry.rs", "line": 20, "old": false,
+         "resolved": false, "outdated": false, "comments": [
+            said("priya", "Cap this before jitter is added, or the wait can pass MAX_WAIT."),
+            said("sam", "Moving the cap."),
+        ]},
+        {"id": "PRRT_done", "path": "src/planner/retry.rs", "line": 19, "old": false,
+         "resolved": true, "outdated": false, "comments": [said("lee", "Name this reply.")]},
+    ]})
+}
+
 /// Every view answers `status` with `message`.
 fn failing(status: u16, message: &str) -> Table {
     let mut table = Table::new();
@@ -423,16 +474,19 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/prs/prs",
         "/view/prs/reviews",
         "/view/pr-diff",
+        "/view/pr-threads",
         "/view/stats",
         "/view/perf/1h",
         "/view/perf/24h",
         "/view/perf/7d",
         "/view/perf/all",
+        "/view/perf/checks",
         "/view/requests",
         "/view/proposals",
         "/view/review",
         "/view/apps",
         "/view/procs",
+        "/view/checks/queue",
         "/view/top/ws1",
         "/view/turns/ws1",
         "/view/agent/ws1",
@@ -546,8 +600,14 @@ mod tests {
                 "/view/apps",
                 "/view/apps-usage",
                 "/view/bindings",
+                "/view/checks/bash",
+                "/view/checks/queue",
+                "/view/checks/repl",
+                "/view/checks/runs",
+                "/view/checks/tools",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
+                "/view/held/app-review-7",
                 "/view/local/ws1",
                 "/view/local/ws2",
                 "/view/menu/ws1",
@@ -556,7 +616,9 @@ mod tests {
                 "/view/perf/24h",
                 "/view/perf/7d",
                 "/view/perf/all",
+                "/view/perf/checks",
                 "/view/pr-diff",
+                "/view/pr-threads",
                 "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
@@ -625,8 +687,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 23]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 23]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 26]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 26]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

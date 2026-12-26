@@ -214,7 +214,7 @@ fn limit_summary(view: Option<&LimitsView>) -> String {
     )
 }
 
-const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window";
+const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window";
 
 fn detail(row: Option<&UsageRow>, frame: &UsageFrame<'_>) -> [String; 2] {
     let Some(row) = row else {

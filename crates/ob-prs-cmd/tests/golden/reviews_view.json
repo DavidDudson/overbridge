@@ -282,7 +282,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       · queued you            colleague  5h   review request 1 with a title                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -607,7 +607,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                         \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[32m5h  \u001b[0m review request 1 with a title           \u001b[38;5;245m│\u001b[0m",
@@ -932,7 +932,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title              \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                     \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[32m5h  \u001b[0m review request 1 w… \u001b[38;5;245m│\u001b[0m",
@@ -1257,7 +1257,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   age  title                    \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                 \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32m5h  \u001b[0m review request 1 with a … \u001b[38;5;245m│\u001b[0m",
@@ -1582,7 +1582,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  title              \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m review request 1 w… \u001b[38;5;245m│\u001b[0m",
@@ -1907,7 +1907,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                         \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m … \u001b[38;5;245m│\u001b[0m",
@@ -2232,7 +2232,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #   …\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                     \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       …\u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -2557,7 +2557,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[32m󰗠 clean    \u001b[0m \u001b[36mowner/a-repositor…\u001b[0m \u001b[38;5;245m6    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[34m󰆈      \u001b[0m \u001b[32m✓ posted\u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[33m1d  \u001b[0m review request 6 with a title                               \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m20   \u001b[0m \u001b[31m󰀨  \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m       \u001b[0m \u001b[38;5;245m        \u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[31m4d  \u001b[0m ▸ 3 review request 20 with a title                          \u001b[38;5;245m│\u001b[0m",
@@ -2851,7 +2851,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[32m5h  \u001b[0m review request 1 with a title                               \u001b[38;5;245m│\u001b[0m",
@@ -3180,7 +3180,7 @@
   "lineCount": 14,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[32m5h  \u001b[0m review request 1 with a title                               \u001b[38;5;245m│\u001b[0m",
@@ -3505,7 +3505,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       · queued you            colleague  5h   review request 1 with a title                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -3830,7 +3830,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[32m5h  \u001b[0m review request 1 with a title                               \u001b[38;5;245m│\u001b[0m",
@@ -4155,7 +4155,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m ⠋ Pull Request Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m ⠋ PR Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       · queued you            colleague  5h   review request 1 with a title                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -4481,7 +4481,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       · queued you            colleague  5h   review request 1 with a title                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -4807,7 +4807,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       · queued you            colleague  5h   review request 1 with a title                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -5135,7 +5135,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32myou           \u001b[0m \u001b[35mcolleague \u001b[0m \u001b[32m5h  \u001b[0m review request 1 with a title                               \u001b[38;5;245m│\u001b[0m",
@@ -5493,7 +5493,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  risk size title                                            \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       · queued you            colleague  5h   high L    review request 1 with a title hot ok             \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -5851,7 +5851,7 @@
   "lineCount": 12,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      age  title               \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                           \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[31m󰉁 conflict \u001b[0m \u001b[36mowner/overbridge  \u001b[0m \u001b[38;5;245m1    \u001b[0m \u001b[32m󰗠  \u001b[0m \u001b[32m󰗠      \u001b[0m \u001b[38;5;245m󰝦      \u001b[0m \u001b[38;5;245m· queued\u001b[0m \u001b[32myou           \u001b[0m \u001b[32m5h  \u001b[0m review reque… \u001b[31mhot\u001b[0m ok \u001b[38;5;245m│\u001b[0m",
@@ -5962,7 +5962,7 @@
   "lineCount": 4,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[33mAsked of my teams (3)                                                                                                                                       \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰗠 clean     owner/overbridge   7     󰗠   󰝦                        core, infra    colleague  1d   review request 7 with a title                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -6240,7 +6240,7 @@
   "lineCount": 8,
   "animated": true,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[1m\u001b[36mAsked of me (9)                                                                                                                                             \u001b[0m\u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[7m󰉁 conflict  owner/overbridge   1     󰗠   󰗠       󰝦       · queued you            colleague  5h   review request 1 with a title                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
@@ -6302,7 +6302,7 @@
   "lineCount": 0,
   "animated": false,
   "lines": [
-   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m Pull Request Reviews \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
+   "\u001b[38;5;245m╭─\u001b[0m\u001b[1m PR Reviews \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mmerge       repo               #     ci  copilot rabbit  review   asked via      author     age  title                                                      \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m \u001b[2mnothing waiting for your review                                                                                                                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
    "\u001b[38;5;245m│\u001b[0m                                                                                                                                                              \u001b[38;5;245m│\u001b[0m",

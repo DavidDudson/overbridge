@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use super::panel::{self, Config, Enabled, Entry, PersonaFile, Skipped, Source};
 use super::persona::{changed_files, frontmatter, whole};
-use super::{fail, print, usage};
+use super::{fail, print, progress, usage};
 use crate::git::{self, Out};
 use crate::{Exit, Io};
 
@@ -205,14 +205,7 @@ fn sum_numstat(text: &str) -> u64 {
 
 /// `<number>` at the start of the branch or after `/` or `#`, then `-` or the end: the item GitHub names.
 fn github_item(branch: &str) -> Option<String> {
-    let found = Regex::new(r"(?:^|[/#])(\d{1,7})(?:-|$)")
-        .ok()?
-        .find(branch)?;
-
-    found
-        .group(1)
-        .and_then(|span| branch.get(span))
-        .map(str::to_owned)
+    first_group(r"(?:^|[/#])(\d{1,7})(?:-|$)", branch)
 }
 
 fn waves(names: &[String], size: u64) -> Vec<Vec<String>> {
@@ -361,7 +354,12 @@ fn lines_text(text: &str) -> String {
 fn read_pr(host: &Host<'_>, dir: &Path) -> Option<Value> {
     let out = (host.gh)(
         dir,
-        &["pr", "view", "--json", "number,url,baseRefName,isDraft"],
+        &[
+            "pr",
+            "view",
+            "--json",
+            "number,url,title,baseRefName,isDraft",
+        ],
     );
 
     if !out.ok || out.stdout.is_empty() {
@@ -504,21 +502,58 @@ fn settings(review: &Value) -> Option<Settings> {
     })
 }
 
-/// A project-management provider whose items the plan does not read.
-struct OtherProvider;
-
-/// The work item the branch names: none with no project management, GitHub's by the branch, and no answer for any other provider.
-fn item_of(config: &Value, branch: &str) -> Result<Option<String>, OtherProvider> {
-    match config
+pub(super) fn item_of(config: &Value, branch: &str, title: Option<&str>) -> Option<String> {
+    let provider = config
         .get("projectManagement")
-        .filter(|value| !value.is_null())
-    {
-        None => Ok(None),
-        Some(found) if found.get("name").and_then(Value::as_str) == Some("github") => {
-            Ok(github_item(branch))
+        .and_then(|found| found.get("name"))
+        .and_then(Value::as_str)?;
+
+    match provider {
+        "github" => github_item(branch).or_else(|| title.and_then(titled_item)),
+        "jira" => {
+            let project = config
+                .get("projectManagement")
+                .and_then(|found| found.get("project"))
+                .and_then(Value::as_str)
+                .filter(|key| {
+                    !key.is_empty() && key.chars().all(|found| found.is_ascii_alphanumeric())
+                });
+            let key = |text: &str| jira_key(text, project);
+
+            key(branch).or_else(|| title.and_then(key))
         }
-        Some(_) => Err(OtherProvider),
+        _ => None,
     }
+}
+
+fn pr_text<'a>(pr: Option<&'a Value>, key: &str) -> Option<&'a str> {
+    pr.and_then(|found| found.get(key)).and_then(Value::as_str)
+}
+
+fn first_group(pattern: &str, text: &str) -> Option<String> {
+    let found = Regex::new(pattern).ok()?.find(text)?;
+
+    found
+        .group(1)
+        .and_then(|span| text.get(span))
+        .map(str::to_owned)
+}
+
+fn titled_item(title: &str) -> Option<String> {
+    first_group(r"#(\d{1,7})\b", title)
+}
+
+fn jira_key(text: &str, project: Option<&str>) -> Option<String> {
+    let upper = project.map(str::to_ascii_uppercase);
+    let key = upper.as_deref().unwrap_or("[A-Z][A-Z0-9]+");
+    let subject = upper
+        .as_ref()
+        .map_or_else(|| text.to_owned(), |_| text.to_ascii_uppercase());
+
+    first_group(
+        &format!(r"(?:^|[^A-Za-z0-9])({key}-\d+)(?![A-Za-z0-9])"),
+        &subject,
+    )
 }
 
 /// The base to diff against: `--base`, else the PR's base when it is not the default branch, else the branch below in the stack, else the default branch.
@@ -689,12 +724,9 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
             .ok()?;
     let review = settings(config.get("review")?)?;
     let branch = git_in(&top, &["rev-parse", "--abbrev-ref", "HEAD"]).stdout;
-    let item = item_of(&config, &branch).ok()?;
     let pr = read_pr(host, &top);
-    let pr_base = pr
-        .as_ref()
-        .and_then(|found| found.get("baseRefName"))
-        .and_then(Value::as_str);
+    let item = item_of(&config, &branch, pr_text(pr.as_ref(), "title"));
+    let pr_base = pr_text(pr.as_ref(), "baseRefName");
     let diff = diff_of(&top, base_of(env, ask, repo.as_deref(), &branch, pr_base)?)?;
     let names: Vec<&str> = diff.names.iter().map(String::as_str).collect();
     let files = changed_files(&diff.patch, &names);
@@ -779,7 +811,14 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     };
     let text = serde_json::to_string(&plan).ok()?;
 
-    write_file(&io_dir.join("plan.json"), &format!("{text}\n")).then_some(text)
+    write_plan(env, &io_dir, text)
+}
+
+fn write_plan(env: &Env, io_dir: &Path, text: String) -> Option<String> {
+    write_file(&io_dir.join("plan.json"), &format!("{text}\n")).then_some(())?;
+    progress::start(env, io_dir, &text);
+
+    Some(text)
 }
 
 /// Prepare the review folder and write the changed file names and the patch in it.

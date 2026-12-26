@@ -211,7 +211,9 @@ mod cases {
         assert_eq!(app.on_input(&key("j"), SIZE), Flow::Stay);
         assert_eq!(app.on_input(&key("n"), SIZE), Flow::Stay);
         assert!(
-            app.render(SIZE).iter().any(|row| row.contains("new ws: ")),
+            app.render(SIZE)
+                .iter()
+                .any(|row| row.contains("new workspace: ")),
             "the prompt shows"
         );
         assert_eq!(app.into_world().visited, ["c"]);

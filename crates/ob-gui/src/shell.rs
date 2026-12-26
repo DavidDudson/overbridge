@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
     FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, rgb,
+    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -29,8 +29,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent,
-    ViewLine, cleanup_call, start_call, std_duration,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent, ViewLine,
+    cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -79,11 +79,13 @@ use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
+use crate::overlays::dialog::Dialog as ConfirmDialog;
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
+use crate::panel::Panel;
 use crate::perf_view;
 use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
@@ -114,16 +116,26 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, work_bar};
+use crate::work_bar::{group_switch, level_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
+use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
+use crate::work_picks::{PickActions, work_picks};
 use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::{PrKind, ViewKey};
 
+#[cfg(not(test))]
+use crate::worker::start as start_link;
+
+#[cfg(test)]
+const fn start_link(_: Option<&str>, _: &Settings) -> Option<Link> {
+    None
+}
+
 const PAD: f32 = 8.0;
-const NO_ORCHESTRATOR: &str = "no orchestrator terminal to answer in";
+const NO_ORCHESTRATOR: &str = "No orchestrator terminal to answer in";
 const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
@@ -139,6 +151,9 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+#[path = "panel_host.rs"]
+mod panel_host;
+
 const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
@@ -280,7 +295,8 @@ pub(crate) struct Shell {
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
-    reviews_scroll: ScrollHandle,
+    held_scroll: ScrollHandle,
+    pane_scrolls: PaneScrolls,
     review_diff: ReviewDiff,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
@@ -363,7 +379,7 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     sock.map_or_else(
         || {
             ListState::Failed(
-                "no server socket: OB_GUI_SOCKET is unset, start the window with `overbridge gui`"
+                "No server: OB_GUI_SOCKET is unset, start the window with `overbridge gui`"
                     .to_owned(),
             )
         },
@@ -402,8 +418,7 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = chat_section(launch.settings.sock.as_deref());
-        let list = worker::start(None, &launch.settings).map(|link| {
+        let list = start_link(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
@@ -429,7 +444,8 @@ impl Shell {
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
-            reviews_scroll: ScrollHandle::new(),
+            held_scroll: ScrollHandle::new(),
+            pane_scrolls: PaneScrolls::default(),
             review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
@@ -446,7 +462,7 @@ impl Shell {
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
             thread: OrchestratorThread::default(),
-            chat,
+            chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
             actions: Actions::new(root.clone(), daemon.clone()),
@@ -534,7 +550,7 @@ impl Shell {
                 file.display()
             )
             .unwrap_or_default();
-            self.notice = Some(format!("editor did not start: {message}"));
+            self.notice = Some(format!("Editor did not start: {message}"));
             return false;
         }
         let stack = self.editors.entry(workspace.to_owned()).or_default();
@@ -554,7 +570,7 @@ impl Shell {
             return;
         };
         if self.over.back.contains_key(&workspace) {
-            self.notice = Some("close the open editor first".to_owned());
+            self.notice = Some("Close the open editor first".to_owned());
             return;
         }
         let Some(path) = self.diffs.file_path(&workspace, file) else {
@@ -857,7 +873,7 @@ impl Shell {
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
-                Effect::None => {}
+                Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
             }
         }
         full
@@ -907,6 +923,14 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         if self.placement(workspace) == Placement::Hidden && self.full_diff() != Some(workspace) {
+            return;
+        }
+        if self.over.peek.state.open(workspace).is_some()
+            && self
+                .diffs
+                .get(workspace)
+                .is_some_and(|pane| pane.following())
+        {
             return;
         }
         let changed = match loaded {
@@ -1003,7 +1027,7 @@ impl Shell {
             return;
         }
         self.select_in_panels();
-        let link = worker::start(Some(&ws), &self.settings);
+        let link = start_link(Some(&ws), &self.settings);
         let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         host.set_down(self.link.down());
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
@@ -1126,8 +1150,14 @@ impl Shell {
     ) {
         match intent {
             TurnsIntent::Diff(target) => {
+                let file = (target.repo.as_str(), target.path.as_str());
                 self.focus_turns(false);
-                self.show_turn_diff(&target);
+                self.show_turn_diff(&target.ws, target.turn_at, Some(file));
+                window.focus(&self.focus, cx);
+            }
+            TurnsIntent::Turn { ws, turn_at } => {
+                self.focus_turns(false);
+                self.show_turn_diff(&ws, turn_at, None);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Edit(target) => {
@@ -1136,7 +1166,7 @@ impl Shell {
                 if self.terminals.has_file(&target.ws, &path) {
                     self.edit_path(&target.ws, (&path, None), window, cx);
                 } else {
-                    self.notice = Some(format!("{} is no longer there", path.display()));
+                    self.notice = Some(format!("{} no longer exists", path.display()));
                     cx.notify();
                 }
             }
@@ -1164,22 +1194,21 @@ impl Shell {
     }
 
     /// Only when the focused tab is that workspace's.
-    fn show_turn_diff(&mut self, target: &DiffTarget) {
+    fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
         if self.diff_on_screen().is_none() {
             self.flip_diff();
         }
-        if self.diff_on_screen().as_deref() == Some(target.ws.as_str()) {
-            self.diff_column.focus(&target.ws);
-            self.diffs.ensure(&target.ws);
-            let file = (target.repo.as_str(), target.path.as_str());
+        if self.diff_on_screen().as_deref() == Some(ws) {
+            self.diff_column.focus(ws);
+            self.diffs.ensure(ws);
             self.switch_error = self
                 .diffs
-                .show_turn(&target.ws, target.turn_at, file)
+                .show_turn(ws, turn_at, file)
                 .err()
-                .map(|message| (target.ws.clone(), message));
+                .map(|message| (ws.to_owned(), message));
         }
     }
 
@@ -1341,16 +1370,31 @@ impl Shell {
     }
 
     fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
+        if matches!(view, ViewKey::CheckViews(_)) && !self.tabs.checks_gate.begin() {
+            return;
+        }
         let reader = Reader::new(view, self.daemon.clone());
         cx.spawn(async move |this, cx| {
             let (key, body) = cx
                 .background_executor()
                 .spawn(async move { reader.run() })
                 .await;
-            this.update(cx, |shell, cx| shell.tab_read(&key, body, cx))
-                .unwrap_or_default();
+            this.update(cx, |shell, cx| {
+                shell.tab_read(&key, body, cx);
+                shell.finish_read(&key, cx);
+            })
+            .unwrap_or_default();
         })
         .detach();
+    }
+
+    fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
+        if matches!(key, ViewKey::CheckViews(_))
+            && self.tabs.checks_gate.finish()
+            && self.open_tab() == Some(Tab::Checks)
+        {
+            self.read_tab(Tab::Checks, cx);
+        }
     }
 
     fn count_running(&mut self, body: &Result<String, FetchError>) -> bool {
@@ -1440,6 +1484,14 @@ impl Shell {
             }
             running::Intent::Log(path) => cx.open_with_system(&path),
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::Filter(chip) => {
+                self.running.model.filter(chip);
+                self.running.follow();
+            }
+            running::Intent::Sort(column) => {
+                self.running.model.sort_by(column);
+                self.running.follow();
+            }
             running::Intent::AskStop => self.running.model.ask(),
             running::Intent::Cancel => self.running.model.cancel(),
             running::Intent::Confirm => {
@@ -1460,6 +1512,7 @@ impl Shell {
     ) {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.review_diff.stale();
+            self.tabs.held().stale();
         }
         let suggested = match (key, &body) {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
@@ -1537,9 +1590,20 @@ impl Shell {
             .filter(|workspace| open && self.diffs.writing(workspace))
     }
 
+    fn writing_reply(&self) -> bool {
+        self.open_tab() == Some(Tab::Prs)
+            && self.cover == Cover::None
+            && self.controller.prompt().is_none()
+            && self.review_diff.writing()
+    }
+
     fn write_comment(&mut self, key: &Key, text: Option<&str>) -> bool {
         let chord =
             key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
+        if !chord && self.writing_reply() {
+            self.review_diff.write(&key.name, text);
+            return true;
+        }
         let Some(workspace) = self.comment_workspace().filter(|_| !chord) else {
             return false;
         };
@@ -1560,7 +1624,10 @@ impl Shell {
             (self.proposals.writing(), Field::Change),
             (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
-            (self.comment_workspace().is_some(), Field::Comment),
+            (
+                self.comment_workspace().is_some() || self.writing_reply(),
+                Field::Comment,
+            ),
         ]
         .into_iter()
         .filter_map(|(is_open, field)| is_open.then_some(field))
@@ -1582,6 +1649,7 @@ impl Shell {
             Overlay::Tab(Tab::Work) => Place::Work,
             Overlay::Tab(Tab::Prs) => Place::Reviews,
             Overlay::Tab(Tab::Perf) => Place::Perf,
+            Overlay::Tab(Tab::Checks) => Place::Checks,
             Overlay::Tab(Tab::Running) => Place::Running,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
@@ -1964,6 +2032,7 @@ impl Shell {
                 .await;
             this.update(cx, |shell, cx| {
                 shell.tab_answered(reply, result);
+                shell.reread_checks(cx);
                 cx.notify();
             })
             .unwrap_or_default();
@@ -1972,7 +2041,8 @@ impl Shell {
     }
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
-            Reply::Posted(tab) => self.tabs.posted(tab, result.map(drop)),
+            Reply::Posted(tab) => self.tabs.posted(tab, result),
+            Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
@@ -1980,6 +2050,14 @@ impl Shell {
 
     fn start_ticket(&mut self, repo: &str, cx: &mut Context<'_, Self>) {
         self.tabs.work().start_in(repo);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_pick(&mut self, key: &str, repo: &str, cx: &mut Context<'_, Self>) {
+        self.tabs.work().start_pick(key, repo);
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -1994,7 +2072,7 @@ impl Shell {
                 .spawn(async move { post_refresh(daemon.as_ref()) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(Tab::Work, result);
+                shell.tabs.posted(Tab::Work, result.map(|()| String::new()));
                 shell.read_tab(Tab::Work, cx);
                 cx.notify();
             })
@@ -2004,16 +2082,49 @@ impl Shell {
     }
 
     fn reveal_review(&mut self) {
+        let held = self.tabs.held().view();
+        if let Some(at) = held.iter().position(|row| row.selected) {
+            self.held_scroll.scroll_to_item(at);
+        }
         let rows = self.tabs.lines(Tab::Prs);
         let Some(first) = rows.iter().position(|row| row.selected) else {
             return;
         };
-        let line = if first < self.reviews_scroll.top_item() {
+        let line = if first < self.pane_scrolls.reviews.top_item() {
             first
         } else {
             rows.iter().rposition(|row| row.selected).unwrap_or(first)
         };
-        self.reviews_scroll.scroll_to_item(line);
+        self.pane_scrolls.reviews.scroll_to_item(line);
+    }
+
+    fn reread_checks(&mut self, cx: &Context<'_, Self>) {
+        if self.tabs.take_checks_read() {
+            self.read_tab(Tab::Checks, cx);
+        }
+    }
+
+    fn follow_list(&mut self, tab: Tab, outcome: KeyOutcome, cx: &Context<'_, Self>) {
+        if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
+            self.reveal_review();
+        }
+        if tab == Tab::Checks {
+            self.follow_checks(outcome, cx);
+        }
+    }
+
+    fn follow_checks(&mut self, outcome: KeyOutcome, cx: &Context<'_, Self>) {
+        self.reread_checks(cx);
+        if outcome != KeyOutcome::Ignored
+            && let Some(row) = self
+                .tabs
+                .checks_parts()
+                .1
+                .iter()
+                .position(|line| line.selected)
+        {
+            self.pane_scrolls.checks.scroll_to_item(row);
+        }
     }
 
     fn tail_log(&self, cx: &Context<'_, Self>) {
@@ -2115,6 +2226,7 @@ impl Shell {
             return true;
         }
         if tab == Tab::Prs && self.review_diff_key(key, cx) {
+            self.ask_thread_write(window, cx);
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
@@ -2128,9 +2240,7 @@ impl Shell {
             if let Some((from, call)) = self.tabs.take_call() {
                 self.post_tab_call(from, call, cx);
             }
-            if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
-                self.reveal_review();
-            }
+            self.follow_list(tab, outcome, cx);
             if let Some(goto) = self.tabs.take_open() {
                 self.follow(goto, window, cx);
             }
@@ -2168,6 +2278,9 @@ impl Shell {
         let window_before = self.tabs.perf_shown().window();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
         self.after_perf(window_before, sort_before, cx);
         cx.notify();
     }
@@ -2228,7 +2341,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(error) = failed {
-            self.notice = Some(format!("reload: {error}"));
+            self.notice = Some(format!("Refresh: {error}"));
             cx.notify();
         }
         self.read_tab(Tab::Perf, cx);
@@ -2241,6 +2354,14 @@ impl Shell {
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
+            Event::ChecksStale { queue } => {
+                if self.overlay == Overlay::Tab(Tab::Checks)
+                    && self.tabs.checks_shows_queue() == queue
+                {
+                    self.read_tab(Tab::Checks, cx);
+                }
+                false
+            }
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
                 let changed = if key == ViewKey::Procs {
                     self.tab_read(&key, body, cx);
@@ -2255,7 +2376,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
+            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_) | ViewKey::Checks), body) => {
                 if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
                 }
@@ -2266,6 +2387,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
+            Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2295,6 +2417,15 @@ impl Shell {
                 Ok(text) if ws == ORCHESTRATOR => self.apply_orchestrator(&text, cx),
                 Ok(text) => self.apply_agent(ws, text, cx),
                 Err(_) => {}
+            }
+            return None;
+        }
+
+        if let Event::Read(ViewKey::DiffPanel(ws), body) = event {
+            if let Ok(text) = body
+                && panel_host::read_panel(self, &ws, &text, cx)
+            {
+                cx.notify();
             }
             return None;
         }
@@ -2342,7 +2473,7 @@ impl Shell {
         if let Event::Read(ViewKey::Sidebar, body) = &event {
             let failure = match body {
                 Ok(text) => self.take_sidebar(text, cx).err(),
-                Err(error) => Some(format!("server: {error}")),
+                Err(error) => Some(format!("Server: {error}")),
             };
             if failure.is_none() {
                 self.sync_top(cx);
@@ -2354,7 +2485,7 @@ impl Shell {
         if let Event::Read(ViewKey::Worklist, Err(error)) = &event
             && self.top.is_none()
         {
-            self.set_list_state(ListState::Failed(format!("server: {error}")), cx);
+            self.set_list_state(ListState::Failed(format!("Server: {error}")), cx);
         }
         if let Event::Read(ViewKey::Top(ws), Ok(text)) = &event
             && self.controller.workspaces().focused() == Some(ws.as_str())
@@ -2428,7 +2559,7 @@ impl Shell {
     fn open_server_log(&mut self) {
         let dir = self.root.join(".overbridge").join("logs");
         self.notice = server_log::newest(&dir).map_or_else(
-            || Some(format!("no server log under {}", dir.display())),
+            || Some(format!("No server log under {}", dir.display())),
             |log| {
                 open_link(&log.to_string_lossy())
                     .err()
@@ -2483,7 +2614,7 @@ impl Shell {
             Goto::Workspace(ws) if self.controller.open_workspace(&ws) => {
                 self.go_to(&ws, window, cx);
             }
-            Goto::Workspace(ws) => self.notice = Some(format!("workspace {ws} is not listed")),
+            Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
         }
     }
 
@@ -2790,7 +2921,7 @@ impl Shell {
             self.controller.forget_states();
             self.notice = self.stub.as_ref().map(|server| {
                 server.switch(scenario);
-                format!("scenario: {}", scenario.name())
+                format!("Scenario: {}", scenario.name())
             });
             return;
         }
@@ -2877,14 +3008,32 @@ impl Shell {
         if let Some(job) = self.review_diff.want(self.tabs.review_targets()) {
             self.load_review_diff(job, cx);
         }
+        if let Some(view) = self.tabs.want_held() {
+            self.read_view(view, cx);
+        }
+        self.review_diff.mark(self.tabs.held().model());
+        let held = self.tabs.held().view();
         let width = f32::from(window.viewport_size().width);
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
         let beside = review_list(width);
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close (D)", cx);
         }
+        let findings = (!held.is_empty()).then(|| {
+            lines_view::listed_wrapping(&held, &self.theme)
+                .id("review-held")
+                .max_h(relative(0.4))
+                .overflow_y_scroll()
+                .track_scroll(&self.held_scroll)
+        });
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
         let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
-            return lines().into_any_element();
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_1().min_h_0().child(lines()))
+                .children(findings)
+                .into_any_element();
         };
         let lines = div()
             .id("review-list")
@@ -2900,6 +3049,7 @@ impl Shell {
             .h_full()
             .flex()
             .flex_col()
+            .children(findings)
             .child(self.review_diff_area(window, "Full diff (D)", cx));
         div()
             .size_full()
@@ -2907,6 +3057,19 @@ impl Shell {
             .flex_row()
             .child(lines)
             .child(diff)
+            .into_any_element()
+    }
+
+    fn checks_area(&self) -> AnyElement {
+        let (pinned, listed) = self.tabs.checks_parts();
+        let rows = lines_view::scrolled(&listed, &self.theme, &self.pane_scrolls.checks);
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(lines_view::pinned(&pinned, &self.theme))
+            .child(div().flex_1().min_h_0().child(rows))
             .into_any_element()
     }
 
@@ -2923,6 +3086,7 @@ impl Shell {
                 .unwrap_or_default();
         });
         let status = self.review_diff.status();
+        let scope = self.review_diff.scope();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -2946,7 +3110,12 @@ impl Shell {
         let body = pane.view_picking(&on_pick);
         full_diff::frame(
             &self.theme,
-            div().px(px(f32::from(space::S8))).child(hint),
+            div()
+                .px(px(f32::from(space::S8)))
+                .flex()
+                .gap(px(f32::from(space::S8)))
+                .children(scope)
+                .child(hint),
             full_diff::Column {
                 width: diff_files(width),
                 count,
@@ -3006,6 +3175,9 @@ impl Shell {
         if self.overlay == Overlay::Tab(Tab::Prs) {
             return Some(self.reviews_area(&rows, window, cx));
         }
+        if self.overlay == Overlay::Tab(Tab::Checks) {
+            return Some(self.checks_area());
+        }
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
@@ -3014,29 +3186,20 @@ impl Shell {
         self.tabs
             .work()
             .set_needs_you(self.controller.needs_you().clone());
-        let table = self.work_rows(cx);
+        let table = if self.tabs.work().graph_on() {
+            self.work_graph_area(cx)
+        } else {
+            self.work_rows(cx)
+        };
+        let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
-        let grouper = shell.clone();
         let panel = detail_width.and_then(|width| self.work_panel(width, cx));
+        let switches = self.work_switches(cx);
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
             &self.theme,
-            group_switch(
-                self.tabs.work().by_epic(),
-                &self.theme,
-                move |by_epic, _, cx| {
-                    grouper
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().set_by_epic(by_epic);
-                            shell
-                                .work_scroll
-                                .scroll_to_item(shell.tabs.work().scroll_row());
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-            ),
+            switches,
             move |chip, _, cx| {
                 shell
                     .update(cx, |shell, cx| {
@@ -3059,16 +3222,256 @@ impl Shell {
                         .min_h_0()
                         .child(
                             div()
+                                .flex()
+                                .flex_col()
                                 .flex_1()
                                 .min_w_0()
                                 .h_full()
                                 .overflow_hidden()
-                                .child(table),
+                                .children(picks)
+                                .child(div().flex_1().min_h_0().child(table)),
                         )
                         .children(panel),
                 )
                 .into_any_element(),
         )
+    }
+
+    fn graph_sender(cx: &Context<'_, Self>) -> OnInput {
+        let shell = cx.entity().downgrade();
+
+        Rc::new(move |input, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, cx));
+        })
+    }
+
+    fn work_switches(&mut self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+        let viewer = cx.entity().downgrade();
+        let grouper = viewer.clone();
+        let graph = self.tabs.work().graph_on();
+        let mut switches = vec![
+            view_switch(graph, &self.theme, move |graph, _, cx| {
+                let _gone = viewer.update(cx, |shell, cx| {
+                    shell.tabs.work().set_graph(graph);
+                    cx.notify();
+                });
+            })
+            .into_any_element(),
+        ];
+        if graph {
+            let epic_level = self.tabs.work().epic_level();
+            let level = self.work_level(epic_level, cx);
+            switches.push(level.into_any_element());
+            if epic_level {
+                switches.extend(self.initiative_picker(cx));
+            }
+            let view = *self.tabs.work().graph_view();
+            let input = Self::graph_sender(cx);
+            switches.push(controls(&self.theme, &view, &input).into_any_element());
+        } else {
+            let by_epic = self.tabs.work().by_epic();
+            let grouping = group_switch(by_epic, &self.theme, move |by_epic, _, cx| {
+                let _gone = grouper.update(cx, |shell, cx| shell.group_work(by_epic, cx));
+            });
+            switches.push(grouping.into_any_element());
+        }
+
+        switches
+    }
+
+    fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
+        let shell = cx.entity().downgrade();
+
+        level_switch(epic_level, &self.theme, move |epic_level, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show_level(epic_level, cx));
+        })
+    }
+
+    fn show_level(&mut self, epic_level: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_epic_level(epic_level);
+        cx.notify();
+    }
+
+    fn show_initiative(&mut self, initiative: Option<String>, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_initiative(initiative);
+        cx.notify();
+    }
+
+    fn initiative_picker(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let all = self.tabs.work().initiatives();
+        if all.is_empty() {
+            return None;
+        }
+        let chosen = self.tabs.work().initiative().map(str::to_owned);
+        let label = all
+            .iter()
+            .find(|(key, _)| Some(key) == chosen.as_ref())
+            .map_or_else(
+                || format!("All initiatives {}", all.len()),
+                |(_, title)| title.clone(),
+            );
+        let shell = cx.entity().downgrade();
+        let button = Button::new("work-initiative", label, &self.theme)
+            .variant(Variant::Secondary)
+            .icon(Lucide::ChevronDown)
+            .hint("g")
+            .on_click(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.click_initiatives(window, cx));
+            });
+        let pressed = cx.weak_entity();
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .capture_any_mouse_down(move |_, _, cx| {
+                    let _gone = pressed.update(cx, |shell, _| {
+                        shell.tabs.initiative_menu.was_open =
+                            shell.tabs.initiative_menu.open.is_some();
+                    });
+                })
+                .child(button)
+                .children(
+                    self.tabs
+                        .initiative_menu
+                        .open
+                        .as_ref()
+                        .map(|menu| menu.hanging(&self.theme)),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn click_initiatives(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if std::mem::take(&mut self.tabs.initiative_menu.was_open) {
+            return;
+        }
+        let shell = cx.entity().downgrade();
+        let entry = |label: String, key: Option<String>| {
+            let shell = shell.clone();
+            Entry::Item(Item::new(label).on_click(move |_, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show_initiative(key.clone(), cx));
+            }))
+        };
+        let entries: Vec<Entry> = std::iter::once(entry("All initiatives".to_owned(), None))
+            .chain(
+                self.tabs
+                    .work()
+                    .initiatives()
+                    .into_iter()
+                    .map(|(key, title)| entry(title, Some(key))),
+            )
+            .collect();
+        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
+            shell.tabs.initiative_menu.open = None;
+            cx.notify();
+        });
+        self.tabs.initiative_menu.open = Some(menu);
+        cx.notify();
+    }
+
+    fn work_graph_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let Some(graph) = self.tabs.work().graph() else {
+            return self.work_rows(cx);
+        };
+        let input = Self::graph_sender(cx);
+
+        let view = *self.tabs.work().graph_view();
+        let table = self.tabs.work().table();
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(lines_view::listed(&table.above, &self.theme))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(work_graph(graph, view, &self.theme, &input)),
+            )
+            .child(lines_view::listed(&table.below, &self.theme))
+            .into_any_element()
+    }
+
+    fn on_graph(&mut self, input: GraphInput, cx: &mut Context<'_, Self>) {
+        if self.graph_input(input) {
+            cx.notify();
+        }
+    }
+
+    fn group_work(&mut self, by_epic: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_by_epic(by_epic);
+        self.work_scroll
+            .scroll_to_item(self.tabs.work().scroll_row());
+        cx.notify();
+    }
+
+    fn graph_input(&mut self, input: GraphInput) -> bool {
+        let work = self.tabs.work();
+        match input {
+            GraphInput::Measured(size) => {
+                let Some(graph) = work.graph() else {
+                    return false;
+                };
+                let selected = graph
+                    .nodes
+                    .iter()
+                    .find(|node| node.selected)
+                    .map(|node| ((node.left, node.top), graph.node));
+
+                return work
+                    .graph_view_mut()
+                    .settle(size, (graph.width, graph.height), selected);
+            }
+            GraphInput::Press(at) => {
+                work.graph_view_mut().press(at);
+                return false;
+            }
+            GraphInput::Drag(at) => return work.graph_view_mut().drag(at),
+            GraphInput::Release => {
+                work.graph_view_mut().release();
+                return false;
+            }
+            GraphInput::Pan(by) => work.graph_view_mut().move_by(by.0, by.1),
+            GraphInput::Zoom(factor, at) => work.graph_view_mut().zoom_at(factor, at),
+            GraphInput::Fit => work.graph_view_mut().ask_fit(),
+            GraphInput::Pick(index) => {
+                if work.graph_view().dragged() {
+                    return false;
+                }
+                work.pick_node(index);
+            }
+        }
+
+        true
+    }
+
+    fn work_picks_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let picks = self.tabs.work().picks()?;
+        let opener = cx.entity().downgrade();
+        let starter = opener.clone();
+
+        Some(work_picks(
+            picks,
+            &self.theme,
+            PickActions {
+                open: move |key: &str, _: &mut Window, cx: &mut App| {
+                    opener
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().select_key(key);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                start: move |key: &str, repo: &str, _: &mut Window, cx: &mut App| {
+                    let _gone = starter.update(cx, |shell, cx| shell.start_pick(key, repo, cx));
+                },
+            },
+        ))
     }
 
     fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -3160,12 +3563,17 @@ impl Shell {
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
-        let label = if shown { "Terminal (Enter)" } else { "Thread" };
+        let label = if shown { "Terminal" } else { "Thread" };
         let switch = Button::new("orchestrator-switch", label, &self.theme)
             .variant(Variant::Ghost)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.switch_thread(shown, window, cx);
             }));
+        let switch = if shown {
+            switch.hint("enter".to_owned())
+        } else {
+            switch
+        };
 
         div()
             .size_full()
@@ -3184,10 +3592,11 @@ impl Shell {
                 Some(empty_state::restoring(&self.theme, restore).into_any_element())
             }
             Shown::NoWorkspaces => {
-                let open = Button::new("open-work-list", "Open the work list", &self.theme)
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                let open = Button::new("open-work-list", "Open Work", &self.theme).on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.toggle_tab(Tab::Work, window, cx);
-                    }));
+                    }),
+                );
                 let ask = Button::new("ask-orchestrator", "Ask the orchestrator", &self.theme)
                     .disabled(self.link.down())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -3356,7 +3765,8 @@ impl Shell {
         );
         let column = pane.file_column(&on_pick);
         let shell = cx.weak_entity();
-        let close = Button::new("diff-close", "Close (D)", &self.theme)
+        let close = Button::new("diff-close", "Close", &self.theme)
+            .hint("D".to_owned())
             .in_bar()
             .variant(Variant::Ghost)
             .on_click(move |_, window, cx| {
@@ -3618,6 +4028,9 @@ impl Shell {
     }
 
     fn diff_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(panel) = panel_host::panel_area(self, workspace, cx) {
+            return Some(panel);
+        }
         if let Some((_, message)) = self.diff_error.as_ref().filter(|(ws, _)| ws == workspace) {
             return Some(
                 div()
@@ -3740,7 +4153,7 @@ impl Shell {
 
     fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
         let Some(daemon) = self.daemon.clone() else {
-            self.notice = Some(format!("no server to ask what {ws} holds"));
+            self.notice = Some(format!("No server: cannot read local work in {ws}"));
             return;
         };
         if self.removals.leaving.contains(&ws) {
@@ -3799,6 +4212,56 @@ impl Shell {
         dialog.open(&self.theme, window, cx);
     }
 
+    fn ask_thread_write(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ask) = self.review_diff.take_ask() else {
+            return;
+        };
+        let shell = cx.entity().downgrade();
+        let call = ask.call;
+        let replying = ask.replying;
+        let said = SharedString::from(ask.said);
+        ConfirmDialog::new(ask.title, "Posted as you", ask.confirm)
+            .body(move || div().child(said.clone()).into_any_element())
+            .on_confirm(move |_, cx| {
+                let replying = replying.clone();
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.send_thread_write(&call, replying, cx);
+                });
+            })
+            .open(&self.theme, window, cx);
+    }
+
+    fn send_thread_write(
+        &mut self,
+        call: &ActionCall,
+        replying: Option<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                cx.notify();
+                return;
+            }
+        };
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                match sent {
+                    Ok(()) => shell.review_diff.wrote(replying.as_deref()),
+                    Err(message) => shell.notice = Some(message),
+                }
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
     fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
         let pending = match self.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
@@ -3835,7 +4298,7 @@ impl Shell {
         if !self.removals.leaving.insert(ws.to_owned()) {
             return;
         }
-        let progress = format!("removing {ws}\u{2026}");
+        let progress = format!("Removing {ws}\u{2026}");
         let ws = ws.to_owned();
         self.notice = Some(progress.clone());
         cx.notify();
@@ -3918,7 +4381,7 @@ impl Shell {
             return;
         }
         if self.agent_pane_hidden() || editing {
-            self.notice = Some(format!("leader {DIFF_KEY}: no agent pane is showing"));
+            self.notice = Some(format!("Leader {DIFF_KEY}: no agent pane is showing"));
             return;
         }
         self.toggle_diff(window, cx);
@@ -3926,7 +4389,7 @@ impl Shell {
 
     fn leader_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.agent_pane_hidden() {
-            self.notice = Some(format!("leader {SHELL_KEY}: no agent pane is showing"));
+            self.notice = Some(format!("Leader {SHELL_KEY}: no agent pane is showing"));
             return;
         }
         self.over.full = None;
@@ -3992,7 +4455,7 @@ impl Shell {
         }
         self.picker.open = None;
         if self.agent_pane_hidden() {
-            self.notice = Some("no agent pane is showing".to_owned());
+            self.notice = Some("No agent pane is showing".to_owned());
             return;
         }
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -4022,7 +4485,7 @@ impl Shell {
 
     fn open_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.agent_pane_hidden() {
-            self.notice = Some("no agent pane is showing".to_owned());
+            self.notice = Some("No agent pane is showing".to_owned());
         } else if let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) {
             let held = self
                 .more_rows(&ws)
@@ -4250,7 +4713,7 @@ impl Shell {
             },
             More::Pr(act) => {
                 let call = menu
-                    .ok_or_else(|| "still reading".to_owned())
+                    .ok_or_else(|| "Reading\u{2026}".to_owned())
                     .and_then(|menu| more_menu::pr_call(&self.header(), &menu, *act));
                 match call {
                     Ok(call) => self.send_pr(ws, &call, cx),
@@ -4272,7 +4735,7 @@ impl Shell {
             return;
         }
         self.cleanup_armed = Some((ws.to_owned(), Instant::now()));
-        self.notice = Some(format!("press Clean up again to remove {ws}"));
+        self.notice = Some(format!("Press Clean up again to remove {ws}"));
         cx.defer_in(window, Self::open_more);
     }
 
@@ -4757,6 +5220,7 @@ impl Shell {
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
+            self.ask_thread_write(window, cx);
             cx.notify();
             return;
         }
@@ -4779,6 +5243,10 @@ impl Shell {
             return;
         }
         if self.root_prompted() && self.root_key(&key, keystroke.key_char.as_deref(), window, cx) {
+            cx.notify();
+            return;
+        }
+        if panel_host::panel_key(self, &key, cx) {
             cx.notify();
             return;
         }
@@ -4955,6 +5423,7 @@ impl Shell {
             }
         }
         self.close_finished_editor(window, cx);
+        panel_host::settle_panel_keyboard(self, window, cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -5151,7 +5620,7 @@ impl Shell {
             return;
         }
         if self.over.back.contains_key(ws) {
-            self.notice = Some("close the open editor first".to_owned());
+            self.notice = Some("Close the open editor first".to_owned());
             return;
         }
         self.overlay = Overlay::None;
@@ -5182,7 +5651,7 @@ impl Shell {
             .and_then(|(repo, number)| self.tabs.url_of(repo, number));
         match url {
             Some(url) => cx.open_url(url),
-            None => self.notice = Some(format!("no pull request address for {ws}")),
+            None => self.notice = Some(format!("No PR address for {ws}")),
         }
     }
 
@@ -5323,7 +5792,7 @@ impl Shell {
             div()
                 .px(px(PAD))
                 .text_color(rgb(self.theme.color(Token::InkBright).hex()))
-                .child(format!("new workspace <repo> <id>: {line}_"))
+                .child(format!("New workspace <repo> <id>: {line}_"))
         })
     }
 
@@ -5417,8 +5886,8 @@ impl Shell {
 
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
-        let main = self
-            .full_diff_area(window, cx)
+        let main = panel_host::panel_over_body(self, cx)
+            .or_else(|| self.full_diff_area(window, cx))
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
         div()
             .size_full()
@@ -5461,9 +5930,16 @@ impl Shell {
     }
 }
 
+#[derive(Default)]
+struct PaneScrolls {
+    reviews: ScrollHandle,
+    checks: ScrollHandle,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
+    Review(String),
     Bound,
     Started { repo: String, id: String },
 }
@@ -5473,6 +5949,9 @@ impl Reply {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
             ("binding-run", ..) => Self::Bound,
+            ("review-send" | "review-dismiss", ..) if word("workspace").is_some() => {
+                Self::Review(word("workspace").unwrap_or_default().to_owned())
+            }
             ("start", Some(repo), Some(id)) => Self::Started {
                 repo: repo.to_owned(),
                 id: id.to_owned(),
@@ -5494,6 +5973,7 @@ struct DiffOver {
     full: Option<String>,
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
+    peek: Panel,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -5592,7 +6072,7 @@ fn post_refresh(daemon: Option<&Daemon>) -> Result<(), String> {
     daemon
         .within(BOARDS_READ_LIMIT)
         .post("/refresh/worklist?force=1")
-        .map_err(|error| format!("refresh: {error}"))
+        .map_err(|error| format!("Refresh: {error}"))
 }
 
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
@@ -5904,6 +6384,91 @@ mod tests {
             since: None,
             background: false,
         }
+    }
+
+    #[gpui::test]
+    fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("obg-panel-{}", std::process::id()));
+        let (_, posted) =
+            crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, DIFF_REPLY);
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings {
+                    sock: Some(dir.join("obd.sock")),
+                },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-d shift-d f");
+        cx.run_until_parked();
+
+        let held = shell.update(cx, |shell, cx| {
+            panel_host::read_panel(shell, "work", r#"{"seq":1,"open":true,"title":"t"}"#, cx);
+            cx.notify();
+            shell.follow_loaded("work", Err("gone".to_owned()), cx);
+            (
+                shell.over.peek.state.open("work").is_some(),
+                shell.diff_error.is_some(),
+            )
+        });
+        cx.run_until_parked();
+        let body = cx.debug_bounds("diff-panel").expect("the panel is drawn");
+        cx.simulate_event(gpui::ScrollEvent {
+            position: body.center(),
+            delta: gpui::ScrollDelta::Lines(gpui::point(0.0, -3.0)),
+            ..gpui::ScrollEvent::default()
+        });
+        let scrolled = shell.update(cx, |shell, _| {
+            shell.over.peek.state.due_touch(Instant::now())
+        });
+        assert_eq!(scrolled, Some(("work".to_owned(), 1)));
+        shell.update(cx, |shell, _| {
+            if let Some(daemon) = &shell.daemon {
+                daemon.set_down(false);
+            }
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let after = shell.update(cx, |shell, cx| {
+            let open = shell.over.peek.state.open("work").is_some();
+            let full = shell.full_diff().is_some();
+            shell.follow_loaded("work", Err("gone".to_owned()), cx);
+            (open, full, shell.diff_error.is_some())
+        });
+        let closes = posted
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|body| body["action"] == "diff-panel-close")
+            .count();
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            (held, after, closes),
+            ((true, false), (false, true, true), 1)
+        );
     }
 
     #[gpui::test]
@@ -6675,6 +7240,64 @@ mod tests {
         let full = shell.update(cx, |shell, _| shell.review_diff.full());
 
         assert_eq!((read, full), (true, true));
+    }
+
+    #[gpui::test]
+    fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-picks-{}.sock", std::process::id()));
+        let _server =
+            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+                shell.toggle_tab(Tab::Work, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let noted = |shell: &mut Shell| {
+            shell
+                .tabs
+                .work()
+                .picks()
+                .map(|found| !found.picks[0].notes.is_empty())
+        };
+        let before = shell.update(cx, |shell, _| noted(shell));
+
+        let button = cx
+            .debug_bounds("work-pick-start-0")
+            .expect("a button")
+            .center();
+        cx.simulate_click(button, gpui::Modifiers::default());
+        cx.run_until_parked();
+        let after = shell.update(cx, |shell, _| noted(shell));
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!((before, after), (Some(false), Some(true)));
     }
 
     #[gpui::test]

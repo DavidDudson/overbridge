@@ -95,7 +95,7 @@ fn waiting(list: &Worklist, work: &WorkRow, lines: &mut Vec<DetailLine>) {
         return;
     }
     lines.push(DetailLine::new(
-        format!("waiting on it: {}", frees_total(work).max(rows.len())),
+        format!("Blocked items: {}", frees_total(work).max(rows.len())),
         Token::Ink,
     ));
     lines.extend(
@@ -112,10 +112,10 @@ fn waiting(list: &Worklist, work: &WorkRow, lines: &mut Vec<DetailLine>) {
 
 fn blocked_by(list: &Worklist, work: &WorkRow, lines: &mut Vec<DetailLine>) {
     if work.blocked_by.is_empty() {
-        lines.push(DetailLine::new("blocked by: nothing", Token::Ink));
+        lines.push(DetailLine::new("Blocked by: nothing", Token::Ink));
         return;
     }
-    lines.push(DetailLine::new("blocked by:", Token::Ink));
+    lines.push(DetailLine::new("Blocked by:", Token::Ink));
     lines.extend(work.blocked_by.iter().map(|key| blocker(list, key)));
 }
 
@@ -123,7 +123,7 @@ fn approvals(list: &Worklist, work: &WorkRow, now_ms: i64, lines: &mut Vec<Detai
     let Some(pr) = work.pr.as_ref().filter(|pr| !pr.reviewers.is_empty()) else {
         return;
     };
-    lines.push(DetailLine::new("approvals:", Token::Ink));
+    lines.push(DetailLine::new("Approvals:", Token::Ink));
     for reviewer in &pr.reviewers {
         let (label, token) = review_word(reviewer.state);
         let when = reviewer
@@ -147,7 +147,7 @@ fn comments(work: &WorkRow, lines: &mut Vec<DetailLine>) {
         return;
     };
     lines.push(DetailLine::new(
-        format!("unresolved comments: {}", pr.unresolved.len()),
+        format!("Unresolved comments: {}", pr.unresolved.len()),
         Token::StatusAttention,
     ));
     for comment in &pr.unresolved {
@@ -176,7 +176,7 @@ fn origin(work: &WorkRow, lines: &mut Vec<DetailLine>) {
     };
     let epic =
         filled(work.epic.as_ref()).map_or_else(String::new, |epic| format!(" in epic {epic}"));
-    lines.push(DetailLine::new("where this comes from:", Token::Ink));
+    lines.push(DetailLine::new("Sources:", Token::Ink));
     lines.push(DetailLine::new(format!("  {source}{epic}"), Token::Ink));
     if let Some(pr) = &work.pr {
         let (label, token) = pr_state(pr);
@@ -208,7 +208,7 @@ fn most_freeing(list: &Worklist, lines: &mut Vec<DetailLine>) {
     if rows.is_empty() {
         return;
     }
-    lines.push(DetailLine::new("frees the most work:", Token::Ink));
+    lines.push(DetailLine::new("Top unblockers:", Token::Ink));
     lines.extend(rows.into_iter().map(|row| {
         row_line(
             row,
@@ -335,10 +335,10 @@ mod tests {
                 "labels: bug, gui",
                 "epic: app#4 Payouts",
                 "parent: app#5",
-                "blocked by:",
+                "Blocked by:",
                 "  app#1 first (todo)",
                 "  app#7 (not on the list, assumed open)",
-                "where this comes from:",
+                "Sources:",
                 "  ticket in epic app#4",
             ]
         );
@@ -379,26 +379,26 @@ mod tests {
         let (lines, _) = shown(&list, 0);
         let from = lines
             .iter()
-            .position(|line| line.starts_with("waiting on it"))
+            .position(|line| line.starts_with("Blocked items"))
             .expect("a waiting section");
 
         assert_eq!(
             lines[from..],
             [
-                "waiting on it: 2",
+                "Blocked items: 2",
                 "  app#2 second",
                 "  app#3 third",
-                "blocked by: nothing",
-                "approvals:",
+                "Blocked by: nothing",
+                "Approvals:",
                 "  You, approved 3d",
-                "unresolved comments: 1",
+                "Unresolved comments: 1",
                 "  ann a.rs:4",
                 "    why this",
-                "where this comes from:",
+                "Sources:",
                 "  GitHub issue",
                 "  PR #9, checks failed",
                 "  blocker app#8 is a guess from \"after #8\"",
-                "frees the most work:",
+                "Top unblockers:",
                 "  app#1 first frees 2",
             ]
         );
@@ -436,16 +436,12 @@ mod tests {
         };
 
         assert_eq!(
-            section("waiting on it", 3),
-            ["waiting on it: 1", "  app#3 3", "blocked by: nothing"]
+            section("Blocked items", 3),
+            ["Blocked items: 1", "  app#3 3", "Blocked by: nothing"]
         );
         assert_eq!(
-            section("frees the most work", 3),
-            [
-                "frees the most work:",
-                "  app#4 4 frees 5",
-                "  app#1 1 frees 1",
-            ]
+            section("Top unblockers", 3),
+            ["Top unblockers:", "  app#4 4 frees 5", "  app#1 1 frees 1",]
         );
 
         let (lines, _) = shown(&list, 3);

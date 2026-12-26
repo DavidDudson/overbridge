@@ -247,7 +247,7 @@ fn command_detail(row: Option<&CommandRow>, total: i64) -> [String; 3] {
     ]
 }
 
-const LEGEND: &str = "j/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit   t threshold   w window";
+const LEGEND: &str = "j/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit   t threshold   w window";
 
 #[must_use]
 pub fn render_commands(

@@ -273,7 +273,7 @@ impl Controller {
             return Outcome::Idle;
         }
         let Some(ws) = self.workspaces.focused().map(str::to_owned) else {
-            return Outcome::Notice(format!("leader {name}: no workspace is open"));
+            return Outcome::Notice(format!("Leader {name}: no workspace is open"));
         };
         if SHARED_LINK_KEYS.contains(&name.as_str()) {
             return Outcome::TopKey { ws, key: name };
@@ -288,11 +288,11 @@ impl Controller {
             DIFF_KEY => Outcome::Diff,
             SHELL_KEY => Outcome::Shell,
             BACK_KEY => Outcome::Notice(format!(
-                "leader {name}: the window has no other view to go back to"
+                "Leader {name}: the window has no other view to go back to"
             )),
             CLEAN_UP_KEY => Outcome::Menu(More::CleanUp),
             _ if name.chars().count() == 1 => Outcome::TopKey { ws, key: name },
-            _ => Outcome::Notice(format!("leader {name}: no action")),
+            _ => Outcome::Notice(format!("Leader {name}: no action")),
         }
     }
 
@@ -794,7 +794,7 @@ fn freeze_card(card: &Card) -> Outcome {
 
 fn restart_card(card: &Card) -> Outcome {
     if card.iceboxed {
-        return Outcome::Notice(format!("{} is frozen; thaw it first", card.ws));
+        return Outcome::Notice(format!("{} is iceboxed; thaw it first", card.ws));
     }
     Outcome::Act(relaunch_call(&card.ws))
 }
@@ -837,7 +837,7 @@ mod tests {
             (
                 "b",
                 Modifiers::NONE,
-                Outcome::Notice("leader b: the window has no other view to go back to".to_owned()),
+                Outcome::Notice("Leader b: the window has no other view to go back to".to_owned()),
             ),
             ("1", Modifiers::NONE, top_key("b", "1")),
             ("p", Modifiers::NONE, top_key("b", "p")),
@@ -846,7 +846,7 @@ mod tests {
             (
                 "enter",
                 Modifiers::NONE,
-                Outcome::Notice("leader enter: no action".to_owned()),
+                Outcome::Notice("Leader enter: no action".to_owned()),
             ),
         ];
         for (name, modifiers, expect) in keys {
@@ -884,7 +884,7 @@ mod tests {
             .collect();
         let mut commands = action_commands(&WORKSPACE_LIST);
         commands.push(Command {
-            title: "Top: open pull request".to_owned(),
+            title: "Top: open PR".to_owned(),
             target: Target::Button("app/open".to_owned()),
         });
         commands.push(Command {

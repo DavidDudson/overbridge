@@ -1,8 +1,10 @@
 //! What the `watch effect` kinds share: how a failure is worded for the caller, and how one begins a removal.
 
 use crate::failure::Failure;
+use crate::hosted::SessionApi;
 use crate::layout::own_command;
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
+use crate::rm_cache::held_value;
 use crate::{Ctx, Session};
 
 /// Why an effect did not run, in the words its caller gets as `error`.
@@ -41,6 +43,7 @@ pub(crate) fn remove_because(
             now_ms: ctx.now_ms,
             mux: session,
             spawn: &spawn,
+            top: &|held| held_value(ctx.obd.map(|api| -> &dyn SessionApi { api }), held),
         },
     );
 

@@ -211,7 +211,7 @@ fn default_webhooks() -> Value {
 
 fn default_watch() -> Value {
     json!({
-        "enabled": true, "idleMinutes": 10, "localReview": true, "localReviewIdleMinutes": 30,
+        "enabled": true, "idleMinutes": 10, "localReviewIdleMinutes": 30,
         "bots": DEFAULT_WATCH_BOTS.iter().map(|second| regex_value(second, "i")).collect::<Vec<_>>(),
         "nudge": true, "nudgeCooldownMinutes": 30, "nudgeMax": 3, "nudgeThaw": false, "draftHoldHours": 24,
         "skipMainRed": true, "conditionalPoll": true, "landedRefresh": true, "reconcileMinutes": 5, "webhooks": default_webhooks(),

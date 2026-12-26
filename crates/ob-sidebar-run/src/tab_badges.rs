@@ -100,6 +100,7 @@ impl<'a> TabBadges<'a> {
 
         Some(from_icons(
             loud.filter(|row| row.is_object())
+                .filter(|row| row.get("reviewRequested").and_then(Value::as_bool) != Some(false))
                 .map(health_icon)
                 .collect(),
         ))

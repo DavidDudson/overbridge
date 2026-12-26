@@ -5,8 +5,8 @@ use serde_json::Value;
 /// In the order conflicts are listed.
 const PANES: [(&str, &str); 3] = [
     ("sidebar", "sidebar"),
-    ("tickets", "Tickets pane"),
-    ("prs", "Pull Requests pane"),
+    ("tickets", "Work pane"),
+    ("prs", "PRs pane"),
 ];
 
 const SIDEBAR_KEYS: &[(&str, &str)] = &[
@@ -17,7 +17,7 @@ const SIDEBAR_KEYS: &[(&str, &str)] = &[
     ("q", "quit"),
     ("?", "help"),
     ("a", "next tab needing you"),
-    ("p", "the Stats tab"),
+    ("p", "the Perf tab"),
     ("A", "the artifacts viewer"),
     ("R", "review proposals"),
     ("f", "focus"),

@@ -98,10 +98,16 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let verdict = match config::load(&config_file) {
         Ok(cfg) => {
             let review = is_review(&meta, &ws);
-            let ship_ask = input.tool_name.as_deref() == Some("AskUserQuestion")
-                && cfg.local_review
+            let ship_ask = (input.tool_name.as_deref() == Some("AskUserQuestion")
                 && !review
-                && crate::ship_ask::applies(&root, &meta, &ws);
+                && crate::ship_ask::applies(&root, &meta, &ws))
+            .then(|| {
+                if crate::ship_ask::needs_review(&root, &meta, &ws) {
+                    crate::ship_ask::SHIP_ASK_REASON
+                } else {
+                    crate::ship_ask::SHIP_DIRECT_REASON
+                }
+            });
             let ctx = Ctx {
                 root,
                 ws: ws.clone(),

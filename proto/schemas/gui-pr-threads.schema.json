@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "PrThread": {
+      "properties": {
+        "comments": {
+          "items": {
+            "$ref": "#/$defs/PrThreadComment"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "old": {
+          "type": "boolean"
+        },
+        "outdated": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "resolved": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "old",
+        "resolved",
+        "outdated",
+        "comments"
+      ],
+      "type": "object"
+    },
+    "PrThreadComment": {
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "author",
+        "bot",
+        "at",
+        "body"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cut": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "threads": {
+      "items": {
+        "$ref": "#/$defs/PrThread"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "threads"
+  ],
+  "title": "PrThreads",
+  "type": "object"
+}

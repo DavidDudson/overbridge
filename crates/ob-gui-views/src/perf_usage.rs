@@ -55,7 +55,7 @@ fn limit(label: &'static str, found: Option<PerfLimit>) -> LimitRow {
         return LimitRow {
             label,
             used_pct: None,
-            text: "no samples".to_owned(),
+            text: "No samples".to_owned(),
         };
     };
     let burn = found
@@ -113,7 +113,7 @@ const fn rounded(value: f64) -> u64 {
     value.round() as u64
 }
 
-fn size(kb: f64) -> String {
+pub(crate) fn size(kb: f64) -> String {
     if kb >= 1_048_576.0 {
         format!("{:.1}G", kb / 1_048_576.0)
     } else if kb >= 1024.0 {
@@ -186,7 +186,7 @@ mod tests {
                     Some(48),
                     "48% used · peak 100% · 16.0%/h".to_owned()
                 ),
-                ("Weekly limit", None, "no samples".to_owned()),
+                ("Weekly limit", None, "No samples".to_owned()),
             ]
         );
     }

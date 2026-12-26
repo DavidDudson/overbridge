@@ -45,6 +45,7 @@ pub(super) struct Receipt {
     pub setup: Option<String>,
     #[serde(default)]
     pub metrics: Vec<Metric>,
+    pub chart: Option<String>,
     /// Why the user accepted shipping without this receipt.
     pub waived: Option<String>,
 }
@@ -99,6 +100,36 @@ impl Metric {
     const fn short(&self) -> bool {
         self.before.len() < MIN_RUNS || self.after.len() < MIN_RUNS
     }
+}
+
+pub(super) struct Contents<'doc> {
+    pub receipt: &'doc Receipt,
+    pub before: Option<Vec<u8>>,
+    pub after: Vec<u8>,
+}
+
+pub(super) fn copies(all: &[Contents<'_>]) -> Vec<String> {
+    let mut gaps = Vec::new();
+
+    for (index, entry) in all.iter().enumerate() {
+        let name = format!("{} {}", entry.receipt.id, entry.receipt.title);
+
+        if entry.before.as_ref() == Some(&entry.after) {
+            gaps.push(format!("{name}: `before` and `after` are identical"));
+        }
+        if let Some(first) = all
+            .iter()
+            .take(index)
+            .find(|first| first.before == entry.before && first.after == entry.after)
+        {
+            gaps.push(format!(
+                "{name}: uses the same files as {}",
+                first.receipt.id
+            ));
+        }
+    }
+
+    gaps
 }
 
 impl Receipt {

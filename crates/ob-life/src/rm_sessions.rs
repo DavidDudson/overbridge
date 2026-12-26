@@ -27,7 +27,7 @@ pub(crate) fn reap_workspace(
         && reply.status != 200
     {
         warnings.push(format!(
-            "obd could not end the sessions of {ws}: {} {}",
+            "the server could not end the sessions of {ws}: {} {}",
             reply.status, reply.body
         ));
     }
@@ -137,7 +137,7 @@ mod tests {
 
         assert_eq!(
             reap_workspace(Some(&obd), &dir.path().join("none.sock"), "w1"),
-            ["obd could not end the sessions of w1: 500 no"]
+            ["the server could not end the sessions of w1: 500 no"]
         );
         assert_eq!(
             reap_workspace(None, &dir.path().join("none.sock"), "w1"),

@@ -173,7 +173,7 @@ pub fn fault_line(message: &str, file: &Path) -> String {
         message.replace(&full, &base)
     };
 
-    format!("bindings not loaded: {}", flat_line(&join_lines(&named)))
+    format!("Bindings not loaded: {}", flat_line(&join_lines(&named)))
 }
 
 fn entries(list: &[KeyBinding]) -> Vec<HelpEntry> {

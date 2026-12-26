@@ -1,9 +1,8 @@
 //! The top cache a removal reads.
 
-use std::path::Path;
-
 use serde_json::{Map, Value};
 
+use crate::hosted::SessionApi;
 use crate::rm_types::Claim;
 
 pub(crate) type Record = Map<String, Value>;
@@ -74,21 +73,23 @@ pub(crate) fn top_cache_fault(raw: &Value) -> Option<String> {
         .or_else(|| (!cache.get("at").is_some_and(Value::is_number)).then(|| wrong("at")))
 }
 
-/// The cache file of `ws`: the empty cache when it is missing, unreadable or misshapen.
-pub(crate) fn read_top_cache(meta: &Path, ws: &str) -> Record {
-    std::fs::read_to_string(meta.join("top").join(format!("{ws}.json")))
+pub(crate) fn held_value(obd: Option<&dyn SessionApi>, ws: &str) -> Option<Value> {
+    let reply = obd?.call("GET", &format!("/view/top-data/{ws}"), None)?;
+
+    serde_json::from_str(&reply.body)
         .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|raw| match raw {
-            Value::Object(cache) if is_top_cache(&cache) => Some(cache),
-            Value::Object(_)
-            | Value::Null
-            | Value::Bool(_)
-            | Value::Number(_)
-            | Value::String(_)
-            | Value::Array(_) => None,
-        })
-        .unwrap_or_default()
+        .filter(|_| reply.status == 200)
+}
+
+pub(crate) fn top_record(held: Option<Value>) -> Option<Record> {
+    match held {
+        Some(Value::Object(cache)) if is_top_cache(&cache) => Some(cache),
+        Some(_) | None => None,
+    }
+}
+
+pub(crate) fn held_top(obd: Option<&dyn SessionApi>, ws: &str) -> Option<Record> {
+    top_record(held_value(obd, ws))
 }
 
 /// Whether JavaScript reads a cache field as true.

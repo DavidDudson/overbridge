@@ -7,9 +7,8 @@ use std::path::Path;
 
 use ob_diff::{FocusOptions, analyze, parse_diff};
 use ob_turn::ring;
-use serde_json::Value;
 
-use crate::diff_panel::Target;
+use crate::diff_panel::{Target, recorded_edit};
 use crate::diff_show::Settings;
 
 use super::data::{Deps, Loaded, LoadedFile, Target as Side, load_targets, same_ms, viewer_file};
@@ -114,32 +113,6 @@ fn edit_file(path: &str, text: &str) -> Option<LoadedFile> {
     })
 }
 
-/// The edit recorded under `id`, newest wins; None when it was never recorded or has been cut.
-fn read_edit(meta: &Path, ws: &str, id: &str) -> Option<(String, String)> {
-    let raw =
-        std::fs::read_to_string(meta.join("diff-panel").join(format!("{ws}.edits.jsonl"))).ok()?;
-
-    for line in raw.lines().rev().filter(|line| !line.is_empty()) {
-        let Ok(Value::Object(record)) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-
-        if record.get("id").and_then(Value::as_str) == Some(id) {
-            let text = |key: &str| {
-                record
-                    .get(key)
-                    .and_then(Value::as_str)
-                    .filter(|text| !text.is_empty())
-                    .map(str::to_owned)
-            };
-
-            return Some((text("path")?, text("patch")?));
-        }
-    }
-
-    None
-}
-
 /// One edit's hunk; when the hook never recorded it (a shell command wrote the file) that file's change in the turn the click came from.
 fn load_edit(deps: &Deps<'_>, id: &str, path: &str, turn_at: Option<i64>) -> PanelDoc {
     let shown = Path::new(path)
@@ -150,7 +123,7 @@ fn load_edit(deps: &Deps<'_>, id: &str, path: &str, turn_at: Option<i64>) -> Pan
         );
     let title = format!("edit \u{b7} {shown}");
 
-    if let Some(file) = read_edit(&deps.meta(), deps.ws, id)
+    if let Some(file) = recorded_edit(&deps.meta(), deps.ws, id)
         .and_then(|(recorded, patch)| edit_file(&recorded, &patch))
     {
         return PanelDoc {

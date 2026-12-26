@@ -1,0 +1,27 @@
+{
+  "threads": [
+    {
+      "id": "PRRT_open",
+      "path": "src/app.ts",
+      "line": 12,
+      "old": false,
+      "resolved": false,
+      "outdated": false,
+      "comments": [
+        { "author": "priya", "bot": false, "at": "2026-12-01T10:00:00Z", "body": "Send this after the commit." },
+        { "author": "sam", "bot": false, "at": "2026-12-01T11:00:00Z", "body": "Moving it now." }
+      ]
+    },
+    {
+      "id": "PRRT_done",
+      "path": "src/app.ts",
+      "old": true,
+      "resolved": true,
+      "outdated": true,
+      "comments": [
+        { "author": "lintbot", "bot": true, "at": "2026-12-01T09:00:00Z", "body": "Unused import." }
+      ]
+    }
+  ],
+  "cut": true
+}

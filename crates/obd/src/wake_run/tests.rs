@@ -56,8 +56,7 @@ impl WakeActs for Acts {
 }
 
 const IDLE: AgentView = AgentView {
-    known: true,
-    resting: true,
+    turn: Turn::Over,
     at_ms: Some(0),
 };
 
@@ -286,7 +285,7 @@ fn a_busy_agent_waits_and_clears_a_refusal_streak() {
     };
     let busy = World {
         agent: AgentView {
-            resting: false,
+            turn: Turn::Running,
             ..IDLE
         },
         ..open()
@@ -409,4 +408,60 @@ fn an_hour_of_refusals_gives_up_before_the_eighth() {
 
     assert_eq!(inbox::read(dir.path(), "w")[0].attempts, Some(5));
     assert_eq!(left(dir.path()), 0);
+}
+
+fn in_state(state: &AgentState) -> World {
+    World {
+        agent: AgentView {
+            turn: Turn::of(Some(state)),
+            ..IDLE
+        },
+        ..open()
+    }
+}
+
+#[test]
+fn only_a_turn_in_progress_holds_back_results() {
+    for (agent, delivered) in [
+        (AgentState::Bg, vec!["w"]),
+        (AgentState::Done, vec!["w"]),
+        (AgentState::Busy, vec![]),
+        (AgentState::Waiting, vec![]),
+    ] {
+        let dir = tempfile::tempdir().expect("tmp");
+        seed(dir.path(), true);
+
+        let got = run(
+            dir.path(),
+            &plain(),
+            5_000,
+            &in_state(&agent),
+            &mut Acts::default(),
+        );
+
+        assert_eq!(got.delivered, delivered, "{agent:?}");
+        assert_eq!(
+            inbox::read(dir.path(), "w").len(),
+            delivered.len(),
+            "{agent:?}"
+        );
+    }
+}
+
+#[test]
+fn a_workspace_with_a_background_shell_is_not_iceboxed() {
+    let dir = tempfile::tempdir().expect("tmp");
+    seed(dir.path(), false);
+    let mut acts = Acts::default();
+
+    let got = run(
+        dir.path(),
+        &plain(),
+        700_000,
+        &in_state(&AgentState::Bg),
+        &mut acts,
+    );
+
+    assert_eq!(got, WakeReport::default());
+    assert_eq!(acts.calls, Vec::<String>::new());
 }

@@ -20,6 +20,10 @@ pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
     column(rows, theme, false)
 }
 
+pub(crate) fn pinned(rows: &[ViewLine], theme: &Theme) -> impl IntoElement + use<> {
+    column(rows, theme, false).h_auto().flex_none().pb_0()
+}
+
 /// `scroll_to_item` on `scroll` brings a row into view.
 pub(crate) fn scrolled(
     rows: &[ViewLine],

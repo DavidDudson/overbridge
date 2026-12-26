@@ -66,7 +66,7 @@ mod cases {
         orchestration.opens = false;
         assert_eq!(
             actions(&orchestration, dir.path(), "@prs", &program).open_artifacts(),
-            Some("could not open the artifacts viewer".to_owned())
+            Some("Could not open the artifacts viewer".to_owned())
         );
 
         let first = mux.opened.borrow()[0].clone();

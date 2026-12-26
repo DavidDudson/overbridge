@@ -701,7 +701,7 @@ fn settle(
 /// Allowed once: nothing runs here, the waiting hook reads the decision. No standing grant.
 fn allow_prompt(record: &Record, scope: Decision, ctx: &RunCtx<'_>, now: i64) -> Outcome {
     if scope == Decision::Workspace {
-        return Err("a permission prompt can only be allowed once".to_owned());
+        return Err("a permission prompt can only be approved once".to_owned());
     }
     let patch = [
         ("status", json!(Status::Done.name())),

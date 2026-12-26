@@ -15,7 +15,7 @@ use crate::icebox::kill_grace_ms;
 use crate::opening::log;
 use crate::order::pid_alive;
 use crate::rm::claims_of;
-use crate::rm_cache::{claimed_cache, read_top_cache};
+use crate::rm_cache::{claimed_cache, held_top};
 use crate::rm_types::Claim;
 
 pub(crate) fn cancel_merged(
@@ -31,7 +31,8 @@ pub(crate) fn cancel_merged(
         else {
             continue;
         };
-        let cache = claimed_cache(read_top_cache(&ctx.env.meta(), &ws), &claims);
+        let top = held_top(ctx.obd.map(|api| -> &dyn crate::SessionApi { api }), &ws);
+        let cache = claimed_cache(top.unwrap_or_default(), &claims);
         let Some(merged) = cache.get("merged").filter(|found| found.is_object()) else {
             continue;
         };

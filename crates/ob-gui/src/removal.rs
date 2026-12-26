@@ -37,7 +37,8 @@ pub(crate) fn read(fetch: &dyn Fetch, ws: &str) -> Result<LocalWork, String> {
         .get(&format!("/view/local/{ws}"))
         .map_err(|error| error.to_string())?;
 
-    serde_json::from_str(&body).map_err(|error| format!("what {ws} holds is unreadable: {error}"))
+    serde_json::from_str(&body)
+        .map_err(|error| format!("Local work in {ws} is unreadable: {error}"))
 }
 
 fn clean(text: &str) -> String {
@@ -115,7 +116,7 @@ fn safe(work: &LocalWork) -> Option<String> {
         format!("{commits} pushed {noun}")
     });
     let pulls = work.repos.iter().flat_map(|repo| {
-        let pull = repo.safe.pr.map(|number| format!("pull request #{number}"));
+        let pull = repo.safe.pr.map(|number| format!("PR #{number}"));
         let comments = repo
             .safe
             .review_comments
@@ -148,14 +149,14 @@ pub(crate) fn removal(name: &str, title: Option<&str>, work: &LocalWork) -> Remo
         "{}This deletes the worktree and stops its agent.{}",
         about.unwrap_or_default(),
         if open {
-            " The pull request is left as it is."
+            " The PR is left as it is."
         } else {
             ""
         },
     );
     let destructive = !blocked.is_empty() || losses.is_empty();
     let lose = Answer {
-        label: "Remove and lose these",
+        label: "Remove and discard",
         call: kill_call(ws),
     };
     let (confirm, lose) = if !blocked.is_empty() {
@@ -269,8 +270,8 @@ mod tests {
             ),
             (
                 "Remove #7?",
-                "Store preferences. This deletes the worktree and stops its agent. The pull request is left as it is.",
-                Some("Safe on GitHub: 4 pushed commits, pull request #214, 14 review comments"),
+                "Store preferences. This deletes the worktree and stops its agent. The PR is left as it is.",
+                Some("Safe on GitHub: 4 pushed commits, PR #214, 14 review comments"),
                 vec![
                     loss(2, "commits not pushed", "3f9c1a7, b81d4e2"),
                     loss(2, "files with uncommitted changes", "+41 \u{2212}7"),
@@ -283,14 +284,11 @@ mod tests {
     #[test]
     fn the_safe_line_counts_review_comments() {
         let cases = [
-            (None, "Safe on GitHub: 4 pushed commits, pull request #214"),
-            (
-                Some(0),
-                "Safe on GitHub: 4 pushed commits, pull request #214",
-            ),
+            (None, "Safe on GitHub: 4 pushed commits, PR #214"),
+            (Some(0), "Safe on GitHub: 4 pushed commits, PR #214"),
             (
                 Some(1),
-                "Safe on GitHub: 4 pushed commits, pull request #214, 1 review comment",
+                "Safe on GitHub: 4 pushed commits, PR #214, 1 review comment",
             ),
         ];
 

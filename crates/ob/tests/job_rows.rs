@@ -56,7 +56,7 @@ fn rows(root: &Path) -> Result<Vec<serde_json::Value>, Box<dyn Error>> {
 }
 
 #[rstest]
-#[case(&["top", "refresh", "--ws", "ws"], "top-refresh", 0, "ok")]
+#[case(&["top", "refresh", "--ws", "ws"], "top-refresh", 1, "error")]
 #[case(&["worklist", "refresh"], "worklist-refresh", 1, "error")]
 fn a_served_refresh_records_its_job_row(
     #[case] args: &[&str],

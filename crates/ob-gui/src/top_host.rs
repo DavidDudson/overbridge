@@ -38,7 +38,7 @@ impl TopHost {
     pub(crate) fn new(ws: &str, commands: Option<mpsc::Sender<Command>>) -> Self {
         let note = commands
             .is_none()
-            .then(|| "no server: the launcher did not set OB_GUI_SOCKET".to_owned());
+            .then(|| "No server: the launcher did not set OB_GUI_SOCKET".to_owned());
 
         Self {
             ws: ws.to_owned(),
@@ -98,8 +98,8 @@ impl TopHost {
         }
         match &self.commands {
             Some(commands) if commands.send(command).is_ok() => None,
-            Some(_) => Some("the worker stopped".to_owned()),
-            None => Some("no server: the launcher did not set OB_GUI_SOCKET".to_owned()),
+            Some(_) => Some("The worker stopped".to_owned()),
+            None => Some("No server: the launcher did not set OB_GUI_SOCKET".to_owned()),
         }
     }
 
@@ -121,7 +121,9 @@ impl TopHost {
                 moved
             }
             // Only the list's worker sends these, and the shell takes them.
-            Event::Stream(_) | Event::Stale(_) | Event::AppLogs => false,
+            Event::Stream(_) | Event::Stale(_) | Event::ChecksStale { .. } | Event::AppLogs => {
+                false
+            }
         }
     }
 
@@ -245,7 +247,7 @@ mod tests {
 
         assert_eq!(
             host.view().1,
-            Some("no server: the launcher did not set OB_GUI_SOCKET")
+            Some("No server: the launcher did not set OB_GUI_SOCKET")
         );
     }
 }

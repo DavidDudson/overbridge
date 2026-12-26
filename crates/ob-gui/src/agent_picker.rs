@@ -2,11 +2,7 @@ use ob_gui_views::ActionCall;
 use ob_proto::gui::{AgentSettings, SettingSource};
 use serde_json::Value;
 
-const MODELS: [(&str, &str, &str); 3] = [
-    ("opus", "Opus", "Hard problems"),
-    ("sonnet", "Sonnet", "Everyday work"),
-    ("haiku", "Haiku", "Quick, small jobs"),
-];
+const MODELS: [(&str, &str); 3] = [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")];
 const EFFORTS: [(&str, &str); 4] = [
     ("low", "Low"),
     ("medium", "Medium"),
@@ -38,7 +34,6 @@ impl Field {
 pub(crate) struct Choice {
     pub(crate) value: &'static str,
     pub(crate) label: &'static str,
-    pub(crate) about: &'static str,
     pub(crate) chosen: bool,
 }
 
@@ -57,8 +52,8 @@ pub(crate) struct Picker {
 fn model_name(value: &str) -> String {
     MODELS
         .iter()
-        .find(|(id, ..)| *id == value)
-        .map_or_else(|| value.to_owned(), |(_, label, _)| (*label).to_owned())
+        .find(|(id, _)| *id == value)
+        .map_or_else(|| value.to_owned(), |(_, label)| (*label).to_owned())
 }
 
 fn effort_name(value: &str) -> String {
@@ -127,10 +122,9 @@ pub(crate) fn picker(settings: &AgentSettings, repo: Option<&str>) -> Picker {
         pending: settings.pending,
         models: MODELS
             .iter()
-            .map(|&(value, label, about)| Choice {
+            .map(|&(value, label)| Choice {
                 value,
                 label,
-                about,
                 chosen: model.value.as_deref() == Some(value),
             })
             .collect(),
@@ -139,7 +133,6 @@ pub(crate) fn picker(settings: &AgentSettings, repo: Option<&str>) -> Picker {
             .map(|&(value, label)| Choice {
                 value,
                 label,
-                about: "",
                 chosen: effort.value.as_deref() == Some(value),
             })
             .collect(),

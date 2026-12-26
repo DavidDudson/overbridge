@@ -50,10 +50,15 @@ fn a_pr_missing_from_the_prs_list_is_refused() -> Res<()> {
 }
 
 /// Runs the local-review tick over an idle, marked `w2` with `approved` as its approvals: the reply and the state after it.
-fn local_review_tick(name: &str, approved: serde_json::Value) -> Res<(String, serde_json::Value)> {
+fn local_review_tick(
+    name: &str,
+    approved: serde_json::Value,
+    roles: &str,
+) -> Res<(String, serde_json::Value)> {
     let server = Server::start(name);
     let world = world("send")?;
     let meta = world.root.join(".overbridge");
+    std::fs::write(meta.join("repo-roles.json"), roles)?;
     let head = std::process::Command::new("git")
         .args([
             "-C",
@@ -112,7 +117,7 @@ fn local_review_tick(name: &str, approved: serde_json::Value) -> Res<(String, se
 
 #[test]
 fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
-    let (reply, after) = local_review_tick("local-review", serde_json::json!({}))?;
+    let (reply, after) = local_review_tick("local-review", serde_json::json!({}), "{}")?;
 
     assert_eq!(reply, r#"{"ok":true,"value":["w2"]}"#);
     assert_eq!(
@@ -126,7 +131,21 @@ fn an_idle_local_review_workspace_is_iceboxed() -> Res<()> {
 #[test]
 fn an_approved_local_review_is_not_iceboxed() -> Res<()> {
     let approved = serde_json::json!({ "w2": "2026-01-01T00:00:00.000Z" });
-    let (reply, after) = local_review_tick("local-review-approved", approved)?;
+    let (reply, after) = local_review_tick("local-review-approved", approved, "{}")?;
+
+    assert_eq!(reply, r#"{"ok":true,"value":[]}"#);
+    assert_eq!(
+        after["workspaces"]["w2"]["iceboxed"],
+        serde_json::Value::Null
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_repo_you_administer_is_not_iceboxed_for_local_review() -> Res<()> {
+    let roles = r#"{"app":"ADMIN"}"#;
+    let (reply, after) = local_review_tick("local-review-admin", serde_json::json!({}), roles)?;
 
     assert_eq!(reply, r#"{"ok":true,"value":[]}"#);
     assert_eq!(
@@ -179,7 +198,7 @@ fn a_blocker_pr_that_does_not_exist_is_marked_gone() -> Res<()> {
     assert_eq!(ran.out, r#"{"ok":true,"value":true}"#, "{}", ran.err);
     assert_eq!(
         ran.err,
-        "w2 stays frozen: o/r#7 does not exist. Run `overbridge thaw w2` or block it on something else"
+        "w2 stays iceboxed: o/r#7 does not exist. Run `overbridge thaw w2` or block it on something else"
     );
     assert_eq!(
         after["workspaces"]["w2"]["iceboxed"]["blocked"]["gone"]["why"],

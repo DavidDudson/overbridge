@@ -40,7 +40,7 @@ fn a_reply_without_data_fails_with_githubs_first_error() {
     );
     assert_eq!(
         rows_from_details("{}"),
-        Err(Bad::Error("GitHub reply had no pull requests".to_owned()))
+        Err(Bad::Error("GitHub reply had no PRs".to_owned()))
     );
     assert_eq!(
         parse_probe("<html>"),

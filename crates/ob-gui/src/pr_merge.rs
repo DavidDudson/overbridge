@@ -38,7 +38,7 @@ fn reference(url: &str) -> Option<String> {
 }
 
 pub(crate) fn target(header: &Header) -> Result<Target, &'static str> {
-    let pr = lead(header).ok_or("no pull request")?;
+    let pr = lead(header).ok_or("no PR")?;
     if pr.state != PrState::Mergeable {
         return Err("not mergeable");
     }
@@ -59,7 +59,7 @@ pub(crate) fn target(header: &Header) -> Result<Target, &'static str> {
 }
 
 pub(crate) fn draft_call(header: &Header) -> Result<ActionCall, &'static str> {
-    let pr = lead(header).ok_or("no pull request")?;
+    let pr = lead(header).ok_or("no PR")?;
     if !pr.claimed {
         return Err("not claimed by this workspace");
     }
@@ -69,7 +69,7 @@ pub(crate) fn draft_call(header: &Header) -> Result<ActionCall, &'static str> {
     if pr.state == PrState::Closed {
         return Err("closed");
     }
-    let reference = reference(&pr.url).ok_or("no pull request")?;
+    let reference = reference(&pr.url).ok_or("no PR")?;
     let action = if pr.draft { "pr-ready" } else { "pr-draft" };
     let args = std::iter::once(("ref", reference))
         .chain(pr.head.clone().map(|head| ("head", head)))

@@ -1,18 +1,35 @@
-use ob_action::DiffView;
+use ob_action::{DiffView, HeldMark, Tier};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
-use ob_gui_diff::{PrHead, RepoSection};
+use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
 use ob_gui_views::{Fetch as _, ReviewTarget};
+use ob_proto::gui::{FindingSeverity, HeldReview, PrThreads};
+use serde::de::DeserializeOwned;
+
+use ob_gui_views::ActionCall;
 
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
 
-type Read = (ReviewTarget, Result<DiffView, String>);
+pub(crate) struct Ask {
+    pub(crate) title: &'static str,
+    pub(crate) confirm: &'static str,
+    pub(crate) said: String,
+    pub(crate) call: ActionCall,
+    pub(crate) replying: Option<String>,
+}
+
+type Read = (
+    ReviewTarget,
+    Result<DiffView, String>,
+    Result<PrThreads, String>,
+);
 
 pub(crate) struct DiffJob {
     ticket: u64,
     targets: Vec<ReviewTarget>,
+    span: Span,
 }
 
 pub(crate) struct ReadDiffs {
@@ -20,14 +37,34 @@ pub(crate) struct ReadDiffs {
     reads: Vec<Read>,
 }
 
-fn read(daemon: Option<&Daemon>, target: &ReviewTarget) -> Result<DiffView, String> {
-    let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
-    let body = daemon
-        .get(&format!(
-            "/view/pr-diff?repo={}&number={}",
-            target.repo, target.number
-        ))
-        .map_err(|error| error.to_string())?;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Span {
+    #[default]
+    SinceApproval,
+    Whole,
+}
+
+fn path_of(target: &ReviewTarget, span: Span) -> String {
+    let path = format!(
+        "/view/pr-diff?repo={}&number={}",
+        target.repo, target.number
+    );
+    match &target.since {
+        Some(commit) if span == Span::SinceApproval => format!("{path}&since={commit}"),
+        _ => path,
+    }
+}
+
+fn threads_path(target: &ReviewTarget) -> String {
+    format!(
+        "/view/pr-threads?repo={}&number={}",
+        target.repo, target.number
+    )
+}
+
+fn read<View: DeserializeOwned>(daemon: Option<&Daemon>, path: &str) -> Result<View, String> {
+    let daemon = daemon.ok_or("No server: cannot load the diff")?;
+    let body = daemon.get(path).map_err(|error| error.to_string())?;
     serde_json::from_str(&body).map_err(|error| error.to_string())
 }
 
@@ -39,8 +76,9 @@ impl DiffJob {
                 .targets
                 .into_iter()
                 .map(|target| {
-                    let found = read(daemon, &target);
-                    (target, found)
+                    let found = read(daemon, &path_of(&target, self.span));
+                    let threads = read(daemon, &threads_path(&target));
+                    (target, found, threads)
                 })
                 .collect(),
         }
@@ -49,18 +87,81 @@ impl DiffJob {
 
 #[derive(Default)]
 pub(crate) struct ReviewDiff {
+    ask: Option<Ask>,
     targets: Vec<ReviewTarget>,
     ticket: u64,
     pane: Option<DiffPane>,
     read: Vec<(String, Option<String>)>,
+    sections: Vec<(String, u64, usize)>,
     loading: bool,
     stale: bool,
     full: bool,
+    span: Span,
 }
 
 fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
-    let id = |target: &ReviewTarget| (target.repo.clone(), target.number);
+    let id = |target: &ReviewTarget| (target.repo.clone(), target.number, target.since.clone());
     left.iter().map(id).eq(right.iter().map(id))
+}
+
+fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -> Findings {
+    let Some((review, held)) = review.and_then(|review| Some((review, review.held.as_ref()?)))
+    else {
+        return Findings::default();
+    };
+    let marks = held
+        .findings
+        .iter()
+        .map(|found| HeldMark {
+            repo: review.slug.clone(),
+            file: found.file.clone(),
+            line: usize::try_from(found.line).unwrap_or(0),
+            severity: match found.severity {
+                FindingSeverity::ChangeRequested => Tier::ChangeRequested,
+                FindingSeverity::Nit => Tier::Nit,
+                FindingSeverity::Future | FindingSeverity::Unknown => Tier::Future,
+            },
+            keep: found.send,
+            stale: review.new_commits == Some(true),
+            summary: found.summary.clone(),
+        })
+        .collect();
+    let files = sections
+        .iter()
+        .flat_map(|(repo, number, files)| {
+            let held_here = *number == review.pr && repo.eq_ignore_ascii_case(&review.slug);
+            let name = if held_here {
+                review.slug.clone()
+            } else {
+                format!("{repo}#{number}")
+            };
+            std::iter::repeat_n(name, *files)
+        })
+        .collect();
+
+    Findings::new(marks).in_repos(files)
+}
+
+fn threads_key(target: &ReviewTarget) -> String {
+    format!("{}#{}", target.repo, target.number)
+}
+
+fn shortfall(threads: &Result<PrThreads, String>) -> Option<String> {
+    match threads {
+        Ok(found) => found
+            .error
+            .as_ref()
+            .map(|error| format!("Threads: {error}"))
+            .or_else(|| found.cut.then(|| "Threads: not all were read".to_owned())),
+        Err(error) => Some(format!("Threads: {error}")),
+    }
+}
+
+fn both(diff: Option<String>, threads: Option<String>) -> Option<String> {
+    match (diff, threads) {
+        (Some(diff), Some(threads)) => Some(format!("{diff} \u{b7} {threads}")),
+        (diff, threads) => diff.or(threads),
+    }
 }
 
 fn head_of(target: &ReviewTarget) -> PrHead {
@@ -84,6 +185,7 @@ impl ReviewDiff {
         }
         if !same {
             self.pane = None;
+            self.span = Span::default();
         }
         self.targets.clone_from(&targets);
         self.stale = false;
@@ -93,6 +195,20 @@ impl ReviewDiff {
         (!targets.is_empty()).then_some(DiffJob {
             ticket: self.ticket,
             targets,
+            span: self.span,
+        })
+    }
+
+    pub(crate) fn scope(&self) -> Option<String> {
+        let narrowed = self.targets.iter().find(|target| target.since.is_some())?;
+        let only = if self.targets.len() > 1 {
+            format!("#{}: ", narrowed.number)
+        } else {
+            String::new()
+        };
+        Some(match self.span {
+            Span::Whole => "whole diff \u{b7} b: since your review".to_owned(),
+            Span::SinceApproval => format!("{only}changes since your review \u{b7} b: whole diff"),
         })
     }
 
@@ -132,8 +248,21 @@ impl ReviewDiff {
         let mut focus = Vec::new();
         let mut repos = Vec::new();
         let mut read = Vec::new();
-        for (target, found) in loaded.reads {
-            let parts = match found {
+        let mut sections = Vec::new();
+        let mut threads = Vec::new();
+        let mut thread_repos = Vec::new();
+        for (target, found, said) in loaded.reads {
+            let key = threads_key(&target);
+            let mut short = shortfall(&said);
+            threads.extend(
+                said.into_iter()
+                    .flat_map(|said| said.threads)
+                    .map(|thread| Thread {
+                        repo: key.clone(),
+                        thread,
+                    }),
+            );
+            let mut parts: Vec<_> = match found {
                 Ok(view) => view
                     .repos
                     .into_iter()
@@ -141,6 +270,9 @@ impl ReviewDiff {
                     .collect(),
                 Err(error) => vec![(String::new(), None, Some(error))],
             };
+            if parts.is_empty() && short.is_some() {
+                parts.push((String::new(), None, None));
+            }
             for (diff, notes, error) in parts {
                 let (parsed, error) = match parse_diff(&diff) {
                     Ok(parsed) => (parsed, error),
@@ -148,6 +280,9 @@ impl ReviewDiff {
                 };
                 focus.extend(focus_of(&parsed, notes));
                 read.push((diff, error.clone()));
+                sections.push((target.repo.clone(), target.number, parsed.len()));
+                thread_repos.extend(std::iter::repeat_n(key.clone(), parsed.len()));
+                let error = both(error, short.take());
                 repos.push(RepoSection {
                     name: target.repo.clone(),
                     error,
@@ -172,8 +307,17 @@ impl ReviewDiff {
             pane.set_files(files, focus);
         }
         pane.set_repos(repos);
+        pane.set_threads(Threads::new(threads, thread_repos));
         self.read = read;
+        self.sections = sections;
         true
+    }
+
+    pub(crate) fn mark(&mut self, review: Option<&HeldReview>) {
+        let findings = findings_of(review, &self.sections);
+        if let Some(pane) = &mut self.pane {
+            pane.set_findings(findings);
+        }
     }
 
     pub(crate) const fn pane(&mut self) -> Option<&mut DiffPane> {
@@ -182,11 +326,11 @@ impl ReviewDiff {
 
     pub(crate) const fn status(&self) -> &'static str {
         if self.loading {
-            "reading the diff\u{2026}"
+            "Reading the diff\u{2026}"
         } else if self.targets.is_empty() {
-            "no review selected"
+            "No review selected"
         } else {
-            "no open PRs in this review"
+            "No open PRs in this review"
         }
     }
 
@@ -203,8 +347,29 @@ impl ReviewDiff {
     pub(crate) fn key(&mut self, key: &Key) -> (bool, Option<String>) {
         let plain =
             !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
+        if self.writing()
+            && let Some(pane) = &mut self.pane
+        {
+            pane.key(key);
+            return (true, self.take_copy());
+        }
         let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
+        if key.modifiers == Modifiers::NONE && key.name == "b" && self.scope().is_some() {
+            self.span = match self.span {
+                Span::SinceApproval => Span::Whole,
+                Span::Whole => Span::SinceApproval,
+            };
+            self.stale = true;
+            return (true, None);
+        }
         if !self.full {
+            if key.name == "h"
+                && key.modifiers == Modifiers::NONE
+                && let Some(pane) = &mut self.pane
+            {
+                pane.key(key);
+                return (true, None);
+            }
             self.full = toggles && self.pane.is_some();
             return (self.full, None);
         }
@@ -221,6 +386,28 @@ impl ReviewDiff {
         }
         let copied = self.take_copy();
         (used || plain, copied)
+    }
+
+    pub(crate) fn writing(&self) -> bool {
+        self.full && self.pane.as_ref().is_some_and(DiffPane::writing)
+    }
+
+    pub(crate) fn write(&mut self, name: &str, typed: Option<&str>) {
+        if let Some(pane) = &mut self.pane {
+            pane.write(name, typed);
+        }
+        self.take_copy();
+    }
+
+    pub(crate) fn wrote(&mut self, replied: Option<&str>) {
+        if let (Some(thread), Some(pane)) = (replied, &mut self.pane) {
+            pane.replied(thread);
+        }
+        self.stale();
+    }
+
+    pub(crate) const fn take_ask(&mut self) -> Option<Ask> {
+        self.ask.take()
     }
 
     pub(crate) fn pick(&mut self, pick: Pick) -> Option<String> {
@@ -247,6 +434,30 @@ impl ReviewDiff {
                 | Effect::Turn(_)
                 | Effect::Follow
                 | Effect::Edit { .. } => copied,
+                Effect::ThreadReply {
+                    thread,
+                    about,
+                    body,
+                } => {
+                    self.ask = Some(Ask {
+                        title: "Post reply to GitHub?",
+                        confirm: "Post reply",
+                        call: ActionCall::thread_reply(&thread, &body),
+                        said: format!("{about}: {body}"),
+                        replying: Some(thread),
+                    });
+                    copied
+                }
+                Effect::ThreadResolve { thread, about } => {
+                    self.ask = Some(Ask {
+                        title: "Resolve thread on GitHub?",
+                        confirm: "Resolve",
+                        call: ActionCall::thread_resolve(&thread),
+                        said: about,
+                        replying: None,
+                    });
+                    copied
+                }
             })
     }
 }
@@ -268,6 +479,7 @@ mod tests {
             order: Some(order),
             ci: Some(("CI passed".to_owned(), Token::StatusDone)),
             updated: String::new(),
+            since: None,
         }
     }
 
@@ -297,6 +509,32 @@ mod tests {
     }
 
     #[test]
+    fn held_findings_mark_only_their_own_pr_and_no_line_once_it_moved() {
+        let path = "src/a.ts";
+        let sections = [
+            ("acme/web".to_owned(), 7, 1),
+            ("acme/app".to_owned(), 9, 1),
+            ("Acme/App".to_owned(), 7, 1),
+        ];
+        let mut review: HeldReview = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-held.full.json"
+        ))
+        .expect("fixture");
+        let marked = |review: &HeldReview| {
+            let findings = findings_of(Some(review), &sections);
+            [0, 1, 2].map(|file| findings.on_line(file, path, 3).is_some())
+        };
+
+        let moved = marked(&review);
+        review.new_commits = Some(false);
+
+        assert_eq!(
+            (moved, marked(&review)),
+            ([false, false, false], [false, false, true])
+        );
+    }
+
+    #[test]
     fn each_open_pr_is_headed_in_order_and_a_closed_one_is_left_out() {
         let targets = vec![
             target("acme/api", 1, 1),
@@ -312,6 +550,12 @@ mod tests {
                 view(r#"{"repos":[]}"#),
                 Err("down".to_owned()),
             ])
+            .zip([
+                Ok(PrThreads::default()),
+                Ok(PrThreads::default()),
+                Ok(PrThreads::default()),
+            ])
+            .map(|((target, found), threads)| (target, found, threads))
             .collect();
 
         let loaded = ReadDiffs {
@@ -327,6 +571,36 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_thread_read_is_said_beside_a_failed_diff_read() {
+        let mut diff = ReviewDiff::default();
+        let job = diff
+            .want(vec![target("acme/api", 1, 1)])
+            .expect("a selection");
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![(
+                    target("acme/api", 1, 1),
+                    Err("no diff".to_owned()),
+                    Err("no threads".to_owned()),
+                )],
+            },
+            Theme::darcula()
+        ));
+        let pane = diff.pane().expect("a heading");
+        let said: Vec<_> = pane
+            .state()
+            .listed()
+            .into_iter()
+            .filter_map(|row| match row {
+                ListRow::Repo { error, .. } => error,
+                ListRow::File { .. } => None,
+            })
+            .collect();
+        assert_eq!(said, ["no diff \u{b7} Threads: no threads"]);
+    }
+
+    #[test]
     fn a_read_of_a_left_selection_is_dropped_and_an_unchanged_one_is_not_reread() {
         let mut diff = ReviewDiff::default();
         let left = diff
@@ -337,7 +611,11 @@ mod tests {
 
         let late = ReadDiffs {
             ticket: left.ticket,
-            reads: vec![(target("acme/api", 1, 1), open("acme/api"))],
+            reads: vec![(
+                target("acme/api", 1, 1),
+                open("acme/api"),
+                Ok(PrThreads::default()),
+            )],
         };
 
         assert_eq!(
@@ -352,7 +630,7 @@ mod tests {
             .into_iter()
             .map(|target| {
                 let found = open(&target.repo);
-                (target, found)
+                (target, found, Ok(PrThreads::default()))
             })
             .collect();
         let loaded = ReadDiffs {
@@ -378,6 +656,39 @@ mod tests {
     }
 
     #[test]
+    fn threads_sit_on_their_own_pr_and_h_hides_them() {
+        let mut diff = ReviewDiff::default();
+        let targets = vec![target("acme/api", 1, 1), target("acme/web", 3, 2)];
+        let job = diff.want(targets.clone()).expect("a read is due");
+        let said: PrThreads = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-pr-threads.full.json"
+        ))
+        .expect("fixture");
+        let reads = targets
+            .into_iter()
+            .zip([Ok(PrThreads::default()), Ok(said)])
+            .map(|(target, threads)| {
+                let found = open(&target.repo);
+                (target, found, threads)
+            })
+            .collect();
+
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads,
+            },
+            Theme::darcula()
+        ));
+        let pane = diff.pane().expect("a read diff");
+        let shown = pane.state().layout().len();
+        pane.pick(Pick::Threads);
+        let hidden = pane.state().layout().len();
+
+        assert_eq!((shown - hidden, pane.state().threads_hidden()), (6, true));
+    }
+
+    #[test]
     fn escape_closes_the_file_list_before_the_full_diff() {
         let press = |name: &str, modifiers| Key {
             name: name.to_owned(),
@@ -392,6 +703,30 @@ mod tests {
         assert!(diff.full());
         diff.key(&press("escape", Modifiers::NONE));
         assert!(!diff.full());
+    }
+
+    #[test]
+    fn a_reapproval_reads_only_what_is_new_until_b_asks_for_the_whole_diff() {
+        let mut narrowed = target("acme/api", 1, 1);
+        narrowed.since = Some("ab12".to_owned());
+        let toggle = Key {
+            name: "b".to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        let mut diff = ReviewDiff::default();
+        let asked = |job: DiffJob| path_of(&job.targets[0], job.span);
+        let first = diff.want(vec![narrowed.clone()]).map(asked);
+
+        diff.key(&toggle);
+        let second = diff.want(vec![narrowed]).map(asked);
+
+        assert_eq!(
+            (first.as_deref(), second.as_deref()),
+            (
+                Some("/view/pr-diff?repo=acme/api&number=1&since=ab12"),
+                Some("/view/pr-diff?repo=acme/api&number=1")
+            )
+        );
     }
 
     #[test]

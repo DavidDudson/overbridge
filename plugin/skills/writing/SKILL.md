@@ -1,6 +1,6 @@
 ---
 name: writing
-description: 'Write or tighten prose: tickets, spikes, design pages, PR text, code comments, agent files, copy. Use for "tighten this", "de-slop", "write this up".'
+description: 'Write or tighten prose: tickets, spikes, design pages, PR text, code comments, agent files, UI text, marketing copy. Use for "tighten this", "de-slop", "write this up".'
 ---
 
 # Writing
@@ -28,9 +28,10 @@ STE (ASD-STE100) helps a reader who must act on the text exactly. It makes an ar
 
 | Text | STE |
 |---|---|
-| Runbooks, repro and migration steps, acceptance criteria, error messages, agent instructions | Apply |
+| Runbooks, repro and migration steps, acceptance criteria, error messages not shown on screen, agent instructions | Apply |
 | Tickets and PR descriptions | Global English, below |
 | Spikes, design pages, code comments that explain why, chat, copy | Don't apply |
+| UI text | UI text, below |
 
 Applying it: write one action or fact per sentence, about 20 words at most. Use the imperative and active voice. Put the condition before the action ("If the check fails, stop"). Keep articles. Use no noun stacks over three words.
 
@@ -64,11 +65,32 @@ Follow `../ship-pr/TEMPLATE.md`. Write what changed for the reviewer. The diff c
 
 ## Code comments
 
-Default to none. Add one line only for a reason the code can't show: an external constraint, an ordering dependency, a deliberate unusual choice. State it as a standing fact: no history, "currently", ticket numbers or defence against a reviewer.
+Default to none. Add one line only for a reason the code can't show: an external constraint, an ordering dependency, a deliberate unusual choice. State it as a standing fact: no history, "currently", ticket numbers or defence against a reviewer. The one exception is a TODO, which carries its ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
 
 ## Agent files (`AGENTS.md`, `CLAUDE.md`, skills, rules)
 
 Write a rule as a plain imperative with its trigger. Leave out what the model does unprompted and what another loaded file says. No "IMPORTANT", all-caps or motivation that changes no decision. To shorten an existing file, follow `../distill/SKILL.md`.
+
+## UI text
+
+Every string an app, CLI screen or mod shows: headings, labels, buttons, tooltips, empty states, errors, status. These rules, not Simplified Technical English, govern every on-screen string, errors included. The reader is a power user who knows the product, so name things and skip the teaching.
+
+| Element | Rule | Write | Not |
+|---|---|---|---|
+| Heading, tab, group, column | Noun or noun phrase, 1 to 3 words. Never a question, sentence or "Your ..." | "Activity", "Failures" | "What's slow or broken" |
+| Button, menu item | Verb, plus the object when the context doesn't show it. Never "OK" or "Yes" | "Delete branch" | "Yes, do it" |
+| Toggle, setting | Names what is true when on | "Show drafts" | "Would you like to see drafts?" |
+| Tooltip | Adds what the control can't show: effect, shortcut, unit, why disabled. Otherwise none | "Needs a clean worktree" | "Click to refresh" |
+| Empty state | The fact, then an action only if one applies | "No open PRs" | "Nothing to see here yet!" |
+| Error | What failed, the cause if known, what to do. Keep the raw error text | "Push rejected: branch is behind main" | "Oops, something went wrong" |
+| Progress | Verb in -ing form, then "…" | "Fetching…" | "Hang tight while we fetch" |
+| Confirmation | Title names the action and target. The button repeats the verb | "Delete 3 workspaces?" / "Delete" | "Are you sure?" / "OK" |
+
+- Sentence case. No period after a heading, label, button or one-clause message. No exclamation marks.
+- No "we", "I", "please", "sorry", "just", "simply" or jokes. Use "you" only to tell the user apart from other people or agents.
+- One name per thing across headings, buttons, messages and docs. The action keeps its verb in the button, progress text and result.
+- Use the domain's own terms and abbreviations (PR, CI, worktree) without expanding them.
+- Don't repeat what the surrounding heading, column or icon already says.
 
 ## Copy
 

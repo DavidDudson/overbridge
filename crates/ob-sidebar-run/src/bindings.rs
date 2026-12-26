@@ -29,12 +29,15 @@ pub struct Facts<'a> {
 }
 
 /// The ticket on the pane's own card, read from its workspace's top cache on each call.
-pub fn own_item(meta: &Path, own: &str) -> Box<dyn Fn() -> Option<String>> {
-    let file = meta.join("top").join(format!("{own}.json"));
+pub fn own_item(
+    top: impl Fn(&str) -> Option<serde_json::Value> + 'static,
+    own: &str,
+) -> Box<dyn Fn() -> Option<String>> {
+    let own = own.to_owned();
 
     Box::new(move || {
-        let text = std::fs::read_to_string(&file).ok()?;
-        let (cache, fault) = read_top_cache(&FileText::Text(text));
+        let held = top(&own)?.to_string();
+        let (cache, fault) = read_top_cache(&FileText::Text(held));
 
         fault.is_none().then(|| card_id(&cache.head)).flatten()
     })
@@ -187,7 +190,7 @@ impl<'a> MuxBindings<'a> {
         let text = input.map(str::trim);
         let target = self.target();
         let outcome = if binding.prompt.is_some() && text.is_none_or(str::is_empty) {
-            failed(&binding.label, "nothing typed, so nothing done")
+            failed(&binding.label, "no text entered; not run")
         } else if let Some(command) = &binding.run {
             match self.spawn(binding, command, &target, text) {
                 Ok(()) => {

@@ -51,7 +51,7 @@ mod cases {
         let groups = help_groups(None, &bound, HelpOptions::default());
         let prs = groups
             .iter()
-            .find(|group| group.title == "Pull Requests")
+            .find(|group| group.title == "PRs")
             .expect("prs group");
 
         assert_eq!(

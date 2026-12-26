@@ -9,7 +9,7 @@ paths:
   - "docs/stats-export.md"
 ---
 
-- Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 2) reads config, state and the local UTC offset and calls `ob-history`; the `ob` shim and `ob-mcp` call `serve_cli`.
+- Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 2) reads config, state and the local UTC offset and calls `ob-history`; `ob` and `ob mcp` ask obd first (`ob/src/history_serve.rs`) and fall back to `serve_cli`.
 - Deny `as_conversions` and `wildcard_enum_match_arm` in `ob-history`. Cast through the checked helpers in `num.rs`. Print numbers the way JavaScript does.
 - Keep output byte-identical to the goldens in `crates/ob-history/tests/golden` (`views`, `edge`, `rec`, `idle`, `perf`, `claimed`, `export`). Change a golden only with a deliberate output change, by hand or re-recorded from `ob history`; never edit output to fit a golden.
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
@@ -29,7 +29,7 @@ paths:
 - Put a new history field in `ClaudeRecord` and the hook's enrichment.
 - Keep `bash_pattern.rs` storing the shape of a call, never its words.
 - Keep `docs/stats-export.md` and its sample in step with `DenialRecord` and the export lines.
-- Add a Tickets sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
+- Add a Work sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.
 
 - Never store prompt text, Bash text or secrets in history, the perf views or the export. Human input wording lives only in `<meta>/human-input/<ws>.jsonl` and ask wording (questions, options, answers) only in `<meta>/asks/<ws>.jsonl` (both 0600), redacted and size-capped; `OVERBRIDGE_NO_HUMAN_TEXT` stores none.
 - Keep the `tasks` record and the `tasks` rows of the perf views to counts. Live rows come from `state.json` through the counter the caller passes to `fold_perf`; history serves only removed workspaces.

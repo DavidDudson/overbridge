@@ -54,13 +54,13 @@ Setup
   overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces. tick enrolls, removes idle ones, fires
                                         triggers (sidebars run it every minute). rm stops watching one; toggle pauses or resumes one
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
-  overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh caches every board; show prints the cache
+  overbridge worklist [refresh|show]            Work pane (the @work tab; v shows iceboxed workspaces, z thaws); refresh caches every board; show prints the cache
   overbridge prs [refresh]                      your PRs, then PRs waiting for your review (the @prs tab); reviews [refresh]: refresh the review list
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a default-branch checkout; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for you: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces awaiting review (enter reviews chunk by chunk, z thaws, d drops)
-  overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
+  overbridge perf                               Perf pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|lsp|jobs|calls|context] [--tool bash|repl|poll|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
                                                 'calls' lists the calls (--tool); --slower-than/--larger-than/--failed/--retried keep problem ones ('commands' takes --slower-than and --failed)
@@ -215,6 +215,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]   check a PR's evidence, publish it as its artifact and body; audited
   overbridge plan page <plan.json> [--check]                           check a plan is ready to approve, render it as one page
   overbridge pr resolve <thread-id>             resolve such a thread
+  overbridge pr body --check [--type t] [--body b | --body-file f|-]   validate a PR body against the ship-pr template
+  overbridge pr request-reviews [repo] [--pr n] ask Copilot, and CodeRabbit on an unanswered draft, once; says what was requested or why not
   overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
                                         failing checks with a log tail, conflict facts) from the server's cache, with its age;
                                         read-only, --fresh reads GitHub again
@@ -236,8 +238,12 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings across all workspaces' panels (default 30 days)
   overbridge findings taxonomy|ingest|dispose|add|link|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
                                         (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
+  overbridge handoff latest [--list]            the newest handoff and whether each repo still matches it, as JSON
+  overbridge handoff new [--reason context|manual]   create a handoff with the State table filled; prints its path
+  overbridge handoff picked-up [file]           mark a handoff (default the newest) as read
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge sync-main --check                  report status, onlyMine, staleBase and safeToForce without merging
   overbridge propose add|add-comments|update|status|review|clear   human approval for rules, docs, markdown and comment changes: submit each as a diff; the user steps through them (y approve, n deny, c change, e edit) in the diff pane; review returns what to commit
   overbridge propose-ui [--ws name] [--pane]    the review pane (opened by propose review; do not type it)
   overbridge stack verify [--fix] [--below a,b] align lower stack branches with origin and check a push drops nothing; exit 1 if not

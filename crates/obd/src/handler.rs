@@ -19,6 +19,7 @@ use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::diff_run::{DiffHandle, diff_of};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
+use crate::history_run::ROUTE as HISTORY;
 use crate::keep_run::KeepHandle;
 use crate::live::MachineStore;
 use crate::local_run::local_of;
@@ -28,6 +29,7 @@ use crate::menu_run::menu_of;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::perf_view::UsageStore;
 use crate::pr_diff_run::{PATH as PR_DIFF, PrDiffHandle};
+use crate::pr_threads_run::PATH as PR_THREADS;
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::prlist_store::{self, PrListStore};
 use crate::session_route::{self, Call};
@@ -35,8 +37,9 @@ use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
+use crate::top_store::{self, TopStore};
 use crate::upstream::Upstream;
-use crate::version::{BuildId, PROTOCOL, parse_build_time, should_replace};
+use crate::version::{BuildId, PROTOCOL, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
@@ -77,6 +80,7 @@ pub struct Core {
     apps_usage: UsageLease,
     worklist_store: WorklistStore,
     prlists: PrListStore,
+    tops: TopStore,
     machine: Arc<MachineStore>,
     view: OnceLock<ViewHandle>,
     sweep: OnceLock<SweepHandle>,
@@ -112,6 +116,10 @@ impl Core {
         self.upstream.as_ref()
     }
 
+    pub(crate) fn stamp(&self) -> Option<String> {
+        self.id.stamp()
+    }
+
     #[must_use]
     pub fn new(id: BuildId, pid: u32, started: Instant, upstream: Option<Upstream>) -> Self {
         Self {
@@ -135,6 +143,7 @@ impl Core {
             apps_usage: UsageLease::default(),
             worklist_store: WorklistStore::default(),
             prlists: PrListStore::default(),
+            tops: TopStore::default(),
             machine: Arc::default(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
@@ -301,6 +310,11 @@ impl Core {
     #[must_use]
     pub(crate) const fn worklist_store(&self) -> &WorklistStore {
         &self.worklist_store
+    }
+
+    #[must_use]
+    pub const fn tops(&self) -> &TopStore {
+        &self.tops
     }
 
     #[must_use]
@@ -503,6 +517,8 @@ pub enum Route {
     WorklistResult,
     PrListRows,
     PrListResult,
+    TopData,
+    TopResult,
     /// `POST /refresh/top/<ws>`.
     Top,
     /// `POST /refresh/perf`.
@@ -514,6 +530,7 @@ pub enum Route {
     /// `GET /sweep`, whether obd runs the sweep.
     Sweep,
     Analytics,
+    History,
     /// `POST /watch/expire`, which needs the PR list refresh.
     WatchExpire,
     /// `POST /watch/wake`.
@@ -554,7 +571,7 @@ fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     {
         let client = BuildId {
             version: theirs.to_owned(),
-            build_time: parse_build_time(header(headers, BUILD_HEADER)),
+            build_time: BuildId::parse_time(header(headers, BUILD_HEADER)),
         };
         if should_replace(&client, &core.id) {
             core.drain();
@@ -602,6 +619,8 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, item) if prlist_store::result_kind(item).is_some() => {
             Some(Route::PrListResult)
         }
+        (&Method::GET, item) if top_store::view_path(item).is_some() => Some(Route::TopData),
+        (&Method::POST, item) if top_store::result_ws(item).is_some() => Some(Route::TopResult),
         _ => report_route(core, method, path),
     }
 }
@@ -617,6 +636,7 @@ fn report_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 fn pane_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
         (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
+        (&Method::POST, HISTORY) if core.analytics().is_some() => Some(Route::History),
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
@@ -643,6 +663,7 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 /// The views that read the worktrees: a diff or the local-only work.
 fn reads_worktrees(path: &str) -> bool {
     diff_of(path).is_some()
+        || crate::diff_panel_run::panel_of(path).is_some()
         || local_of(path).is_some()
         || menu_of(path).is_some()
         || path == crate::thread_run::PATH
@@ -650,7 +671,7 @@ fn reads_worktrees(path: &str) -> bool {
 
 fn reads_diff(core: &Core, path: &str) -> bool {
     (core.diffs().is_some() && reads_worktrees(path))
-        || (path == PR_DIFF && core.pr_diff().is_some())
+        || ((path == PR_DIFF || path == PR_THREADS) && core.pr_diff().is_some())
 }
 
 /// Pick the route.

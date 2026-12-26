@@ -5,7 +5,7 @@ use crate::{pr_log, pr_merge};
 pub(crate) const ROW: u16 = ob_gui_api::metrics::size::PANE_HEADER;
 pub(crate) const CARD_ROW: u16 = 24;
 
-const NO_PR: &str = "no pull request";
+const NO_PR: &str = "no PR";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HeaderAction {
@@ -40,10 +40,10 @@ impl HeaderAction {
 
     pub(crate) const fn title(self) -> &'static str {
         match self {
-            Self::Details => "Pull request details",
-            Self::CopyLink => "Copy pull request link",
-            Self::Open => "Open pull request in the browser",
-            Self::Merge => "Merge pull request",
+            Self::Details => "PR details",
+            Self::CopyLink => "Copy PR link",
+            Self::Open => "Open PR in the browser",
+            Self::Merge => "Merge PR",
             Self::FailedLog => "Show the failed check's log",
             Self::Apps => "Apps",
         }
@@ -225,7 +225,7 @@ mod tests {
         let header = read(BARE);
 
         for action in HeaderAction::ALL {
-            let want = (action != HeaderAction::Apps).then_some("no pull request");
+            let want = (action != HeaderAction::Apps).then_some("no PR");
 
             assert_eq!(action.blocked(&header, None), want);
         }

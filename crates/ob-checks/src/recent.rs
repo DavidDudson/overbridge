@@ -17,7 +17,7 @@ use crate::text::{column, token_text};
 pub const RECENT_WINDOW_MS: i64 = 24 * 60 * 60_000;
 
 const RECENT_EMPTY: &str = "no checks finished in this window";
-const RECENT_LEGEND: &str = "j/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window";
+pub(crate) const RECENT_LEGEND: &str = "j/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window";
 
 const AGO_COLUMNS: usize = 10;
 const WS_COLUMNS: usize = 24;
@@ -49,11 +49,15 @@ pub fn recent_key(row: &RecentCheck) -> String {
     format!("{}@{}", row.ws, row.record.at)
 }
 
-fn outcome(record: &CheckRecord) -> Outcome {
+pub(crate) fn outcome(record: &CheckRecord) -> Outcome {
     outcome_of(
         i32::try_from(record.exit).unwrap_or(i32::MAX),
         record.killed == Some(true),
     )
+}
+
+pub(crate) fn passed(record: &CheckRecord) -> bool {
+    outcome(record) == Outcome::Passed
 }
 
 fn outcome_text(record: &CheckRecord) -> String {
@@ -80,7 +84,7 @@ fn millis_i64(number: &serde_json::Number) -> i64 {
     number.as_i64().unwrap_or(0)
 }
 
-fn millis(number: &serde_json::Number) -> u64 {
+pub(crate) fn millis(number: &serde_json::Number) -> u64 {
     number.as_u64().unwrap_or(0)
 }
 
@@ -91,7 +95,7 @@ fn added_text(row: &RecentCheck) -> String {
         .map_or_else(|| "-".to_owned(), |added| format!("+{}", token_text(added)))
 }
 
-fn command_of(record: &CheckRecord) -> &str {
+pub(crate) fn command_of(record: &CheckRecord) -> &str {
     record.full.as_deref().unwrap_or(&record.command)
 }
 
@@ -166,26 +170,38 @@ fn since(now: i64, at: u64) -> String {
     format_elapsed(now.saturating_sub(i64::try_from(at).unwrap_or(i64::MAX)))
 }
 
-fn row_text(row: &RecentCheck, now: i64) -> String {
+pub(crate) fn recent_cells(row: &RecentCheck, now: i64) -> [String; 8] {
     let record = &row.record;
     let run = millis(&record.run_ms);
 
     [
-        cell(&format!("{} ago", since(now, record.at)), AGO_COLUMNS),
-        column(&row.ws, WS_COLUMNS),
-        column(&record.repo, REPO_COLUMNS),
-        cell(&outcome_text(record), RESULT_COLUMNS),
-        cell(&format_duration(millis(&record.queued_ms)), TIME_COLUMNS),
-        cell(
-            &if run == 0 {
-                "-".to_owned()
-            } else {
-                format_duration(run)
-            },
-            TIME_COLUMNS,
-        ),
-        cell(&added_text(row), CTX_COLUMNS),
+        format!("{} ago", since(now, record.at)),
+        strip_control(&row.ws),
+        strip_control(&record.repo),
+        outcome_text(record),
+        format_duration(millis(&record.queued_ms)),
+        if run == 0 {
+            "-".to_owned()
+        } else {
+            format_duration(run)
+        },
+        added_text(row),
         strip_control(command_of(record)),
+    ]
+}
+
+fn row_text(row: &RecentCheck, now: i64) -> String {
+    let [ago, _, _, result, wait, run, added, command] = recent_cells(row, now);
+
+    [
+        cell(&ago, AGO_COLUMNS),
+        column(&row.ws, WS_COLUMNS),
+        column(&row.record.repo, REPO_COLUMNS),
+        cell(&result, RESULT_COLUMNS),
+        cell(&wait, TIME_COLUMNS),
+        cell(&run, TIME_COLUMNS),
+        cell(&added, CTX_COLUMNS),
+        command,
     ]
     .join(" ")
 }

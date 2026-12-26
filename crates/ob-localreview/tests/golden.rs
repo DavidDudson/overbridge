@@ -189,3 +189,31 @@ fn every_case_is_what_the_typescript_command_did() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn ready_is_refused_where_no_local_review_is_needed() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let meta = dir.path().join(".overbridge");
+    fs::create_dir_all(&meta)?;
+    let state = r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x"}}}}}"#;
+    fs::write(meta.join("state.json"), state)?;
+    fs::write(meta.join("repo-roles.json"), r#"{"app":"ADMIN"}"#)?;
+    let env = Env {
+        root: dir.path(),
+        meta: &meta,
+        name: None,
+        now_ms: NOW_MS,
+    };
+    let args = ["local-review", "ready", "--summary", "s", "--ws", "w"].map(str::to_owned);
+
+    let reply = run(&args, &env);
+
+    assert_eq!(reply.code, 1);
+    assert_eq!(
+        reply.stderr,
+        "overbridge: w needs no local review. Commit the work and ship it with the ship-pr skill.\n"
+    );
+    assert_eq!(fs::read_to_string(meta.join("state.json"))?, state);
+
+    Ok(())
+}

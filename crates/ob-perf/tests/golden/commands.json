@@ -138,7 +138,7 @@
     "\u001b[38;5;245m│\u001b[0m what    overbridge check run, kind lint, 32.7% of the listed time, queued 3m30s                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    cargo clippy --quiet   cargo clippy -p x                                                           \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -280,7 +280,7 @@
     "\u001b[38;5;245m│\u001b[0m what    Claude Bash call, kind other, 33.9% of the listed time                                             \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    not kept: Bash history stores only the leading words                                               \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -422,7 +422,7 @@
     "\u001b[38;5;245m│\u001b[0m what    overbridge check run, kind lint, 38% of the listed time, queued 3m30s                              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    cargo clippy --quiet   cargo clippy -p x                                                           \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -564,7 +564,7 @@
     "\u001b[38;5;245m│\u001b[0m what    Claude Bash call, kind git, 1.4% of the listed time                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    not kept: Bash history stores only the leading words                                               \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[31mfailed  1 of 4 runs\u001b[0m                                                                               \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -706,7 +706,7 @@
     "\u001b[38;5;245m│\u001b[0m what    Claude Bash call, kind other, 4.7% of the listed time                                              \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    not kept: Bash history stores only the leading words                                               \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -990,7 +990,7 @@
     "\u001b[38;5;245m│\u001b[0m what    Claude Bash call, kind git, 1.4% of the listed time                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    not kept: Bash history stores only the leading words                                               \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m \u001b[31mfailed  1 of 4 runs\u001b[0m                                                                               \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1124,7 +1124,7 @@
     "\u001b[38;5;245m│\u001b[0m what    Claude Bash call, kind other, 0% of the listed time                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    not kept: Bash history stores only the leading words                                               \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1269,7 +1269,7 @@
     "\u001b[38;5;245m│\u001b[0m what    overbridge check run, kind lint, 32.7% of the listed time, queued 3m30s                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m full    cargo clippy --quiet   cargo clippy -p x                                                           \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 8 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1304,7 +1304,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1336,7 +1336,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r reload   q quit …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / filter   v view   f from   s order   S asc/desc   r refresh   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 commands \u001b[0m\u001b[38;5;245m───────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   }

@@ -195,7 +195,7 @@ fn a_permission_prompt_is_allowed_once_and_runs_nothing() {
             rig.calls.borrow().len()
         ),
         (
-            Err("a permission prompt can only be allowed once".to_owned()),
+            Err("a permission prompt can only be approved once".to_owned()),
             Ok(Status::Done),
             0
         )

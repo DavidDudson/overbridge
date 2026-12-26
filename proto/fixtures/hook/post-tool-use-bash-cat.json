@@ -24,7 +24,7 @@
       "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUse\",\"tool\":\"Bash\",\"id\":\"t5\",\"cls\":\"other\",\"label\":\"cat\",\"out\":2,\"lines\":1}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

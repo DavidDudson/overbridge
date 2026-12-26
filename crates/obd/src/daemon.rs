@@ -174,6 +174,7 @@ impl Daemon {
             core = core.with_worker_file(file.clone());
         }
         let machine = Arc::clone(core.machine());
+        let tops = core.tops().clone();
         let lists = core.prlists().clone();
         lists.open(&meta_dir(&cfg.root));
         Ok(Some(Self {
@@ -192,6 +193,7 @@ impl Daemon {
                         shim,
                         machine,
                         lists,
+                        tops,
                     },
                 ))
             }),
@@ -414,7 +416,7 @@ async fn serve_conn(io: TokioIo<tokio::net::UnixStream>, core: Arc<Core>) {
     }
 }
 
-fn reply(result: &Reply) -> Response<Body> {
+pub(crate) fn reply(result: &Reply) -> Response<Body> {
     Response::builder()
         .status(result.status)
         .header("content-type", "application/json")
@@ -453,10 +455,11 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             )
             .unwrap_or_default(),
         Route::PrList => prlist(core, &req).await,
-        taken @ (Route::Silence | Route::WorklistResult | Route::PrListResult) => {
-            posted(core, &taken, req).await
-        }
-        Route::PrListRows => prlist_rows(core, req.uri().path()),
+        taken @ (Route::Silence
+        | Route::WorklistResult
+        | Route::PrListResult
+        | Route::TopResult) => posted(core, &taken, req).await,
+        held @ (Route::PrListRows | Route::TopData) => held_rows(core, &held, req.uri().path()),
         item @ (Route::GhRead
         | Route::GhInvalidate
         | Route::PrContext
@@ -464,6 +467,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::CiLogs
         | Route::Sweep
         | Route::Analytics
+        | Route::History
         | Route::WatchExpire
         | Route::WatchWake
         | Route::AgentEnsure
@@ -485,7 +489,8 @@ async fn press(core: &Arc<Core>, path: String) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.view()?;
-        Some(crate::button_run::answer(handle, core.events(), &path).await)
+        let tops = core.tops().all();
+        Some(crate::button_run::answer(handle, core.events(), &path, tops).await)
     })
     .await
     .ok()
@@ -514,13 +519,14 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
             .then(|| core.prlists().rows(ob_gh::PrListKind::Prs));
         let reply = crate::prlist_run::answer(handle, core.events(), &path, force).await?;
         // a fresh read that no longer holds a workspace's PR open: refresh that workspace now
-        if let (Some(root), Some(before)) = (root, before)
+        if let (Some(_), Some(before)) = (root, before)
             && reply.status == 200
             && reply.body.contains("\"fresh\"")
         {
             let after = core.prlists().rows(ob_gh::PrListKind::Prs);
             let gone = crate::landed::landed(&before, &after);
-            crate::landed::kick(&core, crate::landed::workspaces_of(&root, &gone));
+            let landed = crate::landed::workspaces_of(core.tops(), &gone);
+            crate::landed::kick(&core, landed);
         }
         if let Some(base) = base
             && path.ends_with("/prs")
@@ -651,7 +657,19 @@ async fn posted(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Resp
         return prlist_result(core, req).await;
     }
 
+    if matches!(route, Route::TopResult) {
+        return top_result(core, req).await;
+    }
+
     worklist_result(core, req).await
+}
+
+fn held_rows(core: &Core, route: &Route, path: &str) -> Response<Body> {
+    if matches!(route, Route::TopData) {
+        return top_data(core, path);
+    }
+
+    prlist_rows(core, path)
 }
 
 fn prlist_rows(core: &Core, path: &str) -> Response<Body> {
@@ -664,6 +682,34 @@ fn prlist_rows(core: &Core, path: &str) -> Response<Body> {
         },
         |kind| reply(&core.prlists().view_reply(kind)),
     )
+}
+
+fn top_data(core: &Core, path: &str) -> Response<Body> {
+    crate::top_store::view_path(path).map_or_else(
+        || {
+            reply(&Reply::json(
+                404,
+                &serde_json::json!({ "error": "not found" }),
+            ))
+        },
+        |view| reply(&core.tops().view_reply(&view)),
+    )
+}
+
+async fn top_result(core: &Core, req: Request<Incoming>) -> Response<Body> {
+    let path = req.uri().path().to_owned();
+    let body = Limited::new(req.into_body(), crate::top_store::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes);
+    let (Some(ws), Ok(bytes)) = (crate::top_store::result_ws(&path), body) else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+
+    reply(&core.tops().result(ws, &bytes, core.events()))
 }
 
 async fn prlist_result(core: &Core, req: Request<Incoming>) -> Response<Body> {
@@ -760,7 +806,7 @@ async fn actions(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Res
     } else if matches!(route, Route::AgentEnsure) {
         agent_ensure(core, req.uri().path()).await
     } else {
-        diff_view(core, req.uri().path(), req.uri().query()).await
+        diff_view(core, &req).await
     }
 }
 
@@ -774,12 +820,18 @@ async fn local_view(
 }
 
 /// `GET /view/diff/<ws>`: the diff of a workspace's repo folders.
-async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Response<Body> {
+async fn diff_view(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let (path, query) = (req.uri().path(), req.uri().query());
     let diff = core.diffs().zip(crate::diff_run::diff_of(path));
     let local = core.diffs().zip(crate::local_run::local_of(path));
     let menu = core.diffs().zip(crate::menu_run::menu_of(path));
-    let answered = if let Some((handle, ws)) = diff {
-        crate::diff_run::answer(handle, ws, query).await
+    let panel = core.diffs().zip(crate::diff_panel_run::panel_of(path));
+    if let Some((handle, ws)) = diff {
+        let rkyv = crate::diff_run::wants_rkyv(req.headers(), core.stamp().as_deref());
+        return crate::diff_run::answer(handle, ws, query, rkyv).await;
+    }
+    let answered = if let Some((handle, ws)) = panel {
+        crate::diff_panel_run::answer(handle, ws).await
     } else if let Some((handle, ws)) = local {
         local_view(handle, core.gh(), ws).await
     } else if let Some((handle, ws)) = menu {
@@ -793,6 +845,11 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
 async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
     if let Some(handle) = core.pr_diff().filter(|_| path == crate::pr_diff_run::PATH) {
         crate::pr_diff_run::answer(handle, query).await
+    } else if let Some(handle) = core
+        .pr_diff()
+        .filter(|_| path == crate::pr_threads_run::PATH)
+    {
+        crate::pr_threads_run::answer(handle, query).await
     } else if let Some(handle) = core.diffs().filter(|_| path == crate::thread_run::PATH) {
         crate::thread_run::answer(handle.root().to_path_buf()).await
     } else {
@@ -800,7 +857,10 @@ async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
     }
 }
 
-async fn local_read(core: &Core, route: &Route) -> Response<Body> {
+async fn local_read(core: &Core, route: &Route, req: Request<Incoming>) -> Response<Body> {
+    if matches!(route, Route::History) {
+        return history(core, req).await;
+    }
     let found = if matches!(route, Route::Analytics) {
         match core.analytics() {
             Some(analytics) => Some(analytics.read().await),
@@ -810,6 +870,33 @@ async fn local_read(core: &Core, route: &Route) -> Response<Body> {
         core.sweep().map(crate::sweep_run::SweepHandle::reply)
     };
     reply(&found.unwrap_or_else(|| Reply::json(404, &serde_json::json!({ "error": "not found" }))))
+}
+
+async fn history(core: &Core, req: Request<Incoming>) -> Response<Body> {
+    let Some(analytics) = core.analytics().cloned() else {
+        return reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        ));
+    };
+    let Ok(bytes) = Limited::new(req.into_body(), crate::history_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let tops = core.tops().clone();
+    let answered =
+        tokio::task::spawn_blocking(move || crate::history_run::answer(&analytics, &bytes, &tops))
+            .await;
+
+    reply(&answered.unwrap_or_else(|_| {
+        Reply::json(500, &serde_json::json!({ "error": "history call aborted" }))
+    }))
 }
 
 async fn pr_read(core: &Arc<Core>, route: &Route, req: &Request<Incoming>) -> Response<Body> {
@@ -827,7 +914,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::CiLogs => ci_logs(core, req).await,
         Route::WatchExpire => watch_expire(core),
         Route::WatchWake => watch_wake(core).await,
-        Route::Sweep | Route::Analytics => local_read(core, route).await,
+        Route::Sweep | Route::Analytics | Route::History => local_read(core, route, req).await,
         Route::GhRead => gh_read(core, req).await,
         Route::Action | Route::DiffView | Route::AgentEnsure => actions(core, route, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,
@@ -840,6 +927,8 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::WorklistResult
         | Route::PrListRows
         | Route::PrListResult
+        | Route::TopData
+        | Route::TopResult
         | Route::Top
         | Route::Perf
         | Route::View
@@ -946,7 +1035,9 @@ async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     }
     let held = core.worklist_store().rows();
     let lists = core.prlists().lists();
-    let answered = crate::view_run::answer(core.view()?, rest.to_owned(), held, lists).await?;
+    let tops = core.tops().all();
+    let answered =
+        crate::view_run::answer(core.view()?, rest.to_owned(), held, lists, tops).await?;
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")

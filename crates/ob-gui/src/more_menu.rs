@@ -12,7 +12,7 @@ use crate::pr_merge;
 use crate::status_bar::Server;
 
 pub(crate) const ARM: Duration = Duration::from_secs(5);
-const READING: &str = "still reading";
+const READING: &str = "reading\u{2026}";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum More {
@@ -61,14 +61,14 @@ impl More {
     pub(crate) const fn title(&self) -> &'static str {
         match self {
             Self::Editor => "Open in editor",
-            Self::Terminal => "Open in your terminal",
+            Self::Terminal => "Open in external terminal",
             Self::Item => "Open the work item",
             Self::Button(_) => "Button",
             Self::Model => "Model and effort",
             Self::Restart => "Restart the agent",
-            Self::Ready => "Ready for review or back to draft",
-            Self::Pr(_) => "Pull request",
-            Self::Freeze => "Freeze or thaw",
+            Self::Ready => "Mark ready for review or convert to draft",
+            Self::Pr(_) => "PR",
+            Self::Freeze => "Icebox or thaw",
             Self::CleanUp => "Clean up",
         }
     }
@@ -158,13 +158,13 @@ fn clean_up(facts: &Facts<'_>, down: Option<String>) -> Row {
     };
     let (reason, note) = match (down, unread(facts.menu)) {
         (Some(down), _) => (Some(down), None),
-        (None, Err(unknown)) => (Some("cannot tell yet".to_owned()), Some(unknown)),
+        (None, Err(unknown)) => (Some("workspace state not read".to_owned()), Some(unknown)),
         (None, Ok(menu)) => menu.kept.clone().map_or_else(
             || {
                 let note = "Everything is merged and saved. This removes the workspace.";
                 (None, Some(note.to_owned()))
             },
-            |kept| (Some("not yet".to_owned()), Some(kept)),
+            |kept| (Some("blocked".to_owned()), Some(kept)),
         ),
     };
 
@@ -177,16 +177,16 @@ fn clean_up(facts: &Facts<'_>, down: Option<String>) -> Row {
 fn ready(header: &Header, down: Option<String>) -> Row {
     let draft = crate::pr_header::lead(header).is_some_and(|pr| pr.draft);
     let label = if draft {
-        "Ready for review"
+        "Mark ready for review"
     } else {
-        "Back to draft"
+        "Convert to draft"
     };
     let reason = down.or_else(|| pr_merge::draft_call(header).err().map(str::to_owned));
 
     row(More::Ready, label, reason)
 }
 
-const PERSON_ONLY: &str = "person only";
+const PERSON_ONLY: &str = "only a person can do this";
 
 fn lead_pr<'a>(header: &'a Header, menu: &'a TopMenu) -> Option<(&'a HeaderPr, &'a TopMenuPr)> {
     let lead = crate::pr_header::lead(header)?;
@@ -227,7 +227,7 @@ pub(crate) fn pr_call(
     menu: &TopMenu,
     act: TopMenuPrAct,
 ) -> Result<ActionCall, String> {
-    let (shown, pr) = lead_pr(header, menu).ok_or("no pull request")?;
+    let (shown, pr) = lead_pr(header, menu).ok_or("no PR")?;
     if let Some(why) = held(shown, act) {
         return Err(why.to_owned());
     }
@@ -308,7 +308,7 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
             down.clone(),
         )
     }));
-    let frozen = card.iceboxed.then(|| "frozen".to_owned());
+    let frozen = card.iceboxed.then(|| "iceboxed".to_owned());
     rows.push(model(
         facts.settings,
         down.clone().or_else(|| frozen.clone()),
@@ -325,7 +325,7 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
             .flat_map(|(shown, pr)| pr.entries.iter().map(move |entry| (shown, entry)))
             .map(|(shown, entry)| pr_row(shown, entry, down.clone(), facts.under_agent)),
     );
-    let thaw = if card.iceboxed { "Thaw" } else { "Freeze" };
+    let thaw = if card.iceboxed { "Thaw" } else { "Icebox" };
     rows.push(row(More::Freeze, thaw, down.clone()));
     rows.push(clean_up(facts, down));
 
@@ -415,14 +415,14 @@ mod tests {
             told(&entries),
             [
                 ("Open in zed", None),
-                ("Open in your terminal", None),
+                ("Open in external terminal", None),
                 ("Open #7", None),
                 ("Run the check", None),
                 ("Model and effort", Some("no model to pick")),
                 ("Restart the agent", None),
-                ("Back to draft", Some("no pull request")),
-                ("Freeze", None),
-                ("Clean up", Some("not yet")),
+                ("Convert to draft", Some("no PR")),
+                ("Icebox", None),
+                ("Clean up", Some("blocked")),
             ]
         );
         assert_eq!(
@@ -493,7 +493,7 @@ mod tests {
             [
                 ("Update", None),
                 ("Rerun", Some("behind base")),
-                ("Auto", Some("person only")),
+                ("Auto", Some("only a person can do this")),
             ]
         );
     }
@@ -602,13 +602,16 @@ mod tests {
     #[test]
     fn nothing_is_offered_for_cleanup_until_the_menu_is_read() {
         let failed = Err("no view".to_owned());
-        for (read, why) in [(None, "still reading"), (Some(&failed), "no view")] {
+        for (read, why) in [(None, "reading…"), (Some(&failed), "no view")] {
             let entries = built(&card(false), Server::Connected, read);
             let clean_up = entries
                 .last()
                 .map(|row| (row.reason.as_deref(), row.note.as_deref()));
 
-            assert_eq!(clean_up, Some((Some("cannot tell yet"), Some(why))));
+            assert_eq!(
+                clean_up,
+                Some((Some("workspace state not read"), Some(why)))
+            );
         }
     }
 

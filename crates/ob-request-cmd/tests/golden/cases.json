@@ -686,7 +686,7 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m. If unanswered, it is declined and the agent continues with other work\nrequest    9ff634a697e9726540656d5ce78383c0",
+   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m. If unanswered, it is denied and the agent continues with other work\nrequest    9ff634a697e9726540656d5ce78383c0",
    "asked": []
   },
   {
@@ -697,7 +697,7 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m. If unanswered, it is declined and the agent continues with other work\nrequest    9ff634a697e9726540656d5ce78383c0",
+   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m. If unanswered, it is denied and the agent continues with other work\nrequest    9ff634a697e9726540656d5ce78383c0",
    "asked": []
   },
   {
@@ -1728,7 +1728,7 @@
    "code": 0,
    "text": "denied 9ff634a6",
    "asked": [
-    "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m. If unanswered, it is declined and the agent continues with other work\nrequest    9ff634a697e9726540656d5ce78383c0\n\nDeny this request? [y/N] "
+    "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m. If unanswered, it is denied and the agent continues with other work\nrequest    9ff634a697e9726540656d5ce78383c0\n\nDeny this request? [y/N] "
    ],
    "after": {
     "requests": {

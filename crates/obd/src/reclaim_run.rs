@@ -2,6 +2,7 @@
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
 use crate::pass;
+use crate::top_store::TopStore;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -182,7 +183,7 @@ fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
 /// A workspace's priority class rank from the classes of the root config and its top cache.
 fn ranks(
     root: &Path,
-    meta: &Path,
+    tops: &TopStore,
     snapshot: &usage::Snapshot,
 ) -> (HashMap<String, usize>, usize, usize) {
     let classes: Vec<Value> = ob_config::load_root_layers(&root.join("config.yml"))
@@ -207,18 +208,13 @@ fn ranks(
         .iter()
         .filter(|group| group.kind == GroupKind::Workspace)
         .map(|group| {
-            let priority =
-                fs::read_to_string(meta.join("top").join(format!("{}.json", group.name)))
-                    .ok()
-                    .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
-                    .and_then(|value| {
-                        value
-                            .get("priority")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned)
-                    })
-                    .unwrap_or_default();
-            (group.name.clone(), position(&priority).unwrap_or(fallback))
+            let rank = tops.get(&group.name).map_or(0, |top| {
+                top.get("priority")
+                    .and_then(Value::as_str)
+                    .and_then(position)
+                    .unwrap_or(fallback)
+            });
+            (group.name.clone(), rank)
         })
         .collect();
     (by_ws, fallback, classes.len())
@@ -287,6 +283,7 @@ pub struct Pass<'a> {
     pub taken: Option<&'a Taken>,
     pub previous: Option<&'a usage::Snapshot>,
     pub held: Option<&'a PressureState>,
+    pub tops: &'a TopStore,
     pub now: f64,
     pub dry_run: bool,
 }
@@ -318,6 +315,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         taken,
         previous,
         held,
+        tops,
         now,
         dry_run,
     } = *pass;
@@ -374,7 +372,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         None
     };
 
-    let (by_ws, fallback, class_count) = ranks(root, meta, snapshot);
+    let (by_ws, fallback, class_count) = ranks(root, tops, snapshot);
     let class_rank = move |ws: &str| by_ws.get(ws).copied().unwrap_or(fallback);
     let kept = RefCell::new(None);
     let store_pressure = |text_s: &PressureState| {

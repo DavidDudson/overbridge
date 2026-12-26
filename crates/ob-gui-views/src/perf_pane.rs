@@ -7,8 +7,10 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_checks::PerfChecks;
 use crate::perf_dashboard::{Dashboard, dashboard};
-use crate::perf_history::History;
+use crate::perf_history::{CallFilter, History};
+use crate::perf_machine::{self, MachinePanel};
 use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
@@ -47,14 +49,14 @@ const fn row(view: PerfView, label: &'static str) -> ViewRow {
 
 pub const GROUPS: [(&str, &[ViewRow]); 3] = [
     (
-        "Where your time goes",
+        "Time",
         &[
             row(PerfView::Dashboard, "Dashboard"),
             row(PerfView::Sessions, "Sessions"),
         ],
     ),
     (
-        "What the machine is doing",
+        "Resources",
         &[
             row(PerfView::Usage, "Usage"),
             row(PerfView::Machine, "Machine"),
@@ -62,7 +64,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
         ],
     ),
     (
-        "What's slow or broken",
+        "Failures and latency",
         &[
             row(PerfView::Checks, "Checks"),
             row(PerfView::CheckRuns, "Check runs"),
@@ -85,10 +87,7 @@ impl PerfView {
 
     #[must_use]
     pub const fn windowed(self) -> bool {
-        !matches!(
-            self,
-            Self::Machine | Self::Procs | Self::Checks | Self::Findings
-        )
+        !matches!(self, Self::Procs | Self::Checks | Self::Findings)
     }
 
     fn next(self) -> Self {
@@ -124,7 +123,7 @@ const COLUMNS: [Column; 7] = [
         kind: Kind::Number,
     },
     Column {
-        title: "Not",
+        title: "Not actioned",
         kind: Kind::Number,
     },
     Column {
@@ -150,9 +149,11 @@ pub struct PerfPane {
     findings: usize,
     section: usize,
     by: SessionsBy,
+    calls: CallFilter,
     tables: BTreeMap<(PerfView, usize), TableState>,
     procs: ProcTree,
     reload: bool,
+    checks: PerfChecks,
 }
 
 struct Sheet {
@@ -177,8 +178,22 @@ impl PerfPane {
     }
 
     #[must_use]
-    pub const fn view_keys(&self) -> [ViewKey; 3] {
-        [ViewKey::Perf(self.window), ViewKey::Stats, ViewKey::Procs]
+    pub const fn view_keys(&self) -> [ViewKey; 4] {
+        [
+            ViewKey::Perf(self.window),
+            ViewKey::Stats,
+            ViewKey::Procs,
+            ViewKey::Checks,
+        ]
+    }
+
+    #[must_use]
+    pub const fn checks(&self) -> &PerfChecks {
+        &self.checks
+    }
+
+    pub const fn checks_mut(&mut self) -> &mut PerfChecks {
+        &mut self.checks
     }
 
     pub const fn show(&mut self, view: PerfView) {
@@ -207,6 +222,15 @@ impl PerfPane {
         self.by = by;
     }
 
+    #[must_use]
+    pub const fn call_filter(&self) -> CallFilter {
+        self.calls
+    }
+
+    pub const fn filter_calls(&mut self, filter: CallFilter) {
+        self.calls = filter;
+    }
+
     pub const fn reload(&mut self) {
         self.reload = true;
     }
@@ -229,14 +253,20 @@ impl PerfPane {
             self.procs.click(id);
             return;
         }
-        self.state().select(id);
+        if self.view == PerfView::Checks {
+            self.checks.select(id);
+        } else {
+            self.state().select(id);
+        }
     }
 
     pub fn sort_by(&mut self, column: usize) {
         if self.view == PerfView::Procs {
             return;
         }
-        if let Some(sheet) = self.sheet() {
+        if self.view == PerfView::Checks {
+            self.checks.sort_by(column);
+        } else if let Some(sheet) = self.sheet() {
             self.state().sort_by(sheet.columns, column);
         }
     }
@@ -254,7 +284,7 @@ impl PerfPane {
     }
 
     fn columns(&self) -> &'static [Column] {
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             return list.columns();
         }
         if self.view == PerfView::Sessions {
@@ -271,7 +301,7 @@ impl PerfPane {
     }
 
     fn sheet(&self) -> Option<Sheet> {
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             return Some(Sheet {
                 columns: list.columns(),
                 rows: list.rows(self.perf.model()?),
@@ -341,6 +371,8 @@ impl PerfPane {
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
         if *key == ViewKey::Procs {
             self.procs.refresh(fetch, key) && self.view == PerfView::Procs
+        } else if *key == ViewKey::Checks {
+            self.checks.refresh(fetch, key)
         } else if *key == ViewKey::Stats {
             self.stats.refresh(fetch, key)
         } else {
@@ -353,6 +385,9 @@ impl PerfPane {
         if self.view == PerfView::Procs {
             return Some(self.procs.table());
         }
+        if self.view == PerfView::Checks {
+            return self.checks.table();
+        }
         let Sheet { columns, rows } = self.sheet()?;
         let unsorted = TableState::default();
         let state = self.tables.get(&self.slot()).unwrap_or(&unsorted);
@@ -364,6 +399,9 @@ impl PerfPane {
     pub fn notes(&self) -> Vec<ViewLine> {
         if self.view == PerfView::Procs {
             return self.procs.notes();
+        }
+        if self.view == PerfView::Checks {
+            return self.checks.notes();
         }
         let (error, waiting) = if self.view == PerfView::Findings {
             (self.stats.error(), self.stats.model().is_none())
@@ -383,29 +421,35 @@ impl PerfPane {
     }
 
     fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             return self.sheet()?.rows.is_empty().then(|| list.empty());
         }
         if self.view == PerfView::Usage {
             let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
             return none
-                .then_some("no samples yet. The server records every perf.usage-interval-seconds");
+                .then_some("No samples yet. The server records every perf.usage-interval-seconds");
+        }
+        if self.view == PerfView::Machine {
+            let none = self.perf.model()?.machine.is_none() && errors.is_empty();
+            return none.then_some(
+                "No machine samples in this window. The server records every perf.usage-interval-seconds",
+            );
         }
         if self.view == PerfView::Dashboard {
             if waiting {
-                return errors.is_empty().then_some("reading the history");
+                return errors.is_empty().then_some("Reading history\u{2026}");
             }
             return self
                 .dashboard()?
                 .tiles
                 .is_empty()
-                .then_some("no history yet. It fills as Claude and checks run");
+                .then_some("No history yet. It fills as Claude and checks run");
         }
         if !matches!(self.view, PerfView::Findings | PerfView::Sessions) {
-            return Some("not in the window yet: see ob perf");
+            return Some("Not in this window yet: run `overbridge perf`");
         }
         if waiting {
-            return errors.is_empty().then_some("no stats yet");
+            return errors.is_empty().then_some("No stats yet");
         }
         if self.view != PerfView::Sessions {
             return None;
@@ -422,11 +466,19 @@ impl PerfPane {
     }
 
     #[must_use]
+    pub fn machine(&self) -> Option<MachinePanel> {
+        self.perf
+            .model()
+            .filter(|_| self.view == PerfView::Machine)
+            .and_then(perf_machine::panel)
+    }
+
+    #[must_use]
     pub fn footer(&self) -> Vec<ViewLine> {
         if self.view == PerfView::Procs {
             return self.procs.footer();
         }
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             let picked = self
                 .table()
                 .and_then(|table| table.rows.into_iter().nth(table.selected?));
@@ -445,7 +497,7 @@ impl PerfPane {
         let mut out = Vec::new();
         let given = reasons(stats);
         if !given.is_empty() {
-            out.push(ViewLine::plain("not actioned because", Token::InkMuted));
+            out.push(ViewLine::plain("Reasons not actioned", Token::InkMuted));
             out.extend(given.iter().map(|row| {
                 ViewLine::plain(
                     format!("{:>6}  {}", row.count, clean(&row.reason)),
@@ -526,18 +578,22 @@ fn stat_row(line: &StatLine<'_>) -> Row {
 
 impl Pane<Vec<ViewLine>> for PerfPane {
     fn title(&self) -> String {
-        "perf".to_owned()
+        "Perf".to_owned()
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         if self.view == PerfView::Procs && self.procs.key(key) == KeyOutcome::Consumed {
             return KeyOutcome::Consumed;
         }
-        if self.view == PerfView::Dashboard && self.dashboard_key(&key_name(key)) {
+        let name = key_name(key);
+        if self.view == PerfView::Checks && !matches!(name.as_str(), "v" | "r" | "w") {
+            return self.checks.key(key);
+        }
+        if self.view == PerfView::Dashboard && self.dashboard_key(&name) {
             return KeyOutcome::Consumed;
         }
 
-        match key_name(key).as_str() {
+        match name.as_str() {
             " " | "t" => {}
             "v" => self.view = self.view.next(),
             "w" => {
@@ -551,6 +607,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                     self.by = self.by.other();
                 }
             }
+            "tab" if self.view == PerfView::Calls => self.calls = self.calls.next(),
             "tab" => {
                 self.findings = self
                     .findings
@@ -682,12 +739,38 @@ mod tests {
         let first = path(&pane);
         press(&mut pane, "w");
         let next = path(&pane);
-        pane.show(PerfView::Machine);
+        pane.show(PerfView::Procs);
         press(&mut pane, "w");
 
         assert_eq!(
             (first.as_str(), next.as_str(), path(&pane).as_str()),
             ("/view/perf/24h", "/view/perf/7d", "/view/perf/7d")
+        );
+    }
+
+    #[test]
+    fn the_machine_view_draws_the_picked_window_and_says_when_it_has_no_samples() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Machine);
+        press(&mut pane, "w");
+        let key = ViewKey::Perf(PerfWindow::Week);
+
+        pane.refresh(&Canned(PERF.to_owned()), &key);
+        let drawn = pane.machine().map(|panel| panel.graphs.len());
+        let mut bare: Perf = serde_json::from_str(PERF).unwrap();
+        bare.machine = None;
+        pane.refresh(&Canned(serde_json::to_string(&bare).unwrap()), &key);
+        let notes: Vec<String> = pane
+            .notes()
+            .iter()
+            .map(|line| line.spans.iter().map(|span| span.text.as_str()).collect())
+            .collect();
+
+        assert_eq!((drawn, pane.machine()), (Some(4), None));
+        assert!(
+            notes
+                .last()
+                .is_some_and(|note| note.starts_with("No machine samples in this window"))
         );
     }
 

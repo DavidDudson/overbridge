@@ -11,10 +11,13 @@ use serde::{Deserialize, Serialize};
 use crate::agent::TurnSummary;
 
 pub mod check_queue;
+pub mod checks;
 mod figure;
+mod hide;
 pub mod perf;
 
 pub use figure::Figure;
+pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 
 wire_enum! {
     AgentState from crate::agent::AgentState {
@@ -173,28 +176,20 @@ pub struct Changed {
     pub seq: Option<u64>,
 }
 
-wire_enum! {
-    /// Why a file or a change block of a diff is not worth reading (`ob_diff::Noise`).
-    HideReason {
-        Format => "format",
-        Imports => "imports",
-        Moved => "moved",
-        Comments => "comments",
-        Generated => "generated",
-        Renamed => "renamed",
-        Mode => "mode",
-        Tests => "tests",
-        Repeated => "repeated",
-        Docs => "docs",
-        Identifiers => "identifiers",
-        Threaded => "threaded",
-        Modifiers => "modifiers",
-        Mirrors => "mirrors",
-    }
-}
-
 /// What the noise analysis says about one repo's diff, sent with its text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffNotes {
     /// The files of the diff, in the order of its text.
@@ -218,7 +213,19 @@ const fn default_relaxed_context() -> u32 {
 }
 
 /// One file of a diff.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct FileNote {
     /// The new path.
@@ -236,14 +243,38 @@ pub struct FileNote {
 }
 
 /// One hunk of a file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct HunkNote {
     /// One per change block: each run of added and removed lines between context lines, in order.
     pub blocks: Vec<BlockNote>,
 }
 
 /// One change block.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct BlockNote {
     /// Why it is hidden; absent when it is shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -254,7 +285,19 @@ pub struct BlockNote {
 }
 
 /// How much of a repo's diff there is, and how much is left to read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 #[serde(rename_all = "camelCase")]
 pub struct DiffCounts {
     pub files: u64,
@@ -267,7 +310,20 @@ pub struct DiffCounts {
 }
 
 /// What one reason hid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug, Clone, Copy))]
 pub struct HiddenCount {
     pub reason: HideReason,
     /// Files hidden whole.
@@ -799,6 +855,13 @@ pub struct Top {
     pub state: Option<StateCard>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedBlocker {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+}
+
 /// One work item of the worklist.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -812,6 +875,10 @@ pub struct WorkRow {
     pub status: WorkStatus,
     pub labels: Vec<String>,
     pub blocked_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finished_blockers: Vec<FinishedBlocker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtask_progress: Option<EpicProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1031,6 +1098,16 @@ pub struct PrReviewEnv {
     pub kept: u64,
     /// All findings held.
     pub held: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReviewProgress>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reapproval {
+    pub commit: String,
+    pub dismissed: bool,
 }
 
 /// One PR of a triage list.
@@ -1084,6 +1161,8 @@ pub struct PrRow {
     /// Present only when the row is silenced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silenced: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reapproval: Option<Reapproval>,
     /// Reviews list: the review environment opened for this PR.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<PrReviewEnv>,
@@ -1487,7 +1566,20 @@ pub struct Proposals {
 }
 
 /// A line range the agent flagged for the reviewer.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct Risk {
     pub repo: String,
     pub file: String,
@@ -1538,7 +1630,26 @@ pub struct HeldFindings {
     /// ISO time they were held.
     pub at: String,
     pub summary: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub does: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checked: Vec<HeldCheck>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub skim: String,
     pub findings: Vec<HeldFinding>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldCheck {
+    pub check: String,
+    pub result: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewProgress {
+    pub done: u64,
+    pub total: u64,
 }
 
 /// `GET /view/held/<ws>`: a review workspace's PR and what is held for it.
@@ -1559,9 +1670,40 @@ pub struct HeldReview {
     /// Absent until the panel has held its findings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<HeldFindings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReviewProgress>,
     /// Whether the PR moved past the held head; absent when that is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_commits: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrThreadComment {
+    pub author: String,
+    pub bot: bool,
+    pub at: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrThread {
+    pub id: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    pub old: bool,
+    pub resolved: bool,
+    pub outdated: bool,
+    pub comments: Vec<PrThreadComment>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrThreads {
+    pub threads: Vec<PrThread>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// One repo's part of a workspace diff.
@@ -1587,6 +1729,18 @@ pub struct RepoDiff {
 pub struct Diff {
     /// Each repo of the workspace, in name order.
     pub repos: Vec<RepoDiff>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiffPanel {
+    pub seq: u64,
+    pub open: bool,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub repos: Vec<RepoDiff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A commit no remote branch holds.

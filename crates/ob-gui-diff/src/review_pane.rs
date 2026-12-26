@@ -23,9 +23,9 @@ const LIST_KEYS: [Action; 9] = [
 
 /// Chunk view rows spent on title, place, risk, note and footer.
 const CHROME_ROWS: usize = 5;
-const EMPTY_REVIEW: &str = "no committed changes against the branch base";
-const LOADING: &str = "loading the branch diff";
-const LOADING_WAIT: &str = "the branch diff is still loading";
+const EMPTY_REVIEW: &str = "No committed changes against the branch base";
+const LOADING: &str = "Loading branch diff…";
+const LOADING_WAIT: &str = "Branch diff still loading…";
 
 /// The pane runs nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,7 +184,7 @@ impl ReviewPane {
             }
             Err(why) => {
                 open.chunks = Vec::new();
-                open.failed = Some(format!("could not load the branch diff of {ws}: {why}"));
+                open.failed = Some(format!("Could not load the branch diff of {ws}: {why}"));
             }
         }
     }
@@ -208,7 +208,7 @@ impl ReviewPane {
         if let Err(why) = result {
             if matches!(pending, Pending::Hide) {
                 self.open = None;
-                self.notice = format!("approved, but obd did not hide the row: {why}");
+                self.notice = format!("Approved, but the server did not hide the row: {why}");
             } else {
                 self.notice = why;
             }
@@ -216,7 +216,7 @@ impl ReviewPane {
         }
         match pending {
             Pending::Approve { ws, since } => {
-                self.notice = format!("approved: {ws} runs {}", crate::review::SHIP_PROMPT);
+                self.notice = format!("Approved: {ws} runs {}", crate::review::SHIP_PROMPT);
                 self.pending = Some(Pending::Hide);
                 self.effects
                     .push(Effect::Run(Outbound::Approve { ws, since }));
@@ -228,7 +228,7 @@ impl ReviewPane {
                 if let Some(open) = self.open.as_mut() {
                     open.notes.retain(|key, _| !keys.contains(key));
                     self.list.keep_notes(&open.ws, open.notes.clone());
-                    self.notice = format!("sent {} to {}", plural(keys.len(), "note"), open.ws);
+                    self.notice = format!("Sent {} to {}", plural(keys.len(), "note"), open.ws);
                 }
             }
         }
@@ -383,7 +383,7 @@ impl ReviewPane {
         };
         match found.map(|(index, _)| index) {
             Some(index) => open.go_to(index),
-            None => self.say("no more risky chunks that way"),
+            None => self.say("No more risky chunks that way"),
         }
     }
 
@@ -403,7 +403,7 @@ impl ReviewPane {
         if open.loading {
             self.say(LOADING_WAIT);
         } else if open.failed.is_some() {
-            self.say("part of the diff did not load, so it cannot be approved: r reloads");
+            self.say("Part of the diff did not load, so it cannot be approved: r refreshes");
         } else if unsent > 0 {
             self.notice = format!(
                 "{}: s sends them, or clear each with c and an empty line",
@@ -411,7 +411,7 @@ impl ReviewPane {
             );
         } else if self.stale() {
             self.notice = format!(
-                "{} changed since this review opened (a commit, PR or cleared mark): r reloads the diff",
+                "{} changed since this review opened (a commit, PR or cleared mark): r refreshes the diff",
                 open.ws
             );
         } else if let Some(out) = self.list.approve() {
@@ -429,10 +429,10 @@ impl ReviewPane {
         };
         let notes = notes_in(&open.chunks, &open.notes);
         if notes.is_empty() {
-            self.say("no notes to send: c adds one to this chunk");
+            self.say("No notes to send: c adds one to this chunk");
         } else if self.stale() {
             self.notice = format!(
-                "{} changed since this review opened: r reloads the diff",
+                "{} changed since this review opened: r refreshes the diff",
                 open.ws
             );
         } else if let Some(out) = self.list.send(&notes) {
@@ -487,7 +487,7 @@ impl ReviewPane {
         match open.chunk().map(Chunk::key) {
             Some(key) => open.input = Some(open.notes.get(&key).cloned().unwrap_or_default()),
             None => {
-                self.say("a note needs a chunk of the diff, not a failed load: r reloads");
+                self.say("A note needs a chunk of the diff, not a failed load: r refreshes");
             }
         }
     }
@@ -579,8 +579,8 @@ impl ReviewPane {
 impl Pane<ReviewView> for ReviewPane {
     fn title(&self) -> String {
         self.open.as_ref().map_or_else(
-            || "local review".to_owned(),
-            |open| format!("local review · {}", open.ws),
+            || "Local review".to_owned(),
+            |open| format!("Local review · {}", open.ws),
         )
     }
 
@@ -748,7 +748,7 @@ mod tests {
             ReviewView::List {
                 lines: Vec::new(),
                 selected: 0,
-                notice: "approved: w1 runs /ship-pr".to_owned(),
+                notice: "Approved: w1 runs /ship-pr".to_owned(),
             }
         );
     }
@@ -771,7 +771,7 @@ mod tests {
                     risks: 0,
                 }],
                 selected: 0,
-                notice: "approved, but obd did not hide the row: actions are off".to_owned(),
+                notice: "Approved, but the server did not hide the row: actions are off".to_owned(),
             }
         );
     }
@@ -785,7 +785,7 @@ mod tests {
         match pane.view() {
             ReviewView::Chunk(chunk) => assert_eq!(
                 chunk.notice,
-                "w1 changed since this review opened (a commit, PR or cleared mark): r reloads the diff"
+                "w1 changed since this review opened (a commit, PR or cleared mark): r refreshes the diff"
             ),
             ReviewView::List { .. } => panic!("the review closed"),
         }
@@ -837,7 +837,7 @@ mod tests {
         press(&mut pane, &["c", "x", "escape"]);
         assert_eq!(counts(&mut pane), "chunk 2 of 2 · 1 risky · 0 notes");
         press(&mut pane, &["q"]);
-        assert_eq!(pane.title(), "local review");
+        assert_eq!(pane.title(), "Local review");
     }
 
     #[test]
@@ -907,6 +907,6 @@ mod tests {
         pane.set_rows(vec![row("w2", "t1", false, Vec::new())]);
         press(&mut pane, &["r"]);
         assert_eq!(pane.take_effects(), Vec::new());
-        assert_eq!(pane.title(), "local review");
+        assert_eq!(pane.title(), "Local review");
     }
 }

@@ -26,6 +26,7 @@ struct Fake {
     opened: Vec<String>,
     held: Option<Held>,
     posted: Vec<(ReviewEvent, bool)>,
+    next_held: Option<Held>,
 }
 
 fn row(repo: &str, number: u64, extra: &serde_json::Value) -> PrRow {
@@ -127,7 +128,13 @@ impl Reviews for Fake {
 
 impl Feedback for Fake {
     fn read_held(&mut self, _ws: &str) -> Option<Held> {
-        self.held.clone()
+        let now = self.held.clone();
+
+        if let Some(next) = self.next_held.take() {
+            self.held = Some(next);
+        }
+
+        now
     }
 
     fn write_held(&mut self, _ws: &str, held: &Held) -> bool {
@@ -200,6 +207,7 @@ fn fake() -> Fake {
             at: "2026-12-01T00:00:00Z".to_owned(),
             summary: String::new(),
             findings: vec![finding()],
+            extra: Box::default(),
         }),
         ..Fake::default()
     }
@@ -213,6 +221,20 @@ fn an_empty_cache_starts_a_refresh_of_each_table() {
         pane.host().refreshed,
         vec![(Table::Prs, false), (Table::Reviews, false)]
     );
+}
+
+#[test]
+fn a_toggle_made_elsewhere_is_not_overwritten() {
+    let mut host = fake();
+    let mut elsewhere = host.held.clone().expect("held");
+    elsewhere.findings[0].keep = false;
+    host.next_held = Some(elsewhere.clone());
+    let mut pane = PrPane::new(host, Table::Reviews);
+
+    press(&mut pane, &["P", " "]);
+
+    assert!(screen(&pane).contains("the feedback was refreshed"));
+    assert_eq!(pane.host().held, Some(elsewhere));
 }
 
 #[test]

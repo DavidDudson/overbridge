@@ -1,0 +1,104 @@
+{
+  "view": "runs",
+  "window": "24h",
+  "columns": [
+    {
+      "label": "ended",
+      "numeric": true,
+      "startsAsc": true
+    },
+    {
+      "label": "workspace",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "repo",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "result",
+      "numeric": false,
+      "startsAsc": false
+    },
+    {
+      "label": "wait",
+      "numeric": true,
+      "startsAsc": false
+    },
+    {
+      "label": "run",
+      "numeric": true,
+      "startsAsc": false
+    },
+    {
+      "label": "context",
+      "numeric": true,
+      "startsAsc": false
+    },
+    {
+      "label": "command",
+      "numeric": false,
+      "startsAsc": false
+    }
+  ],
+  "rows": [
+    {
+      "key": "fix-login@3000",
+      "cells": [
+        "5m00s ago",
+        "fix-login",
+        "web",
+        "✓ ok",
+        "0s",
+        "12s",
+        "+300",
+        "nx test web"
+      ],
+      "sort": [
+        -3000,
+        "fix-login",
+        "web",
+        "✓ ok",
+        0,
+        12000,
+        300,
+        "nx test web"
+      ],
+      "tone": "ok",
+      "running": false,
+      "failed": false,
+      "retried": false,
+      "ms": 12000
+    },
+    {
+      "key": "dark-mode@2000",
+      "cells": [
+        "9m00s ago",
+        "dark-mode",
+        "api",
+        "✗ exit 1",
+        "4s",
+        "1m35s",
+        "-",
+        "cargo test -p api"
+      ],
+      "sort": [
+        -2000,
+        "dark-mode",
+        "api",
+        "✗ exit 1",
+        4000,
+        95000,
+        null,
+        "cargo test -p api"
+      ],
+      "tone": "failed",
+      "running": false,
+      "failed": true,
+      "retried": true,
+      "ms": 95000
+    }
+  ]
+}

@@ -37,6 +37,7 @@ mod plan_tests;
 mod post;
 #[cfg(test)]
 mod post_tests;
+mod progress;
 mod stats;
 #[cfg(test)]
 mod stats_tests;
@@ -53,6 +54,8 @@ use serde_json::Value;
 use crate::{Exit, Io};
 use ob_findings::held::{Held, Read, Which, kept, read_held, toggled, write_held};
 
+const NOTES: &str = "notes.json";
+
 const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
        overbridge review aggregate <dir> [--own | --theirs]
        overbridge review coderabbit <dir>
@@ -60,9 +63,9 @@ const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] 
        overbridge review mark
        overbridge review hold <dir> [--summary <text>]
        overbridge review show [--ws <name>]
-       overbridge review toggle <id>...|all [--keep | --drop] [--ws <name>]
-       overbridge review post [--request-changes] [--dry-run] [--force] [--ws <name>]
-       overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]";
+       overbridge review toggle <id>...|all [--keep | --drop] [--at <held at>] [--ws <name>]
+       overbridge review post [--request-changes] [--dry-run] [--force] [--at <held at>] [--ws <name>]
+       overbridge review approve [--with-comments] [--dry-run] [--force] [--at <held at>] [--ws <name>]";
 
 /// The refusal `overbridge: <message>` and exit 1.
 pub(super) fn fail(io: &mut Io<'_>, message: &str) -> Exit {
@@ -80,6 +83,7 @@ pub(super) fn usage(io: &mut Io<'_>) -> Exit {
 struct Args<'a> {
     ws: Option<&'a str>,
     keep: Option<bool>,
+    at: Option<&'a str>,
     words: Vec<&'a str>,
 }
 
@@ -88,6 +92,7 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
     let mut found = Args {
         ws: None,
         keep: None,
+        at: None,
         words: Vec::new(),
     };
     let (mut keep, mut drop) = (false, false);
@@ -96,6 +101,7 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
     while let Some(arg) = rest.next() {
         match arg {
             "--ws" => found.ws = Some(rest.next().filter(|value| !value.starts_with('-'))?),
+            "--at" => found.at = Some(rest.next().filter(|value| !value.starts_with('-'))?),
             "--keep" => keep = true,
             "--drop" => drop = true,
             inline if inline.starts_with("--ws=") => found.ws = inline.strip_prefix("--ws="),
@@ -192,7 +198,8 @@ fn print(io: &mut Io<'_>, text: &str) -> Exit {
 const NAME_ONE: &str = "name a review environment with --ws <name>";
 
 fn show(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Some(asked) = parse(args).filter(|asked| asked.words.is_empty() && asked.keep.is_none())
+    let Some(asked) = parse(args)
+        .filter(|asked| asked.words.is_empty() && asked.keep.is_none() && asked.at.is_none())
     else {
         return usage(io);
     };
@@ -236,6 +243,12 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, NAME_ONE);
     };
     let meta = env.meta();
+    let Some(_held) = hold::lock(&meta) else {
+        return fail(
+            io,
+            &format!("the feedback held for {ws} is busy: try again"),
+        );
+    };
     let current = match read_held(&meta, &ws) {
         Read::Held(current) => current,
         Read::NotHeld => return fail(io, &format!("nothing is held for {ws}")),
@@ -243,6 +256,13 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             return fail(io, &format!("the feedback held for {ws} cannot be read"));
         }
     };
+
+    if asked.at.is_some_and(|at| at != current.at) {
+        return fail(
+            io,
+            &format!("the feedback for {ws} was held again: read it before toggling"),
+        );
+    }
 
     if let Which::Ids(ids) = &which
         && ids

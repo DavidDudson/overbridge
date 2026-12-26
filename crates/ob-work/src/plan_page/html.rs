@@ -128,7 +128,7 @@ pub(super) fn page(plan: &Plan, media: &Media) -> String {
     let detail = [
         section("Steps", &list("ol", &plan.steps)),
         section("Assumptions", &list("ul", &plan.assumptions)),
-        section("Not doing", &list("ul", &plan.not_doing)),
+        section("Out of scope", &list("ul", &plan.not_doing)),
     ]
     .concat();
     let body = [
@@ -154,7 +154,7 @@ pub(super) fn page(plan: &Plan, media: &Media) -> String {
 <style>{STYLE}</style>
 <h1>{title}</h1>
 <p class="goal">{goal}</p>
-{body}<details><summary>Steps and assumptions</summary>
+{body}<details><summary>Steps, assumptions, out of scope</summary>
 {detail}</details>
 </html>
 "#,

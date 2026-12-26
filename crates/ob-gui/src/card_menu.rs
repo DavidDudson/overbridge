@@ -30,19 +30,19 @@ pub(crate) fn choices(card: &Card, listed: bool, server: Server) -> [Choice; 6] 
         reason,
     };
     let no_address = match (pull_request(card), listed) {
-        (None, _) => Some("no pull request"),
-        (Some(_), false) => Some("not in your PR lists"),
+        (None, _) => Some("no PR"),
+        (Some(_), false) => Some("not in PR lists"),
         (Some(_), true) => None,
     };
     let offline = (server == Server::Disconnected).then_some(DOWN);
-    let frozen = offline.or_else(|| card.iceboxed.then_some("frozen"));
-    let thawed = offline.or_else(|| (!card.iceboxed).then_some("not frozen"));
+    let frozen = offline.or_else(|| card.iceboxed.then_some("iceboxed"));
+    let thawed = offline.or_else(|| (!card.iceboxed).then_some("not iceboxed"));
 
     [
         of("Open in editor", Action::Edit, None),
-        of("Open pull request", Action::Open, no_address),
+        of("Open PR", Action::Open, no_address),
         of(RESTART, Action::Restart, frozen),
-        of("Freeze", Action::Freeze, frozen),
+        of("Icebox", Action::Freeze, frozen),
         of("Thaw", Action::Freeze, thawed),
         of("Remove workspace…", Action::Dismiss, offline),
     ]
@@ -100,17 +100,17 @@ mod tests {
             (
                 card(Some(7), false),
                 true,
-                [None, None, None, None, Some("not frozen"), None],
+                [None, None, None, None, Some("not iceboxed"), None],
             ),
             (
                 card(Some(7), false),
                 false,
                 [
                     None,
-                    Some("not in your PR lists"),
+                    Some("not in PR lists"),
                     None,
                     None,
-                    Some("not frozen"),
+                    Some("not iceboxed"),
                     None,
                 ],
             ),
@@ -119,9 +119,9 @@ mod tests {
                 false,
                 [
                     None,
-                    Some("no pull request"),
-                    Some("frozen"),
-                    Some("frozen"),
+                    Some("no PR"),
+                    Some("iceboxed"),
+                    Some("iceboxed"),
                     None,
                     None,
                 ],

@@ -133,7 +133,10 @@ struct Claimed {
 pub(crate) struct Lookup<'a> {
     pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
     pub(crate) gh: Option<Gh<'a>>,
+    pub(crate) tops: &'a Tops<'a>,
 }
+
+pub type Tops<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 
 /// For `ws`, or every workspace with history: a workspace claimed in `state.json` has links built from the claims, the top cache and the git remote, any other the saved snapshot.
 ///
@@ -145,7 +148,7 @@ fn links_of(
     lookup: Lookup<'_>,
     keep: bool,
 ) -> std::io::Result<Vec<(String, Value)>> {
-    let Lookup { slug, gh } = lookup;
+    let Lookup { slug, gh, tops } = lookup;
     let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => Some(serde_json::from_str(&text)?),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
@@ -160,6 +163,7 @@ fn links_of(
         root: meta.parent().ok_or(std::io::ErrorKind::NotFound)?,
         slug,
         gh,
+        tops,
     };
     let mut out = Vec::new();
 
@@ -237,8 +241,13 @@ fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
 }
 
 /// From `date +%z`; only the queue view reads it.
-fn utc_offset_minutes() -> Option<f64> {
-    let out = Command::new("date")
+fn utc_offset_minutes(tz: Option<&str>) -> Option<f64> {
+    let mut date = Command::new("date");
+    match tz {
+        Some(tz) => date.env("TZ", tz),
+        None => date.env_remove("TZ"),
+    };
+    let out = date
         .arg("+%z")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -304,8 +313,8 @@ fn task_counts(
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
-pub fn fold_perf(meta: &Path, count: CountTasks) -> Result<String, Declined> {
-    fold_perf_from(meta, &store::Files(meta), count)
+pub fn fold_perf(meta: &Path, count: CountTasks, tops: &Tops<'_>) -> Result<String, Declined> {
+    fold_perf_from(meta, &store::Files(meta), count, tops)
 }
 
 /// # Errors
@@ -314,6 +323,7 @@ pub fn fold_perf_from(
     meta: &Path,
     logs: &dyn store::Logs,
     count: CountTasks,
+    tops: &Tops<'_>,
 ) -> Result<String, Declined> {
     let root = meta
         .parent()
@@ -327,6 +337,7 @@ pub fn fold_perf_from(
         Lookup {
             slug: &remote_slug,
             gh: None,
+            tops,
         },
         false,
     )
@@ -335,7 +346,8 @@ pub fn fold_perf_from(
         prices: settings.prices.clone(),
         links: Ordered::from_entries(links),
         max_parallel: max_parallel(root, meta),
-        utc_offset_minutes: utc_offset_minutes().unwrap_or_default(),
+        utc_offset_minutes: utc_offset_minutes(std::env::var("TZ").ok().as_deref())
+            .unwrap_or_default(),
         usage_gap_ms: settings.usage_interval_seconds.max(USAGE_PASS_MS / 1000.0)
             * 1000.0
             * GAP_INTERVALS,
@@ -356,7 +368,7 @@ pub fn fold_perf_from(
 ///
 /// # Errors
 /// The state cannot be read: no snapshot was written.
-pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
+pub fn snapshot_links(meta: &Path, ws: &str, held: Option<&Value>) -> Result<(), Declined> {
     links_of(
         meta,
         Some(ws),
@@ -364,6 +376,7 @@ pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
         Lookup {
             slug: &remote_slug,
             gh: None,
+            tops: &|_| held.cloned(),
         },
         true,
     )
@@ -391,14 +404,29 @@ pub fn review_stats(
 
 /// Always answers.
 #[must_use]
-pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
+pub fn serve_cli(argv: &[String], meta: &Path, tops: &Tops<'_>) -> Served {
+    let tz = std::env::var("TZ").ok();
+
+    serve_logs(argv, meta, &store::Files(meta), tz.as_deref(), tops)
+}
+
+#[must_use]
+pub fn serve_logs(
+    argv: &[String],
+    meta: &Path,
+    logs: &dyn store::Logs,
+    tz: Option<&str>,
+    tops: &Tops<'_>,
+) -> Served {
     serve_ran(
         argv,
         meta,
+        logs,
         now_ms(),
         &Probe {
-            offset: &utc_offset_minutes,
+            offset: &|| utc_offset_minutes(tz),
             slug: &remote_slug,
+            tops,
         },
     )
 }
@@ -407,6 +435,7 @@ pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
 pub struct Probe<'a> {
     pub offset: &'a dyn Fn() -> Option<f64>,
     pub slug: &'a dyn Fn(&Path) -> Option<String>,
+    pub tops: &'a Tops<'a>,
 }
 
 impl fmt::Debug for Probe<'_> {
@@ -442,12 +471,18 @@ fn remote_slug(dir: &Path) -> Option<String> {
 /// None on a non-zero exit or any stderr.
 #[must_use]
 pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Option<String> {
-    let served = serve_ran(argv, meta, now, probe);
+    let served = serve_ran(argv, meta, &store::Files(meta), now, probe);
 
     (served.code == 0 && served.err.is_empty()).then_some(served.out)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
+pub struct Asked {
+    pub argv: Vec<String>,
+    pub tz: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct Served {
     pub code: i32,
     pub out: String,
@@ -466,7 +501,13 @@ impl Served {
 
 /// Always answers: a bad flag, usage error, unknown workspace or unreadable file is `overbridge: <message>` on stderr and exit 1.
 #[must_use]
-pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
+pub(crate) fn serve_ran(
+    argv: &[String],
+    meta: &Path,
+    logs: &dyn store::Logs,
+    now: f64,
+    probe: &Probe<'_>,
+) -> Served {
     let Some(opts) = parse(argv) else {
         return Served::failed(views::USAGE);
     };
@@ -483,26 +524,31 @@ pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_
         return Served::failed(&format!("no history for {ws}"));
     }
 
-    match answer(&opts, &plan, meta, now, probe) {
+    match answer(&opts, &plan, (meta, logs), now, probe) {
         Some((out, err)) => Served { code: 0, out, err },
         None => Served::failed("cannot read the history files"),
     }
 }
 
-fn lsp_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
+fn lsp_answer(
+    opts: &Options,
+    meta: &Path,
+    logs: &dyn store::Logs,
+    now: f64,
+) -> Option<(String, String)> {
     let since = opts
         .hours
         .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
-    let text = lsp::report(meta, opts.ws.as_deref(), since, now, opts.json).ok()?;
+    let text = lsp::report(meta, logs, opts.ws.as_deref(), (since, now), opts.json).ok()?;
 
     Some((format!("{text}\n"), String::new()))
 }
 
-fn hooks_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
+fn hooks_answer(opts: &Options, logs: &dyn store::Logs, now: f64) -> Option<(String, String)> {
     let since = opts
         .hours
         .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
-    let text = hooks::report(meta, opts.ws.as_deref(), since, opts.json).ok()?;
+    let text = hooks::report(logs, opts.ws.as_deref(), since, opts.json).ok()?;
 
     Some((format!("{text}\n"), String::new()))
 }
@@ -522,6 +568,7 @@ fn pr_links(
             Lookup {
                 slug: probe.slug,
                 gh: None,
+                tops: probe.tops,
             },
             false,
         )
@@ -535,17 +582,17 @@ fn pr_links(
 fn answer(
     opts: &Options,
     plan: &views::Plan,
-    meta: &Path,
+    (meta, logs): (&Path, &dyn store::Logs),
     now: f64,
     probe: &Probe<'_>,
 ) -> Option<(String, String)> {
     let root = meta.parent()?;
 
     if opts.by.as_deref() == Some("hooks") && !opts.idle {
-        return hooks_answer(opts, meta, now);
+        return hooks_answer(opts, logs, now);
     }
     if opts.by.as_deref() == Some("lsp") && !opts.idle {
-        return lsp_answer(opts, meta, now);
+        return lsp_answer(opts, meta, logs, now);
     }
     let settings = settings(root);
     let queue = opts.by.as_deref() == Some("queue");
@@ -575,6 +622,7 @@ fn answer(
     };
     let env = Env {
         meta,
+        logs,
         now,
         prices: settings.prices.as_ref(),
         max_parallel,
@@ -662,10 +710,11 @@ mod tests {
         let probe = Probe {
             offset: &|| Some(0.0),
             slug: &|_| None,
+            tops: &|_| None,
         };
 
         assert_eq!(
-            serve_ran(&words(line), &meta, 1_000.0, &probe),
+            serve_ran(&words(line), &meta, &store::Files(&meta), 1_000.0, &probe),
             Served {
                 code: 1,
                 out: String::new(),
@@ -682,10 +731,17 @@ mod tests {
         let probe = Probe {
             offset: &|| Some(0.0),
             slug: &|_| None,
+            tops: &|_| None,
         };
 
         assert_eq!(
-            serve_ran(&words("history"), &meta, 1_000.0, &probe),
+            serve_ran(
+                &words("history"),
+                &meta,
+                &store::Files(&meta),
+                1_000.0,
+                &probe
+            ),
             Served {
                 code: 0,
                 out: String::new(),

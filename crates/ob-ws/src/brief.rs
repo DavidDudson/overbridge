@@ -10,7 +10,7 @@ const ORCHESTRATOR: &str = include_str!("orchestrator.md");
 
 const FINISH_LOCAL_REVIEW: &str = "- When the work is done, committed and not yet shipped, mark it with the `local_review_ready` tool and a one-line\n  summary, mark its riskiest chunks with `local_review_risk`, then end the turn. The user reviews it from the sidebar.\n  Do not ask whether to ship it.\n- When you need the user for anything else, such as a choice, a plan to approve, or how to continue, ask";
 
-const FINISH_ASK_ONLY: &str = "- When you need the user, such as for a choice, a plan to approve, a decision to ship a PR, or how to continue, ask";
+const FINISH_SHIP: &str = "- This workspace needs no local review. When the work is done and committed, ship it with the `ship-pr` skill.\n  Do not ask whether to ship, push or open the PR, and do not stop for a review.\n- When you need the user for anything else, such as a choice, a plan to approve, or how to continue, ask";
 
 const CHECK_WAKE_ON: &str = "If it cannot start within a short wait, it keeps its place in the queue, exits 75 and delivers its result to this session when it ends.\n  End your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both).";
 
@@ -190,7 +190,6 @@ pub struct Brief<'brief> {
     pub workspace: &'brief str,
     pub dir: &'brief Path,
     pub agent_dir: &'brief Path,
-    /// `watch.local-review`; a root config that does not load counts as on.
     pub local_review: bool,
     /// `check-wake.enabled`.
     pub check_wake: bool,
@@ -231,7 +230,7 @@ pub fn render_brief(brief: &Brief<'_>) -> String {
                 if brief.local_review {
                     FINISH_LOCAL_REVIEW
                 } else {
-                    FINISH_ASK_ONLY
+                    FINISH_SHIP
                 },
             ),
             ("dev_shells", brief.sections),
@@ -253,18 +252,10 @@ pub fn orchestrator_prompt(root: &Path, file_links: &str) -> String {
     )
 }
 
-/// Returns `(local_review, check_wake)`.
 #[must_use]
-pub fn wording_from_root(root_layers: Option<&Json>) -> (bool, bool) {
-    let flag = |pointer: &str, fallback: bool| {
-        root_layers
-            .and_then(|json| json.pointer(pointer))
-            .and_then(Json::as_bool)
-            .unwrap_or(fallback)
-    };
-
-    (
-        flag("/watch/localReview", root_layers.is_none()),
-        flag("/checkWake/enabled", true),
-    )
+pub fn check_wake_from_root(root_layers: Option<&Json>) -> bool {
+    root_layers
+        .and_then(|json| json.pointer("/checkWake/enabled"))
+        .and_then(Json::as_bool)
+        .unwrap_or(true)
 }

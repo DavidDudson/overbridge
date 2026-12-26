@@ -31,12 +31,12 @@ impl Job {
     pub(crate) fn run(self) -> Done {
         let note = self.call.and_then(|call| {
             self.actions.lock().map_or_else(
-                |_| Some("actions are unavailable".to_owned()),
+                |_| Some("Actions unavailable: action state lock failed".to_owned()),
                 |mut actions| actions.post(&call).err(),
             )
         });
         let body = self.daemon.as_ref().map_or_else(
-            || Err(FetchError::Unavailable("no obd socket".to_owned())),
+            || Err(FetchError::Unavailable("no server socket".to_owned())),
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Requests.path()),
         );
 

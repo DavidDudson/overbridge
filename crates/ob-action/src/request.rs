@@ -36,6 +36,8 @@ pub enum Action {
     /// The `run` of a button, by its id in the repo config. A human decision: a button may deploy.
     ButtonRun,
     BindingRun,
+    ThreadReply,
+    ThreadResolve,
     WatchToggle,
     PrReady,
     PrDraft,
@@ -57,10 +59,15 @@ pub enum Action {
     DiffPatch,
     /// Hides the mark from every frontend's review list until it is marked again (a human decision).
     ReviewApprove,
+    ReviewToggle,
+    ReviewSend,
+    ReviewDismiss,
     /// Records the rows a pane needs, then fits every panel height.
     FitHeights,
     /// Brings every tab's widths back to the layout.
     FitWidths,
+    DiffPanelClose,
+    DiffPanelTouch,
     /// The sidebar's next-tab key: the next tab that needs the user.
     Next,
     SilenceToggle,
@@ -69,7 +76,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 40] = [
+const ALL: [Action; 47] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -88,6 +95,8 @@ const ALL: [Action; 40] = [
     Action::ButtonPress,
     Action::ButtonRun,
     Action::BindingRun,
+    Action::ThreadReply,
+    Action::ThreadResolve,
     Action::WatchToggle,
     Action::PrReady,
     Action::PrDraft,
@@ -104,8 +113,13 @@ const ALL: [Action; 40] = [
     Action::Model,
     Action::DiffPatch,
     Action::ReviewApprove,
+    Action::ReviewToggle,
+    Action::ReviewSend,
+    Action::ReviewDismiss,
     Action::FitHeights,
     Action::FitWidths,
+    Action::DiffPanelClose,
+    Action::DiffPanelTouch,
     Action::Next,
     Action::SilenceToggle,
     Action::CheckMove,
@@ -140,6 +154,8 @@ impl Action {
             Self::ButtonPress => "button-press",
             Self::ButtonRun => "button-run",
             Self::BindingRun => "binding-run",
+            Self::ThreadReply => "thread-reply",
+            Self::ThreadResolve => "thread-resolve",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
             Self::PrDraft => "pr-draft",
@@ -156,8 +172,13 @@ impl Action {
             Self::Model => "model",
             Self::DiffPatch => "diff-patch",
             Self::ReviewApprove => "review-approve",
+            Self::ReviewToggle => "review-toggle",
+            Self::ReviewSend => "review-send",
+            Self::ReviewDismiss => "review-dismiss",
             Self::FitHeights => "fit-heights",
             Self::FitWidths => "fit-widths",
+            Self::DiffPanelClose => "diff-panel-close",
+            Self::DiffPanelTouch => "diff-panel-touch",
             Self::Next => "next",
             Self::SilenceToggle => "silence-toggle",
             Self::CheckMove => "check-move",
@@ -179,10 +200,15 @@ impl Action {
                 | Self::PrAuto
                 | Self::ButtonRun
                 | Self::BindingRun
+                | Self::ThreadReply
+                | Self::ThreadResolve
                 | Self::ProposalDecide
                 | Self::ReviewApprove
                 | Self::CheckMove
                 | Self::CheckKill
+                | Self::ReviewToggle
+                | Self::ReviewSend
+                | Self::ReviewDismiss
         )
     }
 }
@@ -414,28 +440,38 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     Ok(action)
 }
 
+fn app_verb(action: Action) -> &'static str {
+    if action == Action::AppStart {
+        "start"
+    } else if action == Action::AppStop {
+        "stop"
+    } else {
+        "restart"
+    }
+}
+
+fn app_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    only(args, &["workspace", "id", "repo"])?;
+    line.push(word(args, "id")?.to_owned());
+    line.push(app_verb(action).to_owned());
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    if args.contains_key("repo") {
+        line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
+    }
+    Ok(())
+}
+
 fn top_args(
     action: Action,
     args: &Map<String, Value>,
     line: &mut Vec<String>,
 ) -> Result<(), Refusal> {
     match action {
-        Action::AppStart | Action::AppStop | Action::AppRestart => {
-            only(args, &["workspace", "id", "repo"])?;
-            line.push(word(args, "id")?.to_owned());
-            let verb = if action == Action::AppStart {
-                "start"
-            } else if action == Action::AppStop {
-                "stop"
-            } else {
-                "restart"
-            };
-            line.push(verb.to_owned());
-            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
-            if args.contains_key("repo") {
-                line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
-            }
-        }
+        Action::AppStart | Action::AppStop | Action::AppRestart => app_args(action, args, line)?,
         Action::ButtonPress => {
             only(args, &["workspace", "key"])?;
             line.push(button_key(args, "key")?.to_owned());
@@ -502,6 +538,8 @@ fn top_args(
         | Action::Send
         | Action::ShipRequest
         | Action::BindingRun
+        | Action::ThreadReply
+        | Action::ThreadResolve
         | Action::RequestApprove
         | Action::RequestDeny
         | Action::ProposalApply
@@ -511,12 +549,62 @@ fn top_args(
         | Action::LayoutPane
         | Action::Model
         | Action::ReviewApprove
+        | Action::ReviewToggle
+        | Action::ReviewSend
+        | Action::ReviewDismiss
         | Action::FitHeights
         | Action::FitWidths
+        | Action::DiffPanelClose
+        | Action::DiffPanelTouch
         | Action::Next
         | Action::DiffPatch
         | Action::CheckMove
         | Action::CheckKill => {}
+    }
+    Ok(())
+}
+
+fn review_toggle_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "id", "keep", "at"])?;
+    let Some(keep) = args.get("keep").and_then(Value::as_bool) else {
+        return Err(refused(400, "args.keep must be a boolean".to_owned()));
+    };
+    line.push(word(args, "id")?.to_owned());
+    line.push(if keep { "--keep" } else { "--drop" }.to_owned());
+    line.push("--ws".to_owned());
+    line.push(word(args, "workspace")?.to_owned());
+    line.push("--at".to_owned());
+    line.push(word(args, "at")?.to_owned());
+    Ok(())
+}
+
+fn review_dismiss_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace"])?;
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    Ok(())
+}
+
+fn review_send_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "event", "at", "force"])?;
+    let (verb, extra) = match word(args, "event")? {
+        "comment" => ("post", None),
+        "request-changes" => ("post", Some("--request-changes")),
+        "approve" => ("approve", None),
+        _ => {
+            return Err(refused(
+                400,
+                "args.event must be comment, request-changes or approve".to_owned(),
+            ));
+        }
+    };
+    line.push(verb.to_owned());
+    line.extend(extra.map(str::to_owned));
+    line.push("--ws".to_owned());
+    line.push(word(args, "workspace")?.to_owned());
+    line.push("--at".to_owned());
+    line.push(word(args, "at")?.to_owned());
+    if flag(args, "force")? {
+        line.push("--force".to_owned());
     }
     Ok(())
 }
@@ -560,6 +648,27 @@ fn binding_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(),
     }
     if args.contains_key("text") {
         line.push(free_text(args, "text")?.to_owned());
+    }
+    Ok(())
+}
+
+fn thread_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    let replies = action == Action::ThreadReply;
+    only(
+        args,
+        if replies {
+            &["thread", "body"]
+        } else {
+            &["thread"]
+        },
+    )?;
+    line.push(word(args, "thread")?.to_owned());
+    if replies {
+        line.push(free_text(args, "body")?.to_owned());
     }
     Ok(())
 }
@@ -718,8 +827,12 @@ fn command_words(action: Action) -> Vec<String> {
         Action::LayoutPane => vec!["layout".to_owned(), "pane".to_owned()],
         Action::DiffPatch => vec!["diff".to_owned(), "patch".to_owned()],
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
+        Action::ReviewToggle => vec!["review".to_owned(), "toggle".to_owned()],
+        Action::ReviewSend => vec!["review".to_owned()],
+        Action::ReviewDismiss => vec!["review".to_owned(), "dismiss".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
+        Action::DiffPanelClose | Action::DiffPanelTouch => panel_command(action),
         Action::CheckMove => vec!["check-queue".to_owned(), "move".to_owned()],
         Action::CheckKill => vec!["check-queue".to_owned(), "kill".to_owned()],
         Action::Start
@@ -730,14 +843,16 @@ fn command_words(action: Action) -> Vec<String> {
         | Action::Send
         | Action::ShipRequest
         | Action::Model
-        | Action::Next => {
+        | Action::Next
+        | Action::BindingRun
+        | Action::ThreadReply
+        | Action::ThreadResolve => {
             vec![action.name().to_owned()]
         }
         Action::RmBackup => vec!["rm".to_owned()],
         Action::AppStart | Action::AppStop | Action::AppRestart => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
         Action::ButtonRun => vec!["top".to_owned(), "run".to_owned()],
-        Action::BindingRun => vec![action.name().to_owned()],
         Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
         Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
         Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
@@ -750,6 +865,25 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
         Action::SilenceToggle => vec!["silence".to_owned(), "toggle".to_owned()],
     }
+}
+
+fn panel_command(action: Action) -> Vec<String> {
+    let verb = if action == Action::DiffPanelTouch {
+        "touch"
+    } else {
+        "close"
+    };
+    vec!["diff".to_owned(), "panel".to_owned(), verb.to_owned()]
+}
+
+fn panel_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "seq"])?;
+    line.push("--ws".to_owned());
+    line.push(word(args, "workspace")?.to_owned());
+    if args.contains_key("seq") {
+        line.extend(["--seq".to_owned(), word(args, "seq")?.to_owned()]);
+    }
+    Ok(())
 }
 
 /// The command line an action stands for, from the words of the command on.
@@ -777,8 +911,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
         Action::ProposalApply | Action::ProposalReject => {
             only(args, &["id", "digest"])?;
-            line.push(word(args, "id")?.to_owned());
-            line.push(word(args, "digest")?.to_owned());
+            line.extend([word(args, "id")?, word(args, "digest")?].map(str::to_owned));
         }
         Action::Next | Action::FitWidths => only(args, &[])?,
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
@@ -788,15 +921,20 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::FitHeights => fit_heights_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::BindingRun => binding_args(args, &mut line)?,
+        Action::ThreadReply | Action::ThreadResolve => thread_args(action, args, &mut line)?,
         Action::ShipRequest => {
             only(args, &["workspace"])?;
             line.push(word(args, "workspace")?.to_owned());
         }
+        Action::DiffPanelClose | Action::DiffPanelTouch => panel_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
             line.push(word(args, "workspace")?.to_owned());
             line.push(word(args, "since")?.to_owned());
         }
+        Action::ReviewToggle => review_toggle_args(args, &mut line)?,
+        Action::ReviewSend => review_send_args(args, &mut line)?,
+        Action::ReviewDismiss => review_dismiss_args(args, &mut line)?,
         Action::CiRerun => ci_rerun_args(args, &mut line)?,
         Action::Icebox => {
             only(args, &["workspace", "prune", "dropWorktree"])?;
@@ -1037,6 +1175,31 @@ fn fit_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     let mut args = Map::new();
     let action = match line.as_slice() {
         ["widths"] => Action::FitWidths,
+        [
+            "diff",
+            "panel",
+            verb @ ("close" | "touch"),
+            "--ws",
+            workspace,
+            rest @ ..,
+        ] => {
+            args.insert(
+                "workspace".to_owned(),
+                Value::String((*workspace).to_owned()),
+            );
+            match rest {
+                [] => {}
+                ["--seq", seq] => {
+                    args.insert("seq".to_owned(), Value::String((*seq).to_owned()));
+                }
+                _ => return None,
+            }
+            if *verb == "close" {
+                Action::DiffPanelClose
+            } else {
+                Action::DiffPanelTouch
+            }
+        }
         ["layout", "fit", pane, rows] => {
             args.insert("pane".to_owned(), Value::String((*pane).to_owned()));
             args.insert("rows".to_owned(), Value::from(rows.parse::<u64>().ok()?));
@@ -1108,6 +1271,8 @@ mod tests {
     #[case("layout-pane", json!({"workspace": "w1", "pane": "terminal"}), &["layout", "pane", "w1", "terminal"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true}), &["layout", "pane", "w1", "diff", "--open"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true, "anchor": "%12"}), &["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"])]
+    #[case("diff-panel-close", json!({"workspace": "w1"}), &["diff", "panel", "close", "--ws", "w1"])]
+    #[case("diff-panel-touch", json!({"workspace": "w1", "seq": "3"}), &["diff", "panel", "touch", "--ws", "w1", "--seq", "3"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("model", json!({"workspace": "w1", "model": "opus"}), &["model", "w1", "opus", "--when-idle"])]
     #[case("model", json!({"workspace": "w1", "effort": "default"}), &["model", "w1", "--effort", "default", "--when-idle"])]
@@ -1116,6 +1281,12 @@ mod tests {
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
+    #[case("review-send", json!({"workspace": "w1", "event": "comment", "at": "t"}), &["review", "post", "--ws", "w1", "--at", "t"])]
+    #[case("review-send", json!({"workspace": "w1", "event": "request-changes", "at": "t", "force": true}), &["review", "post", "--request-changes", "--ws", "w1", "--at", "t", "--force"])]
+    #[case("review-send", json!({"workspace": "w1", "event": "approve", "at": "t", "force": false}), &["review", "approve", "--ws", "w1", "--at", "t"])]
+    #[case("review-dismiss", json!({"workspace": "w1"}), &["review", "dismiss", "--ws", "w1"])]
+    #[case("review-toggle", json!({"workspace": "w1", "id": "3", "keep": false, "at": "2026-12-01T10:00:00Z"}), &["review", "toggle", "3", "--drop", "--ws", "w1", "--at", "2026-12-01T10:00:00Z"])]
+    #[case("review-toggle", json!({"workspace": "w1", "id": "all", "keep": true, "at": "2026-12-01T10:00:00Z"}), &["review", "toggle", "all", "--keep", "--ws", "w1", "--at", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
     #[case("check-move", json!({"id": "000000000000001-2.json", "to": "top"}), &["check-queue", "move", "000000000000001-2.json", "top"])]
@@ -1142,6 +1313,8 @@ mod tests {
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), &["propose-ui", "decide", "3", "2", "edit", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "rewrite", "note": "fixed"}), &["propose-ui", "decide", "3", "2", "rewrite", "--note", "fixed", "--ws", "w1"])]
     #[case("pr-draft", json!({"ref": "acme/app#12"}), &["prs", "act", "draft", "acme/app#12"])]
+    #[case("thread-reply", json!({"thread": "PRRT_a1", "body": "- done"}), &["thread-reply", "PRRT_a1", "- done"])]
+    #[case("thread-resolve", json!({"thread": "PRRT_a1"}), &["thread-resolve", "PRRT_a1"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
@@ -1182,6 +1355,10 @@ mod tests {
     #[case("binding-run", json!({"key": "NN", "digest": "d1", "id": "12", "url": "u", "repo": "app"}), 400)]
     #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "--all", "url": "u", "repo": "app"}), 400)]
     #[case("binding-run", json!({"key": "N", "digest": "d1", "id": "12", "url": "u", "repo": "app", "run": "rm -rf /"}), 400)]
+    #[case("thread-reply", json!({"thread": "PRRT_a1", "body": " "}), 400)]
+    #[case("thread-reply", json!({"thread": "--all", "body": "x"}), 400)]
+    #[case("thread-resolve", json!({"thread": "PRRT_a1", "body": "x"}), 400)]
+    #[case("thread-resolve", json!({"thread": "PRRT_a1"}), 403)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
@@ -1197,6 +1374,12 @@ mod tests {
     #[case("fit-heights", json!({"pane": "top", "rows": 3}), 400)]
     #[case("fit-heights", json!({"pane": "%7", "rows": "3"}), 400)]
     #[case("fit-widths", json!({"rows": 3}), 400)]
+    #[case("diff-panel-close", json!({"workspace": "-x"}), 400)]
+    #[case("review-toggle", json!({"workspace": "w1", "id": "1", "at": "t"}), 400)]
+    #[case("review-send", json!({"workspace": "w1", "event": "merge", "at": "t"}), 400)]
+    #[case("review-send", json!({"workspace": "w1", "event": "comment"}), 400)]
+    #[case("review-dismiss", json!({"workspace": "--all"}), 400)]
+    #[case("review-toggle", json!({"workspace": "w1", "id": "--all", "keep": true, "at": "t"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]

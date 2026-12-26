@@ -23,7 +23,7 @@ impl Block {
             Self::NeedsYou => "needs you",
             Self::Active => "active",
             Self::Quiet => "quiet",
-            Self::Frozen => "frozen",
+            Self::Frozen => "iceboxed",
         }
     }
 }
@@ -100,7 +100,7 @@ impl Group {
     pub const fn label(self) -> &'static str {
         match self {
             Self::CommentProposals => "Comment proposals",
-            Self::WaitingForInput => "Waiting for input",
+            Self::WaitingForInput => "Needs input",
             Self::PlanToApprove => "Plan to approve",
             Self::Requests => "Requests",
             Self::Stuck => "Stuck",
@@ -108,7 +108,7 @@ impl Group {
             Self::CiFailing => "CI failing",
             Self::Conflict => "Conflict",
             Self::ChangesRequested => "Changes requested",
-            Self::BurningTokens => "Burning Tokens",
+            Self::BurningTokens => "Working",
             Self::WaitingOnChecks => "Waiting on checks",
             Self::WaitingOnOthers => "Waiting on others",
             Self::Idle => "Idle",

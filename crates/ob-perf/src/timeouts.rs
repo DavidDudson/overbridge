@@ -9,7 +9,7 @@ use crate::text::{head, pad_end, pad_start};
 // columns besides the command, with separators
 const FIXED: usize = 71;
 
-const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r reload   q quit   w window";
+const LEGEND: &str = "j/k move   g/G ends   </> column   v view   s order   S asc/desc   r refresh   q quit   w window";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct TimeoutRow {

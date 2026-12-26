@@ -7,7 +7,7 @@ use crate::report::field;
 
 /// What a filter keeps. Each field is a condition; every one set must hold.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(crate) struct Criteria {
+pub struct Criteria {
     /// Calls that took longer than this many ms.
     pub slower_than_ms: Option<f64>,
     /// Calls that failed.
@@ -20,7 +20,7 @@ pub(crate) struct Criteria {
 
 impl Criteria {
     #[must_use]
-    pub(crate) const fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.slower_than_ms.is_none()
             && !self.failed
             && !self.retried

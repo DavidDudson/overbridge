@@ -120,7 +120,12 @@ fn apply_once(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Result<Option<Ap
     run(ApplyMode::Apply).map_or(Ok(Some(ApplyMode::Revert)), Err)
 }
 
-fn post(deps: &ActDeps<'_>, proposal: &ChangeProposal, reply: &ReplyTarget, note: Option<&str>) -> Option<Batch> {
+fn post(
+    deps: &ActDeps<'_>,
+    proposal: &ChangeProposal,
+    reply: &ReplyTarget,
+    note: Option<&str>,
+) -> Option<Batch> {
     let decision = (deps.send)(reply).map_or_else(
         || Decision {
             note: note.map(str::to_owned),

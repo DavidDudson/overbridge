@@ -50,7 +50,6 @@ pub(crate) fn panel(
             } else {
                 Variant::Ghost
             })
-            .hint(choice.about)
             .on_click(move |_, window, cx| {
                 on_press(PickerPress::Choose(Field::Model, value), window, cx);
             });

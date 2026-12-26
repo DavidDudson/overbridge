@@ -16,9 +16,8 @@ fn run(
     let dir = tempfile::tempdir()?;
     let root = dir.path().join("root");
 
-    // a fresh top cache, so the hook starts no refresh of its own
-    fs::create_dir_all(root.join(".overbridge/top"))?;
-    fs::write(root.join(".overbridge/top/ws1.json"), "{}")?;
+    fs::create_dir_all(root.join(".overbridge/top-refresh"))?;
+    fs::write(root.join(".overbridge/top-refresh/ws1"), "")?;
 
     let mut cmd = Command::cargo_bin("ob-hook")?;
 

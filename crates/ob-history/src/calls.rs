@@ -8,6 +8,7 @@ use crate::filter::Criteria;
 use crate::num::num;
 use crate::record::{Claude, ContextCall, Record};
 use crate::report::{added_text, clock, pad_end, pad_start};
+use crate::summary::call_gave_up;
 use crate::views::Tool;
 
 /// A call with no end this long after it started was interrupted, not running.
@@ -16,9 +17,13 @@ const OPEN_MAX_MS: f64 = 600_000.0;
 /// Newest calls the text lists; `--json` lists every one that matched.
 pub(crate) const TEXT_LIMIT: usize = 200;
 
+const PERF_CALLS: usize = 100;
+const PERF_SLOW_MS: f64 = 60_000.0;
+const PERF_LARGE_CHARS: f64 = 50_000.0;
+
 /// One tool call: what it was (never its text), how it ended and how long it took.
 #[derive(Debug, Clone)]
-pub(crate) struct Call {
+pub struct Call {
     pub ws: String,
     pub tool: String,
     pub start: f64,
@@ -96,7 +101,9 @@ fn context_json(ch: &ContextCall) -> Value {
 }
 
 /// The context each call was recorded with, by call id (the last record wins).
-pub(crate) fn contexts(records: &[Record]) -> HashMap<&str, &ContextCall> {
+pub(crate) fn contexts<'a>(
+    records: impl IntoIterator<Item = &'a Record>,
+) -> HashMap<&'a str, &'a ContextCall> {
     let mut out = HashMap::new();
     for row in records {
         if let Record::Context(ch) = row {
@@ -169,10 +176,13 @@ fn closed(
 
 /// Every call of `tool` in `all` (records already limited to the window), newest first. A call still open shows only when young.
 #[must_use]
-pub(crate) fn recent(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<Call> {
+pub fn recent<'a, R>(all: impl IntoIterator<Item = (&'a str, R)>, tool: Tool, now: f64) -> Vec<Call>
+where
+    R: IntoIterator<Item = &'a Record> + Clone,
+{
     let mut calls: Vec<Call> = Vec::new();
     for (ws, records) in all {
-        let ctx = contexts(records);
+        let ctx = contexts(records.clone());
         let mut open: Vec<Call> = Vec::new();
         let mut turn = 0_u32;
         for row in records {
@@ -207,7 +217,7 @@ fn kind_of(ch: &Call) -> Option<String> {
 
 /// The calls `criteria` keeps, in their order. A call with no end yet is never slow; one with no recorded output size is never large.
 #[must_use]
-pub(crate) fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
+pub fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
     if criteria.is_empty() {
         return calls.to_vec();
     }
@@ -231,6 +241,7 @@ pub(crate) fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
 }
 
 /// The calls whose next call of the same turn started after they ended and was of the same kind.
+#[must_use]
 fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
     let mut groups: HashMap<(&str, u32), Vec<&Call>> = HashMap::new();
     for ch in calls {
@@ -258,6 +269,55 @@ fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
         }
     }
     retried
+}
+
+fn perf_row(ch: &Call, flags: [bool; 4]) -> Value {
+    let [failed, slow, retried, large] = flags;
+    let mut row = Map::new();
+    let mut put = |key: &str, value: Value| {
+        row.insert(key.to_owned(), value);
+    };
+    put("id", Value::String(ch.id.clone()));
+    put("ws", Value::String(ch.ws.clone()));
+    put("tool", Value::String(ch.tool.clone()));
+    if let Some(value) = &ch.label {
+        put("label", Value::String(value.clone()));
+    }
+    put("at", num(ch.start));
+    if let Some(end) = ch.end {
+        put("ms", num(end - ch.start));
+    }
+    if let Some(out) = ch.out {
+        put("chars", num(out + ch.err.unwrap_or(0.0)));
+    }
+    put("failed", Value::Bool(failed));
+    put("slow", Value::Bool(slow));
+    put("retried", Value::Bool(retried));
+    put("large", Value::Bool(large));
+    Value::Object(row)
+}
+
+#[must_use]
+pub(crate) fn perf_rows(calls: &[Call]) -> Vec<Value> {
+    let retried_ids = retried_ids(calls);
+    let mut seen = [0_usize; 5];
+    calls
+        .iter()
+        .filter_map(|ch| {
+            let slow = ch.end.is_some_and(|end| end - ch.start > PERF_SLOW_MS);
+            let retried = retried_ids.contains(&(ch.ws.as_str(), ch.id.as_str()));
+            let large = ch.out.unwrap_or(0.0) + ch.err.unwrap_or(0.0) > PERF_LARGE_CHARS;
+            let failed = ch.failed && !call_gave_up(ch.label.as_deref(), ch.fail.as_deref());
+            let mut keep = false;
+            for (count, matches) in seen.iter_mut().zip([true, slow, failed, retried, large]) {
+                if matches && *count < PERF_CALLS {
+                    *count = count.saturating_add(1);
+                    keep = true;
+                }
+            }
+            keep.then(|| perf_row(ch, [failed, slow, retried, large]))
+        })
+        .collect()
 }
 
 const fn result_word(ch: &Call) -> &'static str {
@@ -373,6 +433,28 @@ mod tests {
                 added: Some(added),
             }),
         }
+    }
+
+    #[test]
+    fn a_perf_window_keeps_an_old_failure_past_the_newest_cap() {
+        let calls: Vec<Call> = (0..150_u32)
+            .map(|idx| Call {
+                id: idx.to_string(),
+                failed: idx == 120 || idx == 140,
+                fail: (idx == 120).then(|| "exit 75: check queue".to_owned()),
+                ..poll(10.0, 0.0)
+            })
+            .collect();
+
+        let ids: Vec<String> = perf_rows(&calls)
+            .iter()
+            .filter_map(|row| row["id"].as_str().map(str::to_owned))
+            .collect();
+
+        assert_eq!(
+            (ids.len(), &ids[99..]),
+            (101, ["99".to_owned(), "140".to_owned()].as_slice())
+        );
     }
 
     #[test]

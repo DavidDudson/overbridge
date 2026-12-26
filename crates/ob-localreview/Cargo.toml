@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_localreview"
 
 [dependencies]
+ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }

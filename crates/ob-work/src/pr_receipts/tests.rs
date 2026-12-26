@@ -1,7 +1,7 @@
 use rstest::rstest;
 use std::cell::RefCell;
 
-use super::manifest::Receipt;
+use super::manifest::{Kind, Metric, Receipt};
 use super::*;
 use crate::pr_thread::Held;
 
@@ -70,7 +70,10 @@ fn world(config: &str, manifest: &str) -> (tempfile::TempDir, Env) {
     std::fs::write(app.join("overbridge.yml"), config).expect("config");
     std::fs::write(app.join("r.json"), manifest).expect("manifest");
     std::fs::write(app.join("a.png"), PNG).expect("after");
-    std::fs::write(app.join("b.png"), PNG).expect("before");
+    std::fs::write(app.join("b.png"), [PNG, b"before"].concat()).expect("before");
+    std::fs::write(app.join("a-copy.png"), PNG).expect("copy");
+    std::fs::write(app.join("t.txt"), "same").expect("text");
+    std::fs::write(app.join("t-copy.txt"), "same").expect("text copy");
     std::fs::write(app.join("out.txt"), "ghp_0123456789abcdef").expect("secret");
     std::fs::write(root.join("outside.png"), PNG).expect("outside");
     let env = Env {
@@ -152,6 +155,55 @@ fn check_reports_weak_evidence_without_calling_gh(#[case] entry: &str, #[case] w
 }
 
 #[rstest]
+#[case::shared_pair(
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    "B Again: uses the same files as A"
+)]
+#[case::renamed_copy(
+    r#""kind":"screenshot","after":"a.png""#,
+    r#""kind":"screenshot","after":"a-copy.png""#,
+    "B Again: uses the same files as A"
+)]
+#[case::unchanged_picture(
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    r#""kind":"screenshot","changed":true,"before":"a-copy.png","after":"a.png""#,
+    "B Again: `before` and `after` are identical"
+)]
+#[case::unchanged_text(
+    r#""kind":"screenshot","after":"a.png""#,
+    r#""kind":"transcript","changed":true,"before":"t.txt","after":"t-copy.txt""#,
+    "B Again: `before` and `after` are identical"
+)]
+fn check_reports_reused_evidence(#[case] first: &str, #[case] second: &str, #[case] why: &str) {
+    let manifest = format!(
+        r#"{{"receipts":[{{"id":"A","title":"Login",{first}}},{{"id":"B","title":"Again",{second}}}]}}"#
+    );
+    let (exit, err, _calls) = call("version: 1\n", &manifest, &["app", "r.json", "--check"]);
+
+    assert_eq!(exit, Exit::Code(1));
+    assert!(err.contains(why), "{err}");
+}
+
+#[rstest]
+#[case::shared_start(
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    r#""kind":"screenshot","after":"b.png""#
+)]
+#[case::waived(
+    r#""kind":"screenshot","after":"a.png""#,
+    r#""kind":"screenshot","after":"a.png","waived":"same view""#
+)]
+fn check_accepts_distinct_or_waived_evidence(#[case] first: &str, #[case] second: &str) {
+    let manifest = format!(
+        r#"{{"receipts":[{{"id":"A","title":"Login",{first}}},{{"id":"B","title":"Again",{second}}}]}}"#
+    );
+    let (exit, err, _calls) = call("version: 1\n", &manifest, &["app", "r.json", "--check"]);
+
+    assert_eq!(exit, Exit::Code(0), "{err}");
+}
+
+#[rstest]
 #[case::off("version: 1\n", &["app", "r.json"], "pr-artifacts")]
 #[case::unclaimed_pr("pr-artifacts: true\n", &["app", "r.json", "--pr", "8"], "does not claim acme/app#8")]
 #[case::unclaimed_repo("pr-artifacts: true\n", &["lib", "r.json"], "does not claim lib")]
@@ -165,7 +217,7 @@ fn refuses_before_calling_gh(#[case] config: &str, #[case] args: &[&str], #[case
 }
 
 #[test]
-fn a_benchmark_renders_medians_change_and_chart() {
+fn a_benchmark_of_one_number_renders_a_table_and_no_chart() {
     let receipt: Receipt = serde_json::from_str(
         r#"{"id":"P","title":"Load","kind":"perf","setup":"10k rows","metrics":[{"name":"load","unit":"ms","better":"lower","before":[210,200,190],"after":[100,90,110]}]}"#,
     )
@@ -176,6 +228,7 @@ fn a_benchmark_renders_medians_change_and_chart() {
         evidence: Evidence::Perf {
             setup: "10k rows",
             metrics: &receipt.metrics,
+            chart: None,
         },
     }]);
 
@@ -185,7 +238,48 @@ fn a_benchmark_renders_medians_change_and_chart() {
         ),
         "{document}"
     );
-    assert!(document.contains("bar [200, 100]"), "{document}");
+    assert!(!document.contains("mermaid"), "{document}");
+}
+
+#[rstest]
+#[case::two_metrics(&["lower", "lower"], None, None)]
+#[case::mixed_directions(&["lower", "lower", "higher"], None, None)]
+#[case::three_metrics(
+    &["lower", "lower", "lower"],
+    None,
+    Some("x-axis [\"m2\", \"m1\", \"m0\"]\n  y-axis 0 --> 165\n  bar [25, 50, 150]")
+)]
+#[case::own_chart(&["lower", "lower", "lower"], Some("gantt"), Some("```mermaid\ngantt\n```"))]
+fn a_benchmark_charts_only_what_the_table_cannot_show(
+    #[case] directions: &[&str],
+    #[case] own: Option<&str>,
+    #[case] shown: Option<&str>,
+) {
+    let metrics: Vec<Metric> = directions
+        .iter()
+        .zip([50, 150, 25])
+        .enumerate()
+        .map(|(at, (better, after))| {
+            let name = format!("m{}", [1, 0, 2].get(at).expect("name"));
+            serde_json::from_value(serde_json::json!({"name": name, "unit": "ms",
+                "better": better, "before": [100], "after": [after]}))
+            .expect("metric")
+        })
+        .collect();
+    let document = markdown(&[Section {
+        title: "Load",
+        kind: Kind::Perf,
+        evidence: Evidence::Perf {
+            setup: "10k rows",
+            metrics: &metrics,
+            chart: own.map(str::to_owned),
+        },
+    }]);
+
+    match shown {
+        Some(shown) => assert!(document.contains(shown), "{document}"),
+        None => assert!(!document.contains("mermaid"), "{document}"),
+    }
 }
 
 #[rstest]
@@ -210,7 +304,10 @@ fn a_second_run_replaces_the_first_block() {
 fn nothing_inline_keeps_the_place_for_a_later_run() {
     let first = spliced("a\n<!-- receipts -->\nz", "");
 
-    assert_eq!(first, "a\n<!-- receipts:start -->\n<!-- receipts:end -->\nz");
+    assert_eq!(
+        first,
+        "a\n<!-- receipts:start -->\n<!-- receipts:end -->\nz"
+    );
     assert_eq!(
         spliced(&first, "one"),
         "a\n<!-- receipts:start -->\none\n<!-- receipts:end -->\nz"

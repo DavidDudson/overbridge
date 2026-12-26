@@ -242,6 +242,12 @@ fn the_native_entry_prints_the_same_bytes() {
             .collect();
         let meta = golden_dir().join(set).join("meta");
 
+        let held = |ws: &str| {
+            let text = fs::read_to_string(meta.join(format!("top/{ws}.json"))).ok()?;
+
+            serde_json::from_str(&text).ok()
+        };
+
         assert_eq!(
             // the goldens fix the machine's UTC offset at 0
             ob_history_native::serve_probing(
@@ -252,6 +258,7 @@ fn the_native_entry_prints_the_same_bytes() {
                     offset: &|| Some(0.0),
                     // no worktree is checked out in a fixture: the slug is the earlier snapshot's
                     slug: &|_| None,
+                    tops: &held,
                 },
             ),
             Some(want),

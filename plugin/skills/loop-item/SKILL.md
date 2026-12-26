@@ -128,7 +128,7 @@ Then, however the plan was approved, add one task per step of its approach: `ove
 - Write only the tests the plan says you will keep. If that changes while you work, tell the user.
 - Match the surrounding code and the repo's `CLAUDE.md`.
 - Approvals (`approvals` in `overbridge ship prepare`, or the workspace `CLAUDE.md`'s section):
-  - While `approvals.comments` is `true`, add no comments or commented-out code.
+  - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
   - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Not even to satisfy a reviewer.
 - Verify with the repo's own commands once the change for this push is done (not after each edit). Run cheap affected typecheck and lint first, slow tests last.
   ```sh
@@ -140,7 +140,7 @@ Then, however the plan was approved, add one task per step of its approach: `ove
   Scope every run to what the branch changed: one file, one project, or an affected-only mode (`nx affected -t <target> --base=origin/<base>`, `vitest run --changed origin/<base>`). `<base>` is the PR's base: the stack base on a stacked layer, else the default branch. When the layer below is not on origin yet, use its local branch. When `overbridge check` refuses a run as unscoped, scope it as its message says; do not work around it.
   Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` through `overbridge shell <repo> -- <command>`.
   When the change touches tests, run `overbridge check <repo> --assertions` too. It fails a test with no assertion or a lowered coverage threshold, and warns on skipped or weakened tests. Fix the finding; never lower a threshold to pass.
-  Exit 124 means a check hit the hard time limit: split it into smaller, tighter-scoped checks. Report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU and 75 that it could not start in time: report it, do not retry in a loop.
+  Exit 124 means a check hit the hard time limit: split it into smaller, tighter-scoped checks. Report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU: report it, do not retry in a loop. On exit 75, follow `../ship-pr/check.md`.
 - If the work shows the plan was wrong, re-plan in place and carry on. Stop only when the item has
   outgrown its scope (work the scope check would have called a `SPLIT`): put that to the user and wait.
 
@@ -164,7 +164,7 @@ Before moving on, read `overbridge task status`: resolve what the work and the r
 In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
 Set no further phase. Go to the report and end the turn: say the branch is committed and reviewed, and name `ship-pr` as the next step. The user or a later `/loop-item <id> --pr` opens the PR with `ship-pr`.
 
-Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. With `closeFully.on` (`overbridge ship prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
+Run `ship-pr`. When `overbridge ship prepare` prints `localReview` `false`, it opens the PR without asking. When `true`, `pr` is null and the user has neither asked you to ship nor approved the local review, `ship-pr` commits, runs the panel and stops at `local_review_ready` before the push: report as in stop-before-PR mode. With `closeFully.on` (`overbridge ship prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Write the PR body by the `writing` skill (`../writing/SKILL.md`).
 
 ## 9. Leave CI to the watch

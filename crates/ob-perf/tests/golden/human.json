@@ -127,7 +127,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -205,7 +205,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -253,7 +253,7 @@
     "\u001b[38;5;245m│\u001b[0m         s yes yes yes yes                                                                                                      \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -337,7 +337,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -385,7 +385,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -469,7 +469,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -517,7 +517,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -601,7 +601,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -649,7 +649,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -733,7 +733,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -781,7 +781,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -865,7 +865,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 3  ≤100 0  ≤500 2  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 7 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -905,7 +905,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -973,7 +973,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1016,7 +1016,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1090,7 +1090,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1133,7 +1133,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1207,7 +1207,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1250,7 +1250,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1324,7 +1324,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1367,7 +1367,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1441,7 +1441,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1484,7 +1484,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1558,7 +1558,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 1  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 2 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1597,7 +1597,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1663,7 +1663,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1705,7 +1705,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1777,7 +1777,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1819,7 +1819,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1891,7 +1891,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1933,7 +1933,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2005,7 +2005,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2047,7 +2047,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2119,7 +2119,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2161,7 +2161,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2233,7 +2233,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 1   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 1 prompt \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2270,7 +2270,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2332,7 +2332,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2372,7 +2372,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2440,7 +2440,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2480,7 +2480,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2548,7 +2548,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2588,7 +2588,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2656,7 +2656,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2696,7 +2696,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2764,7 +2764,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2804,7 +2804,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2872,7 +2872,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 0  ≤100 0  ≤500 0  ≤2000 0  >2000 0   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 0 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2915,7 +2915,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2989,7 +2989,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3035,7 +3035,7 @@
     "\u001b[38;5;245m│\u001b[0m         s yes yes yes yes                                                                                                      \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3115,7 +3115,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3161,7 +3161,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3241,7 +3241,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3287,7 +3287,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3367,7 +3367,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3413,7 +3413,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3493,7 +3493,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3539,7 +3539,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                                                \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked 9, answered 7, unanswered 1              \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit   w window                              \u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q quit   w window                             \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -3619,7 +3619,7 @@
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                        \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m ≤20 2  ≤100 0  ≤500 1  ≤2000 0  >2000 2   prompts 7 · mean 943 max 3000 chars · asked… \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r reload   q quit…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   / search   v view   S asc/desc   r refresh   q qui…\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 5 prompts \u001b[0m\u001b[38;5;245m────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   }

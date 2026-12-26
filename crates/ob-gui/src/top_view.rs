@@ -181,7 +181,7 @@ pub(crate) fn top(
         div()
             .px(px(PAD))
             .text_color(paint(theme, Token::InkMuted))
-            .child("no tickets")
+            .child("No tickets")
     });
 
     div()

@@ -18,7 +18,7 @@
       "agent/ws1.turn.json": "{\"errors\":1}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUseFailure\",\"tool\":\"Bash\",\"id\":\"t4\",\"cls\":\"other\",\"label\":\"false\",\"out\":6,\"fail\":\"error: other\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

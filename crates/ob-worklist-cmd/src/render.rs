@@ -15,7 +15,7 @@ use ob_worklist::{
 };
 
 /// The keys of `Keyset.worklist` the pane names.
-const LIST_LEGEND: &str = "j/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v frozen   r refresh   q quit";
+const LIST_LEGEND: &str = "j/k move   g/G ends   l detail   n start   o open   / filter   s sort   x silence   v iceboxed   r refresh   q quit";
 
 const DETAIL_LEGEND: &str = "n start in a workspace   o open in browser   esc back   q quit";
 
@@ -219,9 +219,9 @@ pub fn render_list(list: &[Ranked], view: &ListView<'_>) -> Vec<String> {
     let body = view.height.saturating_sub(CHROME).max(1);
     let by = sort_title(view.sort, &SORT_COLUMNS);
     let title = if by.is_empty() {
-        "Tickets".to_owned()
+        "Work".to_owned()
     } else {
-        format!("Tickets · {by}")
+        format!("Work · {by}")
     };
     let mut rows = vec![box_top(&title, view.width), header_line(&layout, view.sort)];
     let visible: Vec<&Ranked> = list.iter().skip(view.offset).take(body).collect();
@@ -247,7 +247,7 @@ pub fn render_list(list: &[Ranked], view: &ListView<'_>) -> Vec<String> {
     }
 
     let why = list.get(view.selected).map_or_else(String::new, |item| {
-        format!("why: {}", item.reasons.join(", "))
+        format!("rank reasons: {}", item.reasons.join(", "))
     });
 
     rows.push(box_row(&fit(&why, inner)));

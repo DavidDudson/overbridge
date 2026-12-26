@@ -16,7 +16,14 @@
       ],
       "updatedAt": "2026-01-02T00:00:00Z",
       "parent": "app#9",
-      "level": "subtask"
+      "level": "subtask",
+      "finishedBlockers": [
+        {
+          "id": "app#5",
+          "title": "",
+          "url": ""
+        }
+      ]
     },
     {
       "repo": "app",
@@ -122,7 +129,14 @@
       "epic": "ENG-0",
       "epicTitle": "The epic \"E\"",
       "priority": 1,
-      "type": "Sub-task"
+      "type": "Sub-task",
+      "finishedBlockers": [
+        {
+          "id": "ENG-8",
+          "title": "",
+          "url": "https://j.example.net/browse/ENG-8"
+        }
+      ]
     },
     {
       "repo": "ENG",

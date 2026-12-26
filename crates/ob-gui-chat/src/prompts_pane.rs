@@ -225,7 +225,10 @@ fn permission_lines(tool: &str, target: &str, denial: Option<&str>) -> Vec<ViewL
                 .map(|line| ViewLine::plain(format!("  {line}"), Token::StatusAttention)),
         );
     }
-    out.push(ViewLine::plain("y allows, n denies", Token::InkMuted));
+    out.push(ViewLine::plain(
+        "y approves once, n denies",
+        Token::InkMuted,
+    ));
 
     out
 }
@@ -247,10 +250,10 @@ fn plan_lines(plan: &str) -> Vec<ViewLine> {
 impl Pane<Vec<ViewLine>> for PromptPane {
     fn title(&self) -> String {
         match self.kind() {
-            Some(Kind::Permission) => "permission",
-            Some(Kind::Questions) => "question",
-            Some(Kind::Plan) => "plan",
-            None => "prompt",
+            Some(Kind::Permission) => "Permission",
+            Some(Kind::Questions) => "Question",
+            Some(Kind::Plan) => "Plan",
+            None => "Prompt",
         }
         .to_owned()
     }
@@ -444,7 +447,7 @@ mod tests {
                 "Allow Bash git push?",
                 "  blocked by the guard",
                 "  ask with: overbridge request",
-                "y allows, n denies",
+                "y approves once, n denies",
                 "1 more waiting"
             ]
         );
@@ -458,7 +461,7 @@ mod tests {
             pane.take_reply().map(|reply| reply.answer),
             Some(Answer::Allow)
         );
-        assert_eq!(pane.title(), "prompt");
+        assert_eq!(pane.title(), "Prompt");
     }
 
     #[test]
@@ -479,7 +482,7 @@ mod tests {
             }
         }
 
-        assert_eq!(pane.title(), "plan");
+        assert_eq!(pane.title(), "Plan");
         press(&mut pane, &["enter"]);
         press(&mut pane, &["escape"]);
 

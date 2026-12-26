@@ -103,6 +103,7 @@ impl Event {
 
 struct Opts<'a> {
     ws: Option<&'a str>,
+    at: Option<&'a str>,
     flags: Vec<&'a str>,
 }
 
@@ -116,6 +117,7 @@ impl Opts<'_> {
 fn parse<'a>(args: &[&'a str]) -> Option<Opts<'a>> {
     let mut found = Opts {
         ws: None,
+        at: None,
         flags: Vec::new(),
     };
     let mut rest = args.iter().copied();
@@ -123,6 +125,7 @@ fn parse<'a>(args: &[&'a str]) -> Option<Opts<'a>> {
     while let Some(arg) = rest.next() {
         match arg {
             "--ws" => found.ws = Some(rest.next().filter(|value| !value.starts_with('-'))?),
+            "--at" => found.at = Some(rest.next().filter(|value| !value.starts_with('-'))?),
             flag @ ("--dry-run" | "--force" | "--request-changes" | "--with-comments") => {
                 found.flags.push(flag);
             }
@@ -238,7 +241,7 @@ fn line_comment_refused(reply: &str) -> bool {
 fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), String> {
     let ws = target(env, opts.ws).ok_or("name a review environment with --ws <name>")?;
     let held = match read_held(&env.meta(), &ws) {
-        Read::Held(held) => held,
+        Read::Held(held) => *held,
         Read::NotHeld => {
             return Err(format!(
                 "nothing is held for {ws}. The review has not been prepared yet"
@@ -246,6 +249,11 @@ fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), St
         }
         Read::Declined => return Err(format!("the feedback held for {ws} cannot be read")),
     };
+    if opts.at.is_some_and(|at| at != held.at) {
+        return Err(format!(
+            "the feedback held for {ws} was refreshed since you read it. Read it again"
+        ));
+    }
     let review =
         review_value(env, &ws).ok_or_else(|| format!("{ws} is not a review environment"))?;
     let sent = matches!(

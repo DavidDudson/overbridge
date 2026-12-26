@@ -16,9 +16,13 @@ impl PrDiffHandle {
     pub(crate) const fn new(gh: GhClient) -> Self {
         Self { gh }
     }
+
+    pub(crate) const fn gh(&self) -> &GhClient {
+        &self.gh
+    }
 }
 
-fn named(query: Option<&str>) -> Option<(&str, u64)> {
+pub(crate) fn named(query: Option<&str>) -> Option<(&str, u64, Option<&str>)> {
     let pair = |name: &str| {
         query?
             .split('&')
@@ -26,7 +30,7 @@ fn named(query: Option<&str>) -> Option<(&str, u64)> {
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value)
     };
-    Some((pair("repo")?, pair("number")?.parse().ok()?))
+    Some((pair("repo")?, pair("number")?.parse().ok()?, pair("since")))
 }
 
 fn view_of(repo: &str, read: Result<Option<String>, GhError>) -> DiffView {
@@ -49,13 +53,13 @@ fn view_of(repo: &str, read: Result<Option<String>, GhError>) -> DiffView {
 }
 
 pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply {
-    let Some((repo, number)) = named(query) else {
+    let Some((repo, number, since)) = named(query) else {
         return Reply::json(
             400,
             &serde_json::json!({ "error": "repo and number are needed" }),
         );
     };
-    let read = open_pr_diff(&handle.gh, repo, number).await;
+    let read = open_pr_diff(&handle.gh, repo, number, since).await;
     let repo = repo.to_owned();
     tokio::task::spawn_blocking(move || {
         Reply::json(
@@ -75,11 +79,15 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case::both(Some("repo=acme/app&number=7"), Some(("acme/app", 7)))]
+    #[case::both(Some("repo=acme/app&number=7"), Some(("acme/app", 7, None)))]
+    #[case::since(Some("repo=acme/app&number=7&since=ab12"), Some(("acme/app", 7, Some("ab12"))))]
     #[case::no_number(Some("repo=acme/app"), None)]
     #[case::not_a_number(Some("repo=acme/app&number=x"), None)]
     #[case::nothing(None, None)]
-    fn the_query_names_the_pr(#[case] query: Option<&str>, #[case] want: Option<(&str, u64)>) {
+    fn the_query_names_the_pr(
+        #[case] query: Option<&str>,
+        #[case] want: Option<(&str, u64, Option<&str>)>,
+    ) {
         assert_eq!(named(query), want);
     }
 

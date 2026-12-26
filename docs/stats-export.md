@@ -1,6 +1,6 @@
 # Stats export, version 1
 
-`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Stats tab's data) as JSON lines. It is the
+`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Perf tab's data) as JSON lines. It is the
 contract with the analysis repo. Within version 1 changes only **add** line types, attributes and fields; nothing is renamed,
 removed or re-typed. A reader must ignore what it does not know. A change that breaks that bumps `overbridge_export_version`,
 and a reader rejects a major version it does not know.
@@ -296,4 +296,4 @@ The lifecycle fields come from one `gh pr view` and one events read per PR at ex
 
 ## What is not in version 1
 
-Lines changed per turn. Usage, compaction, subagent and lifecycle data exist only for history recorded after they were added; the export does not guess older values.
+The single tool calls of the Perf calls view. Lines changed per turn. Usage, compaction, subagent and lifecycle data exist only for history recorded after they were added; the export does not guess older values.

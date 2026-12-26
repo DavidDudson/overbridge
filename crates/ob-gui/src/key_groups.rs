@@ -23,6 +23,7 @@ pub(crate) enum Place {
     Requests,
     Running,
     Perf,
+    Checks,
     Top,
     Turns,
     Diff,
@@ -52,11 +53,16 @@ const WORK: &[Row] = &[
     row(&["<", "["], "Sort by the column to the left"),
     row(&[">", "]"], "Sort by the column to the right"),
     row(&["S"], "Reverse the sort"),
-    row(&["r"], "Read the boards again"),
+    row(&["r"], "Refresh boards"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
-    row(&["n"], "Loop on the ticket"),
+    row(&["n"], "Start loop on the ticket"),
     row(&["e"], "Group by epic"),
+    row(&["v"], "Switch between list and graph"),
+    row(&["+", "=", "-"], "Zoom the graph"),
+    row(&["0"], "Fit the graph"),
+    row(&["t"], "Switch the graph between tasks and epics"),
+    row(&["g"], "Show the next initiative"),
     row(&["z"], "Fold or reopen the epic"),
     row(&["Z"], "Fold or unfold all epics"),
     row(&["/"], "Filter"),
@@ -77,6 +83,16 @@ const REVIEWS: &[Row] = &[
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
+    row(&["b"], "Since your review or the whole diff"),
+    row(&["h"], "Show or hide the PR's review threads"),
+    row(&["f"], "Move to or from the findings"),
+    row(
+        &["F"],
+        "Finish the review: comment, approve, request changes or dismiss",
+    ),
+    row(&[" "], "Turn a finding on or off"),
+    row(&["a"], "Turn every finding on or off"),
+    row(&["escape"], "Leave the findings"),
     row(&["enter"], "Open the review workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
@@ -94,8 +110,35 @@ const PERF: &[Row] = &[
     row(&[" "], "Open or close a process group"),
     row(&["t"], "Open or close all process groups"),
     row(&["b"], "By workspace or repo"),
-    row(&["r"], "Reload"),
-    row(&["tab"], "Next findings table"),
+    row(&["K"], "Move the check up"),
+    row(&["J"], "Move the check down"),
+    row(&["T"], "Move the check to the top"),
+    row(&["B"], "Move the check to the bottom"),
+    row(&["d"], "Kill the check"),
+    row(&["y"], "Confirm the kill"),
+    row(&["n"], "Keep the check"),
+    row(&["r"], "Refresh"),
+    row(&["tab"], "Next findings table or call filter"),
+    CLOSE,
+];
+const CHECKS: &[Row] = &[
+    DOWN,
+    UP,
+    row(&["g"], "First row"),
+    row(&["G"], "Last row"),
+    row(&["v"], "Next view"),
+    row(&[">", "]"], "Sort by the next column"),
+    row(&["<", "["], "Sort by the previous column"),
+    row(&["S"], "Flip the sort"),
+    row(&["r"], "Refresh"),
+    row(&["w"], "Next time window"),
+    row(&["/"], "Next filter"),
+    row(&["t"], "Next filter threshold"),
+    row(&["K"], "Move a waiting check up"),
+    row(&["J"], "Move it down"),
+    row(&["T"], "Move it to the top"),
+    row(&["B"], "Move it to the bottom"),
+    row(&["d"], "Kill the check, then y"),
     CLOSE,
 ];
 const REQUESTS: &[Row] = &[
@@ -117,7 +160,10 @@ const RUNNING: &[Row] = &[
     row(&["l"], "Open its whole log"),
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
-    row(&["x"], "Stop the left over apps"),
+    row(&["x"], "Stop leftover apps"),
+    row(&["1", "2", "3", "4", "5"], "Toggle a filter chip"),
+    row(&["<", ">"], "Sort by column"),
+    row(&["S"], "Reverse the sort"),
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
@@ -157,11 +203,11 @@ const TURNS: &[Row] = &[
     row(&["l", "right"], "Unfold"),
     row(&["h", "left"], "Fold"),
     row(&[" "], "Show or hide its files"),
-    row(&["enter"], "Show its diff"),
+    row(&["enter", "d"], "Show its diff"),
     row(&["e"], "Open the file in the editor"),
     row(&["a"], "Show all turns or the latest three"),
     row(&["t"], "Category totals"),
-    row(&["m"], "Diff: everything or focused"),
+    row(&["m"], "Diff: focused or everything"),
     row(&["c"], "Diff: more context"),
     row(&["escape"], "Close"),
 ];
@@ -178,12 +224,15 @@ const DIFF: &[Row] = &[
     row(&["["], "Previous file"),
     row(&["l"], "File list; enter jumps, esc closes"),
     row(&["D"], "Full diff; D, q or esc closes it"),
+    row(&["h"], "Show or hide the PR's review threads"),
+    row(&["r"], "Reply to the thread under the cursor"),
+    row(&["S"], "Resolve the thread under the cursor"),
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
     row(&["m"], "Unified or split"),
     row(&["enter"], "Open or close a hidden file"),
-    row(&["a"], "Focused or everything"),
+    row(&["a"], "Diff: focused or everything"),
     row(&["c"], "Relaxed context"),
     row(&["v"], "Select lines"),
     row(&["y"], "Copy"),
@@ -227,7 +276,7 @@ const CHUNKS: &[Row] = &[
     row(&["c"], "Add a note"),
     row(&["s"], "Send the notes"),
     row(&["y"], "Approve"),
-    row(&["r"], "Reload"),
+    row(&["r"], "Refresh"),
     row(&["q", "escape"], "Back to the list"),
 ];
 pub(crate) const ANSWER: &str = "1";
@@ -244,12 +293,13 @@ const COMPOSER: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 12] = [
+const PANES: [(Place, &str, &[Row]); 13] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Requests, "Requests", REQUESTS),
     (Place::Running, "Running", RUNNING),
     (Place::Perf, "Perf", PERF),
+    (Place::Checks, "Checks", CHECKS),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -329,7 +379,7 @@ fn window(leader: Option<&str>) -> Group {
         rows.push(binding(
             leader,
             key_label(leader),
-            "Then a top button's key",
+            "Prefix for top button keys",
         ));
         rows.push(binding(
             TOGGLE_SIDEBAR_COMMAND,
@@ -344,10 +394,14 @@ fn window(leader: Option<&str>) -> Group {
         rows.extend(
             [
                 ("leader:apps", "1-9", "Start or stop an app"),
-                ("leader:links", "i p u w c", "Open a pull request or link"),
+                ("leader:links", "i p u w c", "Open a PR or link"),
                 ("leader:diff", DIFF_KEY, "Show or hide the diff"),
                 ("leader:shell", SHELL_KEY, "Show or hide the shell"),
-                ("leader:back", BACK_KEY, "Back, which the window has not"),
+                (
+                    "leader:back",
+                    BACK_KEY,
+                    "Back (not available in the window)",
+                ),
                 ("leader:clean-up", CLEAN_UP_KEY, "Clean up"),
             ]
             .map(|(id, key, does)| binding(id, format!("{} {key}", key_label(leader)), does)),
@@ -441,7 +495,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
+        ChecksPane, Fetch, FetchError, HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane,
+        RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -494,6 +549,23 @@ mod tests {
             .collect()
     }
 
+    fn held_takes(key: &Key) -> bool {
+        struct Served;
+        impl Fetch for Served {
+            fn get(&self, _path: &str) -> Result<String, FetchError> {
+                Ok(include_str!("../../../proto/fixtures/gui/gui-held.full.json").to_owned())
+            }
+        }
+        let mut held = HeldPane::default();
+        held.want(Some("w"));
+        held.apply("w", &Served);
+        held.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+        held.key(key) == KeyOutcome::Consumed
+    }
+
     fn consumes<V>(pane: fn() -> Box<dyn Pane<V>>) -> impl Fn(&Key) -> bool {
         move |key| pane().key(key) == KeyOutcome::Consumed
     }
@@ -503,13 +575,22 @@ mod tests {
         let cases = [
             (
                 Place::Work,
-                taken(true, consumes(|| Box::new(WorklistPane::new()))),
+                taken(true, |key| {
+                    let mut graph = WorklistPane::new();
+                    graph.set_graph(true);
+                    graph.set_epic_level(true);
+                    WorklistPane::new().key(key) == KeyOutcome::Consumed
+                        || graph.key(key) == KeyOutcome::Consumed
+                }),
             ),
             (
                 Place::Reviews,
                 taken(true, |key| {
                     PrsPane::default().key(key) == KeyOutcome::Consumed
+                        || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+                        || (key.name == "b" && key.modifiers == Modifiers::NONE)
+                        || (key.name == "h" && key.modifiers == Modifiers::NONE)
                 }),
             ),
             (
@@ -524,7 +605,30 @@ mod tests {
             ),
             (
                 Place::Perf,
-                taken(true, consumes(|| Box::new(PerfPane::default()))),
+                taken(true, consumes(|| Box::new(PerfPane::default())))
+                    .into_iter()
+                    .chain(taken(
+                        false,
+                        consumes(|| {
+                            let mut pane = PerfPane::default();
+                            pane.show(PerfView::Checks);
+                            Box::new(pane)
+                        }),
+                    ))
+                    .chain(["y", "n"].map(str::to_owned))
+                    .collect(),
+            ),
+            (
+                Place::Checks,
+                taken(true, |key| {
+                    let mut runs = ChecksPane::new();
+                    runs.key(&Key {
+                        name: "v".to_owned(),
+                        modifiers: Modifiers::NONE,
+                    });
+                    ChecksPane::new().key(key) == KeyOutcome::Consumed
+                        || runs.key(key) == KeyOutcome::Consumed
+                }),
             ),
             (
                 Place::Top,
@@ -573,9 +677,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 15);
+        assert_eq!(from_window.len(), 16);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 15);
+        assert_eq!(from_diff.len(), 16);
     }
 
     #[test]
@@ -610,7 +714,7 @@ mod tests {
         assert!(has(
             &rows(Place::Window, Some("ctrl-space")),
             "Ctrl-Space",
-            "Then a top button's key"
+            "Prefix for top button keys"
         ));
     }
 }

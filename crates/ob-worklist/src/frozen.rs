@@ -104,6 +104,7 @@ fn blocked_label(blocked: &Blocked) -> Option<String> {
 fn icebox_label(iceboxed: &Iceboxed) -> Option<String> {
     match (iceboxed.reason(), &iceboxed.blocked) {
         (IceboxReason::Blocked, Some(blocked)) => blocked_label(blocked),
+        (IceboxReason::Frozen, _) => Some("iceboxed".to_owned()),
         (reason, _) => Some(reason.as_str().to_owned()),
     }
 }
@@ -123,7 +124,7 @@ pub fn frozen_rows(state: &State) -> Vec<FrozenRow> {
                     since: String::new(),
                     claims: vec!["unreadable record".to_owned()],
                     dropped: false,
-                    why: "frozen".to_owned(),
+                    why: "iceboxed".to_owned(),
                 },
                 |why| {
                     FrozenRow {
@@ -192,8 +193,8 @@ pub fn age_since(then_ms: i64, now_ms: i64) -> String {
     }
 }
 
-const EMPTY: &str = "nothing frozen. Press z in a workspace's sidebar to freeze it";
-const LEGEND: &str = "j/k move   g/G ends   z thaw   v tickets   r refresh   q quit";
+const EMPTY: &str = "Nothing iceboxed. Press z in a workspace's sidebar to icebox it";
+const LEGEND: &str = "j/k move   g/G first / last   z thaw   v work   r refresh   q quit";
 
 /// Top border, header, footer, bottom border.
 pub const FROZEN_CHROME: usize = 4;
@@ -216,13 +217,13 @@ pub fn render_frozen(rows: &[FrozenRow], view: FrozenView<'_>) -> Vec<String> {
     let inner = view.width.saturating_sub(4);
     let body = view.height.saturating_sub(FROZEN_CHROME).max(1);
     let head = format!(
-        "{} {} claims",
-        cell("workspace", WS_COLUMNS),
-        cell("age", AGE_COLUMNS)
+        "{} {} Claims",
+        cell("Workspace", WS_COLUMNS),
+        cell("Age", AGE_COLUMNS)
     );
     let shown: Vec<&FrozenRow> = rows.iter().skip(view.offset).take(body).collect();
     let mut out = vec![
-        box_top("Frozen", view.width),
+        box_top("Iceboxed", view.width),
         box_row(&dim(&fit(&head, inner))),
     ];
 
@@ -268,7 +269,7 @@ pub fn render_frozen(rows: &[FrozenRow], view: FrozenView<'_>) -> Vec<String> {
     out.push(box_row(&footer));
     out.push(box_bottom(
         view.width,
-        &format!("{} frozen", rows.len()),
+        &format!("{} iceboxed", rows.len()),
         Color::Blue,
     ));
 

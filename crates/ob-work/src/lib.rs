@@ -26,6 +26,7 @@ mod diff_git;
 mod diff_open;
 mod diff_overlay;
 mod diff_panel;
+pub use diff_panel::{Target as PanelTarget, current as current_panel, recorded_edit};
 mod diff_render;
 mod diff_show;
 mod diff_toggle;
@@ -33,6 +34,7 @@ mod diff_ws;
 mod explore_sync;
 mod gh;
 mod git;
+mod handoff;
 mod inbox;
 mod item;
 mod local_review;
@@ -42,9 +44,11 @@ mod phase;
 mod plan_page;
 mod pr_act;
 mod pr_automerge;
+mod pr_body;
 mod pr_checks;
 mod pr_context;
 mod pr_receipts;
+mod pr_request_reviews;
 mod pr_stage;
 mod pr_status;
 mod pr_target;
@@ -103,12 +107,15 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "reply"],
     &["pr", "resolve"],
     &["pr", "receipts"],
+    &["pr", "body"],
+    &["pr", "request-reviews"],
     &["plan", "page"],
     &["whoami"],
     &["phase"],
     &["task"],
     &["inbox"],
     &["ahead"],
+    &["handoff"],
     &["prereqs"],
     &["skill"],
     &["item", "view"],
@@ -228,7 +235,24 @@ fn prs_act(env: &Env, rest: &[&str], io: &mut Io<'_>) -> Exit {
     } else {
         std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
     };
-    pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
+    pr_act::run(
+        env,
+        &pr_act::GhProc {
+            cwd: &cwd,
+            limit: pr_act::LIMIT,
+        },
+        rest,
+        io,
+    )
+}
+
+fn pr_action(env: &Env, server: &dyn Server, asked: (&str, &[&str]), io: &mut Io<'_>) -> Exit {
+    match asked {
+        ("receipts", rest) => pr_receipts::run(env, &GitCli, server, rest, io),
+        ("body", rest) => pr_body::run(rest, &mut std::io::stdin(), io),
+        ("request-reviews", rest) => pr_request_reviews::run(env, &GitCli, server, rest, io),
+        _ => pr_thread::run(env, &GitCli, server, asked, io),
+    }
 }
 
 /// Run `args` (the words from the command name on), asking `server` what a command reads from it.
@@ -240,12 +264,11 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
         ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
-        ["pr", sub @ ("reply" | "resolve"), rest @ ..] if !pr_thread::shadowed(env, sub) => {
-            pr_thread::run(env, &GitCli, server, (sub, rest), io)
-        }
-        ["pr", "receipts", rest @ ..] if !pr_thread::shadowed(env, "receipts") => {
-            pr_receipts::run(env, &GitCli, server, rest, io)
-        }
+        [
+            "pr",
+            sub @ ("reply" | "resolve" | "receipts" | "body" | "request-reviews"),
+            rest @ ..,
+        ] if !pr_thread::shadowed(env, sub) => pr_action(env, server, (sub, rest), io),
         ["plan", "page", rest @ ..] => plan_page::run(env, rest, io),
         ["item", rest @ ..] => match rest {
             [
@@ -317,6 +340,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
+        ["handoff", rest @ ..] => handoff::run(env, rest, io),
         ["task", rest @ ..] => task::run(env, rest, io),
         ["inbox", rest @ ..] => inbox::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
@@ -376,6 +400,7 @@ mod tests {
         for route in ROUTES.iter().filter(|result| {
             ![
                 "gh",
+                "handoff",
                 "phase",
                 "task",
                 "ahead",

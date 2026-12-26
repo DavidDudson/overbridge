@@ -2,16 +2,16 @@
 //!
 //! Three things say a PR changed state before the poll does: a fresh @prs list read that no longer holds an open PR of a
 //! workspace (merged, closed), a `gh` write the hook reported for a workspace (`POST /gh/invalidate?ws=`), and a webhook
-//! (which expires the list, so the next list read is the first case). Each one force-refreshes `top:<ws>`, which rewrites
-//! `<meta>/top/<ws>.json` and publishes `top:<ws>`, so the sidebar and the GUI redraw on that event.
+//! (which expires the list, so the next list read is the first case). Each one force-refreshes `top:<ws>`, which replaces
+//! obd's held top data and publishes `top:<ws>`, so the sidebar and the GUI redraw on that event.
 //! `watch.landed-refresh` (root config, default true) turns it off.
 
 use std::path::Path;
 
 use serde_json::Value;
 
-use crate::files::meta_dir;
 use crate::handler::Core;
+use crate::top_store::TopStore;
 
 /// A gh write for a workspace refreshes its top cache at most this often, so a burst of comments is one read.
 pub(crate) const WRITE_GAP_MS: i64 = 5_000;
@@ -51,20 +51,13 @@ pub(crate) fn landed(old: &[Value], new: &[Value]) -> Vec<Landed> {
 
 /// The workspaces whose top cache (`branches`: repo folder to branch) names a landed PR's branch in its repo.
 #[must_use]
-pub(crate) fn workspaces_of(root: &Path, gone: &[Landed]) -> Vec<String> {
+pub(crate) fn workspaces_of(tops: &TopStore, gone: &[Landed]) -> Vec<String> {
     if gone.is_empty() {
         return Vec::new();
     }
-    let Ok(dir) = std::fs::read_dir(meta_dir(root).join("top")) else {
-        return Vec::new();
-    };
-    let mut out: Vec<String> = dir
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            let ws = name.strip_suffix(".json")?.to_owned();
-            let top: Value =
-                serde_json::from_str(&std::fs::read_to_string(entry.path()).ok()?).ok()?;
+    tops.all()
+        .into_iter()
+        .filter_map(|(ws, top)| {
             let branches = top.get("branches")?.as_object()?;
             let hit = branches.iter().any(|(folder, branch)| {
                 gone.iter().any(|pr| {
@@ -78,9 +71,7 @@ pub(crate) fn workspaces_of(root: &Path, gone: &[Landed]) -> Vec<String> {
             });
             hit.then_some(ws)
         })
-        .collect();
-    out.sort();
-    out
+        .collect()
 }
 
 /// `watch.landed-refresh` of the root config; on unless it is `false`.
@@ -173,11 +164,10 @@ mod tests {
 
     #[test]
     fn workspaces_are_found_by_repo_folder_and_branch() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let top = meta_dir(dir.path()).join("top");
-        std::fs::create_dir_all(&top).expect("top");
-        let write = |ws: &str, body: Value| {
-            std::fs::write(top.join(format!("{ws}.json")), body.to_string()).expect("write");
+        let tops = TopStore::default();
+        let write = |ws: &str, mut body: Value| {
+            body["at"] = json!(1);
+            tops.offer(ws, body);
         };
         write("w1", json!({ "branches": { "app": "feat/a" } }));
         write("w2", json!({ "branches": { "app": "feat/other" } }));
@@ -185,10 +175,10 @@ mod tests {
         write("w4", json!({ "headline": "no branches" }));
 
         assert_eq!(
-            workspaces_of(dir.path(), &[pr("o/App", "feat/a")]),
+            workspaces_of(&tops, &[pr("o/App", "feat/a")]),
             vec!["w1".to_owned()]
         );
-        assert_eq!(workspaces_of(dir.path(), &[]), Vec::<String>::new());
+        assert_eq!(workspaces_of(&tops, &[]), Vec::<String>::new());
     }
 
     #[test]

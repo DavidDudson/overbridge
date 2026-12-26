@@ -60,8 +60,8 @@ fn started(record: &Record) -> Option<(f64, Option<String>)> {
 }
 
 /// When the running skill of `ws` changed: `Skill` calls, typed slash commands and new sessions.
-fn skills(meta: &Path, ws: &str) -> Vec<(f64, Option<String>)> {
-    let recorded = store::read_records(&meta.join("history"), ws, 0.0);
+fn skills(meta: &Path, logs: &dyn store::Logs, ws: &str) -> Vec<(f64, Option<String>)> {
+    let recorded = store::read_records_in(logs, "history", ws, 0.0);
     let typed = rows(&meta.join("human-input").join(format!("{ws}.jsonl")))
         .into_iter()
         .filter_map(|row| Some((at(&row), Some(slash(string(&row, "text"))?.to_owned()))));
@@ -95,14 +95,14 @@ fn questions(asked: &Value, ended: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
-fn of_workspace(meta: &Path, ws: &str, since: f64) -> Vec<Value> {
+fn of_workspace(meta: &Path, logs: &dyn store::Logs, ws: &str, since: f64) -> Vec<Value> {
     let all = rows(&meta.join("asks").join(format!("{ws}.jsonl")));
     let ends: HashMap<&str, &Value> = all
         .iter()
         .filter(|row| string(row, "event") != "asked")
         .map(|row| (string(row, "id"), row))
         .collect();
-    let changes = skills(meta, ws);
+    let changes = skills(meta, logs, ws);
 
     all.iter()
         .filter(|row| string(row, "event") == "asked" && at(row) >= since)
@@ -143,14 +143,19 @@ fn of_workspace(meta: &Path, ws: &str, since: f64) -> Vec<Value> {
 }
 
 /// The asks at or after `since` of `ws`, or of every workspace, oldest first.
-pub(crate) fn read(meta: &Path, ws: Option<&str>, since: f64) -> Vec<Value> {
+pub(crate) fn read(
+    meta: &Path,
+    logs: &dyn store::Logs,
+    ws: Option<&str>,
+    since: f64,
+) -> Vec<Value> {
     let names = ws.map_or_else(
         || store::workspaces(&meta.join("asks")),
         |name| vec![name.to_owned()],
     );
     let mut asks: Vec<Value> = names
         .iter()
-        .flat_map(|name| of_workspace(meta, name, since))
+        .flat_map(|name| of_workspace(meta, logs, name, since))
         .collect();
 
     asks.sort_by(|first, second| at(first).total_cmp(&at(second)));
@@ -238,7 +243,7 @@ mod tests {
             ),
         );
 
-        let skills: Vec<String> = read(meta.path(), None, 0.0)
+        let skills: Vec<String> = read(meta.path(), &store::Files(meta.path()), None, 0.0)
             .iter()
             .map(|ask| string(ask, "skill").to_owned())
             .collect();

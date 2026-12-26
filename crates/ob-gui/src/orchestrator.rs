@@ -9,7 +9,7 @@ use crate::fonts::Typeset as _;
 use crate::pane_frame::PaneFrame;
 
 const HEADING: &str = "Orchestrator";
-const ROLE: &str = "Hands out work. It never edits code.";
+const ROLE: &str = "Dispatches work; never edits code";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Facts {

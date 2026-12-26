@@ -66,6 +66,7 @@ pub enum ViewKey {
     Prs(PrKind),
     Stats,
     Perf(PerfWindow),
+    Checks,
     Turns(String),
     Requests,
     Proposals,
@@ -74,6 +75,8 @@ pub enum ViewKey {
     Held(String),
     /// Diff of the workspace's repo folders.
     Diff(String),
+    DiffPanel(String),
+    CheckViews(String),
     Procs,
     Thread,
 }
@@ -129,6 +132,7 @@ impl ViewKey {
             ("procs", None) => Some(Self::Procs),
             ("thread", None) => Some(Self::Thread),
             ("stats" | "perf", None) => Some(Self::Stats),
+            ("checks", None) => Some(Self::Checks),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
             ("agent", Some("@root")) => Some(Self::Agent("@root".to_owned())),
             ("agent", Some(ws)) => workspace(ws).map(Self::Agent),
@@ -136,6 +140,7 @@ impl ViewKey {
             ("turns", Some(ws)) => workspace(ws).map(Self::Turns),
             ("held", Some(ws)) => workspace(ws).map(Self::Held),
             ("diff", Some(ws)) => workspace(ws).map(Self::Diff),
+            ("diff-panel", Some(ws)) => workspace(ws).map(Self::DiffPanel),
             _unknown => None,
         }
     }
@@ -153,12 +158,15 @@ impl ViewKey {
             Self::Prs(kind) => format!("/view/prs/{}", kind.name()),
             Self::Stats => "/view/stats".to_owned(),
             Self::Perf(window) => format!("/view/perf/{}", window.name()),
+            Self::Checks => "/view/perf/checks".to_owned(),
             Self::Turns(ws) => format!("/view/turns/{ws}"),
             Self::Requests => "/view/requests".to_owned(),
             Self::Proposals => "/view/proposals".to_owned(),
             Self::Review => "/view/review".to_owned(),
             Self::Held(ws) => format!("/view/held/{ws}"),
             Self::Diff(ws) => format!("/view/diff/{ws}"),
+            Self::DiffPanel(ws) => format!("/view/diff-panel/{ws}"),
+            Self::CheckViews(view) => format!("/view/checks/{view}"),
             Self::Procs => "/view/procs".to_owned(),
             Self::Thread => "/view/thread".to_owned(),
         }
@@ -183,6 +191,7 @@ mod tests {
     #[case::orchestrator("agent:@root", Some(ViewKey::Agent("@root".to_owned())))]
     #[case::held("held:w1", Some(ViewKey::Held("w1".to_owned())))]
     #[case::diff("diff:w1", Some(ViewKey::Diff("w1".to_owned())))]
+    #[case::diff_panel("diff-panel:w1", Some(ViewKey::DiffPanel("w1".to_owned())))]
     #[case::diff_ws_with_path("diff:../x", None)]
     #[case::prs_new("prs:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
     #[case::prs_old("prlist:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
@@ -216,6 +225,7 @@ mod tests {
     #[case::stats(ViewKey::Stats, "/view/stats")]
     #[case::proposals(ViewKey::Proposals, "/view/proposals")]
     #[case::procs(ViewKey::Procs, "/view/procs")]
+    #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]
     fn a_view_has_the_path_the_server_serves(#[case] key: ViewKey, #[case] want: &str) {
         assert_eq!(key.path(), want);
     }

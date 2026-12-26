@@ -5,6 +5,14 @@ mod cases {
     use std::rc::Rc;
 
     use ob_sidebar_run::{CardFactsInputs, CardFactsReader};
+
+    fn held(meta: std::path::PathBuf) -> impl Fn(&str) -> Option<Value> {
+        move |ws| {
+            let text = std::fs::read_to_string(meta.join(format!("top/{ws}.json"))).ok()?;
+
+            serde_json::from_str(&text).ok()
+        }
+    }
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
@@ -53,6 +61,7 @@ mod cases {
                     head_time: Box::new(|_| Some(NOW - 432_000_000.0)),
                     idle_days: Box::new(|_| Some(3.0)),
                     machine: Box::new(move || view.clone()),
+                    top: Box::new(held(self.dir.path().join("meta"))),
                 },
             )
         }
@@ -119,7 +128,7 @@ mod cases {
         rig.json("meta/top/ws.json", &json!({ "draftOnly": true, "prActiveAt": NOW - 345_600_000.0, "links": [], "at": NOW }));
         assert_eq!(
             rig.reader().facts("ws", &record).idle_hint.as_deref(),
-            Some("draft PRs idle 4d · icebox?")
+            Some("draft PRs idle 4d · icebox")
         );
         rig.json(
             "meta/agent/ws.json",

@@ -39,6 +39,7 @@ ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
 ob-units = { path = "../ob-units" }
+rkyv.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

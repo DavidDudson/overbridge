@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 
 use crate::args::parse;
 use crate::failure::Failure;
+use crate::hosted::SessionApi;
+use crate::rm_cache::held_value;
 use crate::state::update_state;
 use crate::{Begin, BeginIo, Io, Landing, begin_removal, worker_spawner};
 
@@ -82,6 +84,7 @@ fn dismiss(env: &Env, words: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
             now_ms: io.now_ms,
             mux: io.mux,
             spawn: &spawn,
+            top: &|held| held_value(io.obd.map(|api| -> &dyn SessionApi { api }), held),
         },
     );
 

@@ -5,10 +5,11 @@
 //! Then it decides every workspace with `ob_sweep::sweep_merged`, marks those held by unsaved work, thaws those
 //! whose blocker merged and starts removing those that may go.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 
-use ob_cli::{Env, GitCli};
+use ob_cli::Env;
 use ob_git::Git;
 use ob_proto::state::{CleanupCause, CleanupRecord, State, WorkspaceBlocker};
 use ob_sweep::{
@@ -30,10 +31,9 @@ use crate::opening::log;
 use crate::order::{is_removing, pid_alive};
 use crate::rm::claims_of;
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
-use crate::rm_cache::{claimed_cache, has_merged, read_top_cache};
+use crate::rm_cache::{Record as SharedTop, claimed_cache, has_merged, held_top};
 use crate::rm_types::RemoveError;
-use crate::rm_unsaved::work_list;
-use crate::rm_unsaved::{Site, no_unsaved_work};
+use crate::rm_unsaved::{Site, no_unsaved_work, read_again};
 use crate::state::{read_state_value, update_state, workspaces_of};
 use crate::{Ctx, Session};
 
@@ -58,24 +58,33 @@ fn turn_has_edits(env: &Env, ws: &str) -> bool {
 }
 
 /// Whether the cache of `ws` says every claimed PR merged, unless a claim moved since it was built.
-fn cache_merged(env: &Env, workspaces: &Record, ws: &str) -> Result<bool, PortError> {
+fn cache_merged(top: Option<SharedTop>, workspaces: &Record, ws: &str) -> Result<bool, PortError> {
     let record = workspaces
         .get(ws)
         .and_then(Value::as_object)
         .ok_or_else(|| port_error(format!("no workspace '{ws}'")))?;
     let claims = claims_of(ws, record).map_err(port_error)?;
 
-    Ok(has_merged(&claimed_cache(
-        read_top_cache(&env.meta(), ws),
-        &claims,
-    )))
+    Ok(top.is_some_and(|held| has_merged(&claimed_cache(held, &claims))))
 }
+
+type Fresh = RefCell<BTreeMap<String, SharedTop>>;
 
 /// What the sweep reads of the world, live.
 struct World<'world> {
     env: &'world Env,
     now_ms: u64,
     workspaces: &'world Record,
+    obd: Option<&'world SocketApi>,
+    fresh: &'world Fresh,
+}
+
+impl World<'_> {
+    fn top(&self, ws: &str) -> Option<SharedTop> {
+        let fresh = self.fresh.borrow().get(ws).cloned();
+
+        fresh.or_else(|| held_top(self.obd.map(|api| -> &dyn SessionApi { api }), ws))
+    }
 }
 
 impl AgentSource for World<'_> {
@@ -92,13 +101,13 @@ impl AgentSource for World<'_> {
 
 impl SweepFacts for World<'_> {
     fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError> {
-        Ok(read_top_cache(&self.env.meta(), ws)
-            .get("at")
-            .and_then(Value::as_u64))
+        Ok(self
+            .top(ws)
+            .and_then(|held| held.get("at").and_then(Value::as_u64)))
     }
 
     fn merged(&self, ws: &str) -> Result<bool, PortError> {
-        cache_merged(self.env, self.workspaces, ws)
+        cache_merged(self.top(ws), self.workspaces, ws)
     }
 
     fn clean(&self, ws: &str) -> Result<bool, PortError> {
@@ -114,7 +123,11 @@ impl SweepFacts for World<'_> {
             claims: &claims,
         };
 
-        Ok(no_unsaved_work(&site, &Git::default()))
+        Ok(no_unsaved_work(
+            &site,
+            &Git::default(),
+            self.top(ws).as_ref(),
+        ))
     }
 
     fn rm_ok(&self, ws: &str) -> Result<bool, PortError> {
@@ -127,6 +140,7 @@ struct Refresher<'refresher> {
     env: &'refresher Env,
     served: BTreeSet<String>,
     obd: Option<&'refresher SocketApi>,
+    fresh: &'refresher Fresh,
 }
 
 impl Refresh for Refresher<'_> {
@@ -135,13 +149,11 @@ impl Refresh for Refresher<'_> {
             return;
         }
         // a cache that cannot be read again stays as it was
-        let _kept = ob_cli::top_refresh::run(
-            self.env,
-            &GitCli,
-            &["--ws", ws],
-            &|| work_list(self.obd.map(|api| -> &dyn SessionApi { api })),
-            &mut |_line| {},
-        );
+        let obd = self.obd.map(|api| -> &dyn SessionApi { api });
+
+        if let Some(found) = read_again(self.env, ws, obd) {
+            self.fresh.borrow_mut().insert(ws.to_owned(), found);
+        }
     }
 }
 
@@ -372,7 +384,11 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
         };
         let present = workspaces.contains_key(&on.ws);
         let merged = present
-            && match cache_merged(ctx.env, workspaces, &on.ws) {
+            && match cache_merged(
+                held_top(ctx.obd.map(|api| -> &dyn SessionApi { api }), &on.ws),
+                workspaces,
+                &on.ws,
+            ) {
                 Ok(found) => found,
                 Err(fault) => {
                     log(ctx, &format!("{ws}: block check failed: {fault}"));
@@ -406,7 +422,7 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
                 log(
                     ctx,
                     &format!(
-                        "{ws} stays frozen: {}. Run `overbridge thaw {ws}` or block it on something else",
+                        "{ws} stays iceboxed: {}. Run `overbridge thaw {ws}` or block it on something else",
                         decision.why
                     ),
                 );
@@ -417,7 +433,12 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
 }
 
 /// Start removing each workspace the sweep decided to remove, logging the refusal or why it goes.
-fn remove_all(ctx: &mut Ctx<'_>, session: &dyn Session, removals: &[ob_sweep::Removal]) {
+fn remove_all(
+    ctx: &mut Ctx<'_>,
+    session: &dyn Session,
+    removals: &[ob_sweep::Removal],
+    world: &World<'_>,
+) {
     let spawn = worker_spawner(ctx.env, own_command(ctx));
 
     for removal in removals {
@@ -435,6 +456,7 @@ fn remove_all(ctx: &mut Ctx<'_>, session: &dyn Session, removals: &[ob_sweep::Re
             now_ms: ctx.now_ms,
             mux: session,
             spawn: &spawn,
+            top: &|held| world.top(held).map(Value::Object),
         };
 
         match begin_removal(ctx.env, &removal.ws, &begin, &io) {
@@ -474,10 +496,13 @@ pub(crate) fn run(
     let workspaces = workspaces_of(&root)?;
     let (env, now_ms) = (ctx.env, ctx.now_ms);
     let alive = |pid: u64| pid_alive(pid);
+    let fresh = Fresh::default();
     let world = World {
         env,
         now_ms,
         workspaces,
+        obd: ctx.obd,
+        fresh: &fresh,
     };
     let overdue = stale_candidates(&state, now_ms, &alive, |ws| {
         world.cache_at(ws).ok().flatten()
@@ -486,6 +511,7 @@ pub(crate) fn run(
         env,
         served: serve_refresh(ctx.obd, &overdue),
         obd: ctx.obd,
+        fresh: &fresh,
     };
     let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 
@@ -496,7 +522,7 @@ pub(crate) fn run(
     resolve_blocked(ctx);
     apply_marks(ctx, &state, workspaces, &outcome);
     cancel_merged(ctx, &state, workspaces);
-    remove_all(ctx, session, &outcome.removals);
+    remove_all(ctx, session, &outcome.removals, &world);
     log(ctx, &summary(&outcome));
 
     Ok(0)

@@ -39,8 +39,26 @@ fn held(meta: &Path) -> Settings {
             prs: stored(meta, "prlist-prs.json"),
             reviews: stored(meta, "prlist-reviews.json"),
         },
+        tops: held_tops(meta),
         ..Settings::of(&Value::Null)
     }
+}
+
+fn held_tops(meta: &Path) -> ob_view::read::Tops {
+    fs::read_dir(meta.join("top"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let ws = entry.file_name().into_string().ok()?;
+            let ws = ws.strip_suffix(".json")?.to_owned();
+
+            Some((
+                ws,
+                stored(meta, &format!("top/{}", entry.file_name().to_str()?))?,
+            ))
+        })
+        .collect()
 }
 
 fn get(meta: &Path, path: &str) -> Result<Value, ViewError> {
@@ -171,6 +189,7 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
     };
     let settings = Settings {
         lists: held(&meta).lists,
+        tops: held(&meta).tops,
         ..Settings::of(&config)
     };
     let built = view_with(&meta, "sidebar", probe, &settings, &|_| Facts::default());

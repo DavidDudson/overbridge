@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -49,7 +50,14 @@ impl std::fmt::Debug for State {
 /// `/view/top/w1` is `top:w1`, `/view/stats` is `stats`.
 fn changed_key(path: &str) -> Option<String> {
     let rest = path.strip_prefix("/view/")?;
-    Some(rest.replacen('/', ":", 1))
+    if rest == "perf/checks" {
+        return Some("checks".to_owned());
+    }
+    Some(match rest.strip_prefix("checks/") {
+        Some("queue") => "checks:queue".to_owned(),
+        Some(_history) => "checks:history".to_owned(),
+        None => rest.replacen('/', ":", 1),
+    })
 }
 
 /// The current seq and each served view's last changed seq. The window reads every view on it, so one that connects after a
@@ -123,7 +131,7 @@ impl Server {
         let mut state = locked(&self.shared);
         state.scenario = scenario;
         state.table = Arc::new(data::table(scenario));
-        let keys: Vec<String> = state
+        let keys: BTreeSet<String> = state
             .table
             .keys()
             .filter_map(|path| changed_key(path))
@@ -185,6 +193,17 @@ fn respond(stream: &mut UnixStream, status: u16, body: &str) {
     let _sent = stream.write_all(text.as_bytes());
 }
 
+fn served<'table>(table: &'table Table, path: &str) -> Option<&'table Reply> {
+    table.get(path).or_else(|| {
+        let (view, _window) = path
+            .starts_with("/view/checks/")
+            .then(|| path.rsplit_once('/'))
+            .flatten()?;
+
+        table.get(view)
+    })
+}
+
 fn handle(mut stream: UnixStream, shared: &Shared) {
     let Some(head) = read_head(&mut stream) else {
         return;
@@ -206,7 +225,7 @@ fn handle(mut stream: UnixStream, shared: &Shared) {
         ("GET", "/events") => follow(stream, shared),
         ("GET", "/v1/hello") => respond(&mut stream, 200, HELLO_BODY),
         ("GET", _) => {
-            let reply = table.get(path).cloned().unwrap_or_else(|| Reply {
+            let reply = served(&table, path).cloned().unwrap_or_else(|| Reply {
                 status: 404,
                 body: "{\"error\":\"not found\"}".to_owned(),
             });
@@ -258,6 +277,27 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obgf-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap_or_default();
         dir.join("s.sock")
+    }
+
+    #[test]
+    fn a_changed_path_names_the_key_the_window_knows() {
+        let keys = [
+            "/view/top/w1",
+            "/view/stats",
+            "/view/perf/checks",
+            "/status",
+        ]
+        .map(changed_key);
+
+        assert_eq!(
+            keys,
+            [
+                Some("top:w1".to_owned()),
+                Some("stats".to_owned()),
+                Some("checks".to_owned()),
+                None
+            ]
+        );
     }
 
     /// Status line and body of one HTTP/1.0 exchange.
@@ -325,7 +365,7 @@ mod tests {
 
         server.switch(Scenario::Waiting);
         let mut keys = Vec::new();
-        while keys.len() < 26 {
+        while keys.len() < 31 {
             let line = lines.next().and_then(Result::ok).expect("a frame line");
             if let Some(data) = line.strip_prefix("data: ") {
                 let value: serde_json::Value = serde_json::from_str(data).expect("json");
@@ -339,6 +379,12 @@ mod tests {
             keys.contains(&"sidebar".to_owned()),
             "the sidebar changed: {keys:?}"
         );
+        let checks: Vec<&str> = keys
+            .iter()
+            .filter(|key| key.starts_with("checks:"))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(checks, ["checks:history", "checks:queue"]);
         assert!(
             keys.contains(&"top:ws2".to_owned()),
             "a workspace view changed: {keys:?}"

@@ -10,7 +10,7 @@ use ob_state::{Block, Group};
 const ON_CI: [&str; 2] = ["wait.ci", "run.ci"];
 /// A mergeable PR's headline; its group is shared with a local review to read.
 const MERGEABLE: &str = "ready.mergeable";
-const GO_THERE: &str = "Go there";
+const GO_THERE: &str = "Open workspace";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Change {

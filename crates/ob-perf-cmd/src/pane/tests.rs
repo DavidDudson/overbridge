@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use ob_checks::{Call, Move, MoveError, QueueData, RecentCheck, Source, Ticket, Tool};
 use ob_pane::{Flow, Input, Pane as _, Size};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
@@ -25,7 +26,36 @@ struct Calls {
     refreshes: Vec<bool>,
 }
 
+struct Checks {
+    killed: Rc<RefCell<Vec<String>>>,
+}
+
+impl Source for Checks {
+    fn queue(&mut self, _: i64) -> QueueData {
+        QueueData::default()
+    }
+
+    fn move_check(&mut self, _: &str, _: Move) -> Result<(), MoveError> {
+        Ok(())
+    }
+
+    fn kill_check(&mut self, name: &str) -> Option<Ticket> {
+        self.killed.borrow_mut().push(name.to_owned());
+
+        None
+    }
+
+    fn checks(&mut self, _: i64, _: i64) -> Vec<RecentCheck> {
+        Vec::new()
+    }
+
+    fn calls(&mut self, _: Tool, _: i64, _: i64) -> Vec<Call> {
+        Vec::new()
+    }
+}
+
 struct Fake {
+    checks: Checks,
     calls: Rc<RefCell<Calls>>,
     now: i64,
     focused: bool,
@@ -56,11 +86,18 @@ impl Host for Fake {
     fn usage(&mut self) -> Option<String> {
         self.usage.clone()
     }
+
+    fn checks(&mut self) -> &mut dyn Source {
+        &mut self.checks
+    }
 }
 
 fn fake(focused: bool) -> (Fake, Rc<RefCell<Calls>>) {
     let calls = Rc::new(RefCell::new(Calls::default()));
     let host = Fake {
+        checks: Checks {
+            killed: Rc::default(),
+        },
         calls: Rc::clone(&calls),
         now: 1_000,
         focused,
@@ -117,7 +154,7 @@ fn opens_on_the_day_dashboard() {
     host.perf = dir.path().join("perf.json");
     let pane = PerfPane::new(&mut host);
 
-    assert!(screen(&pane).contains("Stats dashboard · 24h"));
+    assert!(screen(&pane).contains("Perf dashboard · 24h"));
 }
 
 #[test]
@@ -130,7 +167,7 @@ fn v_shows_sessions_by_time_in_turns_and_b_the_repos() {
     press(&mut pane, &["v"]);
     let sessions = screen(&pane);
 
-    assert!(sessions.contains("Stats · 24h · by in turns ▼"));
+    assert!(sessions.contains("Perf · 24h · by in turns ▼"));
     assert!(sessions.find("beta") < sessions.find("alpha"));
 
     press(&mut pane, &["b"]);
@@ -235,7 +272,7 @@ fn w_steps_the_window_and_an_empty_window_says_so() {
 
     let sessions = screen(&pane);
 
-    assert!(sessions.contains("Stats · 7d"));
+    assert!(sessions.contains("Perf · 7d"));
     assert!(sessions.contains("no history yet"));
 }
 
@@ -254,7 +291,7 @@ fn r_asks_obd_to_force_a_rebuild_and_a_failure_is_shown() {
     pane.work();
 
     assert_eq!(flow, vec![Flow::Work]);
-    assert!(waiting.contains("reloading…"));
+    assert!(waiting.contains("refreshing…"));
     assert_eq!(calls.borrow().refreshes, vec![true]);
     assert!(screen(&pane).contains("server unavailable. Showing the last views"));
 }
@@ -286,13 +323,52 @@ fn an_unreadable_file_keeps_the_last_views_and_says_so() {
     assert!(
         shown.contains("perf views unreadable: EOF while parsing an object at line 1 column 1")
     );
-    assert!(shown.contains("Stats dashboard · 24h"));
+    assert!(shown.contains("Perf dashboard · 24h"));
 
     // A later successful rebuild must not clear it while there is nothing better to show.
     std::fs::remove_file(dir.path().join("perf.json")).unwrap_or_else(|err| panic!("{err}"));
     pane.tick();
 
     assert!(screen(&pane).contains("perf views unreadable"));
+}
+
+#[test]
+fn v_walks_the_check_views_after_procs_and_wraps_to_the_dashboard() {
+    let dir = meta(PERF);
+    let (mut host, calls) = fake(true);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
+
+    press(&mut pane, &["v", "v", "v", "v", "v", "v", "v"]);
+
+    for title in [
+        "Check queue",
+        "Recent checks (24h)",
+        "Recent Bash calls (1h)",
+        "Recent REPL calls (1h)",
+        "Recent tool calls (1h)",
+        "Perf dashboard",
+    ] {
+        press(&mut pane, &["v"]);
+        assert!(screen(&pane).contains(title), "{title}");
+    }
+    assert_eq!(calls.borrow().refreshes, Vec::<bool>::new());
+}
+
+#[test]
+fn w_and_r_in_a_call_view_change_its_window_without_a_rebuild() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
+
+    press(
+        &mut pane,
+        &["v", "v", "v", "v", "v", "v", "v", "v", "v", "v"],
+    );
+
+    assert_eq!(press(&mut pane, &["r", "w"]), vec![Flow::Stay, Flow::Stay]);
+    assert!(screen(&pane).contains("Recent Bash calls (24h)"));
 }
 
 #[test]

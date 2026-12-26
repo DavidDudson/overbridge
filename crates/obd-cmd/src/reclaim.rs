@@ -18,7 +18,7 @@ pub(crate) fn run(
     args: &[&str],
     io: &mut Io<'_>,
     stored: Stored<'_>,
-    machine: Machine<'_>,
+    (machine, tops): (Machine<'_>, Machine<'_>),
 ) -> Exit {
     let json = args.contains(&"--json");
     let text = match args.first().copied() {
@@ -30,7 +30,7 @@ pub(crate) fn run(
                 dry_run: args.contains(&"--dry-run"),
                 json,
             },
-            (stored, machine),
+            (stored, machine, tops),
         ) {
             Ok(text) => text,
             Err(message) => return fail(io, &format!("overbridge reclaim apply: {message}")),
@@ -126,7 +126,7 @@ fn apply(
     env: &Env,
     now_ms: u64,
     mode: Mode,
-    (stored, machine): (Stored<'_>, Machine<'_>),
+    (stored, machine, tops): (Stored<'_>, Machine<'_>, Machine<'_>),
 ) -> Result<String, pass::Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -145,6 +145,7 @@ fn apply(
         held: machine().as_ref().and_then(measured).as_ref(),
         // the clock is whole milliseconds, well inside what a float holds exactly
         now: now_ms.to_string().parse().unwrap_or(0.0),
+        tops: &crate::held_tops(tops),
         dry_run: mode.dry_run,
     })?;
     Ok(describe(&report, mode))

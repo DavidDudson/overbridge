@@ -53,6 +53,13 @@ pub fn review_search_string(login: &str, org: Option<&str>) -> String {
     format!("is:pr is:open archived:false review-requested:{login}{org} sort:updated-desc")
 }
 
+pub(crate) fn dropped_search_string(login: &str, org: Option<&str>) -> String {
+    let org = org.map_or_else(String::new, |owner| format!(" org:{owner}"));
+    format!(
+        "is:pr is:open archived:false reviewed-by:{login} -review-requested:{login} -author:{login}{org} sort:updated-desc"
+    )
+}
+
 /// The probe from a reply.
 ///
 /// # Errors

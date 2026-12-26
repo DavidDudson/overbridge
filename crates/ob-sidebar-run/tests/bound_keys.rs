@@ -45,11 +45,11 @@ mod cases {
         let cases = [
             (
                 "bad key\n  at /root/config.yml: nope",
-                "bindings not loaded: bad key; at config.yml: nope",
+                "Bindings not loaded: bad key; at config.yml: nope",
             ),
             (
                 "one\t\ttwo \n\n three  ",
-                "bindings not loaded: one two; three",
+                "Bindings not loaded: one two; three",
             ),
         ];
 
@@ -128,7 +128,7 @@ mod cases {
         let (made, mut source) = world(Err("boom".to_owned()));
 
         assert_eq!(source.bindings(), None);
-        assert_eq!(source.fault(), Some("bindings not loaded: boom"));
+        assert_eq!(source.fault(), Some("Bindings not loaded: boom"));
 
         made.block.set(false);
         made.stamp.set(Some(2.0));

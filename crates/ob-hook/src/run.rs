@@ -25,7 +25,7 @@ use crate::missing_path::{RealFs, missing_read, scope_for};
 use crate::poll_nudge::poll_advice_for;
 use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
-use crate::refresh::{cache_stale, claim};
+use crate::refresh::claim;
 use crate::repl_chain::chain_advice_for;
 use crate::sandbox;
 use crate::session::{
@@ -38,8 +38,8 @@ use crate::state::{
     set_action, subagent_ids, waiting_tool,
 };
 use crate::stop::{
-    ASK_TOOL_REASON, COMPACT_RESTART_REASON, asked_in_text, take_compact_restart,
-    transcript_records,
+    ASK_TOOL_REASON, ASK_TOOL_SHIP_REASON, COMPACT_RESTART_REASON, asked_in_text,
+    take_compact_restart, transcript_records,
 };
 use crate::timing::{self, Timer};
 use crate::util::str_field;
@@ -742,7 +742,16 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         && str_field(input, "transcript_path")
             .is_some_and(|path| !path.is_empty() && asked_in_text(path))
     {
-        ASK_TOOL_REASON.to_owned()
+        let review = env
+            .name
+            .as_deref()
+            .is_none_or(|name| ob_guard::ship_ask::needs_review(&env.root, meta, name));
+
+        if review {
+            ASK_TOOL_REASON.to_owned()
+        } else {
+            ASK_TOOL_SHIP_REASON.to_owned()
+        }
     } else {
         env.name.as_ref()?;
         hold::take(&hold::Stop {
@@ -817,9 +826,8 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     state(&call, (timer, ports));
 
     if let Some(name) = env.name.as_deref()
-        && cache_stale(&meta, name, (ports.now)())
-        && !timer.run("refresh", || (ports.notify_refresh)(name))
         && claim(&meta, name, (ports.now)())
+        && !timer.run("refresh", || (ports.notify_refresh)(name))
     {
         (ports.spawn_refresh)(name);
     }

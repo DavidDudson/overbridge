@@ -402,7 +402,8 @@ pub async fn answer(
 pub async fn install(cfg: Config, core: Arc<Core>) {
     // needs no upstream and no gh: a missing token or TS server must not leave `POST /refresh/perf` a 404
     let analytics = AnalyticsHandle::new(&cfg.root);
-    core.set_perf(PerfHandle::new(&cfg.root).reading(analytics.clone()));
+    let perf = PerfHandle::new(&cfg.root).reading(analytics.clone());
+    core.set_perf(perf.holding(core.tops().clone()));
     // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
     core.set_view(ViewHandle::new(&cfg.root));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
@@ -445,7 +446,11 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
     core.set_pr_diff(PrDiffHandle::new(gh.clone()));
-    core.set_top(TopHandle::live(&cfg.root, Arc::clone(&gate)));
+    core.set_top(TopHandle::live(
+        &cfg.root,
+        Arc::clone(&gate),
+        core.tops().clone(),
+    ));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
     core.set_batch(live(Arc::new(gh.clone()), Arc::clone(&gate), &cfg.root));

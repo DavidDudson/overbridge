@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::held::Listed;
 use crate::sidebar::CheckIn;
 use crate::top::{Cache, Input as TopInput};
-use crate::{Ordered, Silence, prs, worklist};
+use crate::{Ordered, Silence, prs, reading, worklist};
 
 fn read_json(file: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
@@ -29,9 +29,9 @@ fn rows_of<Row: serde::de::DeserializeOwned>(value: &Value) -> Vec<Row> {
         })
 }
 
-pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
-    let cache = read_json(&meta.join("top").join(format!("{ws}.json")))
-        .and_then(|raw| serde_json::from_value::<Cache>(raw).ok())
+pub(crate) fn top(held: Option<&Value>, ws: &str) -> TopInput {
+    let cache = held
+        .and_then(|raw| Cache::deserialize(raw).ok())
         .unwrap_or_else(|| Cache {
             at: 0,
             headline: None,
@@ -188,6 +188,7 @@ fn review_envs(meta: &Path) -> Vec<prs::Env> {
 
             env.held = read_json(&meta.join("review-held").join(format!("{ws}.json")))
                 .and_then(|raw| serde_json::from_value(raw).ok());
+            env.progress = reading::progress(meta, ws);
             Some(env)
         })
         .collect()

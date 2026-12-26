@@ -11,22 +11,28 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 11] = [
+const WATCHED_DIRS: [&str; 13] = [
     "",
     "agent",
     "context",
+    "diff-panel",
     "check-queue",
+    "history",
     "inbox",
     "decorators",
     "propose",
     "requests",
     "review-held",
-    "top",
+    "review-progress",
     "turn",
 ];
 
 /// A burst of writes publishes each key once, this long after the first.
 const BATCH: Duration = Duration::from_millis(50);
+
+const HISTORY_KEY: &str = "checks:history";
+
+const HISTORY_GAP: Duration = Duration::from_secs(2);
 
 /// How often the scan fallback (every host but Linux) looks at the watched folders.
 #[cfg(not(target_os = "linux"))]
@@ -98,11 +104,12 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "decorators" if name.ends_with("@tickets.json") || name.ends_with(".refresh.json") => {
             vec!["worklist".to_owned()]
         }
-        "top" | "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
+        "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
+        "history" => vec![HISTORY_KEY.to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
-            vec!["checks".to_owned()]
+            vec!["checks".to_owned(), "checks:queue".to_owned()]
         }
         // a review workspace is named after its repo, which may hold a dot
         "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, |ws| {
@@ -111,6 +118,11 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
                 .chain(held)
                 .collect()
         }),
+        "review-progress" => keys_for_change("review-held", name),
+        "diff-panel" => name
+            .strip_suffix(".json")
+            .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))
+            .map_or_else(Vec::new, |ws| vec![format!("diff-panel:{ws}")]),
         "turn" => name
             .strip_suffix(".ring.json")
             .filter(|ws| !ws.is_empty())
@@ -123,6 +135,14 @@ fn keys_in(meta: &Path, dir: &str, name: &str) -> Vec<String> {
     let mut keys = keys_for_change(dir, name);
     if dir.is_empty() && name == "state.json" {
         keys.extend(agent_views(meta));
+    }
+    if dir == "agent"
+        && let Some(stem) = name.strip_suffix(".json")
+        && let ws = stem.strip_suffix(".turn").unwrap_or(stem)
+        && let file = format!("{ws}.json")
+        && meta.join("review-progress").join(&file).is_file()
+    {
+        keys.extend(keys_for_change("review-held", &file));
     }
 
     keys
@@ -145,13 +165,22 @@ fn agent_views(meta: &Path) -> Vec<String> {
 struct KeyBatch {
     held: Vec<String>,
     due: Option<Instant>,
+    history_due: Option<Instant>,
+    history_sent: Option<Instant>,
 }
 
 impl KeyBatch {
     /// Hold `keys` (a key already held stays once).
     fn add(&mut self, keys: Vec<String>, now: Instant) {
         for key in keys {
-            if !self.held.contains(&key) {
+            if key == HISTORY_KEY {
+                let spaced = self
+                    .history_sent
+                    .and_then(|sent| sent.checked_add(HISTORY_GAP));
+                self.history_due = self
+                    .history_due
+                    .or_else(|| now.checked_add(BATCH).max(spaced));
+            } else if !self.held.contains(&key) {
                 self.held.push(key);
             }
         }
@@ -163,18 +192,28 @@ impl KeyBatch {
     /// How long until the held keys are due; none when nothing is held.
     #[must_use]
     fn wait(&self, now: Instant) -> Option<Duration> {
-        self.due.map(|due| due.saturating_duration_since(now))
+        self.due
+            .into_iter()
+            .chain(self.history_due)
+            .min()
+            .map(|due| due.saturating_duration_since(now))
     }
 
     /// The keys to publish now: all of them once `BATCH` has passed since the first, else none.
     fn take_due(&mut self, now: Instant) -> Vec<String> {
-        if self.due.is_some_and(|due| now >= due) {
+        let mut keys = if self.due.is_some_and(|due| now >= due) {
             self.due = None;
-
-            return std::mem::take(&mut self.held);
+            std::mem::take(&mut self.held)
+        } else {
+            Vec::new()
+        };
+        if self.history_due.is_some_and(|due| now >= due) {
+            self.history_due = None;
+            self.history_sent = Some(now);
+            keys.push(HISTORY_KEY.to_owned());
         }
 
-        Vec::new()
+        keys
     }
 }
 
@@ -458,23 +497,27 @@ mod tests {
     #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]
     #[case("requests", "r1.tmp", &[])]
-    #[case("check-queue", "000000000000001-2.json", &["checks"])]
-    #[case("check-queue", "order.state", &["checks"])]
+    #[case("check-queue", "000000000000001-2.json", &["checks", "checks:queue"])]
+    #[case("check-queue", "order.state", &["checks", "checks:queue"])]
     #[case("check-queue", ".order.state.tmp", &[])]
-    #[case("top", "ws1.json", &["sidebar"])]
+    #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("decorators", "a.b.json", &["sidebar"])]
     #[case("decorators", "a.started.json", &[])]
     #[case("decorators", "a@tickets.json", &["worklist"])]
     #[case("decorators", "a@tickets.started.json", &[])]
     #[case("decorators", "a.refresh.json", &["worklist"])]
-    #[case("top", "ws1.json.tmp", &[])]
+    #[case("top", "ws1.json", &[])]
     #[case(
         "review-held",
         "app.js-review-3.json",
         &["prs:reviews", "held:app.js-review-3"]
     )]
+    #[case("diff-panel", "ws1.json", &["diff-panel:ws1"])]
+    #[case("diff-panel", "ws1.edits.jsonl", &[])]
     #[case("turn", "ws1.ring.json", &["turns:ws1"])]
     #[case("turn", "ws1.json", &[])]
+    #[case("check-queue", "000000000001000-7.json.tmp", &[])]
+    #[case("history", "ws1.jsonl", &["checks:history"])]
     #[case("elsewhere", "state.json", &[])]
     fn a_write_makes_stale_only_the_views_that_read_it(
         #[case] dir: &str,
@@ -482,6 +525,27 @@ mod tests {
         #[case] keys: &[&str],
     ) {
         assert_eq!(keys_for_change(dir, name), keys);
+    }
+
+    #[test]
+    fn an_agent_write_rereads_the_review_while_its_panel_runs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("review-progress")).expect("folder");
+        std::fs::write(dir.path().join("review-progress/ws1.json"), "{}").expect("write");
+
+        assert_eq!(
+            keys_in(dir.path(), "agent", "ws1.json"),
+            ["agent:ws1", "sidebar", "prs:reviews", "held:ws1"]
+        );
+        std::fs::write(dir.path().join("review-progress/review-a.b-1.json"), "{}").expect("write");
+        assert_eq!(
+            keys_in(dir.path(), "agent", "review-a.b-1.turn.json"),
+            ["prs:reviews", "held:review-a.b-1"]
+        );
+        assert_eq!(
+            keys_in(dir.path(), "agent", "ws2.json"),
+            ["agent:ws2", "sidebar"]
+        );
     }
 
     #[test]
@@ -544,6 +608,26 @@ mod tests {
             Vec::<String>::new(),
             "a file no view reads"
         );
+    }
+
+    #[test]
+    fn history_publishes_at_most_once_per_gap_and_never_delays_other_keys() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let history = || vec!["checks:history".to_owned()];
+        let mut batch = KeyBatch::default();
+
+        batch.add(history(), start);
+        assert_eq!(batch.take_due(at(50)), history());
+
+        batch.add(history(), at(100));
+        batch.add(vec!["sidebar".to_owned()], at(100));
+        batch.add(history(), at(900));
+        assert_eq!(batch.take_due(at(150)), ["sidebar"]);
+        assert_eq!(batch.wait(at(150)), Some(Duration::from_millis(1900)));
+        assert_eq!(batch.take_due(at(2049)), Vec::<String>::new());
+        assert_eq!(batch.take_due(at(2050)), history());
+        assert_eq!(batch.wait(at(2050)), None);
     }
 
     #[test]

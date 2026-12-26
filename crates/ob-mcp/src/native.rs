@@ -31,6 +31,14 @@ pub struct InProcess {
     commands: Vec<String>,
     fallback: Box<dyn Exec>,
     env: Option<Env>,
+    history: ServeHistory,
+}
+
+pub type ServeHistory = fn(&[String], &std::path::Path) -> ob_history_native::Served;
+
+#[must_use]
+pub fn from_files(argv: &[String], meta: &std::path::Path) -> ob_history_native::Served {
+    ob_history_native::serve_cli(argv, meta, &|_| None)
 }
 
 impl InProcess {
@@ -41,7 +49,14 @@ impl InProcess {
             commands,
             fallback,
             env: Env::from_process(),
+            history: from_files,
         }
+    }
+
+    #[must_use]
+    pub fn with_history(mut self, history: ServeHistory) -> Self {
+        self.history = history;
+        self
     }
 
     /// Without it, `status`, `config get` and `repo ls` go to the child.
@@ -227,11 +242,7 @@ impl InProcess {
         self.commands.iter().any(|ch| ch == command)
     }
 
-    fn served(
-        &self,
-        argv: &[String],
-        serve: fn(&[String], &std::path::Path) -> ob_history_native::Served,
-    ) -> Ran {
+    fn served(&self, argv: &[String], serve: ServeHistory) -> Ran {
         let Some(meta) = self.meta.as_deref() else {
             return Ran {
                 code: 1,
@@ -251,9 +262,7 @@ impl InProcess {
     /// The reply to a command this process serves; none hands it to the fallback.
     fn here(&self, argv: &[String]) -> Option<Ran> {
         match argv.first().map(String::as_str) {
-            Some("history") if self.on("history") => {
-                Some(self.served(argv, ob_history_native::serve_cli))
-            }
+            Some("history") if self.on("history") => Some(self.served(argv, self.history)),
             Some("status") if self.on("status") => self.cli(argv),
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),

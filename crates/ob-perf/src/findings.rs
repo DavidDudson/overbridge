@@ -7,7 +7,7 @@ use crate::text::{head, pad_end, pad_start};
 
 const NAME: usize = 30;
 
-const LEGEND: &str = "j/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r reload   q quit   w window";
+const LEGEND: &str = "j/k move   g/G ends   </> column   ⏎ source/reviewer/category   v view   s order   S asc/desc   r refresh   q quit   w window";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FindingsMode {
