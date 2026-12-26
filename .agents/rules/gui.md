@@ -45,6 +45,7 @@ paths:
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
 - Build the `@checks` models (`ob_proto::gui::checks`) in `ob_checks::gui`; obd serves them on `GET /view/checks/<view>[/<window>]`. The pane sorts and filters; it moves and kills only through the `check-move` and `check-kill` actions. Re-read it on `checks:queue` or `checks:history`, only while the tab shows that source, with one read in flight and one trailing re-read per view.
+- Read `/view/perf/checks` only while Perf is open: the worker passes `checks` on as `Event::Stale`.
 - Take the Work screen's config keys from `GET /view/bindings`, listed on screen instead of in `key_groups.rs`. Run one with the `binding-run` action, naming the digest shown; a pane key wins over a config key.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Head the Orchestrator pane with the model, effort and context from `/view/agent/@root` (`Facts` in `orchestrator.rs`), shown only.

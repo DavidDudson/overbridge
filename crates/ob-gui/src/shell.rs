@@ -2507,6 +2507,12 @@ impl Shell {
                 }
                 false
             }
+            Event::Stale(ViewKey::Checks) => {
+                if self.open_tab() == Some(Tab::Perf) {
+                    self.read_view(ViewKey::Checks, cx);
+                }
+                false
+            }
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);

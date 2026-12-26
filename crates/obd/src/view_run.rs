@@ -20,6 +20,8 @@ use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
+use crate::analytics_run::AnalyticsHandle;
+use crate::checks_cache::{Cached, ChecksCache, Windowed};
 use crate::checks_view;
 use crate::files::meta_dir;
 use crate::handler::Reply;
@@ -107,10 +109,19 @@ fn bindings(root: &Path) -> Result<Value, ViewError> {
     serde_json::to_value(model).map_err(|err| ViewError::State(err.to_string()))
 }
 
-fn checks(meta: &Path, rest: &str) -> Result<Value, ViewError> {
+fn checks(
+    meta: &Path,
+    rest: &str,
+    analytics: Option<AnalyticsHandle>,
+    held: &ChecksCache,
+) -> Result<Value, ViewError> {
     let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+    let disk = analytics.map_or_else(
+        || checks_view::disk(meta),
+        |analytics| checks_view::disk(meta).reading(Box::new(Windowed::new(analytics))),
+    );
 
-    checks_view::model(&mut checks_view::disk(meta), rest, now)
+    checks_view::model(&mut Cached::new(disk, held, meta), rest, now)
         .ok_or_else(|| ViewError::NoView(rest.to_owned()))
 }
 
@@ -126,6 +137,8 @@ pub(crate) struct ViewHandle {
     /// Read for the reaper's marks.
     machine: Option<Arc<MachineStore>>,
     finisher: Arc<Mutex<Finisher>>,
+    analytics: Option<AnalyticsHandle>,
+    checks: Arc<ChecksCache>,
 }
 
 impl ViewHandle {
@@ -137,7 +150,16 @@ impl ViewHandle {
             program: crate::export_run::ob_program(),
             machine: None,
             finisher: Arc::default(),
+            analytics: None,
+            checks: Arc::default(),
         }
+    }
+
+    /// Read the `@checks` history through the database.
+    #[must_use]
+    pub(crate) fn querying(mut self, analytics: AnalyticsHandle) -> Self {
+        self.analytics = Some(analytics);
+        self
     }
 
     #[must_use]
@@ -323,6 +345,8 @@ pub(crate) async fn answer(
     let meta = Arc::clone(&handle.meta);
     let root = handle.root.clone();
     let finisher = Arc::clone(&handle.finisher);
+    let analytics = handle.analytics.clone();
+    let held = Arc::clone(&handle.checks);
     let machine = handle.machine.as_ref().map(|store| store.view());
     let built = tokio::task::spawn_blocking(move || {
         let probe = Probe {
@@ -333,7 +357,7 @@ pub(crate) async fn answer(
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
             "bindings" => bindings(&root),
-            _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest),
+            _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest, analytics, &held),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
                 let mut settings = view_settings(&root);

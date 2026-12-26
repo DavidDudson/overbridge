@@ -126,7 +126,20 @@ impl Store {
     /// # Errors
     /// The database cannot be read.
     pub fn lines(&self, dir: &str, ws: &str) -> Result<Vec<u8>, AnalyticsError> {
-        read::lines(&self.db, dir, ws)
+        read::lines(&self.db, dir, ws, i64::MIN)
+    }
+
+    /// The lines stamped at or after `since_ts`, in epoch seconds.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub fn lines_since(
+        &self,
+        dir: &str,
+        ws: &str,
+        since_ts: i64,
+    ) -> Result<Vec<u8>, AnalyticsError> {
+        read::lines(&self.db, dir, ws, since_ts)
     }
 
     /// # Errors
