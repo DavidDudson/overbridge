@@ -46,7 +46,7 @@ pub(crate) fn bar(checks: &PerfChecks, theme: &Theme, pick: &OnPick) -> Option<A
         ]
     } else {
         let mut out = Vec::new();
-        if picked.waiting {
+        if picked.movable {
             out.push(press(
                 "check-up",
                 "Move up",

@@ -177,6 +177,7 @@ impl Worker {
         views(self.ws.as_deref())
             .into_iter()
             .all(|key| self.read(key))
+            && (self.ws.is_some() || self.read(ViewKey::Checks))
     }
 
     /// For the status bar; false once the window is gone.

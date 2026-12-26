@@ -43,7 +43,7 @@ const COLUMNS: [Column; 6] = [
 pub struct PickedCheck {
     pub title: String,
     pub state: String,
-    pub waiting: bool,
+    pub movable: bool,
     pub asking: bool,
 }
 
@@ -182,7 +182,7 @@ impl PerfChecks {
         Some(PickedCheck {
             title: format!("{} for {}", check.check, check.ws),
             state,
-            waiting: !check.running,
+            movable: !check.running && self.in_queue_order(),
             asking: self.asking.is_some(),
         })
     }
@@ -216,17 +216,19 @@ impl PerfChecks {
         });
     }
 
+    fn in_queue_order(&self) -> bool {
+        self.table().is_some_and(|table| {
+            table
+                .sort
+                .is_none_or(|sort| sort.column == 0 && !sort.descending)
+        })
+    }
+
     fn move_picked(&mut self, to: &str) {
-        let Some(table) = self.table() else {
-            return;
-        };
-        let in_queue_order = table
-            .sort
-            .is_none_or(|sort| sort.column == 0 && !sort.descending);
         let Some(id) = self.selected.clone() else {
             return;
         };
-        if !in_queue_order {
+        if !self.in_queue_order() {
             self.failed = Some("sort by Order to move a check".to_owned());
         } else if self.find(&id).is_some_and(|check| !check.running) {
             self.post(CHECK_MOVE, &[("id", &id), ("to", to)]);
@@ -316,6 +318,26 @@ mod tests {
         checks
             .take_call()
             .map(|call| (call.action, Json::Object(call.args)))
+    }
+
+    #[test]
+    fn only_a_waiting_check_in_queue_order_can_move() {
+        let movable = |id: &str, column: Option<usize>| {
+            let mut checks = picked(id);
+            if let Some(column) = column {
+                checks.sort_by(column);
+            }
+            checks.picked().map(|picked| picked.movable)
+        };
+
+        assert_eq!(
+            [
+                movable(WAITING, None),
+                movable(RUNNING, None),
+                movable(WAITING, Some(1))
+            ],
+            [Some(true), Some(false), Some(false)]
+        );
     }
 
     #[rstest]
