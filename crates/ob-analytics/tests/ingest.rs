@@ -146,6 +146,9 @@ fn upkeep_drops_old_raw_rows_and_keeps_their_totals_in_the_backup() {
         Store::open(&backup).unwrap().summary().unwrap().jobs,
         [total("a", 1, 0, 5.0)]
     );
+    let mode = fs::metadata(&backup).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert!(!backup.with_extension("tmp").exists());
 }
 
 #[test]
