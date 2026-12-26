@@ -10,6 +10,7 @@ use ob_gui_api::{
 };
 use ob_gui_views::{DashItem, DashSection, Dashboard, PerfView, Tile};
 
+use crate::controls::clickable::Clickable as _;
 use crate::fonts::{self, Typeset as _};
 
 const CARD_MIN: f32 = 560.0;
@@ -103,7 +104,6 @@ fn row(found: &DashItem, theme: &Theme) -> Div {
 
 fn card(at: usize, found: &DashSection, picked: bool, theme: &Theme, open: &OnOpen) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let hull = paint(Token::Hull);
     let head = div()
         .id(("perf-section", at))
         .flex()
@@ -119,8 +119,7 @@ fn card(at: usize, found: &DashSection, picked: bool, theme: &Theme, open: &OnOp
     let head = match found.opens {
         Some(view) => {
             let open = Rc::clone(open);
-            head.cursor_pointer()
-                .hover(move |style| style.bg(hull))
+            head.clickable(theme)
                 .on_click(move |_, window, cx| open(view, window, cx))
                 .child(
                     div()

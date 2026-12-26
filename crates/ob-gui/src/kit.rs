@@ -203,7 +203,7 @@ mod tests {
             ("/colors/background", "#2b2b2b"),
             ("/colors/primary.background", "#102030"),
             ("/colors/ring", "#589df6"),
-            ("/colors/accent.background", "#3c3f41"),
+            ("/colors/accent.background", "#2e4257"),
             ("/colors/overlay", "#1e1f20c0"),
             ("/highlight/syntax/keyword/color", "#cc7832ff"),
         ] {

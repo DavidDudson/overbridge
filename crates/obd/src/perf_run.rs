@@ -2,7 +2,8 @@
 //!
 //! One rebuild of `<meta>/perf.json` within a window (`ob_cache` key `perf`: 5 s, a stale set
 //! served for 60 s while one builds). The rebuild is `ob_history_native::refresh_perf` on a
-//! blocking thread; `perf` and `stats` are published once it has. The reply is `{served, error?}`,
+//! blocking thread; each rebuild that works, or fails a
+//! new way, publishes `perf` and `stats`, whoever asked for it. The reply is `{served, error?}`,
 //! or 202 `{queued: "perf"}` under `async=1`, with `error` when the last rebuild failed.
 
 use std::pin::Pin;
@@ -97,17 +98,16 @@ impl PerfHandle {
     /// Rebuild unless one ran within the window, and wait for it; a failure shows in
     /// [`Self::last_error`].
     pub(crate) async fn refresh(&self, events: &Events) {
-        let got = self.get(GetOptions::new(TTL_MS, STALE_MS)).await;
+        let got = self.get(events, GetOptions::new(TTL_MS, STALE_MS)).await;
 
-        if let Ok(found) = got.inspect_err(log_rebuild) {
-            publish_fresh(events, found.served);
-        }
+        drop(got.inspect_err(log_rebuild));
     }
 
-    async fn get(&self, opts: GetOptions) -> Result<Got<i64>, CacheError> {
+    async fn get(&self, events: &Events, opts: GetOptions) -> Result<Got<i64>, CacheError> {
         let inner = Arc::clone(&self.inner);
+        let events = events.clone();
         let fetch = move || -> Pin<Box<dyn Future<Output = Result<i64, String>> + Send>> {
-            Box::pin(inner.rebuild())
+            Box::pin(inner.rebuild(events))
         };
 
         self.inner.cache.get("perf", fetch, opts).await
@@ -116,13 +116,6 @@ impl PerfHandle {
 
 fn log_rebuild(err: &CacheError) {
     tracing::debug!(error = %err.0, "perf views not rebuilt");
-}
-
-fn publish_fresh(events: &Events, served: Served) {
-    if served == Served::Fresh {
-        events.publish("perf");
-        events.publish("stats");
-    }
 }
 
 fn now_ms() -> i64 {
@@ -134,7 +127,7 @@ fn now_ms() -> i64 {
 }
 
 impl Inner {
-    async fn rebuild(self: Arc<Self>) -> Result<i64, String> {
+    async fn rebuild(self: Arc<Self>, events: Events) -> Result<i64, String> {
         let meta = self.meta.clone();
         let inner = Arc::clone(&self);
         let built = tokio::task::spawn_blocking(move || {
@@ -162,10 +155,18 @@ impl Inner {
         if let Some(error) = &failed {
             tracing::warn!(error, "could not rebuild the perf views");
         }
-        *self
-            .last_error
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = failed;
+        let before = std::mem::replace(
+            &mut *self
+                .last_error
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            failed.clone(),
+        );
+        // A repeated failure publishes nothing, or each re-read would start another.
+        if failed.is_none() || failed != before {
+            events.publish("perf");
+            events.publish("stats");
+        }
 
         built.map(|()| now_ms())
     }
@@ -205,9 +206,11 @@ pub(crate) async fn answer(handle: &PerfHandle, events: &Events, query: Option<&
         opts
     };
 
-    match handle.get(opts).await {
+    match handle.get(events, opts).await {
         Ok(got) => {
-            publish_fresh(events, got.served);
+            if let Some(refresh) = got.refresh {
+                drop(tokio::spawn(refresh));
+            }
             let mut out = Map::new();
 
             out.insert("served".to_owned(), Value::from(served_name(got.served)));

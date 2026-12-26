@@ -13,6 +13,7 @@ use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use crate::agent_status::AgentState;
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::count_badge::count_badge;
@@ -168,7 +169,9 @@ impl RenderOnce for TabStrip {
                 };
                 let tab = draw.tab(item, self.on_close.clone());
                 match self.on_select.clone() {
-                    Some(handler) => tab.on_click(move |_, window, cx| handler(index, window, cx)),
+                    Some(handler) => tab
+                        .clickable(&self.theme)
+                        .on_click(move |_, window, cx| handler(index, window, cx)),
                     None => tab,
                 }
             })

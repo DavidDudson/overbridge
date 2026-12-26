@@ -1,6 +1,7 @@
 //! For toolbars, pane headers and row actions. Anything that starts, stops, merges or deletes takes a
 //! [`super::button::Button`] with text instead.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString,
     Styled as _, Window, px,
@@ -122,6 +123,7 @@ impl RenderOnce for IconButton {
             .p_0()
             .rounded(px(f32::from(radius::CONTROL)))
             .bg(colour(fill))
+            .when(!self.disabled, gpui::Styled::cursor_pointer)
             // The pressed text takes the variant's resting colour, not the hover one.
             .active(move |style| style.text_color(pressed))
             .child(Icon::new(self.icon).with_size(px(f32::from(size::ICON))));

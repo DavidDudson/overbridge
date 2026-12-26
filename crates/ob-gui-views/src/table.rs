@@ -70,6 +70,11 @@ impl TableState {
         }
     }
 
+    #[must_use]
+    pub const fn sort(&self) -> Option<Sort> {
+        self.sort
+    }
+
     pub fn select(&mut self, id: impl Into<String>) {
         self.selected = Some(id.into());
     }

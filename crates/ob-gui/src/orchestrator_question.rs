@@ -7,6 +7,7 @@ use ob_gui_api::{Theme, Token};
 use ob_gui_chat::{Block, Pending, Prompt, Question, ToolCall};
 use serde_json::Value;
 
+use crate::controls::clickable::Clickable as _;
 use crate::fonts::Typeset as _;
 use crate::orchestrator_thread::clean;
 use crate::shell::Shell;
@@ -101,8 +102,7 @@ impl Asked {
             if !choosable {
                 return line.into_any_element();
             }
-            line.cursor_pointer()
-                .hover(|style| style.bg(colour(Token::Hull)))
+            line.clickable(theme)
                 .on_click(press(shell.clone(), number))
                 .into_any_element()
         };

@@ -182,6 +182,32 @@ pub struct Rank {
     pub since: u64,
 }
 
+/// The head of the review environments, which have no group and are listed after every one.
+pub const REVIEWS: &str = "Reviews";
+
+/// What a sidebar knows of a workspace beyond its card.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Flags {
+    /// A failed or blocked removal, unsaved work, or a stalled stop.
+    pub stuck: bool,
+    /// A check is queued or running.
+    pub checks: bool,
+    pub review_to_read: bool,
+}
+
+impl Flags {
+    /// The pending items these add to [`GroupFacts::pending`], each as old as `since`.
+    pub fn pending<'a>(self, since: u64) -> impl Iterator<Item = (&'a str, u64)> {
+        [
+            (self.stuck, "stuck-failure"),
+            (self.checks, "checks"),
+            (self.review_to_read, "review-to-read"),
+        ]
+        .into_iter()
+        .filter_map(move |(set, kind)| set.then_some((kind, since)))
+    }
+}
+
 fn has(facts: &GroupFacts<'_>, kinds: &[&str]) -> bool {
     facts.pending.iter().any(|(kind, _)| kinds.contains(kind))
 }

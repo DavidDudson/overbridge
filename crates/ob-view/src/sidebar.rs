@@ -9,7 +9,8 @@ use ob_proto::gui::{
     SidebarRow, StateCard, UsageLimits,
 };
 use ob_state::{
-    Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
+    Finish, Flags, Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of,
+    sidebar_label, standing,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -52,6 +53,35 @@ pub struct WorkspaceIn {
     pub iceboxed: Option<IceboxIn>,
     #[serde(default)]
     pub tasks: Value,
+    #[serde(default)]
+    pub review: Value,
+    #[serde(default, rename = "removalBlocked")]
+    pub removal_blocked: Option<String>,
+    #[serde(default, rename = "removeError")]
+    pub remove_error: Option<String>,
+    #[serde(default)]
+    pub cleanup: Value,
+    #[serde(default, rename = "markedForRemoval")]
+    pub marked_for_removal: Value,
+}
+
+/// What the reader learns of a workspace that `state.json` and its card do not say. Only obd reads
+/// git and the reaper, so the other fields stay false without it.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts, each read from its own source"
+)]
+pub struct Marks {
+    /// The reaper found unsaved work or could not read the workspace.
+    pub unsaved: bool,
+    /// A stopped agent left work behind.
+    pub stalled: bool,
+    pub cleanup_live: bool,
+    pub local_review_live: bool,
+    /// A check is queued or running.
+    pub checks: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -158,6 +188,9 @@ pub struct Input {
     pub agents: BTreeMap<String, AgentIn>,
     #[serde(default)]
     pub turns: BTreeMap<String, TurnSummary>,
+    /// By workspace; none where nothing was found.
+    #[serde(default)]
+    pub marks: BTreeMap<String, Marks>,
     /// Built by the caller from the files (see `facts`).
     #[serde(default)]
     pub cards: BTreeMap<String, StateCard>,
@@ -208,7 +241,16 @@ pub struct MainsIn {
 
 fn mains_of(raw: Option<&MainsIn>, now: u64) -> Vec<MainCi> {
     raw.filter(|read| now.saturating_sub(read.at) <= MAINS_FRESH_MS)
-        .map_or_default(|read| read.repos.clone())
+        .map_or_default(|read| {
+            read.repos
+                .iter()
+                .cloned()
+                .map(|main| MainCi {
+                    at: Some(read.at),
+                    ..main
+                })
+                .collect()
+        })
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -248,8 +290,43 @@ fn row_agent(agent: Option<&AgentIn>) -> RowAgent {
     }
 }
 
+/// What the workspace's record and marks add to its card, as the sidebar pane reads them.
+fn flags(work: &WorkspaceIn, marks: Marks) -> (Flags, bool) {
+    let said = |text: &Option<String>| text.as_deref().is_some_and(|text| !text.is_empty());
+    let review_to_read = marks.local_review_live;
+    let finish = standing(
+        marks.stalled.then_some(Finish::Stalled),
+        marks.checks || review_to_read,
+    );
+    let stuck = said(&work.removal_blocked)
+        || said(&work.remove_error)
+        || marks.unsaved
+        || finish.is_some();
+    let cleanup_marked = if work.cleanup.is_null() {
+        work.marked_for_removal
+            .get("cause")
+            .is_some_and(Value::is_string)
+    } else {
+        marks.cleanup_live
+    };
+
+    (
+        Flags {
+            stuck,
+            checks: marks.checks,
+            review_to_read,
+        },
+        cleanup_marked,
+    )
+}
+
 /// Group key and wait start, ranked by `ob_state::rank_of`.
-fn grouping(card: Option<&StateCard>, agent: &RowAgent, iceboxed: bool) -> (String, Option<u64>) {
+fn grouping(
+    card: Option<&StateCard>,
+    agent: &RowAgent,
+    work: &WorkspaceIn,
+    marks: Marks,
+) -> (String, Option<u64>) {
     let mut pending: Vec<(&str, u64)> = card.map_or_default(|card| {
         card.pending
             .iter()
@@ -266,12 +343,17 @@ fn grouping(card: Option<&StateCard>, agent: &RowAgent, iceboxed: bool) -> (Stri
         }
         (None, _) => "",
     };
+    let (flags, cleanup_marked) = flags(work, marks);
+
+    pending.extend(flags.pending(agent.since.unwrap_or(u64::MAX)));
+
     let rank = rank_of(&GroupFacts {
         headline,
         pending: &pending,
         since: agent.since,
-        iceboxed,
-        ..GroupFacts::default()
+        iceboxed: work.iceboxed.is_some(),
+        removing: false,
+        cleanup_marked,
     });
 
     (
@@ -393,7 +475,12 @@ pub fn sidebar(input: &Input) -> Sidebar {
             .map(|(ws, work)| {
                 let agent = row_agent(input.agents.get(ws));
                 let card = input.cards.get(ws);
-                let (group, waiting_since) = grouping(card, &agent, work.iceboxed.is_some());
+                // a review environment is listed apart, with no group, as in the sidebar pane
+                let review = !work.review.is_null();
+                let marks = input.marks.get(ws).copied().unwrap_or_default();
+                let grouped = (!review).then(|| grouping(card, &agent, work, marks));
+                let (group, waiting_since) =
+                    grouped.map_or((None, None), |(group, since)| (Some(group), since));
 
                 let top = input.tops.get(ws);
                 let (title, item) = top.map_or((None, None), |top| named(ws, &top.head));
@@ -427,7 +514,8 @@ pub fn sidebar(input: &Input) -> Sidebar {
                         .as_ref()
                         .is_some_and(|index| index.blocked.is_some()),
                     state: card.cloned(),
-                    group: Some(group),
+                    group,
+                    review,
                     waiting_since,
                     tasks: ob_task::counts_of(work.tasks.as_array().map_or(&[], Vec::as_slice)),
                     decor: decor_of(input, ws),
@@ -448,5 +536,66 @@ pub fn agent(input: AgentInput) -> Agent {
         browser: input.browser,
         settings: input.settings,
         context: input.context,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_workspaces_record_and_marks_move_it_as_in_the_sidebar_pane() {
+        let input: Input = serde_json::from_value(json!({
+            "now": 0,
+            "state": { "workspaces": {
+                "blocked": { "removalBlocked": "merged-unsaved" },
+                "failed": { "removeError": "boom" },
+                "unsaved": {},
+                "stalled": {},
+                "checking": {},
+                "expected": {},
+                "local": {},
+                "marked": { "markedForRemoval": { "cause": "merged" } },
+                "cleanup": { "cleanup": { "reason": "split" } },
+                "outdated": { "cleanup": { "reason": "split" } },
+                "review": { "review": { "slug": "o/r", "pr": 7 } }
+            } },
+            "marks": {
+                "unsaved": { "unsaved": true },
+                "stalled": { "stalled": true },
+                "checking": { "checks": true },
+                "expected": { "stalled": true, "checks": true },
+                "local": { "stalled": true, "localReviewLive": true },
+                "cleanup": { "cleanupLive": true },
+                "review": { "unsaved": true }
+            }
+        }))
+        .expect("input");
+
+        let rows: Vec<(String, Option<String>, bool)> = sidebar(&input)
+            .workspaces
+            .into_iter()
+            .map(|row| (row.ws, row.group, row.review))
+            .collect();
+        let row = |ws: &str, group: &str| (ws.to_owned(), Some(group.to_owned()), false);
+
+        assert_eq!(
+            rows,
+            [
+                row("blocked", "stuck"),
+                row("failed", "stuck"),
+                row("unsaved", "stuck"),
+                row("stalled", "stuck"),
+                row("checking", "waiting-on-checks"),
+                row("expected", "waiting-on-checks"),
+                row("local", "review-ready"),
+                row("marked", "done"),
+                row("cleanup", "done"),
+                row("outdated", "idle"),
+                ("review".to_owned(), None, true),
+            ]
+        );
     }
 }

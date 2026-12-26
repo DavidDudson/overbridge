@@ -24,6 +24,7 @@ paths:
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
 - Take colours from a `Theme` token, never a literal: `repo_guards.rs` fails on one outside `theme.rs`. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 text, statuses, diffs and terminal text; 3:1 outlines, the prompt mark, syntax, ANSI) on its surface.
 - Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
+- Give every clickable element `clickable` or `clickable_unless` (`crates/ob-gui/src/controls/clickable.rs`), and no other element a pointer cursor or a hover fill. Controls in `controls/` and the diff pane, which cannot reach that trait, set their own.
 - Take type, size, radius, spacing and motion values from `ob_gui_api::metrics`, and add a new one there. Set ligatures by surface: on in the diff and editor, off in the window root, terminal, tool output and approvals. Draw state changes at once; only the running glyph and a focused terminal cursor move.
 - Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
 - Keep the window's workspace chords as tmux's (`crates/ob-mux/src/conf.rs`). Alt-1..9 and Alt-comma / Alt-period reach every workspace in list order, opening its tab. Iceboxed cards take no number. Alt-[ and Alt-] cycle opened tabs only.
@@ -42,15 +43,15 @@ paths:
 - Draw the requests panel as the picked request's card, its buttons, the queue, then the selected workspace's decisions, program name only (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view.
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
-- Build the `@checks` models (`ob_proto::gui::checks`) in `ob_checks::gui`; obd serves them on `GET /view/checks/<view>[/<window>]`. The pane sorts and filters; it moves and kills only through the `check-move` and `check-kill` actions. Re-read it on `checks:queue` or `checks:history`, only while the tab shows that source, with one read in flight and one trailing re-read.
+- Build the `@checks` models (`ob_proto::gui::checks`) in `ob_checks::gui`; obd serves them on `GET /view/checks/<view>[/<window>]`. The pane sorts and filters; it moves and kills only through the `check-move` and `check-kill` actions. Re-read it on `checks:queue` or `checks:history`, only while the tab shows that source, with one read in flight and one trailing re-read per view.
 - Take the Work screen's config keys from `GET /view/bindings`, listed on screen instead of in `key_groups.rs`. Run one with the `binding-run` action, naming the digest shown; a pane key wins over a config key.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Head the Orchestrator pane with the model, effort and context from `/view/agent/@root` (`Facts` in `orchestrator.rs`), shown only.
 - Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
 - With `gui-chat.enabled`, the Orchestrator screen draws the `@root` thread over that terminal once the session has events. A `> ` prompt under the thread sends to `@root` with the `send` action. Enter on a blank prompt or the screen's button returns to the terminal, and a thread arriving while the screen is open never takes the keyboard from it.
 - On the Orchestrator screen, put the fleet strip (`rail::strip`, every state in `ob_state::Block` order) in the sidebar's place and show the list's status, prompt and notice beside the pane. A count opens the Fleet screen.
-- Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by block alone and keep the server's order inside one.
-- Head the workspace list with `ob_state::Block`, only `NeedsYou` open at start. A folded head shows one badge per `ob_state::Group`, drawn with `PlateState::of`. A row without a group gets no head.
+- Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by group alone and keep the server's order inside one.
+- Head the workspace list with the TUI's sections, `ob_state::Group::label`, open at start only for groups in `Block::NeedsYou`. A folded head shows its group's badge, drawn with `PlateState::of`. Rows marked `review` are headed `ob_state::REVIEWS`, unranked, after every group. Any other row without a group gets no head.
 - A list key (sort, focus, compact, group) changes only how `sidebar::arranged` and `Workspaces` lay the cards out, and every card stays in the list. A decorator sort takes the wait's place in `ob_state::order`. A decorator grouping replaces the state heads with its group names, all open at start. For the workspaces list obd reads cached decorator records and never runs a decorator.
 - Serve the work list's decorator columns and badges from obd (`ob_work::worklist_decor`), which starts each due `tickets` decorator as it reads the view without a scope; a scoped view runs none. Build its input and key only there, shared with the Work pane, so neither re-runs the other's.
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
@@ -60,6 +61,7 @@ paths:
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
 - Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it. A list with buttons in its rows (Running) draws its own rows.
+- `PerfPane::table` keeps the built table: a method that changes what a table shows must call `stale`. `table_view.rs` builds only the rows in view, so its rows keep one height.
 - Add a Perf view's content in `perf_pane.rs` and its list entry in `GROUPS`. A view listing `Perf` rows is an arm of `History` in `perf_history.rs`.
 - Move and kill queued checks only with the `check-move` and `check-kill` actions (`ob check-queue`, refused under an agent). `ob-checks` owns the queue order; offer a move only while the table is in queue order, and a kill only after a confirmation.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.
@@ -105,6 +107,7 @@ paths:
 - Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
 - Copy a terminal selection to the clipboard and primary selection on release or Ctrl-Shift-C, never an empty one. Confirm every copy, OSC 52 too, with the hint inside `TerminalView`, never a notice.
 - Keep `Notice::Clipboard` copy-only: a program must never read the clipboard.
+- Read a view through `Shell::read_view`, which gates each `ViewKey` to one read in flight and one behind it, or through the worker's queue. Never read on the event thread. A view only one screen shows is sent as `Event::Stale` and read while that screen is open.
 
 - Keep these crates toolkit-free: nothing reads a transcript, socket or clock. The shell injects the transport (`Fetch`) and calls in; panes draw `ViewLine`s with `ob_gui_api::Token`.
 - A pane carries out nothing itself. It queues an intent (`take_intent`, `take_target`, `take_reply`, `take_diff`, `take_copy`) for the shell to run.

@@ -10,6 +10,7 @@ use gpui_component::Icon;
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 
+use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::needed::{Needed, Section};
@@ -26,7 +27,6 @@ pub(crate) type OnPress = Rc<dyn Fn(Press, &mut Window, &mut App)>;
 fn row(index: usize, item: &Needed, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
     let press = Rc::clone(on_press);
     let chosen = item.clone();
-    let hover = paint(theme, Some(Token::Hull));
 
     div()
         .id(ElementId::from(("needed-row", index)))
@@ -36,8 +36,7 @@ fn row(index: usize, item: &Needed, theme: &Theme, on_press: &OnPress) -> impl I
         .gap(px(f32::from(space::S8)))
         .px(px(f32::from(space::S12)))
         .py(px(f32::from(space::S4)))
-        .cursor_pointer()
-        .hover(move |style| style.bg(hover))
+        .clickable(theme)
         .on_click(move |_, window, cx| press(Press::Open(chosen.clone()), window, cx))
         .child(
             Icon::new(item.icon)

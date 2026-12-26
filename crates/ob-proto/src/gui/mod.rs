@@ -536,6 +536,9 @@ pub struct SidebarRow {
     pub repos: Vec<RepoClaim>,
     pub iceboxed: bool,
     pub blocked: bool,
+    /// A review environment, listed apart from the groups.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review: bool,
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
@@ -643,10 +646,52 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    MainCheckResult {
+        Passed => "passed",
+        Failed => "failed",
+        Running => "running",
+        Skipped => "skipped",
+    }
+}
+
+/// One check on a default branch's head; times are epoch ms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MainCheck {
+    pub name: String,
+    /// Absent for a commit status and a check no workflow ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    pub result: MainCheckResult,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MainCi {
     pub repo: String,
     pub state: MainCiState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The commit the checks ran on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// The head commit's page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Epoch ms the checks were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<MainCheck>,
+    /// Checks past the first page, which were not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<u64>,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.

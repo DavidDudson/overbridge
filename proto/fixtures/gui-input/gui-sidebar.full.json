@@ -104,7 +104,7 @@
     "at": 1759999000000,
     "repos": [
       { "repo": "overbridge", "state": "passing" },
-      { "repo": "nix-home", "state": "failing" },
+      { "repo": "nix-home", "state": "failing", "branch": "main", "head": "4bc95f7afd2c", "url": "https://github.com/acme/nix-home/commit/4bc95f7afd2c", "checks": [{ "name": "build", "workflow": "ci", "result": "failed", "startedAt": 1759998000000, "completedAt": 1759998250000, "url": "https://github.com/acme/nix-home/actions/runs/1" }, { "name": "lint", "workflow": "ci", "result": "running", "startedAt": 1759998900000 }] },
       { "repo": "docs", "state": "running" }
     ]
   },

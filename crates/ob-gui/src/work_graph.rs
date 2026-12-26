@@ -16,6 +16,7 @@ use ob_gui_views::{
 };
 
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum GraphInput {
@@ -254,6 +255,7 @@ fn cards(graph: &WorkGraph, theme: &Theme, view: &GraphView, input: &OnInput) ->
             let input = Rc::clone(input);
             card(node, graph.node, theme, view)
                 .id(("work-node", index))
+                .clickable_unless(node.selected, theme)
                 .on_click(move |_, window, cx| input(GraphInput::Pick(index), window, cx))
                 .into_any_element()
         })

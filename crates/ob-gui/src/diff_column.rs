@@ -125,6 +125,12 @@ impl DiffColumn {
         self.blur();
     }
 
+    /// Drops the choices made for every workspace `listed` does not name.
+    pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
+        self.full.retain(|ws| listed(ws));
+        self.hidden.retain(|ws| listed(ws));
+    }
+
     pub(crate) fn focus(&mut self, ws: &str) {
         self.focused = Some(ws.to_owned());
     }

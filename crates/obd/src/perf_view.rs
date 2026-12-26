@@ -41,6 +41,8 @@ impl UsageStore {
 pub(crate) struct Folded {
     text: Arc<str>,
     views: Arc<Views>,
+    /// The `stats` reply body, built by the first request after a rebuild. Findings written since show after the next one.
+    stats: Arc<Mutex<Option<String>>>,
 }
 
 #[derive(Debug, Default)]
@@ -53,6 +55,7 @@ impl PerfViews {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Folded {
             text: text.into(),
             views: Arc::new(views),
+            stats: Arc::default(),
         };
 
         Ok(())
@@ -93,12 +96,24 @@ async fn blocking<T: Send + 'static>(
         .ok()
 }
 
+/// Held views are served at once and a stale set rebuilds behind them; only a read with nothing
+/// held waits.
 async fn current(handle: &PerfHandle, events: &Events) -> Folded {
-    if stale(&handle.views().last().views) {
-        handle.refresh(events).await;
-    }
+    let held = handle.views().last();
 
-    handle.views().last()
+    match (stale(&held.views), held.text.is_empty()) {
+        (false, _) => held,
+        (true, nothing_held) => {
+            let (behind, events) = (handle.clone(), events.clone());
+            // Spawned, so a client that gives up cannot leave the rebuild unpolled.
+            let rebuild = tokio::spawn(async move { behind.refresh(&events).await });
+            if !nothing_held {
+                return held;
+            }
+            drop(rebuild.await);
+            handle.views().last()
+        }
+    }
 }
 
 async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str) -> Option<Reply> {
@@ -126,21 +141,39 @@ async fn folded_reply(handle: &PerfHandle, events: &Events) -> Reply {
 }
 
 async fn stats_reply(handle: &PerfHandle, events: &Events) -> Option<Reply> {
-    let text = current(handle, events).await.text;
+    let folded = current(handle, events).await;
 
-    blocking(handle, move |found| {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| {
-                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-            });
+    blocking(handle, move |found| stats_of(found, &folded)).await
+}
 
-        match view_extra::stats(found.meta(), now, &text) {
-            Ok(value) => Reply::json(200, &value),
-            Err(why) => Reply::json(502, &json!({ "error": why.0 })),
-        }
-    })
-    .await
+/// Held locked while it builds, so requests that arrive together build it once. A failure and a reply with no views are not kept.
+/// While rebuilds fail no new one comes, so the kept body is built again.
+fn stats_of(handle: &PerfHandle, folded: &Folded) -> Reply {
+    let mut kept = folded.stats.lock().unwrap_or_else(PoisonError::into_inner);
+    if handle.last_error().is_none()
+        && let Some(body) = kept.as_ref()
+    {
+        return Reply {
+            status: 200,
+            body: body.clone(),
+        };
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        });
+
+    let built =
+        view_extra::stats(handle.meta(), now, &folded.text).map(|value| Reply::json(200, &value));
+    if let Ok(reply) = &built
+        && !folded.text.is_empty()
+    {
+        *kept = Some(reply.body.clone());
+    }
+    drop(kept);
+
+    built.unwrap_or_else(|why| Reply::json(502, &json!({ "error": why.0 })))
 }
 
 /// Whether `rest` (the path past `/view/`) is one of these views.
@@ -290,6 +323,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stale_held_views_are_served_before_their_rebuild_publishes() {
+        let (_dir, handle) = root();
+        let events = Events::starting_at(100);
+        let held = r#"{"at":1,"windows":{}}"#;
+        handle.views().keep(held.to_owned()).expect("views");
+        let mut stream = events.subscribe(std::time::Duration::from_secs(60), Some(100));
+
+        let first = answer(&handle, &events, "perf").await.expect("reply");
+        let mut frames = Vec::new();
+        for _ in 0..4 {
+            let frame = stream.next().await.expect("frame");
+            frames.push(String::from_utf8_lossy(&frame).into_owned());
+        }
+        let second = answer(&handle, &events, "perf").await.expect("reply");
+
+        assert_eq!(
+            (first.body.as_str(), frames[2].contains(r#""key":"perf""#), second.body == held),
+            (held, true, false)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_first_read_its_client_gives_up_on_still_publishes() {
+        let (_dir, handle) = root();
+        let events = Events::starting_at(100);
+        let mut stream = events.subscribe(std::time::Duration::from_secs(60), Some(100));
+
+        drop(
+            tokio::time::timeout(std::time::Duration::ZERO, answer(&handle, &events, "perf")).await,
+        );
+        let mut frames = Vec::new();
+        for _ in 0..3 {
+            let frame = stream.next().await.expect("frame");
+            frames.push(String::from_utf8_lossy(&frame).into_owned());
+        }
+
+        assert!(frames[2].contains(r#""key":"perf""#), "{frames:?}");
+    }
+
+    #[tokio::test]
     async fn a_failed_rebuild_keeps_the_last_views_and_says_why() {
         let (dir, handle) = root();
         handle
@@ -298,6 +371,12 @@ mod tests {
             .expect("views");
         std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
 
+        let events = Events::starting_at(100);
+        let mut stream = events.subscribe(std::time::Duration::from_secs(60), Some(100));
+        answer(&handle, &events, "perf").await.expect("reply");
+        for _ in 0..3 {
+            stream.next().await.expect("frame");
+        }
         let (status, body) = get(&handle, "perf").await;
 
         assert_eq!(
@@ -326,6 +405,34 @@ mod tests {
                 meta_dir(dir.path()).join("perf.json").exists()
             ),
             (502, 200, false)
+        );
+    }
+
+    #[tokio::test]
+    async fn stats_is_built_once_per_rebuild() {
+        let (dir, handle) = root();
+        let findings = meta_dir(dir.path()).join("findings");
+        let total = async || get(&handle, "stats").await.1["findings"]["total"].clone();
+        kept_error(&handle);
+        let before = total().await;
+
+        std::fs::create_dir_all(&findings).expect("findings");
+        std::fs::write(
+            findings.join("w.jsonl"),
+            r#"{"kind":"finding","id":"a1","at":5,"ws":"w","source":"copilot","reviewer":"copilot","file":"a.ts","line":1,"severity":"nit","category":"","summary":"s","recommendation":"r"}"#,
+        )
+        .expect("finding");
+        let same_rebuild = total().await;
+        kept_error(&handle);
+        let rebuilt = total().await;
+
+        std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
+        crate::perf_run::answer(&handle, &Events::default(), Some("force=1")).await;
+        std::fs::remove_file(findings.join("w.jsonl")).expect("finding");
+
+        assert_eq!(
+            [before, same_rebuild, rebuilt, total().await],
+            [json!(0), json!(0), json!(1), json!(0)]
         );
     }
 

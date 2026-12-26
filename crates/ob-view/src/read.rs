@@ -823,6 +823,7 @@ fn sidebar_view(
         .collect();
 
     let waiting = waiting_requests(meta, probe.now_ms);
+    let mut marks = settings.marks.clone();
     let cards = names
         .iter()
         .map(|ws| {
@@ -838,6 +839,10 @@ fn sidebar_view(
                     held: draw.held(ws),
                 },
             );
+
+            if !seen.checks.is_empty() {
+                marks.entry(ws.clone()).or_default().checks = true;
+            }
 
             (ws.clone(), card_of(draw, ws, agents.get(ws), &seen))
         })
@@ -861,6 +866,7 @@ fn sidebar_view(
         checks: caches::sidebar_checks(meta, settings.lists.get("prs")),
         inbox,
         tools,
+        marks,
         cards,
         limits: fs::read_to_string(meta.join("limits.json"))
             .ok()
@@ -907,6 +913,8 @@ pub struct Settings {
     pub worklist: Option<Arc<Value>>,
     pub lists: ob_prlist::Lists,
     pub tops: Tops,
+    /// What obd read of each workspace for the sidebar.
+    pub marks: BTreeMap<String, sidebar::Marks>,
     /// The root config's parsed `working-hours`.
     pub working_hours: Option<Value>,
     /// Minutes the local zone is east of UTC; the caller reads it.
@@ -926,6 +934,7 @@ impl Settings {
             worklist: None,
             lists: ob_prlist::Lists::default(),
             tops: Tops::default(),
+            marks: BTreeMap::new(),
             working_hours: working_hours(root),
             offset_min: 0.0,
         }

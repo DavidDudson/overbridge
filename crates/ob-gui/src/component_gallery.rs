@@ -13,7 +13,7 @@ use ob_diff::parse_diff;
 use ob_gui_api::metrics::size;
 use ob_gui_api::{
     Action, Activity, Card, ContextUse, Face, Key, Modifiers, Pane as _, Priority, Progress, Size,
-    Theme,
+    Theme, Token,
 };
 use ob_gui_diff::{Findings, HeldMark, Tier};
 use ob_gui_diff_gpui::DiffPane;
@@ -27,7 +27,9 @@ use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
 use crate::controls::checkbox::Checkbox;
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
+use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::select::Select;
 use crate::controls::switch::Switch;
@@ -52,7 +54,7 @@ use crate::removal;
 use crate::removal_view;
 use crate::sidebar::{Badge, block_name};
 use crate::state_plate::{PlateState, StatePlate};
-use ob_gui_api::{LimitRisk, MainState};
+use ob_gui_api::{LimitRisk, MainCi, MainState};
 
 use crate::status_bar::{Limit, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
@@ -84,8 +86,9 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 36] = [
+const WIDGETS: [Widget; 37] = [
     ("Button", buttons),
+    ("Clickable", clickables),
     ("IconButton", icon_buttons),
     ("NeededPanel", needed_panel),
     ("Checkbox", checkboxes),
@@ -155,6 +158,25 @@ fn buttons(theme: &Theme) -> Vec<AnyElement> {
             .in_bar()
             .into_any_element()])
         .collect()
+}
+
+/// Point at each: a clickable row fills with hull, a selected one keeps its fill.
+fn clickables(theme: &Theme) -> Vec<AnyElement> {
+    let row = |label: &'static str, selected: bool| {
+        let fill = if selected {
+            Token::Selected
+        } else {
+            Token::Deck
+        };
+        div()
+            .id(label)
+            .px(px(PAD))
+            .bg(paint(theme, Some(fill)))
+            .child(label)
+            .clickable_unless(selected, theme)
+            .into_any_element()
+    };
+    vec![row("Clickable row", false), row("Selected row", true)]
 }
 
 fn icon_buttons(theme: &Theme) -> Vec<AnyElement> {
@@ -425,9 +447,9 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     };
 
     vec![
-        shown("needs you", true, false, Vec::new()),
-        shown("active", false, false, badges()),
-        shown("quiet", false, true, badges()),
+        shown("Needs input", true, false, Vec::new()),
+        shown("Working", false, false, badges()),
+        shown("Idle", false, true, badges()),
     ]
 }
 
@@ -475,7 +497,7 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
             errors,
             ..Face::default()
         },
-        block: Some(group.block().label().to_owned()),
+        block: Some(group.label().to_owned()),
         tasks: None,
         since: None,
         background: false,
@@ -607,11 +629,22 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
         heard: Rc::default(),
         components: None,
         build: daemon::own_build(),
-        mains: vec![
-            ("overbridge".into(), MainState::Passing),
-            ("nix-home".into(), MainState::Failing),
-            ("docs".into(), MainState::Running),
-        ],
+        mains: [
+            ("overbridge", MainState::Passing),
+            ("nix-home", MainState::Failing),
+            ("docs", MainState::Running),
+        ]
+        .map(|(repo, state)| MainCi {
+            repo: repo.to_owned(),
+            state,
+            branch: None,
+            head: None,
+            url: None,
+            at: None,
+            checks: Vec::new(),
+            unread: 0,
+        })
+        .into(),
         apps,
         limits: ["5 h", "Week"]
             .into_iter()

@@ -16,6 +16,7 @@ ob-checkq = { path = "../ob-checkq" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
 ob-feed = { path = "../ob-feed" }
+ob-finish = { path = "../ob-finish" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }

@@ -1,0 +1,19 @@
+[package]
+name = "ob-finish"
+description = "What git says of a stopped workspace: whether its work is finished or stalled"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-git = { path = "../ob-git" }
+ob-state = { path = "../ob-state" }
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

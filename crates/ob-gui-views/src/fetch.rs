@@ -8,6 +8,9 @@ pub enum FetchError {
     /// Not running, socket closed or timed out.
     #[error("Server unavailable: {0}. Check that the server is running")]
     Unavailable(String),
+    /// Connected and asked, but no answer within the limit.
+    #[error("Server is slow: no answer to {0} yet")]
+    Slow(String),
     /// A status other than 200; `message` is its `error` text.
     #[error("Server answered {status}: {message}")]
     Status {

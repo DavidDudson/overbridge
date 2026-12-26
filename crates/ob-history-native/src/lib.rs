@@ -331,10 +331,24 @@ pub fn fold_perf_from(
     count: CountTasks,
     tops: &Tops<'_>,
 ) -> Result<String, Declined> {
+    fold_perf_clocked(meta, logs, count, tops, &now_ms)
+}
+
+/// [`fold_perf_from`] on a clock of the caller's.
+///
+/// # Errors
+/// As [`fold_perf_from`].
+pub fn fold_perf_clocked(
+    meta: &Path,
+    logs: &dyn store::Logs,
+    count: CountTasks,
+    tops: &Tops<'_>,
+    clock: &dyn Fn() -> f64,
+) -> Result<String, Declined> {
     let root = meta
         .parent()
         .ok_or_else(|| Declined("no root".to_owned()))?;
-    let now = now_ms();
+    let now = clock();
     let settings = settings(root);
     let links = links_of(
         meta,
@@ -365,8 +379,12 @@ pub fn fold_perf_from(
                 .map_err(|err| Declined(format!("cannot read state.json: {err}")))?,
         ),
     };
-    let views = ob_history::perf::compute_from(logs, &deps, now)
+    let mut views = ob_history::perf::compute_from(logs, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
+    // Readers age the views from `at`, so a fold longer than their limit must not arrive stale.
+    if let Some(at) = views.get_mut("at") {
+        *at = ob_history::num::num(clock());
+    }
     serde_json::to_string(&views).map_err(|err| Declined(err.to_string()))
 }
 
