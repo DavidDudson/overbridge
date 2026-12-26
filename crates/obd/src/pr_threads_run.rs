@@ -9,7 +9,7 @@ pub(crate) const PATH: &str = "/view/pr-threads";
 
 const QUERY: &str = "query($owner:String!,$name:String!,$pr:Int!){ repository(owner:$owner,name:$name){ pullRequest(number:$pr){ \
 reviewThreads(first:100){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line diffSide \
-comments(first:50){ pageInfo{hasNextPage} nodes{ body createdAt author{__typename login} } } } } } } \
+comments(first:50){ pageInfo{hasNextPage} nodes{ body createdAt state author{__typename login} } } } } } } \
 rateLimit{cost remaining resetAt} }";
 
 fn text(node: &Value, pointer: &str) -> Option<String> {
@@ -45,9 +45,11 @@ fn thread_of(node: &Value) -> Option<PrThread> {
         outdated: flag(node, "/isOutdated"),
         comments: nodes(node, "/comments/nodes")
             .iter()
+            .filter(|comment| comment.pointer("/state").and_then(Value::as_str) != Some("PENDING"))
             .map(comment_of)
             .collect(),
     })
+    .filter(|thread| !thread.comments.is_empty())
 }
 
 fn failed(error: String) -> PrThreads {
@@ -59,7 +61,10 @@ fn failed(error: String) -> PrThreads {
 
 fn view_of(reply: &Value) -> PrThreads {
     let Some(all) = reply.pointer("/data/repository/pullRequest/reviewThreads") else {
-        return failed("GitHub returned no pull request".to_owned());
+        return failed(
+            text(reply, "/errors/0/message")
+                .unwrap_or_else(|| "GitHub returned no pull request".to_owned()),
+        );
     };
     let threads = nodes(all, "/nodes");
     PrThreads {
@@ -141,6 +146,38 @@ mod tests {
                 cut: false,
                 error: None,
             }
+        );
+    }
+
+    #[test]
+    fn an_unsubmitted_comment_is_not_shown() {
+        let comments = |state: &str| json!({ "nodes": [{ "body": "b", "createdAt": "t", "state": state, "author": null }] });
+        let found = view_of(&reply(
+            &json!([
+                { "id": "mine", "path": "a.rs", "comments": comments("PENDING") },
+                { "id": "posted", "path": "a.rs", "comments": comments("SUBMITTED") },
+            ]),
+            false,
+        ));
+
+        let ids: Vec<&str> = found
+            .threads
+            .iter()
+            .map(|thread| thread.id.as_str())
+            .collect();
+        assert_eq!(ids, ["posted"]);
+    }
+
+    #[test]
+    fn a_refused_read_says_what_github_said() {
+        let found = view_of(&json!({
+            "data": { "repository": null },
+            "errors": [{ "message": "Could not resolve to a Repository" }],
+        }));
+
+        assert_eq!(
+            found.error.as_deref(),
+            Some("Could not resolve to a Repository")
         );
     }
 
