@@ -1,0 +1,30 @@
+{
+  "server": {
+    "name": "obd",
+    "version": "v1.54.0",
+    "buildTime": 1798206120,
+    "startedAtMs": 1798271000000
+  },
+  "mcp": [
+    {
+      "name": "ws1",
+      "version": "v1.54.0",
+      "buildTime": 1798206120
+    },
+    {
+      "name": "ws2",
+      "version": "v1.49.0",
+      "buildTime": 1797673200
+    }
+  ],
+  "holders": [
+    {
+      "name": "agent-ws1",
+      "version": "v1.54.0",
+      "buildTime": 1798206120
+    },
+    {
+      "name": "agent-ws2"
+    }
+  ]
+}

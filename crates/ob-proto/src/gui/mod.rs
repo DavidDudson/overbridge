@@ -1317,6 +1317,29 @@ pub struct AppsUsage {
     pub rows: Vec<AppUsage>,
 }
 
+/// One long-lived overbridge process and the build it runs; no `version` when it recorded none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Component {
+    /// The workspace of an MCP server, the session of a holder; `obd` for the server.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Seconds since epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_time: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+}
+
+/// `GET /view/components`: what is running and on which build.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Components {
+    pub server: Component,
+    pub mcp: Vec<Component>,
+    pub holders: Vec<Component>,
+}
+
 /// `GET /view/apps`: the apps of every workspace and Explore checkout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Apps {

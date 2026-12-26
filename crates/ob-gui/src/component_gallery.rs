@@ -32,6 +32,7 @@ use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::select::Select;
 use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
+use crate::daemon;
 use crate::diffs;
 use crate::fleet::{Project, Thread};
 use crate::fleet_tree::FleetTree;
@@ -599,6 +600,8 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
     let facts = |server, apps, percents: [u8; 2]| StatusFacts {
         server,
         heard: Rc::default(),
+        components: None,
+        build: daemon::own_build(),
         mains: vec![
             ("overbridge".into(), MainState::Passing),
             ("nix-home".into(), MainState::Failing),
@@ -664,6 +667,8 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
                         Server::Connected
                     },
                     heard: Rc::default(),
+                    components: None,
+                    build: daemon::own_build(),
                     mains: Vec::new(),
                     apps: None,
                     limits: Vec::new(),

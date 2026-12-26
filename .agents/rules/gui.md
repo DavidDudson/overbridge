@@ -63,6 +63,7 @@ paths:
 - Move and kill queued checks only with the `check-move` and `check-kill` actions (`ob check-queue`, refused under an agent). `ob-checks` owns the queue order; offer a move only while the table is in queue order, and a kill only after a confirmation.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.
 - Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. Never post `button-press`; a key with no action posts a notice.
+- List what is running in the status bar from `GET /view/components`; `versions.rs` words it. A new long-lived process records `pid`, `version` and `buildTime` on disk, and `ob_view::read::components` reads it.
 - Add a fact to the agent pane heading in `agent_heading.rs`, from the focused card or the `procs` view. A `procs` read redraws only when the words shown change.
 - Decide the model and effort picker's words and its `model` calls in `agent_picker.rs`; a new model or effort level is a row of its tables.
 - A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.

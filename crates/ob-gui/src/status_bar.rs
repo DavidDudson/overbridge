@@ -11,15 +11,18 @@ use gpui::{
 use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
+use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{MainState, ServerFacts, Theme, Token};
-use ob_proto::gui::{Apps, RunStatus};
+use ob_proto::gui::{Apps, Components, RunStatus};
+use ob_proto::identity::BuildId;
 use ob_units::{Duration as Span, Millis};
 
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip;
+use crate::versions;
 
 type OnOpen = Rc<dyn Fn(StatusTarget, &mut Window, &mut App)>;
 
@@ -58,6 +61,10 @@ pub(crate) struct StatusFacts {
     pub(crate) server: Server,
     /// Read on hover, so a frame needs no redraw.
     pub(crate) heard: Rc<Cell<Option<Instant>>>,
+    /// None until the server answers `/view/components`.
+    pub(crate) components: Option<Rc<Components>>,
+    /// This window's build.
+    pub(crate) build: BuildId,
     pub(crate) mains: Vec<(SharedString, MainState)>,
     /// None while nothing counts the running apps, which leaves them out.
     pub(crate) apps: Option<u32>,
@@ -93,7 +100,7 @@ pub(crate) fn limits(facts: &ServerFacts, now: u64) -> Vec<Limit> {
 }
 
 /// Two units, such as `2h10m`, cut to whole minutes from a minute up.
-fn spelled(span: Duration) -> String {
+pub(crate) fn spelled(span: Duration) -> String {
     let secs = span.as_secs();
     let whole = if secs < 60 {
         secs
@@ -243,15 +250,28 @@ impl RenderOnce for StatusBar {
         let server = draw.item("status-server", StatusTarget::Server);
         let server = match facts.server {
             Server::Connecting => server.child("Connecting\u{2026}"),
-            Server::Connected => server.child("Connected"),
+            Server::Connected => {
+                server.child(versions::connected_label(facts.components.as_deref()))
+            }
             Server::Disconnected => server
                 .text_color(draw.colour(Token::StatusFailed))
                 .child(Icon::new(Lucide::Close).with_size(px(f32::from(size::ICON))))
                 .child("Server disconnected"),
         };
         let heard = facts.heard;
+        let shown = facts
+            .components
+            .filter(|_| facts.server == Server::Connected);
+        let build = facts.build;
         let server = draw.tipped(server, move || {
-            event_tip(heard.get().map(|at| at.elapsed()))
+            let event = event_tip(heard.get().map(|at| at.elapsed()));
+            shown.as_deref().map_or_else(
+                || event.clone(),
+                |found| {
+                    let listed = versions::tip(found, &build, epoch_ms(), &TimeZone::system());
+                    format!("{listed}\n{event}")
+                },
+            )
         });
         let mains = (!facts.mains.is_empty()).then(|| {
             row(space::S8)

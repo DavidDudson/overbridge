@@ -5824,6 +5824,7 @@ dependencies = [
  "ob-history-native",
  "ob-job",
  "ob-localreview",
+ "ob-proto",
  "ob-recommend",
  "ob-spawn",
  "ob-testkit",

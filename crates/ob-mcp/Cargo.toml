@@ -26,6 +26,7 @@ ob-guardprop = { path = "../ob-guardprop" }
 ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
 ob-localreview = { path = "../ob-localreview" }
+ob-proto = { path = "../ob-proto" }
 ob-recommend = { path = "../ob-recommend" }
 ob-spawn = { path = "../ob-spawn" }
 ob-units = { path = "../ob-units" }

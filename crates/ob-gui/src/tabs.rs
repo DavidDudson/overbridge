@@ -213,6 +213,7 @@ impl Tabs {
             ViewKey::Sidebar
             | ViewKey::Apps
             | ViewKey::AppsUsage
+            | ViewKey::Components
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Turns(_)
