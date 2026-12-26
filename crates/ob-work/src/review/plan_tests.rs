@@ -12,7 +12,7 @@ use ob_gh::GhOut;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
-use super::plan::{Host, run_with};
+use super::plan::{Host, item_of, run_with};
 use crate::{Exit, Io};
 
 fn golden() -> Value {
@@ -194,4 +194,22 @@ fn plans_match_what_typescript_wrote() {
 /// `{name}`, the placeholder the golden files use for a path that differs between runs.
 fn mark(name: &str) -> String {
     format!("{{{name}}}")
+}
+
+#[rstest::rstest]
+#[case::github_branch("github", "feat/12-thing", None, Some("12"))]
+#[case::github_title("github", "feat/thing", Some("fix: thing (#34)"), Some("34"))]
+#[case::jira_branch("jira", "feat/ENG-123-thing", Some("ENG-9 other"), Some("ENG-123"))]
+#[case::jira_title("jira", "feat/thing", Some("ENG-9: thing"), Some("ENG-9"))]
+#[case::jira_without_key("jira", "feat/thing", None, None)]
+#[case::other_provider("linear", "feat/12-thing", None, None)]
+fn the_item_comes_from_the_branch_or_the_title(
+    #[case] provider: &str,
+    #[case] branch: &str,
+    #[case] title: Option<&str>,
+    #[case] item: Option<&str>,
+) {
+    let config = serde_json::json!({ "projectManagement": { "name": provider } });
+
+    assert_eq!(item_of(&config, branch, title).as_deref(), item);
 }

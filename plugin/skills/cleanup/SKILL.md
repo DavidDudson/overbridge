@@ -64,10 +64,11 @@ For each "review first" row, say what to look at: the repo and the blocker. Use 
 
 Ask once with `AskUserQuestion`, and name every `remove` workspace in the question. Offer: remove them all, pick which ones, or remove none. Ask a separate question for the `ask` rows, because only the user knows whether a workspace that was never started is still wanted. The default for those is to keep them.
 
-Then remove what the user confirmed, in one Bash call:
+Then remove what the user confirmed, with one call of the `rm` tool per workspace, never through Bash:
 
 ```sh
-overbridge rm ENG-36603; overbridge rm ENG-37729
+overbridge rm ENG-36603
+overbridge rm ENG-37729
 ```
 
 `overbridge rm` handles an orphan like a workspace: it removes the folder's registered worktrees, prunes them and deletes the folder. It refuses when a worktree holds uncommitted changes or unpushed commits, or the folder holds files that are not worktrees. When it refuses, report what it printed and move that workspace to "review first". Never pass `--force`.
