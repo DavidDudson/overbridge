@@ -2883,6 +2883,60 @@
     },
     {
       "positionals": [],
+      "flags": [
+        {
+          "name": "since",
+          "description": "Only entries younger than this age",
+          "type": "string",
+          "example": "1d"
+        },
+        {
+          "name": "until",
+          "description": "Only entries older than this age",
+          "type": "string",
+          "example": "1h"
+        },
+        {
+          "name": "ws",
+          "description": "Only this workspace's entries",
+          "type": "string",
+          "example": "my-workspace"
+        },
+        {
+          "name": "action",
+          "description": "Only this action",
+          "type": "string",
+          "example": "merge"
+        },
+        {
+          "name": "outcome",
+          "description": "done, failed, skipped or no-op",
+          "type": "string",
+          "example": "failed"
+        },
+        {
+          "name": "limit",
+          "description": "Most to return; default 50, at most 500",
+          "type": "string",
+          "example": "20"
+        },
+        {
+          "name": "cursor",
+          "description": "The next value of the page before, for older entries",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "automation",
+      "cli": [
+        "automation"
+      ],
+      "description": "What overbridge did on its own (scans, merges, wakes, sweeps), newest first, across all workspaces, removed ones included.",
+      "json": true
+    },
+    {
+      "positionals": [],
       "flags": [],
       "readOnly": true,
       "scope": "any",

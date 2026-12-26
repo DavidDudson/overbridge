@@ -5033,6 +5033,7 @@ dependencies = [
  "assert_cmd",
  "ob-action",
  "ob-armada",
+ "ob-automation",
  "ob-check",
  "ob-checkq",
  "ob-checks",
@@ -5138,6 +5139,23 @@ dependencies = [
  "rstest",
  "schemars",
  "serde",
+]
+
+[[package]]
+name = "ob-automation"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "ob-ids",
+ "ob-section",
+ "ob-shellview",
+ "ob-units",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5265,6 +5283,8 @@ name = "ob-cli"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-argv",
+ "ob-automation",
  "ob-config",
  "ob-fs",
  "ob-git",
@@ -5273,9 +5293,11 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
+ "ob-section",
  "ob-spawn",
  "ob-stacks",
  "ob-state",
+ "ob-units",
  "pretty_assertions",
  "regress",
  "rstest",

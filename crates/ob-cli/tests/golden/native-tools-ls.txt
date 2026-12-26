@@ -113,6 +113,7 @@ mcp__overbridge__inbox_ls [workspace]           overbridge inbox ls
 mcp__overbridge__inbox_wait [workspace]         overbridge inbox wait
 mcp__overbridge__logs_tail [any]                overbridge logs tail
 mcp__overbridge__logs_path [any]                overbridge logs path
+mcp__overbridge__automation [any]               overbridge automation
 mcp__overbridge__repo_ls [any]                  overbridge repo ls
 mcp__overbridge__repo_add [any]                 overbridge repo add
 mcp__overbridge__review_hold [workspace]        overbridge review hold

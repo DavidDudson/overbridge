@@ -262,6 +262,51 @@ fn logs_print_what_typescript_prints() {
     }
 }
 
+/// The golden cases of `automation`: the fixture root, the arguments and the file. Its entries are dated 2100, inside any
+/// retention.
+const AUTOMATION_CASES: &[(&str, &[&str], &str)] = &[
+    ("automation-root", &["automation"], "automation.txt"),
+    (
+        "automation-root",
+        &["automation", "--limit", "1"],
+        "automation-page.txt",
+    ),
+    (
+        "automation-root",
+        &["automation", "--outcome", "failed", "--json"],
+        "automation-failed.json",
+    ),
+    ("root", &["automation"], "automation-empty.txt"),
+];
+
+/// Give the files a write time after their entries, as a real log has.
+fn stamp_automation() -> Fallible {
+    let dir = golden().join("automation-root/.overbridge/automation");
+    let at = std::time::UNIX_EPOCH
+        .checked_add(std::time::Duration::from_secs(4_102_445_000))
+        .ok_or("a stamp past the end of time")?;
+
+    for name in ["events.0000000001.jsonl", "idle.0000000001.jsonl"] {
+        std::fs::File::options()
+            .write(true)
+            .open(dir.join(name))?
+            .set_modified(at)?;
+    }
+
+    Ok(())
+}
+
+#[test]
+fn automation_prints_the_log_newest_first() {
+    stamp_automation().unwrap();
+
+    for (root, args, file) in AUTOMATION_CASES {
+        let env = env(root, None).unwrap();
+
+        assert_eq!(native(&env, args), want(file).unwrap(), "{args:?}");
+    }
+}
+
 /// The golden cases of `help` (recorded with no external subcommands on `PATH`) and `native-tools`.
 const HELP_CASES: &[(&[&str], &str)] = &[
     (&["help"], "help.txt"),
@@ -356,6 +401,7 @@ fn every_ported_command_has_a_golden_case() {
         .chain(std::iter::once(vec!["config", "show"]))
         .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(LOGS_CASES.iter().map(|(_, args, _)| args.to_vec()))
+        .chain(AUTOMATION_CASES.iter().map(|(_, args, _)| args.to_vec()))
         .chain(HELP_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(std::iter::once(vec!["native-tools", "json"]))
         .chain(std::iter::once(vec!["worklist", "guess"]))

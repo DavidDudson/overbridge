@@ -123,6 +123,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__inbox_wait` | `overbridge inbox wait` | `?timeout` | workspace |
 | `mcp__overbridge__logs_tail` | `overbridge logs tail` | `?component`, `?lines`, `?level` | any |
 | `mcp__overbridge__logs_path` | `overbridge logs path` | `?component` | any |
+| `mcp__overbridge__automation` | `overbridge automation` | `?since`, `?until`, `?ws`, `?action`, `?outcome`, `?limit`, `?cursor` | any |
 | `mcp__overbridge__repo_ls` | `overbridge repo ls` | none | any |
 | `mcp__overbridge__repo_add` | `overbridge repo add` | `name`, `url` | any |
 | `mcp__overbridge__review_hold` | `overbridge review hold` | `dir`, `?summary` | workspace |
