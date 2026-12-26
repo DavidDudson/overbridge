@@ -658,6 +658,7 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 /// The views that read the worktrees: a diff or the local-only work.
 fn reads_worktrees(path: &str) -> bool {
     diff_of(path).is_some()
+        || crate::diff_panel_run::panel_of(path).is_some()
         || local_of(path).is_some()
         || menu_of(path).is_some()
         || path == crate::thread_run::PATH

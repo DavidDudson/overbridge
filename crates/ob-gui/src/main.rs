@@ -49,6 +49,7 @@ mod orchestrator_thread;
 mod overlays;
 mod palette_model;
 mod pane_frame;
+mod panel;
 mod perf_checks_view;
 mod perf_dashboard_view;
 mod perf_machine;
