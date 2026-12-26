@@ -9,7 +9,8 @@ use std::time::Duration;
 use ob_launch::{Chosen, change_orchestrator};
 use ob_proto::state::AgentLaunch;
 use ob_pty::supervise::{
-    RelaunchRequest, SessionMode, now_ms, read_launcher, write_relaunch_request,
+    RelaunchRequest, SessionMode, now_ms, read_launcher, relaunch_request_path,
+    write_relaunch_request,
 };
 use ob_spawn::capture;
 use ob_ws::{
@@ -155,6 +156,9 @@ fn orchestrator(
     }
     let meta = ctx.env.meta();
 
+    // a restart still waiting has not run the last choice
+    let waiting = relaunch_request_path(&meta, ORCHESTRATOR).exists();
+
     change_orchestrator(&meta, |held| {
         let launch = held.own();
         let launch = match &model {
@@ -166,7 +170,12 @@ fn orchestrator(
             None => launch,
         };
 
-        Some(held.replaced_by((!is_empty_launch(&launch)).then_some(launch)))
+        let launch = (!is_empty_launch(&launch)).then_some(launch);
+        Some(if waiting {
+            held.replaced_while_waiting(launch)
+        } else {
+            held.replaced_by(launch)
+        })
     })?;
 
     let running = read_launcher(&meta, ORCHESTRATOR)

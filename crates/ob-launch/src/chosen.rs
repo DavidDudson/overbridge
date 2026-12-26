@@ -48,6 +48,16 @@ impl Chosen {
         }
     }
 
+    /// `launch` in place of one that never ran, so the fallback stays the one before both.
+    #[must_use]
+    pub fn replaced_while_waiting(self, launch: Option<AgentLaunch>) -> Self {
+        Self {
+            launch,
+            previous: self.previous,
+            error: None,
+        }
+    }
+
     /// The one before, saying `why`; none when there is nothing to fall back on.
     #[must_use]
     pub fn reverted(self, why: &str) -> Option<Self> {
@@ -113,6 +123,15 @@ mod tests {
             BTreeMap::new(),
             vec!["--model".to_owned(), model.to_owned()],
         )
+    }
+
+    #[test]
+    fn a_choice_that_never_ran_is_not_the_one_fallen_back_to() {
+        let held = Chosen::default()
+            .replaced_by(Some(on("opus")))
+            .replaced_while_waiting(Some(on("haiku")));
+
+        assert_eq!(held.reverted("why").map(|back| back.launch), Some(None));
     }
 
     #[test]

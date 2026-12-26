@@ -165,7 +165,7 @@ mod tests {
     fn only_the_orchestrator_takes_the_users_choice() {
         let dir = tempfile::tempdir().unwrap();
         let args = vec!["--model".to_owned(), "haiku".to_owned()];
-        let launch = ob_ws::launch_of(std::collections::BTreeMap::new(), args.clone());
+        let launch = ob_ws::launch_of(BTreeMap::new(), args.clone());
         crate::change_orchestrator(dir.path(), |held| Some(held.replaced_by(Some(launch))))
             .unwrap();
 
