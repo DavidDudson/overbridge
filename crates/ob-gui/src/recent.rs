@@ -13,6 +13,10 @@ impl Recent {
         self.0.push(id.to_owned());
     }
 
+    pub(crate) fn newest(&self) -> Option<&str> {
+        self.0.last().map(String::as_str)
+    }
+
     pub(crate) fn forget(&mut self, id: &str) {
         self.0.retain(|kept| kept != id);
     }
