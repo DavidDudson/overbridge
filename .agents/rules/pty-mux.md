@@ -11,7 +11,7 @@ paths:
 - `attach` returns the replay and the event channel under one lock. Keep it that way so no output is missed.
 - A client more than 256 chunks behind is dropped and reattaches. A client leaving never touches its session.
 - `Host::busy` is what obd's idle exit consults. Keep every running session visible to it.
-- After the scrollback ring wraps, enter the alternate screen ahead of the replay when the program is on it, and follow the replay with the bytes that restore the DEC private modes and the kitty keyboard stack (`modes.rs`). Extend `Modes` when a mode a client must mirror is added.
+- After the scrollback ring wraps, enter the alternate screen ahead of the replay when the replay starts on it, and follow the replay with the bytes that restore the DEC private modes and the kitty keyboard stack (`modes.rs`). Extend `Modes` when a mode a client must mirror is added.
 - obd is the one PTY host: it serves `ob_pty::daemon` on `<meta>/session.sock` over its own `Host`. There is no `ptyd` binary and no second lock.
 - The host does not supervise. Restart policy stays with the caller.
 - Start a session's terminal through `Backend::spawn_named` so a holder-backed backend can keep it under the session's id. A holder leaves only after its child exited and an owner heard the exit (or `LINGER`). A holder's files are named per start, so one that is leaving never removes its replacement's.

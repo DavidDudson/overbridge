@@ -74,10 +74,12 @@ fn a_wrapped_ring_replays_with_the_modes_the_client_would_have_lost() {
 #[test]
 fn a_wrapped_ring_enters_the_alternate_screen_only_when_the_replay_no_longer_does() {
     let filler = vec![b'x'; CAP * 2];
-    let cases: [(&[u8], &[u8], bool); 3] = [
+    let cases: [(&[u8], &[u8], bool); 5] = [
         (b"\x1b[?1049h", b"", true),
         (b"\x1b[?1049h\x1b[?1049l", b"", false),
         (b"", b"\x1b[?1049h", false),
+        (b"\x1b[?1049h", b"\x1b[?1049l$ ", true),
+        (b"\x1b[?1049h", b"\x1b[?1049l$ \x1b[?1049h", true),
     ];
     for (before, after, entered) in cases {
         let pty = FakePty::default();

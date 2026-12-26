@@ -51,8 +51,10 @@ impl Default for Modes {
     }
 }
 
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|seen| seen == needle)
+fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|seen| seen == needle)
 }
 
 fn numbers(params: &[u8]) -> Vec<Option<u32>> {
@@ -178,17 +180,21 @@ impl Modes {
         }
     }
 
-    /// What goes ahead of a wrapped `replay`: the switch to the alternate screen, when the program is on it and the
-    /// ring no longer says so. Restating it after the replay would clear what was drawn.
+    /// What goes ahead of a wrapped `replay`: the switch to the alternate screen, when the replay starts on it,
+    /// which its first switch leaving says, or the program's state when it holds none. Restating it after the
+    /// replay would clear what was drawn.
     #[must_use]
     pub fn enter(&self, replay: &[u8]) -> &'static [u8] {
-        let switched = || {
-            ALTERNATE
-                .iter()
-                .flat_map(|mode| [format!("\x1b[?{mode}h"), format!("\x1b[?{mode}l")])
-                .any(|switch| contains(replay, switch.as_bytes()))
-        };
-        if self.alternate && !switched() {
+        let first_leaves = ALTERNATE
+            .iter()
+            .flat_map(|mode| [(mode, 'h'), (mode, 'l')])
+            .filter_map(|(mode, verb)| {
+                position(replay, format!("\x1b[?{mode}{verb}").as_bytes())
+                    .map(|at| (at, verb == 'l'))
+            })
+            .min()
+            .map(|(_, leaves)| leaves);
+        if first_leaves.unwrap_or(self.alternate) {
             b"\x1b[?1049h"
         } else {
             b""

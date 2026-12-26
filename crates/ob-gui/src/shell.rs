@@ -323,6 +323,8 @@ pub(crate) struct Shell {
     top: Option<TopState>,
     /// The panels of a screen that draws none, still fed by their reads.
     parked: Option<TopState>,
+    /// The workspace whose terminal the last frame attached.
+    attached: Option<String>,
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
     /// How the list's change stream stands, and when it last sent a frame.
@@ -491,6 +493,7 @@ impl Shell {
             bench: None,
             top: None,
             parked: None,
+            attached: None,
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
@@ -820,8 +823,17 @@ impl Shell {
                 }
                 return;
             }
-            Overlay::Composer | Overlay::Review | Overlay::Tab(_) => return,
-            Overlay::None | Overlay::Requests | Overlay::Proposals => {}
+            Overlay::Composer
+                if self
+                    .controller
+                    .workspaces()
+                    .focused()
+                    .is_some_and(|ws| self.composers.contains_key(ws)) =>
+            {
+                return;
+            }
+            Overlay::Review | Overlay::Tab(_) => return,
+            Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {}
         }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
@@ -835,9 +847,12 @@ impl Shell {
             return;
         }
         let kind = self.kind_of(&workspace);
-        if !self.terminals.has(&session_id(&workspace, kind)) {
+        // A move retries a failed attach; a frame on the same workspace does not.
+        let moved = self.attached.as_ref() != Some(&workspace);
+        if moved || !self.terminals.has(&session_id(&workspace, kind)) {
             self.terminals.ensure(&workspace, kind, cx);
         }
+        self.attached = Some(workspace);
     }
 
     /// A full pane left open on a workspace whose diff the cap dropped.
@@ -7317,6 +7332,34 @@ mod tests {
         });
 
         assert!(!attached);
+    }
+
+    #[gpui::test]
+    fn a_composer_with_nothing_to_draw_for_the_new_focus_attaches_its_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+        without["workspaces"]
+            .as_array_mut()
+            .expect("rows")
+            .retain(|row| row["ws"] != "ws2");
+        let (shell, cx) = bare_shell(cx);
+
+        shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.controller.open_workspace("ws2");
+            shell.overlay = Overlay::Composer;
+            shell.take_sidebar(&without.to_string(), cx).expect("reads");
+        });
+        cx.run_until_parked();
+        let attached = shell.update(cx, |shell, _| {
+            let id = session_id("ws1", shell.kind_of("ws1"));
+            shell.terminals.has(&id)
+        });
+
+        assert!(attached);
     }
 
     #[gpui::test]
