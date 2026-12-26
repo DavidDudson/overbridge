@@ -42,6 +42,7 @@ mod launch;
 mod layout;
 mod lines_view;
 mod lucide;
+mod matches_panel;
 mod more_menu;
 mod options;
 mod orchestrator;

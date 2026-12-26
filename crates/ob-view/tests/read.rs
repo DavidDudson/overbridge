@@ -427,6 +427,7 @@ fn turns_come_from_the_ring_file() -> Res {
         &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
     )?;
     put(dir.path(), "turn/ws1.ring.json", field(&input, "ring")?)?;
+    put(dir.path(), "context/ws1.json", field(&input, "context")?)?;
 
     let now_ms = field(&input, "now")?.as_u64().ok_or("now")?;
     let read = || {

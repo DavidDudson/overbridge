@@ -57,7 +57,7 @@ cargo build --release --locked -p ob -p obd -p ob-hook
 
 ## Upgrading
 
-Homebrew: `brew upgrade overbridge`. Otherwise unpack the new release's archive over the previous one, `share/overbridge` included, and restart running Claude sessions.
+Run `overbridge upgrade`, then restart running Claude sessions. It updates a release archive in place or runs `brew upgrade overbridge`, then applies any pending [migrations](https://github.com/DavidDudson/overbridge/blob/main/docs/manual.md#upgrade-and-migrate). On Nix, rebuild and then run `overbridge migrate`.
 
 ## Check the install
 

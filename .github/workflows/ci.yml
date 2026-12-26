@@ -16,11 +16,9 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the run it supersedes. A push to main is never cancelled: each commit
-# on main keeps its own run, so a burst of merges leaves a result for every commit.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   changes:

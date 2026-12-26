@@ -1,5 +1,5 @@
-//! For something that happened elsewhere. It never takes the keyboard. One that needs you stays; the rest leave after a while
-//! unless the pointer is on them.
+//! For something that happened elsewhere. It never takes the keyboard. Each leaves after a while unless the pointer is on it, one
+//! that needs you soonest.
 
 use std::time::Instant;
 
