@@ -140,7 +140,10 @@ fn panel(handle: &DiffHandle, ws: &str, now_ms: i64) -> Result<DiffPanel, Failur
 pub(crate) async fn answer(handle: &DiffHandle, ws: &str) -> Reply {
     let (worker, name) = (handle.clone(), ws.to_owned());
     let now = jiff::Timestamp::now().as_millisecond();
-    match tokio::task::spawn_blocking(move || panel(&worker, &name, now)).await {
+    let built = crate::meter::blocking("view", format!("diff-panel/{ws}"), move || {
+        panel(&worker, &name, now)
+    });
+    match built.await {
         Ok(Ok(panel)) => Reply::json(200, &json!(panel)),
         Ok(Err(error)) => Reply::json(404, &json!({ "error": error.to_string() })),
         Err(_) => Reply::json(500, &json!({ "error": "panel read aborted" })),

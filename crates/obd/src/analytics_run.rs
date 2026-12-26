@@ -121,7 +121,9 @@ impl AnalyticsHandle {
 
     pub(crate) fn tick(&self) {
         let handle = self.clone();
-        drop(tokio::task::spawn_blocking(move || handle.ingest()));
+        drop(tokio::task::spawn_blocking(move || {
+            crate::meter::tally("analytics-ingest", || handle.ingest());
+        }));
     }
 
     fn summary(&self) -> Reply {

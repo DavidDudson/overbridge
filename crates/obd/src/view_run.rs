@@ -262,7 +262,9 @@ pub(crate) async fn components(handle: &ViewHandle, server: Value) -> Option<Rep
     };
 
     tokio::task::spawn_blocking(move || {
-        serde_json::to_value(ob_view::read::components(&meta, server, &pid_alive)).ok()
+        crate::meter::measure("view", "components", || {
+            serde_json::to_value(ob_view::read::components(&meta, server, &pid_alive)).ok()
+        })
     })
     .await
     .ok()
@@ -276,7 +278,7 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
     let root = handle.root.clone();
     let rest = rest.to_owned();
 
-    tokio::task::spawn_blocking(move || {
+    crate::meter::blocking("view", rest.clone(), move || {
         let probe = Probe {
             now_ms: now_ms(),
             alive: &pid_alive,
@@ -324,7 +326,7 @@ pub(crate) async fn answer(
     let root = handle.root.clone();
     let finisher = Arc::clone(&handle.finisher);
     let machine = handle.machine.as_ref().map(|store| store.view());
-    let built = tokio::task::spawn_blocking(move || {
+    let built = crate::meter::blocking("view", rest.clone(), move || {
         let probe = Probe {
             now_ms: now_ms(),
             alive: &pid_alive,
