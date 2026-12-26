@@ -1,6 +1,6 @@
 # API currency checklists
 
-Read from `persona-structure/SKILL.md` (API currency) for the stack a changed line touches. Each entry names the version that made the modern form first-class. Check the installed version (currency 1) and skip an entry the repo is not on yet. Severity is Nit unless an entry says otherwise. Never raise a finding from a release candidate, an experimental API or a version the repo has not adopted.
+Read from `persona-structure/SKILL.md` (API currency) for the stack a changed line touches. Each entry names the version that made the modern form first-class. Check the installed version (currency C1) and skip an entry the repo is not on yet. Severity is Nit unless an entry says otherwise. Never raise a finding from a release candidate, an experimental API or a version the repo has not adopted.
 
 ## TypeScript
 

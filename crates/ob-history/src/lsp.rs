@@ -10,8 +10,7 @@
 //! hook reads without folding anything on its fast path.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{BufRead as _, BufReader};
+use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -271,13 +270,9 @@ struct RuleLine {
 }
 
 /// One rule event of one workspace, or none for a line that is not one.
-fn each_line<Row: for<'de> Deserialize<'de>>(file: &Path, mut handle: impl FnMut(Row)) {
-    let Ok(open) = File::open(file) else {
-        return;
-    };
-
-    for bytes in BufReader::new(open).split(b'\n').map_while(Result::ok) {
-        if let Ok(row) = serde_json::from_slice::<Row>(&bytes) {
+fn each_line<Row: for<'de> Deserialize<'de>>(lines: &[u8], mut handle: impl FnMut(Row)) {
+    for bytes in lines.split(|byte| *byte == b'\n') {
+        if let Ok(row) = serde_json::from_slice::<Row>(bytes) {
             handle(row);
         }
     }
@@ -290,12 +285,11 @@ struct Folded {
     judged: BTreeMap<String, RuleStats>,
 }
 
-fn fold_events(meta: &Path, names: &[String], since: f64, now: f64) -> Folded {
-    let dir = meta.join("lsp-rules");
+fn fold_events(logs: &dyn store::Logs, names: &[String], since: f64, now: f64) -> Folded {
     let mut out = Folded::default();
 
     for name in names {
-        each_line(&store::file_for(&dir, name), |row: RuleLine| {
+        each_line(&logs.lines("lsp-rules", name), |row: RuleLine| {
             let (Some("lsp-rule"), Some(at), Some(rule), Some(event)) =
                 (row.kind.as_deref(), row.at, row.rule, row.event)
             else {
@@ -345,12 +339,11 @@ fn is_text_search(call: &CallLine) -> bool {
 }
 
 /// The week ending `now` and the week before it, from the `claude` call records.
-fn weekly(meta: &Path, names: &[String], now: f64) -> (Week, Week) {
-    let dir = meta.join("history");
+fn weekly(logs: &dyn store::Logs, names: &[String], now: f64) -> (Week, Week) {
     let (mut before, mut after) = (Week::default(), Week::default());
 
     for name in names {
-        each_line(&store::file_for(&dir, name), |call: CallLine| {
+        each_line(&logs.lines("history", name), |call: CallLine| {
             let (Some("claude"), Some("PostToolUse"), Some(at)) =
                 (call.kind.as_deref(), call.event.as_deref(), call.at)
             else {
@@ -480,20 +473,14 @@ fn text(rows: &[Row], before: Week, after: Week) -> String {
 /// The JSON form fails to serialise.
 pub fn report(
     meta: &Path,
+    logs: &dyn store::Logs,
     ws: Option<&str>,
-    since: f64,
-    now: f64,
+    (since, now): (f64, f64),
     json: bool,
 ) -> Result<String, HistoryError> {
-    let rule_names = ws.map_or_else(
-        || store::workspaces(&meta.join("lsp-rules")),
-        |one| vec![one.to_owned()],
-    );
-    let call_names = ws.map_or_else(
-        || store::workspaces(&meta.join("history")),
-        |one| vec![one.to_owned()],
-    );
-    let folded = fold_events(meta, &rule_names, since, now);
+    let rule_names = ws.map_or_else(|| logs.workspaces("lsp-rules"), |one| vec![one.to_owned()]);
+    let call_names = ws.map_or_else(|| logs.workspaces("history"), |one| vec![one.to_owned()]);
+    let folded = fold_events(logs, &rule_names, since, now);
     let (steps, signed) = configured(meta);
     let limits = Thresholds::default();
     let mut verdicts = BTreeMap::new();
@@ -541,7 +528,7 @@ pub fn report(
             })
         })
         .collect();
-    let (before, after) = weekly(meta, &call_names, now);
+    let (before, after) = weekly(logs, &call_names, now);
 
     if json {
         return Ok(serde_json::to_string_pretty(&json!({
@@ -709,7 +696,14 @@ mod tests {
             .collect();
         fs::write(dir.join("ws.jsonl"), lines.join("\n")).unwrap();
 
-        let out = report(meta.path(), None, 0.0, 1_000.0, true).unwrap();
+        let out = report(
+            meta.path(),
+            &store::Files(meta.path()),
+            None,
+            (0.0, 1_000.0),
+            true,
+        )
+        .unwrap();
         let parsed: Value = serde_json::from_str(&out).unwrap();
         let symbol = &parsed["rules"][0];
 
@@ -756,7 +750,7 @@ mod tests {
         ];
         fs::write(dir.join("ws.jsonl"), lines.join("\n")).unwrap();
 
-        let (before, after) = weekly(meta.path(), &["ws".to_owned()], now);
+        let (before, after) = weekly(&store::Files(meta.path()), &["ws".to_owned()], now);
 
         assert_eq!(
             before,

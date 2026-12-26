@@ -1,9 +1,10 @@
-use ob_action::DiffView;
+use ob_action::{DiffView, HeldMark, Tier};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
-use ob_gui_diff::{PrHead, RepoSection};
+use ob_gui_diff::{Findings, PrHead, RepoSection};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
 use ob_gui_views::{Fetch as _, ReviewTarget};
+use ob_proto::gui::{FindingSeverity, HeldReview};
 
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
@@ -13,6 +14,7 @@ type Read = (ReviewTarget, Result<DiffView, String>);
 pub(crate) struct DiffJob {
     ticket: u64,
     targets: Vec<ReviewTarget>,
+    span: Span,
 }
 
 pub(crate) struct ReadDiffs {
@@ -20,13 +22,28 @@ pub(crate) struct ReadDiffs {
     reads: Vec<Read>,
 }
 
-fn read(daemon: Option<&Daemon>, target: &ReviewTarget) -> Result<DiffView, String> {
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Span {
+    #[default]
+    SinceApproval,
+    Whole,
+}
+
+fn path_of(target: &ReviewTarget, span: Span) -> String {
+    let path = format!(
+        "/view/pr-diff?repo={}&number={}",
+        target.repo, target.number
+    );
+    match &target.since {
+        Some(commit) if span == Span::SinceApproval => format!("{path}&since={commit}"),
+        _ => path,
+    }
+}
+
+fn read(daemon: Option<&Daemon>, target: &ReviewTarget, span: Span) -> Result<DiffView, String> {
     let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
     let body = daemon
-        .get(&format!(
-            "/view/pr-diff?repo={}&number={}",
-            target.repo, target.number
-        ))
+        .get(&path_of(target, span))
         .map_err(|error| error.to_string())?;
     serde_json::from_str(&body).map_err(|error| error.to_string())
 }
@@ -39,7 +56,7 @@ impl DiffJob {
                 .targets
                 .into_iter()
                 .map(|target| {
-                    let found = read(daemon, &target);
+                    let found = read(daemon, &target, self.span);
                     (target, found)
                 })
                 .collect(),
@@ -53,14 +70,54 @@ pub(crate) struct ReviewDiff {
     ticket: u64,
     pane: Option<DiffPane>,
     read: Vec<(String, Option<String>)>,
+    sections: Vec<(String, u64, usize)>,
     loading: bool,
     stale: bool,
     full: bool,
+    span: Span,
 }
 
 fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
-    let id = |target: &ReviewTarget| (target.repo.clone(), target.number);
+    let id = |target: &ReviewTarget| (target.repo.clone(), target.number, target.since.clone());
     left.iter().map(id).eq(right.iter().map(id))
+}
+
+fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -> Findings {
+    let Some((review, held)) = review.and_then(|review| Some((review, review.held.as_ref()?)))
+    else {
+        return Findings::default();
+    };
+    let marks = held
+        .findings
+        .iter()
+        .map(|found| HeldMark {
+            repo: review.slug.clone(),
+            file: found.file.clone(),
+            line: usize::try_from(found.line).unwrap_or(0),
+            severity: match found.severity {
+                FindingSeverity::ChangeRequested => Tier::ChangeRequested,
+                FindingSeverity::Nit => Tier::Nit,
+                FindingSeverity::Future | FindingSeverity::Unknown => Tier::Future,
+            },
+            keep: found.send,
+            stale: review.new_commits == Some(true),
+            summary: found.summary.clone(),
+        })
+        .collect();
+    let files = sections
+        .iter()
+        .flat_map(|(repo, number, files)| {
+            let held_here = *number == review.pr && repo.eq_ignore_ascii_case(&review.slug);
+            let name = if held_here {
+                review.slug.clone()
+            } else {
+                format!("{repo}#{number}")
+            };
+            std::iter::repeat_n(name, *files)
+        })
+        .collect();
+
+    Findings::new(marks).in_repos(files)
 }
 
 fn head_of(target: &ReviewTarget) -> PrHead {
@@ -84,6 +141,7 @@ impl ReviewDiff {
         }
         if !same {
             self.pane = None;
+            self.span = Span::default();
         }
         self.targets.clone_from(&targets);
         self.stale = false;
@@ -93,6 +151,20 @@ impl ReviewDiff {
         (!targets.is_empty()).then_some(DiffJob {
             ticket: self.ticket,
             targets,
+            span: self.span,
+        })
+    }
+
+    pub(crate) fn scope(&self) -> Option<String> {
+        let narrowed = self.targets.iter().find(|target| target.since.is_some())?;
+        let only = if self.targets.len() > 1 {
+            format!("#{}: ", narrowed.number)
+        } else {
+            String::new()
+        };
+        Some(match self.span {
+            Span::Whole => "whole diff \u{b7} b: since your review".to_owned(),
+            Span::SinceApproval => format!("{only}changes since your review \u{b7} b: whole diff"),
         })
     }
 
@@ -132,6 +204,7 @@ impl ReviewDiff {
         let mut focus = Vec::new();
         let mut repos = Vec::new();
         let mut read = Vec::new();
+        let mut sections = Vec::new();
         for (target, found) in loaded.reads {
             let parts = match found {
                 Ok(view) => view
@@ -148,6 +221,7 @@ impl ReviewDiff {
                 };
                 focus.extend(focus_of(&parsed, notes));
                 read.push((diff, error.clone()));
+                sections.push((target.repo.clone(), target.number, parsed.len()));
                 repos.push(RepoSection {
                     name: target.repo.clone(),
                     error,
@@ -173,7 +247,15 @@ impl ReviewDiff {
         }
         pane.set_repos(repos);
         self.read = read;
+        self.sections = sections;
         true
+    }
+
+    pub(crate) fn mark(&mut self, review: Option<&HeldReview>) {
+        let findings = findings_of(review, &self.sections);
+        if let Some(pane) = &mut self.pane {
+            pane.set_findings(findings);
+        }
     }
 
     pub(crate) const fn pane(&mut self) -> Option<&mut DiffPane> {
@@ -204,6 +286,14 @@ impl ReviewDiff {
         let plain =
             !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
         let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
+        if key.modifiers == Modifiers::NONE && key.name == "b" && self.scope().is_some() {
+            self.span = match self.span {
+                Span::SinceApproval => Span::Whole,
+                Span::Whole => Span::SinceApproval,
+            };
+            self.stale = true;
+            return (true, None);
+        }
         if !self.full {
             self.full = toggles && self.pane.is_some();
             return (self.full, None);
@@ -268,6 +358,7 @@ mod tests {
             order: Some(order),
             ci: Some(("CI passed".to_owned(), Token::StatusDone)),
             updated: String::new(),
+            since: None,
         }
     }
 
@@ -294,6 +385,32 @@ mod tests {
                 ListRow::File { .. } => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn held_findings_mark_only_their_own_pr_and_no_line_once_it_moved() {
+        let path = "src/a.ts";
+        let sections = [
+            ("acme/web".to_owned(), 7, 1),
+            ("acme/app".to_owned(), 9, 1),
+            ("Acme/App".to_owned(), 7, 1),
+        ];
+        let mut review: HeldReview = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-held.full.json"
+        ))
+        .expect("fixture");
+        let marked = |review: &HeldReview| {
+            let findings = findings_of(Some(review), &sections);
+            [0, 1, 2].map(|file| findings.on_line(file, path, 3).is_some())
+        };
+
+        let moved = marked(&review);
+        review.new_commits = Some(false);
+
+        assert_eq!(
+            (moved, marked(&review)),
+            ([false, false, false], [false, false, true])
+        );
     }
 
     #[test]
@@ -392,6 +509,30 @@ mod tests {
         assert!(diff.full());
         diff.key(&press("escape", Modifiers::NONE));
         assert!(!diff.full());
+    }
+
+    #[test]
+    fn a_reapproval_reads_only_what_is_new_until_b_asks_for_the_whole_diff() {
+        let mut narrowed = target("acme/api", 1, 1);
+        narrowed.since = Some("ab12".to_owned());
+        let toggle = Key {
+            name: "b".to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        let mut diff = ReviewDiff::default();
+        let asked = |job: DiffJob| path_of(&job.targets[0], job.span);
+        let first = diff.want(vec![narrowed.clone()]).map(asked);
+
+        diff.key(&toggle);
+        let second = diff.want(vec![narrowed]).map(asked);
+
+        assert_eq!(
+            (first.as_deref(), second.as_deref()),
+            (
+                Some("/view/pr-diff?repo=acme/api&number=1&since=ab12"),
+                Some("/view/pr-diff?repo=acme/api&number=1")
+            )
+        );
     }
 
     #[test]

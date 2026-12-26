@@ -654,11 +654,13 @@ fn is_work_row(value: &Value) -> bool {
         ]
         .iter()
         .all(|key_k| optional(key_k, &Value::is_string))
-        && ["links", "guesses"]
+        && ["links", "guesses", "finishedBlockers"]
             .iter()
             .all(|key_k| optional(key_k, &Value::is_array))
         && optional("priority", &Value::is_number)
-        && optional("epicProgress", &Value::is_object)
+        && ["epicProgress", "subtaskProgress"]
+            .iter()
+            .all(|key_k| optional(key_k, &Value::is_object))
 }
 
 /// A number JavaScript would print differently from `serde_json`.

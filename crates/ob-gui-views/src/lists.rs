@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use ob_gui_api::metrics::graph::ZOOM_STEP;
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{PrRow, Prs, Worklist};
 use ob_worklist::{SortState, age_since};
@@ -10,22 +11,32 @@ use crate::bound::Bound;
 use crate::call::{ActionCall, silence_toggle_call};
 use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
+use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
+use crate::work_graph::{self, WorkGraph};
+use crate::work_picks::{self, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
     Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
 };
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Shape {
+    #[default]
+    List,
+    Graph,
+}
+
 fn own_key(name: &str) -> bool {
     delta(name).is_some()
         || Chip::ALL.into_iter().any(|chip| chip.key() == name)
-        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z")
+        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z" | "v")
         || work_table::SORT_KEYS.contains(&name)
 }
 
@@ -81,6 +92,8 @@ pub struct WorklistPane {
     reopen: Option<(String, usize)>,
     needs_you: BTreeSet<String>,
     starts: Starts,
+    shape: Shape,
+    graph_view: GraphView,
 }
 
 impl Default for WorklistPane {
@@ -103,6 +116,8 @@ impl Default for WorklistPane {
             reopen: None,
             needs_you: BTreeSet::new(),
             starts: Starts::default(),
+            shape: Shape::default(),
+            graph_view: GraphView::default(),
         }
     }
 }
@@ -121,6 +136,9 @@ impl WorklistPane {
         self.reselect(kept.as_deref());
         if let Some(list) = self.slot.model() {
             self.starts.drop_unlisted_pick(&list.rows);
+        }
+        if changed {
+            self.graph_view.ask_reveal();
         }
 
         changed
@@ -172,6 +190,20 @@ impl WorklistPane {
         self.starts.answered(repo, id, result);
     }
 
+    #[must_use]
+    pub fn picks(&self) -> Option<Picks> {
+        work_picks::picks(self.slot.model()?, &self.starts)
+    }
+
+    pub fn start_pick(&mut self, key: &str, repo: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        if let Some(work) = list.rows.iter().find(|work| row_key(work) == key) {
+            self.call = self.starts.begin_in(work, repo);
+        }
+    }
+
     fn begin_start(&mut self) {
         let Some(list) = self.slot.model() else {
             return;
@@ -202,6 +234,17 @@ impl WorklistPane {
         }
     }
 
+    pub fn pick_node(&mut self, index: usize) {
+        let listed = self
+            .slot
+            .model()
+            .is_some_and(|list| index < self.shown(list).len());
+
+        if listed {
+            self.select(index);
+        }
+    }
+
     #[must_use]
     pub fn detail(&self) -> Option<WorkDetail> {
         let list = self.slot.model()?;
@@ -211,7 +254,7 @@ impl WorklistPane {
             detail
                 .lines
                 .extend(self.starts.notes(row.work).into_iter().map(Into::into));
-            detail.start = self.starts.buttons(row.work);
+            detail.start = self.starts.buttons(row.work, "Loop on it");
 
             detail
         })
@@ -233,7 +276,9 @@ impl WorklistPane {
             .position(|row| row_key(row.work) == key);
         match found {
             Some(index) => {
+                self.starts.cancel_pick();
                 self.cursor = index;
+                self.graph_view.ask_reveal();
                 self.refused = None;
             }
             None => self.refused = Some(HIDDEN.to_owned()),
@@ -246,12 +291,13 @@ impl WorklistPane {
             self.sort = work_table::head_sort(list, self.sort, column);
         }
         self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
     }
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
         let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
         let rows = work_table::sorted(list, &rows, self.sort);
-        if !self.by_epic {
+        if !self.by_epic || self.graph_on() {
             return (rows, Vec::new());
         }
 
@@ -277,6 +323,47 @@ impl WorklistPane {
         let kept = self.selected_key();
         self.by_epic = by_epic;
         self.reselect(kept.as_deref());
+    }
+
+    #[must_use]
+    pub fn graph_on(&self) -> bool {
+        self.shape == Shape::Graph
+    }
+
+    pub fn set_graph(&mut self, graph: bool) {
+        let kept = self.selected_key();
+        self.shape = if graph { Shape::Graph } else { Shape::List };
+        self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
+    }
+
+    #[must_use]
+    pub fn graph(&self) -> Option<WorkGraph> {
+        let list = self.slot.model()?;
+
+        Some(work_graph::graph(list, &self.shown(list), self.cursor))
+    }
+
+    #[must_use]
+    pub const fn graph_view(&self) -> &GraphView {
+        &self.graph_view
+    }
+
+    pub const fn graph_view_mut(&mut self) -> &mut GraphView {
+        &mut self.graph_view
+    }
+
+    fn graph_keys(&mut self, name: &str) -> bool {
+        match name {
+            "v" => self.set_graph(!self.graph_on()),
+            "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
+            "-" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP.recip()),
+            "0" if self.graph_on() => self.graph_view.ask_fit(),
+            "e" | "z" | "Z" if self.graph_on() => {}
+            _other => return false,
+        }
+
+        true
     }
 
     pub fn fold(&mut self, epic: &str) {
@@ -353,7 +440,7 @@ impl WorklistPane {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
-        } else if self.epic_keys(name) {
+        } else if self.graph_keys(name) || self.epic_keys(name) {
         } else if name == "x" {
             self.call = self.silence_call();
         } else if name == "n" {
@@ -436,6 +523,7 @@ impl WorklistPane {
         let kept = self.selected_key();
         filter.clone_into(&mut self.query.filter);
         self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
     }
 
     pub fn toggle(&mut self, chip: Chip) {
@@ -444,6 +532,7 @@ impl WorklistPane {
             self.chips.insert(chip);
         }
         self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
     }
 
     #[must_use]
@@ -558,6 +647,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         } else if let Some(by) = delta(&name) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
+            self.graph_view.ask_reveal();
             self.forget_hidden();
         } else if !self.act(&name) {
             return KeyOutcome::Ignored;
@@ -651,6 +741,14 @@ impl PrsPane {
 
     fn selected(&self) -> Option<&PrRow> {
         self.ordered().get(self.cursor).copied()
+    }
+
+    #[must_use]
+    pub fn review_workspace(&self) -> Option<&str> {
+        if self.yours {
+            return None;
+        }
+        Some(self.selected()?.review.as_ref()?.ws.as_str())
     }
 
     #[must_use]
@@ -847,6 +945,20 @@ mod tests {
         Served(Ok(body.to_owned()))
     }
 
+    #[test]
+    fn starting_a_suggestion_posts_the_call_and_holds_its_button() {
+        let mut pane = WorklistPane::default();
+        pane.refresh(&served(RANKED));
+        let pick = pane.picks().expect("a ready ticket").picks.remove(0);
+        let repo = pick.start[0].repo.clone();
+
+        pane.start_pick(&pick.key, &repo);
+
+        assert_eq!(pane.take_call(), Some(start_call(&repo, &pick.id)));
+        let held = pane.picks().expect("still listed").picks.remove(0);
+        assert!(held.start.iter().any(|offer| offer.starting));
+    }
+
     fn press(pane: &mut impl Pane<Vec<ViewLine>>, names: &[&str]) {
         for name in names {
             pane.key(&Key {
@@ -948,6 +1060,41 @@ mod tests {
             .collect();
 
         assert_eq!(shown, expected);
+    }
+
+    #[test]
+    fn the_graph_shows_the_tables_tickets_ungrouped_and_keeps_the_selection() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_epic_model()));
+        press(&mut pane, &["e"]);
+        let picked = pane.selected_key();
+
+        press(&mut pane, &["v", "z"]);
+        let graph = pane.graph().expect("a graph");
+
+        assert!(pane.graph_on(), "v turns the graph on");
+        assert_eq!(graph.nodes.len(), pane.table().rows.len());
+        assert_eq!(pane.table().groups, []);
+        assert_eq!(pane.selected_key(), picked);
+
+        press(&mut pane, &["v"]);
+        assert!(!pane.graph_on(), "v turns it off again");
+    }
+
+    #[test]
+    fn filtering_brings_a_panned_away_graph_back_to_the_selection() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_epic_model()));
+        press(&mut pane, &["v"]);
+        pane.graph_view_mut()
+            .settle((800.0, 600.0), (900.0, 700.0), None);
+        pane.graph_view_mut().move_by(-5000.0, -5000.0);
+
+        pane.set_filter("");
+        pane.graph_view_mut()
+            .settle((800.0, 600.0), (900.0, 700.0), Some((28.0, 28.0)));
+
+        assert!(pane.graph_view().pan().1 > -700.0);
     }
 
     #[test]
@@ -1242,6 +1389,17 @@ mod tests {
     }
 
     #[test]
+    fn a_click_on_a_node_with_no_row_keeps_the_selection() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&listing(&MIXED));
+        pane.pick_node(1);
+
+        pane.pick_node(9);
+
+        assert_eq!(pane.cursor(), 1);
+    }
+
+    #[test]
     fn o_opens_the_selected_ticket_and_a_click_past_the_end_stays_on_the_last() {
         let mut pane = WorklistPane::new();
         pane.refresh(&listing(&MIXED));
@@ -1513,6 +1671,18 @@ mod tests {
         press(&mut pane, &["n"]);
 
         assert_eq!(above(&pane), ["start app#7 in: 1 app  2 web   esc cancel"]);
+    }
+
+    #[test]
+    fn jumping_to_another_ticket_drops_the_pending_repo_pick() {
+        let mut pane = startable(&["app", "web"]);
+        press(&mut pane, &["n"]);
+        let key = pane.selected_key().expect("a selection");
+
+        pane.select_key(&key);
+        press(&mut pane, &["1"]);
+
+        assert_eq!(pane.take_call(), None);
     }
 
     #[rstest]

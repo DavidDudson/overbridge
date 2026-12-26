@@ -209,7 +209,8 @@ impl AppsMenu {
             | ViewKey::Diff(_)
             | ViewKey::DiffPanel(_)
             | ViewKey::AppsUsage
-            | ViewKey::Thread => false,
+            | ViewKey::Thread
+            | ViewKey::Checks => false,
         }
     }
 

@@ -4,8 +4,8 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, Goto, PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey,
-    ViewLine, WorklistPane,
+    ActionCall, Fetch as _, FetchError, Goto, HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget,
+    ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -110,6 +110,7 @@ impl Reader {
 pub(crate) struct Tabs {
     work: WorklistPane,
     prs: PrsPane,
+    held: HeldPane,
     perf: PerfPane,
 }
 
@@ -151,10 +152,13 @@ impl Tabs {
         };
 
         match key {
-            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs => self.perf.refresh(&fetch, key),
+            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs | ViewKey::Checks => {
+                self.perf.refresh(&fetch, key)
+            }
             ViewKey::Worklist => self.work.refresh(&fetch),
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
+            ViewKey::Held(ws) => self.held.apply(ws, &fetch),
             ViewKey::Sidebar
             | ViewKey::Apps
             | ViewKey::AppsUsage
@@ -163,7 +167,6 @@ impl Tabs {
             | ViewKey::Turns(_)
             | ViewKey::Requests
             | ViewKey::Review
-            | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_)
             | ViewKey::DiffPanel(_)
@@ -176,7 +179,13 @@ impl Tabs {
             return Some((Tab::Work, call));
         }
 
-        self.prs.take_call().map(|call| (Tab::Prs, call))
+        if let Some(call) = self.perf.checks_mut().take_call() {
+            return Some((Tab::Perf, call));
+        }
+        self.held
+            .take_call()
+            .or_else(|| self.prs.take_call())
+            .map(|call| (Tab::Prs, call))
     }
 
     pub(crate) fn take_open(&mut self) -> Option<Goto> {
@@ -187,22 +196,41 @@ impl Tabs {
         self.prs.review_targets()
     }
 
+    pub(crate) fn want_held(&mut self) -> Option<ViewKey> {
+        self.held.want(self.prs.review_workspace())
+    }
+
+    pub(crate) const fn held(&mut self) -> &mut HeldPane {
+        &mut self.held
+    }
+
     pub(crate) fn reviews_waiting(&self) -> usize {
         self.prs.waiting()
     }
 
-    pub(crate) fn posted(&mut self, tab: Tab, result: Result<(), String>) {
+    pub(crate) fn posted(&mut self, tab: Tab, result: Result<String, String>) {
         match tab {
-            Tab::Prs => self.prs.posted(result),
-            Tab::Work | Tab::Requests | Tab::Running | Tab::Perf | Tab::Orchestrator => {
-                self.work.posted(result);
+            Tab::Prs => {
+                self.held.posted(&result);
+                self.prs.posted(result.map(drop));
+            }
+            Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
+            Tab::Work | Tab::Requests | Tab::Running | Tab::Orchestrator => {
+                self.work.posted(result.map(drop));
             }
         }
     }
+    pub(crate) fn finished(&mut self, ws: &str, result: &Result<String, String>) {
+        self.held.finished(ws, result);
+    }
+
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
             Tab::Work => self.work.key(key),
-            Tab::Prs => self.prs.key(key),
+            Tab::Prs => match self.held.key(key) {
+                KeyOutcome::Ignored => self.prs.key(key),
+                used @ KeyOutcome::Consumed => used,
+            },
             Tab::Perf => self.perf.key(key),
             Tab::Requests | Tab::Running | Tab::Orchestrator => KeyOutcome::Ignored,
         }

@@ -278,9 +278,12 @@ impl Diffs {
         &mut self,
         workspace: &str,
         at: u64,
-        (repo, path): (&str, &str),
+        file: Option<(&str, &str)>,
     ) -> Result<(), String> {
         self.switch(workspace, Scope::Turn, Some(at))?;
+        let Some((repo, path)) = file else {
+            return Ok(());
+        };
         let folders = self.folders.get(workspace);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         let found = pane
@@ -593,12 +596,11 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_pick_from_the_turns_panel_asks_for_that_turn() {
-        let dir = PathBuf::from("/tmp").join(format!("obg-turn-{}", std::process::id()));
+    fn asked_on_a_turn_pick(name: &str, file: Option<(&str, &str)>) {
+        let dir = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
         let (mut diffs, sent) = diffs_on(&dir, "{}");
         diffs.open("work").expect("opens");
-        let shown = diffs.show_turn("work", 1000, ("repo", "a.txt"));
+        let shown = diffs.show_turn("work", 1000, file);
         let asked = sent.lock().expect("lock").last().cloned();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
@@ -609,6 +611,16 @@ mod tests {
                 Some("GET /view/diff/work?scope=turn&at=1000 HTTP/1.0")
             )
         );
+    }
+
+    #[test]
+    fn a_pick_from_the_turns_panel_asks_for_that_turn() {
+        asked_on_a_turn_pick("turn", Some(("repo", "a.txt")));
+    }
+
+    #[test]
+    fn a_turn_with_no_recorded_files_still_asks_for_that_turn() {
+        asked_on_a_turn_pick("bare-turn", None);
     }
 
     #[test]

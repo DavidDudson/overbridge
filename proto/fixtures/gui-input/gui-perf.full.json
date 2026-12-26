@@ -493,6 +493,10 @@
             "memAvailMinKb": 100,
             "last": {
               "memTotalKb": 16000,
+              "cpu": 1.5,
+              "load1": 0.5,
+              "memUsedPercent": 3,
+              "psiMemory": 0,
               "at": 900
             }
           },
@@ -513,6 +517,31 @@
             null
           ]
         },
+        "calls": [
+          {
+            "id": "c2",
+            "ws": "alpha",
+            "tool": "Bash",
+            "label": "cargo test",
+            "at": 200,
+            "ms": 90000,
+            "chars": 60000,
+            "failed": true,
+            "slow": true,
+            "retried": false,
+            "large": true
+          },
+          {
+            "id": "c1",
+            "ws": "beta",
+            "tool": "Read",
+            "at": 100,
+            "failed": false,
+            "slow": false,
+            "retried": true,
+            "large": false
+          }
+        ],
         "errors": [
           {
             "component": "server",

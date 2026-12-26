@@ -6,6 +6,8 @@ use crate::scenario::Scenario;
 
 const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
 const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
+const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
+const REVIEW_WS: &str = "app-review-7";
 const HEADERS: [(&str, &str); 5] = [
     (
         "bare",
@@ -33,6 +35,7 @@ const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.fu
 const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 const STATS: &str = include_str!("../../../proto/fixtures/gui/gui-stats.full.json");
 const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+const CHECK_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-check-queue.full.json");
 const PERF_WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 const REQUESTS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.full.json");
 const REQUEST_KINDS: &str = include_str!("../../../proto/fixtures/gui/gui-requests.kinds.json");
@@ -120,6 +123,21 @@ fn empty() -> Views {
         apps_usage: json!({ "rows": [] }),
         ..full()
     }
+}
+
+fn held_review() -> Value {
+    let mut held = load(HELD);
+    set(&mut held, "slug", json!("app"));
+    if let Some(findings) = held
+        .pointer_mut("/held/findings")
+        .and_then(Value::as_array_mut)
+    {
+        for (finding, line) in findings.iter_mut().zip([21, 23]) {
+            set(finding, "file", json!("src/planner/retry.rs"));
+            set(finding, "line", json!(line));
+        }
+    }
+    held
 }
 
 fn set(value: &mut Value, key: &str, new: Value) {
@@ -358,7 +376,15 @@ fn serve(views: &Views) -> Table {
     put("/view/prs/prs".to_owned(), &views.prs);
     let mut reviews = views.prs.clone();
     set(&mut reviews, "kind", json!("reviews"));
+    if let Some(first) = reviews.pointer_mut("/rows/0") {
+        set(
+            first,
+            "review",
+            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2}),
+        );
+    }
     put("/view/prs/reviews".to_owned(), &reviews);
+    put(format!("/view/held/{REVIEW_WS}"), &held_review());
     put(
         "/view/pr-diff".to_owned(),
         &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
@@ -369,6 +395,7 @@ fn serve(views: &Views) -> Table {
         set(&mut perf, "window", json!(window));
         put(format!("/view/perf/{window}"), &perf);
     }
+    put("/view/perf/checks".to_owned(), &load(CHECK_QUEUE));
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
     put("/view/review".to_owned(), &views.review);
@@ -428,6 +455,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/perf/24h",
         "/view/perf/7d",
         "/view/perf/all",
+        "/view/perf/checks",
         "/view/requests",
         "/view/proposals",
         "/view/review",
@@ -536,6 +564,7 @@ mod tests {
                 "/view/bindings",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
+                "/view/held/app-review-7",
                 "/view/local/ws1",
                 "/view/local/ws2",
                 "/view/menu/ws1",
@@ -544,6 +573,7 @@ mod tests {
                 "/view/perf/24h",
                 "/view/perf/7d",
                 "/view/perf/all",
+                "/view/perf/checks",
                 "/view/pr-diff",
                 "/view/procs",
                 "/view/proposals",
@@ -613,8 +643,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 23]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 23]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 24]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 24]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

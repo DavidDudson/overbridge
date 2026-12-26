@@ -95,6 +95,8 @@ mod tests {
             status: WorkStatus::Todo,
             labels: vec!["slow".to_owned()],
             blocked_by: Vec::new(),
+            finished_blockers: Vec::new(),
+            subtask_progress: None,
             parent: None,
             epic: None,
             epic_title: None,

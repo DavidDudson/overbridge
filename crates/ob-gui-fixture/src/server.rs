@@ -49,6 +49,9 @@ impl std::fmt::Debug for State {
 /// `/view/top/w1` is `top:w1`, `/view/stats` is `stats`.
 fn changed_key(path: &str) -> Option<String> {
     let rest = path.strip_prefix("/view/")?;
+    if rest == "perf/checks" {
+        return Some("checks".to_owned());
+    }
     Some(rest.replacen('/', ":", 1))
 }
 
@@ -260,6 +263,27 @@ mod tests {
         dir.join("s.sock")
     }
 
+    #[test]
+    fn a_changed_path_names_the_key_the_window_knows() {
+        let keys = [
+            "/view/top/w1",
+            "/view/stats",
+            "/view/perf/checks",
+            "/status",
+        ]
+        .map(changed_key);
+
+        assert_eq!(
+            keys,
+            [
+                Some("top:w1".to_owned()),
+                Some("stats".to_owned()),
+                Some("checks".to_owned()),
+                None
+            ]
+        );
+    }
+
     /// Status line and body of one HTTP/1.0 exchange.
     fn call(sock: &Path, method: &str, path: &str) -> Option<(String, String)> {
         let mut stream = UnixStream::connect(sock).ok()?;
@@ -325,7 +349,7 @@ mod tests {
 
         server.switch(Scenario::Waiting);
         let mut keys = Vec::new();
-        while keys.len() < 26 {
+        while keys.len() < 28 {
             let line = lines.next().and_then(Result::ok).expect("a frame line");
             if let Some(data) = line.strip_prefix("data: ") {
                 let value: serde_json::Value = serde_json::from_str(data).expect("json");

@@ -31,6 +31,7 @@ pub mod files;
 pub mod gh_run;
 pub mod gui_watch;
 pub mod handler;
+pub mod history_run;
 pub mod holder_run;
 mod job_record;
 mod keep_run;

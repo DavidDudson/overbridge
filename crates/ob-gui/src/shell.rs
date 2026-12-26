@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
     FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, rgb,
+    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -29,8 +29,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent,
-    ViewLine, cleanup_call, start_call, std_duration,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent, ViewLine,
+    cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -115,13 +115,23 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, work_bar};
+use crate::work_bar::{group_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
+use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
+use crate::work_picks::{PickActions, work_picks};
 use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
 use ob_gui_views::{PrKind, ViewKey};
+
+#[cfg(not(test))]
+use crate::worker::start as start_link;
+
+#[cfg(test)]
+const fn start_link(_: Option<&str>, _: &Settings) -> Option<Link> {
+    None
+}
 
 const PAD: f32 = 8.0;
 const NO_ORCHESTRATOR: &str = "no orchestrator terminal to answer in";
@@ -285,6 +295,7 @@ pub(crate) struct Shell {
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
     reviews_scroll: ScrollHandle,
+    held_scroll: ScrollHandle,
     review_diff: ReviewDiff,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
@@ -406,8 +417,7 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = chat_section(launch.settings.sock.as_deref());
-        let list = worker::start(None, &launch.settings).map(|link| {
+        let list = start_link(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
@@ -434,6 +444,7 @@ impl Shell {
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
             reviews_scroll: ScrollHandle::new(),
+            held_scroll: ScrollHandle::new(),
             review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
@@ -450,7 +461,7 @@ impl Shell {
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
             thread: OrchestratorThread::default(),
-            chat,
+            chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
             actions: Actions::new(root.clone(), daemon.clone()),
@@ -1015,7 +1026,7 @@ impl Shell {
             return;
         }
         self.select_in_panels();
-        let link = worker::start(Some(&ws), &self.settings);
+        let link = start_link(Some(&ws), &self.settings);
         let mut host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         host.set_down(self.link.down());
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
@@ -1138,8 +1149,14 @@ impl Shell {
     ) {
         match intent {
             TurnsIntent::Diff(target) => {
+                let file = (target.repo.as_str(), target.path.as_str());
                 self.focus_turns(false);
-                self.show_turn_diff(&target);
+                self.show_turn_diff(&target.ws, target.turn_at, Some(file));
+                window.focus(&self.focus, cx);
+            }
+            TurnsIntent::Turn { ws, turn_at } => {
+                self.focus_turns(false);
+                self.show_turn_diff(&ws, turn_at, None);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Edit(target) => {
@@ -1176,22 +1193,21 @@ impl Shell {
     }
 
     /// Only when the focused tab is that workspace's.
-    fn show_turn_diff(&mut self, target: &DiffTarget) {
+    fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
         if self.diff_on_screen().is_none() {
             self.flip_diff();
         }
-        if self.diff_on_screen().as_deref() == Some(target.ws.as_str()) {
-            self.diff_column.focus(&target.ws);
-            self.diffs.ensure(&target.ws);
-            let file = (target.repo.as_str(), target.path.as_str());
+        if self.diff_on_screen().as_deref() == Some(ws) {
+            self.diff_column.focus(ws);
+            self.diffs.ensure(ws);
             self.switch_error = self
                 .diffs
-                .show_turn(&target.ws, target.turn_at, file)
+                .show_turn(ws, turn_at, file)
                 .err()
-                .map(|message| (target.ws.clone(), message));
+                .map(|message| (ws.to_owned(), message));
         }
     }
 
@@ -1452,6 +1468,14 @@ impl Shell {
             }
             running::Intent::Log(path) => cx.open_with_system(&path),
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::Filter(chip) => {
+                self.running.model.filter(chip);
+                self.running.follow();
+            }
+            running::Intent::Sort(column) => {
+                self.running.model.sort_by(column);
+                self.running.follow();
+            }
             running::Intent::AskStop => self.running.model.ask(),
             running::Intent::Cancel => self.running.model.cancel(),
             running::Intent::Confirm => {
@@ -1472,6 +1496,7 @@ impl Shell {
     ) {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.review_diff.stale();
+            self.tabs.held().stale();
         }
         let suggested = match (key, &body) {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
@@ -1984,7 +2009,8 @@ impl Shell {
     }
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
-            Reply::Posted(tab) => self.tabs.posted(tab, result.map(drop)),
+            Reply::Posted(tab) => self.tabs.posted(tab, result),
+            Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
@@ -1992,6 +2018,14 @@ impl Shell {
 
     fn start_ticket(&mut self, repo: &str, cx: &mut Context<'_, Self>) {
         self.tabs.work().start_in(repo);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_pick(&mut self, key: &str, repo: &str, cx: &mut Context<'_, Self>) {
+        self.tabs.work().start_pick(key, repo);
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -2006,7 +2040,7 @@ impl Shell {
                 .spawn(async move { post_refresh(daemon.as_ref()) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(Tab::Work, result);
+                shell.tabs.posted(Tab::Work, result.map(|()| String::new()));
                 shell.read_tab(Tab::Work, cx);
                 cx.notify();
             })
@@ -2016,6 +2050,10 @@ impl Shell {
     }
 
     fn reveal_review(&mut self) {
+        let held = self.tabs.held().view();
+        if let Some(at) = held.iter().position(|row| row.selected) {
+            self.held_scroll.scroll_to_item(at);
+        }
         let rows = self.tabs.lines(Tab::Prs);
         let Some(first) = rows.iter().position(|row| row.selected) else {
             return;
@@ -2180,6 +2218,9 @@ impl Shell {
         let window_before = self.tabs.perf_shown().window();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
         self.after_perf(window_before, sort_before, cx);
         cx.notify();
     }
@@ -2267,7 +2308,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
+            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_) | ViewKey::Checks), body) => {
                 if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
                 }
@@ -2278,6 +2319,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
+            Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2890,14 +2932,32 @@ impl Shell {
         if let Some(job) = self.review_diff.want(self.tabs.review_targets()) {
             self.load_review_diff(job, cx);
         }
+        if let Some(view) = self.tabs.want_held() {
+            self.read_view(view, cx);
+        }
+        self.review_diff.mark(self.tabs.held().model());
+        let held = self.tabs.held().view();
         let width = f32::from(window.viewport_size().width);
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
         let beside = review_list(width);
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close (D)", cx);
         }
+        let findings = (!held.is_empty()).then(|| {
+            lines_view::listed_wrapping(&held, &self.theme)
+                .id("review-held")
+                .max_h(relative(0.4))
+                .overflow_y_scroll()
+                .track_scroll(&self.held_scroll)
+        });
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
         let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
-            return lines().into_any_element();
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_1().min_h_0().child(lines()))
+                .children(findings)
+                .into_any_element();
         };
         let lines = div()
             .id("review-list")
@@ -2913,6 +2973,7 @@ impl Shell {
             .h_full()
             .flex()
             .flex_col()
+            .children(findings)
             .child(self.review_diff_area(window, "Full diff (D)", cx));
         div()
             .size_full()
@@ -2936,6 +2997,7 @@ impl Shell {
                 .unwrap_or_default();
         });
         let status = self.review_diff.status();
+        let scope = self.review_diff.scope();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -2959,7 +3021,12 @@ impl Shell {
         let body = pane.view_picking(&on_pick);
         full_diff::frame(
             &self.theme,
-            div().px(px(f32::from(space::S8))).child(hint),
+            div()
+                .px(px(f32::from(space::S8)))
+                .flex()
+                .gap(px(f32::from(space::S8)))
+                .children(scope)
+                .child(hint),
             full_diff::Column {
                 width: diff_files(width),
                 count,
@@ -3027,29 +3094,20 @@ impl Shell {
         self.tabs
             .work()
             .set_needs_you(self.controller.needs_you().clone());
-        let table = self.work_rows(cx);
+        let table = if self.tabs.work().graph_on() {
+            self.work_graph_area(cx)
+        } else {
+            self.work_rows(cx)
+        };
+        let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
-        let grouper = shell.clone();
         let panel = detail_width.and_then(|width| self.work_panel(width, cx));
+        let switches = self.work_switches(cx);
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
             &self.theme,
-            group_switch(
-                self.tabs.work().by_epic(),
-                &self.theme,
-                move |by_epic, _, cx| {
-                    grouper
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().set_by_epic(by_epic);
-                            shell
-                                .work_scroll
-                                .scroll_to_item(shell.tabs.work().scroll_row());
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-            ),
+            switches,
             move |chip, _, cx| {
                 shell
                     .update(cx, |shell, cx| {
@@ -3072,16 +3130,159 @@ impl Shell {
                         .min_h_0()
                         .child(
                             div()
+                                .flex()
+                                .flex_col()
                                 .flex_1()
                                 .min_w_0()
                                 .h_full()
                                 .overflow_hidden()
-                                .child(table),
+                                .children(picks)
+                                .child(div().flex_1().min_h_0().child(table)),
                         )
                         .children(panel),
                 )
                 .into_any_element(),
         )
+    }
+
+    fn graph_sender(cx: &Context<'_, Self>) -> OnInput {
+        let shell = cx.entity().downgrade();
+
+        Rc::new(move |input, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, cx));
+        })
+    }
+
+    fn work_switches(&mut self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+        let viewer = cx.entity().downgrade();
+        let grouper = viewer.clone();
+        let graph = self.tabs.work().graph_on();
+        let mut switches = vec![
+            view_switch(graph, &self.theme, move |graph, _, cx| {
+                let _gone = viewer.update(cx, |shell, cx| {
+                    shell.tabs.work().set_graph(graph);
+                    cx.notify();
+                });
+            })
+            .into_any_element(),
+        ];
+        if graph {
+            let view = *self.tabs.work().graph_view();
+            let input = Self::graph_sender(cx);
+            switches.push(controls(&self.theme, &view, &input).into_any_element());
+        } else {
+            let by_epic = self.tabs.work().by_epic();
+            let grouping = group_switch(by_epic, &self.theme, move |by_epic, _, cx| {
+                let _gone = grouper.update(cx, |shell, cx| shell.group_work(by_epic, cx));
+            });
+            switches.push(grouping.into_any_element());
+        }
+
+        switches
+    }
+
+    fn work_graph_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let Some(graph) = self.tabs.work().graph() else {
+            return self.work_rows(cx);
+        };
+        let input = Self::graph_sender(cx);
+
+        let view = *self.tabs.work().graph_view();
+        let table = self.tabs.work().table();
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(lines_view::listed(&table.above, &self.theme))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(work_graph(graph, view, &self.theme, &input)),
+            )
+            .child(lines_view::listed(&table.below, &self.theme))
+            .into_any_element()
+    }
+
+    fn on_graph(&mut self, input: GraphInput, cx: &mut Context<'_, Self>) {
+        if self.graph_input(input) {
+            cx.notify();
+        }
+    }
+
+    fn group_work(&mut self, by_epic: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_by_epic(by_epic);
+        self.work_scroll
+            .scroll_to_item(self.tabs.work().scroll_row());
+        cx.notify();
+    }
+
+    fn graph_input(&mut self, input: GraphInput) -> bool {
+        let work = self.tabs.work();
+        match input {
+            GraphInput::Measured(size) => {
+                let Some(graph) = work.graph() else {
+                    return false;
+                };
+                let selected = graph
+                    .nodes
+                    .iter()
+                    .find(|node| node.selected)
+                    .map(|node| (node.left, node.top));
+
+                return work
+                    .graph_view_mut()
+                    .settle(size, (graph.width, graph.height), selected);
+            }
+            GraphInput::Press(at) => {
+                work.graph_view_mut().press(at);
+                return false;
+            }
+            GraphInput::Drag(at) => return work.graph_view_mut().drag(at),
+            GraphInput::Release => {
+                work.graph_view_mut().release();
+                return false;
+            }
+            GraphInput::Pan(by) => work.graph_view_mut().move_by(by.0, by.1),
+            GraphInput::Zoom(factor, at) => work.graph_view_mut().zoom_at(factor, at),
+            GraphInput::Fit => work.graph_view_mut().ask_fit(),
+            GraphInput::Pick(index) => {
+                if work.graph_view().dragged() {
+                    return false;
+                }
+                work.pick_node(index);
+            }
+        }
+
+        true
+    }
+
+    fn work_picks_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let picks = self.tabs.work().picks()?;
+        let opener = cx.entity().downgrade();
+        let starter = opener.clone();
+
+        Some(work_picks(
+            picks,
+            &self.theme,
+            PickActions {
+                open: move |key: &str, _: &mut Window, cx: &mut App| {
+                    opener
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().select_key(key);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                start: move |key: &str, repo: &str, _: &mut Window, cx: &mut App| {
+                    let _gone = starter.update(cx, |shell, cx| shell.start_pick(key, repo, cx));
+                },
+            },
+        ))
     }
 
     fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -5479,6 +5680,7 @@ impl Shell {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
+    Review(String),
     Bound,
     Started { repo: String, id: String },
 }
@@ -5488,6 +5690,9 @@ impl Reply {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
             ("binding-run", ..) => Self::Bound,
+            ("review-send" | "review-dismiss", ..) if word("workspace").is_some() => {
+                Self::Review(word("workspace").unwrap_or_default().to_owned())
+            }
             ("start", Some(repo), Some(id)) => Self::Started {
                 repo: repo.to_owned(),
                 id: id.to_owned(),
@@ -6776,6 +6981,64 @@ mod tests {
         let full = shell.update(cx, |shell, _| shell.review_diff.full());
 
         assert_eq!((read, full), (true, true));
+    }
+
+    #[gpui::test]
+    fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-picks-{}.sock", std::process::id()));
+        let _server =
+            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+                shell.toggle_tab(Tab::Work, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let noted = |shell: &mut Shell| {
+            shell
+                .tabs
+                .work()
+                .picks()
+                .map(|found| !found.picks[0].notes.is_empty())
+        };
+        let before = shell.update(cx, |shell, _| noted(shell));
+
+        let button = cx
+            .debug_bounds("work-pick-start-0")
+            .expect("a button")
+            .center();
+        cx.simulate_click(button, gpui::Modifiers::default());
+        cx.run_until_parked();
+        let after = shell.update(cx, |shell, _| noted(shell));
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!((before, after), (Some(false), Some(true)));
     }
 
     #[gpui::test]

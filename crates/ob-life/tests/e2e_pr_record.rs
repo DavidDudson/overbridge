@@ -250,3 +250,122 @@ fn a_review_workspace_writes_no_body() -> Res<()> {
 
     Ok(())
 }
+
+const NO_PR: &str = "echo 'no pull requests found for branch \"feat/x\"' >&2; exit 1";
+const LIMITED: &str = "echo 'GraphQL: API rate limit already exceeded' >&2; exit 1";
+
+fn looked_up(recorded: Option<u64>, view: &str, rest: &str) -> Res<(i32, String, Option<Value>)> {
+    let world = world("")?;
+    let sandbox = tempfile::tempdir()?;
+    let bin = sandbox.path().join("bin");
+    let mut state: Value = serde_json::from_str(
+        r#"{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x"}}}}}"#,
+    )?;
+    if let Some(number) = recorded {
+        state
+            .pointer_mut("/workspaces/w1/repos/app")
+            .and_then(Value::as_object_mut)
+            .ok_or("the claim")?
+            .insert("pr".to_owned(), Value::from(number));
+    }
+    let spec = serde_json::json!({"state": state, "catalogJson": {}, "heads": {"w1/app": "feat/x"}, "prs": {}});
+    build(&world, &spec, &bin)?;
+    std::fs::write(
+        bin.join("gh"),
+        format!(
+            "#!/bin/sh\ncase \"$*\" in\n  'pr view feat/x --json number') {view};;\n  'api -X GET repos/{{owner}}/{{repo}}/pulls -F head={{owner}}:feat/x '*) {rest};;\n  *) exit 1;;\nesac\n"
+        ),
+    )?;
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let words = ["pr", "--ws", "w1"].map(str::to_owned);
+    let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
+
+    Ok((
+        ran.code,
+        ran.err,
+        after.pointer("/workspaces/w1/repos/app/pr").cloned(),
+    ))
+}
+
+#[test]
+fn a_lookup_records_clears_or_keeps_the_pr() -> Res<()> {
+    let kept = "overbridge: could not look up the PR of app feat/x, so its record is unchanged: GraphQL: API rate limit already exceeded";
+    let slow = "overbridge: could not look up the PR of app feat/x, so its record is unchanged: gh timed out after 120s";
+    let timeout = "echo 'gh timed out after 120s' >&2; exit 1";
+    let cases = [
+        (Some(7), NO_PR, "exit 1", 0, "w1/app feat/x: no PR", None),
+        (None, LIMITED, "echo 9", 0, "w1/app feat/x: PR #9", Some(9)),
+        (
+            Some(7),
+            LIMITED,
+            "echo 9",
+            0,
+            "w1/app feat/x: PR #9",
+            Some(9),
+        ),
+        (None, LIMITED, "true", 0, "w1/app feat/x: no PR", None),
+        (Some(7), LIMITED, "true", 1, kept, Some(7)),
+        (Some(7), LIMITED, "exit 1", 1, kept, Some(7)),
+        (None, LIMITED, "exit 1", 1, kept, None),
+        (Some(7), timeout, "echo 9", 1, slow, Some(7)),
+    ];
+
+    for (recorded, view, rest, code, err, pr) in cases {
+        let (ran, said, left) = looked_up(recorded, view, rest)?;
+
+        assert_eq!(
+            (ran, said.as_str(), left.and_then(|number| number.as_u64())),
+            (code, err, pr),
+            "{recorded:?} {view} / {rest}"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn a_failed_lookup_keeps_its_claim_and_records_the_others() -> Res<()> {
+    let world = world("")?;
+    let sandbox = tempfile::tempdir()?;
+    let bin = sandbox.path().join("bin");
+    let spec: Value = serde_json::from_str(
+        r#"{"state":{"version":1,"workspaces":{"w1":{"repos":{"app":{"branch":"feat/x","pr":7},"lib":{"branch":"feat/y"}}}}},"catalogJson":{},"heads":{"w1/app":"feat/x","w1/lib":"feat/y"},"prs":{}}"#,
+    )?;
+    build(&world, &spec, &bin)?;
+    std::fs::write(
+        bin.join("gh"),
+        format!(
+            "#!/bin/sh\ncase \"$*\" in\n  'pr view feat/x --json number') {LIMITED};;\n  'pr view feat/y --json number') echo '{{\"number\":9}}';;\n  *) exit 1;;\nesac\n"
+        ),
+    )?;
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let words = ["pr", "--ws", "w1"].map(str::to_owned);
+    let ran = drive(&world, None, &words, &mux(), &[("PATH", path.as_str())])?;
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
+
+    assert_eq!(
+        (
+            ran.code,
+            after.pointer("/workspaces/w1/repos/app/pr").cloned(),
+            after.pointer("/workspaces/w1/repos/lib/pr").cloned(),
+        ),
+        (1, Some(Value::from(7)), Some(Value::from(9))),
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}

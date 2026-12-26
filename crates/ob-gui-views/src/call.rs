@@ -9,6 +9,9 @@ const SEND: &str = "send";
 const SHIP_REQUEST: &str = "ship-request";
 const PROPOSAL_DECIDE: &str = "proposal-decide";
 const REVIEW_APPROVE: &str = "review-approve";
+const REVIEW_TOGGLE: &str = "review-toggle";
+const REVIEW_SEND: &str = "review-send";
+const REVIEW_DISMISS: &str = "review-dismiss";
 
 const ICEBOX: &str = "icebox";
 const THAW: &str = "thaw";
@@ -109,6 +112,37 @@ pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
         REVIEW_APPROVE,
         [("workspace", workspace.into()), ("since", since.into())],
     )
+}
+
+#[must_use]
+pub fn review_toggle_call(workspace: &str, id: &str, keep: bool, at: &str) -> ActionCall {
+    ActionCall::new(
+        REVIEW_TOGGLE,
+        [
+            ("workspace", workspace.into()),
+            ("id", id.into()),
+            ("keep", keep.into()),
+            ("at", at.into()),
+        ],
+    )
+}
+
+#[must_use]
+pub fn review_send_call(workspace: &str, event: &str, at: &str, force: bool) -> ActionCall {
+    ActionCall::new(
+        REVIEW_SEND,
+        [
+            ("workspace", workspace.into()),
+            ("event", event.into()),
+            ("at", at.into()),
+            ("force", force.into()),
+        ],
+    )
+}
+
+#[must_use]
+pub fn review_dismiss_call(workspace: &str) -> ActionCall {
+    ActionCall::new(REVIEW_DISMISS, [("workspace", workspace.into())])
 }
 
 /// `rev` is the revision the person was shown.

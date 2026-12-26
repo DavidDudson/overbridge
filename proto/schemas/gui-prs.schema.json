@@ -230,6 +230,16 @@
             "null"
           ]
         },
+        "reapproval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reapproval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "repo": {
           "type": "string"
         },
@@ -282,6 +292,21 @@
         "author",
         "draft",
         "updatedAt"
+      ],
+      "type": "object"
+    },
+    "Reapproval": {
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "dismissed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "commit",
+        "dismissed"
       ],
       "type": "object"
     }

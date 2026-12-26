@@ -86,8 +86,6 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
         .gap(px(f32::from(space::S4)))
         .h(px(f32::from(size::BADGE)))
         .px(px(f32::from(space::S4)))
-        .border_1()
-        .border_color(ink(theme, Token::Line))
         .child(
             Icon::new(plate.icon())
                 .with_size(px(f32::from(size::ICON)))

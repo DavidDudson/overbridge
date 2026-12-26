@@ -19,6 +19,7 @@ use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::diff_run::{DiffHandle, diff_of};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
+use crate::history_run::ROUTE as HISTORY;
 use crate::keep_run::KeepHandle;
 use crate::live::MachineStore;
 use crate::local_run::local_of;
@@ -514,6 +515,7 @@ pub enum Route {
     /// `GET /sweep`, whether obd runs the sweep.
     Sweep,
     Analytics,
+    History,
     /// `POST /watch/expire`, which needs the PR list refresh.
     WatchExpire,
     /// `POST /watch/wake`.
@@ -617,6 +619,7 @@ fn report_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 fn pane_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
         (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
+        (&Method::POST, HISTORY) if core.analytics().is_some() => Some(Route::History),
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
