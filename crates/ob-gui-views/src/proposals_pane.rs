@@ -1012,7 +1012,7 @@ mod tests {
         assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! an agent runs this window: proposals are for the user")
+            Some("! An agent runs this window: proposals are for the user")
         );
     }
 
@@ -1027,7 +1027,7 @@ mod tests {
         assert_eq!(pane.take_call(), []);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! pick a proposal and a choice first")
+            Some("! Pick a proposal and a choice first")
         );
     }
 
@@ -1138,7 +1138,7 @@ mod tests {
         assert_eq!(pane.writing(), false);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! already sent back: wait for the revision")
+            Some("! Already sent back: wait for the revision")
         );
     }
 
@@ -1257,7 +1257,7 @@ mod tests {
         assert_eq!(pane.take_call(), [approval("ws1", 2, 1)]);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! skipped #1 #3 of ws1: changed or gone, read again")
+            Some("! Skipped #1 #3 of ws1: changed or gone, read again")
         );
     }
 }

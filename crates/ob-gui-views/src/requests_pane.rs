@@ -868,7 +868,7 @@ mod tests {
         assert_eq!(pane.take_call(), None);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! an agent runs this window: requests are for the user")
+            Some("! An agent runs this window: requests are for the user")
         );
     }
 
@@ -888,7 +888,7 @@ mod tests {
         assert_eq!(pane.take_call(), None);
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("! the request changed or is gone: read it again")
+            Some("! The request changed or is gone: read it again")
         );
     }
 
@@ -1001,7 +1001,7 @@ mod tests {
         assert_eq!(
             texts(&pane).last().map(String::as_str),
             Some(
-                "! the whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
+                "! The whole request is not in view. Scroll or enlarge the window to approve (deny still works)"
             )
         );
     }

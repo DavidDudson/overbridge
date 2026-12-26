@@ -1362,7 +1362,7 @@ mod tests {
 
         assert_eq!(
             texts(&pane.lines()).first().map(String::as_str),
-            Some("! that ticket is hidden by a filter or a fold")
+            Some("! That ticket is hidden by a filter or a fold")
         );
 
         pane.set_filter("");
@@ -1602,7 +1602,7 @@ mod tests {
 
         press(&mut pane, &["enter"]);
         assert_eq!(pane.take_open(), None);
-        assert!(texts(&pane.lines())[1].starts_with("! this PR has no review workspace"));
+        assert!(texts(&pane.lines())[1].starts_with("! This PR has no review workspace"));
 
         press(&mut pane, &["o", "x"]);
         assert_eq!(pane.take_open(), Some(Goto::Url("u7".to_owned())));
@@ -1733,7 +1733,7 @@ mod tests {
         pane.take_call();
 
         pane.started("app", "7", Err("branch claimed\nby w2".to_owned()));
-        let why = "! could not start app#7 in app: branch claimed by w2";
+        let why = "! Could not start app#7 in app: branch claimed by w2";
         assert_eq!(above(&pane), [why]);
         let panel = pane.detail().map_or_default(|detail| detail.lines);
         assert_eq!(panel.last().map(|line| line.span.text.as_str()), Some(why));
