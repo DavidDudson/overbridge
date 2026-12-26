@@ -55,6 +55,7 @@ pub fn outline(language: Language, source: &str, limit: Bytes) -> Option<Vec<Ite
 pub fn enclosing(items: &[Item], line: usize) -> Option<&Item> {
     items
         .iter()
+        .rev()
         .filter(|item| item.lines.contains(&line))
         .min_by_key(|item| item.lines.end().saturating_sub(*item.lines.start()))
 }

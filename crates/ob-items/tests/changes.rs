@@ -46,6 +46,8 @@ fn one(path: &str, old: &str, new: &str) -> Vec<String> {
 }
 
 #[rstest]
+#[case::one_tuple("fn a() -> (u8,) {}", "fn a() -> (u8) {}", &["Changed[signature] x.rs:a -> x.rs:a"])]
+#[case::extern_block("extern \"C\" { fn a(); }", "extern \"C\" { fn a(x: u8); }", &["Changed[signature] x.rs:extern::a -> x.rs:extern::a"])]
 #[case::added("fn a() {}", "fn a() {}\nfn b() {}", &["Added  -> x.rs:b"])]
 #[case::removed("fn a() {}\nstruct S;", "fn a() {}", &["Removed x.rs:S -> "])]
 #[case::body("fn a() -> u32 { 1 }", "fn a() -> u32 { 2 }", &["Changed[body] x.rs:a -> x.rs:a"])]
@@ -81,6 +83,17 @@ fn rust_changes(#[case] old: &str, #[case] new: &str, #[case] expected: &[&str])
 }
 
 #[rstest]
+#[case::global(
+    "declare global { interface W { a: string } }",
+    "declare global { interface W { a: number } }",
+    &["Changed[body] x.ts:global::W -> x.ts:global::W"]
+)]
+#[case::field_method("class C {}", "class C { run = () => 1; }", &["Added  -> x.ts:C::run"])]
+#[case::one_of_two_declarators(
+    "const a = () => 1, b = () => 2;",
+    "const a = () => 1, b = () => 3;",
+    &["Changed[body] x.ts:b -> x.ts:b"]
+)]
 #[case::added("function a() {}", "function a() {}\ninterface I {}", &["Added  -> x.ts:I"])]
 #[case::removed("type T = number;\nenum E { A }", "enum E { A }", &["Removed x.ts:T -> "])]
 #[case::body("export const a = () => 1;", "export const a = () => 2;", &["Changed[body] x.ts:a -> x.ts:a"])]
@@ -235,4 +248,18 @@ fn status_of_an_added_item() {
         .and_then(Option::as_ref)
         .and_then(|list| list.first());
     assert_eq!(change.map(|change| change.status), Some(Status::Added));
+}
+
+#[test]
+fn a_method_sharing_its_line_with_the_class_is_innermost() {
+    let items = outline(
+        Language::TypeScript,
+        "class C { run() {} }",
+        default_limit(),
+    )
+    .unwrap_or_default();
+    assert_eq!(
+        enclosing(&items, 1).map(|item| item.name.as_str()),
+        Some("run")
+    );
 }

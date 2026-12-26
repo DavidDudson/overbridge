@@ -49,6 +49,8 @@ pub(crate) fn parse(language: Language, source: &str, limit: Bytes) -> Option<Ve
 
 /// An item node found in a scope, before its tokens are read.
 struct Found<'tree> {
+    /// The node of this item alone, such as one declarator of several.
+    whole: Node<'tree>,
     kind: Kind,
     name: String,
     /// Left out of the tokens, so a rename alone leaves them equal.
@@ -73,6 +75,19 @@ impl<'a> Place<'a> {
             parent,
             depth: self.depth.saturating_add(1),
         }
+    }
+}
+
+impl<'tree> Found<'tree> {
+    /// The other declarators of this item's statement, which are not part of it.
+    fn siblings(&self, statement: Node<'tree>) -> Vec<Node<'tree>> {
+        if self.whole.kind() != "variable_declarator" {
+            return Vec::new();
+        }
+        children(statement)
+            .into_iter()
+            .filter(|child| child.kind() == "variable_declarator" && child.id() != self.whole.id())
+            .collect()
     }
 }
 
@@ -151,14 +166,25 @@ impl Walk<'_> {
             return self.scope(body, place.inside(&path, place.parent));
         }
         for found in self.found(node, place.parent) {
-            let start = line(prefix.first().unwrap_or(&outer).start_position().row);
+            let siblings = found.siblings(node);
+            let span = if siblings.is_empty() {
+                outer
+            } else {
+                found.whole
+            };
+            let start = line(prefix.first().unwrap_or(&span).start_position().row);
             let header = found
                 .name_nodes
                 .first()
                 .map_or(start, |name| line(name.start_position().row));
             let mut reader = Tokens {
                 source: self.source,
-                skip: found.name_nodes.iter().map(Node::byte_range).collect(),
+                skip: found
+                    .name_nodes
+                    .iter()
+                    .chain(&siblings)
+                    .map(Node::byte_range)
+                    .collect(),
                 nested: Vec::new(),
                 body: found.body.map(|body| body.byte_range()),
                 signature: Vec::new(),
@@ -177,7 +203,7 @@ impl Walk<'_> {
                     kind: found.kind,
                     name: found.name.clone(),
                     container: place.container.to_owned(),
-                    lines: start..=line(outer.end_position().row),
+                    lines: start..=line(span.end_position().row),
                     header,
                 },
                 parent: place.parent,
@@ -213,13 +239,17 @@ impl Walk<'_> {
         spans
     }
 
-    /// A Rust module or TypeScript namespace: a container that is not itself an item.
+    /// A module, namespace, `declare global` or `extern` block: a container that is not itself an item.
     fn module<'tree>(&self, node: Node<'tree>) -> Option<(String, Node<'tree>)> {
-        if !matches!(node.kind(), "mod_item" | "internal_module" | "module") {
-            return None;
+        match node.kind() {
+            "statement_block" => Some(("global".to_owned(), node)),
+            "foreign_mod_item" => Some(("extern".to_owned(), node.child_by_field_name("body")?)),
+            "mod_item" | "internal_module" | "module" => {
+                let name = self.text(node.child_by_field_name("name")?).to_owned();
+                Some((name, node.child_by_field_name("body")?))
+            }
+            _ => None,
         }
-        let name = self.text(node.child_by_field_name("name")?).to_owned();
-        Some((name, node.child_by_field_name("body")?))
     }
 
     fn found<'tree>(&self, node: Node<'tree>, parent: Option<usize>) -> Vec<Found<'tree>> {
@@ -270,6 +300,7 @@ impl Walk<'_> {
             .child_by_field_name("body")
             .or_else(|| node.child_by_field_name("value"));
         vec![Found {
+            whole: node,
             kind,
             name,
             name_nodes: vec![name_node],
@@ -289,6 +320,7 @@ impl Walk<'_> {
         }
         let name_node = node.child_by_field_name("name")?;
         Some(Found {
+            whole: node,
             kind,
             name: self.text(name_node).to_owned(),
             name_nodes: vec![name_node],
@@ -308,6 +340,7 @@ impl Walk<'_> {
             },
         );
         Some(Found {
+            whole: node,
             kind: Kind::Impl,
             name,
             name_nodes,
@@ -358,7 +391,10 @@ impl Tokens<'_> {
                 continue;
             }
             if node.child_count() > 0 && !is_literal(node.kind()) {
-                stack.extend(children(node).into_iter().rev());
+                let parts = children(node)
+                    .into_iter()
+                    .filter(|child| !is_separator(node, *child));
+                stack.extend(parts.rev());
                 continue;
             }
             self.push(node.byte_range());
@@ -378,18 +414,42 @@ impl Tokens<'_> {
             .body
             .as_ref()
             .is_some_and(|body| body.contains(&range.start));
-        push_token(&mut self.full, text);
+        self.full.push(text.to_owned());
         if own && inside {
-            push_token(&mut self.inside, text);
+            self.inside.push(text.to_owned());
         } else if own {
-            push_token(&mut self.signature, text);
+            self.signature.push(text.to_owned());
         }
     }
 }
 
-fn push_token(tokens: &mut Vec<String>, text: &str) {
-    if matches!(text, ")" | "]" | "}" | ">") && tokens.last().is_some_and(|last| last == ",") {
-        tokens.pop();
+/// Punctuation whose presence changes nothing: it only separates members or trails a list.
+fn is_separator(parent: Node<'_>, child: Node<'_>) -> bool {
+    match child.kind() {
+        ";" => parent.kind() == "class_body",
+        "," => {
+            let declarators = matches!(
+                parent.kind(),
+                "lexical_declaration" | "variable_declaration"
+            );
+            declarators || is_trailing(child) && !is_single_tuple(parent)
+        }
+        _ => false,
     }
-    tokens.push(text.to_owned());
+}
+
+fn is_trailing(comma: Node<'_>) -> bool {
+    let mut next = comma.next_sibling();
+    while next.is_some_and(|node| is_comment(node.kind())) {
+        next = next.and_then(|node| node.next_sibling());
+    }
+    next.is_some_and(|node| matches!(node.kind(), ")" | "]" | "}" | ">"))
+}
+
+/// `(a,)` is not `(a)`.
+fn is_single_tuple(node: Node<'_>) -> bool {
+    matches!(
+        node.kind(),
+        "tuple_expression" | "tuple_type" | "tuple_pattern"
+    ) && node.named_child_count() == 1
 }
