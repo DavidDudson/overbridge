@@ -8,6 +8,7 @@ use crate::filter::Criteria;
 use crate::num::num;
 use crate::record::{Claude, ContextCall, Record};
 use crate::report::{added_text, clock, pad_end, pad_start};
+use crate::summary::call_gave_up;
 use crate::views::Tool;
 
 /// A call with no end this long after it started was interrupted, not running.
@@ -273,8 +274,8 @@ fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
     retried
 }
 
-fn perf_row(ch: &Call, flags: [bool; 3]) -> Value {
-    let [slow, retried, large] = flags;
+fn perf_row(ch: &Call, flags: [bool; 4]) -> Value {
+    let [failed, slow, retried, large] = flags;
     let mut row = Map::new();
     let mut put = |key: &str, value: Value| {
         row.insert(key.to_owned(), value);
@@ -292,7 +293,7 @@ fn perf_row(ch: &Call, flags: [bool; 3]) -> Value {
     if let Some(out) = ch.out {
         put("chars", num(out + ch.err.unwrap_or(0.0)));
     }
-    put("failed", Value::Bool(ch.failed));
+    put("failed", Value::Bool(failed));
     put("slow", Value::Bool(slow));
     put("retried", Value::Bool(retried));
     put("large", Value::Bool(large));
@@ -309,14 +310,15 @@ pub(crate) fn perf_rows(calls: &[Call]) -> Vec<Value> {
             let slow = ch.end.is_some_and(|end| end - ch.start > PERF_SLOW_MS);
             let retried = retried_ids.contains(&(ch.ws.as_str(), ch.id.as_str()));
             let large = ch.out.unwrap_or(0.0) + ch.err.unwrap_or(0.0) > PERF_LARGE_CHARS;
+            let failed = ch.failed && !call_gave_up(ch.label.as_deref(), ch.fail.as_deref());
             let mut keep = false;
-            for (count, matches) in seen.iter_mut().zip([true, slow, ch.failed, retried, large]) {
+            for (count, matches) in seen.iter_mut().zip([true, slow, failed, retried, large]) {
                 if matches && *count < PERF_CALLS {
                     *count = count.saturating_add(1);
                     keep = true;
                 }
             }
-            keep.then(|| perf_row(ch, [slow, retried, large]))
+            keep.then(|| perf_row(ch, [failed, slow, retried, large]))
         })
         .collect()
 }
@@ -441,7 +443,8 @@ mod tests {
         let calls: Vec<Call> = (0..150_u32)
             .map(|idx| Call {
                 id: idx.to_string(),
-                failed: idx == 140,
+                failed: idx == 120 || idx == 140,
+                fail: (idx == 120).then(|| "exit 75: check queue".to_owned()),
                 ..poll(10.0, 0.0)
             })
             .collect();
