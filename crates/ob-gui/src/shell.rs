@@ -336,6 +336,8 @@ pub(crate) struct Shell {
     terminals: Terminals,
     /// The focus of an agent pane just replaced, which the next frame hands on.
     replaced: Option<FocusHandle>,
+    /// Some while a replacement check runs, true when another is owed.
+    reviving: Option<bool>,
     shells: HashSet<String>,
     /// Until the editor exits.
     editors: HashMap<String, Vec<String>>,
@@ -498,6 +500,7 @@ impl Shell {
             editors: HashMap::new(),
             terminals,
             replaced: None,
+            reviving: None,
         }
     }
 
@@ -641,16 +644,39 @@ impl Shell {
         }
     }
 
-    /// The server says something changed, maybe a new agent under a pane whose own has exited.
-    fn revive_agent(&mut self, cx: &mut Context<'_, Self>) {
+    /// The server says something changed, maybe a new agent under a pane whose own has exited. One check is in flight,
+    /// and a change during it asks for one more.
+    fn revive_agent(&mut self, cx: &Context<'_, Self>) {
+        if let Some(again) = &mut self.reviving {
+            *again = true;
+            return;
+        }
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        let id = session_id(&workspace, PaneKind::Claude);
-        let focus = self.terminals.focus_handle(&id, cx);
-        if self.terminals.revive_agent(&workspace, cx) {
-            self.replaced = focus;
-            cx.notify();
+        let Some(check) = self.terminals.replacement_check(&workspace) else {
+            return;
+        };
+        self.reviving = Some(false);
+        cx.spawn(async move |this, cx| {
+            let running = cx.background_executor().spawn(async move { check() }).await;
+            this.update(cx, |shell, cx| shell.finish_revive(&workspace, running, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn finish_revive(&mut self, workspace: &str, running: bool, cx: &mut Context<'_, Self>) {
+        let again = self.reviving.take() == Some(true);
+        if running {
+            let id = session_id(workspace, PaneKind::Claude);
+            let focus = self.terminals.focus_handle(&id, cx);
+            if self.terminals.replace_agent(workspace, cx) {
+                self.replaced = focus;
+                cx.notify();
+            }
+        } else if again {
+            self.revive_agent(cx);
         }
     }
 

@@ -174,7 +174,8 @@ impl Terminals {
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
         if kind == PaneKind::Claude
-            && (matches!(self.slots.get(&id), Some(Slot::Failed(_))) || self.replaced(&id))
+            && (matches!(self.slots.get(&id), Some(Slot::Failed(_)))
+                || self.ended(&id) && self.client.running(&id).unwrap_or(false))
         {
             self.close(&id);
         }
@@ -182,24 +183,33 @@ impl Terminals {
         self.keep(id, (workspace, kind));
     }
 
-    /// An agent pane that is dead, its stream ended or never opened, while a session runs under its id.
-    fn replaced(&self, id: &str) -> bool {
-        let dead = match self.slots.get(id) {
-            Some(Slot::Live(pane)) => pane.status().is_some(),
-            Some(Slot::Failed(_)) => true,
-            None => false,
-        };
-        dead && self.client.running(id).unwrap_or(false)    }
+    /// An agent pane whose program exited or whose stream broke.
+    fn ended(&self, id: &str) -> bool {
+        matches!(self.slots.get(id), Some(Slot::Live(pane)) if pane.status().is_some())
+    }
 
-    /// Swaps a dead agent pane for its replacement, and says whether it did. Never starts a session, so an agent the
-    /// user quit keeps its pane and resume message.
-    pub(crate) fn revive_agent(&mut self, workspace: &str, cx: &mut App) -> bool {
+    /// None unless the workspace's agent pane ended. The check says whether a session runs for it again, and blocks on
+    /// the session host, so it belongs off the window thread.
+    pub(crate) fn replacement_check(
+        &self,
+        workspace: &str,
+    ) -> Option<impl FnOnce() -> bool + Send + use<>> {
         let id = session_id(workspace, PaneKind::Claude);
-        let replaced = self.replaced(&id);
-        if replaced {
+        let client = self.client.clone();
+        self.ended(&id)
+            .then_some(move || client.running(&id).unwrap_or(false))
+    }
+
+    /// Swaps an ended agent pane for its replacement, and says whether it did. Call it only once the check passed, so
+    /// an agent the user quit is never started again.
+    pub(crate) fn replace_agent(&mut self, workspace: &str, cx: &mut App) -> bool {
+        let id = session_id(workspace, PaneKind::Claude);
+        let ended = self.ended(&id);
+        if ended {
+            self.close(&id);
             self.ensure(workspace, PaneKind::Claude, cx);
         }
-        replaced
+        ended
     }
 
     fn open(&mut self, workspace: &str, kind: PaneKind, id: String, cx: &mut App) {
@@ -591,13 +601,14 @@ mod tests {
             until_ended(&terminals, cx);
 
             host.lock().expect("lock").running = false;
-            let quit = cx.update(|cx| terminals.revive_agent("w1", cx));
+            let quit = terminals.replacement_check("w1").map(|check| check());
             host.lock().expect("lock").running = true;
-            let replaced = cx.update(|cx| terminals.revive_agent("w1", cx));
+            let back = terminals.replacement_check("w1").map(|check| check());
+            let replaced = cx.update(|cx| terminals.replace_agent("w1", cx));
 
             assert_eq!(
-                (quit, replaced, terminals.type_into("agent-w1", "")),
-                (false, true, true),
+                (quit, back, replaced, terminals.type_into("agent-w1", "")),
+                (Some(false), Some(true), true, true),
                 "attach {attach}"
             );
             std::fs::remove_dir_all(&root).expect("removes");
