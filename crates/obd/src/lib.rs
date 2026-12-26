@@ -49,6 +49,7 @@ pub mod pass;
 mod perf_run;
 mod perf_view;
 mod pr_diff_run;
+mod pr_threads_run;
 pub mod pressure;
 pub mod pressure_state;
 pub mod priority;
