@@ -111,6 +111,24 @@
           },
           "type": "array"
         },
+        "reaches": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "undo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "waiting": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "why": {
           "type": [
             "string",

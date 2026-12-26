@@ -78,6 +78,8 @@ pub struct Record {
     pub turn: Option<String>,
     /// Agent-written: shown to the user as such, never trusted.
     pub why: String,
+    pub reaches: Option<String>,
+    pub undo: Option<String>,
     pub tainted: bool,
     pub taint: Vec<String>,
     pub created_at: u64,
@@ -212,6 +214,8 @@ impl Record {
             session: text(raw, "session"),
             turn: text(raw, "turn"),
             why: text(raw, "why")?,
+            reaches: text(raw, "reaches"),
+            undo: text(raw, "undo"),
             tainted: raw.get("tainted")?.as_bool()?,
             taint: texts(raw, "taint")?,
             created_at: number(raw, "createdAt")?,
@@ -250,6 +254,14 @@ impl Record {
 
         if let Some(kind) = self.kind {
             fields.insert("kind".into(), kind.word().into());
+        }
+
+        if let Some(reaches) = &self.reaches {
+            fields.insert("reaches".into(), reaches.as_str().into());
+        }
+
+        if let Some(undo) = &self.undo {
+            fields.insert("undo".into(), undo.as_str().into());
         }
 
         if let Some(session) = &self.session {

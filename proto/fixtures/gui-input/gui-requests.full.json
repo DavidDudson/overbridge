@@ -33,7 +33,10 @@
           "TAINTED: approve once only",
           "- \"web\""
         ],
-        "why": "\"needs root\""
+        "why": "\"needs root\"",
+        "reaches": "agent, unverified: \"this machine only\"",
+        "undo": "not stated",
+        "waiting": "nothing runs here. The agent may work on"
       }
     },
     {
@@ -66,7 +69,8 @@
         "ws": "\"ws1\"",
         "origin": [
           "no outside text seen this turn. Still read the command"
-        ]
+        ],
+        "waiting": "the agent waits on this tool call. Unanswered, it is declined and the agent continues"
       }
     }
   ]

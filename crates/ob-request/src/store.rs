@@ -362,6 +362,8 @@ fn new_record(new: &NewRequest, id: &str, limits: &Limits, now: u64) -> Record {
         session: new.session.clone().filter(|session| !session.is_empty()),
         turn: new.turn.clone().filter(|turn| !turn.is_empty()),
         why: clean_text(&new.why),
+        reaches: None,
+        undo: None,
         tainted: new.tainted,
         taint: new.taint.clone(),
         created_at: now,

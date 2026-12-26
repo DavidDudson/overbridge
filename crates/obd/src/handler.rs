@@ -591,13 +591,13 @@ fn report_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
-        (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
         _ => pane_route(core, method, path),
     }
 }
 
 fn pane_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
+        (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
