@@ -276,7 +276,8 @@ impl Worker {
             &link,
             &mut || {
                 opened.set(true);
-                if !self.signal(Signal::Opened) {
+                let read = self.ws.is_some() || self.read(ViewKey::Components);
+                if !self.signal(Signal::Opened) || !read {
                     gone.set(true);
                 }
             },

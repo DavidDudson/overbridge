@@ -2580,6 +2580,9 @@ impl Shell {
         if signal == Signal::Frame {
             self.heard.set(Some(Instant::now()));
         }
+        if signal == Signal::Opened {
+            self.components = None;
+        }
         if self.link.apply(signal, SystemTime::now()) {
             self.sync_down();
             cx.notify();

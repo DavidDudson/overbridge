@@ -10,7 +10,6 @@ use gpui::{
 };
 use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
-use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{LimitRisk, MainState, ServerFacts, Theme, Token};
@@ -20,7 +19,6 @@ use ob_units::{Duration as Span, Millis};
 
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
-use crate::lucide::Lucide;
 use crate::overlays::tooltip;
 use crate::screens::Screen;
 use crate::versions;
@@ -125,6 +123,14 @@ pub(crate) fn spelled(span: Duration) -> String {
     Span::from(Millis::from(whole.saturating_mul(1000))).to_string()
 }
 
+const fn said(server: Server) -> &'static str {
+    match server {
+        Server::Connecting => "Connecting\u{2026}",
+        Server::Connected => "Connected",
+        Server::Disconnected => "Server disconnected",
+    }
+}
+
 fn event_tip(age: Option<Duration>) -> String {
     match age {
         None => "No event from the server yet".to_owned(),
@@ -217,6 +223,10 @@ impl Draw {
 
     fn mark(&self, state: MainState) -> Div {
         let (shape, token) = mark(state);
+        self.shape(shape, token)
+    }
+
+    fn shape(&self, shape: Mark, token: Token) -> Div {
         let colour = self.colour(token);
         let base = div().flex_none().size(px(f32::from(size::STATUS_MARK)));
         match shape {
@@ -272,15 +282,13 @@ impl RenderOnce for StatusBar {
         let facts = self.facts;
         let server = draw.item("status-server", None);
         let server = match facts.server {
-            Server::Connecting => server.child("Connecting\u{2026}"),
-            Server::Connected => {
-                server.child(versions::connected_label(facts.components.as_deref()))
-            }
-            Server::Disconnected => server
-                .text_color(draw.colour(Token::StatusFailed))
-                .child(Icon::new(Lucide::Close).with_size(px(f32::from(size::ICON))))
-                .child("Server disconnected"),
+            Server::Connecting => server.child(draw.shape(Mark::Ring, Token::StatusAttention)),
+            Server::Connected => server
+                .child(draw.shape(Mark::Dot, Token::StatusDone))
+                .children(versions::version(facts.components.as_deref())),
+            Server::Disconnected => server.child(draw.shape(Mark::Square, Token::StatusFailed)),
         };
+        let said = said(facts.server);
         let heard = facts.heard;
         let shown = facts
             .components
@@ -289,10 +297,10 @@ impl RenderOnce for StatusBar {
         let server = draw.tipped(server, move || {
             let event = event_tip(heard.get().map(|at| at.elapsed()));
             shown.as_deref().map_or_else(
-                || event.clone(),
+                || format!("{said}\n{event}"),
                 |found| {
                     let listed = versions::tip(found, &build, epoch_ms(), &TimeZone::system());
-                    format!("{listed}\n{event}")
+                    format!("{said}\n{listed}\n{event}")
                 },
             )
         });

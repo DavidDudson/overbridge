@@ -7,13 +7,8 @@ use ob_proto::identity::BuildId;
 
 use crate::status_bar::spelled;
 
-pub(crate) fn connected_label(found: Option<&Components>) -> String {
-    found
-        .and_then(|found| found.server.version.as_deref())
-        .map_or_else(
-            || "Connected".to_owned(),
-            |version| format!("Connected {version}"),
-        )
+pub(crate) fn version(found: Option<&Components>) -> Option<String> {
+    found.and_then(|found| found.server.version.clone())
 }
 
 /// One line per process; a build unlike the server's says so in words.
@@ -38,25 +33,17 @@ pub(crate) fn tip(found: &Components, gui: &BuildId, now_ms: u64, zone: &TimeZon
         .mcp
         .iter()
         .map(|row| format!("  {}", line(row, server, zone)));
-    let (same, other): (Vec<_>, Vec<_>) = found
+    let holders = found
         .holders
         .iter()
-        .partition(|row| row.version.is_some() && !differs(row, server));
-    let holders = (!found.holders.is_empty()).then(|| match (same.len(), &server.version) {
-        (0, _) | (_, None) => "Holders".to_owned(),
-        (count, Some(version)) => format!("Holders  {count} on {version}"),
-    });
+        .map(|row| format!("  {}", line(row, server, zone)));
 
     [own, line(&gui, server, zone)]
         .into_iter()
         .chain((!found.mcp.is_empty()).then(|| "MCP".to_owned()))
         .chain(mcp)
+        .chain((!found.holders.is_empty()).then(|| "Holders".to_owned()))
         .chain(holders)
-        .chain(
-            other
-                .into_iter()
-                .map(|row| format!("  {}", line(row, server, zone))),
-        )
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -130,14 +117,14 @@ mod tests {
             build_time: Some(60.0),
         };
 
-        assert_eq!(connected_label(Some(&found)), "Connected v2");
-        assert_eq!(connected_label(None), "Connected");
+        assert_eq!(version(Some(&found)).as_deref(), Some("v2"));
+        assert_eq!(version(None), None);
         assert_eq!(
             tip(&found, &gui, 120_000, &TimeZone::UTC),
             "obd  v2  built 1 Jan 00:01  up 2m\n\
              GUI  v2  built 1 Jan 00:01\n\
              MCP\n  ws1  v1  differs\n  ws2  unknown\n\
-             Holders  1 on v2\n  agent-ws2  v2  built 1 Jan 00:00  differs"
+             Holders\n  agent-ws1  v2  built 1 Jan 00:01\n  agent-ws2  v2  built 1 Jan 00:00  differs"
         );
     }
 }

@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom};
 use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -104,6 +105,16 @@ fn files_with<'a>(dir: &Path, extension: &'a str) -> impl Iterator<Item = (Strin
         })
 }
 
+/// A datagram connect tells a bound stream socket from a stale file without attaching to it.
+fn listening(sock: &Path) -> bool {
+    let gone = [ErrorKind::ConnectionRefused, ErrorKind::NotFound];
+    UnixDatagram::unbound().is_ok_and(|probe| {
+        probe
+            .connect(sock)
+            .map_or_else(|error| !gone.contains(&error.kind()), |()| true)
+    })
+}
+
 /// A record with no version comes from a build that wrote none.
 #[must_use]
 pub fn components(meta: &Path, server: Component, alive: &dyn Fn(u32) -> bool) -> Components {
@@ -121,8 +132,7 @@ pub fn components(meta: &Path, server: Component, alive: &dyn Fn(u32) -> bool) -
             let session = fs::read_to_string(path).ok()?;
             BuildRecord::read(&dir.join(format!("{stem}.ver"))).map_or_else(
                 || {
-                    dir.join(format!("{stem}.sock"))
-                        .exists()
+                    listening(&dir.join(format!("{stem}.sock")))
                         .then(|| BuildRecord::default().named(&session))
                 },
                 |record| live(&record).then(|| record.named(&session)),
@@ -431,7 +441,7 @@ fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
 fn state(meta: &Path) -> Result<Value, ViewError> {
     match fs::read_to_string(meta.join("state.json")) {
         Ok(body) => serde_json::from_str(&body).map_err(|err| ViewError::State(err.to_string())),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+        Err(err) if err.kind() == ErrorKind::NotFound => {
             Ok(json!({ "version": 1, "workspaces": {} }))
         }
         Err(err) => Err(ViewError::State(err.to_string())),

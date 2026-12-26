@@ -1,4 +1,6 @@
 use ob_proto::gui::{Component, Figure};
+use std::os::unix::net::UnixListener;
+
 use ob_view::read::components;
 use pretty_assertions::assert_eq;
 
@@ -25,10 +27,12 @@ fn live_records_are_listed_and_a_build_without_one_is_unknown() {
     put("holders/h1.id", "agent-b");
     put("holders/h1.ver", r#"{"pid":1,"version":"v1"}"#);
     put("holders/h2.id", "agent-a");
-    put("holders/h2.sock", "");
+    let _listening = UnixListener::bind(meta.path().join("holders/h2.sock")).unwrap();
     put("holders/h3.id", "agent-dead");
     put("holders/h3.ver", r#"{"pid":9,"version":"v1"}"#);
     put("holders/h4.id", "agent-starting");
+    put("holders/h5.id", "agent-killed");
+    drop(UnixListener::bind(meta.path().join("holders/h5.sock")).unwrap());
 
     let found = components(meta.path(), row("obd", Some("v2"), None), &|pid| pid == 1);
 
