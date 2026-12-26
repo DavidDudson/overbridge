@@ -186,7 +186,14 @@ fn copilot_is_requested_once(
 #[case::head_reviewed("new", "", false, "already reviewed", 0)]
 #[case::moved_since_the_review("old", "", true, "requested", 1)]
 #[case::asked_for_an_older_head("old", "Copilot 2026-12-01T08:00:00Z", true, "requested", 1)]
-#[case::asked_for_this_head("old", "Copilot 2026-12-01T09:30:00Z", false, "already requested", 0)]
+#[case::asked_for_this_head("old", "Copilot 2026-12-01T09:50:00Z", false, "already requested", 0)]
+#[case::asked_then_answered_for_an_older_head(
+    "old",
+    "Copilot 2026-12-01T09:30:00Z",
+    true,
+    "requested",
+    1
+)]
 fn copilot_is_requested_once_a_head(
     #[case] reviewed: &str,
     #[case] timeline: &'static str,
@@ -196,7 +203,7 @@ fn copilot_is_requested_once_a_head(
 ) {
     let mut view = draft(&[], &[]);
     view["headRefOid"] = json!("new");
-    view["reviews"] = json!([{"author": {"login": "copilot-pull-request-reviewer"}, "commit": {"oid": reviewed}}]);
+    view["reviews"] = json!([{"author": {"login": "copilot-pull-request-reviewer"}, "commit": {"oid": reviewed}, "submittedAt": "2026-12-01T09:45:00Z"}]);
     let fake = Fake {
         timeline,
         after_post: "Copilot 2026-12-01T08:00:00Z\nCopilot 2026-12-01T10:00:00Z",
