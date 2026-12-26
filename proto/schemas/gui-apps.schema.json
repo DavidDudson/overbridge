@@ -66,8 +66,35 @@
             "null"
           ]
         },
+        "preferredPort": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "repo": {
           "type": "string"
+        },
+        "startedAtMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "startedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AppStarter"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "status": {
           "$ref": "#/$defs/RunStatus"
@@ -95,6 +122,14 @@
         "log"
       ],
       "type": "object"
+    },
+    "AppStarter": {
+      "examples": [
+        "user",
+        "agent",
+        "unknown"
+      ],
+      "type": "string"
     },
     "LeftOver": {
       "examples": [
