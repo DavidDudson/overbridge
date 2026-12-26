@@ -87,11 +87,13 @@
   "limits": {
     "fiveHour": {
       "pct": 43,
-      "resetsAt": 4000007200000
+      "resetsAt": 4000007200000,
+      "risk": "low"
     },
     "weekly": {
       "pct": 61,
-      "resetsAt": 4000300000000
+      "resetsAt": 4000300000000,
+      "risk": "low"
     }
   },
   "mains": [

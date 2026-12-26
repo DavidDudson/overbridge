@@ -240,7 +240,13 @@ fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
     None
 }
 
-/// From `date +%z`; only the queue view reads it.
+/// Minutes the local zone is east of UTC, from `TZ` and `date`; 0 when it cannot be read.
+#[must_use]
+pub fn local_offset_min() -> f64 {
+    utc_offset_minutes(std::env::var("TZ").ok().as_deref()).unwrap_or(0.0)
+}
+
+/// From `date +%z`.
 fn utc_offset_minutes(tz: Option<&str>) -> Option<f64> {
     let mut date = Command::new("date");
     match tz {

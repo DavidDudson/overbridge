@@ -310,7 +310,10 @@ mod tests {
     fn a_sandbox_that_is_off_judges_nothing() {
         assert_eq!(
             judge(
-                &SandboxSection::default(),
+                &SandboxSection {
+                    mode: Mode::Off,
+                    ..SandboxSection::default()
+                },
                 &access(Kind::Net, "example.com"),
                 &CTX
             ),

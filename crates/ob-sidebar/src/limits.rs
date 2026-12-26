@@ -1,28 +1,17 @@
 //! Claude's usage limits at the foot of the sidebar.
 
-use ob_history::series::window_secs;
+use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_state::{Limit, Limits};
 use ob_termtext::{Color, colorize, dim, fit};
 use serde_json::Value;
 
 use crate::num::whole;
 
-const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
-const WEEK_SECS: f64 = 7.0 * 86_400.0;
 const HOURGLASS: &str = "\u{f051f}";
 const CALENDAR: &str = "\u{f00ed}";
 const SECS_PER_MIN: u64 = 60;
 const SECS_PER_HOUR: u64 = 3600;
 const SECS_PER_DAY: u64 = 86_400;
-/// Usage, in percent, from which a limit is red whatever its projection.
-const RED_PCT: f64 = 90.0;
-/// Projected usage, in percent, from which a limit is red.
-const RED_PROJECTED: f64 = 100.0;
-/// Projected usage, in percent, from which a limit is yellow.
-const YELLOW_PROJECTED: f64 = 75.0;
-/// A window needs this share (1 in 10) elapsed before its projection is worth more than the raw usage.
-const MIN_ELAPSED_SHARE: f64 = 10.0;
-
 /// The working hours the weekly window is counted in (the root config's object) and the local zone they are read in.
 #[derive(Debug, Clone, Copy)]
 pub struct Hours<'a> {
@@ -54,12 +43,12 @@ fn working_time(total: u64) -> String {
     )
 }
 
-/// One row's window: its name, size and whether it is counted in working time.
+/// One row's window: its name, span and whether it is counted in working time.
 #[derive(Clone, Copy)]
 struct Window<'a> {
     icon: &'static str,
     name: &'static str,
-    secs: f64,
+    span: LimitSpan,
     hours: Option<Hours<'a>>,
 }
 
@@ -69,7 +58,8 @@ impl Window<'_> {
             .hours
             .map_or((None, 0.0), |hours| (hours.working, hours.offset_min));
 
-        window_secs(limit.resets_at, self.secs, now_secs, working, offset_min)
+        self.span
+            .progress(limit.resets_at, now_secs, working, offset_min)
     }
 
     fn left_text(&self, limit: Limit, now_secs: f64) -> String {
@@ -79,23 +69,12 @@ impl Window<'_> {
         }
     }
 
-    /// Green below 75% projected usage at reset, yellow below 100%, red at or above (or 90% used).
-    /// Under 10% of the window elapsed, raw usage stands in for the projection.
+    /// Green, yellow or red by [`outlook`].
     fn color(&self, limit: Limit, now_secs: f64) -> Color {
-        let (elapsed, left) = self.progress(limit, now_secs);
-        let total = elapsed + left;
-        let projected = if elapsed > 0.0 && elapsed * MIN_ELAPSED_SHARE >= total {
-            limit.pct * total / elapsed
-        } else {
-            limit.pct
-        };
-
-        if limit.pct >= RED_PCT || projected >= RED_PROJECTED {
-            Color::Red
-        } else if projected >= YELLOW_PROJECTED {
-            Color::Yellow
-        } else {
-            Color::Green
+        match outlook(limit.pct, self.progress(limit, now_secs)).risk {
+            Risk::Low => Color::Green,
+            Risk::Medium => Color::Yellow,
+            Risk::High => Color::Red,
         }
     }
 
@@ -118,7 +97,7 @@ impl Window<'_> {
     }
 }
 
-/// `now` is epoch ms. The five-hour window always keeps wall time: it opens at the first message, so it falls inside use.
+/// `now` is epoch ms.
 #[must_use]
 pub fn limit_rows(
     limits: Option<&Limits>,
@@ -131,13 +110,13 @@ pub fn limit_rows(
     let five = Window {
         icon: HOURGLASS,
         name: "5-hour",
-        secs: FIVE_HOUR_SECS,
+        span: LimitSpan::FiveHour,
         hours: None,
     };
     let week = Window {
         icon: CALENDAR,
         name: "Weekly",
-        secs: WEEK_SECS,
+        span: LimitSpan::Weekly,
         hours: Some(hours),
     };
 

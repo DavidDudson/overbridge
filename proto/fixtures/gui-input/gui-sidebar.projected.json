@@ -1,0 +1,25 @@
+{
+  "state": {
+    "version": 1,
+    "workspaces": {}
+  },
+  "limits": {
+    "at": 1759999000000,
+    "fiveHour": {
+      "pct": 40,
+      "resetsAt": 1760009000
+    },
+    "weekly": {
+      "pct": 61,
+      "resetsAt": 1760302400
+    }
+  },
+  "working_hours": {
+    "days": [],
+    "startMin": 0,
+    "endMin": 720,
+    "breaks": []
+  },
+  "now": 1760000000000,
+  "version": "1.2.3"
+}
