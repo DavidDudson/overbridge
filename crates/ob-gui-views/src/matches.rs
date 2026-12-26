@@ -25,6 +25,23 @@ pub struct GuessLine {
     pub blocker_url: String,
 }
 
+impl GuessLine {
+    /// Whether one tracker holds both: two Jira tickets, or two GitHub issues.
+    #[must_use]
+    pub fn linkable(&self) -> bool {
+        let sides = [
+            (&self.blocked, &self.blocked_url),
+            (&self.blocker, &self.blocker_url),
+        ];
+        let tickets = sides.iter().all(|(key, _)| !key.contains('#'));
+        let issues = sides
+            .iter()
+            .all(|(key, url)| key.contains('#') && url.contains("/issues/"));
+
+        tickets || issues
+    }
+}
+
 /// How one level or field of the graph is read from each tracker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LevelLine {
@@ -119,9 +136,33 @@ pub(crate) fn matches(list: &Worklist) -> Matches {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use serde_json::json;
 
     use super::*;
+
+    #[rstest]
+    #[case::tickets("ENG-1", "j/browse/ENG-1", "OPS-2", "", true)]
+    #[case::issues("app#1", "g/o/app/issues/1", "lib#2", "g/o/lib/issues/2", true)]
+    #[case::across("ENG-1", "j/browse/ENG-1", "app#2", "g/o/app/issues/2", false)]
+    #[case::pull("app#1", "g/o/app/issues/1", "app#3", "g/o/app/pull/3", false)]
+    fn only_a_pair_one_tracker_holds_is_linkable(
+        #[case] blocked: &str,
+        #[case] blocked_url: &str,
+        #[case] blocker: &str,
+        #[case] blocker_url: &str,
+        #[case] want: bool,
+    ) {
+        let guess = GuessLine {
+            blocked: blocked.to_owned(),
+            blocker: blocker.to_owned(),
+            quote: String::new(),
+            blocked_url: blocked_url.to_owned(),
+            blocker_url: blocker_url.to_owned(),
+        };
+
+        assert_eq!(guess.linkable(), want);
+    }
 
     #[test]
     fn joined_tickets_and_open_guesses_are_listed() {

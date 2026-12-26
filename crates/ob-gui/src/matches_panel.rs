@@ -54,11 +54,17 @@ pub(crate) fn matches_panel(
                     ),
                     Token::InkMuted,
                 ))
+                .when(!guess.linkable(), |card| {
+                    card.child(line(
+                        "No tracker can link these two.".to_owned(),
+                        Token::InkMuted,
+                    ))
+                })
                 .child(
                     div()
                         .flex()
                         .gap(px(f32::from(space::S6)))
-                        .child(button("Link them", true))
+                        .when(guess.linkable(), |row| row.child(button("Link them", true)))
                         .child(button("Not blocked", false)),
                 )
         });
