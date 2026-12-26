@@ -471,7 +471,11 @@ fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
         hand_list: &|_, _| Ok(0),
         top: &|_| Ok(None),
         hand_top: &|_, _| Ok(()),
-        shared: Shared::NONE,
+        // obd refreshes no list here, so this process reads it
+        shared: Shared {
+            post: &|_, _| Some((404, String::new())),
+            ..Shared::NONE
+        },
     };
 
     assert_eq!(

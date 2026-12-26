@@ -177,6 +177,11 @@ iceboxed workspace; with `watch.nudge-thaw: true` the nudge goes to the iceboxed
   branch fires no trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the
   default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
+**One reader.** `worklist refresh`, `prs refresh` and `reviews refresh` ask the server to refresh and read GitHub themselves
+only when it serves no such refresh; a server that is off or does not answer fails the command. `worklist refresh --force` skips
+the server's cache. A work row reads its pull request's checks, reviews and threads only while the PR is open, and holds them
+for 5 minutes unless the PR is updated, so CI on a row can lag by that long. A merged PR's row shows its number and link.
+
 **Cheaper polling.** The @prs refresh asks GitHub's notification feed first (`GET /notifications` with `If-None-Match` and
 `If-Modified-Since`, REST budget; a 304 costs no points) instead of the one-point GraphQL probe. While the feed is quiet (it honours
 `X-Poll-Interval`) and a real probe ran within `watch.reconcile-minutes` (5), cached rows stand and nothing is probed. A notification

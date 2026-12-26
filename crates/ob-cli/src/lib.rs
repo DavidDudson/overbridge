@@ -35,6 +35,7 @@ mod top_prs;
 pub mod top_refresh;
 pub mod worklist;
 pub mod worklist_board;
+mod worklist_detail;
 pub mod worklist_guess;
 pub mod worklist_jira;
 mod worklist_join;
