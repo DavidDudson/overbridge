@@ -3,7 +3,8 @@ use std::path::Path;
 
 use ob_proto::gui::StateProgress;
 use ob_testkit::temp_dir;
-use ob_view::read::{Probe, view};
+use ob_view::read::{Probe, Settings, Tops, view_with};
+use ob_view::worklist::Facts;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -33,6 +34,15 @@ fn top_cache(links: &[Value], merged: &Value) -> Value {
     json!({"at": 1, "links": links, "buttons": {}, "merged": merged})
 }
 
+fn held_tops(meta: &Path) -> Tops {
+    fs::read_to_string(meta.join("top/ws1.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .map(|top| ("ws1".to_owned(), std::sync::Arc::new(top)))
+        .into_iter()
+        .collect()
+}
+
 /// The agent and top views must agree with the sidebar.
 fn progress_of(meta: &Path, agent_state: Option<&str>) -> Result<Value, String> {
     put(
@@ -49,9 +59,18 @@ fn progress_of(meta: &Path, agent_state: Option<&str>) -> Result<Value, String> 
         now_ms: NOW,
         alive: &|_| false,
     };
-    let sidebar = view(meta, "sidebar", probe()).map_err(|err| err.to_string())?;
-    let agent = view(meta, "agent/ws1", probe()).map_err(|err| err.to_string())?;
-    let top = view(meta, "top/ws1", probe()).map_err(|err| err.to_string())?;
+    let view = |path: &str| {
+        let settings = Settings {
+            tops: held_tops(meta),
+            ..Settings::of(&Value::Null)
+        };
+
+        view_with(meta, path, probe(), &settings, &|_| Facts::default())
+            .map_err(|err| err.to_string())
+    };
+    let sidebar = view("sidebar")?;
+    let agent = view("agent/ws1")?;
+    let top = view("top/ws1")?;
     let from_sidebar = sidebar
         .pointer("/workspaces/0/state/progress")
         .cloned()

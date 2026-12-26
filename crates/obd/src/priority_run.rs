@@ -22,6 +22,7 @@ use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
 use crate::priority::{self, BackgroundPolicy, WORKSPACE_ENV};
+use crate::top_store::TopStore;
 use crate::usage_pass::server_pid;
 
 /// How long a `taskpolicy` call may run.
@@ -156,7 +157,7 @@ fn removing(item: &Value, now: u64) -> bool {
 
 /// Each workspace that is neither iceboxed nor being removed, with its class. One whose class is
 /// not known yet gets no target: a guessed class could renice it past what a later pass can undo.
-fn live_classes(meta: &Path, now: u64) -> Vec<(String, String)> {
+fn live_classes(meta: &Path, tops: &TopStore, now: u64) -> Vec<(String, String)> {
     let state: Option<Value> = fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|time| serde_json::from_str(&time).ok());
@@ -171,12 +172,7 @@ fn live_classes(meta: &Path, now: u64) -> Vec<(String, String)> {
         .iter()
         .filter(|(_, item)| item.get("iceboxed").is_none() && !removing(item, now))
         .filter_map(|(ws, _)| {
-            let priority = fs::read_to_string(meta.join("top").join(format!("{ws}.json"))).ok()?;
-            let name = serde_json::from_str::<Value>(&priority)
-                .ok()?
-                .get("priority")?
-                .as_str()?
-                .to_owned();
+            let name = tops.get(ws)?.get("priority")?.as_str()?.to_owned();
             (!name.is_empty()).then(|| (ws.clone(), name))
         })
         .collect()
@@ -202,6 +198,7 @@ pub struct SystemPriority<'c> {
     /// The usage pass's scan of this tick, when there was one: the same processes without a second
     /// `/proc` read.
     shared: Option<Vec<EnvProc>>,
+    tops: TopStore,
 }
 
 /// None when a process lacks its `stat` fields (the `ps` path).
@@ -247,7 +244,14 @@ impl<'c> SystemPriority<'c> {
             classes: priority::Class::from_config(layers.check_classes()),
             cache,
             shared,
+            tops: TopStore::default(),
         })
+    }
+
+    #[must_use]
+    pub fn holding(mut self, tops: TopStore) -> Self {
+        self.tops = tops;
+        self
     }
 }
 
@@ -260,7 +264,7 @@ impl priority::Config for SystemPriority<'_> {
     }
 
     fn classes(&self) -> Vec<(String, String)> {
-        live_classes(&self.meta, now_ms())
+        live_classes(&self.meta, &self.tops, now_ms())
     }
 
     fn priority_classes(&self) -> Vec<priority::Class> {
@@ -325,6 +329,12 @@ impl priority::Effects for SystemPriority<'_> {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Seen<'a> {
+    pub shared: Option<&'a [ProcInfo]>,
+    pub tops: &'a TopStore,
+}
+
 /// One priority pass.
 ///
 /// # Errors
@@ -335,9 +345,10 @@ pub fn run(
     meta: &Path,
     rt: &Handle,
     cache: &Mutex<ProcCache>,
-    shared: Option<&[ProcInfo]>,
+    seen: Seen<'_>,
 ) -> Result<priority::Report, pass::Failure> {
-    let mut deps = SystemPriority::new(root, meta, rt, cache, shared.and_then(env_procs_of))?;
+    let mut deps = SystemPriority::new(root, meta, rt, cache, seen.shared.and_then(env_procs_of))?
+        .holding(seen.tops.clone());
     priority::apply(&mut deps).ok_or_else(|| "could not list processes".into())
 }
 
@@ -371,7 +382,7 @@ mod tests {
     fn only_live_workspaces_with_a_known_class_get_a_target() {
         let tmp = tempfile::tempdir().unwrap();
         let meta = tmp.path();
-        fs::create_dir_all(meta.join("top")).unwrap();
+        let tops = TopStore::default();
         fs::write(
             meta.join("state.json"),
             r#"{"version":1,"workspaces":{"live":{},"ice":{"iceboxed":{"since":"x"}},"gone":{"removing":{"since":"2100-01-01T00:00:00Z"}},"new":{},"blank":{}}}"#,
@@ -383,11 +394,11 @@ mod tests {
             ("gone", r#"{"priority":"low"}"#),
             ("blank", r#"{"priority":""}"#),
         ] {
-            fs::write(meta.join("top").join(format!("{ws}.json")), cache).unwrap();
+            tops.offer(ws, serde_json::from_str(cache).unwrap());
         }
         let now = 4_102_444_800_000;
         assert_eq!(
-            live_classes(meta, now),
+            live_classes(meta, &tops, now),
             [("live".to_owned(), "low".to_owned())]
         );
     }

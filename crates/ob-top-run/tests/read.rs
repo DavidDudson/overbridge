@@ -22,10 +22,6 @@ fn fixture(root: &Path) {
         &root.join(".overbridge/state.json"),
         r#"{"version":1,"workspaces":{"w1":{"repos":{"api":{"branch":"feat/12-dark","pr":7}}}}}"#,
     );
-    put(
-        &root.join(".overbridge/top/w1.json"),
-        r#"{"headline":"12 Add dark mode","links":[],"at":1}"#,
-    );
     put(&root.join(".overbridge/pr-view/w1/api.pr7.json"), "{}");
     put(
         &root.join("w1/api/overbridge.yml"),
@@ -40,8 +36,12 @@ fn fixture(root: &Path) {
     );
 }
 
+fn held(ws: &str) -> Option<serde_json::Value> {
+    (ws == "w1").then(|| json!({"headline": "12 Add dark mode", "links": [], "at": 1}))
+}
+
 #[test]
-fn a_workspace_is_read_from_its_files() {
+fn a_workspace_is_read_from_its_files_and_the_held_top() {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = fs::canonicalize(dir.path()).expect("root");
 
@@ -52,7 +52,7 @@ fn a_workspace_is_read_from_its_files() {
         name: None,
     };
     let scope = workspace_scope(&env, "w1");
-    let sys = System::new(&env, &|ws| ws == "w1", &|| None);
+    let sys = System::new(&env, &|ws| ws == "w1", &|| None, &held);
     let got = sys.snapshot("w1", &scope);
     let at = root.display();
     let want: Snapshot = serde_json::from_value(json!({
@@ -89,7 +89,8 @@ fn a_repo_whose_config_cannot_be_read_is_reported_on_the_message_row() {
         cwd: root,
         name: None,
     };
-    let got = System::new(&env, &|_| false, &|| None).snapshot("w1", &workspace_scope(&env, "w1"));
+    let got =
+        System::new(&env, &|_| false, &|| None, &held).snapshot("w1", &workspace_scope(&env, "w1"));
     let message = got.message.expect("a message");
 
     assert_eq!(message.starts_with("api: "), true, "{message}");

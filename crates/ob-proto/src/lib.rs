@@ -11,9 +11,11 @@ pub mod extra;
 pub mod gui;
 pub mod history;
 pub mod hook;
+pub mod identity;
 pub mod schema;
 pub mod state;
 pub mod tools;
+pub mod wire;
 
 pub use doc::Doc;
 pub use extra::Extra;

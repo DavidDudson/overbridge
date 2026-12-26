@@ -9,6 +9,14 @@ mod cases {
     use ob_sidebar_run::{Claim, GitFacts, Probe};
     use serde_json::json;
 
+    fn held(meta: std::path::PathBuf) -> impl Fn(&str) -> Option<serde_json::Value> {
+        move |ws| {
+            let text = std::fs::read_to_string(meta.join(format!("top/{ws}.json"))).ok()?;
+
+            serde_json::from_str(&text).ok()
+        }
+    }
+
     /// Fake git: a tree is dirty, unpushed or stashed when its path ends in the word; commits past is fixed.
     struct Fake {
         past: Option<u32>,
@@ -74,7 +82,8 @@ mod cases {
                 self.dir.path().join("root"),
                 Box::new(move |ws| (ws == "ws").then(|| claims.clone())),
                 Box::new(|_| Some("main".to_owned())),
-            );
+            )
+            .holding(Box::new(held(self.dir.path().join("meta"))));
 
             reads.facts(if repos.is_empty() { "gone" } else { "ws" })
         }

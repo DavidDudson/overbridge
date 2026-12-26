@@ -12,7 +12,7 @@
       "agent/ws1.json": "{\"state\":\"end\",\"at\":<ms>,\"since\":<ms>,\"reason\":\"other\"}",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"SessionEnd\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

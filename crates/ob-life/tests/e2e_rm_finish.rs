@@ -101,6 +101,7 @@ fn begin(
         now_ms: 1_900_000_000_000,
         mux: &client,
         spawn: &spawn,
+        top: &|_| None,
     };
     let done = begin_removal(
         &env(world),

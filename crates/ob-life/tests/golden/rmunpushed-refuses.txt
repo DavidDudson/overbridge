@@ -70,7 +70,6 @@ overbridge: w1 has unpushed or unmerged commits (use --force to discard)
 ./.overbridge/tmp/w1/scratch
 ./.overbridge/tmp/w1/scratch/note
 ./.overbridge/top
-./.overbridge/top/w1.json
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
 ./.overbridge/ws-names

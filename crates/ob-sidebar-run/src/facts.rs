@@ -47,6 +47,7 @@ pub struct Claim {
 type Claims<'a> = dyn Fn(&str) -> Option<Vec<Claim>> + 'a;
 /// A repo's default branch.
 type Base<'a> = dyn Fn(&str) -> Option<String> + 'a;
+type Top<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 
 pub struct GitFacts<'a, P: Probe> {
     probe: P,
@@ -54,6 +55,7 @@ pub struct GitFacts<'a, P: Probe> {
     root: PathBuf,
     claims: Box<Claims<'a>>,
     base: Box<Base<'a>>,
+    top: Box<Top<'a>>,
 }
 
 impl<P: Probe> std::fmt::Debug for GitFacts<'_, P> {
@@ -83,7 +85,14 @@ impl<'a, P: Probe> GitFacts<'a, P> {
             root,
             claims,
             base,
+            top: Box::new(|_| None),
         }
+    }
+
+    #[must_use]
+    pub fn holding(mut self, top: Box<Top<'a>>) -> Self {
+        self.top = top;
+        self
     }
 
     /// None when its claims cannot be read.
@@ -116,10 +125,7 @@ impl<'a, P: Probe> GitFacts<'a, P> {
             open: false,
             merged: None,
         };
-        let Some(raw) = std::fs::read_to_string(self.meta.join("top").join(format!("{ws}.json")))
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        else {
+        let Some(raw) = (self.top)(ws) else {
             return none;
         };
 

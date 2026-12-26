@@ -1,7 +1,6 @@
 //! The facts read for one workspace before its card is built.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -19,12 +18,14 @@ type HeadTime<'a> = dyn Fn(&Path) -> Option<f64> + 'a;
 /// The smallest `icebox.idle-days` among a workspace's repos.
 type IdleDays<'a> = dyn Fn(&str) -> Option<f64> + 'a;
 type Machine<'a> = dyn Fn() -> Option<Rc<Value>> + 'a;
+type Top<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 
 pub struct Inputs<'a> {
     pub now_ms: Box<Clock<'a>>,
     pub head_time: Box<HeadTime<'a>>,
     pub idle_days: Box<IdleDays<'a>>,
     pub machine: Box<Machine<'a>>,
+    pub top: Box<Top<'a>>,
 }
 
 impl std::fmt::Debug for Inputs<'_> {
@@ -44,14 +45,6 @@ impl std::fmt::Debug for CardFactsReader<'_> {
         out.debug_struct("CardFactsReader")
             .field("meta", &self.meta)
             .finish_non_exhaustive()
-    }
-}
-
-fn text_in(path: &Path) -> FileText {
-    match std::fs::read_to_string(path) {
-        Ok(text) => FileText::Text(text),
-        Err(why) if why.kind() == ErrorKind::NotFound => FileText::Missing,
-        Err(why) => FileText::Unreadable(why.to_string()),
     }
 }
 
@@ -217,7 +210,8 @@ impl<'a> CardFactsReader<'a> {
     #[must_use]
     pub fn facts(&self, ws: &str, record: &Value) -> CardFacts {
         let now = (self.inputs.now_ms)();
-        let file = text_in(&self.meta.join("top").join(format!("{ws}.json")));
+        let file = (self.inputs.top)(ws)
+            .map_or(FileText::Missing, |held| FileText::Text(held.to_string()));
         let (cache, cache_fault) = read_top_cache(&file);
         let raw = match &file {
             FileText::Text(text) if cache_fault.is_none() => {

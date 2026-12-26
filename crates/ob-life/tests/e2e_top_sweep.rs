@@ -5,10 +5,12 @@
 
 mod common;
 mod exe;
+mod fake_top;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use common::{Ran, Res, World, drive, world};
+use common::{Opts, Ran, Res, World, drive, drive_with, world};
+use fake_top::FakeTop;
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -116,12 +118,18 @@ fn sweep_in(world: &World, extra: &[(&str, &str)]) -> Res<Ran> {
     let own = own.to_string_lossy().into_owned();
     let mux = Client::new(NoTmux, Options::default());
 
-    drive(
+    let obd = FakeTop::serving(world.root.join(".overbridge/top"))?;
+
+    drive_with(
         world,
         None,
         &["top".to_owned(), "sweep".to_owned()],
         &mux,
-        &[&[("OVERBRIDGE_SELF", own.as_str())], extra].concat(),
+        Opts {
+            extra: &[&[("OVERBRIDGE_SELF", own.as_str())], extra].concat(),
+            obd: Some(&obd.api),
+            ..Opts::default()
+        },
     )
 }
 
@@ -239,6 +247,27 @@ fn a_merged_clean_workspace_starts_removing_and_a_marked_one_follows() -> Res<()
         json!("cleanup")
     );
     assert_eq!(after["workspaces"]["w1"].get("removalBlocked"), None);
+
+    Ok(())
+}
+
+#[test]
+fn a_merge_only_a_leftover_file_reports_removes_nothing_without_a_server() -> Res<()> {
+    let world = world("")?;
+    merged_w1(&world)?;
+    pushed(&world)?;
+    let mux = Client::new(NoTmux, Options::default());
+
+    let ran = drive(
+        &world,
+        None,
+        &["top".to_owned(), "sweep".to_owned()],
+        &mux,
+        &[("OVERBRIDGE_SELF", "true")],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(state(&world)?["workspaces"]["w1"].get("removing"), None);
 
     Ok(())
 }

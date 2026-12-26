@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 12] = [
+const WATCHED_DIRS: [&str; 11] = [
     "",
     "agent",
     "diff-panel",
@@ -22,7 +22,6 @@ const WATCHED_DIRS: [&str; 12] = [
     "requests",
     "review-held",
     "review-progress",
-    "top",
     "turn",
 ];
 
@@ -96,7 +95,7 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "decorators" if name.ends_with("@tickets.json") || name.ends_with(".refresh.json") => {
             vec!["worklist".to_owned()]
         }
-        "top" | "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
+        "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
         "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
@@ -468,13 +467,13 @@ mod tests {
     #[case("check-queue", "000000000000001-2.json", &["checks"])]
     #[case("check-queue", "order.state", &["checks"])]
     #[case("check-queue", ".order.state.tmp", &[])]
-    #[case("top", "ws1.json", &["sidebar"])]
+    #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("decorators", "a.b.json", &["sidebar"])]
     #[case("decorators", "a.started.json", &[])]
     #[case("decorators", "a@tickets.json", &["worklist"])]
     #[case("decorators", "a@tickets.started.json", &[])]
     #[case("decorators", "a.refresh.json", &["worklist"])]
-    #[case("top", "ws1.json.tmp", &[])]
+    #[case("top", "ws1.json", &[])]
     #[case(
         "review-held",
         "app.js-review-3.json",

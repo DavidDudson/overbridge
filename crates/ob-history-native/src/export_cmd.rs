@@ -163,6 +163,15 @@ pub(crate) struct Ports<'a> {
     clock: &'a dyn Fn() -> f64,
     slug: &'a dyn Fn(&Path) -> Option<String>,
     gh: Gh<'a>,
+    pub(crate) tops: &'a crate::Tops<'a>,
+}
+
+fn linked_of(meta: &Path, name: &str, now: f64, lookup: Lookup<'_>) -> Option<Value> {
+    links_of(meta, Some(name), now, lookup, true)
+        .ok()
+        .and_then(|value| value.into_iter().next())
+        .map(|(_, line)| line)
+        .or_else(|| crate::links::snapshot(meta, name))
 }
 
 /// `argv` is the whole command line, `stats export` first.
@@ -173,7 +182,12 @@ pub(crate) fn serve_export(
     ports: Ports<'_>,
     generator: &str,
 ) -> Served {
-    let Ports { clock, slug, gh } = ports;
+    let Ports {
+        clock,
+        slug,
+        gh,
+        tops,
+    } = ports;
     let now = clock();
     let (Some("stats"), Some("export")) = (
         argv.first().map(String::as_str),
@@ -207,11 +221,16 @@ pub(crate) fn serve_export(
         .map(|name| {
             let online: Option<Gh<'_>> = if flags.offline { None } else { Some(gh) };
 
-            links_of(meta, Some(name), now, Lookup { slug, gh: online }, true)
-                .ok()
-                .and_then(|value| value.into_iter().next())
-                .map(|(_, line)| line)
-                .or_else(|| crate::links::snapshot(meta, name))
+            linked_of(
+                meta,
+                name,
+                now,
+                Lookup {
+                    slug,
+                    gh: online,
+                    tops,
+                },
+            )
         })
         .collect();
     let workspaces: Vec<Workspace<'_>> = names
@@ -247,6 +266,12 @@ pub(crate) fn serve_export(
     });
     let text: String = lines.iter().map(|line| line.to_string() + "\n").collect();
 
+    deliver(meta, &flags, text, now, clock)
+}
+
+fn deliver(meta: &Path, flags: &Args, text: String, now: f64, clock: &dyn Fn() -> f64) -> Served {
+    let count = text.lines().count();
+
     if flags.out.as_deref() == Some("-") {
         return Served {
             code: 0,
@@ -269,7 +294,7 @@ pub(crate) fn serve_export(
             offline: flags.offline,
             started: now,
             ended: clock(),
-            lines: lines.len(),
+            lines: count,
         };
 
         record_status(meta, &done);
@@ -277,12 +302,12 @@ pub(crate) fn serve_export(
     Served {
         code: 0,
         out: String::new(),
-        err: format!("wrote {} lines to {}\n", lines.len(), path.display()),
+        err: format!("wrote {} lines to {}\n", count, path.display()),
     }
 }
 
 #[must_use]
-pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
+pub fn serve_export_cli(argv: &[String], meta: &Path, tops: &crate::Tops<'_>) -> Served {
     let version = std::env::var("OVERBRIDGE_VERSION")
         .ok()
         .filter(|value| !value.is_empty())
@@ -297,6 +322,7 @@ pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
             clock: &now_ms,
             slug: &remote_slug,
             gh: &run_gh,
+            tops,
         },
         &format!("overbridge {version}"),
     )
@@ -345,6 +371,7 @@ mod tests {
                 clock: &ticking(start),
                 slug: &|_| Some("o/r".to_owned()),
                 gh,
+                tops: &|_| None,
             },
             "overbridge test",
         )

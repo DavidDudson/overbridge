@@ -82,7 +82,6 @@ overbridge: w1 is not finished (no merged or open PR, no live cleanup mark, and 
 ./.overbridge/tmp/w1/scratch
 ./.overbridge/tmp/w1/scratch/note
 ./.overbridge/top
-./.overbridge/top/w1.json
 ./.overbridge/workspaces
 ./.overbridge/workspaces/w1.settings.json
 ./bin

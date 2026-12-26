@@ -1,12 +1,14 @@
 //! Every case in `golden/cases.txt` over a fresh fixture root, compared with the output and `state.json` frozen beside it.
 
 mod common;
+mod fake_top;
 
 use std::fmt::Write as _;
 
 use std::path::{Path, PathBuf};
 
-use common::{Res, drive, golden_dir, world};
+use common::{Opts, Res, drive, drive_with, golden_dir, world};
+use fake_top::FakeTop;
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
@@ -410,6 +412,21 @@ fn case_line(name: &str) -> Res<String> {
         .ok_or_else(|| "no such case in cases.txt".into())
 }
 
+fn session_of<'run>(
+    [is_up, is_tab]: [bool; 2],
+    stub: &'run dyn ob_life::Session,
+    gone: &'run dyn ob_life::Session,
+    none: &'run dyn ob_life::Session,
+) -> &'run dyn ob_life::Session {
+    if is_up {
+        stub
+    } else if is_tab {
+        gone
+    } else {
+        none
+    }
+}
+
 /// The case named `name`, run over a fresh fixture root and compared with its golden.
 fn check_case(name: &str) -> Res<()> {
     let line = case_line(name)?;
@@ -430,13 +447,7 @@ fn check_case(name: &str) -> Res<()> {
     let root = world.root.to_str().ok_or("root is not UTF-8")?;
     let is_up = name.starts_with("up") || name.starts_with("gui");
     let (stub, heard) = stub_tmux(name, &world.root);
-    let mux: &dyn ob_life::Session = if is_up {
-        &stub
-    } else if is_tab {
-        &gone
-    } else {
-        &none
-    };
+    let mux = session_of([is_up, is_tab], &stub, &gone, &none);
     let package = package_dir().canonicalize()?;
     let package = package.to_str().ok_or("package is not UTF-8")?;
     let wants_home = ["add", "new", "thawdrop", "checkout", "rm", "start"]
@@ -486,12 +497,21 @@ fn check_case(name: &str) -> Res<()> {
             .into_iter()
             .flatten(),
     );
-    let got = drive(
-        &world,
-        (bound != "-").then_some(bound),
-        &words(args),
-        mux,
-        &extra,
+    let obd = name
+        .starts_with("rm")
+        .then(|| FakeTop::serving(world.root.join(".overbridge/top")))
+        .transpose()?;
+    let bound = (bound != "-").then_some(bound);
+    let got = obd.as_ref().map_or_else(
+        || drive(&world, bound, &words(args), mux, &extra),
+        |served| {
+            let opts = Opts {
+                extra: &extra,
+                obd: Some(&served.api),
+                ..Opts::default()
+            };
+            drive_with(&world, bound, &words(args), mux, opts)
+        },
     )?;
     let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
     let files = case_files(name, &world.root, &heard.borrow())?;

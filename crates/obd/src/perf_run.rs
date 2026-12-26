@@ -18,6 +18,7 @@ use crate::events::Events;
 use crate::files::meta_dir;
 use crate::handler::Reply;
 use crate::perf_view::PerfViews;
+use crate::top_store::TopStore;
 
 pub(crate) const ROUTE: &str = "/refresh/perf";
 
@@ -31,6 +32,7 @@ struct Inner {
     last_error: Mutex<Option<String>>,
     views: PerfViews,
     analytics: OnceLock<AnalyticsHandle>,
+    tops: OnceLock<TopStore>,
 }
 
 #[derive(Clone)]
@@ -57,6 +59,7 @@ impl PerfHandle {
                 last_error: Mutex::new(None),
                 views: PerfViews::default(),
                 analytics: OnceLock::new(),
+                tops: OnceLock::new(),
             }),
         }
     }
@@ -64,6 +67,12 @@ impl PerfHandle {
     #[must_use]
     pub(crate) fn reading(self, analytics: AnalyticsHandle) -> Self {
         drop(self.inner.analytics.set(analytics));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn holding(self, tops: TopStore) -> Self {
+        drop(self.inner.tops.set(tops));
         self
     }
 
@@ -130,10 +139,17 @@ impl Inner {
         let inner = Arc::clone(&self);
         let built = tokio::task::spawn_blocking(move || {
             let analytics = inner.analytics.get().filter(|found| found.caught_up());
+            let tops = |ws: &str| {
+                let held = inner.tops.get()?.get(ws)?;
+
+                Some(Value::clone(&held))
+            };
             let text = analytics
                 .map_or_else(
-                    || ob_history_native::fold_perf(&meta, ob_task::counts_of),
-                    |logs| ob_history_native::fold_perf_from(&meta, logs, ob_task::counts_of),
+                    || ob_history_native::fold_perf(&meta, ob_task::counts_of, &tops),
+                    |logs| {
+                        ob_history_native::fold_perf_from(&meta, logs, ob_task::counts_of, &tops)
+                    },
                 )
                 .map_err(|why| why.0)?;
 

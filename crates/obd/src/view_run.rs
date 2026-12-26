@@ -2,7 +2,7 @@
 //!
 //! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`,
 //! `top/<ws>`, `worklist`, `prs/<kind>`, `held/<ws>`) are read on a blocking thread from the meta
-//! directory; `stats` and `review` are built by `view_extra`, `apps` from `view_apps`'s reads.
+//! directory, with top data from obd's memory; `stats` and `review` are built by `view_extra`, `apps` from `view_apps`'s reads.
 //! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502
 //! `{error}`.
 
@@ -14,7 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_cli::{Env, GitCli};
 use ob_prlist::Lists;
 use ob_proto::gui::{BindingRow, Bindings, Restore, WorkRow};
-use ob_view::read::{Probe, Settings, ViewError, pid_alive, view_with};
+use ob_view::read::{Probe, Settings, Tops, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
 use serde_json::{Value, json};
@@ -205,7 +205,7 @@ pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
 }
 
 /// Read on a blocking thread; none when the view cannot be built.
-pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
+pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<Value> {
     let meta = Arc::clone(&handle.meta);
     let root = handle.root.clone();
     let rest = rest.to_owned();
@@ -216,13 +216,11 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str) -> Option<Value> {
             alive: &pid_alive,
         };
 
-        let mut model = view_with(
-            &meta,
-            &rest,
-            probe,
-            &Settings::of(&root_config(&root)),
-            &|rows| facts_of(&root, rows),
-        )
+        let mut settings = Settings::of(&root_config(&root));
+        settings.tops = tops;
+        let mut model = view_with(&meta, &rest, probe, &settings, &|rows| {
+            facts_of(&root, rows)
+        })
         .ok()?;
         with_settings(&root, &meta, &rest, &mut model);
 
@@ -239,6 +237,7 @@ pub(crate) async fn answer(
     rest: String,
     worklist: Option<Arc<Value>>,
     lists: Lists,
+    tops: Tops,
 ) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
 
@@ -264,6 +263,7 @@ pub(crate) async fn answer(
                 let mut settings = Settings::of(&root_config(&root));
                 settings.worklist = worklist;
                 settings.lists = lists;
+                settings.tops = tops;
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {
                     facts_of(&root, rows)
@@ -398,12 +398,35 @@ mod tests {
         std::fs::create_dir_all(&meta).expect("meta");
         std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
         let handle = ViewHandle::new(dir.path());
-        let missing = answer(&handle, "turns/w9".to_owned(), None, Lists::default())
-            .await
-            .expect("reply");
-        let sidebar = answer(&handle, "sidebar".to_owned(), None, Lists::default())
-            .await
-            .expect("reply");
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"version":1,"workspaces":{"w1":{}}}"#,
+        )
+        .expect("state");
+        let held = Tops::from([(
+            "w1".to_owned(),
+            Arc::new(json!({ "at": 5, "title": "held title", "links": [] })),
+        )]);
+        let seen = read(&handle, "top/w1", held).await.expect("top");
+        assert!(seen.to_string().contains("\"at\":5"), "{seen}");
+        let missing = answer(
+            &handle,
+            "turns/w9".to_owned(),
+            None,
+            Lists::default(),
+            Tops::default(),
+        )
+        .await
+        .expect("reply");
+        let sidebar = answer(
+            &handle,
+            "sidebar".to_owned(),
+            None,
+            Lists::default(),
+            Tops::default(),
+        )
+        .await
+        .expect("reply");
 
         assert_eq!(
             (missing.status, missing.body, sidebar.status),

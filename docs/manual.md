@@ -2247,7 +2247,7 @@ Each workspace's `.claude/settings.json` registers `overbridge hook` for `Sessio
 - The hook never blocks or fails the agent and loads none of the rest of the CLI.
 - A `busy` state with no update for 10 minutes (the agent died mid-turn) and any state older than a day show as unknown.
 
-When the top panel's cache is over a minute old, the hook asks the server (below) to refresh it, without waiting. With no server running it starts one `overbridge top refresh` in the background, at most once per 30 seconds.
+At most once a minute per workspace, the hook asks the server (below) to refresh the top panel's data, without waiting. With no server running it starts one `overbridge top refresh` in the background, at most once per 30 seconds.
 
 An agent that stops right after an *automatic* compaction (`PreCompact` with trigger `auto`, then `Stop` with no
 tool call or prompt between) is restarted: the `Stop` hook blocks the stop once with a "continue where you left off"
@@ -2548,8 +2548,8 @@ A REPL script that makes `CHAIN_AT` (30) Bash calls, failed ones included, gets 
 
 `overbridge serve` runs `obd`, one long-running daemon per workspaces root. It owns the top-panel refresh: the panel,
 the agent hook and the merged-PR sweep all ask it, so three triggers on one workspace inside a minute cause one
-refresh, and no child process is started per refresh. Panes still read `top/<ws>.json`, so the server is a faster
-writer, not a dependency for drawing.
+refresh, and no child process is started per refresh. The server keeps the top data in memory: with it down, panes
+show the data as unknown, and after a restart each workspace is unknown until its next refresh.
 
 - Clients start it on demand (at most once per 30 s) and it exits after 10 minutes with no request. It listens on
   `<meta>/server.sock` (mode 0600; under `$XDG_RUNTIME_DIR` when that path is too long), pid in `<meta>/server.pid`

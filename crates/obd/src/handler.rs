@@ -37,8 +37,9 @@ use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
+use crate::top_store::{self, TopStore};
 use crate::upstream::Upstream;
-use crate::version::{BuildId, PROTOCOL, parse_build_time, should_replace};
+use crate::version::{BuildId, PROTOCOL, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
@@ -79,6 +80,7 @@ pub struct Core {
     apps_usage: UsageLease,
     worklist_store: WorklistStore,
     prlists: PrListStore,
+    tops: TopStore,
     machine: Arc<MachineStore>,
     view: OnceLock<ViewHandle>,
     sweep: OnceLock<SweepHandle>,
@@ -114,6 +116,10 @@ impl Core {
         self.upstream.as_ref()
     }
 
+    pub(crate) fn stamp(&self) -> Option<String> {
+        self.id.stamp()
+    }
+
     #[must_use]
     pub fn new(id: BuildId, pid: u32, started: Instant, upstream: Option<Upstream>) -> Self {
         Self {
@@ -137,6 +143,7 @@ impl Core {
             apps_usage: UsageLease::default(),
             worklist_store: WorklistStore::default(),
             prlists: PrListStore::default(),
+            tops: TopStore::default(),
             machine: Arc::default(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
@@ -303,6 +310,11 @@ impl Core {
     #[must_use]
     pub(crate) const fn worklist_store(&self) -> &WorklistStore {
         &self.worklist_store
+    }
+
+    #[must_use]
+    pub const fn tops(&self) -> &TopStore {
+        &self.tops
     }
 
     #[must_use]
@@ -505,6 +517,8 @@ pub enum Route {
     WorklistResult,
     PrListRows,
     PrListResult,
+    TopData,
+    TopResult,
     /// `POST /refresh/top/<ws>`.
     Top,
     /// `POST /refresh/perf`.
@@ -557,7 +571,7 @@ fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     {
         let client = BuildId {
             version: theirs.to_owned(),
-            build_time: parse_build_time(header(headers, BUILD_HEADER)),
+            build_time: BuildId::parse_time(header(headers, BUILD_HEADER)),
         };
         if should_replace(&client, &core.id) {
             core.drain();
@@ -605,6 +619,8 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, item) if prlist_store::result_kind(item).is_some() => {
             Some(Route::PrListResult)
         }
+        (&Method::GET, item) if top_store::view_path(item).is_some() => Some(Route::TopData),
+        (&Method::POST, item) if top_store::result_ws(item).is_some() => Some(Route::TopResult),
         _ => report_route(core, method, path),
     }
 }

@@ -18,12 +18,14 @@ use crate::usage::{fresh, parse_usage, usage_title};
 /// Whether a workspace can be wiped now. Supplied by the front: the check lives above this crate.
 pub type Cleanable<'cleanable> = &'cleanable dyn Fn(&str) -> bool;
 pub type Sample<'sample> = &'sample dyn Fn() -> Option<Value>;
+pub type Tops<'tops> = &'tops dyn Fn(&str) -> Option<Value>;
 
 pub struct System<'sys> {
     env: &'sys Env,
     root: RefCell<RootCache<'static>>,
     cleanable: Cleanable<'sys>,
     sample: Sample<'sys>,
+    tops: Tops<'sys>,
 }
 
 impl std::fmt::Debug for System<'_> {
@@ -44,10 +46,9 @@ fn json_file(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// The top cache of `ws`: empty when the file is missing, unreadable or not what the panes accept.
 #[must_use]
-pub fn read_cache(meta: &Path, ws: &str) -> Cache {
-    let Some(raw) = json_file(&meta.join("top").join(format!("{ws}.json"))) else {
+pub fn read_cache(held: Option<Value>) -> Cache {
+    let Some(raw) = held else {
         return Cache::default();
     };
 
@@ -159,12 +160,18 @@ fn app_read(
 
 impl<'sys> System<'sys> {
     #[must_use]
-    pub fn new(env: &'sys Env, cleanable: Cleanable<'sys>, sample: Sample<'sys>) -> Self {
+    pub fn new(
+        env: &'sys Env,
+        cleanable: Cleanable<'sys>,
+        sample: Sample<'sys>,
+        tops: Tops<'sys>,
+    ) -> Self {
         Self {
             env,
             root: RefCell::new(RootCache::new(env.root.join("config.yml"))),
             cleanable,
             sample,
+            tops,
         }
     }
 
@@ -194,12 +201,12 @@ impl<'sys> System<'sys> {
             },
         };
 
-        snapshot(ws, scope, &read_cache(&self.env.meta(), ws), self, &extras)
+        snapshot(ws, scope, &self.cache(ws), self, &extras)
     }
 
     #[must_use]
     pub fn cache(&self, ws: &str) -> Cache {
-        read_cache(&self.env.meta(), ws)
+        read_cache((self.tops)(ws))
     }
 }
 

@@ -1,7 +1,7 @@
 use rstest::rstest;
 use std::cell::RefCell;
 
-use super::manifest::Receipt;
+use super::manifest::{Kind, Metric, Receipt};
 use super::*;
 use crate::pr_thread::Held;
 
@@ -165,7 +165,7 @@ fn refuses_before_calling_gh(#[case] config: &str, #[case] args: &[&str], #[case
 }
 
 #[test]
-fn a_benchmark_renders_medians_change_and_chart() {
+fn a_benchmark_of_one_number_renders_a_table_and_no_chart() {
     let receipt: Receipt = serde_json::from_str(
         r#"{"id":"P","title":"Load","kind":"perf","setup":"10k rows","metrics":[{"name":"load","unit":"ms","better":"lower","before":[210,200,190],"after":[100,90,110]}]}"#,
     )
@@ -176,6 +176,7 @@ fn a_benchmark_renders_medians_change_and_chart() {
         evidence: Evidence::Perf {
             setup: "10k rows",
             metrics: &receipt.metrics,
+            chart: None,
         },
     }]);
 
@@ -185,7 +186,48 @@ fn a_benchmark_renders_medians_change_and_chart() {
         ),
         "{document}"
     );
-    assert!(document.contains("bar [200, 100]"), "{document}");
+    assert!(!document.contains("mermaid"), "{document}");
+}
+
+#[rstest]
+#[case::two_metrics(&["lower", "lower"], None, None)]
+#[case::mixed_directions(&["lower", "lower", "higher"], None, None)]
+#[case::three_metrics(
+    &["lower", "lower", "lower"],
+    None,
+    Some("x-axis [\"m2\", \"m1\", \"m0\"]\n  y-axis 0 --> 165\n  bar [25, 50, 150]")
+)]
+#[case::own_chart(&["lower", "lower", "lower"], Some("gantt"), Some("```mermaid\ngantt\n```"))]
+fn a_benchmark_charts_only_what_the_table_cannot_show(
+    #[case] directions: &[&str],
+    #[case] own: Option<&str>,
+    #[case] shown: Option<&str>,
+) {
+    let metrics: Vec<Metric> = directions
+        .iter()
+        .zip([50, 150, 25])
+        .enumerate()
+        .map(|(at, (better, after))| {
+            let name = format!("m{}", [1, 0, 2].get(at).expect("name"));
+            serde_json::from_value(serde_json::json!({"name": name, "unit": "ms",
+                "better": better, "before": [100], "after": [after]}))
+            .expect("metric")
+        })
+        .collect();
+    let document = markdown(&[Section {
+        title: "Load",
+        kind: Kind::Perf,
+        evidence: Evidence::Perf {
+            setup: "10k rows",
+            metrics: &metrics,
+            chart: own.map(str::to_owned),
+        },
+    }]);
+
+    match shown {
+        Some(shown) => assert!(document.contains(shown), "{document}"),
+        None => assert!(!document.contains("mermaid"), "{document}"),
+    }
 }
 
 #[rstest]

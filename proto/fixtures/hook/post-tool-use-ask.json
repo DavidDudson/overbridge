@@ -33,7 +33,7 @@
       "asks/ws1.jsonl": "{\"at\":<ms>,\"event\":\"answered\",\"id\":\"t9\",\"answers\":[{\"answer\":\"Yes\"}]}\n",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUse\",\"tool\":\"AskUserQuestion\",\"id\":\"t9\",\"out\":3,\"lines\":1}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

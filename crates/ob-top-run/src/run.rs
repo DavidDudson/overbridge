@@ -213,7 +213,8 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
                 return Some(1);
             };
             let never = |_: &str| false;
-            let snap = System::new(env, &never, &|| None).snapshot(&ws, &workspace_scope(env, &ws));
+            let snap = System::new(env, &never, &|| None, io.tops)
+                .snapshot(&ws, &workspace_scope(env, &ws));
 
             match serde_json::to_string(&menu(&snap, (io.kept)(&ws), &on_path, io.prs)) {
                 Ok(text) => {
@@ -238,7 +239,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
                 return Some(1);
             };
             let never = |_: &str| false;
-            let system = System::new(env, &never, &|| None);
+            let system = System::new(env, &never, &|| None, io.tops);
             let scope = workspace_scope(env, &ws);
             let found = custom_button_for(&ws, &scope, &system.cache(&ws), &system, (&repo, &id));
             let done = run_button(found, &repo, &id, &Detached);
@@ -272,6 +273,7 @@ pub fn run(env: &Env, args: &[String], io: &mut RunIo<'_>) -> Option<i32> {
                 remove: io.remove,
                 cleanable: io.cleanable,
                 sample: io.sample,
+                tops: io.tops,
                 panel: None,
             });
             let mut pane = TopPane::new(machine, &ws, false, None);

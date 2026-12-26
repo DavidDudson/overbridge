@@ -8,6 +8,14 @@ mod cases {
     use ob_bindings::KeyBinding;
     use ob_sidebar::{BindingHost as _, BusyVerb, Footer, Input};
     use ob_sidebar_run::{Facts, MuxBindings, own_item};
+
+    fn held(meta: std::path::PathBuf) -> impl Fn(&str) -> Option<serde_json::Value> {
+        move |ws| {
+            let text = std::fs::read_to_string(meta.join(format!("top/{ws}.json"))).ok()?;
+
+            serde_json::from_str(&text).ok()
+        }
+    }
     use pretty_assertions::assert_eq;
 
     fn binding(
@@ -188,7 +196,7 @@ mod cases {
 
         std::fs::create_dir_all(&top).expect("folder");
 
-        let item = own_item(dir.path(), "me");
+        let item = own_item(held(dir.path().to_path_buf()), "me");
 
         assert_eq!(item(), None);
         std::fs::write(

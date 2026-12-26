@@ -18,7 +18,7 @@
       "agent/ws1.tooling/t1": "",
       "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PreToolUse\",\"tool\":\"Bash\",\"id\":\"t1\",\"cls\":\"other\",\"label\":\"ls\",\"pattern\":\"ls\"}\n",
       "server.start": "",
-      "top/ws1.refresh": ""
+      "top-refresh/ws1": ""
     }
   }
 }

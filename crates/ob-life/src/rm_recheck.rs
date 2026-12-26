@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::add::lookup_repo;
 use crate::next::{count_proposals, live_state};
 use crate::rm::{claims_of, listed_workspaces};
-use crate::rm_cache::{Record, claimed_cache, has_merged, has_open_pr, read_top_cache};
+use crate::rm_cache::{Record, claimed_cache, has_merged, has_open_pr, top_record};
 use crate::rm_types::{Claim, tree};
 use crate::rm_unsaved::{Site, no_unsaved_work};
 use ob_proc::tree::is_orchestration_tab;
@@ -44,6 +44,7 @@ pub(crate) struct Subject<'subject> {
     pub(crate) site: &'subject Site<'subject>,
     /// The workspace's record in `state.json`.
     pub(crate) record: &'subject Record,
+    pub(crate) top: Option<&'subject Record>,
     pub(crate) now_ms: u64,
     pub(crate) git_limit: Duration,
 }
@@ -59,6 +60,8 @@ pub(crate) enum Kept {
     Unfinished,
     #[error("is no longer clean (uncommitted or unpushed work)")]
     Unsaved,
+    #[error("has unknown PRs (the server holds none)")]
+    Unknown,
 }
 
 /// Whether JavaScript reads a record field as true.
@@ -134,7 +137,10 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
         return Err(Kept::Excluded);
     }
     let git = Git::default();
-    let cache = claimed_cache(read_top_cache(&meta, site.ws), site.claims);
+    let Some(top) = subject.top else {
+        return Err(Kept::Unknown);
+    };
+    let cache = claimed_cache(top.clone(), site.claims);
     if !has_merged(&cache) && count_proposals(&meta, site.ws, &["pending", "changed"]) > 0 {
         return Err(Kept::Excluded);
     }
@@ -149,7 +155,7 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
         return Err(Kept::Unfinished);
     }
 
-    if no_unsaved_work(site, &git) {
+    if no_unsaved_work(site, &git, subject.top) {
         Ok(())
     } else {
         Err(Kept::Unsaved)
@@ -158,12 +164,17 @@ pub(crate) fn cleanable(subject: &Subject<'_>) -> Result<(), Kept> {
 
 /// Read from this machine's state and git; `false` for a workspace the state does not list or whose claims cannot be read.
 #[must_use]
-pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration) -> bool {
-    cleanup_refusal(env, ws, git_limit).is_none()
+pub fn workspace_cleanable(env: &Env, ws: &str, git_limit: Duration, held: Option<Value>) -> bool {
+    cleanup_refusal(env, ws, git_limit, held).is_none()
 }
 
 #[must_use]
-pub fn cleanup_refusal(env: &Env, ws: &str, git_limit: Duration) -> Option<String> {
+pub fn cleanup_refusal(
+    env: &Env,
+    ws: &str,
+    git_limit: Duration,
+    held: Option<Value>,
+) -> Option<String> {
     let unread = |why: String| Some(format!("{ws} cannot be read: {why}"));
     let listed = match listed_workspaces(env) {
         Ok(listed) => listed,
@@ -182,9 +193,12 @@ pub fn cleanup_refusal(env: &Env, ws: &str, git_limit: Duration) -> Option<Strin
         claims: &claims,
     };
 
+    let top = top_record(held);
+
     cleanable(&Subject {
         site: &site,
         record,
+        top: top.as_ref(),
         now_ms: now_ms(),
         git_limit,
     })
@@ -222,13 +236,12 @@ mod tests {
 
     use super::*;
 
-    fn world(state: &str, cache: &str) -> (tempfile::TempDir, Env) {
+    fn world(state: &str) -> (tempfile::TempDir, Env) {
         let dir = tempfile::tempdir().expect("tempdir");
         let meta = dir.path().join(".overbridge");
 
-        std::fs::create_dir_all(meta.join("top")).expect("top folder");
+        std::fs::create_dir_all(&meta).expect("meta");
         std::fs::write(meta.join("state.json"), state).expect("state");
-        std::fs::write(meta.join("top/w1.json"), cache).expect("cache");
         let env = Env {
             root: dir.path().to_path_buf(),
             cwd: dir.path().to_path_buf(),
@@ -242,43 +255,52 @@ mod tests {
     fn a_merged_workspace_with_no_checkout_left_is_cleanable() {
         let (_dir, env) = world(
             r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x","pr":9}}}}}"#,
-            r#"{"links":[],"at":1,"merged":{"web":"abc"},"branches":{"web":"feat/9-x"}}"#,
         );
+        let merged = || {
+            Some(serde_json::json!({
+                "links": [], "at": 1, "merged": {"web": "abc"}, "branches": {"web": "feat/9-x"}
+            }))
+        };
 
         assert_eq!(
-            workspace_cleanable(&env, "w1", Duration::from_secs(5)),
+            workspace_cleanable(&env, "w1", Duration::from_secs(5), merged()),
             true
         );
         assert_eq!(
-            workspace_cleanable(&env, "w2", Duration::from_secs(5)),
+            workspace_cleanable(&env, "w2", Duration::from_secs(5), merged()),
             false
         );
     }
 
     #[test]
     fn a_refusal_says_why() {
-        let (_dir, env) = world(
-            r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x"}}}}}"#,
-            r#"{"links":[],"at":1}"#,
-        );
+        let (_dir, env) =
+            world(r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x"}}}}}"#);
+        let held = Some(serde_json::json!({ "links": [], "at": 1 }));
 
         assert_eq!(
-            cleanup_refusal(&env, "w1", Duration::from_secs(5)).as_deref(),
-            Some(
-                "w1 is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits)"
-            )
+            [
+                cleanup_refusal(&env, "w1", Duration::from_secs(5), held),
+                cleanup_refusal(&env, "w1", Duration::from_secs(5), None),
+            ],
+            [
+                Some(
+                    "w1 is not finished (no merged or open PR, no live cleanup mark, and not a task branch without commits)"
+                        .to_owned()
+                ),
+                Some("w1 has unknown PRs (the server holds none)".to_owned()),
+            ]
         );
     }
 
     #[test]
     fn a_workspace_with_no_finished_work_is_not_cleanable() {
-        let (_dir, env) = world(
-            r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x"}}}}}"#,
-            r#"{"links":[],"at":1}"#,
-        );
+        let (_dir, env) =
+            world(r#"{"version":1,"workspaces":{"w1":{"repos":{"web":{"branch":"feat/9-x"}}}}}"#);
+        let held = Some(serde_json::json!({ "links": [], "at": 1 }));
 
         assert_eq!(
-            workspace_cleanable(&env, "w1", Duration::from_secs(5)),
+            workspace_cleanable(&env, "w1", Duration::from_secs(5), held),
             false
         );
     }
@@ -320,7 +342,8 @@ mod tests {
         #[case] cache: &str,
         #[case] want: Result<(), Kept>,
     ) {
-        let (_dir, env) = world("{}", cache);
+        let (_dir, env) = world("{}");
+        let top = top_record(serde_json::from_str(cache).ok());
         let meta = env.meta();
         std::fs::create_dir_all(meta.join("propose")).expect("propose folder");
         std::fs::write(
@@ -337,6 +360,7 @@ mod tests {
         let subject = Subject {
             site: &site,
             record: &record,
+            top: top.as_ref(),
             now_ms: 0,
             git_limit: Duration::from_secs(5),
         };

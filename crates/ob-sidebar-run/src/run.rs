@@ -78,6 +78,7 @@ pub struct Io<'a> {
     /// Kills a workspace, unsaved work and all; returns why it was refused.
     pub remove: &'a dyn Fn(&str) -> Option<String>,
     pub machine: &'a dyn Fn() -> Option<Value>,
+    pub top: fn(&str) -> Option<Value>,
     pub err: &'a mut dyn Write,
 }
 
@@ -264,6 +265,7 @@ struct Feeds<'a> {
     worklist: fn() -> Option<Value>,
     list: fn(&str) -> Option<Value>,
     machine: &'a dyn Fn() -> Option<Value>,
+    top: fn(&str) -> Option<Value>,
 }
 
 fn polling<'a>(
@@ -306,6 +308,7 @@ fn polling<'a>(
         env.root.clone(),
         CardFactsInputs {
             machine: Box::new(machine_view::handle(&machine)),
+            top: Box::new(feeds.top),
             now_ms: Box::new(now_ms),
             head_time: Box::new(|tree| head_time(|wt| CliGit::default().head_time_ms(wt), tree)),
             idle_days: Box::new({
@@ -338,7 +341,8 @@ fn polling<'a>(
 
             move |repo| default_base(&root, repo)
         }),
-    );
+    )
+    .holding(Box::new(feeds.top));
     let judge = RootJudge::new(JudgeReads {
         reaped: Box::new(move || read_reap_marks(machine().as_deref(), now_ms())),
         cards: Box::new(move || {
@@ -480,6 +484,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
         worklist: io.worklist,
         list: io.list,
         machine: io.machine,
+        top: io.top,
     };
     let polling = polling(env, mux, &program, &meta, feeds).with_presence(presence(env, &io.ping));
     let own_tab = own.to_owned();
@@ -506,7 +511,7 @@ fn pane(env: &Env, io: &mut Io<'_>, own: &str) -> i32 {
     let source = binding_source(env.root.join("config.yml"));
     let mut facts = binding_facts(env, &meta, &program, Rc::clone(&source));
 
-    facts.item = own_item(&meta, own);
+    facts.item = own_item(io.top, own);
 
     let bindings = MuxBindings::new(own, &meta, &program, facts);
     let layout_file: PathBuf = meta.join("layout-choice");

@@ -43,6 +43,10 @@ pub(crate) fn machine_view() -> Option<serde_json::Value> {
     server_view("/view/machine")
 }
 
+pub(crate) fn top_views() -> Option<serde_json::Value> {
+    server_view("/view/top-data")
+}
+
 fn server_view(path: &str) -> Option<serde_json::Value> {
     let client = obd_client::Client::from_env(
         |key| std::env::var(key).ok(),
@@ -76,15 +80,17 @@ pub(crate) fn run(args: &[std::ffi::OsString]) -> Handled {
     let mux = ob_life::tmux(&var, None);
     let own = super::self_command();
     let remove = |ws: &str| super::begin_removal(&env, &mux, &own, ws, None);
+    let limit = std::time::Duration::from_secs(5);
     let cleanable =
-        |ws: &str| ob_life::workspace_cleanable(&env, ws, std::time::Duration::from_secs(5));
-    let kept = |ws: &str| ob_life::cleanup_refusal(&env, ws, std::time::Duration::from_secs(5));
+        |ws: &str| ob_life::workspace_cleanable(&env, ws, limit, crate::worklist_cmd::top(ws));
+    let kept = |ws: &str| ob_life::cleanup_refusal(&env, ws, limit, crate::worklist_cmd::top(ws));
     let prs = |urls: &[String]| ob_prs_run::menu_prs(&env, crate::worklist_cmd::list, urls);
     let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
     let code = ob_top_run::run(
         &env,
         &words,
         &mut ob_top_run::RunIo {
+            tops: &crate::worklist_cmd::top,
             mux: &mux,
             own: own.clone(),
             events: super::server_socket(),

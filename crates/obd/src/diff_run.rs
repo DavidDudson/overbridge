@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use hyper::header::{ACCEPT, CONTENT_TYPE};
+use hyper::{HeaderMap, Response};
 use ob_action::{
     DiffHost, DiffView, EditedFile, Edits, Failure, Git as _, HeldMark, Scope, SystemGit, Tier,
 };
@@ -15,12 +17,15 @@ use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Read, Severity, read_held};
 use ob_proto::gui::Risk;
+use ob_proto::wire;
 use serde::Deserialize as _;
 use serde_json::{Value, json};
 
+use crate::daemon::reply;
 use crate::diff_notes::notes_of;
 use crate::handler::Reply;
 use crate::prlist_store::PrListStore;
+use crate::upstream::{Body, full};
 
 /// The prefix of the route.
 const PREFIX: &str = "/view/diff/";
@@ -90,7 +95,7 @@ impl DiffHandle {
         &self.root
     }
 
-    fn view(&self, ws: &str, scope: Scope, at: Option<u64>) -> Result<Value, Failure> {
+    fn view(&self, ws: &str, scope: Scope, at: Option<u64>) -> Result<DiffView, Failure> {
         let edits = edits_marks(self.host.root(), ws);
         let mut view = if scope == Scope::Turn {
             let meta = crate::files::meta_dir(self.host.root());
@@ -105,7 +110,7 @@ impl DiffHandle {
         };
         self.annotate(ws, &mut view);
         view.edits = edits;
-        serde_json::to_value(view).map_err(|error| Failure::new(error.to_string()))
+        Ok(view)
     }
 
     /// A review workspace's PR base; a branch scope compares with it instead of the default branch.
@@ -319,13 +324,46 @@ pub fn at_of(query: Option<&str>) -> Option<u64> {
 }
 
 /// Answers one `GET /view/diff/<ws>`.
-pub async fn answer(handle: &DiffHandle, ws: &str, query: Option<&str>) -> Reply {
+pub async fn answer(
+    handle: &DiffHandle,
+    ws: &str,
+    query: Option<&str>,
+    rkyv: bool,
+) -> Response<Body> {
     let (scope, at) = (scope_of(query), at_of(query));
     let (worker, name) = (handle.clone(), ws.to_owned());
     match tokio::task::spawn_blocking(move || worker.view(&name, scope, at)).await {
-        Ok(Ok(view)) => Reply::json(200, &view),
-        Ok(Err(error)) => Reply::json(404, &json!({ "error": error.to_string() })),
-        Err(_) => Reply::json(500, &json!({ "error": "diff read aborted" })),
+        Ok(Ok(view)) => respond(&view, rkyv),
+        Ok(Err(error)) => reply(&Reply::json(404, &json!({ "error": error.to_string() }))),
+        Err(_) => reply(&Reply::json(500, &json!({ "error": "diff read aborted" }))),
+    }
+}
+
+#[must_use]
+// rkyv has no unknown-field handling, so only this exact build gets it; the version gate compares version strings alone.
+pub fn wants_rkyv(headers: &HeaderMap, stamp: Option<&str>) -> bool {
+    let named = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+
+    named(ACCEPT.as_str()) == Some(wire::RKYV)
+        && stamp.is_some()
+        && named(wire::RKYV_BUILD_HEADER) == stamp
+}
+
+fn respond(view: &DiffView, rkyv: bool) -> Response<Body> {
+    let failed = |error: String| reply(&Reply::json(500, &json!({ "error": error })));
+    if !rkyv {
+        return serde_json::to_value(view).map_or_else(
+            |error| failed(error.to_string()),
+            |body| reply(&Reply::json(200, &body)),
+        );
+    }
+
+    match wire::encode(view) {
+        Ok(bytes) => Response::builder()
+            .header(CONTENT_TYPE, wire::RKYV)
+            .body(full(bytes))
+            .unwrap_or_default(),
+        Err(error) => failed(error.to_string()),
     }
 }
 
@@ -478,6 +516,7 @@ mod tests {
         let view = DiffHandle::new(root.path().to_path_buf())
             .view("w", Scope::Uncommitted, None)
             .expect("view");
+        let view = serde_json::to_value(view).expect("json");
 
         view["repos"][0]["notes"]["files"][0]["hidden"].as_bool()
     }
@@ -492,6 +531,28 @@ mod tests {
         #[case] want: bool,
     ) {
         assert_eq!(hidden_under(root_yml, repo_yml), Some(want));
+    }
+
+    #[rstest]
+    #[case::the_same_build(&[("accept", wire::RKYV), (wire::RKYV_BUILD_HEADER, "v1 7")], Some("v1 7"), true)]
+    #[case::a_rebuild_of_the_same_version(&[("accept", wire::RKYV), (wire::RKYV_BUILD_HEADER, "v1 7")], Some("v1 8"), false)]
+    #[case::a_daemon_without_a_build_time(&[("accept", wire::RKYV), (wire::RKYV_BUILD_HEADER, "v1 7")], None, false)]
+    #[case::no_build_named(&[("accept", wire::RKYV)], None, false)]
+    #[case::json_wanted(&[(wire::RKYV_BUILD_HEADER, "v1 7")], Some("v1 7"), false)]
+    fn only_the_daemon_s_own_build_gets_rkyv(
+        #[case] sent: &[(&str, &str)],
+        #[case] own: Option<&str>,
+        #[case] want: bool,
+    ) {
+        let mut headers = HeaderMap::new();
+        for (name, value) in sent {
+            headers.insert(
+                hyper::header::HeaderName::from_bytes(name.as_bytes()).expect("name"),
+                value.parse().expect("value"),
+            );
+        }
+
+        assert_eq!(wants_rkyv(&headers, own), want);
     }
 
     #[rstest]
@@ -568,7 +629,8 @@ mod tests {
             .with_lists(lists)
             .view("w", Scope::Branch, None)
             .expect("view");
-        let diff: ob_proto::gui::Diff = serde_json::from_value(view).expect("wire");
+        let diff: ob_proto::gui::Diff =
+            serde_json::from_value(serde_json::to_value(view).expect("json")).expect("wire");
 
         assert_eq!(
             diff.repos
