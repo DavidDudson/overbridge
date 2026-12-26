@@ -207,18 +207,22 @@ impl Tabs {
         self.prs.waiting()
     }
 
-    pub(crate) fn posted(&mut self, tab: Tab, result: Result<(), String>) {
+    pub(crate) fn posted(&mut self, tab: Tab, result: Result<String, String>) {
         match tab {
             Tab::Prs => {
                 self.held.posted(&result);
-                self.prs.posted(result);
+                self.prs.posted(result.map(drop));
             }
-            Tab::Perf => self.perf.checks_mut().posted(result),
+            Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
             Tab::Work | Tab::Requests | Tab::Running | Tab::Orchestrator => {
-                self.work.posted(result);
+                self.work.posted(result.map(drop));
             }
         }
     }
+    pub(crate) fn finished(&mut self, ws: &str, result: &Result<String, String>) {
+        self.held.finished(ws, result);
+    }
+
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
             Tab::Work => self.work.key(key),
