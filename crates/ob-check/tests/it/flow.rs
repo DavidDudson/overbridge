@@ -224,6 +224,25 @@ fn a_check_that_passed_on_this_tree_is_not_run_again() {
 }
 
 #[test]
+fn a_reused_pass_is_recorded_on_the_progress_bar() {
+    let file = Fixture::new("");
+    let script = counted(&file, "bar.sh", "exit 0");
+    let facts = file.meta().join("progress").join("cq.json");
+
+    file.check(&["--", "sh", &script]);
+    std::fs::remove_file(&facts).unwrap();
+    file.check(&["--", "sh", &script]);
+
+    let recorded: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&facts).unwrap()).unwrap();
+    let checks: Vec<_> = recorded["checks"].as_object().unwrap().values().collect();
+
+    assert_eq!(file.runs("bar.sh.count"), 1);
+    assert_eq!(checks.len(), 1);
+    assert!(checks[0]["okAt"].is_u64());
+}
+
+#[test]
 fn a_changed_tree_runs_the_check_again() {
     let file = Fixture::new("");
     let script = counted(&file, "changed.sh", "exit 0");

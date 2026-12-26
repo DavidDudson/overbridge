@@ -3,6 +3,7 @@
 //! Holds `review mark`'s `markedAt` write and `phase plan`'s clear. Writes are best effort, so a mark never
 //! fails on the bar.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -81,7 +82,14 @@ fn review(raw: &Map<String, Value>) -> Option<Field> {
         return Some(Field::Dropped);
     }
 
-    numbers(found, &["at", "findings", "fixed"]).map(|kept| Field::Kept(Value::Object(kept)))
+    numbers(found, &["at", "findings", "fixed", "skipped"]).map(|mut kept| {
+        for key in ["fixedIds", "skippedIds"] {
+            if let Some(ids) = found.get(key).filter(|value| value.is_array()) {
+                kept.insert(key.to_owned(), ids.clone());
+            }
+        }
+        Field::Kept(Value::Object(kept))
+    })
 }
 
 /// The facts of `raw`, dropping misshapen fields singly. None when a number does not print as JavaScript prints it.
@@ -132,12 +140,50 @@ const fn lock_policy() -> LockPolicy {
     )
 }
 
-/// Add `fixed` to the last panel's fixed count in `ws`'s facts under the writers' lock; no recorded panel, no
-/// change.
+/// Count the ids in `ids` the panel's `<outcome>Ids` does not hold yet into its `<outcome>` count.
+fn settle(review: &mut Map<String, Value>, outcome: &str, ids: &BTreeSet<&str>) {
+    if ids.is_empty() {
+        return;
+    }
+    let list = format!("{outcome}Ids");
+    let mut held: BTreeSet<String> =
+        review
+            .get(&list)
+            .and_then(Value::as_array)
+            .map_or_default(|found| {
+                found
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            });
+    let before = review.get(outcome).and_then(Value::as_u64).unwrap_or(0);
+    let added = ids
+        .iter()
+        .filter(|id| held.insert((**id).to_owned()))
+        .count();
+
+    review.insert(
+        outcome.to_owned(),
+        json!(before.saturating_add(u64::try_from(added).unwrap_or(0))),
+    );
+    review.insert(list, json!(held));
+}
+
+/// Add the newly fixed and skipped finding ids to the last panel's counts in `ws`'s facts under the writers' lock;
+/// no recorded panel, no change.
 ///
 /// False (nothing written) when a number does not print as JavaScript prints it; a failed lock or write is best
 /// effort.
-pub(super) fn record_fixed(meta: &Path, ws: &str, fixed: u64) -> bool {
+pub(super) fn record_settled(
+    meta: &Path,
+    ws: &str,
+    fixed: &BTreeSet<&str>,
+    skipped: &BTreeSet<&str>,
+) -> bool {
+    if fixed.is_empty() && skipped.is_empty() {
+        return true;
+    }
     let file = path(meta, ws);
     let lock = PathBuf::from(format!("{}.lock", file.display()));
     let Ok(held) = StateLock::acquire(&lock, lock_policy(), &SystemPace) else {
@@ -152,9 +198,8 @@ pub(super) fn record_fixed(meta: &Path, ws: &str, fixed: u64) -> bool {
     if let Some(mut facts) = facts
         && let Some(Value::Object(review)) = facts.get_mut("review")
     {
-        let before = review.get("fixed").and_then(Value::as_u64).unwrap_or(0);
-
-        review.insert("fixed".to_owned(), json!(before.saturating_add(fixed)));
+        settle(review, "fixed", fixed);
+        settle(review, "skipped", skipped);
         facts.insert("v".to_owned(), json!(VERSION));
 
         drop(ob_fs::write_atomic_mode(

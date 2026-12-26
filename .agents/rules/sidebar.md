@@ -34,7 +34,8 @@ paths:
 - Send the next-tab key as the `next` action (`obd_client::send_action`, injected by `ob` as `RunIo.next`), on a thread. Run `next` in-process only on `Sent::Unreachable` or `Sent::Refused` (an older obd does not know the action); the pane never spawns an `overbridge next` child.
 - Read a pane's tunable (`[sidebar] layout`, decorator groups) from the config files in `ob-sidebar-run`, never from a constant.
 - Append to a history file with `ob_history::store::append_record`, which cuts the file to its newest half past 4 MiB.
-- Key check outcomes by repo and redacted command so another command passing never clears a failure.
+- Key check outcomes by repo and redacted command. A failure is covered only by a later pass in the same repo of the same check family (`check_family` in `ob-state`: the tool and its verb or target, the whole command for an unknown tool). A reused pass records like a run.
+- Clear the review fix cell on `review mark`, or once the fixed and skipped finding ids reach the findings count.
 - Publish `sidebar-digits.json` (`ob-sidebar-run`'s `Digits`) from the poll of the focused sidebar only, numbering workspaces from 1 in list order and skipping orchestration tabs. Write it only when the text changed, through `write_atomic`; keep the `@prs` panel's reader working.
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 

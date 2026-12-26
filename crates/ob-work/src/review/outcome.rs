@@ -2,7 +2,7 @@
 //! record what became of the panel's findings.
 //!
 //! Appends a `review-outcome` record to the workspace's history, a disposition per fixed finding to its
-//! findings file, and adds the fixed count to the progress facts.
+//! findings file, and adds the fixed and skipped findings to the progress facts.
 //!
 //! Anything but a plain run (another flag, no workspace, a missing or odd plan or aggregate, an unreported
 //! id, no ids, an unloadable config, an unwritable store) is `overbridge: <message>` and exit 1, before
@@ -114,6 +114,31 @@ pub(super) fn records(env: &Env, top: &str) -> Option<bool> {
     )
 }
 
+/// Add the `--fixed` and `--skipped` ids to the progress facts. A future finding is not counted as one to fix, so
+/// settling it settles nothing.
+fn settle_facts(meta: &Path, ws: &str, aggregate: &Value, sets: &[Vec<&str>]) -> bool {
+    let future: BTreeSet<&str> = aggregate
+        .get("findings")
+        .and_then(Value::as_array)
+        .map_or_default(|found| {
+            found
+                .iter()
+                .filter(|one| one.get("severity").and_then(Value::as_str) == Some("future"))
+                .filter_map(|one| one.get("id")?.as_str())
+                .collect()
+        });
+    let counted = |slot: usize| -> BTreeSet<&str> {
+        sets.get(slot)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|id| !future.contains(id))
+            .collect()
+    };
+
+    facts::record_settled(meta, ws, &counted(0), &counted(1))
+}
+
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ask) = parse(args) else {
         return usage(io);
@@ -171,10 +196,11 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     };
     let fixed = ask.sets.first().map_or_default(Vec::as_slice);
     let meta = env.meta();
-    let fixed_count = u64::try_from(fixed.iter().collect::<BTreeSet<_>>().len()).unwrap_or(0);
-
-    if fixed_count > 0 && !facts::record_fixed(&meta, ws, fixed_count) {
-        return fail(io, &format!("could not record the fixed findings of {ws}"));
+    if !settle_facts(&meta, ws, &aggregate, &ask.sets) {
+        return fail(
+            io,
+            &format!("could not record the outcomes of {ws}'s findings"),
+        );
     }
 
     if record {
