@@ -67,9 +67,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # A slow build of an older release must not move the formula back.
-          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
-          if [ "$latest" != "$GITHUB_REF_NAME" ]; then echo "$latest is newer; leaving the formula"; exit 0; fi
-          VERSION="${GITHUB_REF_NAME#v}"
+          tag=$(.github/scripts/newest-mac-release.sh)
+          VERSION="${tag#v}"
           mkdir sums
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir sums
           for target in x86_64-linux aarch64-linux aarch64-darwin; do
