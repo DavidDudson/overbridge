@@ -219,6 +219,11 @@ impl Ctx<'_> {
     }
 }
 
+/// Where lifecycle passes say what they did.
+pub(crate) fn journal(ctx: &Ctx<'_>) -> ob_automation::Log {
+    ob_cli::automation_log(&ctx.env.root, &ctx.env.meta())
+}
+
 /// The context a command runs in over `env` and `io`.
 pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
     Ctx {

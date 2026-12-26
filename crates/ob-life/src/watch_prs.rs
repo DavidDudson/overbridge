@@ -1,5 +1,7 @@
 //! `watch effect prs`: refresh the @prs list through obd when the watch is on.
 
+use crate::journal;
+use ob_automation::Note;
 use serde_json::Value;
 
 use crate::Ctx;
@@ -13,9 +15,16 @@ pub(crate) fn tick(ctx: &Ctx<'_>) -> Result<Value, Failure> {
         return Ok(Value::Bool(false));
     }
 
-    Ok(Value::Bool(
-        ctx.obd
-            .and_then(|api| api.call("POST", "/refresh/prlist/prs", None))
-            .is_some_and(|answer| answer.status == 200),
-    ))
+    let refreshed = ctx
+        .obd
+        .and_then(|api| api.call("POST", "/refresh/prlist/prs", None))
+        .is_some_and(|answer| answer.status == 200);
+    let why = if refreshed {
+        "refreshed the PR list"
+    } else {
+        "the server did not refresh the PR list"
+    };
+    journal(ctx).note(&Note::idle(("watch", "prs"), why));
+
+    Ok(Value::Bool(refreshed))
 }

@@ -415,7 +415,7 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
         }
         match decision.verdict {
             BlockerVerdict::Merged => match tell_blocker(ctx, ws, true, &merged_prompt(&on)) {
-                Ok(()) => log(ctx, &format!("told {ws} to continue: {}", decision.why)),
+                Ok(_new) => log(ctx, &format!("told {ws} to continue: {}", decision.why)),
                 Err(fault) => log(ctx, &format!("{ws}: block check failed: {fault}")),
             },
             BlockerVerdict::Gone => {

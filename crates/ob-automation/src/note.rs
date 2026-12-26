@@ -1,21 +1,18 @@
 //! A record built from the names a caller holds as text.
 
-use ob_ids::{RepoName, WorkspaceName};
-
-use crate::entry::{Outcome, Record};
-use crate::store::Log;
+use crate::entry::Outcome;
 
 /// What [`Log::note`] records: a [`Record`] whose names are still text. A name that is not valid is left out.
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct Note<'a> {
-    trigger: &'static str,
-    action: &'static str,
-    outcome: Outcome,
-    ws: Option<&'a str>,
-    repo: Option<&'a str>,
-    target: Option<&'a str>,
-    reason: &'a str,
+    pub(crate) trigger: &'static str,
+    pub(crate) action: &'static str,
+    pub(crate) outcome: Outcome,
+    pub(crate) ws: Option<&'a str>,
+    pub(crate) repo: Option<&'a str>,
+    pub(crate) target: Option<&'a str>,
+    pub(crate) reason: &'a str,
 }
 
 impl<'a> Note<'a> {
@@ -63,22 +60,5 @@ impl<'a> Note<'a> {
     pub const fn target(mut self, target: &'a str) -> Self {
         self.target = Some(target);
         self
-    }
-}
-
-impl Log {
-    pub fn note(&self, note: &Note<'_>) {
-        let ws = note.ws.and_then(|name| name.parse::<WorkspaceName>().ok());
-        let repo = note.repo.and_then(|name| name.parse::<RepoName>().ok());
-
-        self.record(&Record {
-            trigger: note.trigger,
-            action: note.action,
-            outcome: note.outcome,
-            workspace: ws.as_ref(),
-            repo: repo.as_ref(),
-            target: note.target,
-            reason: note.reason,
-        });
     }
 }

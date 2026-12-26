@@ -20,8 +20,8 @@ use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
-    Cause, CauseKind, DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
-    WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of, enroll_entry,
+    Cause, CauseKind, DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger,
+    TriggerGate, WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of, enroll_entry,
     find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of,
     mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
     stopped_since_watch, triggers_for, wants_of, watch_key, watched_claims,
@@ -809,7 +809,6 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
     }
 
-    /// Report each entry whose last task never arrived: the list holds it, but nobody is working on it.
     /// What the pass left unwatched, or that it found nothing to do.
     fn record_pass(&self) {
         let report = &self.report;
@@ -828,6 +827,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
     }
 
+    /// Report each entry whose last task never arrived: the list holds it, but nobody is working on it.
     fn report_undelivered(&mut self) {
         let state = self.port.state();
         for (key, entry) in state.watching.iter().flatten() {
@@ -993,7 +993,11 @@ impl<Param: WatchPort> Tick<'_, Param> {
         // creating a workspace is costly: the rest wait for the next tick
         if item.is_none() {
             if *respawns >= MAX_RESPAWNS_PER_TICK {
-                self.record_held(entry, key, "this pass recreated as many workspaces as it may");
+                self.record_held(
+                    entry,
+                    key,
+                    "this pass recreated as many workspaces as it may",
+                );
                 return None;
             }
             *respawns = respawns.saturating_add(1);

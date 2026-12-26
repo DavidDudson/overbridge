@@ -7,10 +7,10 @@
 use ob_fs::inbox::WakeClass;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ob_automation::Note;
 use ob_gh::parse_utc;
 use ob_proto::state::{NudgeRecord, State, Workspace};
 use ob_sweep::is_orchestration_tab;
-use ob_automation::Note;
 use ob_watch::{
     Holder, MainBreak, MainCandidate, MainRole, Need, NudgeDecision, NudgeLayer, NudgeSettings,
     WatchConfig, causes_of_layers, decide_nudge, draft_hold_of, duplicates_of, find_watch_key,
@@ -560,9 +560,12 @@ fn flag_stuck<Param: WatchPort>(
         let flagged = ctx.now_iso.clone();
         flag_nudge(port, &unit.key, &flagged, prs);
         port.record(
-            &Note::done(("watch", "flag"), "still needs the same after the most nudges allowed")
-                .ws(&unit.ws)
-                .target(&unit.key),
+            &Note::done(
+                ("watch", "flag"),
+                "still needs the same after the most nudges allowed",
+            )
+            .ws(&unit.ws)
+            .target(&unit.key),
         );
         port.log(
             Level::INFO,

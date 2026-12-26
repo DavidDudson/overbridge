@@ -3,6 +3,7 @@
 //! obd starts it when it runs the watch tick. A port it cannot bind is logged and the receiver stays
 //! off; the daemon runs on.
 
+use ob_automation::Note;
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::fmt::Write as _;
@@ -328,6 +329,8 @@ impl Wiring {
     }
 }
 
+type Kind<'a> = fn((&'static str, &'static str), &'a str) -> Note<'a>;
+
 struct Shared {
     cfg: WebhookConfig,
     wiring: Wiring,
@@ -355,15 +358,30 @@ impl Shared {
                     handle.repo
                 );
             }
+            self.journal(
+                Note::idle,
+                handle,
+                "ignored: no listed PR and not under github-orgs",
+            );
             return Ok(());
         }
         // the hint first: a refresh that runs between the two steps then still reads in full
-        append_hint(&ws.meta, handle)
-            .map_err(|err| tracing::warn!(error = %err, "webhooks: could not write the hint"))?;
+        append_hint(&ws.meta, handle).map_err(|err| {
+            tracing::warn!(error = %err, "webhooks: could not write the hint");
+            self.journal(Note::failed, handle, "could not write the hint");
+        })?;
         ws.effects.invalidate(&handle.repo, &handle.numbers);
         ws.effects.expire_list();
         self.poke();
+        let why = format!("{} delivery", handle.event);
+        self.journal(Note::done, handle, &why);
         Ok(())
+    }
+
+    fn journal<'a>(&self, kind: Kind<'a>, handle: &'a webhook::Hint, why: &'a str) {
+        let meta = &self.wiring.meta;
+        let log = ob_cli::automation_log(meta.parent().unwrap_or(meta), meta);
+        log.note(&kind(("webhook", "refresh"), why).target(&handle.repo));
     }
 
     fn poke(self: &Arc<Self>) {

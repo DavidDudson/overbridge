@@ -304,7 +304,7 @@ fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Ve
     } else {
         "could not deliver check results"
     };
-    record(tick, ws, Note::failed, &format!("{why}: {cause}"));
+    journal(tick, ws, Note::failed, &format!("{why}: {cause}"));
 
     if gave_up && stored {
         without(tick.meta, ws, ready);
@@ -359,7 +359,7 @@ fn deliver_ready(
         }));
     }
     without(tick.meta, ws, ready);
-    record(tick, ws, Note::done, "delivered check results");
+    journal(tick, ws, Note::done, "delivered check results");
     report.delivered.push((*ws).to_owned());
 
     Ok(())
@@ -367,7 +367,7 @@ fn deliver_ready(
 
 type Kind<'a> = fn((&'static str, &'static str), &'a str) -> Note<'a>;
 
-fn record<'a>(tick: &Tick<'_>, ws: &'a str, kind: Kind<'a>, why: &'a str) {
+fn journal<'a>(tick: &Tick<'_>, ws: &'a str, kind: Kind<'a>, why: &'a str) {
     tick.log.note(&kind(("watch", "check-wake"), why).ws(ws));
 }
 
@@ -389,7 +389,12 @@ fn wake_one(
         report.logs.push(format!(
             "check wake for {ws}: dropped {dropped} queued checks and their results. It is no longer a workspace"
         ));
-        record(tick, ws, Note::done, "dropped queued checks: no longer a workspace");
+        journal(
+            tick,
+            ws,
+            Note::done,
+            "dropped queued checks: no longer a workspace",
+        );
         quiet(wake::update(tick.meta, ws, |_| Pending::default()));
 
         return Ok(());
@@ -442,7 +447,12 @@ fn wake_one(
                     pending_commands(&file)
                 ),
             )?;
-            record(tick, ws, Note::done, "iceboxed to wait for its queued checks");
+            journal(
+                tick,
+                ws,
+                Note::done,
+                "iceboxed to wait for its queued checks",
+            );
             report.iceboxed.push(ws.to_owned());
 
             Ok(())
@@ -464,7 +474,7 @@ pub(crate) fn wake_tick(
     }
     for ws in wake::workspaces(tick.meta) {
         if let Err(cause) = wake_one(tick, world, acts, &ws, &mut report) {
-            record(tick, &ws, Note::idle, cause.as_str());
+            journal(tick, &ws, Note::idle, cause.as_str());
             report.logs.push(format!("check wake for {ws}: {cause}"));
         }
     }

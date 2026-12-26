@@ -8,6 +8,7 @@
 //! refresh, and the route exists only once [`crate::prlist_run::install`] has built them: otherwise
 //! the TS server answers 404 and the caller scans itself.
 
+use ob_automation::{Log, Note};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -38,20 +39,37 @@ impl std::fmt::Debug for SilenceHandle {
 impl SilenceHandle {
     /// The scan over the dependencies a PR list service already holds.
     #[must_use]
-    pub fn new<Item: GraphQl + NotifSource>(service: PrListService<LiveDeps<Item>>) -> Self {
+    pub fn new<Item: GraphQl + NotifSource>(
+        service: PrListService<LiveDeps<Item>>,
+        log: Log,
+    ) -> Self {
+        let log = Arc::new(log);
         Self(Arc::new(move |urls, force| {
-            let service = service.clone();
-            Box::pin(async move {
-                match service.deps().mentions(&urls, force).await {
-                    Ok(found) => Reply::json(200, &json!({ "mentions": found })),
-                    Err(error) => Reply::json(502, &json!({ "error": error, "scanned": false })),
-                }
-            })
+            Box::pin(scan(service.clone(), Arc::clone(&log), urls, force))
         }))
     }
 }
 
 /// The URLs and `force` of a request body; none when it is not `{"urls": [string, ...]}`.
+async fn scan<Item: GraphQl + NotifSource>(
+    service: PrListService<LiveDeps<Item>>,
+    log: Arc<Log>,
+    urls: Vec<String>,
+    force: bool,
+) -> Reply {
+    let found = service.deps().mentions(&urls, force).await;
+    let why = found.as_ref().map_or_else(
+        |error| format!("failed: {error}"),
+        |_found| "read the PRs for mentions".to_owned(),
+    );
+    log.note(&Note::idle(("silence", "mention-scan"), &why));
+
+    match found {
+        Ok(found) => Reply::json(200, &json!({ "mentions": found })),
+        Err(error) => Reply::json(502, &json!({ "error": error, "scanned": false })),
+    }
+}
+
 #[must_use]
 pub fn parse_body(bytes: &[u8]) -> Option<(Vec<String>, bool)> {
     let body: Value = serde_json::from_slice(bytes).ok()?;
