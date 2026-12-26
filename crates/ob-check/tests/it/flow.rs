@@ -188,6 +188,7 @@ fn a_run_that_uses_no_cpu_is_killed_with_137() {
 #[case(&["app"], "usage: overbridge check")]
 #[case(&["--timeout-seconds", "x", "--", "true"], "--timeout-seconds expects a whole number")]
 #[case(&["--", "nx", "run-many", "-t", "lint"], "overbridge check refused")]
+#[case(&["--", "cargo", "test", "--workspace"], "cargo test --workspace runs every package")]
 #[case(&["--timeout-seconds", "999", "--", "true"], "--timeout-seconds 999 is over the 120s limit")]
 fn refusals_exit_1_before_anything_runs(#[case] args: &[&str], #[case] said: &str) {
     let file = Fixture::new("");
@@ -388,6 +389,29 @@ fn changed_runs_each_command_and_prints_one_summary() {
     assert!(res.said("app:lint  pass"), "{:?}", res.log);
     assert!(res.said("1/2 passed"), "{:?}", res.log);
     assert!(res.said("  overbridge check app -- false"), "{:?}", res.log);
+}
+
+#[test]
+fn changed_runs_every_package_when_the_change_reaches_them_all() {
+    // an empty workspace with no base to diff against, so the run covers everything
+    let file = Fixture::new("check-changed:\n  cargo:\n    test: cargo test {packages}\n");
+    std::fs::write(file.root().join("cq/app/Cargo.toml"), "[workspace]\n").unwrap();
+    let res = file.check(&["--changed", "--base", "origin/main", "--targets", "test"]);
+
+    assert!(!res.said("runs every package"), "{:?}", res.log);
+    assert!(
+        res.said("  overbridge check app --changed --base origin/main --targets test"),
+        "{:?}",
+        res.log
+    );
+}
+
+#[test]
+fn changed_runs_a_configured_workspace_command() {
+    let file = Fixture::new("commands:\n  test: cargo test --workspace\n");
+    let res = file.check(&["--changed", "--base", "origin/main", "--targets", "test"]);
+
+    assert!(!res.said("runs every package"), "{:?}", res.log);
 }
 
 #[test]
