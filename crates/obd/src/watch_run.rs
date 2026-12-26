@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_automation::{Log, Note};
 use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json};
 use ob_gh::{MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, parse_utc, read_stored};
 use ob_proto::agent::AgentState;
@@ -39,8 +40,8 @@ use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
-    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchPrs, WatchReport,
-    WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
+    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchJournal, WatchPrs,
+    WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
 
 /// How long the snapshot, a read or a one-line effect may run.
@@ -234,6 +235,7 @@ struct Port<'a> {
     rt: &'a Handle,
     facts: Facts,
     woken: BTreeSet<String>,
+    journal: Log,
 }
 
 impl Port<'_> {
@@ -259,15 +261,26 @@ impl Port<'_> {
             return;
         };
 
-        crate::main_ci::refresh(&self.run.meta, epoch_ms(), &self.state(), &slugs, |query| {
-            self.graphql(query)
-        });
+        let read =
+            crate::main_ci::refresh(&self.run.meta, epoch_ms(), &self.state(), &slugs, |query| {
+                self.graphql(query)
+            });
+        if let Some(read) = read {
+            let why = if read {
+                "read default-branch CI"
+            } else {
+                "the read failed, so the last rows stay"
+            };
+            self.record(&Note::idle(("watch", "main-ci"), why));
+        }
     }
 
     /// Run an effect whose failure only costs this beat that extra: it is logged and the tick goes on.
-    fn soft(&self, kind: &str, what: &str) {
+    fn soft(&self, kind: &'static str, what: &str) {
         if let Err(err) = self.effect(kind, &json!({}), EXTRA_MS) {
             tracing::warn!(error = %err, "watch: {what} failed");
+            let why = format!("failed: {err}");
+            self.record(&Note::idle(("watch", kind), &why));
         }
     }
 
@@ -331,6 +344,12 @@ impl WatchStore for Port<'_> {
         } else {
             tracing::info!("watch: {line}");
         }
+    }
+}
+
+impl WatchJournal for Port<'_> {
+    fn record(&self, note: &Note<'_>) {
+        self.journal.note(note);
     }
 }
 
@@ -691,6 +710,12 @@ fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
         .map(|(ws, _)| ws.clone())
         .collect();
 
+    if called.is_empty() {
+        port.record(&Note::idle(
+            ("watch", "inbox-wake"),
+            "no inbox event waits for a wake",
+        ));
+    }
     for ws in called {
         if let Err(err) = port.effect(
             "inbox-wake",
@@ -698,6 +723,8 @@ fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
             DELIVER_MS,
         ) {
             tracing::warn!("watch: waking {ws} for its inbox: {err}");
+            let why = format!("failed: {err}");
+            port.record(&Note::idle(("watch", "inbox-wake"), &why).ws(&ws));
         }
     }
 }
@@ -708,6 +735,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         rt,
         facts: Facts::default(),
         woken: BTreeSet::new(),
+        journal: ob_cli::automation_log(run.meta.parent().unwrap_or(&run.meta), &run.meta),
     };
     port.soft("local-review", "the local review tick");
     port.soft("prs", "the @prs refresh");
@@ -719,7 +747,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
                 .map_err(|err| Refusal::from(err.to_string()))
         };
 
-        wake_live::run(&run.meta, &state, &removing, &mut reach)
+        wake_live::run(&port.journal, (&run.meta, &state), &removing, &mut reach)
     };
     port.woken = woken.woken().into_iter().collect();
     match read_facts(&run.meta, &run.tops)
@@ -731,10 +759,15 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
                 error = err,
                 "watch: could not read the snapshot; no tick this beat"
             );
+            port.record(&Note::idle(
+                ("watch", "scan"),
+                "could not read the snapshot",
+            ));
             return Beat::Skipped;
         }
     }
     if !port.facts.in_session {
+        port.record(&Note::idle(("watch", "scan"), "no multiplexer session"));
         tracing::warn!(
             "watch: no multiplexer session, so nothing can be typed or removed; no tick this beat"
         );

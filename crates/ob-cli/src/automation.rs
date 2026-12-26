@@ -1,5 +1,7 @@
 //! `overbridge automation`: read the log of what overbridge did on its own.
 
+use std::path::Path;
+
 use ob_argv::{ArgError, Opt, Parsed};
 use ob_automation::{AutomationSection, Cursor, CursorError, Entry, Log, Outcome, Page, Query};
 use ob_section::Section as _;
@@ -74,7 +76,7 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let parsed = ob_argv::parse(&args, &OPTIONS).map_err(Failure::Args)?;
     let query = query(&parsed, now)?;
-    let page = Log::new(&env.meta(), section(env)).page(&query);
+    let page = Log::new(&env.meta(), section(&env.root)).page(&query);
 
     Ok(if parsed.flag("--json") {
         json(&page)
@@ -84,8 +86,14 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
 }
 
 /// The defaults when the root config is missing or broken: other commands report the break.
-fn section(env: &Env) -> AutomationSection {
-    std::fs::read_to_string(env.root.join("config.yml"))
+/// The log that a part of overbridge records its own actions in, bounded as the root `config.yml` says.
+#[must_use]
+pub fn automation_log(root: &Path, meta: &Path) -> Log {
+    Log::new(meta, section(root))
+}
+
+fn section(root: &Path) -> AutomationSection {
+    std::fs::read_to_string(root.join("config.yml"))
         .ok()
         .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
         .and_then(|top| AutomationSection::load(&top).ok())

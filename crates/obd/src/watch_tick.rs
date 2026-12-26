@@ -13,13 +13,14 @@ use crate::pass;
 use ob_fs::inbox::WakeClass;
 use std::collections::{BTreeMap, BTreeSet};
 
+use ob_automation::Note;
 use ob_gh::{PrContext, parse_utc};
 use ob_proto::Extra;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
-    Cause, DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
+    Cause, CauseKind, DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
     WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of, enroll_entry,
     find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of,
     mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
@@ -182,10 +183,21 @@ pub trait WatchActs {
     fn nudge(&mut self, ws: &str, prompt: &str, causes: &[Cause]) -> Result<(), pass::Failure>;
 }
 
-/// What one tick reads and does; tests fake every part.
-pub trait WatchPort: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs {}
+/// Where a tick says what it did and what it did not.
+pub trait WatchJournal {
+    fn record(&self, note: &Note<'_>);
+}
 
-impl<Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs> WatchPort for Item {}
+/// What one tick reads and does; tests fake every part.
+pub trait WatchPort:
+    WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs + WatchJournal
+{
+}
+
+impl<Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs + WatchJournal> WatchPort
+    for Item
+{
+}
 
 /// One task sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,6 +232,14 @@ pub struct WatchReport {
 /// The agent of a workspace; Claude for a record with none.
 pub(crate) fn agent_of(item: &Workspace) -> AgentKind {
     item.agent.clone().unwrap_or(AgentKind::Claude)
+}
+
+const fn cause_word(kind: CauseKind) -> &'static str {
+    match kind {
+        CauseKind::Conflict => "merge conflict",
+        CauseKind::Ci => "failed CI",
+        CauseKind::Review => "review comments",
+    }
 }
 
 fn iso_ms(ms: u64) -> String {
@@ -464,6 +484,13 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 .get_or_insert_with(BTreeMap::new)
                 .insert(key.clone(), entry);
         });
+        let target = format!("PR #{pr}");
+        self.port.record(
+            &Note::done(("watch", "enroll"), "the agent stopped with its PR open")
+                .ws(ws)
+                .repo(repo)
+                .target(&target),
+        );
         self.report.enrolled.push(key);
     }
 
@@ -553,6 +580,12 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 return;
             }
         };
+        self.port.record(
+            &Note::done(("watch", "enroll"), "listed on @prs")
+                .ws(&entry.ws)
+                .repo(&entry.repo)
+                .target(&key),
+        );
         let mut put = Some(entry);
         self.port.update(&mut |text| {
             if let Some(err) = put.take() {
@@ -678,6 +711,12 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 continue;
             }
             let refusal = self.port.remove(ws);
+            let what = ("watch", "remove");
+            let note = refusal.as_deref().map_or_else(
+                || Note::done(what, "watched and idle past the limit"),
+                |why| Note::idle(what, why),
+            );
+            self.port.record(&note.ws(ws));
             self.port.log(
                 Level::INFO,
                 &refusal.clone().unwrap_or_else(|| {
@@ -693,7 +732,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
     }
 
-    fn drop_key(&mut self, key: &str) {
+    fn drop_key(&mut self, key: &str, why: &str) {
+        self.port
+            .record(&Note::done(("watch", "unwatch"), why).target(key));
         self.port.update(&mut |text| {
             if let Some(item) = text.watching.as_mut() {
                 item.remove(key);
@@ -756,7 +797,11 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 ..elem.clone()
             });
         }
-        if self.held_back(&firing, &triggers, &run.messaged, now) {
+        if triggers.is_empty() {
+            return;
+        }
+        if let Some(why) = self.held_back(&firing, &run.messaged, now) {
+            self.record_held(entry, key, why);
             return;
         }
         if let Some(ws) = self.deliver(&firing, &triggers, now, &mut run.respawns) {
@@ -765,6 +810,24 @@ impl<Param: WatchPort> Tick<'_, Param> {
     }
 
     /// Report each entry whose last task never arrived: the list holds it, but nobody is working on it.
+    /// What the pass left unwatched, or that it found nothing to do.
+    fn record_pass(&self) {
+        let report = &self.report;
+        for (key, why) in &report.not_watched {
+            self.port
+                .record(&Note::idle(("watch", "not-watched"), why).target(key));
+        }
+        let acted = !report.enrolled.is_empty()
+            || !report.removed.is_empty()
+            || !report.fired.is_empty()
+            || !report.dropped.is_empty()
+            || !report.nudge.nudged.is_empty();
+        if !acted {
+            let why = report.error.as_deref().unwrap_or("nothing to do");
+            self.port.record(&Note::idle(("watch", "scan"), why));
+        }
+    }
+
     fn report_undelivered(&mut self) {
         let state = self.port.state();
         for (key, entry) in state.watching.iter().flatten() {
@@ -787,14 +850,14 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let (key, entry) = slot;
         let item = pass.state.workspaces.get(&entry.ws);
         if item.is_some() && !self.holds_entry(pass.state, entry) {
-            self.drop_key(key);
+            self.drop_key(key, "the workspace moved off the branch");
             return None;
         }
         let read = pass.read?;
         let Some(row) = row_of(read, &entry.slug, entry.pr) else {
             // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
             if entry.seen == Some(true) && read.complete && read.covers(&entry.slug) {
-                self.drop_key(key);
+                self.drop_key(key, "the PR is no longer open");
             }
             return None;
         };
@@ -841,10 +904,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
     fn held_back(
         &self,
         firing: &Firing<'_>,
-        triggers: &[Trigger],
         messaged: &BTreeSet<String>,
         now: u64,
-    ) -> bool {
+    ) -> Option<&'static str> {
         let Firing { entry, item, .. } = *firing;
         // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
         let just_fired = entry
@@ -858,13 +920,27 @@ impl<Param: WatchPort> Tick<'_, Param> {
         // a removed workspace comes back, a frozen or departing one waits, and a running or asking agent finishes first; one
         // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
         // next tick, once the agent rests again
-        triggers.is_empty()
-            || messaged.contains(&entry.ws)
-            || retry_held(entry, now)
-            || item.is_some_and(|item| {
-                !takes_tasks(&*self.port, item)
-                    || (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
-            })
+        if messaged.contains(&entry.ws) {
+            return Some("the workspace already got a task this pass");
+        }
+        if retry_held(entry, now) {
+            return Some("waiting to retry a failed delivery");
+        }
+        let item = item?;
+        if !takes_tasks(&*self.port, item) {
+            return Some("the workspace takes no tasks: a review, being removed or iceboxed");
+        }
+        (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
+            .then_some("the agent is busy")
+    }
+
+    fn record_held(&self, entry: &WatchEntry, key: &str, why: &str) {
+        self.port.record(
+            &Note::idle(("watch", "deliver"), why)
+                .ws(&entry.ws)
+                .repo(&entry.repo)
+                .target(key),
+        );
     }
 
     /// Send the task for the armed triggers and record the outcome; the workspace messaged, or none when the entry moved to
@@ -889,10 +965,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
             match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
                 Ok(owner) => owner,
                 Err(err) => {
-                    self.port.log(
-                        Level::INFO,
-                        &format!("{key}: could not tell which workspace holds it: {err}"),
-                    );
+                    let why = format!("could not tell which workspace holds it: {err}");
+                    self.record_held(entry, key, &why);
+                    self.port.log(Level::INFO, &format!("{key}: {why}"));
                     return None;
                 }
             }
@@ -907,11 +982,18 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 agent: moved.clone(),
                 ..elem.clone()
             });
+            self.port.record(
+                &Note::done(("watch", "reassign"), "another workspace holds the PR")
+                    .ws(&owner)
+                    .repo(&entry.repo)
+                    .target(key),
+            );
             return None;
         }
         // creating a workspace is costly: the rest wait for the next tick
         if item.is_none() {
             if *respawns >= MAX_RESPAWNS_PER_TICK {
+                self.record_held(entry, key, "this pass recreated as many workspaces as it may");
                 return None;
             }
             *respawns = respawns.saturating_add(1);
@@ -936,6 +1018,21 @@ impl<Param: WatchPort> Tick<'_, Param> {
             }
         };
         self.port.log(level, &format!("{key}: {outcome}"));
+        let asked = causes
+            .iter()
+            .map(|cause| cause_word(cause.kind))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+            .join(", ");
+        let why = format!("{asked}: {outcome}");
+        let what = ("watch", "deliver");
+        let note = match level {
+            Level::WARN => Note::failed(what, &why),
+            _ => Note::done(what, &why),
+        };
+        self.port
+            .record(&note.ws(&entry.ws).repo(&entry.repo).target(key));
         self.report.fired.push(Fired {
             key: key.to_owned(),
             prompt,
@@ -1033,5 +1130,6 @@ pub fn watch_tick<Param: WatchPort>(port: &mut Param) -> WatchReport {
         };
         nudge_tick(tick.port, &input, &mut tick.report.nudge);
     }
+    tick.record_pass();
     tick.report
 }

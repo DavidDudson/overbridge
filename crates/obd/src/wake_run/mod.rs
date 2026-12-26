@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use ob_automation::{Log, Note};
 use ob_checkq::wake::{self, Batch, Check, Outcome, Pending};
 use ob_checkq::wake_tick::{
     self as rules, Facts, GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, Queued, REFUSED_RETRY_MAX_MS, Seat,
@@ -107,6 +108,8 @@ impl WakeReport {
 }
 
 pub(crate) struct Tick<'a> {
+    /// Where the tick says what it did.
+    pub log: &'a Log,
     pub meta: &'a Path,
     pub state: &'a State,
     pub config: WakeConfig,
@@ -296,6 +299,13 @@ fn note_refusal(job: &Job<'_>, known: Option<&Event>, cause: &str, logs: &mut Ve
         }
     });
 
+    let why = if gave_up {
+        "gave up delivering check results, which wait in the inbox"
+    } else {
+        "could not deliver check results"
+    };
+    record(tick, ws, Note::failed, &format!("{why}: {cause}"));
+
     if gave_up && stored {
         without(tick.meta, ws, ready);
         logs.push(format!(
@@ -349,9 +359,16 @@ fn deliver_ready(
         }));
     }
     without(tick.meta, ws, ready);
+    record(tick, ws, Note::done, "delivered check results");
     report.delivered.push((*ws).to_owned());
 
     Ok(())
+}
+
+type Kind<'a> = fn((&'static str, &'static str), &'a str) -> Note<'a>;
+
+fn record<'a>(tick: &Tick<'_>, ws: &'a str, kind: Kind<'a>, why: &'a str) {
+    tick.log.note(&kind(("watch", "check-wake"), why).ws(ws));
 }
 
 fn wake_one(
@@ -372,6 +389,7 @@ fn wake_one(
         report.logs.push(format!(
             "check wake for {ws}: dropped {dropped} queued checks and their results. It is no longer a workspace"
         ));
+        record(tick, ws, Note::done, "dropped queued checks: no longer a workspace");
         quiet(wake::update(tick.meta, ws, |_| Pending::default()));
 
         return Ok(());
@@ -424,6 +442,7 @@ fn wake_one(
                     pending_commands(&file)
                 ),
             )?;
+            record(tick, ws, Note::done, "iceboxed to wait for its queued checks");
             report.iceboxed.push(ws.to_owned());
 
             Ok(())
@@ -445,8 +464,16 @@ pub(crate) fn wake_tick(
     }
     for ws in wake::workspaces(tick.meta) {
         if let Err(cause) = wake_one(tick, world, acts, &ws, &mut report) {
+            record(tick, &ws, Note::idle, cause.as_str());
             report.logs.push(format!("check wake for {ws}: {cause}"));
         }
+    }
+
+    if report.delivered.is_empty() && report.iceboxed.is_empty() {
+        tick.log.note(&Note::idle(
+            ("watch", "check-wake"),
+            "no queued check result to deliver",
+        ));
     }
 
     report

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use num_traits::ToPrimitive as _;
+use ob_automation::Log;
 use ob_checkq::hold::{Who, holder_for};
 use ob_checkq::ticket::{Hold, Ticket, read_tickets, split_queue};
 use ob_checkq::wake::{Batch, Check};
@@ -181,8 +182,8 @@ fn epoch() -> (i64, f64) {
 
 /// `effect` runs the watch effects.
 pub(crate) fn run(
-    meta: &Path,
-    state: &State,
+    log: &Log,
+    (meta, state): (&Path, &State),
     removing: &dyn Fn(&Workspace) -> bool,
     effect: Effect<'_>,
 ) -> WakeReport {
@@ -205,6 +206,7 @@ pub(crate) fn run(
 
     let report = wake_tick(
         &Tick {
+            log,
             meta,
             state,
             config: config_of(&root),

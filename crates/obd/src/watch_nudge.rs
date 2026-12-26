@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ob_gh::parse_utc;
 use ob_proto::state::{NudgeRecord, State, Workspace};
 use ob_sweep::is_orchestration_tab;
+use ob_automation::Note;
 use ob_watch::{
     Holder, MainBreak, MainCandidate, MainRole, Need, NudgeDecision, NudgeLayer, NudgeSettings,
     WatchConfig, causes_of_layers, decide_nudge, draft_hold_of, duplicates_of, find_watch_key,
@@ -558,6 +559,11 @@ fn flag_stuck<Param: WatchPort>(
     if rec.is_some_and(|reply| reply.flagged.is_none()) {
         let flagged = ctx.now_iso.clone();
         flag_nudge(port, &unit.key, &flagged, prs);
+        port.record(
+            &Note::done(("watch", "flag"), "still needs the same after the most nudges allowed")
+                .ws(&unit.ws)
+                .target(&unit.key),
+        );
         port.log(
             Level::INFO,
             &format!(
@@ -631,12 +637,32 @@ fn send_nudge<Param: WatchPort>(
         }
     };
     port.log(level, &format!("{}: {outcome}", unit.key));
+    let needs = needy
+        .iter()
+        .flat_map(|line| line.needs.iter().map(|need| need.text.as_str()))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let what = ("watch", "nudge");
+    let why = format!("{needs}: {outcome}");
+    let note = match level {
+        Level::WARN => Note::failed(what, &why),
+        _ => Note::done(what, &why),
+    };
+    port.record(&note.ws(&unit.ws).target(&unit.key));
     report.nudged.push(Nudged {
         key: unit.key.clone(),
         ws: unit.ws.clone(),
         prompt,
         outcome,
     });
+}
+
+fn record_held(port: &impl WatchPort, unit: &Unit, why: &str) {
+    port.record(
+        &Note::idle(("watch", "nudge"), why)
+            .ws(&unit.ws)
+            .target(&unit.key),
+    );
 }
 
 fn nudge_unit<Param: WatchPort>(
@@ -673,15 +699,23 @@ fn nudge_unit<Param: WatchPort>(
     // with `watch.nudge-thaw` the nudge is a task in an iceboxed one's inbox, which thaws it when
     // its reason lets one in
     if unreachable(&unit.item, ctx.config) {
+        record_held(port, unit, "iceboxed, and a nudge may not thaw it");
         return;
     }
 
     // never a busy agent, one a trigger just messaged, or one woken lately
-    if ctx.sent.contains(&unit.ws)
-        || (unit.item.iceboxed.is_none() && !is_resting(port.agent(&unit.ws).state.as_ref()))
-        || ctx.now.saturating_sub(last_fired_ms(state, unit))
-            < ctx.config.nudge.cooldown_minutes.saturating_mul(60_000)
+    if ctx.sent.contains(&unit.ws) {
+        record_held(port, unit, "a trigger just sent it a task");
+        return;
+    }
+    if unit.item.iceboxed.is_none() && !is_resting(port.agent(&unit.ws).state.as_ref()) {
+        record_held(port, unit, "the agent is busy");
+        return;
+    }
+    if ctx.now.saturating_sub(last_fired_ms(state, unit))
+        < ctx.config.nudge.cooldown_minutes.saturating_mul(60_000)
     {
+        record_held(port, unit, "a task reached it within the nudge cooldown");
         return;
     }
 
@@ -708,7 +742,9 @@ fn nudge_unit<Param: WatchPort>(
             .collect(),
     };
     match decision {
-        NudgeDecision::Hold { .. } => {}
+        NudgeDecision::Hold { .. } => {
+            record_held(port, unit, "waiting out the cooldown, or already flagged");
+        }
         NudgeDecision::Flag => flag_stuck(port, &pending, ctx, report),
         NudgeDecision::Send => send_nudge(port, &pending, ctx, report),
     }
