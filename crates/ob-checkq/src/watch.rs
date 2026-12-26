@@ -290,7 +290,12 @@ mod tests {
     #[case(20, 900, 600, 20)]
     #[case(3600, 1800, 1860, 30)]
     #[case(3600, 120, 1860, 1710)]
-    fn agent_wait(#[case] wait: u64, #[case] timeout: u64, #[case] call: u64, #[case] expected: u64) {
+    fn agent_wait(
+        #[case] wait: u64,
+        #[case] timeout: u64,
+        #[case] call: u64,
+        #[case] expected: u64,
+    ) {
         assert_eq!(agent_wait_seconds(wait, timeout, call), expected);
     }
 
