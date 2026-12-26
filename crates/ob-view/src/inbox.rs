@@ -28,7 +28,7 @@ pub struct EventIn {
 pub fn inbox(input: &Input) -> Inbox {
     let mut events: Vec<&EventIn> = input.events.iter().collect();
 
-    events.sort_by_key(|event| (event.read_at_ms.is_some(), u64::MAX - event.at_ms));
+    events.sort_by_key(|event| (event.read_at_ms.is_some(), std::cmp::Reverse(event.at_ms)));
 
     Inbox {
         ws: input.ws.clone(),
