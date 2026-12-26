@@ -131,7 +131,7 @@ mod tests {
     }
 
     fn with_pr(mut row: Value, state: &str) -> Value {
-        row["pr"] = json!({ "number": 1, "url": "", "state": state, "reviewers": [] });
+        row["pr"] = json!({ "number": 1, "url": "", "state": state, "reviewers": [], "unresolved": [] });
         row
     }
 
