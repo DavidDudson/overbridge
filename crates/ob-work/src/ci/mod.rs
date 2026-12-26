@@ -22,7 +22,7 @@ use crate::pr_target::{Flags, Refusal, parse_with, resolve};
 use crate::{Exit, Io, Server};
 use ob_gh::{Fetched, LogError};
 
-const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id] [--failed] [--tail n]";
+const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id | --job id] [--failed] [--tail n]";
 
 /// Why nothing waits on CI: the watch wakes the workspace when it fails.
 const NO_CI_WAIT: &str = "nothing waits on CI. Push, then stop. overbridge's watch brings the workspace back on a CI failure, conflict or review bot comment. To read the checks once, run `overbridge pr checks` (the `pr_checks` tool)";
@@ -92,7 +92,7 @@ fn tail_of(text: &str) -> Option<usize> {
         .flatten()
 }
 
-/// The `owner/name` of the repo `ci logs --run` reads: the named repo of the workspace, its only one, or the working folder's.
+/// The `owner/name` of the repo `ci logs --run` or `--job` reads: the named repo of the workspace, its only one, or the working folder's.
 fn slug_for_run(env: &Env, flags: &Flags) -> Result<String, Refusal> {
     let ws = flags.ws.as_deref().or(env.name.as_deref()).ok_or_else(|| {
         Refusal::new("not inside a workspace. Either cd into one or pass --ws <name>")
@@ -135,7 +135,11 @@ pub(crate) fn run(
     if sub == Some("wait") {
         return refuse(io, NO_CI_WAIT);
     }
-    let flags = match parse_with(rest, &["--failed"], &["--check", "--run", "--tail"]) {
+    let flags = match parse_with(
+        rest,
+        &["--failed"],
+        &["--check", "--run", "--job", "--tail"],
+    ) {
         Ok(found) if found.surplus == 0 => found,
         Ok(_) => return refuse(io, USAGE),
         Err(refusal) => return refuse(io, &refusal.0),

@@ -34,7 +34,7 @@ macro_rules! gh {
     };
 }
 
-static READ: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static READ: LazyLock<Regex> = LazyLock::new(|| {
     re(
         concat!(
             gh!(),
@@ -46,7 +46,8 @@ static READ: LazyLock<Regex> = LazyLock::new(|| {
         "g",
     )
 });
-static API: LazyLock<Regex> = LazyLock::new(|| re(concat!(gh!(), r"api\s+([^;&|\n]*)"), "g"));
+pub(crate) static API: LazyLock<Regex> =
+    LazyLock::new(|| re(concat!(gh!(), r"api\s+([^;&|\n]*)"), "g"));
 /// One issue or pull request over REST; a sub-resource has no bulk command.
 static API_ITEM: LazyLock<Regex> = LazyLock::new(|| {
     re(

@@ -228,6 +228,17 @@ fn shell_reason(
         return block(reason);
     }
 
+    if ctx.next_major && ctx.gh_nudge != GhNudge::Off {
+        let reads: Vec<_> = crate::log_reads::log_reads(&view)
+            .into_iter()
+            .filter(|read| crate::log_reads::served(read, &scope.ws_path, ctx.repos.as_deref()))
+            .collect();
+
+        if !reads.is_empty() {
+            return block(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
+        }
+    }
+
     // last, so a blocked call is not recorded as a read
     match &ctx.gh_nudge {
         GhNudge::Off => None,

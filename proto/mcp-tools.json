@@ -2677,6 +2677,45 @@
       "description": "Rerun one failed check, within the 2-rerun budget."
     },
     {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "PR number, for a PR other than the branch's",
+          "type": "number"
+        },
+        {
+          "name": "run",
+          "description": "One run's log, by run id",
+          "type": "number"
+        },
+        {
+          "name": "job",
+          "description": "One job's log, by job id",
+          "type": "number"
+        },
+        {
+          "name": "tail",
+          "description": "Lines kept per failing step (default 40)",
+          "type": "number"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "ci_logs",
+      "cli": [
+        "ci",
+        "logs"
+      ],
+      "description": "The failing step output of a PR's failed checks, or of one run or job: trimmed and cached. Use instead of `gh run view --log` or `gh api .../logs`."
+    },
+    {
       "positionals": [],
       "flags": [
         {

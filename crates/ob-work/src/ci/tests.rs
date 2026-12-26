@@ -101,9 +101,27 @@ fn replay(world: &Value) -> String {
         return format!("exit {code}\n--- out\n{line}\n--- counts\n{counts}");
     }
     let run_id = world["run"].as_str();
-    let (text, code) = logs_with(&host, &target(), run_id, tail);
+    let wanted = run_id.map(|id| LogTarget::Run(id.to_owned()));
+    let (text, code) = logs_with(&host, &target(), wanted.as_ref(), tail);
 
     format!("exit {code}\n--- out\n{text}")
+}
+
+#[test]
+fn a_job_id_reads_that_jobs_log_with_no_rerun_hint() {
+    let host = World {
+        value: json!({ "replies": { "job:5": { "ok": true, "sections": [{ "job": "build", "step": "test", "lines": ["boom"], "total": 1 }], "cached": true, "live": false } } }),
+        reads: Cell::new(0),
+    };
+    let wanted = LogTarget::Job("5".to_owned());
+
+    assert_eq!(
+        logs_with(&host, &target(), Some(&wanted), 40),
+        (
+            "job 5 [cached]\n== job 'build', step 'test' (1 lines)\nboom\n".to_owned(),
+            0
+        )
+    );
 }
 
 #[test]
@@ -273,6 +291,10 @@ fn stderr_of(args: &[&str]) -> (i32, String) {
 #[case(&["logs", "--tail=x1"], "overbridge: --tail takes a number of lines, not 'x1'\n")]
 #[case(&["logs", "--run", "12x"], "overbridge: --run takes a run id and excludes --pr\n")]
 #[case(&["logs", "--run", "12", "--pr", "3"], "overbridge: --run takes a run id and excludes --pr\n")]
+#[case(&["logs", "--job", "x"], "overbridge: --job takes a job id and excludes --pr\n")]
+#[case(&["logs", "--job", "1", "--pr", "3"], "overbridge: --job takes a job id and excludes --pr\n")]
+#[case(&["logs", "--job", "1", "--run", "2"], "overbridge: give one of --run and --job\n")]
+#[case(&["logs", "--job", "12"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
 #[case(&["logs", "--run", "12"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
 #[case(&["rerun", "--check", "x"], "overbridge: not inside a workspace. Either cd into one or pass --ws <name>\n")]
 fn a_bad_command_line_is_refused_in_typescripts_words(#[case] args: &[&str], #[case] start: &str) {

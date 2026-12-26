@@ -59,10 +59,30 @@ fn is_sha(text: &str) -> bool {
             .all(|right| matches!(right, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+fn git_dir(wt: &Path) -> Option<PathBuf> {
+    let dot = wt.join(".git");
+
+    if dot.is_dir() {
+        return Some(dot);
+    }
+    let pointer = std::fs::read_to_string(dot).ok()?;
+
+    Some(wt.join(pointer.strip_prefix("gitdir:").unwrap_or(&pointer).trim()))
+}
+
+/// The git directory every worktree of `wt`'s repo shares, from the git files.
+pub(crate) fn common_dir(wt: &Path) -> Option<PathBuf> {
+    let gitdir = git_dir(wt)?;
+
+    Some(
+        std::fs::read_to_string(gitdir.join("commondir"))
+            .map_or_else(|_| gitdir.clone(), |text| gitdir.join(text.trim())),
+    )
+}
+
 /// From the git files, with no process.
 fn read_head_sha(wt: &Path) -> Option<String> {
-    let pointer = std::fs::read_to_string(wt.join(".git")).ok()?;
-    let gitdir = wt.join(pointer.strip_prefix("gitdir:").unwrap_or(&pointer).trim());
+    let gitdir = git_dir(wt)?;
     let head = std::fs::read_to_string(gitdir.join("HEAD")).ok()?;
     let head = head.trim();
 
@@ -73,8 +93,7 @@ fn read_head_sha(wt: &Path) -> Option<String> {
     let git_ref = head
         .strip_prefix("ref: ")
         .filter(|rule| !rule.is_empty() && !rule.contains('\n'))?;
-    let common = std::fs::read_to_string(gitdir.join("commondir"))
-        .map_or_else(|_| gitdir.clone(), |text| gitdir.join(text.trim()));
+    let common = common_dir(wt)?;
     let loose = common.join(git_ref);
 
     if loose.exists() {

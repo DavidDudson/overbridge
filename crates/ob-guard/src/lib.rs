@@ -8,6 +8,7 @@ pub mod deny;
 pub mod gh_issue;
 pub mod gh_nudge;
 pub mod gh_write;
+pub mod log_reads;
 pub mod native;
 pub mod orchestrator;
 pub mod paths;
