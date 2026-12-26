@@ -18,14 +18,14 @@ fn setting(value: &Value, pointer: &str) -> Option<bool> {
     value.pointer(pointer).and_then(Value::as_bool)
 }
 
-fn explicit(root: &Path, layers: &RootLayers, repo: &str) -> Option<bool> {
+fn explicit(root: &Path, layers: &RootLayers, repo: Option<&str>) -> Option<bool> {
     let owner = registry(root)
         .into_iter()
-        .find(|(name, _slug)| name == repo)
+        .find(|(name, _slug)| Some(name.as_str()) == repo)
         .and_then(|(_name, slug)| slug.split('/').next().map(str::to_owned));
 
     // No repo file layer: a checked-out branch must not turn its own review off.
-    resolve_config(None, Some(repo), layers.file(), layers, owner.as_deref()).map_or(
+    resolve_config(None, repo, layers.file(), layers, owner.as_deref()).map_or(
         Some(true),
         |found| {
             setting(&found, "/agent/localReview")
@@ -49,7 +49,7 @@ pub fn repo_roles_path(root: &Path) -> std::path::PathBuf {
 #[must_use]
 pub fn wants_repo_role(root: &Path, repo: &str) -> bool {
     load_root_layers(&root.join("config.yml")).is_ok_and(|layers| {
-        explicit(root, &layers, repo).is_none() && cached_role(root, repo).is_none()
+        explicit(root, &layers, Some(repo)).is_none() && cached_role(root, repo).is_none()
     })
 }
 
@@ -64,14 +64,14 @@ pub fn needs_local_review<Name: AsRef<str>>(
     let mut each = repos.into_iter().peekable();
 
     if each.peek().is_none() {
-        return setting(layers.to_json(), "/watch/localReview").unwrap_or(true);
+        return explicit(root, &layers, None).unwrap_or(true);
     }
 
     each.any(|repo| {
         let name = repo.as_ref();
 
         local_review(
-            explicit(root, &layers, name),
+            explicit(root, &layers, Some(name)),
             cached_role(root, name).as_deref(),
         )
     })
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn a_workspace_needs_it_when_any_repo_does() {
-        let cases: [(&str, &[&str], bool); 8] = [
+        let cases: [(&str, &[&str], bool); 9] = [
             ("", &["mine"], false),
             ("", &["theirs"], true),
             ("", &["unread"], true),
@@ -117,6 +117,7 @@ mod tests {
                 false,
             ),
             ("watch:\n  local-review: false\n", &[], false),
+            ("defaults:\n  agent:\n    local-review: false\n", &[], false),
         ];
         for (config, repos, want) in cases {
             let root = tempfile::tempdir().unwrap();

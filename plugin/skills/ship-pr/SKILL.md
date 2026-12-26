@@ -18,12 +18,12 @@ Before the first step, run `overbridge skill begin ship-pr --phase commit,screen
 
 ## Run to completion
 
-Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the one stop is an unmet item in the pre-push report (step 3). Don't ask whether to push, submit or write the descriptions. Don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
+Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the only stops are an unmet item in the pre-push report (step 3) and the local review before the push (below). Don't ask whether to push, submit or write the descriptions. Don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
 
 `localReview` and `own` come from `overbridge ship prepare` (step 1, read once). `own` is true when the viewer is `ADMIN` (an owner or org admin).
 
 - `localReview` false: run without asking, public or private. Never stop for a review.
-- `localReview` true and the user neither asked you to ship nor approved the local review: push nothing. Call `local_review_ready` and end the turn.
+- `localReview` true, `pr` null, and the user neither asked you to ship (or invoked this skill) nor approved the local review: run steps 1 to 5c, so the work is committed and the panel has seen it, then push nothing. Call `local_review_ready` and end the turn. A `loop-item` run or your own decision to ship is not the user asking. With `pr` set, carry on: the push updates it.
 - `localReview` true, the user asked or approved, and `own` false: the PR is visible to the repo's owners. Before pushing, ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary.
 
 Every "ask" below goes through `AskUserQuestion`. It applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
