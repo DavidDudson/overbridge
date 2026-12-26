@@ -5392,6 +5392,7 @@ name = "ob-findings"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-shellview",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -5982,6 +5983,7 @@ dependencies = [
  "ob-fs",
  "ob-mux",
  "ob-recommend",
+ "ob-shellview",
  "ob-spawn",
  "ob-state",
  "ob-ws",

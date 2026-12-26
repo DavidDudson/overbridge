@@ -1,5 +1,7 @@
 //! `findings dispose`: what became of findings.
 
+use ob_fs::outcome;
+use ob_shellview::holds_secret;
 use serde_json::{Map, Value};
 
 use crate::failure::Failure;
@@ -187,6 +189,40 @@ fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Fail
     Ok(disposition)
 }
 
+/// What became of the local review's findings, for the workspace's outcome record. Best effort.
+fn keep_outcome(done: &[Disposition], ws: &str, now: u64, store: &Store) {
+    let reasons: Vec<String> = done
+        .iter()
+        .map(|found| {
+            let said = found.reason.map_or_else(
+                || found.note.clone(),
+                |reason| format!("{reason}: {}", found.note),
+            );
+
+            if holds_secret(&said) {
+                "[redacted]".to_owned()
+            } else {
+                said
+            }
+        })
+        .collect();
+    let became: Vec<_> = done
+        .iter()
+        .zip(&reasons)
+        .map(|(found, reason)| {
+            let disposition = if found.outcome == "actioned" {
+                outcome::Disposition::Fixed
+            } else {
+                outcome::Disposition::Dismissed
+            };
+
+            (found.id.as_str(), disposition, Some(reason.as_str()))
+        })
+        .collect();
+
+    drop(outcome::dispose(store.meta(), ws, now, &became));
+}
+
 /// All items or none.
 pub(crate) fn dispose(
     items: &[Value],
@@ -213,6 +249,7 @@ pub(crate) fn dispose(
         return Err(Failure(problems.join("\n")));
     }
     store.append(ws, &done)?;
+    keep_outcome(&done, ws, now, store);
     let count = |outcome: &str| done.iter().filter(|found| found.outcome == outcome).count();
 
     Ok(format!(

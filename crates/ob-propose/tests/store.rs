@@ -25,6 +25,39 @@ fn an_update_is_stored_and_read_back() {
 }
 
 #[test]
+fn the_outcome_record_keeps_a_withdrawn_proposal_without_its_diff() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let meta = root.path().join(".overbridge");
+    let proposal = NewProposal {
+        dir: root.path().join("ws/app").display().to_string(),
+        diff: "secret-diff".to_owned(),
+        ..item()
+    };
+
+    update_batch::<String>(&meta, "ws", |batch| Ok(add(&batch, vec![proposal]).0)).expect("add");
+    update_batch::<String>(&meta, "ws", |mut batch| {
+        batch.proposals.clear();
+
+        Ok(batch)
+    })
+    .expect("withdraw");
+
+    let text = std::fs::read_to_string(meta.join("outcomes/ws.json")).expect("record");
+    let outcome = ob_fs::outcome::read(&meta, "ws")
+        .expect("read")
+        .expect("record");
+    let held: Vec<_> = outcome.layers["app@"]
+        .proposals
+        .iter()
+        .flatten()
+        .map(|one| (one.file.as_str(), one.why.as_str(), one.decision.as_str()))
+        .collect();
+
+    assert_eq!(held, [("a.md", "w", "withdrawn")]);
+    assert!(!text.contains("secret-diff"));
+}
+
+#[test]
 fn a_refused_change_writes_nothing_and_frees_the_lock() {
     let meta = tempfile::tempdir().expect("tempdir");
     let refused = update_batch(meta.path(), "ws", |_| Err("no".to_owned()));

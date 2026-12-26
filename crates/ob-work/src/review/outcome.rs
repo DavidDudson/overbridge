@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ob_cli::Env;
+use ob_fs::outcome::Disposition;
 use serde_json::{Value, json};
 
 use super::writers::{self, append, cut_history, safe_name};
@@ -163,6 +164,42 @@ fn settle_facts(meta: &Path, ws: &str, aggregate: &Value, sets: &[Vec<&str>]) ->
     facts::record_settled(meta, ws, &counted(0), &counted(1))
 }
 
+/// Record the findings' dispositions in the findings store and the workspace's outcome record.
+fn record_decisions(meta: &Path, ws: &str, io: &mut Io<'_>, (fixed, skipped): (&[&str], &[&str])) {
+    let store = meta.join("findings");
+    let kept = declined(&writers::file_of(&store, ws));
+    let actioned = fixed.iter().map(|id| {
+        json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "actioned", "note": FIXED_NOTE, "by": "review-outcome" })
+    });
+    let left = skipped
+        .iter()
+        .filter(|id| !kept.contains(**id) && !fixed.contains(id))
+        .map(|id| {
+            json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "not-actioned", "reason": "left-unfixed", "note": SKIPPED_NOTE, "by": "review-outcome" })
+        });
+    let dispositions: Vec<Value> = actioned.chain(left).collect();
+
+    if !append(&store, ws, &dispositions) {
+        drop(writeln!(
+            io.err,
+            "overbridge review: could not record the finding decisions"
+        ));
+    }
+
+    let became: Vec<_> = fixed
+        .iter()
+        .map(|id| (*id, Disposition::Fixed, None))
+        .chain(
+            skipped
+                .iter()
+                .filter(|id| !kept.contains(**id) && !fixed.contains(id))
+                .map(|id| (*id, Disposition::Open, Some("left-unfixed"))),
+        )
+        .collect();
+
+    drop(ob_fs::outcome::dispose(meta, ws, io.now_ms, &became));
+}
+
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(ask) = parse(args) else {
         return usage(io);
@@ -244,25 +281,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 .join(format!("{}.jsonl", safe_name(ws))),
         );
     }
-    let store = meta.join("findings");
-    let kept = declined(&writers::file_of(&store, ws));
-    let actioned = fixed.iter().map(|id| {
-        json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "actioned", "note": FIXED_NOTE, "by": "review-outcome" })
-    });
-    let left = skipped
-        .iter()
-        .filter(|id| !kept.contains(**id) && !fixed.contains(id))
-        .map(|id| {
-            json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "not-actioned", "reason": "left-unfixed", "note": SKIPPED_NOTE, "by": "review-outcome" })
-        });
-    let dispositions: Vec<Value> = actioned.chain(left).collect();
-
-    if !append(&store, ws, &dispositions) {
-        drop(writeln!(
-            io.err,
-            "overbridge review: could not record the finding decisions"
-        ));
-    }
+    record_decisions(&meta, ws, io, (fixed, skipped));
 
     print(io, &format!("recorded {} outcome(s)", outcomes.len()))
 }

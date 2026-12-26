@@ -53,6 +53,11 @@ impl Store {
         }
     }
 
+    /// The metadata folder the store sits in.
+    pub(crate) fn meta(&self) -> &Path {
+        self.dir.parent().unwrap_or(&self.dir)
+    }
+
     fn file(&self, ws: &str) -> PathBuf {
         self.dir.join(format!("{}.jsonl", safe(ws)))
     }

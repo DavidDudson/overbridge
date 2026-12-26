@@ -6,6 +6,7 @@ mod apply;
 mod classify;
 mod cmd;
 mod model;
+mod outcome;
 mod review;
 mod store;
 
