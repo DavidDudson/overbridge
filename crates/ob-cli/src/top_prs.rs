@@ -1190,4 +1190,67 @@ mod tests {
         );
         assert_eq!(check_summary(&checks[5..], &[]), None);
     }
+
+    struct Tree;
+
+    impl Gh for Tree {
+        fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
+            let stdout = match cmd.join(" ").as_str() {
+                "git ls-tree --name-only abc123 .github/workflows/" => {
+                    ".github/workflows/ci.yml\n.github/workflows/README.md\n"
+                }
+                "git show abc123:.github/workflows/ci.yml" => {
+                    "name: CI\njobs:\n  fmt: {}\n  test:\n    needs: fmt\n"
+                }
+                _ => "",
+            };
+
+            Some(Done {
+                ok: !stdout.is_empty(),
+                code: Some(i32::from(stdout.is_empty())),
+                stdout: stdout.to_owned(),
+                stderr: String::new(),
+            })
+        }
+
+        fn var(&self, _key: &str) -> Option<String> {
+            None
+        }
+
+        fn now(&self) -> i64 {
+            0
+        }
+    }
+
+    #[rstest]
+    #[case::from_the_head_commit("abc123", "CI", &["fmt"])]
+    #[case::not_an_object_name("--all", "CI", &[])]
+    #[case::a_check_no_workflow_runs("abc123", "", &[])]
+    fn job_needs_come_from_the_workflow_files_at_the_head(
+        #[case] head: &str,
+        #[case] workflow: &str,
+        #[case] want: &[&str],
+    ) {
+        let reader = Reader {
+            gh: &Tree,
+            root: Path::new("/root"),
+            ws: "w1",
+            claims: &[],
+            old: Previous {
+                links: &[],
+                branches: None,
+            },
+            shared: Shared::NONE,
+            force: false,
+        };
+        let view = json!({
+            "headRefOid": head,
+            "statusCheckRollup": [{"name": "test", "workflowName": workflow}],
+        });
+        let found = workflows_at(&reader, Path::new("/root/w1/app"), &view);
+        let needs = job_needs::needs(&found, &[(workflow, "test"), (workflow, "fmt")]);
+        let want: Vec<String> = want.iter().map(|&job| job.to_owned()).collect();
+
+        assert_eq!(needs, [want, Vec::new()]);
+    }
 }
