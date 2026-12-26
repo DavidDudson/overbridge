@@ -2166,6 +2166,14 @@ impl Shell {
                 table_view::reveal_column(&self.perf_scroll.columns, &table.columns, sort.column);
             }
         }
+        if self.tabs.perf_shown().dashboard().is_some() {
+            self.perf_scroll
+                .rows
+                .scroll_to_item(match self.tabs.perf_shown().section() {
+                    0 => 0,
+                    at => at.saturating_add(1),
+                });
+        }
         if self.tabs.perf_shown().window() != window_before {
             self.read_tab(Tab::Perf, cx);
         }

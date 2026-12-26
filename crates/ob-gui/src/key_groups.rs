@@ -88,6 +88,7 @@ const PERF: &[Row] = &[
     row(&["G"], "Last row"),
     row(&["<", ">"], "Sort column"),
     row(&["S"], "Reverse the sort"),
+    row(&["enter"], "Open the section's view"),
     row(&["v"], "Next view"),
     row(&["w"], "Next window"),
     row(&[" "], "Open or close a process group"),
