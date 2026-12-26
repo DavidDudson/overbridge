@@ -90,6 +90,8 @@ pub fn conf(
         "set -g set-clipboard on",
         "set -s extended-keys always",
         "set -as terminal-features 'xterm*:extkeys'",
+        // or an outer terminal tmux does not know loses the agent's OSC 8 targets; older tmux skips the name
+        "set -as terminal-features '*:hyperlinks'",
         "set -g allow-set-title off",
         "set -g default-terminal tmux-256color",
         "set -as terminal-overrides ',*:RGB'",

@@ -111,7 +111,7 @@ pub const FINDINGS: [(Which, &str); 3] = [
     (Which::Categories, "Categories"),
 ];
 
-const COLUMNS: [Column; 7] = [
+const COLUMNS: [Column; 9] = [
     Column {
         title: "Name",
         kind: Kind::Text,
@@ -126,6 +126,14 @@ const COLUMNS: [Column; 7] = [
     },
     Column {
         title: "Not actioned",
+        kind: Kind::Number,
+    },
+    Column {
+        title: "Left for you",
+        kind: Kind::Number,
+    },
+    Column {
+        title: "Overlap drops",
         kind: Kind::Number,
     },
     Column {
@@ -625,6 +633,8 @@ fn stat_row(line: &StatLine<'_>) -> Row {
             count(row.findings, Token::InkMuted),
             count(row.actioned, Token::InkMuted),
             count(row.not_actioned, Token::InkMuted),
+            count(row.left, Token::InkMuted),
+            count(row.duplicates, Token::InkMuted),
             count(row.pending, Token::InkMuted),
             share(line.noise_pct, pct(line.noise_pct), Token::StatusAttention),
             share(line.actioned_pct, bar, Token::StatusDone),
@@ -1118,6 +1128,24 @@ mod tests {
             (picked, pane.table().and_then(|table| table.selected)),
             (Some(1), Some(1))
         );
+    }
+
+    #[test]
+    fn a_findings_row_counts_the_left_and_dropped_apart_from_pending() {
+        let mut stats: serde_json::Value = serde_json::from_str(STATS).expect("json");
+        let row = &mut stats["findings"]["sources"][0];
+        for (field, value) in [("left", 7), ("duplicates", 5), ("pending", 3)] {
+            row[field] = value.into();
+        }
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Findings);
+        pane.refresh(&Canned(stats.to_string()), &ViewKey::Stats);
+        let table = pane.table().expect("a table");
+
+        let shown = ["Left for you", "Overlap drops", "Pending"]
+            .map(|title| column(&table, title)[0].clone());
+
+        assert_eq!(shown, ["7", "5", "3"]);
     }
 
     #[test]

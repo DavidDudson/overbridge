@@ -91,7 +91,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Option<T> {
     let handle = handle.clone();
 
-    tokio::task::spawn_blocking(move || work(&handle))
+    crate::meter::blocking("view", "perf".to_owned(), move || work(&handle))
         .await
         .ok()
 }

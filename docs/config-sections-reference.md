@@ -105,7 +105,7 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
 | `gui-views.agent-attach` | boolean | `false` | Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`. |
 | `gui-views.cursor-blink` | boolean | `true` | Whether the cursor of the focused terminal pane blinks. |
-| `gui-views.pane-cap` | integer | `8` | How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first. |
+| `gui-views.pane-cap` | integer | `1` | How many terminal panes, and how many diffs, the window keeps at once; the least recently used go first. |
 | `gui-views.list-width` | integer | `360` | The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272. |
 | `gui-views.top-height` | integer | `300` | The tallest the top pane above the terminal pane gets, in logical pixels; it takes at most 45% of the window's height. |
 

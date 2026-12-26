@@ -24,7 +24,7 @@ use serde_json::json;
 use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 use crate::daemon::bind;
 use crate::error::Failure;
-use crate::session::{Event, Session};
+use crate::session::{Attachment, Event, Session};
 use crate::spec::{Size, Spawn};
 
 const TAG_HELLO: u8 = 2;
@@ -36,6 +36,8 @@ pub const LINGER: Duration = Duration::from_secs(600);
 const START_WAIT: Duration = Duration::from_secs(10);
 const HELLO_WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
+/// Resets the terminal before a redialled holder replays what is already shown.
+const RESET: &[u8] = b"\x1bc";
 const READ_CHUNK: usize = 16 * 1024;
 
 /// A hash of id and time: the socket path stays short whatever the id, and a leaving holder never removes its
@@ -232,17 +234,24 @@ pub fn hold(backend: &dyn Backend, hold: &Holding<'_>) -> io::Result<()> {
         .name("ob-holder-accept".into())
         .spawn(move || accept(&listener, &serving, &told))?;
     // wait for the exit, then for an owner to hear it (or the linger)
-    while let Ok(event) = watching.events.recv() {
-        if matches!(event, Event::Exit(_)) {
-            break;
-        }
-    }
+    wait_for_exit(&session, watching);
     was_told.recv_timeout(linger).unwrap_or(());
     drop(fs::remove_file(&sock));
     drop(fs::remove_file(id_path(dir, stem)));
     drop(fs::remove_file(version_path(dir, stem)));
 
     Ok(())
+}
+
+/// A watcher that fell behind is dropped like any client, which says nothing about the child: it attaches again.
+fn wait_for_exit(session: &Session, mut watching: Attachment) {
+    loop {
+        match watching.events.recv() {
+            Ok(Event::Exit(_)) => return,
+            Ok(Event::Output(_)) => {}
+            Err(_) => watching = session.attach(),
+        }
+    }
 }
 
 fn accept(listener: &UnixListener, session: &Arc<Session>, told: &Sender<()>) {
@@ -455,7 +464,8 @@ struct Hello {
     pid: Option<u32>,
 }
 
-fn connect(sock: &Path) -> io::Result<Spawned> {
+/// The holder's frames after its hello, the child's pid and the stream they come over.
+fn dial(sock: &Path) -> io::Result<(Wire, Option<u32>, UnixStream)> {
     let stream = UnixStream::connect(sock)?;
     stream.set_read_timeout(Some(HELLO_WAIT))?;
     let mut wire = Wire::new(stream.try_clone()?);
@@ -466,13 +476,37 @@ fn connect(sock: &Path) -> io::Result<Spawned> {
         _ => return Err(io::Error::other("the holder did not say hello")),
     };
     stream.set_read_timeout(None)?;
+
+    Ok((wire, hello.pid, stream))
+}
+
+/// Only a socket that is gone or refuses says the holder left; any other failure is tried again.
+fn dial_again(sock: &Path) -> io::Result<(Wire, Option<u32>, UnixStream)> {
+    let began = Instant::now();
+    loop {
+        thread::park_timeout(POLL);
+        match dial(sock) {
+            Err(err)
+                if !matches!(
+                    err.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) && began.elapsed() < START_WAIT => {}
+            dialled => return dialled,
+        }
+    }
+}
+
+fn connect(sock: &Path) -> io::Result<Spawned> {
+    let (wire, pid, stream) = dial(sock)?;
     let (exit, exited) = channel();
     let shared = Arc::new(Mutex::new(stream));
 
     Ok(Spawned {
-        pid: hello.pid,
+        pid,
         reader: Box::new(Output {
+            sock: sock.to_path_buf(),
             wire,
+            stream: Arc::clone(&shared),
             pending: Vec::new(),
             exit,
         }),
@@ -487,9 +521,24 @@ fn send(stream: &Mutex<UnixStream>, tag: u8, payload: &[u8]) -> io::Result<()> {
 }
 
 struct Output {
+    sock: PathBuf,
     wire: Wire,
+    /// Shared with [`Input`] and [`Steer`], so both follow a redial.
+    stream: Arc<Mutex<UnixStream>>,
     pending: Vec<u8>,
     exit: Sender<ExitInfo>,
+}
+
+impl Output {
+    /// A holder drops an owner that falls behind, so a stream that ends says nothing about the child.
+    fn redial(&mut self) -> io::Result<()> {
+        let (wire, _, stream) = dial_again(&self.sock)?;
+        self.wire = wire;
+        *lock(&self.stream) = stream;
+        self.pending = RESET.to_vec();
+
+        Ok(())
+    }
 }
 
 impl Read for Output {
@@ -506,7 +555,8 @@ impl Read for Output {
                     return Ok(0);
                 }
                 Ok(Some(_)) => {}
-                // gone without an exit frame: the child's end is unknown
+                Ok(None) | Err(_) if self.redial().is_ok() => {}
+                // no exit frame and no holder answering: the child's end is unknown
                 Ok(None) | Err(_) => {
                     drop(self.exit.send(ExitInfo {
                         code: None,

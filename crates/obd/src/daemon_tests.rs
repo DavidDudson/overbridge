@@ -397,6 +397,11 @@ async fn status_is_the_upstreams_counters_under_the_daemons_identity() {
         ),
         (200, 3.into(), 100.into(), "v1".into())
     );
+    assert!(
+        value["rssBytes"].as_u64().is_some_and(|rss| rss > 0),
+        "{body}"
+    );
+    assert_eq!(value["inFlight"], serde_json::json!([]), "{body}");
     task.abort();
     fake.abort();
 }

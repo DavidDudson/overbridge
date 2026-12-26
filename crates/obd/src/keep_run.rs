@@ -109,14 +109,16 @@ impl Inner {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
-        let child = cmd
+        let started = Instant::now();
+        let child = crate::meter::ask(&mut cmd)
             .spawn()
             .map_err(|err| format!("could not start {}: {err}", self.program.to_string_lossy()))?;
-        let out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
+        let mut out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
             .await
             .map_err(|_late| format!("keep tick timed out after {} s", CHILD_LIMIT.as_secs()))?
             .map_err(|err| format!("keep tick could not finish: {err}"))?;
 
+        crate::meter::child("keep tick", started, &mut out.stderr);
         if let Some(marks) = marks_of(&out.stdout) {
             self.machine.keep_reap(marks);
         }

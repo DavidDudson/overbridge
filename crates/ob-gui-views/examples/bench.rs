@@ -50,7 +50,7 @@ fn turns_body() -> String {
 fn stats_body() -> String {
     let row = |index: usize| {
         format!(
-            r#"{{"key":"k{index}","findings":10,"actioned":4,"notActioned":4,"pending":2,"byReason":{{}},"overlapping":0,"unique":0,"ignored":0,"noise":3,"decided":8,"uniqueActioned":0}}"#
+            r#"{{"key":"k{index}","findings":10,"actioned":4,"notActioned":4,"pending":2,"left":0,"duplicates":0,"byReason":{{}},"overlapping":0,"unique":0,"ignored":0,"noise":3,"decided":8,"uniqueActioned":0}}"#
         )
     };
     let rows: Vec<String> = (0..STAT_ROWS).map(row).collect();

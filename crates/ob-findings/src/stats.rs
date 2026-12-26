@@ -17,6 +17,10 @@ pub(crate) struct Row {
     pub(crate) actioned: u64,
     pub(crate) not_actioned: u64,
     pub(crate) pending: u64,
+    /// Findings left for the user: decided, not fixed, never noise.
+    pub(crate) left: u64,
+    /// Findings the aggregate dropped as duplicates: overlap, outside the rates.
+    pub(crate) duplicates: u64,
     /// In order of first appearance.
     pub(crate) by_reason: Vec<(String, u64)>,
     pub(crate) overlapping: u64,
@@ -52,14 +56,28 @@ fn bump_reason(reasons: &mut Vec<(String, u64)>, reason: &str) {
     }
 }
 
+/// A finding the aggregate dropped because another reviewer had already raised it.
+fn aggregate_duplicate(decision: &Object) -> bool {
+    text(decision, "reason") == Some("duplicate") && text(decision, "by") == Some("aggregate")
+}
+
 /// `alone`: no other source or reviewer raised the issue.
 fn tally(row: &mut Row, decision: Option<&Object>, alone: bool) {
+    let duplicate = decision.is_some_and(aggregate_duplicate);
+    let alone = alone && !duplicate;
+
     bump(&mut row.findings);
     bump(if alone {
         &mut row.unique
     } else {
         &mut row.overlapping
     });
+
+    if duplicate {
+        bump(&mut row.duplicates);
+
+        return;
+    }
     let outcome = decision.and_then(|found| text(found, "outcome"));
     let reason = decision.and_then(|found| text(found, "reason"));
 
@@ -74,8 +92,15 @@ fn tally(row: &mut Row, decision: Option<&Object>, alone: bool) {
         return;
     }
 
-    if outcome != Some("not-actioned") || reason == Some("needs-human") {
+    if outcome != Some("not-actioned") {
         bump(&mut row.pending);
+
+        return;
+    }
+
+    if reason == Some("needs-human") {
+        bump(&mut row.left);
+        bump(&mut row.decided);
 
         return;
     }
@@ -197,6 +222,7 @@ fn reason_counts(findings: &[Resolved]) -> Vec<(String, usize)> {
     for reason in findings
         .iter()
         .filter_map(|found| found.disposition.as_ref())
+        .filter(|decision| !aggregate_duplicate(decision))
         .filter_map(|decision| text(decision, "reason"))
         .filter(|name| !name.is_empty())
     {
@@ -257,6 +283,8 @@ impl Row {
             "actioned": self.actioned,
             "notActioned": self.not_actioned,
             "pending": self.pending,
+            "left": self.left,
+            "duplicates": self.duplicates,
             "byReason": by_reason,
             "overlapping": self.overlapping,
             "unique": self.unique,
@@ -306,6 +334,42 @@ mod tests {
         rows.iter()
             .map(|row| (row.key.as_str(), row.overlapping))
             .collect()
+    }
+
+    #[test]
+    fn findings_left_for_the_user_and_aggregate_duplicates_are_neither_noise_nor_open() {
+        let decided = |reason: &str, by: &str| {
+            let decision = json!({"outcome": "not-actioned", "reason": reason, "by": by});
+
+            Resolved {
+                disposition: decision.as_object().cloned(),
+                ..found(reason, "panel", "security", "a.ts")
+            }
+        };
+        let got = stats(
+            &[
+                decided("needs-human", "agent"),
+                decided("duplicate", "aggregate"),
+                decided("duplicate", "agent"),
+            ],
+            &[],
+        );
+        let rows = got.sources.iter().map(|row| {
+            (
+                row.left,
+                row.duplicates,
+                row.pending,
+                row.decided,
+                row.noise,
+                row.unique,
+            )
+        });
+
+        assert_eq!(rows.collect::<Vec<_>>(), vec![(1, 1, 0, 2, 1, 2)]);
+        assert_eq!(
+            got.reasons,
+            vec![("needs-human".to_owned(), 1), ("duplicate".to_owned(), 1)]
+        );
     }
 
     #[test]

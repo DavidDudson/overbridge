@@ -64,7 +64,9 @@ pub(crate) async fn run_command(
     args: &[&str],
     limit: Duration,
 ) -> Result<u64, pass::Failure> {
-    let child = tokio::process::Command::new(program)
+    let started = std::time::Instant::now();
+    let mut cmd = tokio::process::Command::new(program);
+    let child = crate::meter::ask(&mut cmd)
         .args(args)
         .env("OVERBRIDGE_CALLER", "daemon")
         .stdin(std::process::Stdio::null())
@@ -73,10 +75,11 @@ pub(crate) async fn run_command(
         .kill_on_drop(true)
         .spawn()
         .map_err(|err| format!("could not start {}: {err}", program.to_string_lossy()))?;
-    let out = tokio::time::timeout(limit, child.wait_with_output())
+    let mut out = tokio::time::timeout(limit, child.wait_with_output())
         .await
         .map_err(|_elapsed| format!("stats export timed out after {} s", limit.as_secs()))?
         .map_err(|err| format!("stats export could not finish: {err}"))?;
+    crate::meter::child(&args.join(" "), started, &mut out.stderr);
     let stderr = String::from_utf8_lossy(&out.stderr);
 
     if !out.status.success() {

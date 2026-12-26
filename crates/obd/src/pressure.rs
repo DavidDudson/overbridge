@@ -968,7 +968,7 @@ pub fn message(action: &Action, left: &Note) -> Option<String> {
             "Do not rerun it locally. Push and let CI run it (overbridge pr checks), or use AskUserQuestion to ask permission for a local rerun. When the machine is calm, you can queue it again with: {rerun}"
         )
     } else {
-        "This is not a check. Tell the user with AskUserQuestion. Give the command, its size and these options: leave it stopped, rerun it later, or run it elsewhere.".to_owned()
+        "This is not a check. Do not stop to ask the user about it: give the command and its size in your next reply, and use AskUserQuestion only if your work cannot go on without it.".to_owned()
     };
     let cap = left.sleep_max_seconds;
 
@@ -983,9 +983,8 @@ pub fn message(action: &Action, left: &Note) -> Option<String> {
             "overbridge paused {what} because {why}. It is stopped (SIGSTOP), not killed. It resumes by itself when the machine is calm, after {cap}s at the latest. Until then, do not start more heavy work locally. {}",
             if local {
                 "If it is a check, you can wait, or push and use CI (overbridge pr checks)."
-                    .to_owned()
             } else {
-                next
+                "Nothing is needed from you or the user, so do not ask about it. Carry on."
             }
         ),
         Action::Deprioritise { .. }

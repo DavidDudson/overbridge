@@ -36,6 +36,9 @@ struct Reported<'a> {
     ok: bool,
     #[serde(flatten)]
     status: &'a PrStatus,
+    /// The workspace the watch routed to fix checks red on the default branch.
+    #[serde(rename = "mainFix", skip_serializing_if = "Option::is_none")]
+    main_fix: Option<&'a str>,
 }
 
 /// A status that could not be read, with the one command to try next.
@@ -55,6 +58,7 @@ pub(crate) struct Local {
     /// Reruns spent, by `<slug>#<pr>@<head>|<check>`.
     pub(crate) reruns: BTreeMap<String, u32>,
     pub(crate) watch: WatchState,
+    pub(crate) main_fix: Option<String>,
     /// What could not be read: the status is still given.
     pub(crate) notes: Vec<String>,
 }
@@ -119,51 +123,64 @@ fn reruns_of(meta: &Path) -> BTreeMap<String, u32> {
         })
 }
 
-/// Whether a watch holds the PR, from `<meta>/state.json`.
-fn watch_of(meta: &Path, target: &Target) -> Result<WatchState, ReadError> {
-    let text = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(WatchState::None);
-        }
-        Err(error) => return Err(ReadError::of(error)),
-    };
-    let state: Value = serde_json::from_str(&text).map_err(ReadError::of)?;
+/// `<meta>/state.json`, null when there is none.
+fn state_of(meta: &Path) -> Result<Value, ReadError> {
+    match std::fs::read_to_string(meta.join("state.json")) {
+        Ok(text) => serde_json::from_str(&text).map_err(ReadError::of),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Value::Null),
+        Err(error) => Err(ReadError::of(error)),
+    }
+}
+
+/// The workspace `mainFix` names for the PR's repo.
+fn main_fix_of(state: &Value, slug: &str) -> Option<String> {
+    state
+        .get("mainFix")?
+        .as_object()?
+        .iter()
+        .find(|(repo, _)| repo.eq_ignore_ascii_case(slug))
+        .and_then(|(_, ws)| ws.as_str())
+        .map(str::to_owned)
+}
+
+/// Whether a watch holds the PR.
+fn watch_of(state: &Value, target: &Target) -> WatchState {
     let Some(watching) = state.get("watching").and_then(Value::as_object) else {
-        return Ok(WatchState::None);
+        return WatchState::None;
     };
     let Some(key) = ob_watch::match_watch_key(watching.keys(), &target.slug, target.pr) else {
-        return Ok(WatchState::None);
+        return WatchState::None;
     };
     let paused = watching
         .get(key)
         .and_then(Value::as_object)
         .is_some_and(|entry| entry.contains_key("paused"));
 
-    Ok(if paused {
+    if paused {
         WatchState::Paused
     } else {
         WatchState::Watching
-    })
+    }
 }
 
 impl Local {
-    /// Read the gates, the rerun counts and the watch. A gate or watch file that cannot be read is noted, never fatal.
+    /// Read the gates, the rerun counts, the watch and its main fixer. A gate or watch file that cannot be read is noted, never fatal.
     pub(crate) fn read(env: &Env, target: &Target) -> Self {
         let mut notes = Vec::new();
         let gates = gates_of(env, target).unwrap_or_else(|why| {
             notes.push(format!("ci.gates not read: {why}"));
             None
         });
-        let watch = watch_of(&env.meta(), target).unwrap_or_else(|why| {
+        let state = state_of(&env.meta()).unwrap_or_else(|why| {
             notes.push(format!("watch state not read: {why}"));
-            WatchState::None
+            Value::Null
         });
 
         Self {
             gates,
             reruns: reruns_of(&env.meta()),
-            watch,
+            watch: watch_of(&state, target),
+            main_fix: main_fix_of(&state, &target.slug),
             notes,
         }
     }
@@ -247,6 +264,7 @@ pub(crate) fn status_line(target: &Target, fresh: bool, answer: &Answer, local: 
             serde_json::to_string(&Reported {
                 ok: true,
                 status: &status_of(bundle, &facts),
+                main_fix: local.main_fix.as_deref(),
             })
             .unwrap_or_default()
         }
@@ -355,6 +373,7 @@ mod tests {
                         .collect()
                 }),
             watch: watch_named(field("watch").as_str().unwrap_or_default()),
+            main_fix: main_fix_of(&field("state"), &target.slug),
             notes: Vec::new(),
         };
         let answer = parse_answer(&field("reply").to_string());
@@ -398,7 +417,22 @@ mod tests {
             std::fs::write(dir.path().join("state.json"), text).unwrap_or_default();
         }
 
-        assert_eq!(watch_of(dir.path(), &target()), Ok(want));
+        let found = state_of(dir.path()).map(|state| watch_of(&state, &target()));
+
+        assert_eq!(found, Ok(want));
+    }
+
+    #[rstest]
+    #[case(r#"{"mainFix":{"o/r":"ws-9"}}"#, Some("ws-9"))]
+    #[case(r#"{"mainFix":{"o/other":"ws-9"}}"#, None)]
+    #[case(r#"{"version":1}"#, None)]
+    fn the_main_fixer_is_found_by_slug_without_case(
+        #[case] state: &str,
+        #[case] want: Option<&str>,
+    ) {
+        let state: Value = serde_json::from_str(state).unwrap_or_default();
+
+        assert_eq!(main_fix_of(&state, "O/R").as_deref(), want);
     }
 
     #[test]

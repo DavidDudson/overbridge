@@ -96,7 +96,7 @@ pub(crate) fn editor_ready() -> Result<(), String> {
 }
 
 /// `cwd` is the workspace folder.
-fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
+fn request(kind: PaneKind, cwd: PathBuf, (columns, rows): (u16, u16)) -> SpawnRequest {
     SpawnRequest {
         argv: argv(kind),
         env: [
@@ -105,8 +105,8 @@ fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
         ]
         .into(),
         cwd,
-        columns: COLUMNS,
-        rows: ROWS,
+        columns,
+        rows,
     }
 }
 
@@ -127,6 +127,8 @@ pub(crate) struct Terminals {
     /// The live slots.
     recent: Recent,
     cap: usize,
+    /// The grid last drawn, so a rebuilt pane reads its replay at the size it was written for.
+    size: (u16, u16),
 }
 
 impl Terminals {
@@ -142,6 +144,7 @@ impl Terminals {
             owners: BTreeMap::new(),
             recent: Recent::default(),
             cap: usize::from(GuiViewsSection::default().pane_cap),
+            size: (COLUMNS, ROWS),
         }
     }
 
@@ -173,8 +176,43 @@ impl Terminals {
     /// Starts a shell or editor that is not running; the agent is only attached. A failure stays as the pane's message.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
+        if kind == PaneKind::Claude
+            && (matches!(self.slots.get(&id), Some(Slot::Failed(_)))
+                || self.ended(&id) && self.client.running(&id).unwrap_or(false))
+        {
+            self.close(&id);
+        }
         self.open(workspace, kind, id.clone(), cx);
         self.keep(id, (workspace, kind));
+    }
+
+    /// An agent pane whose program exited or whose stream broke.
+    fn ended(&self, id: &str) -> bool {
+        matches!(self.slots.get(id), Some(Slot::Live(pane)) if pane.status().is_some())
+    }
+
+    /// None unless the workspace's agent pane ended. The check says whether a session runs for it again, and blocks on
+    /// the session host, so it belongs off the window thread.
+    pub(crate) fn replacement_check(
+        &self,
+        workspace: &str,
+    ) -> Option<impl FnOnce() -> bool + Send + use<>> {
+        let id = session_id(workspace, PaneKind::Claude);
+        let client = self.client.clone();
+        self.ended(&id)
+            .then_some(move || client.running(&id).unwrap_or(false))
+    }
+
+    /// Swaps an ended agent pane for its replacement, and says whether it did. Call it only once the check passed, so
+    /// an agent the user quit is never started again.
+    pub(crate) fn replace_agent(&mut self, workspace: &str, cx: &mut App) -> bool {
+        let id = session_id(workspace, PaneKind::Claude);
+        let ended = self.ended(&id);
+        if ended {
+            self.close(&id);
+            self.ensure(workspace, PaneKind::Claude, cx);
+        }
+        ended
     }
 
     fn open(&mut self, workspace: &str, kind: PaneKind, id: String, cx: &mut App) {
@@ -189,7 +227,25 @@ impl Terminals {
             return;
         }
         let cwd = self.root.join(workspace);
-        self.start(id, kind, &request(kind, cwd), cx);
+        let size = self.pane_size();
+        self.start(id, kind, &request(kind, cwd, size), cx);
+    }
+
+    /// The size of the pane last used, else the one remembered.
+    fn pane_size(&mut self) -> (u16, u16) {
+        let drawn = self
+            .recent
+            .newest()
+            .and_then(|id| match self.slots.get(id)? {
+                Slot::Live(pane) => pane.grid(),
+                Slot::Failed(_) => None,
+            });
+        self.size = drawn.unwrap_or(self.size);
+        self.size
+    }
+
+    pub(crate) fn has(&self, id: &str) -> bool {
+        self.slots.contains_key(id)
     }
 
     pub(crate) fn orchestrator_id() -> String {
@@ -249,10 +305,11 @@ impl Terminals {
         if matches!(self.slots.get(id), Some(Slot::Live(_))) {
             return;
         }
+        let size = self.pane_size();
         let slot = match TerminalPane::attach(
             self.client.clone(),
             (id, PaneKind::Claude),
-            (COLUMNS, ROWS),
+            size,
             self.pane_config(PaneKind::Claude),
             cx,
         ) {
@@ -267,11 +324,12 @@ impl Terminals {
         if self.slots.contains_key(&slot) {
             return;
         }
+        let size = self.pane_size();
         let opened = agent_attach::ensure(daemon, workspace).and_then(|agent| {
             let pane = TerminalPane::attach(
                 self.client.clone(),
                 (&agent.id, PaneKind::Claude),
-                (COLUMNS, ROWS),
+                size,
                 self.pane_config(PaneKind::Claude),
                 cx,
             )
@@ -304,7 +362,8 @@ impl Terminals {
         }
         match editor_argv(&editor_setup(), file, line) {
             Ok(argv) => {
-                let request = editor_request(argv, self.root.join(workspace), COLUMNS, ROWS);
+                let (columns, rows) = self.pane_size();
+                let request = editor_request(argv, self.root.join(workspace), columns, rows);
                 self.start(id.clone(), PaneKind::Editor, &request, cx);
             }
             Err(error) => {
@@ -440,9 +499,97 @@ pub(crate) fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
+    use gpui::TestAppContext;
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::test_obd::fake_obd;
+    use crate::test_ptyd::{Attach, fake_host};
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).unwrap_or_default();
+
+        root
+    }
+
+    fn terminals(root: &Path, attach: bool) -> Terminals {
+        let mut terminals = Terminals::new(root.to_path_buf(), Theme::darcula());
+        if attach {
+            let (daemon, _) = fake_obd(root, r#"{"id":"agent-ws1"}"#, "{}");
+            terminals.attach_agents(Some(daemon));
+        }
+
+        terminals
+    }
+
+    /// The pane reads on its own thread, so this waits for the exit to arrive.
+    fn until_ended(terminals: &Terminals, cx: &TestAppContext) {
+        let begun = Instant::now();
+        while !terminals.is_over("agent-ws1") {
+            assert!(
+                begun.elapsed() < Duration::from_secs(5),
+                "no exit: {:?}",
+                match terminals.slots.get("agent-ws1") {
+                    Some(Slot::Live(pane)) => pane.status(),
+                    Some(Slot::Failed(message)) => Some(format!("failed: {message}")),
+                    None => None,
+                }
+            );
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+    }
+
+    #[gpui::test]
+    fn an_exited_agent_pane_gives_way_only_to_a_running_replacement(cx: &TestAppContext) {
+        cx.executor().allow_parking();
+        for attach in [false, true] {
+            let root = scratch(if attach { "revive-on" } else { "revive-off" });
+            let host = fake_host(&root, [Attach::Exit]);
+            let mut terminals = terminals(&root, attach);
+            cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
+            until_ended(&terminals, cx);
+
+            host.lock().expect("lock").running = false;
+            let quit = terminals.replacement_check("ws1").map(|check| check());
+            host.lock().expect("lock").running = true;
+            let back = terminals.replacement_check("ws1").map(|check| check());
+            let replaced = cx.update(|cx| terminals.replace_agent("ws1", cx));
+
+            assert_eq!(
+                (quit, back, replaced, terminals.type_into("agent-ws1", "")),
+                (Some(false), Some(true), true, true),
+                "attach {attach}"
+            );
+            std::fs::remove_dir_all(&root).expect("removes");
+        }
+    }
+
+    #[gpui::test]
+    fn opening_the_agent_pane_again_takes_a_replacement_or_retries_a_failure(cx: &TestAppContext) {
+        cx.executor().allow_parking();
+        for (name, first) in [
+            ("reopen-exit", Attach::Exit),
+            ("reopen-fail", Attach::Refuse),
+        ] {
+            let root = scratch(name);
+            let ends = matches!(first, Attach::Exit);
+            fake_host(&root, [first]);
+            let mut terminals = terminals(&root, true);
+            cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
+            if ends {
+                until_ended(&terminals, cx);
+            }
+
+            cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
+
+            assert!(terminals.type_into("agent-ws1", ""), "{name}");
+            std::fs::remove_dir_all(&root).expect("removes");
+        }
+    }
 
     #[test]
     fn only_the_editor_pane_draws_ligatures() {
@@ -520,7 +667,7 @@ mod tests {
 
     #[test]
     fn a_claude_pane_starts_claude_in_the_workspace() {
-        let request = request(PaneKind::Claude, PathBuf::from("/r/w"));
+        let request = request(PaneKind::Claude, PathBuf::from("/r/w"), (80, 24));
         assert_eq!(
             (request.argv, request.cwd, request.columns, request.rows),
             (vec!["claude".to_owned()], PathBuf::from("/r/w"), 80, 24)

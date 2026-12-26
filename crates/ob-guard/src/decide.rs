@@ -45,6 +45,16 @@ fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<Strin
     target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
 }
 
+/// In code mode a timeout backgrounds the command rather than ending it.
+fn check_call_ms(vars: &dyn Vars) -> Option<u64> {
+    vars.get("BASH_DEFAULT_TIMEOUT_MS")
+        .filter(|_| {
+            vars.get("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE")
+                .is_none_or(|mode| mode != "1")
+        })
+        .and_then(|ms| ms.parse().ok())
+}
+
 #[must_use]
 pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
     let none = |verdict| Decision {
@@ -119,6 +129,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 require_check: cfg.require_check,
                 require_check_scripts: cfg.require_check_scripts,
                 check_wake: cfg.check_wake,
+                check_call_ms: check_call_ms(vars),
                 repos: repos_of(&meta, &ws),
                 native: cfg.native,
                 native_allow: cfg.native_allow,

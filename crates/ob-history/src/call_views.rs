@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::num::{js_str, num, round_js, to_f64, to_fixed, to_usize};
 use crate::record::{Claude, Record, Script};
+use crate::summary::call_gave_up;
 
 /// The `--by` names of the call views, in the order they are listed.
 pub(crate) const CALL_VIEWS: [&str; 8] = [
@@ -397,7 +398,7 @@ pub(crate) fn retry_tallies(rows: &[&CallRow]) -> Vec<RetryTally> {
             || RetryTally::new(rec),
             |time| {
                 time.calls = time.calls.saturating_add(1);
-                if rec.failed {
+                if rec.failed && !call_gave_up(Some(&rec.label), rec.fail.as_deref()) {
                     time.failed = time.failed.saturating_add(1);
                     time.followed(rec, next);
                 }
@@ -855,5 +856,41 @@ pub(crate) fn secs(ms: f64) -> String {
         format!("{}s", js_str(round_js(ms / 1000.0)))
     } else {
         format!("{}s", to_fixed(ms / 1000.0, 1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(start: f64, fail: &str) -> CallRow {
+        CallRow {
+            ws: "a".to_owned(),
+            id: start.to_string(),
+            tool: "Bash".to_owned(),
+            label: "overbridge check".to_owned(),
+            pattern: None,
+            start,
+            end: start + 1.0,
+            turn: 1,
+            failed: true,
+            fail: Some(fail.to_owned()),
+            out: 0.0,
+            err: 0.0,
+            lines: 0.0,
+            script: None,
+            repl: None,
+        }
+    }
+
+    #[test]
+    fn retries_skip_queue_give_ups() {
+        let rows = [row(0.0, "exit 75: check queue"), row(2.0, "exit 1")];
+        let tallies = retry_tallies(&rows.iter().collect::<Vec<_>>());
+        let got: Vec<_> = tallies
+            .iter()
+            .map(|tally| (tally.calls, tally.failed, tally.last))
+            .collect();
+        assert_eq!(got, [(2, 1, 1)]);
     }
 }

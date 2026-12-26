@@ -104,8 +104,13 @@ struct Fake {
 
 impl Deps for Fake {
     fn step(&self, cmd: &[String], kind: StepKind) -> StepResult {
-        if kind == StepKind::Target {
-            self.ran.borrow_mut().push(cmd.join(" "));
+        match kind {
+            StepKind::List => {}
+            StepKind::Target => self.ran.borrow_mut().push(cmd.join(" ")),
+            StepKind::FullTarget => self
+                .ran
+                .borrow_mut()
+                .push(format!("full: {}", cmd.join(" "))),
         }
 
         StepResult {
@@ -125,8 +130,8 @@ impl Deps for Fake {
 #[rstest]
 #[case::scoped(0, Some(&["crates/lone/src/lib.rs"][..]), &["just lint", "cargo test -p lone"])]
 #[case::unchanged(0, Some(&[][..]), &["just lint"])]
-#[case::no_git(0, None, &["just lint", "just test"])]
-#[case::no_metadata(101, Some(&["crates/lone/src/lib.rs"][..]), &["just lint", "just test"])]
+#[case::no_git(0, None, &["just lint", "full: just test"])]
+#[case::no_metadata(101, Some(&["crates/lone/src/lib.rs"][..]), &["just lint", "full: just test"])]
 fn a_cargo_run_scopes_only_its_targets(
     #[case] list_code: i32,
     #[case] changed: Option<&[&str]>,

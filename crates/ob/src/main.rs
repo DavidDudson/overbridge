@@ -85,6 +85,7 @@ fn main() -> Result<()> {
 
     if let Some(code) = rust_command(&args) {
         note_call(&args, started, Some(CallRoute::Rust), Some(code));
+        report_io();
         std::process::exit(code);
     }
 
@@ -103,12 +104,14 @@ fn main() -> Result<()> {
                 Some(i32::from(written.is_err())),
             );
 
+            report_io();
             return written;
         }
         Some(Native::Failed(message)) => {
             // a closed stderr cannot be reported anywhere
             writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
             note_call(&args, started, Some(CallRoute::Rust), Some(1));
+            report_io();
             std::process::exit(1);
         }
         None => {}
@@ -117,6 +120,18 @@ fn main() -> Result<()> {
     let code = external_or_unknown(&args, started)?;
 
     std::process::exit(code);
+}
+
+/// Tell the parent that asked (obd) what this process read, its reaped children included.
+fn report_io() {
+    let asked = std::env::var(ob_proc::io::IO_REPORT_ENV)
+        .is_ok_and(|parent| parent == std::os::unix::process::parent_id().to_string());
+
+    if asked {
+        let line = ob_proc::io::report_line(ob_proc::io::Io::process());
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "{line}").unwrap_or_default();
+    }
 }
 
 /// git-style: runs `overbridge-<name>` from `PATH` for an unowned name, else refuses it with the help.

@@ -6,7 +6,7 @@ use serde_json::{Map, Number, Value, json};
 use super::aggregate::{
     Aggregate, CODE_REVIEW, CODERABBIT, Finding, LINE_WINDOW, Persona, Plan, Severity, name_of,
 };
-use super::writers::finding_id;
+use super::writers::{REASON_MAX_CHARS, finding_id, redact_summary};
 
 /// Findings the summary lists; the rest are counted.
 const SUMMARY_TOP: usize = 12;
@@ -51,6 +51,7 @@ pub(super) struct Tally {
     found: [u64; 3],
     kept: [u64; 3],
     status: String,
+    reason: Option<String>,
     ms: Option<f64>,
     ms_first: bool,
     span: Option<(f64, f64)>,
@@ -73,6 +74,10 @@ impl Tally {
         out.insert("found".to_owned(), counts_json(self.found));
         out.insert("kept".to_owned(), counts_json(self.kept));
         out.insert("status".to_owned(), json!(self.status));
+
+        if let Some(reason) = &self.reason {
+            out.insert("reason".to_owned(), json!(reason));
+        }
 
         if self.ms_first
             && let Some(ms) = self.ms
@@ -104,6 +109,22 @@ fn effort_of(plan: Option<&Plan>) -> String {
         .unwrap_or_else(|| "medium".to_owned())
 }
 
+/// A reason fit to keep in history: the first line, secrets blanked, capped.
+fn brief(reason: &str) -> String {
+    redact_summary(reason.lines().next().unwrap_or_default())
+        .chars()
+        .take(REASON_MAX_CHARS)
+        .collect()
+}
+
+/// Why `name`'s output file did not parse, when it left one.
+fn unparsed_why<'a>(name: &str, unparsed: &'a [(String, String)]) -> Option<&'a str> {
+    unparsed
+        .iter()
+        .find(|(file, _)| name_of(file.strip_suffix(".json").unwrap_or(file)) == name)
+        .map(|(_, why)| why.as_str())
+}
+
 fn tally_of(result: &Persona, found: &Aggregate, plan: Option<&Plan>) -> Tally {
     let ended = found
         .ended_at
@@ -112,6 +133,16 @@ fn tally_of(result: &Persona, found: &Aggregate, plan: Option<&Plan>) -> Tally {
         .map(|(_, at)| *at);
     let started = plan.and_then(|one| one.started_at);
     let span = started.zip(ended).filter(|(start, end)| end >= start);
+
+    let status = result
+        .status
+        .clone()
+        .unwrap_or_else(|| if result.in_scope { "ok" } else { "skipped" }.to_owned());
+    let reason = result
+        .reason
+        .as_deref()
+        .map(brief)
+        .or_else(|| (status != "ok").then(|| "no reason given".to_owned()));
 
     Tally {
         name: result.name.clone(),
@@ -124,10 +155,8 @@ fn tally_of(result: &Persona, found: &Aggregate, plan: Option<&Plan>) -> Tally {
                 .filter(|one| one.persona == result.name)
                 .map(|one| one.finding.severity),
         ),
-        status: result
-            .status
-            .clone()
-            .unwrap_or_else(|| if result.in_scope { "ok" } else { "skipped" }.to_owned()),
+        status,
+        reason,
         ms: span.map(|(start, end)| end - start).or(result.ms),
         ms_first: result.ms.is_some(),
         span,
@@ -159,6 +188,10 @@ fn missing(found: &Aggregate, plan: Option<&Plan>) -> Vec<Tally> {
             found: [0; 3],
             kept: [0; 3],
             status: "failed".to_owned(),
+            reason: Some(unparsed_why(name, &found.unparsed).map_or_else(
+                || "no result file".to_owned(),
+                |why| brief(&format!("unparsed: {why}")),
+            )),
             ms: None,
             ms_first: false,
             span: None,
@@ -285,11 +318,12 @@ fn status_of(name: &str, result: Option<&Persona>, unparsed: &[(String, String)]
     if let Some(one) = result {
         return result_status(name, one);
     }
-    let had_file = unparsed
-        .iter()
-        .any(|(file, _)| name_of(file.strip_suffix(".json").unwrap_or(file)) == name);
-
-    if had_file { "unparsed" } else { "no result" }.to_owned()
+    if unparsed_why(name, unparsed).is_some() {
+        "unparsed"
+    } else {
+        "no result"
+    }
+    .to_owned()
 }
 
 fn pad(text: &str, width: usize, left: bool) -> String {

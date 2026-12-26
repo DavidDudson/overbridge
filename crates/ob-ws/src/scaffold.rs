@@ -206,6 +206,7 @@ fn write_claude_settings(
         admin: ws.admin,
         hooks: &hooks,
         mcp_servers: &mcp_servers,
+        bash_timeout_ms: bash_timeout_ms(ws.repos, layers, owner_of),
     });
 
     write(&dir.join(".claude").join("settings.json"), &settings)?;
@@ -437,6 +438,66 @@ fn repo_approvals(
     }))
 }
 
+/// The longest check limit any of the workspace's repos allows, plus the queue wait and a margin.
+fn bash_timeout_ms(
+    repos: &[String],
+    layers: &Result<RootLayers, String>,
+    owner_of: &dyn Fn(&str) -> Option<String>,
+) -> u64 {
+    let Ok(loaded) = layers else {
+        return bash_call_ms(&Json::Null, DEFAULT_AGENT_WAIT_SECONDS);
+    };
+    let wait = loaded
+        .to_json()
+        .pointer("/checkWake/agentWaitSeconds")
+        .and_then(Json::as_u64)
+        .unwrap_or(DEFAULT_AGENT_WAIT_SECONDS);
+    let resolved = |repo: Option<&str>| {
+        let owner = repo.and_then(owner_of);
+
+        resolve_config(None, repo, loaded.file(), loaded, owner.as_deref()).ok()
+    };
+
+    std::iter::once(None)
+        .chain(repos.iter().map(|repo| Some(repo.as_str())))
+        .filter_map(resolved)
+        .map(|config| bash_call_ms(&config, wait))
+        .max()
+        .unwrap_or_else(|| bash_call_ms(&Json::Null, wait))
+}
+
+const DEFAULT_AGENT_WAIT_SECONDS: u64 = 30;
+
+fn bash_call_ms(config: &Json, wait_seconds: u64) -> u64 {
+    const FLOOR_SECONDS: u64 = 600;
+    const MARGIN_SECONDS: u64 = 30;
+
+    let number = |pointer: &str| config.pointer(pointer).and_then(Json::as_u64);
+    let limit = [
+        "/checkQueue/timeoutSeconds",
+        "/checkQueue/heavyTimeoutSeconds",
+        "/checkQueue/maxTimeoutSeconds",
+    ]
+    .into_iter()
+    .filter_map(number)
+    .chain(
+        config
+            .pointer("/checkQueue/timeoutRules")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|rule| rule.get("seconds").and_then(Json::as_u64)),
+    )
+    .max()
+    .unwrap_or(0);
+
+    limit
+        .saturating_add(wait_seconds)
+        .saturating_add(MARGIN_SECONDS)
+        .max(FLOOR_SECONDS)
+        .saturating_mul(1_000)
+}
+
 /// Claude enables these without asking.
 fn agent_mcp_servers(
     site: &ScaffoldSite<'_>,
@@ -497,7 +558,20 @@ fn prompt_seconds(json: &Json) -> Option<u64> {
 mod tests {
     use serde_json::json;
 
-    use super::repo_approvals;
+    use super::{bash_call_ms, repo_approvals};
+
+    #[rstest::rstest]
+    #[case::short_limits_keep_ten_minutes(serde_json::json!({ "checkQueue": { "timeoutSeconds": 120 } }), 30, 600_000)]
+    #[case::the_longest_limit_wins(serde_json::json!({ "checkQueue": { "timeoutSeconds": 1800, "maxTimeoutSeconds": 480 } }), 30, 1_860_000)]
+    #[case::a_rule_counts(serde_json::json!({ "checkQueue": { "timeoutRules": [{ "match": "e2e", "seconds": 900 }] } }), 30, 960_000)]
+    #[case::a_longer_queue_wait_counts(serde_json::json!({ "checkQueue": { "timeoutSeconds": 1800 } }), 300, 2_130_000)]
+    fn the_bash_call_outlasts_a_check(
+        #[case] config: serde_json::Value,
+        #[case] wait: u64,
+        #[case] expected: u64,
+    ) {
+        assert_eq!(bash_call_ms(&config, wait), expected);
+    }
 
     #[test]
     fn a_broken_repo_file_keeps_the_root_approvals() {

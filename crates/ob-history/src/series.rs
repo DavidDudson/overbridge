@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::num::{num, to_f64, to_usize};
+use crate::num::{num, to_f64, to_i64, to_usize};
 use crate::record::{LimitPoint, LimitSample, MachineSample, Record, UsageSample};
 use crate::store::{self, Files, Logs};
 
@@ -47,16 +47,22 @@ pub struct Series {
 /// Read the usage store at `dir` (`<meta>/usage-history`).
 #[must_use]
 pub fn read(dir: &Path) -> Series {
-    read_from(&Files(dir), "")
+    read_from(&Files(dir), "", 0.0)
 }
 
 #[must_use]
-pub fn read_from(logs: &dyn Logs, dir: &str) -> Series {
+pub fn read_from(logs: &dyn Logs, dir: &str, since: f64) -> Series {
     let parts: Vec<(String, Part)> = logs
         .workspaces(dir)
         .into_iter()
         .map(|key| {
-            let part = Part::new(&key, &logs.lines(dir, &key), f64::NEG_INFINITY);
+            let reach = if key == MACHINE_KEY {
+                since
+            } else {
+                since - store::LOOKBACK_MS
+            };
+            let lines = logs.lines_since(dir, &key, to_i64(reach));
+            let part = Part::new(&key, &lines, f64::NEG_INFINITY);
             (key, part)
         })
         .collect();

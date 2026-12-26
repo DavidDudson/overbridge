@@ -229,7 +229,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
 }
 
 /// `prs act`, run from HOME when the working folder is gone.
-fn prs_act(env: &Env, rest: &[&str], io: &mut Io<'_>) -> Exit {
+fn prs_act(env: &Env, server: &dyn Server, rest: &[&str], io: &mut Io<'_>) -> Exit {
     let cwd = if env.cwd.exists() {
         env.cwd.clone()
     } else {
@@ -241,6 +241,7 @@ fn prs_act(env: &Env, rest: &[&str], io: &mut Io<'_>) -> Exit {
             cwd: &cwd,
             limit: pr_act::LIMIT,
         },
+        server,
         rest,
         io,
     )
@@ -333,7 +334,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
         ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
-        ["prs", "act", rest @ ..] => prs_act(env, rest, io),
+        ["prs", "act", rest @ ..] => prs_act(env, server, rest, io),
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, server, rest, io),

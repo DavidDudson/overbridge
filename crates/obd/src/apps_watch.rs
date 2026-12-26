@@ -203,7 +203,8 @@ pub fn start(root: PathBuf, core: Arc<Core>) -> tokio::task::JoinHandle<()> {
             let listening = core.events().count() > 0;
             let root = root.clone();
             let looked = tokio::task::spawn_blocking(move || {
-                let stale = watch.tick(&root, listening, &System);
+                let stale =
+                    crate::meter::tally("apps-watch", || watch.tick(&root, listening, &System));
 
                 (watch, stale)
             })

@@ -1,0 +1,48 @@
+---
+paths:
+  - "crates/ob-gui/src/shell.rs"
+  - "crates/ob-gui/src/main.rs"
+  - "crates/ob-gui/src/layout.rs"
+  - "crates/ob-gui/src/screens.rs"
+  - "crates/ob-gui/src/tabs.rs"
+  - "crates/ob-gui/src/chords.rs"
+  - "crates/ob-gui/src/key_groups.rs"
+  - "crates/ob-gui/src/top_keys.rs"
+  - "crates/ob-gui/src/top_state.rs"
+  - "crates/ob-gui/src/top_host.rs"
+  - "crates/ob-gui/src/controller.rs"
+  - "crates/ob-gui/src/launch.rs"
+  - "crates/ob-gui/src/options.rs"
+  - "crates/ob-gui/src/worker.rs"
+  - "crates/ob-gui/src/daemon.rs"
+  - "crates/ob-gui/src/server_link.rs"
+  - "crates/ob-gui/src/actions.rs"
+  - "crates/ob-gui/src/palette_model.rs"
+  - "crates/ob-gui/src/more_menu.rs"
+  - "crates/ob-gui/src/needed*.rs"
+  - "crates/ob-gui/src/versions.rs"
+  - "crates/ob-gui/src/*_host.rs"
+  - "crates/ob-gui/src/overlays/**"
+  - "crates/ob-gui-api/src/keys.rs"
+  - "crates/ob-gui-api/src/layout.rs"
+  - "crates/ob-gui-api/src/pane.rs"
+  - "crates/ob-gui-api/src/workspaces.rs"
+  - "crates/ob-gui-api/src/palette.rs"
+  - "crates/ob-gui/src/card_menu.rs"
+  - "crates/ob-gui/src/workspace_card.rs"
+  - "crates/ob-gui/src/rail.rs"
+---
+
+- Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
+- Keep the window's workspace chords as tmux's (`crates/ob-mux/src/conf.rs`). Alt-1..9 and Alt-comma / Alt-period reach every workspace in list order, opening its tab. Iceboxed cards take no number. Alt-[ and Alt-] cycle opened tabs only.
+- Size the shell's columns in `layout.rs` from the window's size, never a fixed width in an element builder. What a narrow window drops stays reachable by key.
+- Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top pane and the turns drawer. Alt-M (and the palette entries `Tab: @<name>`) shows an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
+- Scope workspaces by screen through `Listing` (`ob-gui-api`), and draw or key a PR, ticket or turns panel only for `Controller::panel_workspace`. A new screen picks its listing in `listing_of`. The `Reviews` head is open at start, since only the Reviews screen lists it.
+- Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
+- Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
+- Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.
+- Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. Never post `button-press`; a key with no action posts a notice.
+- List what is running in the status bar from `GET /view/components`; `versions.rs` words it. A new long-lived process records `pid`, `version` and `buildTime` on disk, and `ob_view::read::components` reads it.
+- Never pop up a toast. What needs the user is listed only in `needed.rs` (agents, then PRs to merge, then reviews), which the title bar button, its panel and Alt-G read; a new kind is an item there.
+- Open a workspace from a left click (card, rail plate, needs-you panel row) through `Shell::go_to`. A button inside a clickable surface stops propagation.
+- Read a view through `Shell::read_view`, which gates each `ViewKey` to one read in flight and one behind it, or through the worker's queue. Never read on the event thread. A view only one screen shows is sent as `Event::Stale` and read while that screen is open.

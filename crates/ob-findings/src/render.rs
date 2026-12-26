@@ -6,11 +6,12 @@ use crate::js;
 use crate::resolve::Resolved;
 use crate::stats::{Row, Stats};
 
-const ROW_HEAD: [&str; 8] = [
+const ROW_HEAD: [&str; 9] = [
     "",
     "found",
     "actioned",
     "noise",
+    "left",
     "open",
     "overlap",
     "unique",
@@ -93,6 +94,7 @@ fn row_cells(row: &Row) -> Vec<String> {
         row.findings.to_string(),
         shown_percent(percent(row.actioned, row.decided)),
         shown_percent(percent(row.noise, row.decided)),
+        row.left.to_string(),
         row.pending.to_string(),
         shown_percent(percent(row.overlapping, row.findings)),
         shown_percent(percent(row.unique, row.findings)),
@@ -150,7 +152,7 @@ pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
             shown_percent(percent(cross, total))
         ),
         String::new(),
-        "By source (actioned and noise are shares of decided findings; open = no decision yet):"
+        "By source (actioned and noise are shares of decided findings; left = left for the user; open = no decision yet):"
             .to_owned(),
     ];
 
@@ -169,6 +171,19 @@ pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
         out.extend([
             String::new(),
             format!("Issues raised by several sources: {}.", several.join(", ")),
+        ]);
+    }
+
+    let dropped = stats
+        .sources
+        .iter()
+        .map(|row| row.duplicates)
+        .fold(0, u64::saturating_add);
+
+    if dropped > 0 {
+        out.extend([
+            String::new(),
+            format!("Duplicates the aggregate dropped (counted as overlap, not noise): {dropped}."),
         ]);
     }
 

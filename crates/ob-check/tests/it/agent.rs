@@ -64,6 +64,18 @@ fn a_holder_whose_files_changed_is_dropped_without_running() {
 }
 
 #[test]
+fn a_holder_is_not_held_to_the_scope_rule_its_parent_already_applied() {
+    let file = Fixture::new("").with_var("OVERBRIDGE_CHECK_HOLD", &hold("stale"));
+    let res = file.check(&["--", "cargo", "test", "--workspace"]);
+
+    assert!(
+        res.said("files changed since this check was queued"),
+        "{:?}",
+        res.log
+    );
+}
+
+#[test]
 fn a_holder_settles_the_wake_that_awaits_its_result() {
     let plain = Fixture::new("");
     let path = script(&plain, "wake.sh", "exit 3");

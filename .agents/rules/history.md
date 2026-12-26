@@ -15,6 +15,7 @@ paths:
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
 - Fold the perf views from per-source parts (`parts.rs`), with a stored log or the files alike. A part must answer for any later `now` without its lines, keeping whole records only for the longest bounded window and compact projections for all time. Bake only prices into a part and drop the parts when they change. Parse at most `WIDTH` sources at once.
 - Keep `Logs::stamp` changing on every append and prune, and answer none when the source cannot tell without reading; hold no part without a stamp. Keep `tests/perf_parts.rs` green.
+- Read a windowed view through `Logs::lines_since` (`store::records_since`); a fold that looks further back than `LOOKBACK_MS`, a `stage` record or the oldest row asks for that reach itself. The perf parts fold all of history, so they read `Logs::lines`.
 - Make `serve_cli` always answer `Served { code, out, err }`. Print usage errors, unknown flags and unreadable files as `overbridge: <message>` on stderr with exit 1.
 - Keep `links.rs` free of `gh` lookups outside the online export. Bound every `gh` call (`run_gh`, 30 s). A failing `gh` keeps the snapshot's earlier value.
 - Write `export` by tmp and rename, mode 0600 (folder 0700). Never write the perf views to disk. `ob-history perf` takes its prices, links, working hours and claims from the `--deps` file; keep `tests/perf_golden.rs` green.

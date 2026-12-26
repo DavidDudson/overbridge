@@ -32,8 +32,8 @@ pub struct Session {
 }
 
 impl Session {
-    /// Starts `id` from `spawn` when not running. Resizes right after attaching, so a program that draws inline
-    /// redraws for the pane.
+    /// Starts `id` from `spawn` when not running. A session already running is told a size one row short, so the
+    /// pane's first [`Session::resize`] makes it redraw.
     ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached, refuses, or the stream breaks.
@@ -73,13 +73,19 @@ impl Session {
         (screen, fresh): (ScreenConfig, bool),
     ) -> Result<Self, SessionError> {
         let attachment = client.attach(id)?;
-        client.resize(id, columns, rows)?;
+        // a program redraws only on a new size, while the replay is read at the pane's own
+        let told = if fresh {
+            rows
+        } else {
+            rows.saturating_sub(1).max(1)
+        };
+        client.resize(id, columns, told)?;
         Ok(Self {
             id: id.to_owned(),
             screen: Screen::new(usize::from(columns), usize::from(rows), screen),
             attachment,
             columns,
-            rows,
+            rows: told,
             answer_replay: fresh,
             replay_pending: true,
             client,
@@ -101,17 +107,16 @@ impl Session {
         self.client.input(&self.id, bytes)
     }
 
-    /// Sends nothing when the size did not change.
+    /// Sends the program nothing when the size did not change.
     ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached or refuses.
     pub fn resize(&mut self, columns: u16, rows: u16) -> Result<(), SessionError> {
-        if (columns, rows) == (self.columns, self.rows) {
-            return Ok(());
+        if (columns, rows) != (self.columns, self.rows) {
+            self.client.resize(&self.id, columns, rows)?;
+            self.columns = columns;
+            self.rows = rows;
         }
-        self.client.resize(&self.id, columns, rows)?;
-        self.columns = columns;
-        self.rows = rows;
         self.screen.resize(usize::from(columns), usize::from(rows));
         Ok(())
     }

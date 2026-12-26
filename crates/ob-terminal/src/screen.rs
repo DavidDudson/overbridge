@@ -351,6 +351,7 @@ impl Screen {
             lines: rows,
             cursor: cursor_of(&content.cursor, blinking, content.display_offset, self.rows),
             selection: self.selection_highlights(content.display_offset),
+            links: crate::links::visible(self.term.grid(), content.display_offset, self.rows),
             scrollback: self.scrollback(),
         }
     }

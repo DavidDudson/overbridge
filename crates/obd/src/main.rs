@@ -5,6 +5,11 @@
 
 mod log_file;
 
+// glibc keeps freed arena pages resident after a large rebuild; jemalloc gives them back. It has to sit in the binary.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[global_allocator]
+static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 use std::process::ExitCode;
 use std::time::SystemTime;
 

@@ -26,6 +26,7 @@ use crate::local_run::local_of;
 use crate::lsp_route;
 use crate::lsp_run::LspHandle;
 use crate::menu_run::menu_of;
+use crate::meter::InFlight;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::perf_view::UsageStore;
 use crate::pr_diff_run::{PATH as PR_DIFF, PrDiffHandle};
@@ -95,6 +96,7 @@ pub struct Core {
     worker_file: Option<PathBuf>,
     started: Instant,
     last_request: std::sync::Mutex<Instant>,
+    in_flight: InFlight,
     draining: AtomicBool,
     shutdown: Notify,
 }
@@ -155,6 +157,7 @@ impl Core {
             worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
+            in_flight: InFlight::default(),
             draining: AtomicBool::new(false),
             shutdown: Notify::new(),
         }
@@ -442,6 +445,10 @@ impl Core {
             "exe": exe,
             "exeReplaced": replaced,
         })
+    }
+
+    pub(crate) const fn in_flight(&self) -> &InFlight {
+        &self.in_flight
     }
 
     /// `GET /status`: the upstream's status when it answered, with this daemon's identity over it:

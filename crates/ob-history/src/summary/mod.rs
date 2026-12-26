@@ -759,6 +759,27 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_with_no_type_start_or_usage_is_not_a_subagent_run() {
+        let usage = json!({"calls": 1, "input": 2, "output": 3});
+        let text = summary(&[
+            claude(1, "SubagentStart", &json!({"agent": "started"})),
+            claude(2, "SubagentStop", &json!({"agent": "started"})),
+            claude(
+                3,
+                "SubagentStop",
+                &json!({"agent": "typed", "atype": "Explore"}),
+            ),
+            claude(4, "SubagentStop", &json!({"agent": "measured"})),
+            json!({"kind": "subagent", "at": 4, "agent": "measured", "usage": usage}),
+            claude(5, "SubagentStop", &json!({"agent": "phantom", "atype": ""})),
+        ]);
+        let subagents = &text["subagents"];
+        assert_eq!(subagents["count"], 3);
+        assert_eq!(subagents["types"]["unknown"]["count"], 2);
+        assert_eq!(subagents["types"]["Explore"]["count"], 1);
+    }
+
+    #[test]
     fn overlapping_calls_count_once_and_an_unfinished_turn_is_interrupted() {
         let call = |id: &str, label: Option<&str>| json!({"id": id, "tool": "Bash", "cls": "test", "label": label});
         let text = summary(&[

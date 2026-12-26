@@ -12,7 +12,7 @@ use ob_cli::worklist_values::Values;
 use serde_json::Value;
 
 use crate::pr_automerge::{self, Candidate, GitCheckout};
-use crate::{Exit, Io};
+use crate::{Exit, Io, Server};
 
 /// How long one `gh` call may run.
 pub(crate) const LIMIT: Duration = Duration::from_mins(15);
@@ -584,8 +584,26 @@ fn succeeded(message: &str) -> bool {
 }
 
 /// `prs act`: `args` are the words after `act`.
-pub(crate) fn run(env: &Env, gh: &dyn Gh, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    gh: &dyn Gh,
+    server: &dyn Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let message = act(env, gh, args, io.now_ms);
+
+    // the server's cache is stale after any action that reached `gh`; a stack action also writes other layers
+    if let (Ok(_), Some((repo, number))) = (&message, args.get(1).and_then(|word| parse_ref(word)))
+    {
+        for path in [
+            format!("/gh/invalidate?repo={repo}&numbers={number}"),
+            format!("/gh/invalidate?repo={repo}"),
+        ] {
+            drop(server.post(&path, ""));
+        }
+    }
+
     let (code, line) = match message {
         Ok(text) if succeeded(&text) => (0, text),
         Ok(text) => (1, format!("overbridge: {text}")),
@@ -783,6 +801,7 @@ mod tests {
             let exit = run(
                 &env,
                 &script,
+                &crate::NoServer,
                 &words,
                 &mut Io {
                     now_ms: 1_700_000_000_000,
@@ -844,6 +863,7 @@ mod tests {
         let exit = run(
             &env,
             &script,
+            &crate::NoServer,
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,
@@ -857,6 +877,56 @@ mod tests {
         assert_eq!(
             script.calls.into_inner(),
             vec![vec!["pr", "ready", "7", "--undo", "-R", "o/r"]]
+        );
+    }
+
+    /// Keeps the paths posted to it.
+    struct Posts(std::sync::Mutex<Vec<String>>);
+
+    impl Server for Posts {
+        fn post(&self, path: &str, _body: &str) -> Option<(u16, String)> {
+            self.0.lock().unwrap().push(path.to_owned());
+            None
+        }
+    }
+
+    #[test]
+    fn an_action_drops_what_the_server_holds_for_the_repo() {
+        let script = Script {
+            replies: vec![Reply {
+                code: 0,
+                stdout: String::new(),
+                stderr: String::new(),
+            }],
+            calls: RefCell::new(Vec::new()),
+        };
+        let posts = Posts(std::sync::Mutex::new(Vec::new()));
+        let dir = tempfile::tempdir().unwrap();
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+
+        run(
+            &env,
+            &script,
+            &posts,
+            &["draft", "o/r#7"],
+            &mut Io {
+                now_ms: 1,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert_eq!(
+            posts.0.into_inner().unwrap(),
+            vec![
+                "/gh/invalidate?repo=o/r&numbers=7",
+                "/gh/invalidate?repo=o/r"
+            ]
         );
     }
 
@@ -880,6 +950,7 @@ mod tests {
         let exit = run(
             &env,
             &script,
+            &crate::NoServer,
             &["draft", "o/r#7"],
             &mut Io {
                 now_ms: 1,

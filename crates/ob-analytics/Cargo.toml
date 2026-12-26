@@ -10,7 +10,6 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-ob-fs = { path = "../ob-fs" }
 ob-proto = { path = "../ob-proto" }
 rusqlite.workspace = true
 serde.workspace = true

@@ -351,6 +351,14 @@ fn settings_file(
         .map_err(|fault| Failure::say(fault.to_string()))
 }
 
+/// Claude Code writes OSC 8 links only to terminals it knows, and it sees the tmux or session host around it. Both show
+/// them or keep the label. An inherited value, `0` included, wins.
+pub(crate) fn hyperlink_default(inherited: &Vars) -> (String, String) {
+    const NAME: &str = "FORCE_HYPERLINK";
+    let value = inherited.get(NAME).map_or("1", String::as_str);
+    (NAME.to_owned(), value.to_owned())
+}
+
 /// Writes the scaffold, trust and dev-shell record files before assembling the env.
 ///
 /// # Errors
@@ -418,6 +426,8 @@ pub fn invoke(
     let mut env = Vars::new();
 
     let (name, value) = code_mode_default(process_env.get(CODE_MODE_ENV).map(String::as_str));
+    env.insert(name, value);
+    let (name, value) = hyperlink_default(process_env);
     env.insert(name, value);
     env.extend(run.env);
     let launch_env = launch.env.keys().cloned().collect();

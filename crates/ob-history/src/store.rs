@@ -1,5 +1,6 @@
 //! The jsonl stores: one file per workspace, one record per line, read as a stream.
 
+use crate::num;
 use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{BufRead as _, BufReader, ErrorKind};
@@ -130,7 +131,22 @@ pub trait Logs: Sync + std::fmt::Debug {
     fn stamp(&self, _dir: &str, _ws: &str) -> Option<Stamp> {
         None
     }
+
+    /// At least every line stamped at or after `since_ms`, in file order; older ones may come too, so
+    /// filter what must not count. An implementation that drops older lines keeps every `stage` record,
+    /// the last turn and session boundaries and the oldest line.
+    fn lines_since(&self, dir: &str, ws: &str, _since_ms: i64) -> Vec<u8> {
+        self.lines(dir, ws)
+    }
+
+    /// The lines that start a skill or a session, however old. It may hold other lines too.
+    fn skill_starts(&self, dir: &str, ws: &str) -> Vec<u8> {
+        self.lines(dir, ws)
+    }
 }
+
+/// How far before its window a view reads: a turn, a tool call or a review panel may begin that early.
+pub const LOOKBACK_MS: f64 = 4.0 * 3_600_000.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Files<'a>(pub &'a Path);
@@ -150,6 +166,18 @@ pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
     parse(&logs.lines(dir, ws))
 }
 
+/// The records of `ws` that can start a skill, however old.
+#[must_use]
+pub fn skill_records(logs: &dyn Logs, ws: &str) -> Vec<Record> {
+    parse(&logs.skill_starts("history", ws))
+}
+
+/// The records a view over the window from `since` folds, with what [`Logs::lines_since`] keeps before it.
+#[must_use]
+pub fn records_since(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
+    parse(&logs.lines_since(dir, ws, num::to_i64(since - LOOKBACK_MS)))
+}
+
 pub(crate) fn parse(bytes: &[u8]) -> Vec<Record> {
     bytes
         .split(|byte| *byte == b'\n')
@@ -159,7 +187,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Vec<Record> {
 
 #[must_use]
 pub fn read_records_in(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
-    let mut records = records_in(logs, dir, ws);
+    let mut records = parse(&logs.lines_since(dir, ws, num::to_i64(since)));
     records.retain(|record| record.at() >= since);
     records
 }
@@ -171,7 +199,12 @@ pub fn for_each_in(
     needle: Option<&str>,
     func: impl FnMut(&Line<'_>),
 ) {
-    scan(logs.lines(dir, ws).as_slice(), since, needle, func);
+    scan(
+        logs.lines_since(dir, ws, num::to_i64(since)).as_slice(),
+        since,
+        needle,
+        func,
+    );
 }
 
 /// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first.

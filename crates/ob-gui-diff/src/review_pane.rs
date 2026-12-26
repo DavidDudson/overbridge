@@ -403,15 +403,15 @@ impl ReviewPane {
         if open.loading {
             self.say(LOADING_WAIT);
         } else if open.failed.is_some() {
-            self.say("Part of the diff did not load, so it cannot be approved: r refreshes");
+            self.say("Part of the diff did not load, so it cannot be approved: refresh the review");
         } else if unsent > 0 {
             self.notice = format!(
-                "{}: s sends them, or clear each with c and an empty line",
+                "{}: send them, or clear each with an empty line",
                 plural(unsent, "unsent note")
             );
         } else if self.stale() {
             self.notice = format!(
-                "{} changed since this review opened (a commit, PR or cleared mark): r refreshes the diff",
+                "{} changed since this review opened (a commit, PR or cleared mark): refresh the review",
                 open.ws
             );
         } else if let Some(out) = self.list.approve() {
@@ -429,10 +429,10 @@ impl ReviewPane {
         };
         let notes = notes_in(&open.chunks, &open.notes);
         if notes.is_empty() {
-            self.say("No notes to send: c adds one to this chunk");
+            self.say("No notes to send");
         } else if self.stale() {
             self.notice = format!(
-                "{} changed since this review opened: r refreshes the diff",
+                "{} changed since this review opened: refresh the review",
                 open.ws
             );
         } else if let Some(out) = self.list.send(&notes) {
@@ -487,7 +487,7 @@ impl ReviewPane {
         match open.chunk().map(Chunk::key) {
             Some(key) => open.input = Some(open.notes.get(&key).cloned().unwrap_or_default()),
             None => {
-                self.say("A note needs a chunk of the diff, not a failed load: r refreshes");
+                self.say("A note needs a chunk of the diff, not a failed load: refresh the review");
             }
         }
     }
@@ -785,7 +785,7 @@ mod tests {
         match pane.view() {
             ReviewView::Chunk(chunk) => assert_eq!(
                 chunk.notice,
-                "w1 changed since this review opened (a commit, PR or cleared mark): r refreshes the diff"
+                "w1 changed since this review opened (a commit, PR or cleared mark): refresh the review"
             ),
             ReviewView::List { .. } => panic!("the review closed"),
         }

@@ -1,6 +1,5 @@
 //! gpui-component's theme is derived from [`Theme`], the one source of colour, and the keys it binds are given back to the shell.
 
-use std::io::Write as _;
 use std::rc::Rc;
 
 use gpui::{App, KeyBinding, NoAction};
@@ -142,7 +141,7 @@ pub(crate) fn apply(theme: &Theme, cx: &mut App) {
             });
         }
         Err(error) => {
-            writeln!(std::io::stderr(), "ob-gui: component theme: {error}").unwrap_or_default();
+            log::warn!("component theme: {error}");
         }
     }
 }

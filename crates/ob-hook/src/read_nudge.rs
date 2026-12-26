@@ -415,7 +415,7 @@ fn habit_advice(segment: &str) -> Option<String> {
             .is_some_and(|number| number >= MIN_SLEEP_UNITS)
     {
         return Some(format!(
-            "`sleep` in a Bash call: {SLEEP_WHY}. To wait for a result, use `Monitor` (a bounded loop over `overbridge pr checks`), run the work in the background, or use `await sleep(ms)` in a REPL. {ADVICE_ONLY}"
+            "`sleep` in a Bash call: {SLEEP_WHY}. To wait for a result, use `Monitor` (a bounded loop over the `pr_checks` tool), run the work in the background, or use `await sleep(ms)` in a REPL. {ADVICE_ONLY}"
         ));
     }
 
@@ -427,7 +427,7 @@ fn habit_advice(segment: &str) -> Option<String> {
 
     if test(&GH_API, seg) && test(&GH_API_THREADS, seg) {
         return Some(format!(
-            "to read a PR's review threads or reviews, use `overbridge pr context [--pr n]`, not `gh api`. One call returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache (`fresh` re-reads GitHub). {ADVICE_ONLY}"
+            "to read a PR's review threads or reviews, use the `pr_context` tool, not `gh api`. One call returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache (`fresh` re-reads GitHub). {ADVICE_ONLY}"
         ));
     }
 
@@ -446,7 +446,7 @@ fn habit_advice(segment: &str) -> Option<String> {
         ));
     }
 
-    test(&GH_RUN_JSON, rest).then(|| format!("polling `gh run view --json` per run. `overbridge pr checks` reads every check of a PR from the server's batch (no per-run `gh` call). {ADVICE_ONLY}"))
+    test(&GH_RUN_JSON, rest).then(|| format!("polling `gh run view --json` per run. the `pr_checks` tool reads every check of a PR from the server's batch (no per-run `gh` call). {ADVICE_ONLY}"))
 }
 
 /// The Read call that replaces `r`.

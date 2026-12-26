@@ -190,7 +190,7 @@ pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
         return None;
     }
     let tail = format!(
-        "Bundle read {} ago at {}. For the rest, with log tails, run `overbridge pr context` (the `pr_context` tool). Add `fresh` to read GitHub again.",
+        "Bundle read {} ago at {}. For the rest, with log tails, call the `pr_context` tool. Add `fresh` to read GitHub again.",
         age_text(src.age_ms),
         src.file
     );
@@ -236,7 +236,7 @@ mod tests {
         conflict: false,
         ci: false,
     };
-    const TAIL: &str = "Bundle read 2m ago at /m/ctx.json. For the rest, with log tails, run `overbridge pr context` (the `pr_context` tool). Add `fresh` to read GitHub again.";
+    const TAIL: &str = "Bundle read 2m ago at /m/ctx.json. For the rest, with log tails, call the `pr_context` tool. Add `fresh` to read GitHub again.";
 
     fn digest(context: &PrContext, wants: Wants) -> Option<String> {
         digest_of(

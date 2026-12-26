@@ -13,7 +13,6 @@ use gpui_component::{Disableable as _, IndexPath, Sizable as _, WindowExt as _};
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 
-use super::key_hint::KeyHint;
 use super::surface;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -182,14 +181,6 @@ fn content(row: &Row, query: &str, theme: &Theme) -> Div {
                     .typeset(text::CAPTION)
                     .text_color(muted)
                     .child(reason)
-            }))
-            .children(entry.key.as_ref().map(|key| {
-                let hint = div().child(KeyHint::new(key, theme));
-                if entry.reason.is_none() {
-                    hint.ml_auto()
-                } else {
-                    hint
-                }
             })),
     }
 }

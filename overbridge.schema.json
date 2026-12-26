@@ -350,7 +350,7 @@
           "type": "integer",
           "minimum": 1
         },
-        "wait-seconds": { "description": "Give up waiting for a turn after this long. Default 900. Under an agent it is shortened so the wait, timeout-seconds and 30 s fit in the 600 s Bash call. A detached run (check-wake) waits up to 6 h instead.", "type": "integer", "minimum": 1 },
+        "wait-seconds": { "description": "Give up waiting for a turn after this long. Default 900. Under an agent it is shortened so the wait, timeout-seconds and 30 s fit in its Bash call, but never below 30 s. A detached run (check-wake) waits up to 6 h instead.", "type": "integer", "minimum": 1 },
         "bin-dirs": {
           "description": "Repo-relative folders a bare program in a check is looked up in, nearest the current directory first, ahead of the dev shell's PATH. An empty list turns the lookup off. Default [\"node_modules/.bin\"].",
           "type": "array",

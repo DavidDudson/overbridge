@@ -133,7 +133,8 @@ impl Starts {
     pub(crate) fn lines(&self) -> Vec<ViewLine> {
         let prompt = self.picking.as_ref().map(|picking| {
             let repos: Vec<&str> = picking.repos.iter().map(String::as_str).collect();
-            ViewLine::plain(repo_prompt(&picking.key, &repos), Token::InkBright)
+            let asked = repo_prompt(&picking.key, &repos);
+            ViewLine::plain(asked.trim_end_matches("   esc cancel"), Token::InkBright)
         });
 
         prompt

@@ -876,7 +876,7 @@
           "format": "uint16",
           "minimum": 0,
           "maximum": 65535,
-          "default": 8
+          "default": 1
         },
         "list-width": {
           "description": "The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272.",

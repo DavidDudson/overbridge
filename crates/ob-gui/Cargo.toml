@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 async-channel = "2"
-# Sink for GPUI's own adapter, surface and swapchain errors.
+# Sink for GPUI's own adapter, surface and swapchain errors, on stderr and in `<meta>/logs`.
 log = { version = "0.4", default-features = false }
 gpui = "0.3.0"
 # Unstyled tabs: gpui-component's `TabBar` fixes its tabs' height below the bar's.
@@ -27,6 +27,7 @@ ob-action = { path = "../ob-action" }
 ob-browser = { path = "../ob-browser" }
 ob-diff = { path = "../ob-diff" }
 ob-feed = { path = "../ob-feed" }
+ob-fs = { path = "../ob-fs" }
 ob-gui-api = { path = "../ob-gui-api" }
 ob-gui-diff = { path = "../ob-gui-diff" }
 ob-gui-chat = { path = "../ob-gui-chat" }
@@ -48,6 +49,7 @@ serde_json.workspace = true
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }
 pretty_assertions.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

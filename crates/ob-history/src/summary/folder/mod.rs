@@ -1,9 +1,9 @@
 //! One pass over a workspace's sorted records, keeping the open turn, calls and subagents.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::prices::{Prices, usage_cost};
-use crate::record::{Check, Claude, Record, Subagent, Usage};
+use crate::record::{Check, Claude, Record, Subagent, Usage, measured_agents};
 
 mod usage_fold;
 
@@ -74,6 +74,7 @@ pub(super) struct Folder<'a> {
     before: Option<WaitSpan>,
     sub_at: HashMap<&'a str, usize>,
     started: HashMap<&'a str, (f64, Option<&'a str>)>,
+    measured: HashSet<&'a str>,
     since_compact: Option<f64>,
     measured_from: usize,
     turn_start: Option<f64>,
@@ -195,6 +196,9 @@ impl<'a> Folder<'a> {
             return;
         };
         let begun = self.started.remove(agent);
+        if rec.is_phantom_stop(begun.is_some(), &self.measured) {
+            return;
+        }
         let type0 = rec
             .atype
             .as_deref()
@@ -509,7 +513,10 @@ pub(crate) fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
 /// The summary and the turn, compaction and subagent rows.
 #[must_use]
 pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
-    let mut file = Folder::default();
+    let mut file = Folder {
+        measured: measured_agents(records),
+        ..Folder::default()
+    };
     for rec in records {
         let Record::Context(ch) = rec else { continue };
 

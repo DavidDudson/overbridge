@@ -24,7 +24,7 @@ const CODE_SPAN_MAX: usize = 40;
 const STORED_SUMMARY_MAX_CHARS: usize = 300;
 
 /// A reason a plan skipped a persona is kept to this many characters.
-const REASON_MAX_CHARS: usize = 120;
+pub(super) const REASON_MAX_CHARS: usize = 120;
 
 static CODE_BLOCK: LazyLock<Regex> = LazyLock::new(|| js::re(r"```[\s\S]*?(?:```|$)", "g"));
 static CODE_SPAN: LazyLock<Regex> = LazyLock::new(|| js::re(r"`([^`\n]*)`", "g"));
@@ -44,7 +44,7 @@ pub(super) fn safe_name(ws: &str) -> String {
 }
 
 /// `<dir>/<ws>.jsonl`.
-fn file_of(dir: &Path, ws: &str) -> PathBuf {
+pub(super) fn file_of(dir: &Path, ws: &str) -> PathBuf {
     dir.join(format!("{}.jsonl", safe_name(ws)))
 }
 

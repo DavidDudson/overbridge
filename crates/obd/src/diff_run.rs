@@ -332,7 +332,11 @@ pub async fn answer(
 ) -> Response<Body> {
     let (scope, at) = (scope_of(query), at_of(query));
     let (worker, name) = (handle.clone(), ws.to_owned());
-    match tokio::task::spawn_blocking(move || worker.view(&name, scope, at)).await {
+    match tokio::task::spawn_blocking(move || {
+        crate::meter::measure("view", "diff", || worker.view(&name, scope, at))
+    })
+    .await
+    {
         Ok(Ok(view)) => respond(&view, rkyv),
         Ok(Err(error)) => reply(&Reply::json(404, &json!({ "error": error.to_string() }))),
         Err(_) => reply(&Reply::json(500, &json!({ "error": "diff read aborted" }))),
@@ -373,7 +377,11 @@ pub async fn watch(handle: DiffHandle, publish: impl Fn(&str) + Send + Sync + 's
     loop {
         tick.tick().await;
         let worker = handle.clone();
-        let Ok(moved) = tokio::task::spawn_blocking(move || worker.changed()).await else {
+        let Ok(moved) = tokio::task::spawn_blocking(move || {
+            crate::meter::tally("diff-watch", || worker.changed())
+        })
+        .await
+        else {
             continue;
         };
         for ws in moved {

@@ -66,6 +66,42 @@ fn panels_match() {
 }
 
 #[test]
+fn a_reviewer_whose_output_did_not_parse_says_so() {
+    let case = golden()
+        .into_iter()
+        .find(|one| one["name"] == "missing-planned")
+        .expect("case");
+    let plan = Plan::from_value(&case["input"]["plan"]).expect("plan");
+    let outputs = [
+        Output {
+            file: "ghost.json".to_owned(),
+            text: "not json".to_owned(),
+            mtime_ms: None,
+        },
+        Output {
+            file: "late.json".to_owned(),
+            text: r#"{"persona":"late","status":"failed","reason":"token=hunter2hunter2 rejected","findings":[]}"#.to_owned(),
+            mtime_ms: None,
+        },
+    ];
+    let made = aggregate(&Input {
+        outputs: &outputs,
+        copilot: "",
+        plan: Some(&plan),
+        own: true,
+    })
+    .expect("supported");
+    let value = to_value(&made, Some(&plan), "/scratch/x", true);
+    let reason = value["tally"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["name"] == "ghost"))
+        .map(|row| row["reason"].clone());
+
+    assert_eq!(reason, Some(Value::from("unparsed: not valid JSON")));
+    assert!(!value.to_string().contains("\"reason\":\"token=hunter2"));
+}
+
+#[test]
 fn similar_summaries() {
     assert!(similar_text("Missing  AUTH check", "missing auth check"));
     assert!(similar_text(

@@ -242,6 +242,7 @@ impl Deps for Script {
             "kind": match kind {
                 StepKind::List => "list",
                 StepKind::Target => "target",
+                StepKind::FullTarget => "full-target",
             },
         }));
         let step =

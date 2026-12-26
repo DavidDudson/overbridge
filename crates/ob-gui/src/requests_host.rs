@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use ob_gui_api::{Key, KeyOutcome, Pane as _, Token};
+use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_views::{ActionCall, FetchError, RequestSections, RequestsPane, ViewKey, ViewLine};
 
 use crate::actions::Actions;
@@ -169,9 +169,7 @@ impl RequestsHost {
         self.pane.set_now(now_ms());
         let mut sections = self.pane.sections();
         if let Some(note) = &self.note {
-            sections
-                .prompt
-                .push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
+            sections.prompt.push(ViewLine::fault(note));
         }
 
         sections

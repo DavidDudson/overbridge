@@ -36,6 +36,7 @@ pub(crate) struct Shortcuts {
     theme: Theme,
     here: Place,
     leader: Option<String>,
+    configured: Option<Group>,
     scroll: ScrollHandle,
     on_close: Option<OnClose>,
 }
@@ -52,9 +53,15 @@ impl Shortcuts {
             theme: theme.clone(),
             here,
             leader,
+            configured: None,
             scroll: scroll.clone(),
             on_close: None,
         }
+    }
+
+    pub(crate) fn configured(mut self, group: Option<Group>) -> Self {
+        self.configured = group;
+        self
     }
 
     pub(crate) fn on_close(
@@ -66,7 +73,12 @@ impl Shortcuts {
     }
 
     /// Without the layer under it.
-    pub(crate) fn card(theme: &Theme, here: Place, leader: Option<&str>) -> gpui::Div {
+    pub(crate) fn card(
+        theme: &Theme,
+        here: Place,
+        leader: Option<&str>,
+        configured: Option<Group>,
+    ) -> gpui::Div {
         let ink = |token| paint(theme, Some(token));
         let group = |group: Group| {
             div()
@@ -89,7 +101,12 @@ impl Shortcuts {
                         .child(KeyHint::new(&key, theme))
                 }))
         };
-        let columns = columns(groups(here, leader)).map(|column| {
+        let mut all = groups(here, leader);
+        if let Some(extra) = configured {
+            let after = all.iter().position(|group| group.place == extra.place);
+            all.insert(after.map_or(all.len(), |at| at.saturating_add(1)), extra);
+        }
+        let columns = columns(all).map(|column| {
             div()
                 .w(px(f32::from(size::SHEET_COLUMN)))
                 .flex_none()
@@ -126,13 +143,18 @@ impl RenderOnce for Shortcuts {
             .items_center()
             .justify_center()
             .child(
-                Self::card(&self.theme, self.here, self.leader.as_deref())
-                    .id("shortcuts-card")
-                    .max_w(relative(0.95))
-                    .max_h(relative(0.9))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .on_click(|_, _, cx| cx.stop_propagation()),
+                Self::card(
+                    &self.theme,
+                    self.here,
+                    self.leader.as_deref(),
+                    self.configured,
+                )
+                .id("shortcuts-card")
+                .max_w(relative(0.95))
+                .max_h(relative(0.9))
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .on_click(|_, _, cx| cx.stop_propagation()),
             );
         match close {
             Some(close) => layer.on_click(close),
@@ -151,7 +173,7 @@ mod tests {
     fn every_group_lands_in_a_column_and_the_first_leads() {
         let columns = columns(groups(Place::Diff, None));
 
-        assert_eq!(columns.iter().map(Vec::len).sum::<usize>(), 16);
+        assert_eq!(columns.iter().map(Vec::len).sum::<usize>(), 17);
         assert_eq!(columns[0].first().map(|group| group.title), Some("Diff"));
     }
 }

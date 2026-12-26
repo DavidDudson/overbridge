@@ -119,7 +119,7 @@ impl Inner {
         let env = self.env.clone();
         let github = board.is_github();
         let started = now_ms();
-        let read = tokio::task::spawn_blocking(move || {
+        let read = crate::meter::blocking("view", "worklist".to_owned(), move || {
             let values = Values::new(&env.meta());
             let ctx = Ctx {
                 runner: &CommandRunner,

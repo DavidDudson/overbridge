@@ -70,7 +70,7 @@ async fn count_comments(work: &mut LocalWork, claimed: Claimed, gh: &GhHandle) {
 /// Answers one `GET /view/local/<ws>` over the workspaces in `root`.
 pub async fn answer(root: PathBuf, ws: &str, gh: Option<&GhHandle>) -> Reply {
     let name = ws.to_owned();
-    let read = tokio::task::spawn_blocking(move || {
+    let read = crate::meter::blocking("view", format!("local/{ws}"), move || {
         let work = read(&root, &name)?;
         let claimed = claimed(&root, &work);
         Ok::<_, Reply>((work, claimed))

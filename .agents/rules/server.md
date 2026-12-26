@@ -13,8 +13,10 @@ paths:
 ---
 
 - Run one `obd` per root; `server.pid` is the single-instance lock. Remove only files that are still your own.
+- Keep jemalloc as `obd`'s global allocator on Linux glibc, with its background thread and the decay and aarch64 page size set in `.cargo/config.toml`.
 - Make every server client fall back to its in-process path when the call returns `undefined`. Keep panes reading cache files, except the usage sample, the perf views, the machine view, the top data, the work list and the PR lists: keep them in obd's memory, serve them on `GET /view/usage`, `/view/perf`, `/view/machine` (pressure, CPU priority, watch status, reap marks), `/view/top-data[/<ws>]`, `/view/worklist/rows` and `/view/prlist/<kind>`, and never write them to `<meta>`. Take a CLI top refresh on `POST /refresh/top/<ws>/result`. A workspace with no held top data is unknown: removal keeps it and reclaim ranks it as protected. Keep the PR lists across a restart in `<meta>/prlist-state.json`, which only obd reads or writes, and take a CLI refresh on `POST /refresh/prlist/<kind>/result`. With obd down, fold perf in the client, show usage and the machine view as unknown, treat the top data, the work list and the PR lists as unknown (silence pruning and review environment removal then do nothing), and let `start --many` and the armada tick run one start at a time. A host whose load cannot be read publishes a calm pressure state, never `null`.
 - Build the `/view/stats` reply once per perf rebuild (`perf_view.rs`), never once per request. While rebuilds fail, build it per request.
+- Answer the `@checks` history views through `analytics.db` with a `since` filter, reading the files for all of history or when it cannot catch up (`checks_cache.rs`). Hold their rows per view and window until a history file changes.
 - Publish `procs` from the usage pass and `perf` from the rebuild, never from a file watch.
 - Answer a perf or stats read from held views at once and rebuild a stale set in the background. Only a read with nothing held waits.
 - Pass `start: false` in tests that call a client so no test starts a real server.
@@ -39,6 +41,7 @@ paths:
 - Build the `/ws/<ws>/spawn/agent` spec in process with `ob_launch::spawn_spec` on a blocking thread under a 30 s limit, never in a child. Keep the answers 400 `bad workspace name`, 404 `no workspace <ws>`, 502 `{error}`.
 - Never gate a handle in `prlist_run::install` on the upstream: obd runs with none, and a handle behind it is a duty that never runs. Install a duty that needs no `gh` token (sweep, keep, wake) before the `gh` gate, with a case in the `install` test.
 - Write every `tracing` event to `<meta>/logs/server.<pid>.<seq>.log` (`log_file.rs`); obd has no stderr. Log each child's own lines (`sweep_run.rs`) and one summary line per pass.
+- Meter new work that reads in obd (`meter.rs`): `measure` for a pass, rebuild or view build, `tally` for a watcher too frequent to log, `ask` and `child` around a child `ob`. Work a child `ob` does is counted by the report it prints (`ob_proc::io`).
 - Bound every child and `gh` call (`bounded`/`watchdog`). Children: `ob top refresh` 120 s, `ob stats export` 120 s, `ob top sweep` 10 min.
 - Do not make `obd` depend on `ob-gh`'s HTTP client from `webhook` code. The webhook relevance check reads the held @prs list.
 - Verify webhook signatures with HMAC-SHA256 in constant time. Keep the answer order of `decide`: 404, 405, 413, secret 503, signature 401, headers 400, duplicate 200, ping, ignored, JSON 400, hint, 500.
@@ -47,6 +50,7 @@ paths:
 - Reap: leave every process alone when the state is not a mapping. Count an unreadable workspace folder as held. Write `reap-pending.json` and `reap.log` as its readers expect.
 - Reclaim: store the state before running any step; continue stopped pids before killing a tree (TERM, grace, KILL); a dry run touches nothing. A browser panel (command line holds `--class=overbridge-browser-`) is killed whole before any other victim and is never stopped or reniced. On exit continue every recorded sleeper (`Ticker::retire`).
 - Keep the restart state of pressure (counters, sleepers, paused) and CPU priority (background pids) in `reclaim.json`, under `pressure` and `background`; write it only through `patch_doc` (`pressure_state.rs`).
+- Ask for no user question in the notice for a stopped process: it resumes by itself. For a killed process that is neither a check nor a build tool, have the agent report it in its reply and ask only when it cannot go on.
 - Keep `proto/fixtures/{webhook,reap,priority,reclaim,watch}/cases.json` the source of truth, edited by hand with the Rust rule; the `*_golden.rs` tests in `crates/obd/tests` replay them.
 - Keep `tests/prlist_points.rs` green: it pins the GitHub points of a simulated four hours (`crates/ob-gh/tests/fixtures/prlist-day.json`). A change in the calls fails it until `expected` is updated on purpose. REST costs no points.
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
