@@ -1,0 +1,407 @@
+use ob_action::DiffView;
+use ob_diff::parse_diff;
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
+use ob_gui_diff::{PrHead, RepoSection};
+use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
+use ob_gui_views::{Fetch as _, ReviewTarget};
+
+use crate::daemon::Daemon;
+use crate::diffs::{focus_of, pane_config};
+
+type Read = (ReviewTarget, Result<DiffView, String>);
+
+pub(crate) struct DiffJob {
+    ticket: u64,
+    targets: Vec<ReviewTarget>,
+}
+
+pub(crate) struct ReadDiffs {
+    ticket: u64,
+    reads: Vec<Read>,
+}
+
+fn read(daemon: Option<&Daemon>, target: &ReviewTarget) -> Result<DiffView, String> {
+    let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
+    let body = daemon
+        .get(&format!(
+            "/view/pr-diff?repo={}&number={}",
+            target.repo, target.number
+        ))
+        .map_err(|error| error.to_string())?;
+    serde_json::from_str(&body).map_err(|error| error.to_string())
+}
+
+impl DiffJob {
+    pub(crate) fn load(self, daemon: Option<&Daemon>) -> ReadDiffs {
+        ReadDiffs {
+            ticket: self.ticket,
+            reads: self
+                .targets
+                .into_iter()
+                .map(|target| {
+                    let found = read(daemon, &target);
+                    (target, found)
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ReviewDiff {
+    targets: Vec<ReviewTarget>,
+    ticket: u64,
+    pane: Option<DiffPane>,
+    read: Vec<(String, Option<String>)>,
+    loading: bool,
+    stale: bool,
+    full: bool,
+}
+
+fn same_prs(left: &[ReviewTarget], right: &[ReviewTarget]) -> bool {
+    let id = |target: &ReviewTarget| (target.repo.clone(), target.number);
+    left.iter().map(id).eq(right.iter().map(id))
+}
+
+fn head_of(target: &ReviewTarget) -> PrHead {
+    PrHead {
+        order: target.order,
+        number: target.number,
+        ci: target.ci.clone(),
+    }
+}
+
+impl ReviewDiff {
+    pub(crate) fn want(&mut self, targets: Vec<ReviewTarget>) -> Option<DiffJob> {
+        let same = same_prs(&self.targets, &targets);
+        let updated = |list: &[ReviewTarget]| list.first().map(|target| target.updated.clone());
+        if same && !self.stale && updated(&self.targets) == updated(&targets) {
+            if self.targets != targets {
+                self.targets = targets;
+                self.relabel();
+            }
+            return None;
+        }
+        if !same {
+            self.pane = None;
+        }
+        self.targets.clone_from(&targets);
+        self.stale = false;
+        self.ticket = self.ticket.wrapping_add(1);
+        self.loading = self.pane.is_none() && !targets.is_empty();
+        self.full &= self.loading || self.pane.is_some();
+        (!targets.is_empty()).then_some(DiffJob {
+            ticket: self.ticket,
+            targets,
+        })
+    }
+
+    pub(crate) const fn stale(&mut self) {
+        self.stale = !self.loading;
+    }
+
+    fn head(&self, repo: &str, number: u64) -> Option<PrHead> {
+        self.targets
+            .iter()
+            .find(|target| target.repo == repo && target.number == number)
+            .map(head_of)
+    }
+
+    fn relabel(&mut self) {
+        let Some(pane) = &self.pane else {
+            return;
+        };
+        let mut repos = pane.state().repos().to_vec();
+        for section in &mut repos {
+            let number = section.head.as_ref().map(|head| head.number);
+            if let Some(head) = number.and_then(|number| self.head(&section.name, number)) {
+                section.head = Some(head);
+            }
+        }
+        if let Some(pane) = &mut self.pane {
+            pane.set_repos(repos);
+        }
+    }
+
+    pub(crate) fn install(&mut self, loaded: ReadDiffs, theme: Theme) -> bool {
+        if loaded.ticket != self.ticket {
+            return false;
+        }
+        self.loading = false;
+        let mut files = Vec::new();
+        let mut focus = Vec::new();
+        let mut repos = Vec::new();
+        let mut read = Vec::new();
+        for (target, found) in loaded.reads {
+            let parts = match found {
+                Ok(view) => view
+                    .repos
+                    .into_iter()
+                    .map(|repo| (repo.diff, repo.notes, repo.error))
+                    .collect(),
+                Err(error) => vec![(String::new(), None, Some(error))],
+            };
+            for (diff, notes, error) in parts {
+                let (parsed, error) = match parse_diff(&diff) {
+                    Ok(parsed) => (parsed, error),
+                    Err(failed) => (Vec::new(), Some(failed.to_string())),
+                };
+                focus.extend(focus_of(&parsed, notes));
+                read.push((diff, error.clone()));
+                repos.push(RepoSection {
+                    name: target.repo.clone(),
+                    error,
+                    files: parsed.len(),
+                    head: self
+                        .head(&target.repo, target.number)
+                        .or_else(|| Some(head_of(&target))),
+                });
+                files.extend(parsed);
+            }
+        }
+        if repos.is_empty() {
+            self.pane = None;
+            self.full = false;
+            return true;
+        }
+        let unchanged = self.pane.is_some() && self.read == read;
+        let pane = self
+            .pane
+            .get_or_insert_with(|| DiffPane::new(Vec::new(), theme, pane_config()).read_only());
+        if !unchanged {
+            pane.set_files(files, focus);
+        }
+        pane.set_repos(repos);
+        self.read = read;
+        true
+    }
+
+    pub(crate) const fn pane(&mut self) -> Option<&mut DiffPane> {
+        self.pane.as_mut()
+    }
+
+    pub(crate) const fn status(&self) -> &'static str {
+        if self.loading {
+            "reading the diff\u{2026}"
+        } else if self.targets.is_empty() {
+            "no review selected"
+        } else {
+            "no open PRs in this review"
+        }
+    }
+
+    pub(crate) const fn full(&self) -> bool {
+        self.full
+    }
+
+    pub(crate) fn set_theme(&mut self, theme: Theme) {
+        if let Some(pane) = &mut self.pane {
+            pane.set_theme(theme);
+        }
+    }
+
+    pub(crate) fn key(&mut self, key: &Key) -> (bool, Option<String>) {
+        let plain =
+            !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
+        let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
+        if !self.full {
+            self.full = toggles && self.pane.is_some();
+            return (self.full, None);
+        }
+        if toggles {
+            self.full = false;
+            return (true, None);
+        }
+        let Some(pane) = &mut self.pane else {
+            return (plain, None);
+        };
+        let used = pane.key(key) == KeyOutcome::Consumed;
+        if !used && plain && key.name == "escape" {
+            self.full = false;
+        }
+        let copied = self.take_copy();
+        (used || plain, copied)
+    }
+
+    pub(crate) fn pick(&mut self, pick: Pick) -> Option<String> {
+        if let Some(pane) = &mut self.pane {
+            pane.pick(pick);
+        }
+        self.take_copy()
+    }
+
+    fn take_copy(&mut self) -> Option<String> {
+        let effects = self.pane.as_mut()?.take_effects();
+        effects
+            .into_iter()
+            .fold(None, |copied, effect| match effect {
+                Effect::Copy(text) => Some(text),
+                Effect::FullDiff => {
+                    self.full = !self.full;
+                    copied
+                }
+                Effect::None
+                | Effect::Patch { .. }
+                | Effect::Scope(_)
+                | Effect::Send(_)
+                | Effect::Turn(_)
+                | Effect::Follow
+                | Effect::Edit { .. } => copied,
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::Token;
+    use ob_gui_diff::{ListRow, head_parts};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const DIFF: &str = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
+
+    fn target(repo: &str, number: u64, order: u32) -> ReviewTarget {
+        ReviewTarget {
+            repo: repo.to_owned(),
+            number,
+            order: Some(order),
+            ci: Some(("CI passed".to_owned(), Token::StatusDone)),
+            updated: String::new(),
+        }
+    }
+
+    fn view(body: &str) -> Result<DiffView, String> {
+        serde_json::from_str(body).map_err(|error| error.to_string())
+    }
+
+    fn open(repo: &str) -> Result<DiffView, String> {
+        view(&serde_json::json!({ "repos": [{ "repo": repo, "diff": DIFF }] }).to_string())
+    }
+
+    fn headers(diff: &mut ReviewDiff) -> Vec<String> {
+        let rows = diff.pane().map(|pane| pane.state().listed());
+        rows.into_iter()
+            .flatten()
+            .filter_map(|row| match row {
+                ListRow::Repo { name, head, .. } => Some(
+                    head_parts(&name, head.as_ref())
+                        .into_iter()
+                        .map(|(_, text)| text)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                ListRow::File { .. } => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_open_pr_is_headed_in_order_and_a_closed_one_is_left_out() {
+        let targets = vec![
+            target("acme/api", 1, 1),
+            target("acme/old", 2, 2),
+            target("acme/web", 3, 3),
+        ];
+        let mut diff = ReviewDiff::default();
+        let job = diff.want(targets.clone()).expect("a new selection is read");
+        let reads = targets
+            .into_iter()
+            .zip([
+                open("acme/api"),
+                view(r#"{"repos":[]}"#),
+                Err("down".to_owned()),
+            ])
+            .collect();
+
+        let loaded = ReadDiffs {
+            ticket: job.ticket,
+            reads,
+        };
+        assert!(diff.install(loaded, Theme::darcula()));
+
+        assert_eq!(
+            headers(&mut diff),
+            ["1 acme/api #1 CI passed", "3 acme/web #3 CI passed"]
+        );
+    }
+
+    #[test]
+    fn a_read_of_a_left_selection_is_dropped_and_an_unchanged_one_is_not_reread() {
+        let mut diff = ReviewDiff::default();
+        let left = diff
+            .want(vec![target("acme/api", 1, 1)])
+            .expect("the first selection");
+        assert!(diff.want(vec![target("acme/web", 3, 1)]).is_some());
+        assert!(diff.want(vec![target("acme/web", 3, 1)]).is_none());
+
+        let late = ReadDiffs {
+            ticket: left.ticket,
+            reads: vec![(target("acme/api", 1, 1), open("acme/api"))],
+        };
+
+        assert_eq!(
+            (diff.install(late, Theme::darcula()), diff.pane().is_some()),
+            (false, false)
+        );
+    }
+
+    fn shown(diff: &mut ReviewDiff, targets: Vec<ReviewTarget>) {
+        let job = diff.want(targets.clone()).expect("a read is due");
+        let reads = targets
+            .into_iter()
+            .map(|target| {
+                let found = open(&target.repo);
+                (target, found)
+            })
+            .collect();
+        let loaded = ReadDiffs {
+            ticket: job.ticket,
+            reads,
+        };
+        assert!(diff.install(loaded, Theme::darcula()));
+    }
+
+    #[test]
+    fn a_ci_change_relabels_in_place_and_a_reload_reads_again() {
+        let mut diff = ReviewDiff::default();
+        shown(&mut diff, vec![target("acme/api", 1, 1)]);
+        let mut failed = target("acme/api", 1, 1);
+        failed.ci = Some(("CI failed".to_owned(), Token::StatusFailed));
+
+        assert!(diff.want(vec![failed.clone()]).is_none());
+        assert_eq!(headers(&mut diff), ["1 acme/api #1 CI failed"]);
+
+        diff.stale();
+        assert!(diff.want(vec![failed]).is_some());
+        assert!(diff.pane().is_some());
+    }
+
+    #[test]
+    fn escape_closes_the_file_list_before_the_full_diff() {
+        let press = |name: &str, modifiers| Key {
+            name: name.to_owned(),
+            modifiers,
+        };
+        let mut diff = ReviewDiff::default();
+        shown(&mut diff, vec![target("acme/api", 1, 1)]);
+        diff.key(&press("d", Modifiers::SHIFT));
+        diff.key(&press("l", Modifiers::NONE));
+
+        diff.key(&press("escape", Modifiers::NONE));
+        assert!(diff.full());
+        diff.key(&press("escape", Modifiers::NONE));
+        assert!(!diff.full());
+    }
+
+    #[test]
+    fn the_full_diff_opens_only_over_a_read_one() {
+        let key = Key {
+            name: "d".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        };
+        let mut diff = ReviewDiff::default();
+
+        assert_eq!(diff.key(&key), (false, None));
+    }
+}
