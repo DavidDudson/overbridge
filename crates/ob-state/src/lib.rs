@@ -49,6 +49,6 @@ pub use progress::{
 pub use registry::{Class, Override, Registry, Row};
 pub use step::{Illegal, Region, step};
 pub use steps::{
-    BenchmarkFacts, EndMark, Evidence, KindWords, ReceiptFacts, ShipFacts, Step, StepFacts, StepKey,
-    StepRecord, StepState, Steps, UserReview, WorkKind, steps_of,
+    BenchmarkFacts, EndMark, Evidence, KindWords, ReceiptFacts, ShipFacts, Step, StepFacts,
+    StepKey, StepRecord, StepState, Steps, UserReview, WorkKind, steps_of,
 };
