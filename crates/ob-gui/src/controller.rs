@@ -1234,7 +1234,10 @@ mod tests {
         controller.enter_screen(Screen::Work);
 
         press(&mut controller, "j", Modifiers::NONE, None);
-        let first = (controller.collapsed(), selected(&controller).map(str::to_owned));
+        let first = (
+            controller.collapsed(),
+            selected(&controller).map(str::to_owned),
+        );
         press(&mut controller, "j", Modifiers::NONE, None);
 
         assert_eq!(

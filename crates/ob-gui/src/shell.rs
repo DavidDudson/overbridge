@@ -5425,7 +5425,8 @@ impl Shell {
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
-        self.controller.enter_screen(screens::shown(self.open_tab()));
+        self.controller
+            .enter_screen(screens::shown(self.open_tab()));
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
