@@ -14,7 +14,8 @@ use crate::list::{ListRow, RepoSection, list_rows};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 use crate::risks::Risks;
-use crate::threads::{Placed, Threads};
+use crate::threads::Thread;
+use crate::threads::{Placed, Threads, toggle_key};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
@@ -323,9 +324,38 @@ impl DiffState {
         if threads == self.threads {
             return false;
         }
+        let held = match self.layout.row(self.cursor) {
+            Some(Row::Thread { thread, part, .. }) => self
+                .threads
+                .get(*thread)
+                .map(|found| (found.id.clone(), *part)),
+            _ => None,
+        };
         self.threads = threads;
         self.relayout(height);
+        if let Some((id, part)) = held {
+            self.follow_thread(&id, part, height);
+        }
         true
+    }
+
+    fn follow_thread(&mut self, id: &str, part: usize, height: usize) {
+        let rows = self.layout.window(0, self.layout.len());
+        let find = |wanted: usize| {
+            rows.iter().position(|row| {
+                matches!(row, Row::Thread { thread, part: at, .. }
+                    if *at == wanted && self.threads.get(*thread).is_some_and(|found| found.id == id))
+            })
+        };
+        let gone = || {
+            rows.get(..=self.cursor)?
+                .iter()
+                .rposition(|row| !matches!(row, Row::Thread { .. }))
+        };
+        if let Some(at) = find(part).or_else(|| find(0)).or_else(gone) {
+            self.cursor = at;
+            self.reveal(height);
+        }
     }
 
     #[must_use]
@@ -344,6 +374,14 @@ impl DiffState {
     }
 
     #[must_use]
+    pub fn thread_at_cursor(&self) -> Option<&Thread> {
+        match self.layout.row(self.cursor) {
+            Some(Row::Thread { thread, .. }) => self.threads.item(*thread),
+            _ => None,
+        }
+    }
+
+    #[must_use]
     pub fn on_thread(&self) -> bool {
         matches!(self.layout.row(self.cursor), Some(Row::Thread { .. }))
     }
@@ -352,11 +390,11 @@ impl DiffState {
         let Some(Row::Thread { thread, part, .. }) = self.layout.row(self.cursor).copied() else {
             return false;
         };
-        let Some(id) = self.threads.get(thread).map(|found| found.id.clone()) else {
+        let Some(key) = self.threads.get(thread).map(toggle_key) else {
             return false;
         };
-        if !self.toggled_threads.remove(&id) {
-            self.toggled_threads.insert(id);
+        if !self.toggled_threads.remove(&key) {
+            self.toggled_threads.insert(key);
         }
         self.cursor = self.cursor.saturating_sub(part);
         self.relayout(height);

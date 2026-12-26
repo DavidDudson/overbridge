@@ -1,8 +1,12 @@
+use std::sync::Arc;
+
 use ob_gh::GhClient;
 use ob_proto::gui::{PrThread, PrThreadComment, PrThreads};
 use serde_json::{Value, json};
+use tokio::runtime::Handle;
 
-use crate::handler::Reply;
+use crate::action_run::{ThreadWrite, ThreadWriter};
+use crate::handler::{Core, Reply};
 use crate::pr_diff_run::{PrDiffHandle, named};
 
 pub(crate) const PATH: &str = "/view/pr-threads";
@@ -86,6 +90,39 @@ async fn read(gh: &GhClient, repo: &str, number: u64) -> PrThreads {
         Ok(reply) => view_of(&reply),
         Err(error) => failed(error.to_string()),
     }
+}
+
+const REPLY: &str = "mutation($id:ID!,$body:String!){ addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){ comment{ url } } }";
+const RESOLVE: &str =
+    "mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }";
+
+fn request_of(write: ThreadWrite<'_>) -> (&'static str, Value) {
+    match write {
+        ThreadWrite::Reply { thread, body } => (REPLY, json!({ "id": thread, "body": body })),
+        ThreadWrite::Resolve { thread } => (RESOLVE, json!({ "id": thread })),
+    }
+}
+
+fn refusal_of(answered: &Value) -> Result<(), String> {
+    answered.pointer("/errors/0").map_or(Ok(()), |error| {
+        Err(text(error, "/message").unwrap_or_else(|| "GitHub refused the change".to_owned()))
+    })
+}
+
+#[must_use]
+pub fn writer(core: Arc<Core>) -> ThreadWriter {
+    Arc::new(move |write| {
+        let handle = core
+            .pr_diff()
+            .ok_or("obd has no GitHub access, so nothing was sent")?;
+        let (query, variables) = request_of(write);
+        let runtime = Handle::try_current().map_err(|error| error.to_string())?;
+        let answered = runtime
+            .block_on(handle.gh().graphql(query, &variables, true))
+            .map_err(|error| error.to_string())?;
+
+        refusal_of(&answered)
+    })
 }
 
 pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply {
@@ -178,6 +215,23 @@ mod tests {
         assert_eq!(
             found.error.as_deref(),
             Some("Could not resolve to a Repository")
+        );
+    }
+
+    #[test]
+    fn each_write_is_its_own_mutation_and_github_errors_are_reported() {
+        let (reply, variables) = request_of(ThreadWrite::Reply {
+            thread: "T1",
+            body: "done",
+        });
+        let (resolve, _) = request_of(ThreadWrite::Resolve { thread: "T1" });
+
+        assert!(reply.contains("addPullRequestReviewThreadReply"));
+        assert!(resolve.contains("resolveReviewThread"));
+        assert_eq!(variables, json!({ "id": "T1", "body": "done" }));
+        assert_eq!(
+            refusal_of(&json!({ "data": {}, "errors": [{ "message": "locked" }] })),
+            Err("locked".to_owned())
         );
     }
 

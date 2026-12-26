@@ -46,6 +46,10 @@ fn wrap(text: &str) -> Vec<String> {
     lines
 }
 
+pub(crate) fn toggle_key(thread: &PrThread) -> String {
+    format!("{} {}", thread.id, thread.resolved)
+}
+
 impl Threads {
     #[must_use]
     pub const fn new(items: Vec<Thread>, repos: Vec<String>) -> Self {
@@ -55,6 +59,10 @@ impl Threads {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    pub(crate) fn item(&self, index: usize) -> Option<&Thread> {
+        self.items.get(index)
     }
 
     #[must_use]
@@ -113,7 +121,7 @@ impl Threads {
 
     pub(crate) fn is_open(&self, index: usize, toggled: &HashSet<String>) -> bool {
         self.get(index)
-            .is_some_and(|thread| thread.resolved == toggled.contains(&thread.id))
+            .is_some_and(|thread| thread.resolved == toggled.contains(&toggle_key(thread)))
     }
 
     pub(crate) fn placed(&self, files: &[FileDiff], toggled: &HashSet<String>) -> Placed {
@@ -161,6 +169,16 @@ mod tests {
             repo: repo.to_owned(),
             thread,
         }
+    }
+
+    #[test]
+    fn a_thread_folded_by_hand_stays_folded_once_resolved() {
+        let mut found = thread("acme/api#2");
+        let toggled = HashSet::from([toggle_key(&found.thread)]);
+        found.thread.resolved = true;
+        let threads = Threads::new(vec![found], Vec::new());
+
+        assert!(!threads.is_open(0, &toggled));
     }
 
     #[test]

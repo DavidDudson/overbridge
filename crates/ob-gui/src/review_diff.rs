@@ -7,8 +7,18 @@ use ob_gui_views::{Fetch as _, ReviewTarget};
 use ob_proto::gui::{FindingSeverity, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
 
+use ob_gui_views::ActionCall;
+
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
+
+pub(crate) struct Ask {
+    pub(crate) title: &'static str,
+    pub(crate) confirm: &'static str,
+    pub(crate) said: String,
+    pub(crate) call: ActionCall,
+    pub(crate) replying: Option<String>,
+}
 
 type Read = (
     ReviewTarget,
@@ -77,6 +87,7 @@ impl DiffJob {
 
 #[derive(Default)]
 pub(crate) struct ReviewDiff {
+    ask: Option<Ask>,
     targets: Vec<ReviewTarget>,
     ticket: u64,
     pane: Option<DiffPane>,
@@ -336,6 +347,12 @@ impl ReviewDiff {
     pub(crate) fn key(&mut self, key: &Key) -> (bool, Option<String>) {
         let plain =
             !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
+        if self.writing()
+            && let Some(pane) = &mut self.pane
+        {
+            pane.key(key);
+            return (true, self.take_copy());
+        }
         let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
         if key.modifiers == Modifiers::NONE && key.name == "b" && self.scope().is_some() {
             self.span = match self.span {
@@ -371,6 +388,28 @@ impl ReviewDiff {
         (used || plain, copied)
     }
 
+    pub(crate) fn writing(&self) -> bool {
+        self.full && self.pane.as_ref().is_some_and(DiffPane::writing)
+    }
+
+    pub(crate) fn write(&mut self, name: &str, typed: Option<&str>) {
+        if let Some(pane) = &mut self.pane {
+            pane.write(name, typed);
+        }
+        self.take_copy();
+    }
+
+    pub(crate) fn wrote(&mut self, replied: Option<&str>) {
+        if let (Some(thread), Some(pane)) = (replied, &mut self.pane) {
+            pane.replied(thread);
+        }
+        self.stale();
+    }
+
+    pub(crate) const fn take_ask(&mut self) -> Option<Ask> {
+        self.ask.take()
+    }
+
     pub(crate) fn pick(&mut self, pick: Pick) -> Option<String> {
         if let Some(pane) = &mut self.pane {
             pane.pick(pick);
@@ -395,6 +434,30 @@ impl ReviewDiff {
                 | Effect::Turn(_)
                 | Effect::Follow
                 | Effect::Edit { .. } => copied,
+                Effect::ThreadReply {
+                    thread,
+                    about,
+                    body,
+                } => {
+                    self.ask = Some(Ask {
+                        title: "Post this reply to GitHub?",
+                        confirm: "Post reply",
+                        call: ActionCall::thread_reply(&thread, &body),
+                        said: format!("{about}: {body}"),
+                        replying: Some(thread),
+                    });
+                    copied
+                }
+                Effect::ThreadResolve { thread, about } => {
+                    self.ask = Some(Ask {
+                        title: "Resolve this thread on GitHub?",
+                        confirm: "Resolve",
+                        call: ActionCall::thread_resolve(&thread),
+                        said: about,
+                        replying: None,
+                    });
+                    copied
+                }
             })
     }
 }
