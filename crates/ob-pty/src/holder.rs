@@ -7,7 +7,7 @@
 //! A holder leaves once its child has exited and an owner was told, or after [`LINGER`] with nobody to tell.
 
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -24,6 +24,7 @@ use serde_json::json;
 use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 use crate::daemon::bind;
 use crate::error::Failure;
+use crate::quiet::quiet;
 use crate::session::{Attachment, Event, Session};
 use crate::spec::{Size, Spawn};
 
@@ -138,9 +139,8 @@ fn serve_owner(session: &Arc<Session>, stream: UnixStream, told: &Sender<()>) ->
         TAG_HELLO,
         json!({ "pid": session.pid() }).to_string().as_bytes(),
     ))?;
-    if !attached.replay.is_empty() {
-        out.write_all(&encode(TAG_OUTPUT, &attached.replay))?;
-    }
+    // sent even when empty: a redialled owner takes the first output frame for the replay
+    out.write_all(&encode(TAG_OUTPUT, &attached.replay))?;
     let driven = Arc::clone(session);
     thread::Builder::new()
         .name("ob-holder-in".into())
@@ -158,8 +158,9 @@ fn serve_owner(session: &Arc<Session>, stream: UnixStream, told: &Sender<()>) ->
         }
         io::Result::Ok(())
     })();
-    // a dropped attachment has no exit frame: close so the owner reads EOF instead of waiting
-    drop(out.shutdown(Shutdown::Both));
+    // a dropped attachment has no exit frame: close so the owner reads EOF instead of waiting. Only our side, so
+    // input and sizes it sends before it redials are still read.
+    drop(out.shutdown(Shutdown::Write));
 
     served
 }
@@ -265,13 +266,16 @@ fn accept(listener: &UnixListener, session: &Arc<Session>, told: &Sender<()>) {
     }
 }
 
+/// Ends a launched holder that did not start.
+pub type Stop = Box<dyn FnOnce() + Send>;
+
 /// The one place that runs a program, so tests start the holder on a thread.
 pub trait Launch: Send + Sync {
     /// Detached from the caller.
     ///
     /// # Errors
     /// The I/O error when it cannot be started.
-    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<()>;
+    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<Stop>;
 }
 
 /// Terminals live in holders, so they outlive this process.
@@ -279,6 +283,7 @@ pub struct Holders {
     dir: PathBuf,
     scrollback: usize,
     launch: Box<dyn Launch>,
+    start_wait: Duration,
 }
 
 impl std::fmt::Debug for Holders {
@@ -297,7 +302,14 @@ impl Holders {
             dir: dir.to_path_buf(),
             scrollback,
             launch,
+            start_wait: START_WAIT,
         }
+    }
+
+    /// How long a launched holder has to answer before it is stopped.
+    #[must_use]
+    pub fn with_start_wait(self, start_wait: Duration) -> Self {
+        Self { start_wait, ..self }
     }
 }
 
@@ -345,10 +357,19 @@ fn start_holder(
     size: Size,
     fail: &dyn Fn(String) -> Failure,
 ) -> Result<Spawned, Failure> {
-    holders
+    let stop = holders
         .launch
         .launch(&holders.dir, stem, size, holders.scrollback)
         .map_err(|err| fail(err.to_string()))?;
+
+    await_holder(holders, stem, fail).inspect_err(|_| stop())
+}
+
+fn await_holder(
+    holders: &Holders,
+    stem: &str,
+    fail: &dyn Fn(String) -> Failure,
+) -> Result<Spawned, Failure> {
     let sock = sock_path(&holders.dir, stem);
     let began = Instant::now();
     loop {
@@ -359,7 +380,7 @@ fn start_holder(
         if let Ok(spawned) = connect(&sock) {
             return Ok(spawned);
         }
-        if began.elapsed() >= START_WAIT {
+        if began.elapsed() >= holders.start_wait {
             return Err(fail("the holder did not answer".to_owned()));
         }
         thread::park_timeout(POLL);
@@ -508,6 +529,7 @@ fn connect(sock: &Path) -> io::Result<Spawned> {
             wire,
             stream: Arc::clone(&shared),
             pending: Vec::new(),
+            replaying: false,
             exit,
         }),
         writer: Box::new(Input(Arc::clone(&shared))),
@@ -526,33 +548,46 @@ struct Output {
     /// Shared with [`Input`] and [`Steer`], so both follow a redial.
     stream: Arc<Mutex<UnixStream>>,
     pending: Vec<u8>,
+    /// The next output frame is a redialled holder's replay.
+    replaying: bool,
     exit: Sender<ExitInfo>,
 }
 
 impl Output {
+    /// What of an output frame clients see.
+    fn shown(&mut self, bytes: Vec<u8>) -> Vec<u8> {
+        if std::mem::take(&mut self.replaying) {
+            quiet(&bytes)
+        } else {
+            bytes
+        }
+    }
+
     /// A holder drops an owner that falls behind, so a stream that ends says nothing about the child.
     fn redial(&mut self) -> io::Result<()> {
         let (wire, _, stream) = dial_again(&self.sock)?;
         self.wire = wire;
         *lock(&self.stream) = stream;
         self.pending = RESET.to_vec();
+        self.replaying = true;
 
         Ok(())
     }
 }
 
-impl Read for Output {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+/// A chunk is a whole frame, so a replay takes one place in a client's queue however large it is.
+impl BufRead for Output {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
         while self.pending.is_empty() {
             match self.wire.next() {
-                Ok(Some((TAG_OUTPUT, bytes))) => self.pending = bytes,
+                Ok(Some((TAG_OUTPUT, bytes))) => self.pending = self.shown(bytes),
                 Ok(Some((TAG_EXIT, payload))) => {
                     let body = serde_json::from_slice::<ExitBody>(&payload).ok();
                     drop(self.exit.send(ExitInfo {
                         code: body.as_ref().and_then(|text| text.code),
                         signal: body.and_then(|text| text.signal),
                     }));
-                    return Ok(0);
+                    break;
                 }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) if self.redial().is_ok() => {}
@@ -562,14 +597,23 @@ impl Read for Output {
                         code: None,
                         signal: None,
                     }));
-                    return Ok(0);
+                    break;
                 }
             }
         }
-        let len = self.pending.len().min(buf.len());
-        for (slot, byte) in buf.iter_mut().zip(self.pending.drain(..len)) {
-            *slot = byte;
-        }
+
+        Ok(&self.pending)
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.pending.drain(..amount.min(self.pending.len()));
+    }
+}
+
+impl Read for Output {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let len = self.fill_buf()?.read(buf)?;
+        self.consume(len);
 
         Ok(len)
     }

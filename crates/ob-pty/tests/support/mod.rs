@@ -1,7 +1,7 @@
 //! A scripted terminal; no process runs.
 
 use std::collections::BTreeMap;
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::sync::mpsc::{Receiver, SendError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -132,7 +132,7 @@ impl Backend for FakePty {
 
         Ok(Spawned {
             pid: Some(4242),
-            reader: Box::new(Pipe(rx, Vec::new())),
+            reader: Box::new(BufReader::new(Pipe(rx, Vec::new()))),
             writer: Box::new(Sink(written)),
             control: Box::new(Ctl { signals, sizes }),
             waiter: Box::new(Wait(exit_rx)),

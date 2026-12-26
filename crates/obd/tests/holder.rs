@@ -92,6 +92,40 @@ fn ending_the_workspace_ends_an_adopted_agent() -> io::Result<()> {
     Ok(())
 }
 
+#[test]
+fn a_holder_process_that_never_answers_is_killed() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let launch = ProcessLaunch {
+        exe: concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/stuck-holder.sh"
+        )
+        .into(),
+    };
+    let holders =
+        Holders::new(dir.path(), 4096, Box::new(launch)).with_start_wait(Duration::from_secs(2));
+    let spec = Spawn {
+        argv: vec!["sh".into()],
+        env: BTreeMap::new(),
+        cwd: "/".into(),
+    };
+
+    let started = Host::new(Box::new(holders), 4096).spawn("agent-w", &spec, Size::default());
+
+    assert!(started.is_err(), "{started:?}");
+    let pid = std::fs::read_to_string(dir.path().join("pid"))?;
+    // gone, or a zombie until its reaper runs
+    let stat = format!("/proc/{}/stat", pid.trim());
+    let alive = || std::fs::read_to_string(&stat).is_ok_and(|text| !text.contains(") Z "));
+    let began = Instant::now();
+    while alive() && began.elapsed() < DEADLINE {
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+    assert!(!alive(), "the holder was killed");
+
+    Ok(())
+}
+
 fn ended(session: &ob_pty::Session) -> bool {
     let began = Instant::now();
     while session.running() && began.elapsed() < DEADLINE {

@@ -10,6 +10,7 @@ pub mod holder;
 pub mod host;
 pub mod modes;
 pub mod policy;
+mod quiet;
 pub mod real;
 pub mod scrollback;
 pub mod serve;

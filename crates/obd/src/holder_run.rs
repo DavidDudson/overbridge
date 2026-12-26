@@ -10,7 +10,8 @@ use std::process::{Command, Stdio};
 use std::thread;
 
 use ob_pty::Size;
-use ob_pty::holder::Launch;
+use ob_pty::holder::{Launch, Stop};
+use rustix::process::{Pid, Signal, kill_process_group};
 
 use crate::session_route::SpawnBody;
 
@@ -27,7 +28,7 @@ pub struct ProcessLaunch {
 }
 
 impl Launch for ProcessLaunch {
-    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<()> {
+    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<Stop> {
         let mut command = Command::new(&self.exe);
         let mut child = ob_spawn::scrub_command(&mut command)
             .arg("hold")
@@ -46,12 +47,16 @@ impl Launch for ProcessLaunch {
             .stderr(Stdio::null())
             .process_group(0)
             .spawn()?;
+        // its group is the holder alone: the agent has its own session, and hears the terminal hang up
+        let group = Pid::from_child(&child);
         // a holder that leaves while obd runs must not stay a zombie
         thread::Builder::new()
             .name("obd-holder-reap".into())
             .spawn(move || drop(child.wait()))?;
 
-        Ok(())
+        Ok(Box::new(move || {
+            kill_process_group(group, Signal::KILL).unwrap_or_default();
+        }))
     }
 }
 
