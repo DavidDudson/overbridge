@@ -500,16 +500,26 @@ impl Act<'_> {
         }
     }
 
-    fn layers(&self, action: &str, target: &Target<'_>, list: &str) -> Vec<(u64, String)> {
+    fn layers(
+        &self,
+        action: &str,
+        target: &Target<'_>,
+        list: &str,
+    ) -> Result<Vec<(u64, String)>, String> {
         let layers = layers_in(list, target.number, None);
 
         // a PR from the default branch, such as a release, is no parent of the PRs into it
         if layers.len() < 2 || !matches!(action, "merge" | "auto") {
-            return layers;
+            return Ok(layers);
         }
-        let default = self.default_branch(target);
+        let Some(default) = self.default_branch(target) else {
+            return Err(format!(
+                "PR #{}: could not read the default branch",
+                target.number
+            ));
+        };
 
-        layers_in(list, target.number, default.as_deref())
+        Ok(layers_in(list, target.number, Some(&default)))
     }
 
     /// Arm the merge of the bottom of `layers`, or of `target` when in no stack and it must move first. None
@@ -583,7 +593,10 @@ impl Act<'_> {
                 target.number
             ));
         }
-        let layers = self.layers(action, target, &list.stdout);
+        let layers = match self.layers(action, target, &list.stdout) {
+            Ok(layers) => layers,
+            Err(why) => return Some(why),
+        };
         let total = layers.len();
 
         if matches!(action, "merge" | "auto") {

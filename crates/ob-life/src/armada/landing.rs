@@ -55,9 +55,9 @@ fn holds(
     // a rebase of the branch rewrote the commit; `-` marks a patch `head` already has
     let parent = format!("{commit}^");
 
-    Ok(git(&["cherry", head, commit, &parent])?
-        .stdout
-        .starts_with('-'))
+    let listed = git(&["cherry", head, commit, &parent])?.stdout;
+
+    Ok(!listed.is_empty() && listed.lines().all(|line| line.starts_with('-')))
 }
 
 fn trace(
