@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::Env;
 use crate::failure::Failure;
+use crate::listed::{Probe, Unlisted, review_row};
 use crate::rules::{RiskRequest, js_trim, parse_risk, summary_problem};
 
 type Record = Map<String, Value>;
@@ -201,8 +202,45 @@ pub(crate) fn ready(
         Ok(())
     })?;
 
-    Ok(format!(
-        "{name} is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark."
+    Ok(unlisted(env, git, &name)?.map_or_else(
+        || format!(
+            "{name} is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark."
+        ),
+        |reason| format!(
+            "{name} is marked for local review, but the Local review tab does not list it: {reason}."
+        ),
+    ))
+}
+
+/// Why the Local review tab leaves `name` out, or `None` when it lists it.
+fn unlisted(env: &Env<'_>, git: &impl GitRead, name: &str) -> Result<Option<Unlisted>, Failure> {
+    let state: Value = read_json(&state_file(env))
+        .map_err(|fault: FsError| Failure(fault.to_string()))?
+        .ok_or_else(|| no_workspace(name))?;
+    let record = state
+        .get("workspaces")
+        .and_then(|all| all.get(name))
+        .ok_or_else(|| no_workspace(name))?;
+    let probe = Probe {
+        now_ms: env.now_ms,
+        alive: &ob_view::read::pid_alive,
+        head_of: &|ws, repo| git.head_sha(&worktree(env, ws, repo)),
+    };
+
+    Ok(review_row(&state, name, record, probe).err())
+}
+
+/// Returns the line to print.
+pub(crate) fn status(
+    env: &Env<'_>,
+    git: &impl GitRead,
+    explicit: Option<&str>,
+) -> Result<String, Failure> {
+    let name = require_ws(env, explicit)?;
+
+    Ok(unlisted(env, git, &name)?.map_or_else(
+        || format!("{name} is listed in the Local review tab."),
+        |reason| format!("{name} is not listed in the Local review tab: {reason}."),
     ))
 }
 

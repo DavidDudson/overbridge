@@ -1,8 +1,9 @@
-//! The `local-review ready|risk|clear` marks behind the `local_review_*` tools: the mark on a workspace record in `state.json` that lists the work in the user's Local review tab.
+//! The `local-review ready|risk|status|clear` marks behind the `local_review_*` tools: the mark on a workspace record in `state.json` that lists the work in the user's Local review tab.
 //!
 //! No CLI subcommand; the MCP server calls [`run`].
 
 mod failure;
+mod listed;
 mod mark;
 mod rules;
 
@@ -11,9 +12,10 @@ use std::path::Path;
 use ob_git::{Backends, CliGit, Git, GitRead};
 
 use crate::failure::Failure;
+pub use crate::listed::{Probe, Unlisted, review_row};
 use crate::rules::RiskRequest;
 
-const USAGE: &str = "usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear";
+const USAGE: &str = "usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review status [--ws w] | local-review clear";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Env<'path> {
@@ -123,6 +125,7 @@ pub(crate) fn run_with(argv: &[String], env: &Env<'_>, git: &impl GitRead) -> Re
         Some((verb, flags)) => parse_flags(flags).and_then(|parsed| match verb.as_str() {
             "ready" => mark::ready(env, git, parsed.ws, parsed.summary),
             "risk" => mark::risk(env, git, parsed.ws, &parsed.request),
+            "status" => mark::status(env, git, parsed.ws),
             "clear" => mark::clear(env, parsed.ws),
             _ => Err(USAGE.into()),
         }),

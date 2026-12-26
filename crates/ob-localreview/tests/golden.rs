@@ -217,3 +217,57 @@ fn ready_is_refused_where_no_local_review_is_needed() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn status_and_ready_name_why_a_marked_workspace_is_not_listed() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let meta = dir.path().join(".overbridge");
+    fs::create_dir_all(&meta)?;
+    let tree = dir.path().join("w/app");
+    fs::create_dir_all(&tree)?;
+    git(&tree, &["init", "-q", "-b", "main"])?;
+    git(&tree, &["commit", "-q", "--allow-empty", "-m", "one"])?;
+    fs::write(
+        meta.join("state.json"),
+        r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x"}},"iceboxed":{"reason":"paused"}}}}"#,
+    )?;
+    let env = Env {
+        root: dir.path(),
+        meta: &meta,
+        name: Some("w"),
+        now_ms: NOW_MS,
+    };
+    let said = |args: &[&str]| {
+        run(
+            &args.iter().map(|&word| word.to_owned()).collect::<Vec<_>>(),
+            &env,
+        )
+        .stderr
+    };
+
+    assert_eq!(
+        said(&["local-review", "status"]),
+        "w is not listed in the Local review tab: it has no local-review mark. Run local_review_ready.\n"
+    );
+    assert_eq!(
+        said(&["local-review", "ready", "--summary", "s"]),
+        "w is marked for local review, but the Local review tab does not list it: it is iceboxed (paused). Thaw it.\n"
+    );
+    assert_eq!(
+        said(&["local-review", "status", "--ws", "w"]),
+        "w is not listed in the Local review tab: it is iceboxed (paused). Thaw it.\n"
+    );
+
+    fs::write(
+        meta.join("state.json"),
+        r#"{"workspaces":{"w":{"repos":{"app":{"branch":"feat/1-x"}}}}}"#,
+    )?;
+    said(&["local-review", "ready", "--summary", "s"]);
+
+    assert_eq!(
+        said(&["local-review", "status"]),
+        "w is listed in the Local review tab.\n"
+    );
+
+    Ok(())
+}
