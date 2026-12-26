@@ -22,8 +22,10 @@ use crate::atomic::{read_json, write_atomic_mode};
 use crate::error::FsError;
 use crate::lock::{LockPolicy, StateLock, SystemPace};
 
+mod end;
 mod sections;
 
+pub use end::{End, EndStep, finish};
 pub use sections::{Checks, Disposition, Finding, Proposal, PullRequest, Review};
 
 pub const MAX_ITEMS: usize = 100;
@@ -41,6 +43,9 @@ pub struct Outcome {
     pub updated_at: u64,
     /// Keyed `repo@branch`, so each layer of a stack and each claimed repo keeps its own results.
     pub layers: BTreeMap<String, Layer>,
+    /// How the workspace ended; absent until it is removed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<End>,
     /// Sections a later release wrote.
     #[serde(flatten)]
     pub rest: Map<String, Value>,

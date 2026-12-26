@@ -23,14 +23,17 @@ use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, components, facts, find, held, progress, proposals, prs, reading, requests, script,
-    state as card, steps, tasks, top, turns, worklist,
+    caches, components, facts, find, finished, held, progress, proposals, prs, reading, requests,
+    script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
 const ORCHESTRATOR: &str = "@root";
 
 const SCRIPT_MAX_BYTES: u64 = 64 * 1024;
+
+/// A captured transcript past this is linked, not shown in place.
+const MAX_SHOWN_BYTES: u64 = 32 * 1024;
 
 /// A subagent marker older than this is a leak.
 const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
@@ -448,6 +451,69 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
         }
         Err(err) => Err(ViewError::State(err.to_string())),
     }
+}
+
+/// An unreadable record is left out of the list, as any bad row is.
+fn finished_list(meta: &Path) -> Result<Value, ViewError> {
+    let records = fs::read_dir(meta.join("outcomes"))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name();
+            let ws = name.to_str()?.strip_suffix(".json")?.to_owned();
+            let record = ob_fs::outcome::read(meta, &ws).ok()??;
+
+            Some((ws, record))
+        })
+        .collect();
+    let live = state_in(meta)?
+        .workspaces
+        .iter()
+        .map(|(name, _)| name.to_owned())
+        .collect();
+
+    model(&finished::list(&finished::ListInput { records, live }))
+}
+
+fn finished_summary(meta: &Path, ws: &str) -> Result<Value, ViewError> {
+    let record = Some(ws)
+        .filter(|ws| is_name(ws))
+        .and_then(|ws| ob_fs::outcome::read(meta, ws).ok().flatten())
+        .ok_or_else(|| ViewError::NoWorkspace(ws.to_owned()))?;
+    let texts = record
+        .layers
+        .values()
+        .filter_map(|layer| layer.receipts.as_ref())
+        .flatten()
+        .flat_map(|receipt| &receipt.files)
+        .filter(|file| finished::is_text(file) && is_retained(file))
+        .filter_map(|file| {
+            let path = meta.join(file);
+            let small = fs::metadata(&path).ok()?.len() <= MAX_SHOWN_BYTES;
+
+            small
+                .then(|| fs::read_to_string(path).ok())
+                .flatten()
+                .map(|text| (file.clone(), text))
+        })
+        .collect();
+
+    model(&finished::summary(&finished::Input {
+        ws: ws.to_owned(),
+        meta: meta.display().to_string(),
+        record,
+        texts,
+    }))
+}
+
+/// Whether a record's path stays inside the retained copies.
+fn is_retained(file: &str) -> bool {
+    let path = Path::new(file);
+
+    path.starts_with("outcomes")
+        && path
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
 }
 
 fn model<Out: serde::Serialize>(made: &Out) -> Result<Value, ViewError> {
@@ -1154,6 +1220,8 @@ pub fn view_with(
         ("tasks", _) => tasks_view(meta, for_ws()?),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("finished", None) => finished_list(meta),
+        ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {

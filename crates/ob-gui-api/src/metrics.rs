@@ -110,6 +110,8 @@ values! {
     /// The least width of a count badge, wide enough for `99+`.
     COUNT = 24,
     VACANT = 560,
+    /// The tallest an inline screenshot is drawn.
+    SHOT = 320,
     SHEET_COLUMN = 230,
     SIDEBAR = 304,
     SIDEBAR_MIN = 200,

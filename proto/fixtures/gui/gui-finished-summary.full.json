@@ -1,0 +1,145 @@
+{
+  "ws": "w1",
+  "title": "Cache the list",
+  "ended": "merged",
+  "at": 1000,
+  "steps": [
+    {
+      "key": "plan",
+      "label": "plan",
+      "state": "done",
+      "body": "",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "baseline",
+      "label": "baseline benchmark",
+      "body": "1 benchmark(s)\n- load: before 911 ms (3 runs), after 410 ms (2 runs), target 500 ms; setup: 10k rows",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "implement",
+      "label": "implement",
+      "body": "",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "benchmark",
+      "label": "after benchmark",
+      "state": "skipped",
+      "reason": "waived: too small",
+      "body": "1 benchmark(s)\n- load: before 911 ms (3 runs), after 410 ms (2 runs), target 500 ms; setup: 10k rows",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "checks",
+      "label": "checks",
+      "state": "done",
+      "body": "- cargo test -p app: passed, 3 run(s), last took 1.2 s, reused 1 time(s)",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "captures",
+      "label": "screenshots and recordings",
+      "body": "",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "receipts",
+      "label": "receipts published",
+      "body": "- Menu (screenshot)\n- Log (transcript)\n\nok [x](https://example.com/x.png)\n\n- Demo (recording)\n- Load: waived, no data",
+      "images": [
+        "/meta/outcomes/w1.files/aa.png"
+      ],
+      "links": [
+        {
+          "label": "Demo",
+          "target": "https://example.com/c"
+        }
+      ]
+    },
+    {
+      "key": "review",
+      "label": "review and fixes",
+      "body": "1 finding(s) from correctness\n- major f1: dismissed, left unfixed",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "user-review",
+      "label": "local review",
+      "body": "",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "proposals",
+      "label": "comment and docs proposals",
+      "body": "1 proposal(s)\n- comment a.rs: explains the bound, approved",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "pr",
+      "label": "PR",
+      "body": "PR 12: merged",
+      "images": [],
+      "links": [
+        {
+          "label": "PR 12",
+          "target": "https://example.com/pr/12"
+        }
+      ]
+    },
+    {
+      "key": "ci",
+      "label": "CI",
+      "body": "4 passed, 0 pending, 0 failing",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "ai-review",
+      "label": "AI review",
+      "state": "not-needed",
+      "reason": "no bot",
+      "body": "",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "human-review",
+      "label": "human review",
+      "body": "APPROVED",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "merge",
+      "label": "merge",
+      "body": "",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "outcome",
+      "label": "posted outcome",
+      "body": "",
+      "images": [],
+      "links": []
+    },
+    {
+      "key": "follow-ups",
+      "label": "follow-ups filed",
+      "body": "- 9",
+      "images": [],
+      "links": []
+    }
+  ]
+}

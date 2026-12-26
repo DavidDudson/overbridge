@@ -1,4 +1,4 @@
-//! The data views of the GUI (top, PR triage, turns, requests, stats), free of any toolkit.
+//! The data views of the GUI (top, PR triage, turns, requests, stats, finished), free of any toolkit.
 //!
 //! A view reads `GET /view/<path>` through [`Fetch`] and re-reads it when an `event: changed` frame names its [`ViewKey`]; [`Slot`]
 //! keeps the last model that read well. The panes implement `ob_gui_api::Pane`. Nothing here names a window system or polls.
@@ -11,6 +11,7 @@ mod epic_graph;
 mod epics;
 mod fetch;
 mod finish;
+mod finished;
 mod graph_view;
 mod held;
 mod key;
@@ -62,6 +63,7 @@ pub use checks_pane::ChecksPane;
 pub use config::{GuiViewsSection, std_duration};
 pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
+pub use finished::{FinishedPane, LinkTarget, link_target, step_state};
 pub use graph_view::{GraphView, wheel_factor};
 pub use held::HeldPane;
 pub use key::{PerfWindow, PrKind, ViewKey};

@@ -21,6 +21,7 @@ use crate::opening::{Opening, log, open_tab, tab_command};
 use crate::rm::{RemoveIo, claims_of, limits, listed_workspaces, millis, remove_workspace};
 use crate::rm_apps::stop_apps;
 use crate::rm_cache::{Record, claimed_cache, held_top, pr_fate, sidebar_label};
+use crate::rm_outcome::ending_of;
 use crate::rm_recheck::{Kept, Subject, cleanable, created_ms, field_truthy, recorded_stage};
 use crate::rm_types::{RemoveError, failed, from_failure, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work, refresh};
@@ -131,6 +132,7 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
         ws,
         held.as_ref(),
     ));
+    let ending = ending_of(env, ws, &read_record(env, ws)?, top.as_ref(), job.cause);
     let fate = pr_fate(&claimed_cache(top.unwrap_or_default(), &claims));
     let stage = recorded_stage(&meta, ws, job.created);
     let mut io = RemoveIo {
@@ -141,6 +143,8 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
     };
 
     remove_workspace(env, ws, kill, &mut io)?;
+    // as the cleanup log: the workspace is gone, so a record that cannot be written fails nothing
+    drop(ob_fs::outcome::finish(&meta, ws, ending));
     // the workspace is gone, so a log that cannot be written must not turn the removal into a failure
     drop(record_cleanup(
         &meta,

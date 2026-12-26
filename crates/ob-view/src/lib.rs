@@ -9,6 +9,7 @@ mod change;
 pub mod components;
 mod facts;
 pub mod find;
+pub mod finished;
 pub mod held;
 mod ordered;
 mod progress;

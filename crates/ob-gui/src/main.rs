@@ -27,6 +27,7 @@ mod diffs;
 mod disconnected_banner;
 mod empty_state;
 mod error_log;
+mod finished_view;
 mod fleet;
 mod fleet_tree;
 mod fonts;

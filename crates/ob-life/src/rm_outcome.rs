@@ -1,0 +1,126 @@
+//! The ending of a workspace's outcome record: read before the removal deletes what the steps come from, written
+//! after it succeeds.
+
+use std::sync::Arc;
+
+use ob_cli::Env;
+use ob_fs::outcome::{End, EndStep};
+use ob_pty::supervise::now_ms;
+use ob_view::read::{Probe, Settings, Tops, pid_alive, view_with};
+use ob_view::worklist::Facts;
+use serde_json::Value;
+
+use crate::rm_cache::Record;
+
+fn text(value: Option<&Value>) -> Option<String> {
+    value.and_then(Value::as_str).map(str::to_owned)
+}
+
+/// The steps as the workspace's top view draws them; empty when it cannot be built.
+fn steps_in(view: Option<&Value>) -> Vec<EndStep> {
+    view.and_then(|view| view.pointer("/state/progress/steps/list")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|step| serde_json::from_value(step.clone()).ok())
+        .collect()
+}
+
+fn ending(record: &Record, view: Option<&Value>, cause: &str, at: u64) -> End {
+    let mark = record.get("cleanup");
+
+    End {
+        at,
+        title: text(view.and_then(|view| view.get("title"))),
+        cause: cause.to_owned(),
+        reason: text(mark.and_then(|mark| mark.get("reason"))),
+        follow_ups: mark
+            .and_then(|mark| mark.get("items")?.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|id| text(Some(id)))
+            .collect(),
+        steps: steps_in(view),
+    }
+}
+
+/// How `ws` stands as it is removed.
+pub(crate) fn ending_of(
+    env: &Env,
+    ws: &str,
+    record: &Record,
+    top: Option<&Record>,
+    cause: &str,
+) -> End {
+    let root = std::fs::read_to_string(env.root.join("config.yml"))
+        .ok()
+        .and_then(|held| ob_config::parse_yaml(&held, "config.yml").ok())
+        .unwrap_or(Value::Null);
+    let mut settings = Settings::of(&root);
+
+    settings.tops = top
+        .map(|top| (ws.to_owned(), Arc::new(Value::Object(top.clone()))))
+        .into_iter()
+        .collect::<Tops>();
+    let now = now_ms();
+    let probe = Probe {
+        now_ms: now,
+        alive: &pid_alive,
+    };
+    let view = view_with(&env.meta(), &format!("top/{ws}"), probe, &settings, &|_| {
+        Facts::default()
+    })
+    .ok();
+
+    ending(record, view.as_ref(), cause, now)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn an_ending_keeps_the_mark_and_the_steps() {
+        let record = json!({ "cleanup": { "reason": "spike done", "items": ["7", "8"] } });
+        let view = json!({
+            "title": "Try a cache",
+            "state": { "progress": { "steps": { "list": [
+                { "key": "plan", "label": "plan", "state": "done" },
+                { "key": "pr", "label": "PR", "state": "not-needed", "reason": "no PR" },
+            ] } } },
+        });
+        let found = ending(
+            record.as_object().expect("an object"),
+            Some(&view),
+            "cleanup",
+            42,
+        );
+
+        assert_eq!(
+            found,
+            End {
+                at: 42,
+                title: Some("Try a cache".to_owned()),
+                cause: "cleanup".to_owned(),
+                reason: Some("spike done".to_owned()),
+                follow_ups: vec!["7".to_owned(), "8".to_owned()],
+                steps: vec![
+                    EndStep {
+                        key: "plan".to_owned(),
+                        label: "plan".to_owned(),
+                        state: "done".to_owned(),
+                        reason: None,
+                    },
+                    EndStep {
+                        key: "pr".to_owned(),
+                        label: "PR".to_owned(),
+                        state: "not-needed".to_owned(),
+                        reason: Some("no PR".to_owned()),
+                    },
+                ],
+            }
+        );
+    }
+}

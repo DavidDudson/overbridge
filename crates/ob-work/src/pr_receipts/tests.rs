@@ -150,6 +150,7 @@ fn the_outcome_record_outlives_the_scratch_files_and_takes_the_published_url() {
         recorded().expect("receipts")[0].url.as_deref(),
         Some("https://github.test/art/3")
     );
+    assert_eq!(recorded().expect("receipts")[0].files.len(), 1);
 }
 
 #[rstest]

@@ -463,6 +463,59 @@ pub struct StateSteps {
     pub list: Vec<StateStep>,
 }
 
+/// The removed workspaces that left a record, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Finished {
+    pub rows: Vec<FinishedRow>,
+}
+
+/// One removed workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedRow {
+    pub ws: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// How it ended, in one line.
+    pub ended: String,
+    /// When it ended, else when its record last changed, epoch ms.
+    pub at: u64,
+}
+
+/// One finished workspace with what became of every step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedSummary {
+    pub ws: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub ended: String,
+    pub at: u64,
+    pub steps: Vec<FinishedStep>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedStep {
+    pub key: String,
+    pub label: String,
+    /// Absent when the step's state was not recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StepStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The step's outcome, templated from the record; empty when it has nothing to add.
+    pub body: String,
+    /// Retained screenshots, as absolute paths.
+    pub images: Vec<String>,
+    pub links: Vec<FinishedLink>,
+}
+
+/// Something shown elsewhere: a published artifact, a pull request or a retained file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FinishedLink {
+    pub label: String,
+    /// A web URL, or an absolute path.
+    pub target: String,
+}
+
 /// What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StateCard {

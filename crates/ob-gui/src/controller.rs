@@ -179,7 +179,9 @@ const fn listing_of(screen: Screen) -> Listing {
         Screen::Fleet => Listing::Own,
         Screen::Reviews => Listing::Reviews,
         Screen::Orchestrator => Listing::All,
-        Screen::Work | Screen::Running | Screen::Checks | Screen::Perf => Listing::Nothing,
+        Screen::Work | Screen::Running | Screen::Checks | Screen::Finished | Screen::Perf => {
+            Listing::Nothing
+        }
     }
 }
 
@@ -265,9 +267,12 @@ impl Controller {
         self.workspaces.set_listing(listing_of(screen));
         self.away = match screen {
             Screen::Fleet | Screen::Orchestrator => None,
-            Screen::Reviews | Screen::Work | Screen::Running | Screen::Checks | Screen::Perf => {
-                Some(Column::Rail)
-            }
+            Screen::Reviews
+            | Screen::Work
+            | Screen::Running
+            | Screen::Checks
+            | Screen::Finished
+            | Screen::Perf => Some(Column::Rail),
         };
         if self.collapsed() {
             self.leave_list();
@@ -282,6 +287,7 @@ impl Controller {
             | Screen::Work
             | Screen::Running
             | Screen::Checks
+            | Screen::Finished
             | Screen::Perf => None,
         }
     }
@@ -1288,6 +1294,7 @@ mod tests {
             (Screen::Work, None),
             (Screen::Running, None),
             (Screen::Checks, None),
+            (Screen::Finished, None),
             (Screen::Perf, None),
         ];
 

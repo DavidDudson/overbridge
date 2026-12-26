@@ -62,6 +62,7 @@ use crate::diffs::{Diffs, Loaded, Loader};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
 use crate::error_log::ErrorLog;
+use crate::finished_view;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
@@ -1713,9 +1714,45 @@ impl Shell {
         }
         let changed = self.tabs.apply(key, body)
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
+        if *key == ViewKey::Finished {
+            self.read_picked_summary(cx);
+        }
         if changed || suggested || apps {
             cx.notify();
         }
+    }
+
+    /// A newly picked finished workspace has no summary yet.
+    fn read_picked_summary(&self, cx: &Context<'_, Self>) {
+        if self.open_tab() == Some(Tab::Finished)
+            && let Some(view) = self.tabs.finished_shown().unread()
+        {
+            self.read_view(view, cx);
+        }
+    }
+
+    fn pick_finished(&mut self, ws: &str, cx: &mut Context<'_, Self>) {
+        if self.tabs.finished_pane().select(ws) {
+            self.read_picked_summary(cx);
+            cx.notify();
+        }
+    }
+
+    fn finished_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on_select: finished_view::OnSelect = Rc::new(move |ws, _, cx| {
+            shell
+                .update(cx, |shell, cx| shell.pick_finished(ws, cx))
+                .unwrap_or_default();
+        });
+
+        finished_view::screen(
+            self.tabs.finished_shown(),
+            &self.pane_scrolls.finished,
+            &self.theme,
+            &on_select,
+        )
+        .into_any_element()
     }
 
     /// Going to the screen already shown keeps it, unlike an Alt chord.
@@ -1841,6 +1878,7 @@ impl Shell {
             Overlay::Tab(Tab::Perf) => Place::Perf,
             Overlay::Tab(Tab::Checks) => Place::Checks,
             Overlay::Tab(Tab::Running) => Place::Running,
+            Overlay::Tab(Tab::Finished) => Place::Finished,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -1902,7 +1940,7 @@ impl Shell {
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
-            Screen::Orchestrator | Screen::Perf => 0,
+            Screen::Orchestrator | Screen::Perf | Screen::Finished => 0,
         }
     }
 
@@ -2328,6 +2366,12 @@ impl Shell {
         if tab == Tab::Checks {
             self.follow_checks(outcome, cx);
         }
+        if tab == Tab::Finished && outcome != KeyOutcome::Ignored {
+            self.read_picked_summary(cx);
+            if let Some(row) = self.tabs.finished_shown().position() {
+                self.pane_scrolls.finished.scroll_to_item(row);
+            }
+        }
     }
 
     fn follow_checks(&mut self, outcome: KeyOutcome, cx: &Context<'_, Self>) {
@@ -2615,6 +2659,20 @@ impl Shell {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
                     self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
+                false
+            }
+            Event::Stale(ViewKey::Finished) => {
+                if self.open_tab() == Some(Tab::Finished) {
+                    self.read_tab(Tab::Finished, cx);
+                }
+                false
+            }
+            Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
+                if self.open_tab() == Some(Tab::Finished)
+                    && self.tabs.finished_shown().view_keys().contains(&key)
+                {
+                    self.read_view(key, cx);
                 }
                 false
             }
@@ -3516,6 +3574,7 @@ impl Shell {
             Overlay::Review => self.review.lines(),
             Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
+            Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;
@@ -6438,6 +6497,7 @@ impl Shell {
 struct PaneScrolls {
     reviews: ScrollHandle,
     checks: ScrollHandle,
+    finished: ScrollHandle,
 }
 
 #[derive(Debug, PartialEq, Eq)]

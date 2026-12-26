@@ -5781,6 +5781,7 @@ dependencies = [
  "ob-stacks",
  "ob-sweep",
  "ob-units",
+ "ob-view",
  "ob-watch",
  "ob-work",
  "ob-ws",

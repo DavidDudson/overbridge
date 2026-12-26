@@ -52,7 +52,7 @@ fn now_ms() -> u64 {
         })
 }
 
-fn wall_time(at_ms: u64, now_ms: u64, zone: &TimeZone) -> String {
+pub(crate) fn wall_time(at_ms: u64, now_ms: u64, zone: &TimeZone) -> String {
     let zoned = |ms: u64| {
         let ms = i64::try_from(ms).ok()?;
 

@@ -25,6 +25,7 @@ pub(crate) enum Place {
     Running,
     Perf,
     Checks,
+    Finished,
     Top,
     Turns,
     Diff,
@@ -306,8 +307,10 @@ const COMPOSER: &[Row] = &[
     row(&["escape"], "Clear"),
 ];
 
+const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
+
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 14] = [
+const PANES: [(Place, &str, &[Row]); 15] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -315,6 +318,7 @@ const PANES: [(Place, &str, &[Row]); 14] = [
     (Place::Running, "Running", RUNNING),
     (Place::Perf, "Perf", PERF),
     (Place::Checks, "Checks", CHECKS),
+    (Place::Finished, "Finished", FINISHED),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -517,8 +521,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ChecksPane, Fetch, FetchError, HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane,
-        RequestsPane, TopPane, TurnsPane, WorklistPane,
+        ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane, PerfView, ProposalsPane,
+        PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -653,6 +657,12 @@ mod tests {
                 }),
             ),
             (
+                Place::Finished,
+                taken(true, |key| {
+                    FinishedPane::default().key(key) == KeyOutcome::Consumed
+                }),
+            ),
+            (
                 Place::Top,
                 taken(false, consumes(|| Box::new(TopPane::new("ws")))),
             ),
@@ -699,9 +709,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 17);
+        assert_eq!(from_window.len(), 18);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 17);
+        assert_eq!(from_diff.len(), 18);
     }
 
     #[test]

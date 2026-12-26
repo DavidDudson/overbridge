@@ -12,6 +12,7 @@ pub(crate) enum Screen {
     Work,
     Running,
     Checks,
+    Finished,
     Perf,
 }
 
@@ -25,7 +26,7 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 7] = [
+pub(crate) const SCREENS: [Row; 8] = [
     Row {
         screen: Screen::Orchestrator,
         label: "Orchestrator",
@@ -61,6 +62,12 @@ pub(crate) const SCREENS: [Row; 7] = [
         label: "Checks",
         key: "f7",
         tab: Some(Tab::Checks),
+    },
+    Row {
+        screen: Screen::Finished,
+        label: "Finished",
+        key: "f8",
+        tab: Some(Tab::Finished),
     },
     Row {
         screen: Screen::Perf,
@@ -134,6 +141,7 @@ mod tests {
                 ("Work", "F4".to_owned()),
                 ("Running", "F6".to_owned()),
                 ("Checks", "F7".to_owned()),
+                ("Finished", "F8".to_owned()),
                 ("Perf", "F9".to_owned()),
             ]
         );
@@ -147,6 +155,7 @@ mod tests {
             ("f4", Some(Screen::Work)),
             ("f9", Some(Screen::Perf)),
             ("f7", Some(Screen::Checks)),
+            ("f8", Some(Screen::Finished)),
             ("f1", Some(Screen::Orchestrator)),
             ("f5", None),
             ("f6", Some(Screen::Running)),
@@ -175,7 +184,8 @@ mod tests {
             (Some(Tab::Requests), false, 1),
             (Some(Tab::Requests), true, 2),
             (Some(Tab::Checks), false, 5),
-            (Some(Tab::Perf), false, 6),
+            (Some(Tab::Finished), false, 6),
+            (Some(Tab::Perf), false, 7),
         ];
 
         for (open, review, expect) in cases {

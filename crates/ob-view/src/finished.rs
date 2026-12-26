@@ -1,0 +1,417 @@
+//! What became of a finished workspace, templated from its outcome record. The same record always reads the same.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use ob_fs::outcome::{
+    Benchmark, Check, CheckResult, Disposition, End, EndStep, Layer, Outcome, Receipt,
+};
+use ob_proto::gui::{
+    Finished, FinishedLink, FinishedRow, FinishedStep, FinishedSummary, StepStatus,
+};
+use ob_state::StepKey;
+use serde::Deserialize;
+
+/// The list of finished workspaces.
+#[derive(Debug, Default, Deserialize)]
+pub struct ListInput {
+    /// Every outcome record by workspace name.
+    pub records: BTreeMap<String, Outcome>,
+    /// The workspaces that still exist.
+    pub live: Vec<String>,
+}
+
+/// One workspace's summary.
+#[derive(Debug, Default, Deserialize)]
+pub struct Input {
+    pub ws: String,
+    /// The metadata folder, which the record's file paths are relative to.
+    pub meta: String,
+    pub record: Outcome,
+    /// The text of each retained text receipt, by its path in the record.
+    #[serde(default)]
+    pub texts: BTreeMap<String, String>,
+}
+
+/// Which of a record's files are shown as text in place.
+#[must_use]
+pub fn is_text(file: &str) -> bool {
+    has_extension(file, &["md", "markdown", "txt", "log"])
+}
+
+fn is_image(file: &str) -> bool {
+    has_extension(file, &["png", "jpg", "jpeg", "gif", "webp", "svg"])
+}
+
+fn has_extension(file: &str, wanted: &[&str]) -> bool {
+    Path::new(file)
+        .extension()
+        .and_then(|found| found.to_str())
+        .is_some_and(|found| wanted.iter().any(|one| found.eq_ignore_ascii_case(one)))
+}
+
+/// Text a tool or an agent wrote, as one markdown line that draws no markup of its own.
+fn plain(text: &str) -> String {
+    text.chars()
+        .map(|found| if found.is_control() { ' ' } else { found })
+        .fold(String::new(), |mut out, found| {
+            if matches!(
+                found,
+                '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '#' | '|' | '!'
+            ) {
+                out.push('\\');
+            }
+            out.push(found);
+            out
+        })
+}
+
+fn ended(record: &Outcome) -> String {
+    let merged = record
+        .layers
+        .values()
+        .filter_map(|layer| layer.pr.as_ref())
+        .any(|pr| pr.state.as_deref() == Some("merged"));
+    let Some(end) = &record.end else {
+        return if merged {
+            "merged".to_owned()
+        } else {
+            "end not recorded".to_owned()
+        };
+    };
+
+    match &end.reason {
+        Some(reason) => format!(
+            "ended with no PR: {}",
+            reason.replace(char::is_control, " ")
+        ),
+        None if merged => "merged".to_owned(),
+        None => format!("removed ({})", end.cause),
+    }
+}
+
+fn ended_at(record: &Outcome) -> u64 {
+    record.end.as_ref().map_or(record.updated_at, |end| end.at)
+}
+
+#[must_use]
+pub fn list(input: &ListInput) -> Finished {
+    let mut rows: Vec<FinishedRow> = input
+        .records
+        .iter()
+        .filter(|(ws, _)| !input.live.contains(ws))
+        .map(|(ws, record)| FinishedRow {
+            ws: ws.clone(),
+            title: record.end.as_ref().and_then(|end| end.title.clone()),
+            ended: ended(record),
+            at: ended_at(record),
+        })
+        .collect();
+
+    rows.sort_by(|left, right| right.at.cmp(&left.at).then_with(|| left.ws.cmp(&right.ws)));
+
+    Finished { rows }
+}
+
+fn status(state: &str) -> Option<StepStatus> {
+    match state {
+        "pending" => Some(StepStatus::Pending),
+        "running" => Some(StepStatus::Running),
+        "done" => Some(StepStatus::Done),
+        "failed" => Some(StepStatus::Failed),
+        "skipped" => Some(StepStatus::Skipped),
+        "not-needed" => Some(StepStatus::NotNeeded),
+        _ => None,
+    }
+}
+
+/// What one step adds to its state line.
+#[derive(Default)]
+struct Body {
+    lines: Vec<String>,
+    images: Vec<String>,
+    links: Vec<FinishedLink>,
+}
+
+const fn result(last: CheckResult) -> &'static str {
+    match last {
+        CheckResult::Passed => "passed",
+        CheckResult::Failed => "failed",
+        CheckResult::Killed => "killed",
+    }
+}
+
+fn check_line(check: &Check) -> String {
+    let took = check.run_ms.map_or_else(String::new, |ms| {
+        format!(", last took {}.{} s", ms / 1000, ms % 1000 / 100)
+    });
+    let reused = match check.reused {
+        0 => String::new(),
+        times => format!(", reused {times} time(s)"),
+    };
+    let last_reused = if check.last_reused {
+        " (last answer reused)"
+    } else {
+        ""
+    };
+
+    format!(
+        "- {}: {}, {} run(s){took}{reused}{last_reused}",
+        plain(&check.command),
+        result(check.last),
+        check.runs
+    )
+}
+
+fn median(runs: &[f64]) -> Option<f64> {
+    let mut sorted = runs.to_vec();
+
+    sorted.sort_by(f64::total_cmp);
+    let (lower, upper) = sorted.split_at(sorted.len() / 2);
+    let above = *upper.first()?;
+
+    match lower.last() {
+        Some(below) if lower.len() == upper.len() => Some(f64::midpoint(*below, above)),
+        Some(_) | None => Some(above),
+    }
+}
+
+fn side(runs: &[f64], unit: &str) -> String {
+    median(runs).map_or_else(
+        || "not measured".to_owned(),
+        |value| format!("{value} {} ({} runs)", plain(unit), runs.len()),
+    )
+}
+
+fn benchmark_line(bench: &Benchmark) -> String {
+    let target = bench.target.map_or_else(
+        || "none".to_owned(),
+        |value| format!("{value} {}", plain(&bench.unit)),
+    );
+
+    format!(
+        "- {}: before {}, after {}, target {target}; setup: {}",
+        plain(&bench.name),
+        side(&bench.before, &bench.unit),
+        side(&bench.after, &bench.unit),
+        plain(&bench.setup)
+    )
+}
+
+fn receipt(input: &Input, one: &Receipt, body: &mut Body) {
+    let title = plain(&one.title);
+
+    if let Some(why) = &one.waived {
+        body.lines
+            .push(format!("- {title}: waived, {}", plain(why)));
+        return;
+    }
+    body.lines.push(format!("- {title} ({})", plain(&one.kind)));
+    if let Some(url) = &one.url {
+        body.links.push(FinishedLink {
+            label: one.title.clone(),
+            target: url.clone(),
+        });
+    }
+    for file in &one.files {
+        let path = format!("{}/{file}", input.meta);
+
+        if is_image(file) {
+            body.images.push(path);
+        } else if let Some(text) = input.texts.get(file) {
+            // an image in captured text could fetch from anywhere when drawn
+            body.lines.push(format!("\n{}\n", text.replace("![", "[")));
+        } else {
+            body.links.push(FinishedLink {
+                label: one.title.clone(),
+                target: path,
+            });
+        }
+    }
+}
+
+/// What `layer` recorded for `key`; `None` when that section was not recorded.
+fn section(input: &Input, key: StepKey, layer: &Layer) -> Option<Body> {
+    let mut body = Body::default();
+
+    match key {
+        StepKey::Checks => body
+            .lines
+            .extend(layer.checks.as_ref()?.iter().map(check_line)),
+        StepKey::Baseline | StepKey::Benchmark => {
+            let held = layer.benchmarks.as_ref()?;
+
+            body.lines.push(format!("{} benchmark(s)", held.len()));
+            body.lines.extend(held.iter().map(benchmark_line));
+        }
+        StepKey::Receipts => {
+            for one in layer.receipts.as_ref()? {
+                receipt(input, one, &mut body);
+            }
+        }
+        StepKey::Review => {
+            let review = layer.review.as_ref()?;
+            let personas: Vec<String> = review.personas.iter().map(|name| plain(name)).collect();
+
+            body.lines.push(format!(
+                "{} finding(s) from {}",
+                review.findings.len(),
+                personas.join(", ")
+            ));
+            body.lines.extend(review.findings.iter().map(|finding| {
+                let became = match finding.disposition {
+                    Disposition::Open => "open",
+                    Disposition::Fixed => "fixed",
+                    Disposition::Dismissed => "dismissed",
+                };
+                let why = finding
+                    .reason
+                    .as_deref()
+                    .map_or_else(String::new, |why| format!(", {}", plain(why)));
+
+                format!(
+                    "- {} {}: {became}{why}",
+                    plain(&finding.severity),
+                    plain(&finding.id)
+                )
+            }));
+        }
+        StepKey::Proposals => {
+            let held = layer.proposals.as_ref()?;
+
+            body.lines.push(format!("{} proposal(s)", held.len()));
+            body.lines.extend(held.iter().map(|one| {
+                format!(
+                    "- {} {}: {}, {}",
+                    plain(&one.kind),
+                    plain(&one.file),
+                    plain(&one.why),
+                    plain(&one.decision)
+                )
+            }));
+        }
+        StepKey::Pr => {
+            let pr = layer.pr.as_ref()?;
+            let state = pr.state.as_deref().unwrap_or("state not recorded");
+
+            body.lines
+                .push(format!("PR {}: {}", pr.number, plain(state)));
+            body.links.extend(pr.url.iter().map(|url| FinishedLink {
+                label: format!("PR {}", pr.number),
+                target: url.clone(),
+            }));
+        }
+        StepKey::Ci => {
+            let checks = layer.pr.as_ref()?.checks.as_ref()?;
+
+            body.lines.push(format!(
+                "{} passed, {} pending, {} failing",
+                checks.passed,
+                checks.pending,
+                checks.failing.len()
+            ));
+            body.lines.extend(
+                checks
+                    .failing
+                    .iter()
+                    .map(|name| format!("- {}", plain(name))),
+            );
+        }
+        StepKey::HumanReview => body
+            .lines
+            .push(plain(layer.pr.as_ref()?.review.as_deref()?)),
+        StepKey::Plan
+        | StepKey::Implement
+        | StepKey::Captures
+        | StepKey::UserReview
+        | StepKey::AiReview
+        | StepKey::Merge
+        | StepKey::Outcome
+        | StepKey::FollowUps => return None,
+    }
+
+    Some(body)
+}
+
+/// Whether the record has a section for `key` at all.
+const fn has_section(key: StepKey) -> bool {
+    matches!(
+        key,
+        StepKey::Checks
+            | StepKey::Baseline
+            | StepKey::Benchmark
+            | StepKey::Receipts
+            | StepKey::Review
+            | StepKey::Proposals
+            | StepKey::Pr
+            | StepKey::Ci
+            | StepKey::HumanReview
+    )
+}
+
+fn name_of(key: StepKey) -> String {
+    serde_json::to_value(key)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn step(input: &Input, key: StepKey, end: Option<&EndStep>) -> FinishedStep {
+    let state = end.and_then(|step| status(&step.state));
+    let mut all = Body::default();
+    let layered = input.record.layers.len() > 1;
+
+    for (name, layer) in &input.record.layers {
+        let Some(found) = section(input, key, layer) else {
+            continue;
+        };
+        if layered {
+            all.lines.push(format!("\n**{}**\n", plain(name)));
+        }
+        all.lines.extend(found.lines);
+        all.images.extend(found.images);
+        all.links.extend(found.links);
+    }
+    if key == StepKey::FollowUps {
+        let ids = input.record.end.iter().flat_map(|end| &end.follow_ups);
+
+        all.lines.extend(ids.map(|id| format!("- {}", plain(id))));
+    }
+    // a step that was never owed has nothing to miss
+    if all.lines.is_empty() && has_section(key) && state != Some(StepStatus::NotNeeded) {
+        all.lines.push("Not recorded.".to_owned());
+    }
+
+    FinishedStep {
+        key: name_of(key),
+        label: key.label().to_owned(),
+        state,
+        reason: end.and_then(|step| step.reason.clone()),
+        body: all.lines.join("\n"),
+        images: all.images,
+        links: all.links,
+    }
+}
+
+/// Every step in order, with what the record says of it.
+#[must_use]
+pub fn summary(input: &Input) -> FinishedSummary {
+    let end: Option<&End> = input.record.end.as_ref();
+    let steps = StepKey::ALL
+        .into_iter()
+        .map(|key| {
+            let name = name_of(key);
+            let held = end.and_then(|end| end.steps.iter().find(|step| step.key == name));
+
+            step(input, key, held)
+        })
+        .collect();
+
+    FinishedSummary {
+        ws: input.ws.clone(),
+        title: end.and_then(|end| end.title.clone()),
+        ended: ended(&input.record),
+        at: ended_at(&input.record),
+        steps,
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "rows": [
+    {
+      "ws": "w2",
+      "ended": "ended with no PR: spike done",
+      "at": 2000
+    },
+    {
+      "ws": "w1",
+      "title": "Cache the list",
+      "ended": "merged",
+      "at": 1000
+    },
+    {
+      "ws": "w3",
+      "ended": "end not recorded",
+      "at": 50
+    }
+  ]
+}

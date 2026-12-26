@@ -246,6 +246,7 @@ impl Worker {
             Update::Hello(_) => true,
             Update::Reload => {
                 self.stale(ViewKey::AppsUsage)
+                    && self.stale(ViewKey::Finished)
                     && self.read_all()
                     && self.checks_stale(true)
                     && self.checks_stale(false)
@@ -255,7 +256,13 @@ impl Worker {
             Update::Changed(name)
                 if matches!(
                     ViewKey::from_changed(&name),
-                    Some(ViewKey::AppsUsage | ViewKey::Stats | ViewKey::Held(_))
+                    Some(
+                        ViewKey::AppsUsage
+                            | ViewKey::Stats
+                            | ViewKey::Held(_)
+                            | ViewKey::Finished
+                            | ViewKey::FinishedSummary(_)
+                    )
                 ) =>
             {
                 ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))

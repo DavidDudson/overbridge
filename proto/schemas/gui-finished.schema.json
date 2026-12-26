@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "FinishedRow": {
+      "description": "One removed workspace.",
+      "properties": {
+        "at": {
+          "description": "When it ended, else when its record last changed, epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ended": {
+          "description": "How it ended, in one line.",
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "ended",
+        "at"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The removed workspaces that left a record, newest first.",
+  "properties": {
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/FinishedRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows"
+  ],
+  "title": "Finished",
+  "type": "object"
+}

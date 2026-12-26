@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 16] = [
+const WATCHED_DIRS: [&str; 17] = [
     "",
     "agent",
     "holders",
@@ -21,6 +21,7 @@ const WATCHED_DIRS: [&str; 16] = [
     "history",
     "inbox",
     "decorators",
+    "outcomes",
     "phase",
     "progress",
     "propose",
@@ -132,6 +133,9 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
             vec!["worklist".to_owned()]
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
+        "outcomes" => agent_workspace(name).map_or_else(Vec::new, |ws| {
+            vec!["finished".to_owned(), format!("finished:{ws}")]
+        }),
         "propose" => agent_workspace(name).map_or_else(Vec::new, |ws| {
             let mut keys = vec!["proposals".to_owned()];
             keys.extend(step_keys(ws));
@@ -537,6 +541,7 @@ mod tests {
     #[case("context", "ws1.json", &[])]
     #[case("inbox", "ws1.json", &["sidebar"])]
     #[case("inbox", "ws1.json.tmp", &[])]
+    #[case("outcomes", "ws1.json", &["finished", "finished:ws1"])]
     #[case("propose", "ws1.json", &["proposals", "sidebar", "top:ws1"])]
     #[case("progress", "ws1.json", &["sidebar", "top:ws1"])]
     #[case("phase", "ws1.json", &["sidebar", "top:ws1"])]

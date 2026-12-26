@@ -55,10 +55,10 @@ fn kept(
     let held: Vec<(&String, Option<Vec<u8>>)> = paths
         .map(|path| (path, content(folder, receipt.kind, path)))
         .collect();
-    // the published artifact is the durable reference; without one, keep copies
+    // pictures and text are shown in place, so they are copied even once published; a recording is only linked
     let files = held
         .iter()
-        .filter(|_| url.is_none())
+        .filter(|_| url.is_none() || receipt.kind != Kind::Recording)
         .filter_map(|(path, bytes)| {
             let extension = Path::new(path)
                 .extension()
