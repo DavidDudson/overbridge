@@ -16,7 +16,7 @@ const HUNKS: usize = 20;
 const VIEWPORT: u32 = 1200;
 const FRAME_BUDGET_MS: f64 = 16.7;
 /// Just under `ob_diff::MAX_WHOLE_BYTES` of the lines below, the largest text parsed whole.
-const TEXT_LINES: usize = 1600;
+const TEXT_LINES: usize = 1060;
 
 fn synthetic() -> Result<String, std::fmt::Error> {
     let mut text = String::new();
@@ -132,7 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("view, window not seen before", p50(cold)),
         ("view, same window again", p50(warm)),
         ("one key and the view after it", p50(scrolled)),
-        ("first view of a 96 KiB file", whole_file(&mut pane)?),
+        ("first view of a 64 KiB file", whole_file(&mut pane)?),
     ];
     let mut out = std::io::stdout().lock();
     writeln!(

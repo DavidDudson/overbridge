@@ -16,7 +16,7 @@ pub enum Grammar {
 }
 
 /// A file over this is coloured hunk by hunk: parsing more in one piece would overrun a frame.
-pub const MAX_WHOLE_BYTES: usize = 96 * 1024;
+pub const MAX_WHOLE_BYTES: usize = 64 * 1024;
 
 const EXTENSIONS: [(&str, Grammar); 18] = [
     ("rs", Grammar::Rust),
