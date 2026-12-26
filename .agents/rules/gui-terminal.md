@@ -1,0 +1,12 @@
+---
+paths:
+  - "crates/ob-terminal/**"
+  - "crates/ob-terminal-gpui/**"
+  - "crates/ob-gui/src/terminals.rs"
+  - "crates/ob-gui/src/agent_attach.rs"
+---
+
+- Drive the terminal through obd's session host on `session.sock`: `agent-<ws>` for Claude, `gui-<ws>-<kind>` for the rest, so a restarted GUI reattaches. The agent pane attaches to `agent-<ws>` and never starts one. A GUI attaches as a viewer unless it claims control. Never type Enter for the user into the shell pane.
+- Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
+- Copy a terminal selection to the clipboard and primary selection on release or Ctrl-Shift-C, never an empty one. Confirm every copy, OSC 52 too, with the hint inside `TerminalView`, never a notice.
+- Keep `Notice::Clipboard` copy-only: a program must never read the clipboard.

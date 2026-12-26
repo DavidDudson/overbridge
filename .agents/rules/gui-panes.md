@@ -1,0 +1,32 @@
+---
+paths:
+  - "crates/ob-gui/src/top*.rs"
+  - "crates/ob-gui/src/pr_*.rs"
+  - "crates/ob-gui/src/requests*.rs"
+  - "crates/ob-gui/src/proposals*.rs"
+  - "crates/ob-gui/src/review*.rs"
+  - "crates/ob-gui/src/running*.rs"
+  - "crates/ob-gui/src/removal*.rs"
+  - "crates/ob-gui/src/apps_menu*.rs"
+  - "crates/ob-gui/src/app_log.rs"
+  - "crates/ob-gui/src/server_log.rs"
+  - "crates/ob-gui/src/turns_host.rs"
+  - "crates/ob-gui/src/table_view.rs"
+  - "crates/ob-gui/src/lines_view.rs"
+  - "crates/ob-gui-views/src/prs.rs"
+  - "crates/ob-gui-views/src/requests*.rs"
+  - "crates/ob-gui-views/src/proposal*.rs"
+  - "crates/ob-gui-views/src/reviews.rs"
+  - "crates/ob-gui-views/src/turns*.rs"
+  - "crates/ob-gui-views/src/top*.rs"
+  - "crates/ob-gui-views/src/table.rs"
+  - "crates/ob-gui-views/src/lists.rs"
+---
+
+- The turns drawer shows context as a share of `Turns.contextWindow` (`ob-view` decides it from the context reading); without one it shows token counts. A cursor move queues `TurnsIntent::Follow`, which only repoints a diff already on screen and never takes the keyboard.
+- Show requests (Alt-R) and proposals (Alt-P) in the side panel beside the pane, never over it. The panel takes the diff column's place, lands on the selected workspace's rows; requests list every workspace's, proposals show one at a time with its position. It wraps its lines, so what is approved is never cut. A title bar button shows only while the selected workspace has one waiting.
+- Draw the requests panel as the picked request's card, its buttons, the queue, then the selected workspace's decisions, program name only (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view.
+- Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
+- Follow an app log on the worker's `applogs` event, never a timer: re-read only the selected app's log and redraw only on a changed tail. Add a fact to the Running screen's app panel as a row of `Entry::facts`.
+- Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it. A list with buttons in its rows (Running) draws its own rows.
+- Read `apps-usage` only while the Running screen is open: the worker passes its change on as `Event::Stale`, and reading it is what keeps obd sampling.

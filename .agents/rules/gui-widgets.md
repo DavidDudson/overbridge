@@ -1,0 +1,30 @@
+---
+paths:
+  - "crates/ob-gui/src/controls/**"
+  - "crates/ob-gui/src/overlays/**"
+  - "crates/ob-gui/src/component_gallery.rs"
+  - "crates/ob-gui/src/gallery.rs"
+  - "crates/ob-gui/src/count_badge.rs"
+  - "crates/ob-gui/src/agent_status.rs"
+  - "crates/ob-gui/src/lucide.rs"
+  - "crates/ob-gui/src/icon.rs"
+  - "crates/ob-gui/src/title_bar.rs"
+  - "crates/ob-gui/src/status_bar.rs"
+  - "crates/ob-gui/src/tab_strip.rs"
+  - "crates/ob-gui/src/workbench.rs"
+  - "crates/ob-gui/src/pane_frame.rs"
+  - "crates/ob-gui/src/hatch.rs"
+  - "crates/ob-gui/src/context_gauge.rs"
+  - "crates/ob-gui/src/state_plate.rs"
+  - "crates/ob-gui/src/kit.rs"
+  - "crates/ob-gui/assets/**"
+---
+
+- `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
+- Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
+- Build anything that floats from `ob-gui`'s `overlays` modules on `overlays::surface`, and give a shadow (`Theme::shadow`) to nothing else. A key hint shows the keymap's name for the key, never a typed-in string.
+- Draw a count beside an icon or in a tab only with `count_badge` (`count_badge.rs`), which holds its width from 1 to `99+`.
+- Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
+- Build window chrome from `TitleBar`, `StatusBar`, `TabStrip` and `Workbench` (`title_bar.rs`, `status_bar.rs`, `tab_strip.rs`, `workbench.rs`); never lay out a second bar, tab row or pane frame by hand.
+- Each signature shape has one meaning. Draw it only for that meaning and only with its component: `PaneFrame` brackets (typing goes here), `Hatch` (stop, approve or deny), `ContextGauge` segments (a measured, finite amount) and `StatePlate` (a workspace's state).
+- Keep the app icon drawings in `crates/ob-gui/assets/icons`, one `currentColor` path each. The `gui` package in `flake.nix` maps sizes to drawings; `icon.rs` owns the app id, which the desktop entry must match.

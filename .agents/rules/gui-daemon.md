@@ -1,0 +1,23 @@
+---
+paths:
+  - "crates/ob-view/**"
+  - "crates/ob-proto/src/gui/**"
+  - "proto/fixtures/gui/**"
+  - "proto/fixtures/gui-input/**"
+  - "crates/obd/src/view_*.rs"
+  - "crates/obd/src/perf_view.rs"
+  - "crates/ob-work/src/view.rs"
+  - "crates/ob-perf/src/gui.rs"
+---
+
+- Extract a review row's work items and "Depends on" / "Blocked by" refs only in `ob-prlist` (`refs.rs`), and group and order a change only in `ob-view` (`change.rs`). The GUI draws `PrRow.change` and never parses a PR body. Show no position where no body declares one or the declarations loop.
+- Find a change's PRs that do not request a review only in `ob-prlist` (`linked.rs`); both review refreshes store them as a row's `linked`, and a failed lookup keeps the list.
+- Keep `ob-view` builders pure functions over slim serde input types. Put file and process reads in `read.rs` and `caches.rs` with the clock and pid probe injected.
+- Add a model or field in `ob_proto::gui` and the fixtures first, then `ob-view`. Each output `proto/fixtures/gui/<schema>.<case>.json` needs an input `proto/fixtures/gui-input/<schema>.<case>.json`. `crates/ob-view/tests/golden.rs` fails on a stale pair.
+- Read maps whose key order the output keeps (`state.json` workspaces and claims, the top cache buttons) as `Ordered`, never a sorted map. Read agent files without a catch-all field, since serde buffers the whole object.
+- Join the `prs/<kind>` view's silences and review environments from their files on read, and publish its key from `gui_watch.rs` when one changes.
+- Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
+- Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
+- Keep the reads of `GET /view/apps` in obd (`view_apps.rs`) and its filter and order in `ob-view` (`apps.rs`). Records of set-aside (admin, iceboxed, review) workspaces show only while they name an app; a browser panel's `@` record is never an app.
+- Attach a `StateCard` only from the reader. A golden input with no card yields the card-free model. Do not bump `SCHEMA_VERSION` for an optional field.
+- Answer `GET /view/*` in obd. The `ob view` command prints one JSON line on stdout; a failure prints `overbridge: no view <path>` or `no workspace <ws>` on stderr with exit 1.
