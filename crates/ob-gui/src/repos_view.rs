@@ -2,7 +2,7 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use ob_gui_api::metrics::{space, text};
@@ -12,6 +12,21 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::status_bar;
+
+#[derive(Default)]
+pub(crate) struct ReposScreen {
+    /// The repo another screen came here for.
+    pub(crate) marked: Option<String>,
+    pub(crate) scroll: ScrollHandle,
+}
+
+/// Where `repo` is drawn: a repo with no main CI takes a row after the others.
+pub(crate) fn row_of(mains: &[MainCi], repo: &str) -> usize {
+    mains
+        .iter()
+        .position(|main| main.repo == repo)
+        .unwrap_or(mains.len())
+}
 
 const fn state_words(state: MainState) -> &'static str {
     match state {
@@ -67,17 +82,25 @@ fn ink(token: Token, value: impl Into<SharedString>, theme: &Theme) -> Div {
         .child(value.into())
 }
 
-fn row(main: &MainCi, now: u64, theme: &Theme) -> impl IntoElement + use<> {
-    let id = SharedString::from(format!("repos-{}", main.repo));
-    let selector = id.clone();
-    let url = status_bar::main_url(main).map(str::to_owned);
-
+fn line(theme: &Theme, marked: bool) -> Div {
     div()
         .flex()
         .items_center()
         .gap(px(f32::from(space::S8)))
         .px(px(f32::from(space::S16)))
         .py(px(f32::from(space::S8)))
+        .bg(paint(
+            theme,
+            Some(if marked { Token::Selected } else { Token::Deck }),
+        ))
+}
+
+fn row(main: &MainCi, now: u64, marked: bool, theme: &Theme) -> impl IntoElement + use<> {
+    let id = SharedString::from(format!("repos-{}", main.repo));
+    let selector = id.clone();
+    let url = status_bar::main_url(main).map(str::to_owned);
+
+    line(theme, marked)
         .child(status_bar::main_mark(main.state, theme))
         .child(
             ink(Token::InkBright, main.repo.clone(), theme)
@@ -94,25 +117,52 @@ fn row(main: &MainCi, now: u64, theme: &Theme) -> impl IntoElement + use<> {
         .id(id)
         .debug_selector(move || selector.to_string())
         .when_some(url, |row, url| {
-            row.clickable(theme)
+            row.clickable_unless(marked, theme)
                 .on_click(move |_, _, cx| cx.open_url(&url))
         })
 }
 
-pub(crate) fn screen(mains: &[MainCi], theme: &Theme) -> impl IntoElement + use<> {
+/// The marked repo when it has no row of its own.
+fn unlisted(repo: &str, theme: &Theme) -> impl IntoElement + use<> {
+    let id = SharedString::from(format!("repos-{repo}"));
+    let selector = id.clone();
+
+    line(theme, true)
+        .child(
+            ink(Token::InkBright, repo.to_owned(), theme)
+                .typeset(text::LABEL_STRONG)
+                .flex_none(),
+        )
+        .child(ink(Token::InkMuted, "No current main CI", theme))
+        .id(id)
+        .debug_selector(move || selector.to_string())
+}
+
+pub(crate) fn screen(
+    mains: &[MainCi],
+    shown: &ReposScreen,
+    theme: &Theme,
+) -> impl IntoElement + use<> {
     let now = status_bar::epoch_ms();
-    let rows = mains.iter().map(|main| row(main, now, theme));
-    let empty = mains
-        .is_empty()
+    let marked = shown.marked.as_deref();
+    let rows = mains
+        .iter()
+        .map(|main| row(main, now, marked == Some(main.repo.as_str()), theme));
+    let extra = marked
+        .filter(|repo| row_of(mains, repo) == mains.len())
+        .map(|repo| unlisted(repo, theme));
+    let empty = (mains.is_empty() && marked.is_none())
         .then(|| ink(Token::InkMuted, "No current main CI", theme).p(px(f32::from(space::S16))));
 
     div()
         .id("repos")
         .size_full()
         .overflow_y_scroll()
+        .track_scroll(&shown.scroll)
         .bg(paint(theme, Some(Token::Deck)))
         .children(empty)
         .children(rows)
+        .children(extra)
 }
 
 #[cfg(test)]

@@ -175,7 +175,7 @@ const RUNNING: &[Row] = &[
     row(&["r"], "Restart it"),
     row(&["l"], "Open its whole log"),
     row(&["s"], "Start or stop"),
-    row(&["g"], "Go to the workspace"),
+    row(&["g"], "Go to the workspace or repo"),
     row(&["x"], "Stop leftover apps"),
     row(&["1", "2", "3", "4", "5"], "Toggle a filter chip"),
     row(&["<", ">"], "Sort by column"),

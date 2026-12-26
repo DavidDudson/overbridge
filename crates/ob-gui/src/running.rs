@@ -14,12 +14,20 @@ use crate::status_bar;
 pub(crate) const NO_APPS: &str = "No repo has apps to run";
 pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
 
+/// Where a row's "Go to" leads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Destination {
+    Workspace(String),
+    /// A main checkout's repo, on the Repos screen.
+    Repo(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub(crate) app: Row,
     pub(crate) figures: Option<Figures>,
     pub(crate) owner: String,
-    pub(crate) goes_to: Option<String>,
+    pub(crate) goes_to: Option<Destination>,
     pub(crate) problem: Option<&'static str>,
     pub(crate) left_over: bool,
     pub(crate) from_main: bool,
@@ -78,7 +86,7 @@ pub(crate) enum Intent {
     Restart(Box<Row>),
     Select(Box<Row>),
     Log(PathBuf),
-    GoTo(String),
+    GoTo(Destination),
     Filter(Chip),
     Sort(usize),
     AskStop,
@@ -182,7 +190,12 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
         } else {
             app.owner.clone()
         }),
-        goes_to: (!main && app.left_over != Some(LeftOver::Gone)).then(|| app.workspace.clone()),
+        goes_to: if main {
+            Some(Destination::Repo(app.repo.clone()))
+        } else {
+            (app.left_over != Some(LeftOver::Gone))
+                .then(|| Destination::Workspace(app.workspace.clone()))
+        },
         problem: problem(app),
         left_over: app.left_over.is_some(),
         from_main: main,
@@ -566,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn running_apps_come_first_and_only_workspaces_can_be_gone_to() {
+    fn running_apps_come_first_and_each_goes_to_its_workspace_or_repo() {
         let shown: Vec<_> = loaded()
             .entries()
             .into_iter()
@@ -575,19 +588,34 @@ mod tests {
         let shown: Vec<_> = shown
             .iter()
             .map(|(owner, label, state, to)| {
-                (owner.as_str(), label.as_str(), *state, to.as_deref())
+                let to = to.as_ref().map(|to| match to {
+                    Destination::Workspace(ws) => ("workspace", ws.as_str()),
+                    Destination::Repo(repo) => ("repo", repo.as_str()),
+                });
+
+                (owner.as_str(), label.as_str(), *state, to)
             })
             .collect();
 
         assert_eq!(
             shown,
             [
-                ("w1", "Site", "running", Some("w1")),
-                ("w1", "Docs", "starting", Some("w1")),
-                ("review-7", "Docs", "running", Some("review-7")),
-                ("w1", "worker", "exited", Some("w1")),
-                ("w1", "Preview", "needs a feature branch", Some("w1")),
-                ("main · web", "Site", "stopped", None),
+                ("w1", "Site", "running", Some(("workspace", "w1"))),
+                ("w1", "Docs", "starting", Some(("workspace", "w1"))),
+                (
+                    "review-7",
+                    "Docs",
+                    "running",
+                    Some(("workspace", "review-7"))
+                ),
+                ("w1", "worker", "exited", Some(("workspace", "w1"))),
+                (
+                    "w1",
+                    "Preview",
+                    "needs a feature branch",
+                    Some(("workspace", "w1"))
+                ),
+                ("main · web", "Site", "stopped", Some(("repo", "web"))),
             ]
         );
         assert_eq!(loaded().count(), Some(2));
@@ -653,7 +681,7 @@ mod tests {
         );
         assert_eq!(
             press(&mut running, "g"),
-            Some(Intent::GoTo("w1".to_owned()))
+            Some(Intent::GoTo(Destination::Workspace("w1".to_owned())))
         );
         let Some(Intent::Toggle(row)) = press(&mut running, "s") else {
             panic!("s toggles");
@@ -668,7 +696,10 @@ mod tests {
         assert_eq!(press(&mut running, "enter"), None);
 
         press(&mut running, "j");
-        assert_eq!(press(&mut running, "g"), None);
+        assert_eq!(
+            press(&mut running, "g"),
+            Some(Intent::GoTo(Destination::Repo("web".to_owned())))
+        );
     }
 
     #[test]
