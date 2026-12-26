@@ -1153,7 +1153,15 @@ fn check_family(command: &str) -> String {
     let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
     let args = runner_args(rest);
     if MULTI_TARGET.contains(&name) {
-        return format!("{name} {}", args.join(" "));
+        let targets: Vec<&str> = args
+            .iter()
+            .copied()
+            .skip_while(|word| EXEC_WORDS.contains(word))
+            .collect();
+        return format!("{name} {}", targets.join(" "));
+    }
+    if name == "mise" && rest.contains(&":::") {
+        return words.join(" ");
     }
     let mut verbs = args
         .iter()

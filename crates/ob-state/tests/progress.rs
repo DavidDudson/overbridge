@@ -202,6 +202,11 @@ fn a_later_pass_of_the_same_check_family_covers_a_failure() {
                 "r\tpnpm exec vitest run a.spec.ts",
             ),
             (
+                "a runner with and without run",
+                "r\tturbo run lint",
+                "r\tturbo lint",
+            ),
+            (
                 "a wrapped recipe",
                 "r\tnix develop -c just check",
                 "r\tjust check",
@@ -234,6 +239,11 @@ fn a_later_pass_of_another_check_leaves_the_failure_red() {
                 "fewer nx targets",
                 "r\tnx affected -t lint test",
                 "r\tnx affected -t lint",
+            ),
+            (
+                "fewer mise tasks",
+                "r\tmise run lint ::: test",
+                "r\tmise run lint",
             ),
             ("fewer make targets", "r\tmake lint test", "r\tmake lint"),
             (
