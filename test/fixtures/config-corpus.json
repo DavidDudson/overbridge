@@ -929,6 +929,14 @@
     }
   },
   {
+    "name": "pm worklist join not a boolean",
+    "kind": "repo",
+    "yaml": "project-management:\n  name: github\n  project: a/b\n  worklist-join: maybe\n",
+    "expect": {
+      "err": "f.yml:\n  project-management.worklist-join: expected true or false"
+    }
+  },
+  {
     "name": "pm not mapping",
     "kind": "repo",
     "yaml": "project-management: x\n",

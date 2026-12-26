@@ -1,6 +1,8 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use ob_cli::worklist_guess;
 use ob_cli::worklist_refresh::{Read, merge};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,6 +22,8 @@ struct Held {
     at: i64,
     tried: Option<Instant>,
     revision: u64,
+    /// Where the answers to guessed blockers are; none serves the rows as read.
+    meta: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -39,6 +43,24 @@ impl WorklistStore {
 
     pub(crate) fn rows(&self) -> Option<Arc<Value>> {
         self.held().doc.clone()
+    }
+
+    pub(crate) fn serve_from(&self, meta: PathBuf) {
+        self.held().meta = Some(meta);
+    }
+
+    /// The rows as served: what was read, with the user's answers applied.
+    pub(crate) fn served(&self) -> Option<Arc<Value>> {
+        let (doc, meta) = {
+            let held = self.held();
+
+            (held.doc.clone()?, held.meta.clone())
+        };
+
+        Some(match meta {
+            Some(meta) => Arc::new(worklist_guess::apply(&doc, &worklist_guess::read(&meta))),
+            None => doc,
+        })
     }
 
     pub(crate) fn merge(&self, notes: &[String], reads: Vec<Read>, at: i64) -> bool {
@@ -76,7 +98,7 @@ impl WorklistStore {
     }
 
     pub(crate) fn rows_reply(&self) -> Reply {
-        self.rows().map_or_else(
+        self.served().map_or_else(
             || Reply::json(404, &json!({ "error": "no work list yet" })),
             |doc| Reply::json(200, &doc),
         )

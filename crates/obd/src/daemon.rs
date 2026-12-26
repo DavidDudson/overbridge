@@ -1033,7 +1033,7 @@ async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     if rest == "worklist/rows" {
         return Some(core.worklist_store().rows_reply());
     }
-    let held = core.worklist_store().rows();
+    let held = core.worklist_store().served();
     let lists = core.prlists().lists();
     let tops = core.tops().all();
     let answered =

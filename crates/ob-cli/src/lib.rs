@@ -34,6 +34,7 @@ mod top_prs;
 pub mod top_refresh;
 pub mod worklist;
 pub mod worklist_board;
+pub mod worklist_guess;
 pub mod worklist_jira;
 mod worklist_join;
 mod worklist_merged;
@@ -53,6 +54,7 @@ pub const PORTED: &[&[&str]] = &[
     &["status"],
     &["config"],
     &["ext"],
+    &["worklist", "guess"],
     &["logs"],
     &["help"],
     &["-h"],
@@ -101,6 +103,10 @@ pub fn run_with_sections(
                 |failure| Outcome::Failed(failure.to_string()),
                 Outcome::Done,
             );
+        }
+        ["worklist", "guess", rest @ ..] => {
+            return worklist_guess::run(&env.meta(), rest)
+                .map_or_else(Outcome::Failed, Outcome::Done);
         }
         ["logs", rest @ ..] => {
             return logs::run(env, rest)

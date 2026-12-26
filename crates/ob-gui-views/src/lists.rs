@@ -8,13 +8,14 @@ use ob_proto::gui::{PrRow, Prs, Worklist};
 use ob_worklist::{SortState, age_since};
 
 use crate::bound::Bound;
-use crate::call::{ActionCall, silence_toggle_call};
+use crate::call::{ActionCall, guess_decide_call, silence_toggle_call};
 use crate::epic_graph;
 use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
+use crate::matches::{self, Matches};
 use crate::prs::sections;
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
@@ -104,6 +105,15 @@ pub struct WorklistPane {
     graph_view: GraphView,
     level: Level,
     initiative: Option<String>,
+    side: Side,
+}
+
+/// What the column beside the list shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Side {
+    #[default]
+    Ticket,
+    Matches,
 }
 
 impl Default for WorklistPane {
@@ -130,6 +140,7 @@ impl Default for WorklistPane {
             graph_view: GraphView::default(),
             level: Level::Tasks,
             initiative: None,
+            side: Side::default(),
         }
     }
 }
@@ -244,6 +255,33 @@ impl WorklistPane {
             let last = self.shown(list).len().saturating_sub(1);
             self.cursor = index.min(last);
         }
+    }
+
+    /// Opens or closes the levels and matches panel.
+    pub const fn toggle_matches(&mut self) {
+        self.side = match self.side {
+            Side::Ticket => Side::Matches,
+            Side::Matches => Side::Ticket,
+        };
+    }
+
+    /// The panel's content while it is open.
+    #[must_use]
+    pub fn matches(&self) -> Option<Matches> {
+        (self.side == Side::Matches)
+            .then(|| self.slot.model().map(matches::matches))
+            .flatten()
+    }
+
+    #[must_use]
+    pub fn guesses_to_check(&self) -> usize {
+        self.slot
+            .model()
+            .map_or(0, |list| matches::matches(list).guesses.len())
+    }
+
+    pub fn answer_guess(&mut self, item: &str, blocker: &str, link: bool) {
+        self.call = Some(guess_decide_call(item, blocker, link));
     }
 
     #[must_use]
