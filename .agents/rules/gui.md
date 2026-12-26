@@ -86,6 +86,7 @@ paths:
 - Read `apps-usage` only while the Running screen is open: the worker passes its change on as `Event::Stale`, and reading it is what keeps obd sampling.
 - Draw a count beside an icon or in a tab only with `count_badge` (`count_badge.rs`), which holds its width from 1 to `99+`.
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
+- Colour a usage-limit ring only by the `risk` the sidebar view sends. The rule is `ob_history::runout`, shared with the sidebar pane.
 - Build window chrome from `TitleBar`, `StatusBar`, `TabStrip` and `Workbench` (`title_bar.rs`, `status_bar.rs`, `tab_strip.rs`, `workbench.rs`); never lay out a second bar, tab row or pane frame by hand.
 - Open a workspace from a left click (card, rail plate, toast body or button) through `Shell::go_to`. A button inside a clickable surface stops propagation.
 - Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`).

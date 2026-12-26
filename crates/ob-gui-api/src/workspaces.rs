@@ -159,6 +159,18 @@ pub struct LimitWindow {
     pub pct: u64,
     /// Epoch ms.
     pub resets_at: u64,
+    /// None when the server does not say.
+    pub risk: Option<LimitRisk>,
+    /// The percent projected at reset.
+    pub projected: Option<u64>,
+}
+
+/// How likely a usage limit is to run out before it resets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LimitRisk {
+    Low,
+    Medium,
+    High,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
