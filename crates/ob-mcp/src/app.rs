@@ -3,6 +3,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ob_proto::identity::{BuildId, resolve_id};
+
 use crate::exec::{FileSpill, Subprocess};
 use crate::json::Json;
 use crate::native::{InProcess, NATIVE_VAR, ServeHistory, enabled};
@@ -44,14 +46,20 @@ fn marker_path(meta: &Path, key: &str) -> PathBuf {
 ///
 /// # Errors
 /// The marker directory or file cannot be written.
-pub fn write_marker(meta: &Path, key: &str, pid: u32) -> io::Result<()> {
+pub fn write_marker(meta: &Path, key: &str, pid: u32, build: &BuildId) -> io::Result<()> {
     let path = marker_path(meta, key);
 
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
 
-    fs::write(path, format!("{{\"pid\":{pid}}}\n"))
+    let record = serde_json::json!({
+        "pid": pid,
+        "version": build.version,
+        "buildTime": build.build_time,
+    });
+
+    fs::write(path, format!("{record}\n"))
 }
 
 pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
@@ -113,7 +121,11 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
     let pid = std::process::id();
 
     if let Some((meta, key)) = &marker {
-        write_marker(meta, key, pid).map_err(ServeError::Marker)?;
+        let build = resolve_id(
+            env_text("OVERBRIDGE_VERSION").as_deref(),
+            env_text("OVERBRIDGE_BUILD_TIME").as_deref(),
+        );
+        write_marker(meta, key, pid, &build).map_err(ServeError::Marker)?;
     }
 
     let outcome = serve(&server, who, io::stdin().lock(), io::stdout());
@@ -168,9 +180,14 @@ mod tests {
     #[test]
     fn a_marker_is_written_and_only_its_owner_clears_it() {
         let tmp = tempfile::tempdir().unwrap();
-        write_marker(tmp.path(), "ws1", 42).unwrap();
+        write_marker(tmp.path(), "ws1", 42, &resolve_id(Some("v1"), None)).unwrap();
         let path = tmp.path().join("agent/ws1.mcp");
-        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"pid\":42}\n");
+        let record: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            record,
+            serde_json::json!({ "pid": 42, "version": "v1", "buildTime": null })
+        );
 
         clear_marker(tmp.path(), "ws1", 7);
         assert!(path.exists(), "another process's marker stays");

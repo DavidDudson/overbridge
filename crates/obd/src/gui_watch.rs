@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 13] = [
+const WATCHED_DIRS: [&str; 14] = [
     "",
     "agent",
+    "holders",
     "context",
     "diff-panel",
     "check-queue",
@@ -54,6 +55,8 @@ fn agent_workspace(name: &str) -> Option<&str> {
     .then_some(ws)
 }
 
+const COMPONENTS_KEY: &str = "components";
+
 fn root_keys(name: &str) -> Vec<String> {
     match name {
         "state.json" => vec![
@@ -88,6 +91,22 @@ fn is_decorator_record(name: &str) -> bool {
 /// The view keys a change to `dir/name` makes stale; none for a file no view reads.
 #[must_use]
 fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
+    if records_a_build(dir, name) {
+        return vec![COMPONENTS_KEY.to_owned()];
+    }
+
+    view_keys(dir, name)
+}
+
+/// An MCP server's marker or a holder's files.
+fn records_a_build(dir: &str, name: &str) -> bool {
+    matches!(
+        (dir, name.rsplit_once('.')),
+        ("agent", Some((_, "mcp"))) | ("holders", Some((_, "id" | "ver")))
+    )
+}
+
+fn view_keys(dir: &str, name: &str) -> Vec<String> {
     match dir {
         "" => root_keys(name),
         "agent" | "context" if matches!(name, "@root.json" | "@root.turn.json") => {
@@ -371,6 +390,7 @@ mod linux {
     use std::collections::HashMap;
     use std::mem::MaybeUninit;
     use std::os::fd::OwnedFd;
+    use std::os::unix::fs::DirBuilderExt as _;
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
@@ -398,7 +418,12 @@ mod linux {
 
         for dir in WATCHED_DIRS {
             let path = meta.join(dir);
-            let added = std::fs::create_dir_all(&path)
+            // holder sockets and ids are private
+            let mode = if dir == "holders" { 0o700 } else { 0o777 };
+            let added = std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(mode)
+                .create(&path)
                 .map_err(|err| err.to_string())
                 .and_then(|()| add_watch(&fd, &path, CHANGES).map_err(|err| err.to_string()));
 
@@ -487,6 +512,9 @@ mod tests {
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.launcher.json", &[])]
+    #[case("agent", "ws1.mcp", &["components"])]
+    #[case("holders", "1a.ver", &["components"])]
+    #[case("holders", "1a.spec", &[])]
     #[case("agent", "ws1.relaunch.json", &["agent:ws1"])]
     #[case("agent", "-bad.json", &[])]
     #[case("agent", "@root.json", &["agent:@root"])]

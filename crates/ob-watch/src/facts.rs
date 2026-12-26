@@ -134,9 +134,9 @@ pub struct CheckContext {
     pub state: Option<String>,
 }
 
-const FAILED_CONCLUSIONS: [&str; 4] =
+pub(crate) const FAILED_CONCLUSIONS: [&str; 4] =
     ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"];
-const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
+pub(crate) const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
 
 impl CheckContext {
     fn failed(&self) -> bool {

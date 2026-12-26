@@ -294,6 +294,15 @@ pub enum Scope {
 
 impl Scope {
     #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Assigned => "assigned",
+            Self::Unassigned => "unassigned",
+            Self::All => "all",
+        }
+    }
+
+    #[must_use]
     pub fn parse(string: &str) -> Option<Self> {
         match string {
             "assigned" => Some(Self::Assigned),
@@ -371,15 +380,8 @@ fn in_scope(count: &Value, scope: Scope) -> Result<bool, Fail> {
     }
     let unheld = member(member(Some(count), "assignees")?, "totalCount")?
         .is_none_or(|value| value.as_f64() == Some(0.0));
-    let on_board = match member(Some(count), "projectItems")? {
-        None => false,
-        Some(items) => match items.get("nodes") {
-            Some(Value::Array(arg)) => arg.iter().any(|index| !index.is_null()),
-            _ => return Err(Fail::Unsupported),
-        },
-    };
 
-    Ok(unheld && on_board)
+    Ok(unheld)
 }
 
 /// The `Status` of the first project item that has one.
@@ -1250,6 +1252,17 @@ mod tests {
     fn the_unassigned_query_leaves_the_login_out() {
         assert_eq!(board_query(Scope::Unassigned).contains("login"), false);
         assert!(board_query(Scope::Assigned).contains("filterBy:{assignee:$login}"));
+    }
+
+    #[test]
+    fn unassigned_keeps_an_issue_on_no_board_and_drops_a_held_one() {
+        let free = json!({"assignees":{"totalCount":0},"projectItems":{"nodes":[]}});
+        let held = json!({"assignees":{"totalCount":1},"projectItems":{"nodes":[]}});
+
+        assert_eq!(
+            [free, held].map(|issue| in_scope(&issue, Scope::Unassigned)),
+            [Ok(true), Ok(false)]
+        );
     }
 
     #[test]

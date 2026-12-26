@@ -1,3 +1,5 @@
+use ob_proto::gui::WorklistScope;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PrKind {
     Prs,
@@ -59,9 +61,12 @@ pub enum ViewKey {
     Sidebar,
     Apps,
     AppsUsage,
+    Components,
     Agent(String),
     Top(String),
     Worklist,
+    /// The work list of a scope the user chose.
+    WorklistScope(WorklistScope),
     Bindings,
     Prs(PrKind),
     Stats,
@@ -125,6 +130,7 @@ impl ViewKey {
             ("sidebar", None) => Some(Self::Sidebar),
             ("apps", None) => Some(Self::Apps),
             ("apps-usage", None) => Some(Self::AppsUsage),
+            ("components", None) => Some(Self::Components),
             ("worklist", None) => Some(Self::Worklist),
             ("bindings", None) => Some(Self::Bindings),
             ("requests", None) => Some(Self::Requests),
@@ -152,9 +158,11 @@ impl ViewKey {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Apps => "/view/apps".to_owned(),
             Self::AppsUsage => "/view/apps-usage".to_owned(),
+            Self::Components => "/view/components".to_owned(),
             Self::Agent(ws) => format!("/view/agent/{ws}"),
             Self::Top(ws) => format!("/view/top/{ws}"),
             Self::Worklist => "/view/worklist".to_owned(),
+            Self::WorklistScope(scope) => format!("/view/worklist?scope={}", scope.as_str()),
             Self::Bindings => "/view/bindings".to_owned(),
             Self::Prs(kind) => format!("/view/prs/{}", kind.name()),
             Self::Stats => "/view/stats".to_owned(),

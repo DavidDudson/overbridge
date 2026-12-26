@@ -67,6 +67,12 @@ fn err_path(dir: &Path, stem: &str) -> PathBuf {
     dir.join(format!("{stem}.err"))
 }
 
+/// Where holder `stem` records the build it runs; removed with the holder's other files.
+#[must_use]
+pub fn version_path(dir: &Path, stem: &str) -> PathBuf {
+    dir.join(format!("{stem}.ver"))
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -234,6 +240,7 @@ pub fn hold(backend: &dyn Backend, hold: &Holding<'_>) -> io::Result<()> {
     was_told.recv_timeout(linger).unwrap_or(());
     drop(fs::remove_file(&sock));
     drop(fs::remove_file(id_path(dir, stem)));
+    drop(fs::remove_file(version_path(dir, stem)));
 
     Ok(())
 }
@@ -311,6 +318,7 @@ impl Backend for Holders {
             for gone in [
                 spec_path(&self.dir, &stem),
                 id_path(&self.dir, &stem),
+                version_path(&self.dir, &stem),
                 sock_path(&self.dir, &stem),
                 err_path(&self.dir, &stem),
             ] {
@@ -430,7 +438,12 @@ pub fn adopt(dir: &Path, holder: &Listed) -> Option<Spawned> {
         return Some(spawned);
     }
     let id_file = dir.join(format!("{stem}.id"));
-    for gone in [sock_path(dir, stem), id_file, err_path(dir, stem)] {
+    for gone in [
+        sock_path(dir, stem),
+        id_file,
+        err_path(dir, stem),
+        version_path(dir, stem),
+    ] {
         drop(fs::remove_file(gone));
     }
 

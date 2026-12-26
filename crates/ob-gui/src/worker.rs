@@ -1,7 +1,7 @@
 //! The window's thread never blocks on the socket or a child. One thread reads changed keys from `GET /events` and the views
 //! they name; another carries out what the user asked. Both send [`Event`]s on a channel the window waits on, so it redraws
 //! only when something arrives. Dropping the [`Link`] ends both: the commands thread when its channel closes, the events thread
-//! at its next wait or frame.
+//! at once, since its socket is shut down.
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -10,7 +10,7 @@ use std::process::{Child, Command as Process, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ob_feed::link::{Backoff, Settings as Stream, follow};
+use ob_feed::link::{Backoff, Cut, Settings as Stream, follow};
 use ob_feed::{Feed, Update};
 use ob_gui_chat::ChatSection;
 use ob_gui_views::{
@@ -78,6 +78,16 @@ pub(crate) struct Link {
     pub(crate) commands: mpsc::Sender<Command>,
     pub(crate) events: async_channel::Receiver<Event>,
     pub(crate) retry: mpsc::Sender<()>,
+    _stream: CutOnDrop,
+}
+
+#[derive(Debug)]
+struct CutOnDrop(Cut);
+
+impl Drop for CutOnDrop {
+    fn drop(&mut self) {
+        self.0.cut();
+    }
 }
 
 /// The workspace list when `ws` is none, else its top pane.
@@ -86,6 +96,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
         || {
             vec![
                 ViewKey::Sidebar,
+                ViewKey::Components,
                 ViewKey::Apps,
                 ViewKey::Procs,
                 ViewKey::Thread,
@@ -182,6 +193,8 @@ struct Worker {
     /// A longer time limit for button presses: the server reads the config before it answers.
     presser: Daemon,
     events: async_channel::Sender<Event>,
+    /// Cut once the window drops the [`Link`].
+    cut: Cut,
 }
 
 impl Worker {
@@ -284,6 +297,7 @@ impl Worker {
         let link = Stream {
             headers: "",
             idle: STREAM_IDLE,
+            cut: Some(&self.cut),
         };
         let result = follow(
             self.daemon.sock(),
@@ -291,17 +305,18 @@ impl Worker {
             &link,
             &mut || {
                 opened.set(true);
-                if !self.signal(Signal::Opened) {
+                let read = self.ws.is_some() || self.read(ViewKey::Components);
+                if !self.signal(Signal::Opened) || !read {
                     gone.set(true);
                 }
             },
             &mut |update| {
-                if !gone.get() && !self.react(update) {
+                if !gone.get() && !self.cut.is_cut() && !self.react(update) {
                     gone.set(true);
                 }
             },
         );
-        if gone.get() || !self.signal(Signal::Closed) {
+        if gone.get() || self.cut.is_cut() || !self.signal(Signal::Closed) {
             return None;
         }
         match result {
@@ -396,6 +411,8 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let ws = ws.map(str::to_owned);
     let (stop, stopped) = mpsc::channel::<()>();
     let retry = stop.clone();
+    let cut = Cut::default();
+    let stream = CutOnDrop(cut.clone());
     std::thread::spawn(move || {
         let section = load_section(&sock);
         let (reads, queued) = mpsc::channel();
@@ -419,6 +436,7 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
             daemon: Daemon::new(sock, std_duration(section.request_timeout)),
             section,
             events,
+            cut,
         });
         let watching = std::sync::Arc::clone(&worker);
         std::thread::spawn(move || watching.watch(&stopped));
@@ -434,6 +452,7 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
         commands,
         events: arrived,
         retry,
+        _stream: stream,
     })
 }
 
@@ -455,6 +474,7 @@ mod tests {
             presser: Daemon::new(sock, Duration::from_secs(2)),
             events,
             reads,
+            cut: Cut::default(),
         };
 
         assert!(
@@ -552,12 +572,18 @@ mod tests {
         reader.read_line(&mut head).expect("reads the request line");
         let path = head.split(' ').nth(1).unwrap_or_default();
         if path == "/events" {
-            out.write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: snapshot\ndata: {\"seq\":1,\"keys\":{}}\n\nevent: changed\nid: 2\ndata: {\"key\":\"sidebar\",\"seq\":2}\n\n")
+            out.write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: snapshot\ndata: {\"seq\":1,\"keys\":{}}\n\n")
+                .expect("writes");
+            while reads.load(Ordering::SeqCst) == 0 {
+                std::thread::yield_now();
+            }
+            out.write_all(b"event: changed\nid: 2\ndata: {\"key\":\"sidebar\",\"seq\":2}\n\n")
                 .expect("writes");
             let mut rest = String::new();
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
         } else if path == "/view/config/gui-views"
             || path == "/view/apps"
+            || path == "/view/components"
             || path == "/view/thread"
             || path == "/view/requests"
             || path == "/view/proposals"
@@ -609,6 +635,7 @@ mod tests {
             match link.events.recv_blocking().expect("an event") {
                 Event::Read(
                     ViewKey::Apps
+                    | ViewKey::Components
                     | ViewKey::Procs
                     | ViewKey::Thread
                     | ViewKey::Prs(_)
@@ -672,6 +699,7 @@ mod tests {
             presser: Daemon::new(sock, Duration::from_secs(2)),
             events,
             reads: mpsc::channel().0,
+            cut: Cut::default(),
         };
         let (retry, stop) = mpsc::channel();
         std::thread::spawn(move || worker.watch(&stop));
@@ -689,6 +717,63 @@ mod tests {
 
         closed.recv_timeout(limit).expect("a second attempt fails");
     }
+    /// Says `true` when an `/events` stream opens and `false` when the client closes it.
+    fn answer_stream(mut stream: std::os::unix::net::UnixStream, seen: &mpsc::Sender<bool>) {
+        use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+
+        let mut reader = BufReader::new(stream.try_clone().expect("clones"));
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("reads the request line");
+        stream
+            .write_all(b"HTTP/1.0 200 OK\r\n\r\n")
+            .expect("writes");
+        if line.starts_with("GET /events ") {
+            seen.send(true).expect("the test listens");
+            reader.read_to_end(&mut Vec::new()).unwrap_or_default();
+            seen.send(false).unwrap_or_default();
+        }
+    }
+
+    fn serve_streams(sock: &Path) -> mpsc::Receiver<bool> {
+        let listener = std::os::unix::net::UnixListener::bind(sock).expect("binds");
+        let (seen, streams) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let seen = seen.clone();
+                std::thread::spawn(move || answer_stream(stream, &seen));
+            }
+        });
+
+        streams
+    }
+
+    #[test]
+    fn switching_workspaces_leaves_one_event_stream() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let streams = serve_streams(&dir.join("s.sock"));
+        let settings = Settings {
+            sock: Some(dir.join("s.sock")),
+        };
+        let open = |ws| {
+            let link = start(Some(ws), &settings).expect("a socket was named");
+            assert_eq!(streams.recv_timeout(Duration::from_secs(5)), Ok(true));
+            link
+        };
+
+        let mut shown = open("w1");
+        for ws in ["w2", "w3"] {
+            shown = open(ws);
+            assert_eq!(streams.recv_timeout(Duration::from_secs(5)), Ok(false));
+        }
+
+        assert_eq!(
+            streams.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        drop(shown);
+    }
+
     /// Returns the request lines it saw.
     fn answer_each(
         replies: Vec<&'static str>,
@@ -733,6 +818,7 @@ mod tests {
             presser: Daemon::new(sock, Duration::from_secs(2)),
             events,
             reads: mpsc::channel().0,
+            cut: Cut::default(),
         };
 
         let notes = [
