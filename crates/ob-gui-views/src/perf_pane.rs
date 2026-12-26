@@ -393,6 +393,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                     .checked_rem(FINDINGS.len())
                     .unwrap_or_default();
             }
+            _ if self.view == PerfView::Procs => return KeyOutcome::Ignored,
             _ => {
                 let shown = self
                     .table()
@@ -540,5 +541,19 @@ mod tests {
             (picked, pane.table().and_then(|table| table.selected)),
             (Some(1), Some(1))
         );
+    }
+
+    #[test]
+    fn sort_keys_on_procs_are_left_alone() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Procs);
+
+        for name in ["<", ">", "S"] {
+            let key = Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            };
+            assert_eq!(pane.key(&key), KeyOutcome::Ignored, "{name}");
+        }
     }
 }

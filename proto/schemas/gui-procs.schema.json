@@ -16,6 +16,7 @@
           "type": "number"
         },
         "elapsedSeconds": {
+          "default": 0,
           "type": "number"
         },
         "label": {
@@ -35,7 +36,6 @@
         "label",
         "cpuPct",
         "rssKb",
-        "elapsedSeconds",
         "children"
       ],
       "type": "object"

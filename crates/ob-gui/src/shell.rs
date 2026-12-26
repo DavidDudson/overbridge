@@ -1374,7 +1374,9 @@ impl Shell {
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
-        if self.tabs.apply(key, body) || suggested || apps {
+        let changed = self.tabs.apply(key, body)
+            && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
+        if changed || suggested || apps {
             cx.notify();
         }
     }

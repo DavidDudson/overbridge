@@ -433,4 +433,17 @@ mod tests {
 
         assert_eq!((same, changed), (false, true));
     }
+
+    #[test]
+    fn a_read_without_running_times_still_parses() {
+        let older: Vec<&str> = PROCS
+            .lines()
+            .filter(|line| !line.contains("elapsedSeconds"))
+            .collect();
+        let mut tree = ProcTree::default();
+
+        tree.refresh(&Body(older.join("\n")), &ViewKey::Procs);
+
+        assert_eq!(tree.table().rows.is_empty(), false);
+    }
 }
