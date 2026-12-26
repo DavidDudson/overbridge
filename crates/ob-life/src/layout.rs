@@ -32,6 +32,10 @@ pub(crate) const ORCHESTRATION: [(&str, Option<&str>); 7] = [
     ("@explore", Some("explore")),
 ];
 
+pub(crate) fn is_tab(name: &str) -> bool {
+    ORCHESTRATION.iter().any(|(tab, _pane)| *tab == name)
+}
+
 /// What a tab opens with.
 struct Options {
     resume: bool,
