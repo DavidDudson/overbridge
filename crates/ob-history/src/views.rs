@@ -431,7 +431,10 @@ fn by_prs(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
             field(point, "turns") > 0.0 || field(point, "checkReruns") > 0.0 || opts.hours.is_none()
         })
         .collect();
-    let cycles = array(prs::cycles(&linked, 0.0));
+    let cycles = array(prs::cycles(
+        linked.iter().filter_map(|line| line.links),
+        0.0,
+    ));
     let mut out = Printed::default();
     if opts.json {
         let mut model = Map::new();

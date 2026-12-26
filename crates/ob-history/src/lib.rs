@@ -24,6 +24,7 @@ mod jobs;
 pub mod lsp;
 pub mod num;
 pub mod ordered;
+mod parts;
 pub mod perf;
 pub mod perf_cmd;
 mod pr_view;

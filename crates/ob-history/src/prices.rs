@@ -6,7 +6,7 @@ use crate::ordered::Ordered;
 use crate::record::{Tokens, Usage};
 
 /// One model's price, USD per million tokens.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct ModelPrice {
     pub input: f64,
     pub output: f64,
@@ -19,7 +19,7 @@ pub struct ModelPrice {
 }
 
 /// Model name (or a prefix of it) to its price, in the order the config lists them.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(transparent)]
 pub struct Prices(Ordered<ModelPrice>);
 

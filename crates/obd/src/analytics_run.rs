@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use ob_analytics::{AnalyticsError, Source, Store};
-use ob_history::store::Logs;
+use ob_history::store::{Logs, Stamp};
 use serde_json::json;
 
 use crate::files::meta_dir;
@@ -48,6 +48,14 @@ impl Logs for AnalyticsHandle {
 
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8> {
         self.read_store(|store| store.lines(dir, ws))
+    }
+
+    fn stamp(&self, dir: &str, ws: &str) -> Option<Stamp> {
+        self.read_store(|store| {
+            store
+                .stamp(dir, ws)
+                .map(|(last, rows)| Some(Stamp { last, rows }))
+        })
     }
 }
 

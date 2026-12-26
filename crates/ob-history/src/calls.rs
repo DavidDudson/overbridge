@@ -242,7 +242,9 @@ pub fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
 
 /// The calls whose next call of the same turn started after they ended and was of the same kind.
 #[must_use]
-fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
+fn retried_ids<'a>(
+    calls: impl IntoIterator<Item = &'a Call>,
+) -> std::collections::HashSet<(&'a str, &'a str)> {
     let mut groups: HashMap<(&str, u32), Vec<&Call>> = HashMap::new();
     for ch in calls {
         groups
@@ -297,26 +299,110 @@ fn perf_row(ch: &Call, flags: [bool; 4]) -> Value {
     Value::Object(row)
 }
 
+/// The first `PERF_CALLS` of each perf list among `calls` (newest first, each with whether it was retried), with its flags.
+fn picks<'a>(
+    calls: impl Iterator<Item = (&'a Call, bool)>,
+) -> impl Iterator<Item = (&'a Call, [bool; 4])> {
+    let mut seen = [0_usize; 5];
+    calls.filter_map(move |(ch, retried)| {
+        let slow = ch.end.is_some_and(|end| end - ch.start > PERF_SLOW_MS);
+        let large = ch.out.unwrap_or(0.0) + ch.err.unwrap_or(0.0) > PERF_LARGE_CHARS;
+        let failed = ch.failed && !call_gave_up(ch.label.as_deref(), ch.fail.as_deref());
+        let mut keep = false;
+        for (count, matches) in seen.iter_mut().zip([true, slow, failed, retried, large]) {
+            if matches && *count < PERF_CALLS {
+                *count = count.saturating_add(1);
+                keep = true;
+            }
+        }
+        keep.then_some((ch, [failed, slow, retried, large]))
+    })
+}
+
 #[must_use]
 pub(crate) fn perf_rows(calls: &[Call]) -> Vec<Value> {
-    let retried_ids = retried_ids(calls);
-    let mut seen = [0_usize; 5];
-    calls
-        .iter()
-        .filter_map(|ch| {
-            let slow = ch.end.is_some_and(|end| end - ch.start > PERF_SLOW_MS);
-            let retried = retried_ids.contains(&(ch.ws.as_str(), ch.id.as_str()));
-            let large = ch.out.unwrap_or(0.0) + ch.err.unwrap_or(0.0) > PERF_LARGE_CHARS;
-            let failed = ch.failed && !call_gave_up(ch.label.as_deref(), ch.fail.as_deref());
-            let mut keep = false;
-            for (count, matches) in seen.iter_mut().zip([true, slow, failed, retried, large]) {
-                if matches && *count < PERF_CALLS {
-                    *count = count.saturating_add(1);
-                    keep = true;
-                }
-            }
-            keep.then(|| perf_row(ch, [failed, slow, retried, large]))
-        })
+    let retried = retried_ids(calls);
+    picks(
+        calls
+            .iter()
+            .map(|ch| (ch, retried.contains(&(ch.ws.as_str(), ch.id.as_str())))),
+    )
+    .map(|(ch, flags)| perf_row(ch, flags))
+    .collect()
+}
+
+/// A call a perf list may show, with whether a later call of its turn repeated it.
+#[derive(Debug)]
+pub(crate) struct Kept {
+    call: Call,
+    retried: bool,
+}
+
+fn kept(calls: &[&Call]) -> Vec<Kept> {
+    let retried = retried_ids(calls.iter().copied());
+    picks(
+        calls
+            .iter()
+            .map(|&ch| (ch, retried.contains(&(ch.ws.as_str(), ch.id.as_str())))),
+    )
+    .map(|(ch, [_, _, retried, _])| Kept {
+        call: ch.clone(),
+        retried,
+    })
+    .collect()
+}
+
+/// One workspace's all-time calls that the perf lists can show, as its open calls age out.
+#[derive(Debug)]
+pub(crate) struct Held {
+    /// The start of the oldest call still open, with the calls shown while it is young; oldest first.
+    open: Vec<(f64, Vec<Kept>)>,
+    /// The calls shown once no call is open.
+    ended: Vec<Kept>,
+}
+
+impl Held {
+    pub(crate) fn new(ws: &str, records: &[&Record], now: f64) -> Self {
+        let calls = recent([(ws, records.iter().copied())], Tool::All, now);
+        let mut starts: Vec<f64> = calls
+            .iter()
+            .filter(|ch| ch.end.is_none())
+            .map(|ch| ch.start)
+            .collect();
+        starts.sort_by(f64::total_cmp);
+        starts.dedup();
+        let shown = |from: Option<f64>| {
+            let alive: Vec<&Call> = calls
+                .iter()
+                .filter(|ch| ch.end.is_some() || from.is_some_and(|from| ch.start >= from))
+                .collect();
+            kept(&alive)
+        };
+        Self {
+            open: starts
+                .into_iter()
+                .map(|from| (from, shown(Some(from))))
+                .collect(),
+            ended: shown(None),
+        }
+    }
+
+    /// The calls at `now`, which is at or after the time they were held.
+    pub(crate) fn at(&self, now: f64) -> &[Kept] {
+        self.open
+            .iter()
+            .find(|(from, _)| now - from < OPEN_MAX_MS)
+            .map_or(&self.ended, |(_, calls)| calls)
+    }
+}
+
+/// The perf rows of every workspace's held calls, the lists in workspace order.
+#[must_use]
+pub(crate) fn held_rows<'a>(lists: impl Iterator<Item = &'a [Kept]>) -> Vec<Value> {
+    let mut calls: Vec<&Kept> = lists.flatten().collect();
+    calls.sort_by(|first, second| second.call.start.total_cmp(&first.call.start));
+    picks(calls.iter().map(|kept| (&kept.call, kept.retried)))
+        .map(|(ch, flags)| perf_row(ch, flags))
         .collect()
 }
 

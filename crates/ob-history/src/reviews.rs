@@ -1,12 +1,13 @@
 //! Mob-review panels.
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
 use crate::num::num;
 use crate::prices::{Prices, usage_cost};
-use crate::record::{Finding, Record, Review, ReviewOutcome, Reviewer, Severity, WsRecords};
+use crate::record::{Finding, Record, Review, ReviewOutcome, Reviewer, Severity};
 
 /// The panels kept in a window's cached view: the newest.
 const REVIEW_CACHE_PANELS: usize = 300;
@@ -491,76 +492,198 @@ fn record_json(rec: &Review, ctx: &Context<'_>, apply: bool) -> Value {
     Value::Object(meta)
 }
 
-/// A panel that ran and is in the window, before enrichment.
-struct Candidate<'a> {
-    ws: usize,
-    review: &'a Review,
+/// One panel of a workspace: every time it was recorded, and its newest record enriched.
+#[derive(Debug)]
+pub(crate) struct Panel {
+    /// `repo:tree`, which runs on the same tree share; none for a record with no tree.
+    key: Option<String>,
+    /// When it was recorded and at which place in the history, ascending.
+    seen: Vec<(f64, usize)>,
+    record: Value,
+}
+
+struct Slot<'a> {
+    key: Option<String>,
+    seen: Vec<(f64, usize)>,
+    newest: &'a Review,
+}
+
+fn by_seen(first: (f64, usize), second: (f64, usize)) -> Ordering {
+    first.0.total_cmp(&second.0).then(first.1.cmp(&second.1))
+}
+
+/// The slots of the panels that ran, one per key, in the order first recorded.
+struct Slots<'a> {
+    position: HashMap<String, usize>,
+    list: Vec<Slot<'a>>,
+}
+
+impl<'a> Slots<'a> {
+    fn with(mut self, idx: usize, review: &'a Review) -> Self {
+        if matches!(review.status.as_deref(), Some("mark-reused" | "skipped")) {
+            return self;
+        }
+        let key = review
+            .tree
+            .as_deref()
+            .filter(|tree| !tree.is_empty())
+            .map(|tree| format!("{}:{tree}", review.repo.as_deref().unwrap_or("")));
+        let known = key.as_ref().and_then(|key| self.position.get(key).copied());
+        if let Some(slot) = known.and_then(|at| self.list.get_mut(at)) {
+            slot.add(idx, review);
+            return self;
+        }
+        if let Some(key) = &key {
+            self.position.insert(key.clone(), self.list.len());
+        }
+        self.list.push(Slot {
+            key,
+            seen: vec![(review.at, idx)],
+            newest: review,
+        });
+        self
+    }
+}
+
+impl<'a> Slot<'a> {
+    fn add(&mut self, idx: usize, review: &'a Review) {
+        self.seen.push((review.at, idx));
+        if review.at.total_cmp(&self.newest.at).is_ge() {
+            self.newest = review;
+        }
+    }
+
+    fn first(&self) -> (f64, usize) {
+        self.seen.first().copied().unwrap_or((0.0, 0))
+    }
+}
+
+/// The panels of one workspace that a window can show, at most `REVIEW_CACHE_PANELS`, newest first; `records` is its whole
+/// history.
+pub(crate) fn panels(records: &[Record], prices: Option<&Prices>) -> Vec<Panel> {
+    let empty = Slots {
+        position: HashMap::new(),
+        list: Vec::new(),
+    };
+    let mut slots = records
+        .iter()
+        .enumerate()
+        .fold(empty, |slots, (idx, rec)| {
+            if let Record::Review(review) = rec {
+                slots.with(idx, review)
+            } else {
+                slots
+            }
+        })
+        .list;
+    for slot in &mut slots {
+        slot.seen.sort_by(|left, second| by_seen(*left, *second));
+    }
+    slots.sort_by(|left, second| {
+        second
+            .newest
+            .at
+            .total_cmp(&left.newest.at)
+            .then_with(|| by_seen(left.first(), second.first()))
+    });
+    slots.truncate(REVIEW_CACHE_PANELS);
+    if slots.is_empty() {
+        return Vec::new();
+    }
+    let refs: Vec<&Record> = records.iter().collect();
+    let ctx = Context::new(&refs, prices);
+    slots
+        .into_iter()
+        .map(|slot| Panel {
+            record: record_json(slot.newest, &ctx, true),
+            key: slot.key,
+            seen: slot.seen,
+        })
+        .collect()
+}
+
+/// A time a panel was recorded: when, in which workspace, and where in its history.
+type Place = (f64, usize, usize);
+
+fn by_place(first: Place, second: Place) -> Ordering {
+    first
+        .0
+        .total_cmp(&second.0)
+        .then((first.1, first.2).cmp(&(second.1, second.2)))
+}
+
+/// A panel in a window, across workspaces.
+struct Shown<'a> {
+    first: Place,
+    newest: Place,
+    ws: &'a str,
+    record: &'a Value,
+}
+
+impl<'a> Shown<'a> {
+    /// The panel of the `order`th workspace as a window from `since` sees it, none when it did not run in it.
+    fn new(order: usize, ws: &'a str, panel: &'a Panel, since: f64) -> Option<Self> {
+        let &(first_at, first_idx) = panel.seen.iter().find(|(at, _)| *at >= since)?;
+        let &(at, idx) = panel.seen.last()?;
+        Some(Self {
+            first: (first_at, order, first_idx),
+            newest: (at, order, idx),
+            ws,
+            record: &panel.record,
+        })
+    }
+
+    /// Both runs of one key: the earliest first and the latest newest.
+    fn join(&mut self, other: &Self) {
+        if by_place(other.first, self.first).is_lt() {
+            self.first = other.first;
+        }
+        if by_place(other.newest, self.newest).is_gt() {
+            self.newest = other.newest;
+            self.ws = other.ws;
+            self.record = other.record;
+        }
+    }
 }
 
 /// The newest panels of the window, as the JSON array of `WindowView.reviews`.
 ///
-/// The panels of each workspace in `within` (index-aligned with `all`, enriched from all its records), kept when
-/// at or after `since`, newest first, at most `REVIEW_CACHE_PANELS`.
+/// The panels of every workspace, in workspace order, that ran at or after `since`, newest first, at most
+/// `REVIEW_CACHE_PANELS`; runs on one tree show once, as the newest.
 #[must_use]
-pub(crate) fn latest(
-    within: &[WsRecords<'_>],
-    all: &[(String, Vec<Record>)],
-    prices: Option<&Prices>,
-    since: f64,
-) -> Value {
-    // enrichment never changes the fields the selection reads, so select first and enrich only the survivors
-    let mut kept: Vec<Candidate<'_>> = Vec::new();
-    for (idx, (_, records)) in all.iter().enumerate().take(within.len()) {
-        for rec in records {
-            if let Record::Review(review) = rec
-                && review.at >= since
-                && !matches!(review.status.as_deref(), Some("mark-reused" | "skipped"))
-            {
-                kept.push(Candidate { ws: idx, review });
-            }
-        }
-    }
-    kept.sort_by(|left, second| left.review.at.total_cmp(&second.review.at));
-    let mut position: HashMap<String, usize> = HashMap::new();
-    let mut slots: Vec<Candidate<'_>> = Vec::new();
-    for (idx, ch) in kept.into_iter().enumerate() {
-        let key = ch
-            .review
-            .tree
-            .as_deref()
-            .filter(|time| !time.is_empty())
-            .map_or_else(
-                || format!("#{idx}"),
-                |tree| format!("{}:{tree}", ch.review.repo.as_deref().unwrap_or("")),
-            );
-        if let Some(path) = position.get(&key) {
-            if let Some(slot) = slots.get_mut(*path) {
-                *slot = ch;
-            }
-        } else {
-            position.insert(key, slots.len());
-            slots.push(ch);
-        }
-    }
-    slots.sort_by(|left, second| second.review.at.total_cmp(&left.review.at));
-    slots.truncate(REVIEW_CACHE_PANELS);
-
-    let mut contexts: HashMap<usize, Context<'_>> = HashMap::new();
-    let mut out = Vec::with_capacity(slots.len());
-    for ch in &slots {
-        let Some((ws, records)) = all.get(ch.ws) else {
+pub(crate) fn latest<'a>(all: impl Iterator<Item = (&'a str, &'a [Panel])>, since: f64) -> Value {
+    let mut position: HashMap<&str, usize> = HashMap::new();
+    let mut shown: Vec<Shown<'_>> = Vec::new();
+    let found = all.enumerate().flat_map(|(order, (ws, list))| {
+        list.iter().filter_map(move |panel| {
+            Shown::new(order, ws, panel, since).map(|shown| (panel.key.as_deref(), shown))
+        })
+    });
+    for (key, panel) in found {
+        let known = key.and_then(|key| position.get(key).copied());
+        if let Some(slot) = known.and_then(|at| shown.get_mut(at)) {
+            slot.join(&panel);
             continue;
-        };
-        let ctx = contexts.entry(ch.ws).or_insert_with(|| {
-            let refs: Vec<&Record> = records.iter().collect();
-            Context::new(&refs, prices)
-        });
-        let mut meta = Map::new();
-        put(&mut meta, "ws", text(ws));
-        put(&mut meta, "record", record_json(ch.review, ctx, true));
-        out.push(Value::Object(meta));
+        }
+        if let Some(key) = key {
+            position.insert(key, shown.len());
+        }
+        shown.push(panel);
     }
-    Value::Array(out)
+    shown.sort_by(|left, second| by_place(left.first, second.first));
+    shown.sort_by(|left, second| second.newest.0.total_cmp(&left.newest.0));
+    shown.truncate(REVIEW_CACHE_PANELS);
+    Value::Array(
+        shown
+            .into_iter()
+            .map(|panel| {
+                let mut meta = Map::new();
+                put(&mut meta, "ws", text(panel.ws));
+                put(&mut meta, "record", panel.record.clone());
+                Value::Object(meta)
+            })
+            .collect(),
+    )
 }
 
 /// Every panel at or after `since`.
@@ -641,12 +764,8 @@ mod tests {
     }
 
     fn run(lines: &[&str], since: f64) -> Value {
-        let all = vec![("w".to_owned(), records(lines))];
-        let within = [WsRecords {
-            ws: "w",
-            records: Vec::new(),
-        }];
-        latest(&within, &all, None, since)
+        let list = panels(&records(lines), None);
+        latest([("w", list.as_slice())].into_iter(), since)
     }
 
     const PANEL: &str = r#"{"kind":"review","at":100000,"own":true,"reviewers":[{"name":"a","inScope":true,"found":{"changeRequested":0,"nit":0,"future":0},"kept":{"changeRequested":0,"nit":0,"future":0},"endedAt":99000}],"skipped":[]}"#;

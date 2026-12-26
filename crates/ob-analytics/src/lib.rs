@@ -129,6 +129,14 @@ impl Store {
         read::lines(&self.db, dir, ws)
     }
 
+    /// The highest rowid and the number of rows held for `ws`.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub fn stamp(&self, dir: &str, ws: &str) -> Result<(i64, i64), AnalyticsError> {
+        read::stamp(&self.db, dir, ws)
+    }
+
     /// # Errors
     /// The log cannot be read or its rows cannot be stored.
     pub fn ingest(&mut self, source: &Source, log: &Path) -> Result<u64, AnalyticsError> {

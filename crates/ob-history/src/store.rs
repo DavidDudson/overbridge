@@ -116,9 +116,20 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
     names
 }
 
+/// What a source held when it was read: its newest row and how many rows it has, so appends and prunes both change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub last: i64,
+    pub rows: i64,
+}
+
 pub trait Logs: Sync + std::fmt::Debug {
     fn workspaces(&self, dir: &str) -> Vec<String>;
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
+    /// The stamp of `ws`, none when the source cannot tell without reading it.
+    fn stamp(&self, _dir: &str, _ws: &str) -> Option<Stamp> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -136,7 +147,11 @@ impl Logs for Files<'_> {
 
 #[must_use]
 pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
-    logs.lines(dir, ws)
+    parse(&logs.lines(dir, ws))
+}
+
+pub(crate) fn parse(bytes: &[u8]) -> Vec<Record> {
+    bytes
         .split(|byte| *byte == b'\n')
         .filter_map(|line| serde_json::from_str(String::from_utf8_lossy(line).trim_end()).ok())
         .collect()

@@ -1,7 +1,9 @@
 //! Usage, machine and limits views.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -33,13 +35,13 @@ const PRESSURE_MEM_PERCENT: f64 = 90.0;
 #[derive(Debug, Clone, Default)]
 pub struct Series {
     /// Each workspace's samples, keys in sorted file order.
-    pub workspaces: Vec<(String, Vec<UsageSample>)>,
+    pub workspaces: Vec<(String, Arc<[UsageSample]>)>,
     /// The machine's samples, in file order.
-    pub machine: Vec<MachineSample>,
-    /// The machine's sample lines as written (parallel to `machine`): a view echoes its newest sample with its keys in file order.
-    pub machine_raw: Vec<Value>,
+    pub machine: Arc<[MachineSample]>,
+    /// The machine's sample lines a view may echo, by index in `machine`, with their keys in file order.
+    pub machine_raw: Arc<BTreeMap<usize, Value>>,
     /// Claude's limit samples, in file order.
-    pub limits: Vec<LimitSample>,
+    pub limits: Arc<[LimitSample]>,
 }
 
 /// Read the usage store at `dir` (`<meta>/usage-history`).
@@ -50,26 +52,63 @@ pub fn read(dir: &Path) -> Series {
 
 #[must_use]
 pub fn read_from(logs: &dyn Logs, dir: &str) -> Series {
+    let parts: Vec<(String, Part)> = logs
+        .workspaces(dir)
+        .into_iter()
+        .map(|key| {
+            let part = Part::new(&key, &logs.lines(dir, &key), f64::NEG_INFINITY);
+            (key, part)
+        })
+        .collect();
+    assemble(parts.iter().map(|(key, part)| (key.as_str(), part)))
+}
+
+/// The samples of one key of the usage store.
+#[derive(Debug)]
+pub(crate) enum Part {
+    Usage(Arc<[UsageSample]>),
+    Machine(Arc<[MachineSample]>, Arc<BTreeMap<usize, Value>>),
+    Limits(Arc<[LimitSample]>),
+}
+
+impl Part {
+    /// The samples in `bytes`; of the machine's lines, only the newest at or before `echo_after` and every later one is
+    /// kept whole.
+    pub(crate) fn new(key: &str, bytes: &[u8], echo_after: f64) -> Self {
+        match key {
+            MACHINE_KEY => read_machine(bytes, echo_after),
+            LIMITS_KEY => Self::Limits(
+                store::parse(bytes)
+                    .iter()
+                    .filter_map(limit_sample)
+                    .collect(),
+            ),
+            _ => Self::Usage(
+                store::parse(bytes)
+                    .iter()
+                    .filter_map(usage_sample)
+                    .collect(),
+            ),
+        }
+    }
+}
+
+/// The series of the parts, keys in the order given.
+pub(crate) fn assemble<'a>(parts: impl IntoIterator<Item = (&'a str, &'a Part)>) -> Series {
     let mut series = Series::default();
-    for key in logs.workspaces(dir) {
-        if key == MACHINE_KEY {
-            read_machine(&logs.lines(dir, MACHINE_KEY), &mut series);
-            continue;
-        }
-        let records = store::records_in(logs, dir, &key);
-        if key == LIMITS_KEY {
-            series.limits = records
-                .into_iter()
-                .filter_map(|row| limit_sample(&row))
-                .collect();
-            continue;
-        }
-        let samples: Vec<UsageSample> = records
-            .into_iter()
-            .filter_map(|row| usage_sample(&row))
-            .collect();
-        if !samples.is_empty() {
-            series.workspaces.push((key, samples));
+    for (key, part) in parts {
+        match part {
+            Part::Machine(samples, raw) => {
+                series.machine = Arc::clone(samples);
+                series.machine_raw = Arc::clone(raw);
+            }
+            Part::Limits(samples) => series.limits = Arc::clone(samples),
+            Part::Usage(samples) if !samples.is_empty() => {
+                series
+                    .workspaces
+                    .push((key.to_owned(), Arc::clone(samples)));
+            }
+            Part::Usage(_) => {}
         }
     }
     series
@@ -91,24 +130,36 @@ const fn usage_sample(row: &Record) -> Option<UsageSample> {
     }
 }
 
-fn read_machine(bytes: &[u8], series: &mut Series) {
+fn machine_line(line: &str) -> Option<(MachineSample, Value)> {
+    let value = serde_json::from_str::<Value>(line.trim_end()).ok()?;
+    if value.get("kind").and_then(Value::as_str) != Some("machine-sample") {
+        return None;
+    }
+    let sample = MachineSample::deserialize(&value).ok()?;
+    Some((sample, value))
+}
+
+fn read_machine(bytes: &[u8], echo_after: f64) -> Part {
     let text = String::from_utf8_lossy(bytes);
-    for line in text.lines() {
-        let line = line.trim_end();
-        if line.is_empty() {
+    let mut samples: Vec<MachineSample> = Vec::new();
+    let mut raw = BTreeMap::new();
+    let mut newest: Option<(f64, usize, Value)> = None;
+    for (sample, value) in text.lines().filter_map(machine_line) {
+        let index = samples.len();
+        samples.push(sample);
+        if sample.at > echo_after {
+            raw.insert(index, value);
             continue;
         }
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if value.get("kind").and_then(Value::as_str) != Some("machine-sample") {
-            continue;
-        }
-        if let Ok(sample) = MachineSample::deserialize(&value) {
-            series.machine.push(sample);
-            series.machine_raw.push(value);
+        if newest
+            .as_ref()
+            .is_none_or(|(at, _, _)| sample.at.total_cmp(at).is_ge())
+        {
+            newest = Some((sample.at, index, value));
         }
     }
+    raw.extend(newest.map(|(_, index, value)| (index, value)));
+    Part::Machine(samples.into(), Arc::new(raw))
 }
 
 trait Timed {
@@ -436,7 +487,7 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
         "last".to_owned(),
         series
             .machine_raw
-            .get(last_idx)
+            .get(&last_idx)
             .cloned()
             .unwrap_or(Value::Null),
     );

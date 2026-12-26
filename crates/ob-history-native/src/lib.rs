@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use ob_history::deps::{Claim, Deps};
 use ob_history::ordered::Ordered;
+pub use ob_history::perf::Parts;
 use ob_history::prices::Prices;
 use ob_history::views::{self, Env, Options, Ran};
 use ob_history::{hooks, lsp, store};
@@ -345,6 +346,30 @@ pub fn fold_perf_clocked(
     tops: &Tops<'_>,
     clock: &dyn Fn() -> f64,
 ) -> Result<String, Declined> {
+    fold_held(meta, (logs, &Parts::default()), count, tops, clock)
+}
+
+/// [`fold_perf_from`], reading only what changed since `parts` was last used.
+///
+/// # Errors
+/// As [`fold_perf_from`].
+pub fn fold_perf_held(
+    meta: &Path,
+    logs: &dyn store::Logs,
+    parts: &Parts,
+    count: CountTasks,
+    tops: &Tops<'_>,
+) -> Result<String, Declined> {
+    fold_held(meta, (logs, parts), count, tops, &now_ms)
+}
+
+fn fold_held(
+    meta: &Path,
+    (logs, parts): (&dyn store::Logs, &Parts),
+    count: CountTasks,
+    tops: &Tops<'_>,
+    clock: &dyn Fn() -> f64,
+) -> Result<String, Declined> {
     let root = meta
         .parent()
         .ok_or_else(|| Declined("no root".to_owned()))?;
@@ -379,7 +404,7 @@ pub fn fold_perf_clocked(
                 .map_err(|err| Declined(format!("cannot read state.json: {err}")))?,
         ),
     };
-    let mut views = ob_history::perf::compute_from(logs, &deps, now)
+    let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
     // Readers age the views from `at`, so a fold longer than their limit must not arrive stale.
     if let Some(at) = views.get_mut("at") {
