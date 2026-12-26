@@ -2831,9 +2831,12 @@ impl Shell {
 
     fn apply_orchestrator(&mut self, view: &str, cx: &mut Context<'_, Self>) {
         let undone = |facts: &orchestrator::Facts| facts.settings()?.error.clone();
+        // an error already stored at the first read was reported when it happened
+        let first = self.thread.facts.settings().is_none();
         let before = undone(&self.thread.facts);
         if self.thread.facts.apply(view) {
-            if let Some(why) = undone(&self.thread.facts)
+            if !first
+                && let Some(why) = undone(&self.thread.facts)
                 && before.as_ref() != Some(&why)
             {
                 self.report(why);
@@ -5279,6 +5282,7 @@ impl Shell {
         match call {
             Some(call) if ws == ORCHESTRATOR => {
                 self.picker.open = None;
+                self.focus_overlay(window, cx);
                 self.ask_orchestrator_restart(call, window, cx);
             }
             Some(call) => self.send_model(&call),

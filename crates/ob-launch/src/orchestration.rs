@@ -2,12 +2,13 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::chosen::chosen_orchestrator;
 use crate::invocation::hyperlink_default;
 use ob_cli::load_root_layers;
 use ob_proc::tree::ORCHESTRATION_ENV;
+use ob_proto::state::AgentLaunch;
 use ob_ws::ORCHESTRATOR_LAUNCH_PROMPT;
 use ob_ws::{
     CODE_MODE_ENV, code_mode_default, layer_role, orchestrator_system_prompt,
@@ -71,6 +72,14 @@ pub fn process_env() -> Vars {
         .collect()
 }
 
+/// What the user picked for the orchestrator, which no other tab takes.
+fn chosen_for(meta: &Path, tab: &str) -> AgentLaunch {
+    (tab == ROOT_TAB)
+        .then(|| chosen_orchestrator(meta))
+        .unwrap_or_default()
+        .own()
+}
+
 /// Writes the settings file.
 ///
 /// # Errors
@@ -116,7 +125,7 @@ pub fn launch_of(
     for line in warned.take() {
         drop(writeln!(site.err, "{line}"));
     }
-    let chosen = chosen_orchestrator(&site.env.meta()).own();
+    let chosen = chosen_for(&site.env.meta(), tab);
     let role = role_of(layers.to_json(), "orchestrator")
         .map_or_else(|| chosen.clone(), |role| layer_role(&role, &chosen));
     let flags = layer_role(&role, &ob_ws::launch_of(BTreeMap::new(), first.clone())).args;
@@ -151,6 +160,23 @@ pub fn first_launch_of(
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    #[test]
+    fn only_the_orchestrator_takes_the_users_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = vec!["--model".to_owned(), "haiku".to_owned()];
+        let launch = ob_ws::launch_of(std::collections::BTreeMap::new(), args.clone());
+        crate::change_orchestrator(dir.path(), |held| Some(held.replaced_by(Some(launch))))
+            .unwrap();
+
+        assert_eq!(
+            (
+                chosen_for(dir.path(), "@root").args,
+                chosen_for(dir.path(), "@explore").args
+            ),
+            (args, Vec::new())
+        );
+    }
 
     use super::*;
 

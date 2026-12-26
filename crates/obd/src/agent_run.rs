@@ -73,7 +73,8 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
     if !valid_id(&id) {
         return failure(400, "bad session id");
     }
-    if sessions.running(&id) {
+    // a supervised session that is between two starts is not replaced
+    if sessions.running(&id) || sessions.watched(&id) {
         return Reply::json(200, &json!({ "id": id }));
     }
     let found = spawn_run::answer(&view.root, encoded).await;
