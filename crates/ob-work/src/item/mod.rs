@@ -252,7 +252,13 @@ fn act(
                 provider.create_item(&item)?
             };
 
-            Ok(made.json().to_string())
+            let mut printed = made.json();
+
+            if let Some(fields) = printed.as_object_mut() {
+                fields.insert("note".to_owned(), Value::String(filed_note(&made.id)));
+            }
+
+            Ok(printed.to_string())
         }
         "edit" => {
             let id = require_id()?;
@@ -270,6 +276,13 @@ fn act(
         )
         .to_string()),
     }
+}
+
+/// What `item create` tells the agent: only it knows whether filing was the whole task, so code never marks.
+fn filed_note(id: &str) -> String {
+    format!(
+        "If filing was your whole task, run cleanup_mark now (reason \"ticket filed\", items every id you filed, this one is {id}). Not if you were asked for anything else, or changes are uncommitted or unpushed, a task is open or a question waits on the user."
+    )
 }
 
 /// Reads the text of a file, or of stdin for `-`.
