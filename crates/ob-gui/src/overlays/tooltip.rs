@@ -9,7 +9,6 @@ use gpui_component::tooltip::Tooltip as LibraryTooltip;
 use ob_gui_api::metrics::{radius, space, text};
 use ob_gui_api::{Theme, Token};
 
-use super::key_hint::KeyHint;
 use super::surface;
 use crate::controls::{focus_within, paint};
 use crate::fonts::Typeset as _;
@@ -17,7 +16,7 @@ use crate::fonts::Typeset as _;
 /// With less room than this under its control, the focused tooltip goes above.
 const ROOM: f32 = 32.0;
 
-fn content(label: SharedString, key: Option<SharedString>, theme: &Theme) -> Div {
+fn content(label: SharedString, theme: &Theme) -> Div {
     div()
         .flex()
         .items_center()
@@ -25,28 +24,25 @@ fn content(label: SharedString, key: Option<SharedString>, theme: &Theme) -> Div
         .typeset(text::CAPTION)
         .text_color(paint(theme, Some(Token::InkBright)))
         .child(label)
-        .children(key.map(|key| KeyHint::new(&key, theme)))
 }
 
 /// For keyboard focus and the gallery.
-pub(crate) fn tip(label: impl Into<SharedString>, key: Option<&str>, theme: &Theme) -> Div {
-    let key = key.map(|key| SharedString::from(key.to_owned()));
+pub(crate) fn tip(label: impl Into<SharedString>, theme: &Theme) -> Div {
     surface(div(), theme, radius::CONTROL)
         .flex_none()
         .px(px(f32::from(space::S12)))
         .py(px(f32::from(space::S6)))
-        .child(content(label.into(), key, theme))
+        .child(content(label.into(), theme))
 }
 
 pub(crate) fn hovered(
     label: SharedString,
-    key: Option<SharedString>,
     theme: Theme,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
     let dressed = theme.clone();
-    let tooltip = LibraryTooltip::element(move |_, _| content(label.clone(), key.clone(), &theme));
+    let tooltip = LibraryTooltip::element(move |_, _| content(label.clone(), &theme));
     surface(tooltip, &dressed, radius::CONTROL).build(window, cx)
 }
 
@@ -56,7 +52,6 @@ pub(crate) struct Tooltip {
     id: ElementId,
     control: AnyElement,
     label: SharedString,
-    key: Option<SharedString>,
     theme: Theme,
     show: bool,
 }
@@ -72,15 +67,9 @@ impl Tooltip {
             id: id.into(),
             control: control.into_any_element(),
             label: label.into(),
-            key: None,
             theme: theme.clone(),
             show: false,
         }
-    }
-
-    pub(crate) fn key(mut self, key: &str) -> Self {
-        self.key = Some(SharedString::from(key.to_owned()));
-        self
     }
 
     /// For the gallery.
@@ -102,7 +91,7 @@ impl RenderOnce for Tooltip {
             } else {
                 Anchor::TopLeft
             };
-            let tip = tip(self.label.clone(), self.key.as_deref(), &self.theme);
+            let tip = tip(self.label.clone(), &self.theme);
             div().child(deferred(
                 anchored().anchor(corner).snap_to_window().child(tip),
             ))
@@ -118,11 +107,7 @@ impl RenderOnce for Tooltip {
             })
             .child(self.control);
         let Self {
-            id,
-            label,
-            key,
-            theme,
-            ..
+            id, label, theme, ..
         } = self;
         div()
             .id(id)
@@ -137,7 +122,7 @@ impl RenderOnce for Tooltip {
             .child(control)
             .children(after)
             .tooltip(move |window, cx| {
-                hovered(label.clone(), key.clone(), theme.clone(), window, cx)
+                hovered(label.clone(), theme.clone(), window, cx)
             })
     }
 }

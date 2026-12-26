@@ -245,7 +245,7 @@ impl ReviewHost {
             ReviewView::Chunk(chunk) => chunk_lines(&chunk),
         };
         if let Some(note) = &self.note {
-            lines.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
+            lines.push(ViewLine::fault(note));
         }
 
         lines
@@ -274,10 +274,6 @@ fn list_lines(rows: &[ob_gui_diff::ListLine], selected: usize, notice: &str) -> 
     if !notice.is_empty() {
         lines.push(ViewLine::plain(notice, Token::InkBright));
     }
-    lines.push(ViewLine::plain(
-        "enter open · z thaw · d drop mark · r refresh · q close",
-        Token::InkMuted,
-    ));
 
     lines
 }
@@ -314,11 +310,6 @@ fn chunk_lines(chunk: &ob_gui_diff::ChunkView) -> Vec<ViewLine> {
     if !chunk.notice.is_empty() {
         lines.push(ViewLine::plain(chunk.notice.clone(), Token::InkBright));
     }
-    lines.push(ViewLine::plain(
-        "] next · [ previous · } risky · j k scroll · c note · s send · y approve · r refresh · q back",
-        Token::InkMuted,
-    ));
-
     lines
 }
 

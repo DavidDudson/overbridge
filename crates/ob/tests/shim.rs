@@ -69,6 +69,33 @@ fn a_ported_command_runs_in_rust() -> Res {
 }
 
 #[test]
+fn a_command_reports_its_reads_only_to_the_parent_that_asked() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+    std::fs::create_dir_all(dir.path().join(".overbridge"))?;
+    std::fs::write(
+        dir.path().join(".overbridge/state.json"),
+        "{\"version\":1,\"workspaces\":{}}\n",
+    )?;
+    let asked = std::process::id().to_string();
+
+    ob(&cli)?
+        .env("OVERBRIDGE_IO_REPORT", &asked)
+        .arg("status")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("ob-io read="));
+    ob(&cli)?
+        .env("OVERBRIDGE_IO_REPORT", "1")
+        .arg("status")
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("ob-io").not());
+
+    Ok(())
+}
+
+#[test]
 fn an_unknown_command_is_refused_with_the_help() -> Res {
     let dir = temp_dir()?;
 

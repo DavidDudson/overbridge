@@ -1,7 +1,7 @@
 mod support;
 
 use std::fs;
-use std::io;
+use std::io::{self, Read, Write as _};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
@@ -69,6 +69,39 @@ fn a_wrapped_ring_replays_with_the_modes_the_client_would_have_lost() {
                 .unwrap_or_default()
         )
     );
+}
+
+#[test]
+fn a_wrapped_ring_enters_the_alternate_screen_only_when_the_replay_no_longer_does() {
+    let filler = vec![b'x'; CAP * 2];
+    let cases: [(&[u8], &[u8], bool); 5] = [
+        (b"\x1b[?1049h", b"", true),
+        (b"\x1b[?1049h\x1b[?1049l", b"", false),
+        (b"", b"\x1b[?1049h", false),
+        (b"\x1b[?1049h", b"\x1b[?1049l$ ", true),
+        (b"\x1b[?1049h", b"\x1b[?1049l$ \x1b[?1049h", true),
+    ];
+    for (before, after, entered) in cases {
+        let pty = FakePty::default();
+        let session = start(&pty).expect("starts");
+        let fake = pty.take();
+        // an empty write would read as the end of output
+        for bytes in [before, &filler, after]
+            .into_iter()
+            .filter(|bytes| !bytes.is_empty())
+        {
+            fake.emit(bytes).expect("the pump is running");
+        }
+        settle(&session, &fake).expect("the pump settles");
+
+        let replay = session.attach().replay;
+
+        assert_eq!(
+            replay.starts_with(b"\x1b[?1049h"),
+            entered,
+            "{before:?} then {after:?}"
+        );
+    }
 }
 
 #[test]
@@ -487,6 +520,64 @@ fn a_second_host_takes_over_the_child_the_first_started() -> io::Result<()> {
         until(|| fs::read_dir(dir.path()).is_ok_and(|mut left| left.next().is_none())),
         "the holder leaves once told"
     );
+
+    Ok(())
+}
+
+/// Reads until the output holds `want`; false when the stream ends first.
+fn reads(from: &mut dyn Read, want: &str) -> bool {
+    let mut seen = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    while !String::from_utf8_lossy(&seen).contains(want) {
+        match from.read(&mut chunk) {
+            Ok(0) | Err(_) => return false,
+            Ok(count) => seen.extend(chunk.iter().take(count)),
+        }
+    }
+
+    true
+}
+
+#[test]
+fn an_owner_dropped_for_falling_behind_redials_the_running_child() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    let host = host_over(&pty, dir.path());
+    host.spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    let adopt = || {
+        adopt_all(dir.path())
+            .pop()
+            .ok_or_else(|| io::Error::other("no holder"))
+    };
+    let (_, mut slow) = adopt()?;
+
+    // more than the socket buffer and the holder's queue take while nobody reads
+    for _ in 0..2000 {
+        fake.emit(&[b'x'; 4096]).map_err(io::Error::other)?;
+    }
+    fake.emit(b"flood over").map_err(io::Error::other)?;
+    // a new owner can fall behind too while the flood lasts, so ask again until one sees the end
+    assert!(
+        until(|| adopt().is_ok_and(|(_, mut fresh)| reads(&mut fresh.reader, "flood over"))),
+        "the holder has it all"
+    );
+
+    assert!(
+        reads(&mut slow.reader, "flood over"),
+        "the slow owner is back"
+    );
+    slow.writer.write_all(b"typed")?;
+    assert!(
+        until(|| {
+            fake.written
+                .lock()
+                .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains("typed"))
+        }),
+        "input follows the new stream"
+    );
+    fake.finish(0).map_err(io::Error::other)?;
 
     Ok(())
 }

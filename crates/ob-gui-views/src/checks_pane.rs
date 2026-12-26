@@ -281,7 +281,7 @@ impl ChecksPane {
         } else if let Some(next) = self.filter.next_threshold() {
             self.filter = next;
         } else {
-            "t sets the threshold of the slow and large filters".clone_into(&mut self.message);
+            "Only the slow and large filters have a threshold".clone_into(&mut self.message);
         }
         self.top();
     }
@@ -328,10 +328,7 @@ impl ChecksPane {
 
         match way {
             None => {
-                self.message = format!(
-                    "Kill {}? y to confirm, any other key cancels",
-                    described(&row)
-                );
+                self.message = format!("Kill {}?", described(&row));
                 self.confirm = Some(row.key);
             }
             Some(_) if row.running => {
@@ -704,10 +701,7 @@ mod tests {
     #[test]
     fn a_kill_runs_only_after_y() {
         let mut pane = read(QUEUE, &["j", "d"]);
-        assert_eq!(
-            message(&pane),
-            "Kill dark-mode/api: cargo test -p api? y to confirm, any other key cancels"
-        );
+        assert_eq!(message(&pane), "Kill dark-mode/api: cargo test -p api?");
         assert_eq!(sent(&mut pane), None);
 
         press(&mut pane, &["n", "y"]);

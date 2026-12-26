@@ -548,6 +548,7 @@ fn face(row: &SidebarRow) -> Face {
     let state = row.state.as_ref();
 
     Face {
+        remove_error: row.remove_error.clone(),
         title: row.title.clone(),
         item: row.item.clone(),
         item_url: row.item_url.clone(),

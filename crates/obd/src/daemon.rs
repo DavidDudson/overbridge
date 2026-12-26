@@ -238,6 +238,7 @@ impl Daemon {
     /// Runs the merged-PR sweep when due; returns whether the daemon ends.
     fn sweep_beat(&self, tracker: &mut HoldTracker) -> bool {
         let over = self.sweep_over(tracker);
+        crate::meter::summarize();
 
         if !over && let Some(sweeper) = self.core.sweep() {
             sweeper.tick();
@@ -438,7 +439,13 @@ fn last_event_id(headers: &hyper::HeaderMap) -> Option<u64> {
 
 async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let now = Instant::now();
-    match route(core, req.method(), req.uri().path(), req.headers(), now) {
+    let found = route(core, req.method(), req.uri().path(), req.headers(), now);
+    // held until this answer is made; `/status` does not list itself
+    let _answering = (found != Route::Status).then(|| {
+        core.in_flight()
+            .enter(req.method().as_str(), req.uri().path(), now)
+    });
+    match found {
         Route::Reply(result) => reply(&result),
         Route::Status => reply(&Reply::json(
             200,
@@ -891,9 +898,8 @@ async fn history(core: &Core, req: Request<Incoming>) -> Response<Body> {
         ));
     };
     let tops = core.tops().clone();
-    let answered =
-        tokio::task::spawn_blocking(move || crate::history_run::answer(&analytics, &bytes, &tops))
-            .await;
+    // its own task, so a client that goes away does not stop a read others wait on
+    let answered = tokio::spawn(crate::history_run::shared(analytics, bytes.to_vec(), tops)).await;
 
     reply(&answered.unwrap_or_else(|_| {
         Reply::json(500, &serde_json::json!({ "error": "history call aborted" }))
@@ -1288,6 +1294,10 @@ fn with_identity(
         (body.as_object_mut(), core.identity(now))
     {
         map.extend(extra);
+    }
+    if let Some(map) = body.as_object_mut() {
+        map.insert("rssBytes".into(), ob_proc::io::rss_bytes().into());
+        map.insert("inFlight".into(), core.in_flight().list(now));
     }
     body
 }

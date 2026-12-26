@@ -106,6 +106,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "duplicates": {
+          "description": "Findings the aggregate dropped as duplicates of another reviewer's.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "findings": {
           "format": "uint64",
           "minimum": 0,
@@ -118,6 +124,12 @@
         },
         "key": {
           "type": "string"
+        },
+        "left": {
+          "description": "Findings left for the user.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
         },
         "noise": {
           "format": "uint64",
@@ -156,6 +168,8 @@
         "actioned",
         "notActioned",
         "pending",
+        "left",
+        "duplicates",
         "byReason",
         "overlapping",
         "unique",

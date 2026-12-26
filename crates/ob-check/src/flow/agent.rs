@@ -28,6 +28,10 @@ pub(super) const WAKE_TAIL_LINES: usize = 40;
 const WATCH_TICK_MS: i64 = 60_000;
 /// How long a detached holder waits for its turn: it blocks no call and its agent ended the turn on it, so `wait-seconds` does not apply.
 const HOLDER_WAIT_SECONDS: u64 = 6 * 60 * 60;
+/// The Bash call's limit when the agent was launched without one.
+const UNSET_CALL_SECONDS: u64 = 600;
+/// The least queue wait plus the margin a Bash call keeps on top of a time limit.
+const CALL_OVERHEAD_SECONDS: u64 = 60;
 /// How often a joining call looks for the holder to end.
 const JOIN_POLL_MS: u64 = 1_000;
 
@@ -57,7 +61,17 @@ pub(super) struct Agent<'a> {
     pub(super) wake_wait: Option<u64>,
     pub(super) batch: String,
     pub(super) hold_stamp: Option<String>,
+    /// How long the agent's Bash call may run, when its launch said.
+    call_seconds: Option<u64>,
     run: Option<&'a WakeRun>,
+}
+
+fn misfit(timeout_seconds: u64, call_seconds: u64) -> Option<String> {
+    (timeout_seconds.saturating_add(CALL_OVERHEAD_SECONDS) > call_seconds).then(|| {
+        format!(
+            "the {timeout_seconds}s time limit does not fit this agent's {call_seconds}s Bash call. The limit changed after the agent started: restart it (or pass a lower --timeout-seconds)"
+        )
+    })
 }
 
 fn text(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> Option<String> {
@@ -100,7 +114,12 @@ pub(super) fn plan_of<'a>(
         .map(str::to_owned)
         .or_else(|| wake_wait.and_then(|_| current()));
 
+    let call_seconds = text(vars, "BASH_DEFAULT_TIMEOUT_MS")
+        .and_then(|ms| ms.parse::<u64>().ok())
+        .map(|ms| ms / 1_000);
+
     Agent {
+        call_seconds,
         asked,
         hold,
         wake_wait,
@@ -122,13 +141,26 @@ impl Agent<'_> {
         if !self.asked {
             return plan.wait_seconds;
         }
-        let cut = agent_wait_seconds(plan.wait_seconds, plan.timeout_seconds);
+        let cut = agent_wait_seconds(
+            plan.wait_seconds,
+            plan.timeout_seconds,
+            self.call_seconds.unwrap_or(UNSET_CALL_SECONDS),
+        );
 
         match (self.wake_wait, &self.hold_stamp) {
             (Some(_), Some(_)) if self.run.is_some_and(|found| found.detach_now) => 0,
             (Some(wake), Some(_)) => cut.min(wake),
             _ => cut,
         }
+    }
+
+    /// Why a run in the agent's call is refused: its limit does not fit inside that call.
+    pub(super) fn refusal(&self, plan: &Plan) -> Option<String> {
+        let call = self
+            .call_seconds
+            .filter(|_| self.asked && self.hold.is_none())?;
+
+        misfit(plan.timeout_seconds, call)
     }
 
     fn check_of(plan: &Plan, pass_dir: &str, stamp: &str) -> Check {
@@ -517,4 +549,20 @@ pub(super) fn settle_run(
     };
 
     settle(site.meta, site.plan, hold, code, &text);
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::misfit;
+
+    #[rstest]
+    #[case(1800, 1860, false)]
+    #[case(1800, 600, true)]
+    #[case(540, 600, false)]
+    #[case(541, 600, true)]
+    fn a_limit_must_fit_the_call(#[case] limit: u64, #[case] call: u64, #[case] refused: bool) {
+        assert_eq!(misfit(limit, call).is_some(), refused);
+    }
 }

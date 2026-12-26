@@ -15,4 +15,5 @@ paths:
 - Trim a log that is ingested with an atomic rename, never in place.
 - Fold the perf views in obd from the database through `ob_history::store::Logs`; fall back to the files when the database cannot catch up.
 - Answer `POST /history` from the database through `ob_history::store::Logs`, listing workspaces from the files; answer non-200 when the database cannot catch up or be read, so `ob` and the MCP server fall back to the files. Never ingest `asks` or `human-input`.
+- Share identical `POST /history` requests in flight and cap the distinct ones (`history_run::shared_reads`); read on a `Store::reader` connection, never the ingest mutex.
 - Never store prompt text, Bash text or secrets.

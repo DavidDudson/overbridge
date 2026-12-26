@@ -127,29 +127,31 @@ fn now_ms() -> i64 {
 }
 
 impl Inner {
+    /// Fold the history into new views and hold them.
+    fn fold(&self) -> Result<(), String> {
+        let analytics = self.analytics.get().filter(|found| found.caught_up());
+        let tops = |ws: &str| {
+            let held = self.tops.get()?.get(ws)?;
+
+            Some(Value::clone(&held))
+        };
+        let text = analytics
+            .map_or_else(
+                || ob_history_native::fold_perf(&self.meta, ob_task::counts_of, &tops),
+                |logs| {
+                    ob_history_native::fold_perf_from(&self.meta, logs, ob_task::counts_of, &tops)
+                },
+            )
+            .map_err(|why| why.0)?;
+
+        self.views.keep(text)
+    }
+
     async fn rebuild(self: Arc<Self>, events: Events) -> Result<i64, String> {
-        let meta = self.meta.clone();
         let inner = Arc::clone(&self);
-        let built = tokio::task::spawn_blocking(move || {
-            let analytics = inner.analytics.get().filter(|found| found.caught_up());
-            let tops = |ws: &str| {
-                let held = inner.tops.get()?.get(ws)?;
-
-                Some(Value::clone(&held))
-            };
-            let text = analytics
-                .map_or_else(
-                    || ob_history_native::fold_perf(&meta, ob_task::counts_of, &tops),
-                    |logs| {
-                        ob_history_native::fold_perf_from(&meta, logs, ob_task::counts_of, &tops)
-                    },
-                )
-                .map_err(|why| why.0)?;
-
-            inner.views.keep(text)
-        })
-        .await
-        .map_err(|err| err.to_string())?;
+        let built = crate::meter::blocking("rebuild", "perf".to_owned(), move || inner.fold())
+            .await
+            .map_err(|err| err.to_string())?;
 
         let failed = built.as_ref().err().cloned();
         if let Some(error) = &failed {

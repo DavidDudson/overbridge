@@ -71,6 +71,7 @@ lucide! {
     TriangleAlert => "triangle-alert",
     Type => "type",
     Undo2 => "undo-2",
+    Trash2 => "trash-2",
     Users => "users",
     Close => "x",
 }

@@ -34,6 +34,8 @@ pub struct FindingRow {
     #[serde(rename = "notActioned")]
     pub not_actioned: i64,
     pub pending: i64,
+    pub left: i64,
+    pub duplicates: i64,
     /// Reason and count, in store order.
     #[serde(rename = "byReason")]
     pub by_reason: Vec<(String, i64)>,
@@ -106,7 +108,7 @@ fn rate(value: Option<i64>) -> Option<Cell> {
     value.map(Cell::Number)
 }
 
-pub const FINDING_COLUMNS: [Column<FindingRow>; 8] = [
+pub const FINDING_COLUMNS: [Column<FindingRow>; 9] = [
     Column {
         id: "key",
         label: "name",
@@ -134,6 +136,13 @@ pub const FINDING_COLUMNS: [Column<FindingRow>; 8] = [
         kind: Kind::Number,
         starts_asc: false,
         value: |row| rate(noise_rate(row)),
+    },
+    Column {
+        id: "left",
+        label: "left",
+        kind: Kind::Number,
+        starts_asc: false,
+        value: |row| Some(count(row.left)),
     },
     Column {
         id: "open",
@@ -188,6 +197,7 @@ fn line(row: &FindingRow, inner: usize) -> String {
         pad_start(&row.findings.to_string(), 5),
         pad_start(&shown(actioned_rate(row)), 8),
         pad_start(&shown(noise_rate(row)), 5),
+        pad_start(&row.left.to_string(), 5),
         pad_start(&row.pending.to_string(), 5),
         pad_start(&shown(overlap_rate(row)), 7),
         pad_start(&shown(unique_rate(row)), 6),
@@ -207,6 +217,7 @@ fn header_line(sort: Option<SortState>) -> String {
         cell("found", pad_start("found", 5), "found"),
         cell("actioned", pad_start("actioned", 8), "actioned"),
         cell("noise", pad_start("noise", 5), "noise"),
+        cell("left", pad_start("left", 5), "left"),
         cell("open", pad_start("open", 5), "open"),
         cell("overlap", pad_start("overlap", 7), "overlap"),
         cell("unique", pad_start("unique", 6), "unique"),
@@ -259,7 +270,7 @@ fn selected_line(row: Option<&FindingRow>) -> String {
         let reasons = top_reasons(row, 6);
 
         format!(
-            "{}: {} actioned, {} not actioned ({}), {} actioned that no one else raised",
+            "{}: {} actioned, {} not actioned ({}), {} left for you, {} dropped as overlap, {} actioned that no one else raised",
             row.key,
             row.actioned,
             row.not_actioned,
@@ -268,6 +279,8 @@ fn selected_line(row: Option<&FindingRow>) -> String {
             } else {
                 &reasons
             },
+            row.left,
+            row.duplicates,
             row.unique_actioned
         )
     })

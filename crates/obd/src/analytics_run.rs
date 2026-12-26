@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use ob_analytics::{AnalyticsError, Source, Store};
+use ob_cache::Cache;
 use ob_history::store::Logs;
 use serde_json::json;
 
@@ -15,6 +16,7 @@ pub(crate) const ROUTE: &str = "/analytics";
 pub(crate) struct AnalyticsHandle {
     meta: Arc<Path>,
     store: Arc<Mutex<Option<Store>>>,
+    reads: Cache<Reply>,
 }
 
 const RECORD_DIRS: [&str; 6] = [
@@ -72,6 +74,7 @@ impl AnalyticsHandle {
         Self {
             meta: Arc::from(meta_dir(root)),
             store: Arc::default(),
+            reads: crate::history_run::shared_reads(),
         }
     }
 
@@ -105,10 +108,20 @@ impl AnalyticsHandle {
         &self.meta
     }
 
-    pub(crate) fn try_lines(&self, dir: &str, ws: &str) -> Option<Vec<u8>> {
+    pub(crate) const fn reads(&self) -> &Cache<Reply> {
+        &self.reads
+    }
+
+    /// A connection of the caller's own, so its reads wait on neither an ingest nor each other.
+    pub(crate) fn reader(&self) -> Result<Store, AnalyticsError> {
+        Store::reader(&ob_analytics::path(&self.meta))
+            .inspect_err(|err| tracing::warn!("analytics read: {err}"))
+    }
+
+    pub(crate) fn try_lines_since(&self, dir: &str, ws: &str, since_ts: i64) -> Option<Vec<u8>> {
         self.lock()
             .as_ref()?
-            .lines(dir, ws)
+            .lines_since(dir, ws, since_ts)
             .inspect_err(|err| tracing::warn!("analytics read: {err}"))
             .ok()
     }
@@ -121,7 +134,9 @@ impl AnalyticsHandle {
 
     pub(crate) fn tick(&self) {
         let handle = self.clone();
-        drop(tokio::task::spawn_blocking(move || handle.ingest()));
+        drop(tokio::task::spawn_blocking(move || {
+            crate::meter::tally("analytics-ingest", || handle.ingest());
+        }));
     }
 
     fn summary(&self) -> Reply {

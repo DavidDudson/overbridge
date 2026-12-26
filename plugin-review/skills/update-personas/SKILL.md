@@ -10,8 +10,8 @@ Personas suffer **version rot** (recommending a now-legacy API, or flagging a no
 
 ## Where to edit
 
-- **Repo-local personas** live under `review.local-dir` (`overbridge config get review.local-dir`, default `.overbridge/personas`). Edit them in the current repo.
-- **Built-in personas** live in the overbridge repo under `plugin-review/skills/persona-*/`, and the panel that spawns them is `plugin-review/skills/mob-review/` (its table of personas and guards is `panel.md`). **Never edit the installed plugin copy**: updates overwrite it. Work in a checkout of the overbridge repo (`overbridge checkout overbridge <branch>`; ask the user for the repo name if it isn't registered). Before editing, `git fetch origin main` and start a fresh branch from `origin/main`; stop and ask if the checkout has uncommitted work. Below, `$SKILL_DIR/..` means `plugin-review/skills/` in that checkout.
+- **Repo-local personas** live under `review.local-dir` (`mcp__overbridge__config_get {"key": "review.local-dir"}`, default `.overbridge/personas`). Edit them in the current repo.
+- **Built-in personas** live in the overbridge repo under `plugin-review/skills/persona-*/`, and the panel that spawns them is `plugin-review/skills/mob-review/` (its table of personas and guards is `panel.md`). **Never edit the installed plugin copy**: updates overwrite it. Work in a checkout of the overbridge repo (`mcp__overbridge__checkout {"repo": "overbridge", "ref": "<branch>"}`; ask the user for the repo name if it isn't registered). Before editing, `git fetch origin main` and start a fresh branch from `origin/main`; stop and ask if the checkout has uncommitted work. Below, `$SKILL_DIR/..` means `plugin-review/skills/` in that checkout.
 
 ## Modes
 

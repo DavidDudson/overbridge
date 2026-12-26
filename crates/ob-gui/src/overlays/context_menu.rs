@@ -13,7 +13,6 @@ use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
-use super::key_hint::KeyHint;
 use super::surface;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -25,7 +24,6 @@ type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
 #[derive(Clone)]
 pub(crate) struct Item {
     label: SharedString,
-    key: Option<SharedString>,
     reason: Option<SharedString>,
     destructive: bool,
     on_click: Option<OnClick>,
@@ -35,16 +33,10 @@ impl Item {
     pub(crate) fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
-            key: None,
             reason: None,
             destructive: false,
             on_click: None,
         }
-    }
-
-    pub(crate) fn key(mut self, key: &str) -> Self {
-        self.key = Some(SharedString::from(key.to_owned()));
-        self
     }
 
     /// It stays in the menu so the others do not move.
@@ -97,11 +89,6 @@ fn row(item: &Item, theme: &Theme) -> Div {
                 .text_color(paint(theme, Some(Token::InkMuted)))
                 .child(reason)
         }))
-        .children(
-            item.key
-                .as_ref()
-                .map(|key| div().ml_auto().child(KeyHint::new(key, theme))),
-        )
 }
 
 fn run(handler: Option<&OnClick>, window: &mut Window, cx: &mut App) {

@@ -119,12 +119,21 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
     )
 }
 
-/// What the threads read, plus the requests for the workspace list.
-fn watched(ws: Option<&str>) -> Vec<ViewKey> {
+/// What is read before anything changes: the views, plus those the title bar counts.
+fn startup(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
+        keys.extend([ViewKey::Checks, ViewKey::Worklist]);
+    }
+
+    keys
+}
+
+/// What the threads read, plus the requests for the workspace list.
+fn watched(ws: Option<&str>) -> Vec<ViewKey> {
+    let mut keys = startup(ws);
+    if ws.is_none() {
         keys.push(ViewKey::Review);
-        keys.extend([ViewKey::Worklist, ViewKey::Checks]);
     }
 
     keys
@@ -209,10 +218,9 @@ impl Worker {
     }
 
     fn read_all(&self) -> bool {
-        views(self.ws.as_deref())
+        startup(self.ws.as_deref())
             .into_iter()
             .all(|key| self.read(key))
-            && (self.ws.is_some() || self.read(ViewKey::Checks))
     }
 
     /// For the status bar; false once the window is gone.
@@ -518,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn the_workspace_list_watches_the_check_queue() {
+    fn the_workspace_list_watches_the_check_queue_for_its_count() {
         assert!(watched(None).contains(&ViewKey::Checks));
     }
 
@@ -537,6 +545,16 @@ mod tests {
 
         assert_eq!(
             [ViewKey::Requests, ViewKey::Proposals].map(|key| read.contains(&key)),
+            [true, true]
+        );
+    }
+
+    #[test]
+    fn the_title_bar_counts_are_read_at_startup() {
+        let read = startup(None);
+
+        assert_eq!(
+            [ViewKey::Checks, ViewKey::Worklist].map(|key| read.contains(&key)),
             [true, true]
         );
     }
@@ -642,7 +660,8 @@ mod tests {
                     | ViewKey::Requests
                     | ViewKey::Proposals
                     | ViewKey::Agent(_)
-                    | ViewKey::Checks,
+                    | ViewKey::Checks
+                    | ViewKey::Worklist,
                     _,
                 )
                 | Event::Stale(_)

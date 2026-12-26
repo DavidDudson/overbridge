@@ -13,6 +13,7 @@ use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
 use crate::pr_header::{self, CARD_ROW, ROW};
@@ -45,17 +46,16 @@ fn words(text: impl Into<String>, token: Token, theme: &Theme) -> impl IntoEleme
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct MergeButton<'a> {
+pub(crate) struct MergeButton {
     pub(crate) label: &'static str,
-    pub(crate) hint: &'a str,
     pub(crate) disabled: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
-    pub(crate) merge: Option<MergeButton<'a>>,
-    pub(crate) log_hint: Option<&'a str>,
+    pub(crate) merge: Option<MergeButton>,
+    pub(crate) failed_log: bool,
     pub(crate) log: Option<&'a PrLog>,
     pub(crate) apps: AppsBar<'a>,
 }
@@ -79,21 +79,19 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
     let Bar {
         open,
         merge,
-        log_hint,
+        failed_log,
         ..
     } = bar;
-    let log = log_hint.map(|hint| {
+    let log = failed_log.then(|| {
         let on_press = Rc::clone(on_press);
         Button::new("pr-failed-log", "Failed log", theme)
             .in_bar()
-            .hint(hint.to_owned())
             .on_click(move |_, window, cx| on_press(Press::FailedLog, window, cx))
     });
     let merge = merge.map(|merge| {
         let on_press = Rc::clone(on_press);
         Button::new("pr-merge", merge.label, theme)
             .in_bar()
-            .hint(merge.hint.to_owned())
             .disabled(merge.disabled)
             .on_click(move |_, window, cx| on_press(Press::Merge, window, cx))
     });
@@ -274,7 +272,10 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
     let (body, token) = match &log.state {
         State::Loading => ("Reading the log…", Token::InkMuted),
         State::Read(text) => (text.as_str(), Token::Ink),
-        State::Failed(why) => (why.as_str(), Token::StatusFailed),
+        State::Failed(why) => {
+            lines_view::fault(why);
+            ("Log unavailable", Token::InkMuted)
+        }
     };
 
     surface(div(), theme, radius::POPUP)
@@ -298,7 +299,6 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
                 .child(
                     Button::new("pr-log-close", "Close", theme)
                         .in_bar()
-                        .hint("esc".to_owned())
                         .on_click(move |_, window, cx| close(Press::CloseLog, window, cx)),
                 ),
         )

@@ -17,6 +17,7 @@ paths:
 
 - Read `timeout-seconds`, `timeout-rules`, `heavy-timeout-seconds`, `timeout-headroom`, `max-timeout-seconds`, `check-scope` and `priority-classes` only from the root config. A `--timeout-seconds` flag may only lower the limit.
 - Add every new scope refusal to `scopeRefusal` (`crates/ob-checkq/src/scope.rs`), never to `check()`, so a checked-out branch cannot loosen it.
+- Let only the cargo and `just` full-suite rules pass a `--changed` step and a detached holder; keep every other scope rule on them.
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
 - Refuse `sh -c` scripts that chain commands (`chain_refusal`, `crates/ob-checkq/src/command.rs`).
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.
@@ -32,6 +33,7 @@ paths:
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - Record a check answered from the pass or failure store as `check-reuse`; a `check` record is a command that ran.
 - In this repo's `check-inputs`, only exclude a path the gate cannot read, and pin it in `crates/ob/tests/repo_guards.rs`.
+- Layer timeouts so the outer one is longest: a workspace agent's Bash call (`bash_call_ms` in `ob-ws`) covers the longest check limit plus the wait, and the guard refuses a shorter one. Cut an agent's wait to fit that call, never below 30 s.
 - A detached holder keeps its place past `wait-seconds` and settles its wake on every exit but a signal (which the wake reports lost).
 - Deliver no wake result while there is no session, and count a finished but undelivered result as work that keeps the workspace.
 - Hold a wake result back only for a turn in progress. A live background shell is not one: deliver to that agent, and never icebox it.

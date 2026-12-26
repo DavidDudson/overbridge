@@ -398,7 +398,7 @@ mod tests {
       {"source":"bash","label":"overbridge status","count":80},
       {"source":"bash","label":"ws start","count":10},
       {"source":"check","label":"overbridge status","count":999},
-      {"source":"bash","label":"overbridge relaunch","count":5},
+      {"source":"bash","label":"overbridge app","count":5},
       {"source":"bash","label":"overbridge","count":7},
       {"source":"bash","label":"gh pr","count":500}]"#;
 
@@ -408,7 +408,7 @@ mod tests {
 
         assert_eq!(
             coverage(&[], &fake, "ob").unwrap(),
-            "tools cover 94.7% of the 95 overbridge calls that could move (90 covered, 5 not). 150 more are check/shell, which stay Bash\nabove 90%: the ban is the default\nnot covered: relaunch 5\n"
+            "tools cover 94.7% of the 95 overbridge calls that could move (90 covered, 5 not). 150 more are check/shell, which stay Bash\nabove 90%: the ban is the default\nnot covered: app 5\n"
         );
         assert_eq!(
             fake.1.borrow().join(" "),
@@ -418,7 +418,7 @@ mod tests {
 
     #[test]
     fn below_the_share_it_says_to_stay_at_nudge() {
-        let fake = Fake(r#"[{"source":"bash","label":"overbridge status","count":1},{"source":"bash","label":"overbridge relaunch","count":9}]"#.to_owned(), std::cell::RefCell::default());
+        let fake = Fake(r#"[{"source":"bash","label":"overbridge status","count":1},{"source":"bash","label":"overbridge app","count":9}]"#.to_owned(), std::cell::RefCell::default());
         let text = coverage(&["--hours", "24"], &fake, "ob").unwrap();
 
         assert_eq!(

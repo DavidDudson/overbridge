@@ -19,7 +19,7 @@ pub use dispatch::{Backend, Backends, Git};
 pub use gix_backend::GixGit;
 pub use prune::Tracked;
 pub use scratch::{drop_scratch_trees, registered_worktrees, trusted_scratch_root};
-pub use switch::{fetch, fetch_pull_head, is_branch_name, switch_to};
+pub use switch::{detach, fetch, fetch_pull_head, is_branch_name, switch_to};
 
 use std::path::Path;
 

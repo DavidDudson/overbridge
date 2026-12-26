@@ -2,6 +2,7 @@
 
 mod channel;
 pub mod collate;
+pub mod io;
 pub mod model;
 pub mod parse;
 pub mod ps;

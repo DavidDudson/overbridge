@@ -9,7 +9,6 @@ use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::{paint, ring_token, ringed};
-use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
 const PRIMARY_HOVER_OPACITY: f32 = 0.8;
@@ -89,7 +88,6 @@ pub(crate) struct Button {
     theme: Theme,
     variant: Variant,
     icon: Option<Lucide>,
-    hint: Option<SharedString>,
     disabled: bool,
     show_focus: bool,
     bar: bool,
@@ -110,7 +108,6 @@ impl Button {
             theme: theme.clone(),
             variant: Variant::Secondary,
             icon: None,
-            hint: None,
             disabled: false,
             show_focus: false,
             bar: false,
@@ -126,11 +123,6 @@ impl Button {
 
     pub(crate) const fn icon(mut self, icon: Lucide) -> Self {
         self.icon = Some(icon);
-        self
-    }
-
-    pub(crate) fn hint(mut self, key: impl Into<SharedString>) -> Self {
-        self.hint = Some(key.into());
         self
     }
 
@@ -210,18 +202,7 @@ impl RenderOnce for Button {
                 self.icon
                     .map(|icon| Icon::new(icon).with_size(px(f32::from(size::ICON)))),
             )
-            .child(self.label.clone())
-            .children(self.hint.map(|key| {
-                let ink = if self.variant == Variant::Primary && !self.disabled {
-                    Token::PrimaryInk
-                } else {
-                    Token::InkMuted
-                };
-                div()
-                    .typeset(text::READOUT)
-                    .text_color(colour(Some(ink)))
-                    .child(key)
-            }));
+            .child(self.label.clone());
         let button = gpui_component::button::Button::new(self.id)
             .custom(variant)
             .track_focus(&focus)

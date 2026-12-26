@@ -557,12 +557,13 @@
       }
     },
     "check-scope": {
-      "description": "How `overbridge check` treats a command that runs more than the branch changed: `nx run-many` with no -p or a -p list over max-projects, `nx affected --all`, a test or test:unit target or vitest/jest run with no --changed, --related or spec path, and --skip-nx-cache. Only allowed in the root config.yml, so a branch can't loosen it.",
+      "description": "How `overbridge check` treats a command that runs more than the branch changed: `nx run-many` with no -p or a -p list over max-projects, `nx affected --all`, a test or test:unit target or vitest/jest run with no --changed, --related or spec path, --skip-nx-cache, `cargo test|nextest|clippy --workspace` and a `just` recipe in full-suite-recipes. Only allowed in the root config.yml, so a branch can't loosen it.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "mode": { "description": "enforce refuses the command (exit 1); warn prints why and runs it; off skips the check. Default enforce.", "enum": ["enforce", "warn", "off"] },
-        "max-projects": { "description": "`nx run-many` with a longer -p/--projects list counts as unscoped. Default 5.", "type": "integer", "minimum": 1 }
+        "max-projects": { "description": "`nx run-many` with a longer -p/--projects list counts as unscoped. Default 5.", "type": "integer", "minimum": 1 },
+        "full-suite-recipes": { "description": "`just` recipes that run the whole suite; `overbridge check` counts one as unscoped. Default none.", "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     },
     "check-assertions": {

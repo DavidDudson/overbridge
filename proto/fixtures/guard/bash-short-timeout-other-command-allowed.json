@@ -1,0 +1,21 @@
+{
+  "name": "bash-short-timeout-other-command-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git status",
+      "timeout": 1000
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkCallMs": 1860000
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

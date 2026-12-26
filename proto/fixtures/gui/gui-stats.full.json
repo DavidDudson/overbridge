@@ -17,6 +17,8 @@
         "actioned": 2,
         "notActioned": 1,
         "pending": 1,
+        "left": 0,
+        "duplicates": 0,
         "byReason": {
           "incorrect-claim": 1
         },
@@ -33,6 +35,8 @@
         "actioned": 2,
         "notActioned": 1,
         "pending": 1,
+        "left": 0,
+        "duplicates": 0,
         "byReason": {
           "incorrect-claim": 1
         },
@@ -51,6 +55,8 @@
         "actioned": 2,
         "notActioned": 1,
         "pending": 1,
+        "left": 0,
+        "duplicates": 0,
         "byReason": {
           "incorrect-claim": 1
         },
@@ -69,6 +75,8 @@
         "actioned": 2,
         "notActioned": 1,
         "pending": 1,
+        "left": 0,
+        "duplicates": 0,
         "byReason": {
           "incorrect-claim": 1
         },

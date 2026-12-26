@@ -569,6 +569,13 @@ pub struct SidebarRow {
     /// The workspace's task counts; absent with no task list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<TaskCounts>,
+    /// Why the last removal failed, until the next one begins.
+    #[serde(
+        default,
+        rename = "removeError",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub remove_error: Option<String>,
     /// Inbox events nobody has read; zero is left out.
     #[serde(
         default,
@@ -1264,6 +1271,10 @@ pub struct StatsRow {
     pub actioned: u64,
     pub not_actioned: u64,
     pub pending: u64,
+    /// Findings left for the user.
+    pub left: u64,
+    /// Findings the aggregate dropped as duplicates of another reviewer's.
+    pub duplicates: u64,
     pub by_reason: BTreeMap<String, u64>,
     pub overlapping: u64,
     pub unique: u64,
