@@ -33,6 +33,7 @@ mod diff_ws;
 mod explore_sync;
 mod gh;
 mod git;
+mod handoff;
 mod inbox;
 mod item;
 mod local_review;
@@ -113,6 +114,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["task"],
     &["inbox"],
     &["ahead"],
+    &["handoff"],
     &["prereqs"],
     &["skill"],
     &["item", "view"],
@@ -332,6 +334,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
+        ["handoff", rest @ ..] => handoff::run(env, rest, io),
         ["task", rest @ ..] => task::run(env, rest, io),
         ["inbox", rest @ ..] => inbox::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
@@ -391,6 +394,7 @@ mod tests {
         for route in ROUTES.iter().filter(|result| {
             ![
                 "gh",
+                "handoff",
                 "phase",
                 "task",
                 "ahead",

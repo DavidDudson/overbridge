@@ -1067,6 +1067,60 @@
             }
           },
           {
+            "name": "handoff_latest",
+            "description": "The workspace's newest handoff and whether each repo still matches its State table.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "list": {
+                  "type": "boolean",
+                  "description": "List the five newest instead [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "handoff_new",
+            "description": "Create a handoff file with the State table filled from the checkouts; prints its path.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "description": "context or manual (default manual) [string, e.g. \"context\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "handoff_picked_up",
+            "description": "Mark a handoff as picked up.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "Handoff file name or path (default: the newest) [string, e.g. \"20261226-1030-abcd1234.md\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "plan_page",
             "description": "Check a plan manifest is ready to approve (designs, example contracts, benchmark baselines, a short essence), then render it beside the manifest as plan.html for the artifact tool to publish.",
             "inputSchema": {

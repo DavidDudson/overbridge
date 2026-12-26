@@ -238,6 +238,9 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings across all workspaces' panels (default 30 days)
   overbridge findings taxonomy|ingest|dispose|add|link|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
                                         (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
+  overbridge handoff latest [--list]            the newest handoff and whether each repo still matches it, as JSON
+  overbridge handoff new [--reason context|manual]   create a handoff with the State table filled; prints its path
+  overbridge handoff picked-up [file]           mark a handoff (default the newest) as read
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
   overbridge sync-main --check                  report status, onlyMine, staleBase and safeToForce without merging
