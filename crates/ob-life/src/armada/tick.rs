@@ -209,6 +209,18 @@ fn room(ctx: &Ctx<'_>) -> Result<usize, Failure> {
     Ok(cap_for(max, &read_pressure(ctx.obd)))
 }
 
+/// How many more workspaces the machine takes before it passes the ideal of `armada`'s repos.
+fn slots(ctx: &Ctx<'_>, armada: &Armada) -> usize {
+    crate::capacity::load(ctx, &repos_of(armada)).map_or(usize::MAX, |(busy, limit)| {
+        usize::try_from(limit.ideal.saturating_sub(busy)).unwrap_or(usize::MAX)
+    })
+}
+
+/// The repos `armada`'s items are in.
+pub(super) fn repos_of(armada: &Armada) -> Vec<&str> {
+    armada.items.iter().map(|item| item.repo.as_str()).collect()
+}
+
 /// Tell `ws` something once; a next-stack message also thaws a blocked workspace.
 fn tell(ctx: &Ctx<'_>, ws: &str, (id, body): (&str, &str)) -> Result<(), Failure> {
     let once = Once {
@@ -611,6 +623,7 @@ fn pass(
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
     let limits = Limits {
         max_parallel: room(ctx)?,
+        open: slots(ctx, &armada),
         repo: &repo,
     };
 

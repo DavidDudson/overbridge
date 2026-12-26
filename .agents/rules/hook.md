@@ -69,6 +69,8 @@ paths:
 - Block a turn that ends on a plain-text question once with `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`.
 - While a card waits on `AskUserQuestion`, only that tool's own `PostToolUse`, a new prompt or a turn end may leave `waiting`. A script's or subagent's other calls finish while the question is open.
 
+- Raise a permission prompt, never a block, for an agent's `start` or `new` past `max-workspaces` (`crates/ob-guard/src/capacity.rs`); a block wins over it. The hook reads only `<meta>/capacity.json`, never the history, and only for those calls.
+
 - Keep `missing_path.rs` pure over an injected path reader.
 - Record only the cause in the failure record (`error: not found (relative)`), never the path. A `gone` path under the scratch folder or a build-output folder records `gone (scratch)` or `gone (generated)`.
 - Add a new cause to `missing_path.rs` with a test case.

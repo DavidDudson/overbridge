@@ -8894,6 +8894,14 @@
     }
   },
   {
+    "name": "max workspaces bad",
+    "kind": "root",
+    "yaml": "max-workspaces: 0\n",
+    "expect": {
+      "err": "config.yml:\n  max-workspaces: expected dynamic, off or a positive integer"
+    }
+  },
+  {
     "name": "unknown key",
     "kind": "root",
     "yaml": "wat: 1\n",
@@ -15550,7 +15558,7 @@
     "kind": "root",
     "yaml": "rust:\n  hook: on\n",
     "expect": {
-      "err": "config.yml:\n  rust: unknown key (allowed: version, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)"
+      "err": "config.yml:\n  rust: unknown key (allowed: version, max-workspaces, defaults, owners, repos, skill-extensions, persona-dirs, guard, github-orgs, priority-classes, agent, agent-rules, agent-launch, agent-roles, cpu-priority, reap, agent-gate, mods-dir, bundled-mods, tmux-conf, prices, perf, timeouts, watch, review-env, reclaim, gh-bulk, native-tools, request, logs, working-hours, check-wake, decorators, bindings, pty)"
     }
   },
   {

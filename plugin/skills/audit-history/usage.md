@@ -8,6 +8,7 @@ Run as tool calls in one script. Big replies are saved to a file: read it with `
 
 ```sh
 overbridge history --hours 168 --by total --json      # time split, tools, bash classes, skills, checks, groups, tokens, compaction, subagents
+overbridge history --by capacity --json               # active workspaces each repo runs well (ideal, max, wait by count)
 overbridge history --hours 168 --by queue --json      # check-queue wait by cause (queue, headOfLine, heavy, cpu, memory), per hour, maxParallel
 overbridge history --hours 168 --by context --json    # context added per tool and per load source (skill/agent listings, memory, nested rules, hooks)
 overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls

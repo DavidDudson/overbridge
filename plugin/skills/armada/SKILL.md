@@ -41,4 +41,4 @@ Write it to `<root>/.overbridge/orchestration/plans/<name>.json`, the one folder
 
 ## 5. Afterwards
 
-Use the `armada_*` tools. `armada_status` shows where each item is. `armada_add`, `armada_drop` and `armada_dep` change the list, `armada_retry` restarts a stalled item, `armada_pause` holds new starts and `armada_resume` releases them. The watch drives it; `armada_tick` runs one pass now.
+Use the `armada_*` tools. `armada_status` shows where each item is. `armada_add`, `armada_drop` and `armada_dep` change the list, `armada_retry` restarts a stalled item, `armada_pause` holds new starts and `armada_resume` releases them. The watch drives it; `armada_tick` runs one pass now. No pass starts or thaws an item while the machine is at its ideal workspace count (`max-workspaces`); `armada_status` says when it is holding.

@@ -176,6 +176,8 @@ pub(crate) fn create_workspace(
         if matches!(origin, Origin::Fresh(_)) {
             drop(names::forget(&ctx.env.meta(), name));
         }
+    } else {
+        crate::capacity::warn(ctx, repos);
     }
 
     finished

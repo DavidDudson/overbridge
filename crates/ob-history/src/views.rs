@@ -23,21 +23,24 @@ use crate::store::{Files, Logs};
 use crate::{
     asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
 };
-use crate::{perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
+use crate::{
+    capacity, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
+};
 
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 28] = [
+const VIEWS: [&str; 29] = [
     "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
     "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns",
-    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks", "",
+    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks", "capacity", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 19] = [
+const PORTED: [&str; 20] = [
     "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs",
     "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
+    "capacity",
 ];
 
 /// The usage gap when no deps file says otherwise.
@@ -625,6 +628,29 @@ fn by_records(
     out
 }
 
+/// `--by capacity`: how many workspaces each repo runs well. It always reads every workspace, and saves what it shows.
+fn by_capacity(opts: &Options, env: &Env<'_>) -> Result<Printed, HistoryError> {
+    let report = capacity::compute(&read(env, None)?, env.now);
+    let mut out = Printed::default();
+
+    if let Err(fault) = capacity::save(env.meta, &report) {
+        out.err = format!("overbridge: {fault}\n");
+    }
+    if opts.json {
+        out.out = format!("{}\n", pretty(&report));
+    } else {
+        let text = capacity::lines(&report);
+
+        if text.is_empty() {
+            out.out.push_str("no check runs in the last 7 days\n");
+        } else {
+            lines(&mut out.out, &text);
+        }
+    }
+
+    Ok(out)
+}
+
 /// `--idle`: the claimed workspaces with no turn in `perf.idle-days` days.
 fn idle_view(opts: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
     let last = |ws: &str| {
@@ -740,6 +766,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     }
     if matches!(by, Some("usage" | "machine")) {
         return Ok(Ran::Printed(by_usage(opts, env, since)));
+    }
+    if by == Some("capacity") {
+        return Ok(Ran::Printed(by_capacity(opts, env)?));
     }
     let all = read(env, opts.ws.as_deref())?;
     if by == Some("prs") {
