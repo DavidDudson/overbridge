@@ -226,6 +226,7 @@ pub struct DiffPane {
     note: Option<String>,
     draft: Option<Comment>,
     reply: Option<Reply>,
+    unposted: Option<(String, String)>,
     sending: Vec<Comment>,
 }
 
@@ -254,6 +255,7 @@ impl DiffPane {
             note: None,
             draft: None,
             reply: None,
+            unposted: None,
             sending: Vec::new(),
         }
     }
@@ -381,6 +383,7 @@ impl DiffPane {
                 if let Some(reply) = self.reply.take()
                     && !reply.body.trim().is_empty()
                 {
+                    self.unposted = Some((reply.thread.clone(), reply.body.clone()));
                     self.effects.push(Effect::ThreadReply {
                         thread: reply.thread,
                         about: reply.about,
@@ -400,15 +403,30 @@ impl DiffPane {
         let thread = at.thread.id.clone();
         let about = format!("{} {}", at.repo, at.thread.path).replace(char::is_control, " ");
         if command == Command::Reply {
+            let body = self
+                .unposted
+                .as_ref()
+                .filter(|(kept, _)| *kept == thread)
+                .map_or_else(String::new, |(_, body)| body.clone());
             self.reply = Some(Reply {
                 thread,
                 about,
-                body: String::new(),
+                body,
             });
         } else if !at.thread.resolved {
             self.effects.push(Effect::ThreadResolve { thread, about });
         }
         self.keep_in_view();
+    }
+
+    pub fn replied(&mut self, thread: &str) {
+        if self
+            .unposted
+            .as_ref()
+            .is_some_and(|(kept, _)| kept == thread)
+        {
+            self.unposted = None;
+        }
     }
 
     pub fn sent(&mut self, accepted: bool) {
@@ -1470,10 +1488,7 @@ mod tests {
         pane.take_effects()
     }
 
-    #[test]
-    fn a_thread_takes_a_reply_and_a_resolve_that_only_ask() {
-        use ob_gui_api::Modifiers;
-
+    fn threaded() -> DiffPane {
         let text = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
         let mut pane = DiffPane::new(
             ob_diff::parse_diff(text).expect("diff"),
@@ -1495,6 +1510,14 @@ mod tests {
             thread,
         };
         pane.set_threads(Threads::new(vec![item], vec!["acme/api#1".to_owned()]));
+        pane
+    }
+
+    #[test]
+    fn a_thread_takes_a_reply_and_a_resolve_that_only_ask() {
+        use ob_gui_api::Modifiers;
+
+        let mut pane = threaded();
         let press = |pane: &mut DiffPane, name: &str, modifiers| {
             pane.key(&Key {
                 name: name.to_owned(),
@@ -1524,6 +1547,28 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_reply_is_kept_until_it_is_posted() {
+        let mut pane = threaded();
+        let none = ob_gui_api::Modifiers::NONE;
+        while !pane.state().on_thread() {
+            press(&mut pane, "j", none);
+        }
+        press(&mut pane, "r", none);
+        typed(&mut pane, "ok");
+        pane.write("enter", None);
+        pane.take_effects();
+
+        press(&mut pane, "r", none);
+        pane.write("enter", None);
+        let kept = pane.take_effects().len();
+        pane.replied("T1");
+        press(&mut pane, "r", none);
+        pane.write("enter", None);
+
+        assert_eq!((kept, pane.take_effects().len()), (1, 0));
     }
 
     #[test]

@@ -17,6 +17,7 @@ pub(crate) struct Ask {
     pub(crate) confirm: &'static str,
     pub(crate) said: String,
     pub(crate) call: ActionCall,
+    pub(crate) replying: Option<String>,
 }
 
 type Read = (
@@ -398,6 +399,13 @@ impl ReviewDiff {
         self.take_copy();
     }
 
+    pub(crate) fn wrote(&mut self, replied: Option<&str>) {
+        if let (Some(thread), Some(pane)) = (replied, &mut self.pane) {
+            pane.replied(thread);
+        }
+        self.stale();
+    }
+
     pub(crate) const fn take_ask(&mut self) -> Option<Ask> {
         self.ask.take()
     }
@@ -436,6 +444,7 @@ impl ReviewDiff {
                         confirm: "Post reply",
                         call: ActionCall::thread_reply(&thread, &body),
                         said: format!("{about}: {body}"),
+                        replying: Some(thread),
                     });
                     copied
                 }
@@ -445,6 +454,7 @@ impl ReviewDiff {
                         confirm: "Resolve",
                         call: ActionCall::thread_resolve(&thread),
                         said: about,
+                        replying: None,
                     });
                     copied
                 }

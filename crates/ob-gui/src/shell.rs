@@ -4032,16 +4032,25 @@ impl Shell {
         };
         let shell = cx.entity().downgrade();
         let call = ask.call;
+        let replying = ask.replying;
         let said = SharedString::from(ask.said);
         ConfirmDialog::new(ask.title, "It is posted as you.", ask.confirm)
             .body(move || div().child(said.clone()).into_any_element())
             .on_confirm(move |_, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.send_thread_write(&call, cx));
+                let replying = replying.clone();
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.send_thread_write(&call, replying, cx);
+                });
             })
             .open(&self.theme, window, cx);
     }
 
-    fn send_thread_write(&mut self, call: &ActionCall, cx: &mut Context<'_, Self>) {
+    fn send_thread_write(
+        &mut self,
+        call: &ActionCall,
+        replying: Option<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
         let pending = match self.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
             Err(message) => {
@@ -4057,7 +4066,7 @@ impl Shell {
                 .await;
             this.update(cx, |shell, cx| {
                 match sent {
-                    Ok(()) => shell.review_diff.stale(),
+                    Ok(()) => shell.review_diff.wrote(replying.as_deref()),
                     Err(message) => shell.notice = Some(message),
                 }
                 cx.notify();
