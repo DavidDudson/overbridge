@@ -4,7 +4,7 @@ use std::io::Write as _;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    match ob_mcp::run_child() {
+    match ob_mcp::run_child(ob_history_native::serve_cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             // stdout carries the protocol, so the reason goes to stderr
