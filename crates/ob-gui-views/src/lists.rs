@@ -60,6 +60,8 @@ fn joined(row: ViewLine) -> ViewLine {
 }
 
 /// Ranked by the server.
+const HIDDEN: &str = "that ticket is hidden by a filter or a fold";
+
 #[derive(Debug)]
 pub struct WorklistPane {
     slot: Slot<Worklist>,
@@ -205,12 +207,37 @@ impl WorklistPane {
         let list = self.slot.model()?;
 
         self.shown(list).get(self.cursor).map(|row| {
-            let mut detail = work_detail::detail(list, row);
-            detail.lines.extend(self.starts.notes(row.work));
+            let mut detail = work_detail::detail(list, row, self.now_ms);
+            detail
+                .lines
+                .extend(self.starts.notes(row.work).into_iter().map(Into::into));
             detail.start = self.starts.buttons(row.work);
 
             detail
         })
+    }
+
+    fn forget_hidden(&mut self) {
+        if self.refused.as_deref() == Some(HIDDEN) {
+            self.refused = None;
+        }
+    }
+
+    pub fn select_key(&mut self, key: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        let found = self
+            .shown(list)
+            .iter()
+            .position(|row| row_key(row.work) == key);
+        match found {
+            Some(index) => {
+                self.cursor = index;
+                self.refused = None;
+            }
+            None => self.refused = Some(HIDDEN.to_owned()),
+        }
     }
 
     pub fn sort_by(&mut self, column: &str) {
@@ -399,6 +426,7 @@ impl WorklistPane {
     }
 
     fn reselect(&mut self, key: Option<&str>) {
+        self.forget_hidden();
         if let Some(list) = self.slot.model() {
             self.cursor = selected_after(&self.shown(list), key, self.cursor);
         }
@@ -530,6 +558,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         } else if let Some(by) = delta(&name) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
+            self.forget_hidden();
         } else if !self.act(&name) {
             return KeyOutcome::Ignored;
         }
@@ -1171,6 +1200,31 @@ mod tests {
     }
 
     #[test]
+    fn jumping_moves_to_a_shown_ticket_and_says_when_it_is_hidden() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+
+        pane.select_key("https://example.test/2");
+        assert_eq!(pane.cursor(), 1);
+
+        pane.set_filter("second");
+        pane.select_key("app#1");
+
+        assert_eq!(
+            texts(&pane.lines()).first().map(String::as_str),
+            Some("! that ticket is hidden by a filter or a fold")
+        );
+
+        pane.set_filter("");
+
+        assert!(
+            !texts(&pane.lines())
+                .iter()
+                .any(|line| line.starts_with('!'))
+        );
+    }
+
+    #[test]
     fn chip_keys_toggle_and_the_slash_asks_for_the_filter_once() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(WORKLIST));
@@ -1509,7 +1563,7 @@ mod tests {
         let why = "! could not start app#7 in app: branch claimed by w2";
         assert_eq!(above(&pane), [why]);
         let panel = pane.detail().map_or_default(|detail| detail.lines);
-        assert_eq!(panel.last().map(|line| line.text.as_str()), Some(why));
+        assert_eq!(panel.last().map(|line| line.span.text.as_str()), Some(why));
 
         press(&mut pane, &["n"]);
         assert_eq!(pane.take_call(), Some(start_call("app", "7")));
