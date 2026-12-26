@@ -1449,6 +1449,11 @@
           "name": "tech-debt",
           "description": "File under the tech-debt container",
           "type": "boolean"
+        },
+        {
+          "name": "label",
+          "description": "Labels, comma-separated",
+          "type": "string"
         }
       ],
       "readOnly": false,
@@ -2285,6 +2290,11 @@
           "name": "check",
           "description": "Check name",
           "type": "string"
+        },
+        {
+          "name": "pr",
+          "description": "PR number, for a PR other than the branch's",
+          "type": "number"
         }
       ],
       "readOnly": false,

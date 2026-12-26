@@ -29,7 +29,7 @@ A diff that mixes a comment into a code change is code. Keep the comment out of 
 
 - A change you have not made yet: write it as a unified diff of **one file** in the current repo or folder. Pass `dir` for another one, such as a dotfiles repo. Read the file as it is now first, so the context lines match. Then call `propose_add` with `diff` and `why` (what the user gains; they read it beside the diff). A diff you wrote to a file in your scratch folder goes in `patch`. Do not edit the file: nothing is applied until the user approves.
 - A change already in the working tree (a doc edit made earlier in the session): send `git diff -- <file>` with `applied: true`. Approving keeps it, denying reverts it.
-- Comments (the last step before shipping, when `approvals.comments` is `true`): read `comments.md` (beside this file) and follow it. It gates on that, picks the few comments worth adding, and writes the proposals file. It calls `propose_add_comments` with it, then comes back to steps 2 to 4 here.
+- Comments (the last step before shipping, when `approvals.comments` is `true`): read `comments.md` (beside this file) and follow it. It gates on that, picks the few comments worth adding, and writes the proposals file. It calls `propose_add_comments` with it, then comes back to steps 2 and 3 here; it leaves the commit to the caller.
 
 One proposal per file and topic; several small ones review faster than one large one. A refusal names the reason (code, a diff that does not apply): fix that and submit again.
 

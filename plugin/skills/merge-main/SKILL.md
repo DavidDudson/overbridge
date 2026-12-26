@@ -96,7 +96,8 @@ Stage each file as you finish. Then run `rg -n '^(<<<<<<<|=======|>>>>>>>)' .` t
 Run the repo's checks on what changed (`overbridge config get commands.typecheck`, `commands.test`; unset means none). Run each through `overbridge check <repo> -- <command>`.
 
 - Exit 124 is the hard time limit: split it into smaller, tighter-scoped checks.
-- Exit 137 is a CPU stall, and 75 means no turn: report it, do not retry in a loop.
+- Exit 137 is a CPU stall: report it, do not retry in a loop.
+- On exit 75, follow `../ship-pr/check.md`.
 
 **Merge:** run `git commit` (default message, no AI attribution), then a plain `git push`. If rejected, fetch and merge again; never force.
 

@@ -1,6 +1,6 @@
 # Comments mode: recommend comments
 
-Where comments need approval, add none while you work. This step is the one place a comment can still get in. Propose the few that earn their place; write only those the user approves.
+Where comments need approval, add none while you work. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`. This step is the one place a comment can still get in. Propose the few that earn their place; write only those the user approves.
 
 ## 1. Gate
 

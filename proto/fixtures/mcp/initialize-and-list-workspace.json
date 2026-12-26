@@ -1183,6 +1183,10 @@
                 "tech-debt": {
                   "type": "boolean",
                   "description": "File under the tech-debt container [boolean, e.g. true]"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Labels, comma-separated [string]"
                 }
               },
               "required": [],
@@ -2183,6 +2187,17 @@
                 "check": {
                   "type": "string",
                   "description": "Check name [string, e.g. \"build\"]"
+                },
+                "pr": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "PR number, for a PR other than the branch's [number or numeric string]"
                 }
               },
               "required": [],
