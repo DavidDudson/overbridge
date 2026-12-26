@@ -348,7 +348,7 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Card, Ci, Claim, Face, LastTurn, Progress};
+    use ob_gui_api::{Activity, Card, Ci, Claim, Face, LastTurn, Progress, StepList};
     use pretty_assertions::assert_eq;
 
     use super::{HoverLook, turn_line};
@@ -379,6 +379,28 @@ mod tests {
             ci,
             failing: failing.iter().map(|&name| name.to_owned()).collect(),
         }
+    }
+
+    #[test]
+    fn a_step_list_takes_the_place_of_the_stages() {
+        let steps = StepList {
+            done: 1,
+            total: 2,
+            rows: Vec::new(),
+        };
+        let face = Face {
+            progress: Some(Progress {
+                cells: vec!["done".to_owned(); 16],
+                current: "check".to_owned(),
+                mergeable: false,
+                closed: false,
+            }),
+            steps: Some(steps.clone()),
+            ..Face::default()
+        };
+        let look = HoverLook::of(&card(Vec::new(), face));
+
+        assert_eq!((look.stages.is_empty(), look.steps), (true, Some(steps)));
     }
 
     #[test]
