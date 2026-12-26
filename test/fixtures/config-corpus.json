@@ -5284,6 +5284,126 @@
     }
   },
   {
+    "name": "root: check-scope full-suite recipes",
+    "kind": "repo",
+    "yaml": "check-scope:\n  mode: warn\n  max-projects: 9\n  full-suite-recipes: [test-all]\n",
+    "root": true,
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 120,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 2,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ]
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ]
+        },
+        "checkScope": {
+          "mode": "warn",
+          "maxProjects": 9,
+          "fullSuiteRecipes": [
+            "test-all"
+          ]
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": true,
+          "approve": "ask",
+          "plan": true
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": []
+      }
+    }
+  },
+  {
     "name": "partial root: check-scope",
     "kind": "repo",
     "yaml": "check-scope:\n  mode: warn\n  max-projects: 9\n",
@@ -5642,7 +5762,7 @@
     "yaml": "check-scope:\n  mode: sometimes\n  max-projects: 0\n  wat: 1\n",
     "root": true,
     "expect": {
-      "err": "f.yml:\n  check-scope.wat: unknown key (allowed: mode, max-projects)\n  check-scope.mode: expected one of enforce, warn, off (got \"sometimes\")\n  check-scope.max-projects: expected a whole number from 1 up (got 0)"
+      "err": "f.yml:\n  check-scope.wat: unknown key (allowed: mode, max-projects, full-suite-recipes)\n  check-scope.mode: expected one of enforce, warn, off (got \"sometimes\")\n  check-scope.max-projects: expected a whole number from 1 up (got 0)"
     }
   },
   {
@@ -5652,7 +5772,7 @@
     "root": true,
     "partial": true,
     "expect": {
-      "err": "f.yml:\n  check-scope.wat: unknown key (allowed: mode, max-projects)\n  check-scope.mode: expected one of enforce, warn, off (got \"sometimes\")\n  check-scope.max-projects: expected a whole number from 1 up (got 0)"
+      "err": "f.yml:\n  check-scope.wat: unknown key (allowed: mode, max-projects, full-suite-recipes)\n  check-scope.mode: expected one of enforce, warn, off (got \"sometimes\")\n  check-scope.max-projects: expected a whole number from 1 up (got 0)"
     }
   },
   {
@@ -5661,7 +5781,7 @@
     "yaml": "check-scope: x\n",
     "root": true,
     "expect": {
-      "err": "f.yml:\n  check-scope: expected a mapping with mode, max-projects"
+      "err": "f.yml:\n  check-scope: expected a mapping with mode, max-projects, full-suite-recipes"
     }
   },
   {
@@ -5671,7 +5791,7 @@
     "root": true,
     "partial": true,
     "expect": {
-      "err": "f.yml:\n  check-scope: expected a mapping with mode, max-projects"
+      "err": "f.yml:\n  check-scope: expected a mapping with mode, max-projects, full-suite-recipes"
     }
   },
   {

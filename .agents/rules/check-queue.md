@@ -17,6 +17,7 @@ paths:
 
 - Read `timeout-seconds`, `timeout-rules`, `heavy-timeout-seconds`, `timeout-headroom`, `max-timeout-seconds`, `check-scope` and `priority-classes` only from the root config. A `--timeout-seconds` flag may only lower the limit.
 - Add every new scope refusal to `scopeRefusal` (`crates/ob-checkq/src/scope.rs`), never to `check()`, so a checked-out branch cannot loosen it.
+- Let only the cargo and `just` full-suite rules pass a `--changed` step and a detached holder; keep every other scope rule on them.
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
 - Refuse `sh -c` scripts that chain commands (`chain_refusal`, `crates/ob-checkq/src/command.rs`).
 - Look up ticket owners in one batch per poll, never one `ps` per ticket.

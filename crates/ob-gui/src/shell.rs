@@ -541,12 +541,7 @@ impl Shell {
     ) -> bool {
         let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
-            writeln!(
-                std::io::stderr(),
-                "ob-gui: editor {}: {message}",
-                file.display()
-            )
-            .unwrap_or_default();
+            log::warn!("editor {}: {message}", file.display());
             self.notice = Some(format!("Editor did not start: {message}"));
             return false;
         }
@@ -654,8 +649,7 @@ impl Shell {
         self.shells.insert(workspace.clone());
         self.focus_tab(window, cx);
         if let Err(message) = self.terminals.resume_in_shell(&workspace) {
-            writeln!(std::io::stderr(), "ob-gui: resume {workspace}: {message}")
-                .unwrap_or_default();
+            log::warn!("resume {workspace}: {message}");
         }
     }
 
@@ -2908,7 +2902,7 @@ impl Shell {
             return;
         }
         if let ListState::Failed(text) = &state {
-            writeln!(std::io::stderr(), "ob-gui: {text}").unwrap_or_default();
+            log::warn!("{text}");
         }
         self.list_state = state;
         cx.notify();

@@ -835,6 +835,10 @@ deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.
 - a `test` or `test:unit` target (nx target or package script), or a vitest or jest run, with
 no `--changed`, `--related`, narrow `--include` glob or spec file path
 - `--skip-nx-cache` or `NX_SKIP_NX_CACHE`
+- `cargo test`, `cargo nextest` or `cargo clippy` with `--workspace` or `--all`; scope with `-p <package>`
+- a `just` recipe named in `full-suite-recipes`
+
+The commands `check --changed` runs itself are not held to these two, so a change that reaches every package still runs.
 
 The scope check reads through env
 prefixes, `sh -c`/`bash -c`, `npx`, `pnpm exec`, `pnpm dlx`, `pnpm nx`, `timeout` and `nice`. The guard and `overbridge check` refuse `npx`, `bunx`, `pnpx`, `pnpm dlx`, `yarn dlx`, `bun x` and `npm exec`: an agent that thinks it needs one must ask the user. The refusal names the
@@ -851,6 +855,7 @@ defaults:
   check-scope:
     mode: enforce      # enforce (default) refuses; warn prints the message and runs the command; off skips the check
     max-projects: 5    # nx run-many -p lists longer than this count as unscoped
+    full-suite-recipes: []    # just recipes that run everything, e.g. [test-all]; default none
 ```
 
 1. **Queue.** Each call writes a ticket in `.overbridge/check-queue/`. Tickets start by priority class (see
