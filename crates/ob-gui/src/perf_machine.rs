@@ -16,7 +16,8 @@ const PER_ROW: usize = 2;
 fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut Window) {
     let left = f32::from(bounds.origin.x);
     let width = f32::from(bounds.size.width) - perf_graph::STROKE;
-    let bottom = f32::from(bounds.origin.y) + f32::from(bounds.size.height) - perf_graph::STROKE / 2.0;
+    let bottom =
+        f32::from(bounds.origin.y) + f32::from(bounds.size.height) - perf_graph::STROKE / 2.0;
     let height = f32::from(bounds.size.height) - perf_graph::STROKE;
     let at = |(across, up): (f32, f32)| -> Point<Pixels> {
         point(
@@ -28,7 +29,11 @@ fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut 
         return;
     };
     let start = at(*first);
-    let thickness = if rest.is_empty() { perf_graph::DOT } else { perf_graph::STROKE };
+    let thickness = if rest.is_empty() {
+        perf_graph::DOT
+    } else {
+        perf_graph::STROKE
+    };
     let mut path = PathBuilder::stroke(px(thickness));
     path.move_to(start);
     if rest.is_empty() {

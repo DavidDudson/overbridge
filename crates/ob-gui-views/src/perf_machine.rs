@@ -218,7 +218,11 @@ mod tests {
             shown,
             [
                 ("CPU", "2%".to_owned(), "avg 1%  p95 2%  max 3%".to_owned()),
-                ("Memory", "3%".to_owned(), "avg 40%  p95 50%  max 60%".to_owned()),
+                (
+                    "Memory",
+                    "3%".to_owned(),
+                    "avg 40%  p95 50%  max 60%".to_owned()
+                ),
                 ("Load", "0.5".to_owned(), "no data".to_owned()),
                 (
                     "Memory pressure",
@@ -243,8 +247,14 @@ mod tests {
             [
                 ("Swap used", "avg 0%, max 0%".to_owned()),
                 ("Lowest available memory", "100K of 16M".to_owned()),
-                ("Time under pressure", "10ms (1% of covered time)".to_owned()),
-                ("Samples covered", "1.0s (2 samples), last 0s ago".to_owned()),
+                (
+                    "Time under pressure",
+                    "10ms (1% of covered time)".to_owned()
+                ),
+                (
+                    "Samples covered",
+                    "1.0s (2 samples), last 0s ago".to_owned()
+                ),
             ]
         );
     }

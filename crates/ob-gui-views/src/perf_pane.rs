@@ -86,10 +86,7 @@ impl PerfView {
 
     #[must_use]
     pub const fn windowed(self) -> bool {
-        !matches!(
-            self,
-            Self::Procs | Self::Checks | Self::Findings
-        )
+        !matches!(self, Self::Procs | Self::Checks | Self::Findings)
     }
 
     fn next(self) -> Self {
