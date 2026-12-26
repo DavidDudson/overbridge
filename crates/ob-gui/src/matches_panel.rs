@@ -4,12 +4,12 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb,
+    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Rgba,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::Matches;
+use ob_gui_views::{GuessLine, LEVELS, LevelLine, Matches};
 
 use crate::controls::button::{Button, Variant};
 
@@ -17,7 +17,7 @@ pub(crate) fn matches_panel(
     matches: Matches,
     width: Option<f32>,
     theme: &Theme,
-    answer: impl Fn(&str, &str, bool, &mut Window, &mut App) + 'static,
+    answer: impl Fn(&GuessLine, bool, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let answer = Rc::new(answer);
     let ink = |token: Token| rgb(theme.color(token).hex());
@@ -31,11 +31,11 @@ pub(crate) fn matches_panel(
         .map(|(index, guess)| {
             let button = |label: &'static str, link: bool| {
                 let answer = Rc::clone(&answer);
-                let (item, blocker) = (guess.blocked.clone(), guess.blocker.clone());
+                let guess = guess.clone();
 
                 Button::new(format!("matches-{label}-{index}"), label, theme)
                     .variant(Variant::Secondary)
-                    .on_click(move |_, window, cx| answer(&item, &blocker, link, window, cx))
+                    .on_click(move |_, window, cx| answer(&guess, link, window, cx))
             };
 
             div()
@@ -58,7 +58,7 @@ pub(crate) fn matches_panel(
                     div()
                         .flex()
                         .gap(px(f32::from(space::S6)))
-                        .child(button("Link", true))
+                        .child(button("Link them", true))
                         .child(button("Not blocked", false)),
                 )
         });
@@ -91,9 +91,34 @@ pub(crate) fn matches_panel(
         .border_l_1()
         .border_color(ink(Token::Line))
         .child(line("Levels and matches".to_owned(), Token::InkBright))
+        .child(level_row(
+            &LevelLine {
+                graph: "In the graph",
+                jira: "Jira",
+                github: "GitHub",
+            },
+            ink(Token::InkMuted),
+        ))
+        .children(LEVELS.iter().map(|level| level_row(level, ink(Token::Ink))))
         .child(line(format!("{count} to check"), Token::InkMuted))
         .children(guesses)
         .child(line("Same ticket".to_owned(), Token::InkBright))
         .children(joined)
         .into_any_element()
+}
+
+/// One row of the level table: the graph's word, then what each tracker calls it.
+fn level_row(level: &LevelLine, ink: Rgba) -> impl IntoElement {
+    let cell = |text: &'static str, share: f32| {
+        div().flex_basis(relative(share)).min_w(px(0.0)).child(text)
+    };
+
+    div()
+        .flex()
+        .flex_none()
+        .gap(px(f32::from(space::S6)))
+        .text_color(ink)
+        .child(cell(level.graph, 0.2))
+        .child(cell(level.jira, 0.35))
+        .child(cell(level.github, 0.45))
 }
