@@ -47,6 +47,7 @@ paths:
 - Reap: leave every process alone when the state is not a mapping. Count an unreadable workspace folder as held. Write `reap-pending.json` and `reap.log` as its readers expect.
 - Reclaim: store the state before running any step; continue stopped pids before killing a tree (TERM, grace, KILL); a dry run touches nothing. A browser panel (command line holds `--class=overbridge-browser-`) is killed whole before any other victim and is never stopped or reniced. On exit continue every recorded sleeper (`Ticker::retire`).
 - Keep the restart state of pressure (counters, sleepers, paused) and CPU priority (background pids) in `reclaim.json`, under `pressure` and `background`; write it only through `patch_doc` (`pressure_state.rs`).
+- Ask for no user question in the notice for a stopped process: it resumes by itself. For a killed process that is not a check, have the agent report it in its reply and ask only when it cannot go on.
 - Keep `proto/fixtures/{webhook,reap,priority,reclaim,watch}/cases.json` the source of truth, edited by hand with the Rust rule; the `*_golden.rs` tests in `crates/obd/tests` replay them.
 - Keep `tests/prlist_points.rs` green: it pins the GitHub points of a simulated four hours (`crates/ob-gh/tests/fixtures/prlist-day.json`). A change in the calls fails it until `expected` is updated on purpose. REST costs no points.
 - Keep the GraphQL `query_cost` model identical in `ob-gh` and the test.
