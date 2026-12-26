@@ -2901,6 +2901,8 @@ impl Shell {
         let from_list = self.list_has_keyboard(window);
         self.cover = Cover::None;
         self.overlay = Overlay::None;
+        // The key acts on the list Fleet shows, before a frame has said so.
+        self.sync_screen();
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.focus, cx);
@@ -5539,6 +5541,8 @@ impl Shell {
         }
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
+        // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
+        self.sync_screen();
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -5577,6 +5581,16 @@ impl Shell {
                     .saturating_sub(u32::from(header_height(shown)))
                     .saturating_sub(u32::from(px(above))),
             });
+        }
+    }
+
+    fn sync_screen(&mut self) {
+        let chord = self.controller.awaiting_button();
+        self.controller
+            .enter_screen(screens::shown(self.open_tab()));
+        // A dropped chord takes its prompt with it.
+        if chord && !self.controller.awaiting_button() {
+            self.notice = None;
         }
     }
 
@@ -7394,8 +7408,23 @@ mod tests {
         cx.simulate_keystrokes("shift-d");
         cx.run_until_parked();
         let full = shell.update(cx, |shell, _| shell.review_diff.full());
+        let away = shell.update(cx, |shell, _| shell.controller.collapsed());
+        cx.simulate_keystrokes("shift-d f2");
+        cx.run_until_parked();
+        let back = shell.update(cx, |shell, _| shell.controller.collapsed());
+        cx.simulate_keystrokes("f4");
+        cx.run_until_parked();
+        let compact = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.press_in_list("v", window, cx);
+                shell.controller.compact()
+            })
+        });
 
-        assert_eq!((read, full), (true, true));
+        assert_eq!(
+            (read, full, away, back, compact),
+            (true, true, true, false, true)
+        );
     }
 
     #[gpui::test]
