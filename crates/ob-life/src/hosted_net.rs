@@ -15,8 +15,9 @@ use crate::hosted::{Reply, SessionApi};
 
 /// How long one call may take to be sent and answered.
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
-/// `/gh/read` waits on GitHub. Giving up sooner would run `gh` beside a read the server is still making.
-const GH_READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// `/gh/read` waits on GitHub. Giving up sooner would run `gh` beside a read the server is still making: the
+/// largest request the route takes is ten queries of at most 30 s each.
+const GH_READ_TIMEOUT: Duration = Duration::from_secs(330);
 
 /// The session host at a socket, calling with the identity headers of the caller (`obd_client::Client::headers`).
 #[derive(Clone)]

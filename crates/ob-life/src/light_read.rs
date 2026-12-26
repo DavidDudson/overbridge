@@ -20,11 +20,11 @@ enum Served {
     Absent,
 }
 
-/// A `fresh` read is never answered by rows the server held because its own read failed.
-fn served(reply: Option<Reply>, fresh: bool) -> Served {
+/// Rows the server held because its own read failed are no read: a poller acts on what it is told.
+fn served(reply: Option<Reply>) -> Served {
     match reply {
         Some(Reply { status: 200, body }) => match parse_reply(&body) {
-            Ok(reply) => match (reply.error.filter(|_| fresh), reply.light) {
+            Ok(reply) => match (reply.error, reply.light) {
                 (Some(why), _) => Served::Failed(why),
                 (None, Some(found)) => Served::Found(found),
                 (None, None) => Served::Failed("the server's reply holds no light read".to_owned()),
@@ -100,7 +100,7 @@ pub(crate) fn read(
         .obd
         .and_then(|api| api.call("POST", "/gh/read", Some(body.as_bytes())));
 
-    match served(reply, fresh) {
+    match served(reply) {
         Served::Found(found) => Ok(found),
         Served::Failed(why) => Err(why),
         Served::Absent => spawned(ctx, slug, numbers, branches),
@@ -131,16 +131,11 @@ mod tests {
     )]
     #[case::no_token_yet(Some(reply(404, "")), Served::Absent)]
     #[case::no_server(None, Served::Absent)]
+    #[case::held_rows_with_an_error(
+        Some(reply(200, r#"{"light":{},"error":"502"}"#)),
+        Served::Failed("502".to_owned())
+    )]
     fn only_an_absent_server_falls_back_to_gh(#[case] reply: Option<Reply>, #[case] want: Served) {
-        assert_eq!(served(reply, false), want);
-    }
-
-    #[rstest]
-    #[case::a_poller_takes_held_rows(false, Served::Found(json!({})))]
-    #[case::a_live_read_does_not(true, Served::Failed("502".to_owned()))]
-    fn held_rows_with_an_error(#[case] fresh: bool, #[case] want: Served) {
-        let held = reply(200, r#"{"light":{},"error":"502"}"#);
-
-        assert_eq!(served(Some(held), fresh), want);
+        assert_eq!(served(reply), want);
     }
 }

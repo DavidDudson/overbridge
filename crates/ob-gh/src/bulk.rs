@@ -292,14 +292,29 @@ fn oldest_key(held: &HashMap<(String, u64), Entry>, only_mutable: bool) -> Optio
         .map(|(key, _)| key.clone())
 }
 
-/// Whether a write to `repo` may change the list under `key`: `<kind>:<repo>:...`, or a search, which may name any repo.
+/// Whether `key` is `<kind>:<repo>:...` for `repo`.
+fn names(key: &str, repo: &str) -> bool {
+    key.split(':')
+        .nth(1)
+        .is_some_and(|named| named.eq_ignore_ascii_case(repo))
+}
+
+/// Held lists matching `changed` are read again, and a read of one already on its way, which may predate the
+/// change, is neither joined nor stored.
+fn outdate(state: &mut State, changed: impl Fn(&str) -> bool) {
+    state
+        .lists
+        .iter_mut()
+        .filter(|(key, _)| changed(key))
+        .for_each(|(_, entry)| entry.dirty = true);
+    state.flights.retain(|key, _| !changed(key));
+}
+
+/// Whether a write to `repo` may change the list under `key`: `<kind>:<repo>:...`, or a search or a query of
+/// the daemon's own, which may name any repo.
 fn list_reads(key: &str, repo: &str) -> bool {
     // callers differ in the case of a slug, and GitHub does not
-    key.starts_with("search:")
-        || key
-            .split(':')
-            .nth(1)
-            .is_some_and(|named| named.eq_ignore_ascii_case(repo))
+    key.starts_with("search:") || key.starts_with("raw:") || names(key, repo)
 }
 
 /// Drop the oldest-inserted lists until at most 200 remain.
@@ -476,13 +491,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 touched = touched.saturating_add(1);
             }
         }
-        state
-            .lists
-            .iter_mut()
-            .filter(|(key, _)| list_reads(key, repo))
-            .for_each(|(_, entry)| entry.dirty = true);
-        // a read already on its way may predate the write: nobody new joins it, and it is not stored
-        state.flights.retain(|key, _| !list_reads(key, repo));
+        outdate(&mut state, |key| list_reads(key, repo));
         drop(state);
 
         touched
@@ -690,7 +699,12 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         if let Some(answer) = landed.as_ref() {
             return answer.clone();
         }
-        let answer = self.load_list(key, &flight, load).await;
+        // a flight that landed since the check above has stored its answer
+        let stored = (!fresh).then(|| self.held_list(key)).flatten();
+        let answer = match stored {
+            Some(answer) => answer,
+            None => self.load_list(key, &flight, load).await,
+        };
         *landed = Some(answer.clone());
         drop(landed);
         let mut state = self.lock();
@@ -793,6 +807,12 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         }
         trim_lists(&mut state.lists);
         drop(state);
+    }
+
+    pub(crate) fn outdate_light(&self, repo: &str) {
+        outdate(&mut self.lock(), |key| {
+            key.starts_with("light:") && names(key, repo)
+        });
     }
 
     /// A query read as a list under `key`, answering with the whole reply: its errors are the caller's to read.

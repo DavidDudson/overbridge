@@ -505,6 +505,10 @@ async fn read_light<Transport: GraphQl>(
     let mut age_ms = 0;
     let mut error = None;
 
+    // a live read sets what the pollers compare against: no batch read before it may answer them
+    if fresh {
+        bulk.outdate_light(repo);
+    }
     for query in build_light_queries(numbers, branches) {
         let key = format!("light:{repo}:{query}");
         let got = bulk
