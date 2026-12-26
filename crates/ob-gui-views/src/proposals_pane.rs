@@ -30,6 +30,14 @@ struct PickedAll {
     picks: Vec<Picked>,
     names: Vec<String>,
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditTarget {
+    pub ws: String,
+    pub dir: Option<String>,
+    pub file: String,
+    pub diff: String,
+}
+
 #[derive(Debug)]
 pub struct ProposalsPane {
     slot: Slot<Proposals>,
@@ -42,6 +50,7 @@ pub struct ProposalsPane {
     notes: BTreeMap<(String, u64, u64), LineNotes>,
     under_agent: bool,
     calls: Vec<ActionCall>,
+    edit: Option<EditTarget>,
     note: Option<String>,
     wanted: Option<String>,
 }
@@ -60,6 +69,7 @@ impl ProposalsPane {
             notes: BTreeMap::new(),
             under_agent,
             calls: Vec::new(),
+            edit: None,
             note: None,
             wanted: None,
         }
@@ -208,6 +218,10 @@ impl ProposalsPane {
     /// The decision the user confirmed since the last call, once.
     pub fn take_call(&mut self) -> Vec<ActionCall> {
         std::mem::take(&mut self.calls)
+    }
+
+    pub const fn take_edit(&mut self) -> Option<EditTarget> {
+        self.edit.take()
     }
 
     /// While true, the shell gives typed text to [`Self::insert`].
@@ -373,6 +387,7 @@ impl ProposalsPane {
                 Verdict::Change(asked) if !asked.trim().is_empty() => format!("{asked}; {lines}"),
                 Verdict::Approve | Verdict::Deny | Verdict::Change(_) => lines,
                 Verdict::Rewrite(body) => body.clone(),
+                Verdict::Edit => return call,
             };
             call.args.insert("note".to_owned(), text.into());
         }
@@ -386,6 +401,16 @@ impl ProposalsPane {
             .rows
             .iter()
             .find(|row| row.ws == picked.ws && row.id == picked.id && row.rev == picked.rev)
+    }
+
+    fn edit_row(&mut self) {
+        if self.row().is_some_and(|row| row.kind == "reply") {
+            self.start_edit();
+        } else if self.line_notes().is_some_and(|notes| notes.len() > 0) {
+            self.note = Some("an edit sends no line notes: discard them with x first".to_owned());
+        } else {
+            self.choose(Verdict::Edit);
+        }
     }
 
     fn start_edit(&mut self) {
@@ -427,8 +452,20 @@ impl ProposalsPane {
             self.note = Some("the proposal changed or is gone: read it again".to_owned());
         } else {
             self.calls.push(self.call(picked));
+            self.edit = self.edit_target(picked);
             self.note = None;
         }
+    }
+
+    fn edit_target(&self, picked: &Picked) -> Option<EditTarget> {
+        let row = self.row().filter(|_| picked.verdict == Verdict::Edit)?;
+
+        Some(EditTarget {
+            ws: row.ws.clone(),
+            dir: row.dir.clone(),
+            file: row.file.clone(),
+            diff: row.diff.clone(),
+        })
     }
 
     fn send_all(&mut self, all: &PickedAll) {
@@ -552,10 +589,7 @@ impl ProposalsPane {
     fn noted_in(&self, all: &PickedAll) -> usize {
         all.picks
             .iter()
-            .filter_map(|picked| {
-                self.notes
-                    .get(&(picked.ws.clone(), picked.id, picked.rev))
-            })
+            .filter_map(|picked| self.notes.get(&(picked.ws.clone(), picked.id, picked.rev)))
             .map(LineNotes::len)
             .sum()
     }
@@ -563,8 +597,10 @@ impl ProposalsPane {
     fn choices(&self) -> String {
         let (edit, notes) = if self.editable_reply() {
             ("e edit the reply  ", "")
-        } else {
+        } else if self.row().is_some_and(|row| row.kind == "reply") {
             ("", "n note on line  x discard it  ")
+        } else {
+            ("e edit  ", "n note on line  x discard it  ")
         };
         format!(
             "a approve  d deny  {edit}c ask for a change  {notes}Y approve all  [ ] previous, next  j k line"
@@ -588,6 +624,9 @@ impl ProposalsPane {
                 None => self.choices(),
                 Some(Verdict::Approve) => format!("approve{noted}? y confirms, esc cancels"),
                 Some(Verdict::Deny) => format!("deny{noted}? y confirms, esc cancels"),
+                Some(Verdict::Edit) => {
+                    "edit? y applies it and opens the editor, esc cancels".to_owned()
+                }
                 Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
                 Some(Verdict::Rewrite(_body)) => "save the reply? y confirms".to_owned(),
             }
@@ -708,7 +747,7 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
             "c" => self.start_note(),
             "n" => self.start_line_note(),
             "x" => self.discard_line_note(),
-            "e" => self.start_edit(),
+            "e" => self.edit_row(),
             "y" => self.confirm(),
             "escape" => {
                 self.note = None;
@@ -947,6 +986,18 @@ mod tests {
     }
 
     #[test]
+    fn a_proposal_with_line_notes_is_not_edited() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["j", "j", "n"]);
+        pane.insert("shorter");
+
+        press(&mut pane, &["enter", "e", "y"]);
+
+        assert_eq!(pane.take_call(), []);
+        assert_eq!(pane.take_edit().is_some(), false);
+    }
+
+    #[test]
     fn only_a_reply_can_be_edited() {
         let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
 
@@ -1022,7 +1073,7 @@ mod tests {
                 " a",
                 "+b",
                 "",
-                "a approve  d deny  c ask for a change  n note on line  x discard it  Y approve all  [ ] previous, next  j k line",
+                "a approve  d deny  e edit  c ask for a change  n note on line  x discard it  Y approve all  [ ] previous, next  j k line",
             ]
         );
     }
