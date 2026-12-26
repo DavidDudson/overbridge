@@ -35,6 +35,7 @@ pub(crate) enum Command {
 #[derive(Debug)]
 pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
+    Stale(ViewKey),
     AppLogs,
     /// For the pane's message row.
     Note(String),
@@ -188,10 +189,17 @@ impl Worker {
         self.signal(Signal::Frame) && self.reread(update)
     }
 
+    fn stale(&self, key: ViewKey) -> bool {
+        self.ws.is_some() || self.tell(Event::Stale(key))
+    }
+
     fn reread(&self, update: Update) -> bool {
         match update {
             Update::Hello(_) => true,
-            Update::Reload => self.read_all(),
+            Update::Reload => self.stale(ViewKey::AppsUsage) && self.read_all(),
+            Update::Changed(name) if ViewKey::from_changed(&name) == Some(ViewKey::AppsUsage) => {
+                self.stale(ViewKey::AppsUsage)
+            }
             Update::Changed(name) if name == "applogs" => {
                 self.ws.is_some() || self.tell(Event::AppLogs)
             }
@@ -498,6 +506,7 @@ mod tests {
                     | ViewKey::Proposals,
                     _,
                 )
+                | Event::Stale(_)
                 | Event::AppLogs => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),

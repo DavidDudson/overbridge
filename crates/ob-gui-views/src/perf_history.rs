@@ -73,14 +73,6 @@ impl History {
         }
     }
 
-    pub(crate) const fn slot(self) -> usize {
-        match self {
-            Self::Commands => 0,
-            Self::Denials => 1,
-            Self::Errors => 2,
-        }
-    }
-
     pub(crate) const fn columns(self) -> &'static [Column] {
         match self {
             Self::Commands => &COMMANDS,

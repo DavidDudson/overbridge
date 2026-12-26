@@ -1,19 +1,20 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
+    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
 use ob_gui_api::{
     Theme, Token,
     metrics::{size, space, text},
 };
-use ob_gui_views::{FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow};
+use ob_gui_views::{FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy};
 
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
+use crate::table_view::Scrolls;
 use crate::{lines_view, table_view};
 
 const FOOTER_SHARE: f32 = 0.4;
@@ -25,6 +26,7 @@ pub(crate) enum Pick {
     Reload,
     ToggleAll,
     Findings(usize),
+    Sessions(SessionsBy),
     Column(usize),
     Row(String),
 }
@@ -37,6 +39,7 @@ impl Pick {
             Self::Reload => pane.reload(),
             Self::ToggleAll => pane.toggle_all(),
             Self::Findings(tab) => pane.pick_findings(*tab),
+            Self::Sessions(by) => pane.group_sessions(*by),
             Self::Column(column) => pane.sort_by(*column),
             Self::Row(id) => pane.select(id),
         }
@@ -136,6 +139,24 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
             .hint("t")
             .on_click(move |_, window, cx| pick(Pick::ToggleAll, window, cx))
     });
+    let grouping = (view == PerfView::Sessions).then(|| {
+        let selected = SessionsBy::ALL
+            .iter()
+            .position(|by| *by == pane.sessions_by())
+            .unwrap_or_default();
+        let pick = Rc::clone(pick);
+        SegmentedControl::new(
+            "perf-sessions",
+            SessionsBy::ALL.map(SessionsBy::label),
+            selected,
+            theme,
+        )
+        .on_select(move |index, window, cx| {
+            if let Some(by) = SessionsBy::ALL.get(index) {
+                pick(Pick::Sessions(*by), window, cx);
+            }
+        })
+    });
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Reload", theme)
@@ -160,6 +181,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
                 .child(view.label()),
         )
         .children(tabs)
+        .children(grouping)
         .children(windows)
         .children(toggle)
         .child(reload)
@@ -204,7 +226,7 @@ fn limits(rows: &[LimitRow], theme: &Theme) -> AnyElement {
 pub(crate) fn screen(
     pane: &PerfPane,
     theme: &Theme,
-    scroll: &ScrollHandle,
+    scrolls: &Scrolls,
     pick: impl Fn(Pick, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let pick: OnPick = Rc::new(pick);
@@ -217,7 +239,7 @@ pub(crate) fn screen(
         table_view::table(
             &table,
             theme,
-            scroll,
+            scrolls,
             move |at, window, cx| column(Pick::Column(at), window, cx),
             move |id, window, cx| row(Pick::Row(id.to_owned()), window, cx),
         )
