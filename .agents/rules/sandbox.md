@@ -7,7 +7,7 @@ paths:
 
 - Keep the `sandbox` section root-only. Never read it from a repo file, so a branch cannot loosen the policy.
 - Never block, prompt or change a call from observe mode. A missing `config.yml`, an invalid section or `mode: off` records nothing and lets the call through. A config without the section observes with the defaults.
-- Parse the root `config.yml` in the hook only when it has a top-level `sandbox:` or `webhooks:` key.
+- Parse the root `config.yml` in the hook only when its text mentions `sandbox` or `webhooks`.
 - Store targets only: a host (no path, query or userinfo), a normalised path, a program name or a tool name. Never an argument, a command line or prompt text.
 - Keep `ob-sandbox` pure over its inputs: the hook and `ob` do the file I/O.
 - Add a target kind with a case in `access.rs`, `judge.rs` and `event.rs`. A verdict name is a wire name: `allow`, `would-prompt`, `would-block`.

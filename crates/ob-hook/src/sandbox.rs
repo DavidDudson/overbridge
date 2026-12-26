@@ -13,13 +13,10 @@ use serde_json::Value;
 use crate::env::Env;
 use crate::history::{MAX_FILE_BYTES, append_trim, store_file};
 
-/// The `sandbox:` section of the root config when it is on. The file is parsed only when it has the top-level key.
 pub(crate) fn section(root: &Path) -> Option<SandboxSection> {
     let text = fs::read_to_string(root.join("config.yml")).ok()?;
 
-    let parsed = text
-        .lines()
-        .any(|line| line.starts_with("sandbox:") || line.starts_with("webhooks:"));
+    let parsed = text.contains("sandbox") || text.contains("webhooks");
     let json = if parsed {
         ob_config::parse_yaml(&text, "config.yml").ok()?
     } else {
@@ -92,6 +89,13 @@ mod tests {
             section(root.path()).map(|cfg| cfg.mode),
             Some(Mode::Observe)
         );
+
+        fs::write(
+            root.path().join("config.yml"),
+            "{\"sandbox\": {\"mode\": \"off\"}}\n",
+        )
+        .unwrap();
+        assert!(section(root.path()).is_none());
 
         fs::write(root.path().join("config.yml"), "sandbox:\n  mode: off\n").unwrap();
         assert!(section(root.path()).is_none());
