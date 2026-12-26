@@ -242,8 +242,8 @@ fn names(noted: &str, file: &str) -> bool {
     noted
         .split(|found: char| found == ',' || found.is_whitespace())
         .map(|word| {
-            word.trim_matches(['`', '(', ')', ':', ';'])
-                .trim_end_matches('.')
+            word.trim_start_matches(['`', '(', ')', ':', ';'])
+                .trim_end_matches(['`', '(', ')', ':', ';', '.'])
         })
         .any(|word| word == file)
 }
@@ -251,7 +251,7 @@ fn names(noted: &str, file: &str) -> bool {
 fn unlisted(repos: &dyn Repos, dir: &Path, row: &Recorded, noted: &str) -> Option<String> {
     let missing: Vec<String> = changed(repos, dir)
         .into_iter()
-        .filter(|file| !row.uncommitted.contains(file) && !names(noted, file))
+        .filter(|file| !names(&row.uncommitted, file) && !names(noted, file))
         .collect();
 
     (!missing.is_empty()).then(|| format!("unlisted changes: {}", missing.join(", ")))
