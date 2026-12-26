@@ -1855,7 +1855,6 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        self.proposals.seen_top(self.panel.handle.top_item());
         self.proposals
             .set_editable(self.workspaces_without_editor());
         let (outcome, job) = self.proposals.key(key, text);

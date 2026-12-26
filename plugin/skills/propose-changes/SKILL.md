@@ -44,11 +44,13 @@ Call `propose_review`. It opens the review in the workspace's diff pane, in plac
 | `c` | change: the user types what they want different and it comes back to you |
 | `e` | edit: their editor opens on the file at the change, and what they save is the accepted version |
 
-The call returns when every proposal is decided, or the moment the user asks for a change. It returns `{done, approved, denied, changed, edited, pending, commit, summary}`. `closed: true` means they closed the pane with proposals still open; `timedOut: true` means the wait ran out. In both, ask the user how to go on, or call `propose_review` again to carry on. While any proposal is open, the workspace's sidebar card shows "waiting" with the count. The user opens the review with `R` on the card or `overbridge propose open` in the workspace.
+The call returns when every proposal is decided, or the moment the user asks for a change. It returns `{done, approved, denied, changed, notes, edited, pending, commit, summary}`. `closed: true` means they closed the pane with proposals still open; `timedOut: true` means the wait ran out. In both, ask the user how to go on, or call `propose_review` again to carry on. While any proposal is open, the workspace's sidebar card shows "waiting" with the count. The user opens the review with `R` on the card or `overbridge propose open` in the workspace.
 
 ## 3. Revise
 
 Each `changed` entry is `{id, file, note}`: the user's words. Rework that proposal to do what the note says, and read the file again. Send it with `propose_update` (`id`, `diff`, and `why` if the reason moved). The user sees the revised proposal again. Then call `propose_review` again. Repeat until `done` is true. Never resubmit a denied proposal.
+
+`notes` (left out when empty) holds `{id, file, note}` for approved and denied proposals: the user's words on single lines, numbered as in that proposal's diff. Act on them after step 4 has committed and cleared this batch: send what they ask as a new proposal with `propose_add`, or make it directly when its kind needs no approval. Never resubmit a denied proposal.
 
 ## 4. Commit
 

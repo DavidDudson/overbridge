@@ -129,6 +129,8 @@ const PROPOSALS: &[Row] = &[
     row(&["d"], "Deny"),
     row(&["e"], "Edit the reply, or apply and open the editor"),
     row(&["c"], "Ask for a change"),
+    row(&["n"], "Note on the selected line"),
+    row(&["x"], "Discard the line's note"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Back"),
     CLOSE,

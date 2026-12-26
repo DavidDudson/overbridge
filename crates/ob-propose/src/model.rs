@@ -430,6 +430,8 @@ pub struct Outcome {
     pub approved: Vec<u64>,
     pub denied: Vec<u64>,
     pub changed: Vec<ChangedNote>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<ChangedNote>,
     pub edited: Vec<u64>,
     pub pending: Vec<u64>,
     pub commit: Vec<CommitDir>,
@@ -442,16 +444,22 @@ pub fn result_of(batch: &Batch) -> Outcome {
     let denied = batch.ids(Status::Denied);
     let edited = batch.ids(Status::Edited);
     let pending = batch.ids(Status::Pending);
-    let changed: Vec<ChangedNote> = batch
-        .proposals
-        .iter()
-        .filter(|proposal| proposal.status == Status::Changed)
-        .map(|proposal| ChangedNote {
-            id: proposal.id,
-            file: proposal.file.clone(),
-            note: proposal.note.clone().unwrap_or_default(),
-        })
-        .collect();
+    let with_note = |wanted: &[Status]| -> Vec<ChangedNote> {
+        batch
+            .proposals
+            .iter()
+            .filter(|proposal| wanted.contains(&proposal.status))
+            .filter_map(|proposal| {
+                Some(ChangedNote {
+                    id: proposal.id,
+                    file: proposal.file.clone(),
+                    note: proposal.note.clone()?,
+                })
+            })
+            .collect()
+    };
+    let changed = with_note(&[Status::Changed]);
+    let notes = with_note(&[Status::Approved, Status::Denied]);
     let kept: Vec<&ChangeProposal> = batch
         .proposals
         .iter()
@@ -496,6 +504,7 @@ pub fn result_of(batch: &Batch) -> Outcome {
         approved,
         denied,
         changed,
+        notes,
         edited,
         pending,
         commit,
