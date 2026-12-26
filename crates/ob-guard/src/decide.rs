@@ -119,6 +119,11 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 require_check: cfg.require_check,
                 require_check_scripts: cfg.require_check_scripts,
                 check_wake: cfg.check_wake,
+                // inside a REPL call a timeout backgrounds the command rather than ending it
+                check_call_ms: vars
+                    .get("BASH_DEFAULT_TIMEOUT_MS")
+                    .and_then(|ms| ms.parse().ok())
+                    .filter(|_| !meta.join("repl-chain").join(format!("{ws}.chain")).exists()),
                 repos: repos_of(&meta, &ws),
                 native: cfg.native,
                 native_allow: cfg.native_allow,

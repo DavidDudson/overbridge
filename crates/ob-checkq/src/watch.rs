@@ -126,17 +126,16 @@ pub fn advance(
 
 /// The wait an agent's check may take.
 ///
-/// It is `wait-seconds`, cut so that the wait, the run and the margin fit in one Bash call (600 s),
-/// but never cut below 30 s: a time limit too long to fit is no reason to give up at once.
+/// It is `wait-seconds`, cut so that the wait, the run and the margin fit in the agent's Bash call
+/// (`call_seconds`), but never cut below 30 s: a limit too long to fit is no reason to give up at once.
 /// A check that gives up in time exits 75 with its reason.
 #[must_use]
-pub fn agent_wait_seconds(wait_seconds: u64, timeout_seconds: u64) -> u64 {
-    const BASH_TOOL_TIMEOUT_SECONDS: u64 = 600;
+pub fn agent_wait_seconds(wait_seconds: u64, timeout_seconds: u64, call_seconds: u64) -> u64 {
     const GIVE_UP_MARGIN_SECONDS: u64 = 30;
     const MIN_WAIT_SECONDS: u64 = 30;
 
     wait_seconds.min(
-        BASH_TOOL_TIMEOUT_SECONDS
+        call_seconds
             .saturating_sub(timeout_seconds)
             .saturating_sub(GIVE_UP_MARGIN_SECONDS)
             .max(MIN_WAIT_SECONDS),
@@ -283,14 +282,16 @@ mod tests {
     }
 
     #[rstest]
-    #[case(300, 200, 300)]
-    #[case(300, 500, 70)]
-    #[case(20, 200, 20)]
-    #[case(300, 560, 30)]
-    #[case(3600, 1800, 30)]
-    #[case(20, 900, 20)]
-    fn agent_wait(#[case] wait: u64, #[case] timeout: u64, #[case] expected: u64) {
-        assert_eq!(agent_wait_seconds(wait, timeout), expected);
+    #[case(300, 200, 600, 300)]
+    #[case(300, 500, 600, 70)]
+    #[case(20, 200, 600, 20)]
+    #[case(300, 560, 600, 30)]
+    #[case(3600, 1800, 600, 30)]
+    #[case(20, 900, 600, 20)]
+    #[case(3600, 1800, 1860, 30)]
+    #[case(3600, 120, 1860, 1710)]
+    fn agent_wait(#[case] wait: u64, #[case] timeout: u64, #[case] call: u64, #[case] expected: u64) {
+        assert_eq!(agent_wait_seconds(wait, timeout, call), expected);
     }
 
     #[test]

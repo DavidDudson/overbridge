@@ -28,6 +28,8 @@ pub(super) const WAKE_TAIL_LINES: usize = 40;
 const WATCH_TICK_MS: i64 = 60_000;
 /// How long a detached holder waits for its turn: it blocks no call and its agent ended the turn on it, so `wait-seconds` does not apply.
 const HOLDER_WAIT_SECONDS: u64 = 6 * 60 * 60;
+/// The Bash call's limit when the agent was launched without one.
+const UNSET_CALL_SECONDS: u64 = 600;
 /// How often a joining call looks for the holder to end.
 const JOIN_POLL_MS: u64 = 1_000;
 
@@ -57,6 +59,8 @@ pub(super) struct Agent<'a> {
     pub(super) wake_wait: Option<u64>,
     pub(super) batch: String,
     pub(super) hold_stamp: Option<String>,
+    /// How long the agent's Bash call may run.
+    call_seconds: u64,
     run: Option<&'a WakeRun>,
 }
 
@@ -100,7 +104,12 @@ pub(super) fn plan_of<'a>(
         .map(str::to_owned)
         .or_else(|| wake_wait.and_then(|_| current()));
 
+    let call_seconds = text(vars, "BASH_DEFAULT_TIMEOUT_MS")
+        .and_then(|ms| ms.parse::<u64>().ok())
+        .map_or(UNSET_CALL_SECONDS, |ms| ms / 1_000);
+
     Agent {
+        call_seconds,
         asked,
         hold,
         wake_wait,
@@ -122,7 +131,11 @@ impl Agent<'_> {
         if !self.asked {
             return plan.wait_seconds;
         }
-        let cut = agent_wait_seconds(plan.wait_seconds, plan.timeout_seconds);
+        let cut = agent_wait_seconds(
+            plan.wait_seconds,
+            plan.timeout_seconds,
+            self.call_seconds,
+        );
 
         match (self.wake_wait, &self.hold_stamp) {
             (Some(_), Some(_)) if self.run.is_some_and(|found| found.detach_now) => 0,

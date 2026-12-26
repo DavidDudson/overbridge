@@ -206,6 +206,7 @@ fn write_claude_settings(
         admin: ws.admin,
         hooks: &hooks,
         mcp_servers: &mcp_servers,
+        bash_timeout_ms: bash_timeout_ms(ws.repos, layers, owner_of),
     });
 
     write(&dir.join(".claude").join("settings.json"), &settings)?;
@@ -435,6 +436,60 @@ fn repo_approvals(
                 .map_or_else(Approvals::default, |json| Approvals::from_config(&json))
         }
     }))
+}
+
+/// The longest check limit any of the workspace's repos allows, plus the queue wait and a margin.
+fn bash_timeout_ms(
+    repos: &[String],
+    layers: &Result<RootLayers, String>,
+    owner_of: &dyn Fn(&str) -> Option<String>,
+) -> u64 {
+    let Ok(loaded) = layers else {
+        return bash_call_ms(&Json::Null);
+    };
+    let resolved = |repo: Option<&str>| {
+        let owner = repo.and_then(owner_of);
+
+        resolve_config(None, repo, loaded.file(), loaded, owner.as_deref()).ok()
+    };
+
+    std::iter::once(None)
+        .chain(repos.iter().map(|repo| Some(repo.as_str())))
+        .filter_map(resolved)
+        .map(|config| bash_call_ms(&config))
+        .max()
+        .unwrap_or_else(|| bash_call_ms(&Json::Null))
+}
+
+fn bash_call_ms(config: &Json) -> u64 {
+    const FLOOR_SECONDS: u64 = 600;
+    const MARGIN_SECONDS: u64 = 30;
+
+    let number = |pointer: &str| config.pointer(pointer).and_then(Json::as_u64);
+    let limit = [
+        "/checkQueue/timeoutSeconds",
+        "/checkQueue/heavyTimeoutSeconds",
+        "/checkQueue/maxTimeoutSeconds",
+    ]
+    .into_iter()
+    .filter_map(number)
+    .chain(
+        config
+            .pointer("/checkQueue/timeoutRules")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|rule| rule.get("seconds").and_then(Json::as_u64)),
+    )
+    .max()
+    .unwrap_or(0);
+    let wait = number("/checkWake/agentWaitSeconds").unwrap_or(30);
+
+    limit
+        .saturating_add(wait)
+        .saturating_add(MARGIN_SECONDS)
+        .max(FLOOR_SECONDS)
+        .saturating_mul(1_000)
 }
 
 /// Claude enables these without asking.
