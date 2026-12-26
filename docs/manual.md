@@ -708,11 +708,11 @@ The guard is a guardrail, not a sandbox: it pattern-checks Bash (paths into othe
 
 ### Sandbox (observe mode)
 
-The root `config.yml` can enable an audit of agent access. Nothing is blocked or prompted: accesses the policy would prompt for or refuse are recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+An audit of agent access is on by default; `mode: off` in the root `config.yml` stops it. Nothing is blocked or prompted: accesses the policy would prompt for or refuse are recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
 
 ```yaml
 sandbox:
-  mode: observe          # off (default) or observe
+  mode: observe          # observe (default) or off
   web-ports: ["47821", "3000-3999"]   # the only localhost ports that pass
   allow-exec: [overbridge, git, rg]   # programs that run without a prompt
   allow-paths: ["~/.cache/nix"]       # besides the workspace and its scratch folder

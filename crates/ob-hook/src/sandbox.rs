@@ -17,11 +17,14 @@ use crate::history::{MAX_FILE_BYTES, append_trim, store_file};
 pub(crate) fn section(root: &Path) -> Option<SandboxSection> {
     let text = fs::read_to_string(root.join("config.yml")).ok()?;
 
-    if !text.lines().any(|line| line.starts_with("sandbox:")) {
-        return None;
-    }
-
-    let json = ob_config::parse_yaml(&text, "config.yml").ok()?;
+    let parsed = text
+        .lines()
+        .any(|line| line.starts_with("sandbox:") || line.starts_with("webhooks:"));
+    let json = if parsed {
+        ob_config::parse_yaml(&text, "config.yml").ok()?
+    } else {
+        Value::Null
+    };
     let mut section = SandboxSection::load(&json)
         .ok()
         .filter(|section| section.mode != Mode::Off)?;
@@ -79,10 +82,16 @@ mod tests {
     }
 
     #[test]
-    fn a_config_without_the_section_or_with_it_off_records_nothing() {
+    fn a_config_without_the_section_observes_and_off_or_no_config_records_nothing() {
         let root = tempfile::tempdir().unwrap();
 
         assert!(section(root.path()).is_none());
+
+        fs::write(root.path().join("config.yml"), "version: 1\n").unwrap();
+        assert_eq!(
+            section(root.path()).map(|cfg| cfg.mode),
+            Some(Mode::Observe)
+        );
 
         fs::write(root.path().join("config.yml"), "sandbox:\n  mode: off\n").unwrap();
         assert!(section(root.path()).is_none());
