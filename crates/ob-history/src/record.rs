@@ -248,6 +248,7 @@ pub struct Reviewer {
     pub found: Severity,
     pub kept: Severity,
     pub status: Option<String>,
+    pub reason: Option<String>,
     #[serde(rename = "startedAt")]
     pub started_at: Option<f64>,
     #[serde(rename = "endedAt")]
