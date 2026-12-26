@@ -142,8 +142,16 @@ impl Store {
         read::lines(&self.db, dir, ws)
     }
 
-    /// The lines at or after `since` (epoch ms), every older `stage` line and the oldest line, in the
-    /// order they were stored.
+    /// The lines that start a skill or a session, in the order they were stored.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub fn skill_starts(&self, dir: &str, ws: &str) -> Result<Vec<u8>, AnalyticsError> {
+        read::skill_starts(&self.db, dir, ws)
+    }
+
+    /// The lines at or after `since` (epoch ms), every older `stage` line, the last older turn and
+    /// session boundaries and the oldest line, in the order they were stored.
     ///
     /// # Errors
     /// The database cannot be read.

@@ -121,8 +121,14 @@ pub trait Logs: Sync + std::fmt::Debug {
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
 
     /// The lines at or after `since` (epoch ms), in file order. It may hold older ones too, so filter what
-    /// must not count; it keeps every older `stage` record and the oldest one.
+    /// must not count; it keeps every older `stage` record, the last older turn and session boundaries and
+    /// the oldest one.
     fn lines_since(&self, dir: &str, ws: &str, _since: f64) -> Vec<u8> {
+        self.lines(dir, ws)
+    }
+
+    /// The lines that start a skill or a session, however old. It may hold other lines too.
+    fn skill_starts(&self, dir: &str, ws: &str) -> Vec<u8> {
         self.lines(dir, ws)
     }
 }
@@ -146,6 +152,12 @@ impl Logs for Files<'_> {
 #[must_use]
 pub fn records_in(logs: &dyn Logs, dir: &str, ws: &str) -> Vec<Record> {
     parsed(&logs.lines(dir, ws))
+}
+
+/// The records of `ws` that can start a skill, however old.
+#[must_use]
+pub fn skill_records(logs: &dyn Logs, ws: &str) -> Vec<Record> {
+    parsed(&logs.skill_starts("history", ws))
 }
 
 /// The records a view over the window from `since` folds, with what [`Logs::lines_since`] keeps before it.

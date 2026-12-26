@@ -29,7 +29,39 @@ pub(crate) fn lines(db: &Connection, dir: &str, ws: &str) -> Result<Vec<u8>, Ana
     )
 }
 
-/// Each arm walks the `(dir, ws, ts)` index; only the last two look before the window.
+/// The last row before the window whose event is one of `events`: a turn's gap is measured from it.
+macro_rules! last_before {
+    ($events:literal) => {
+        concat!(
+            "UNION ALL SELECT rowid FROM (
+                SELECT rowid FROM record
+                WHERE dir = ?1 AND ws = ?2 AND ts < CAST(?3 / 1000 AS INTEGER) AND kind = 'claude'
+                    AND CASE WHEN json_valid(line) THEN json_extract(line, '$.event') END IN (",
+            $events,
+            ") ORDER BY ts DESC, rowid DESC LIMIT 1
+            ) "
+        )
+    };
+}
+
+/// The rows that start a skill or end one, whatever their age.
+pub(crate) fn skill_starts(
+    db: &Connection,
+    dir: &str,
+    ws: &str,
+) -> Result<Vec<u8>, AnalyticsError> {
+    joined(
+        db,
+        "SELECT line FROM record WHERE dir = ?1 AND ws = ?2 AND kind = 'claude'
+            AND CASE WHEN json_valid(line) THEN
+                json_extract(line, '$.tool') = 'Skill' OR json_extract(line, '$.event') = 'SessionStart'
+            END
+        ORDER BY rowid",
+        [dir, ws],
+    )
+}
+
+/// Each arm walks the `(dir, ws, ts)` index; only the first stays inside the window.
 pub(crate) fn lines_since(
     db: &Connection,
     dir: &str,
@@ -38,7 +70,8 @@ pub(crate) fn lines_since(
 ) -> Result<Vec<u8>, AnalyticsError> {
     joined(
         db,
-        "SELECT line FROM record WHERE rowid IN (
+        concat!(
+            "SELECT line FROM record WHERE rowid IN (
             SELECT rowid FROM record WHERE dir = ?1 AND ws = ?2 AND ts >= CAST(?3 / 1000 AS INTEGER)
             UNION ALL
             SELECT rowid FROM record
@@ -46,8 +79,12 @@ pub(crate) fn lines_since(
             UNION ALL
             SELECT rowid FROM (
                 SELECT rowid FROM record WHERE dir = ?1 AND ws = ?2 ORDER BY ts LIMIT 1
-            )
-        ) ORDER BY rowid",
+            ) ",
+            last_before!("'Stop'"),
+            last_before!("'UserPromptSubmit'"),
+            last_before!("'SessionStart', 'SessionEnd'"),
+            ") ORDER BY rowid"
+        ),
         rusqlite::params![dir, ws, since],
     )
 }

@@ -61,7 +61,7 @@ fn started(record: &Record) -> Option<(f64, Option<String>)> {
 
 /// When the running skill of `ws` changed: `Skill` calls, typed slash commands and new sessions.
 fn skills(meta: &Path, logs: &dyn store::Logs, ws: &str) -> Vec<(f64, Option<String>)> {
-    let recorded = store::read_records_in(logs, "history", ws, 0.0);
+    let recorded = store::skill_records(logs, ws);
     let typed = rows(&meta.join("human-input").join(format!("{ws}.jsonl")))
         .into_iter()
         .filter_map(|row| Some((at(&row), Some(slash(string(&row, "text"))?.to_owned()))));
