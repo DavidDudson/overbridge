@@ -10,7 +10,7 @@ use ob_checkq::ticket::{
 use ob_fs::FsError;
 use ob_history::calls::{Call, recent};
 use ob_history::record::Record;
-use ob_history::store::{Files, Logs as _, workspaces};
+use ob_history::store::{Files, Logs, workspaces};
 use ob_history::views::Tool;
 use ob_proto::history::HistoryRecord;
 use thiserror::Error;
@@ -73,6 +73,7 @@ pub trait Source {
 pub struct Disk {
     meta: PathBuf,
     alive: Box<dyn Fn(i64) -> bool + Send>,
+    logs: Option<Box<dyn Logs + Send>>,
 }
 
 impl fmt::Debug for Disk {
@@ -86,7 +87,18 @@ impl fmt::Debug for Disk {
 impl Disk {
     #[must_use]
     pub fn new(meta: PathBuf, alive: Box<dyn Fn(i64) -> bool + Send>) -> Self {
-        Self { meta, alive }
+        Self {
+            meta,
+            alive,
+            logs: None,
+        }
+    }
+
+    /// Read history through `logs` instead of the whole files.
+    #[must_use]
+    pub fn reading(mut self, logs: Box<dyn Logs + Send>) -> Self {
+        self.logs = Some(logs);
+        self
     }
 
     fn queue_dir(&self) -> PathBuf {
@@ -99,7 +111,10 @@ impl Disk {
         workspaces(&self.meta.join(HISTORY))
             .into_iter()
             .map(move |ws| {
-                let bytes = Files(&self.meta).lines(HISTORY, &ws);
+                let bytes = self.logs.as_ref().map_or_else(
+                    || Files(&self.meta).lines(HISTORY, &ws),
+                    |logs| logs.lines_since(HISTORY, &ws, since_ms),
+                );
                 let text = String::from_utf8_lossy(&bytes).into_owned();
                 let records = text
                     .lines()
