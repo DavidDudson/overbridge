@@ -425,7 +425,7 @@ fn cut_to_newest_half(path: &Path) -> io::Result<()> {
         .collect();
     let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
-    fs::write(path, format!("{kept}\n"))
+    ob_fs::write_atomic_mode(path, format!("{kept}\n").as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// Append one line to `ws`'s history file under `history_dir` (folder mode 0700, file 0600) and cut the file to its newest half past `max_bytes`.

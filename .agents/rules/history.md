@@ -9,7 +9,7 @@ paths:
   - "docs/stats-export.md"
 ---
 
-- Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 2) reads config, state and the local UTC offset and calls `ob-history`; the `ob` shim and `ob-mcp` call `serve_cli`.
+- Keep `ob-history` free of `ob-config`. `ob-history-native` (layer 2) reads config, state and the local UTC offset and calls `ob-history`; `ob` and `ob mcp` ask obd first (`ob/src/history_serve.rs`) and fall back to `serve_cli`.
 - Deny `as_conversions` and `wildcard_enum_match_arm` in `ob-history`. Cast through the checked helpers in `num.rs`. Print numbers the way JavaScript does.
 - Keep output byte-identical to the goldens in `crates/ob-history/tests/golden` (`views`, `edge`, `rec`, `idle`, `perf`, `claimed`, `export`). Change a golden only with a deliberate output change, by hand or re-recorded from `ob history`; never edit output to fit a golden.
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
