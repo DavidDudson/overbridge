@@ -90,6 +90,7 @@ mod top_view;
 mod turns_host;
 mod work_bar;
 mod work_detail;
+mod work_graph;
 mod work_table;
 mod workbench;
 mod worker;

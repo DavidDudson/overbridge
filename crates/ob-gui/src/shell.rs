@@ -114,8 +114,9 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, work_bar};
+use crate::work_bar::{group_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
+use crate::work_graph::{GraphInput, OnInput, work_graph};
 use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
@@ -2974,29 +2975,19 @@ impl Shell {
         self.tabs
             .work()
             .set_needs_you(self.controller.needs_you().clone());
-        let table = self.work_rows(cx);
+        let table = if self.tabs.work().graph_on() {
+            self.work_graph_area(cx)
+        } else {
+            self.work_rows(cx)
+        };
         let shell = cx.entity().downgrade();
-        let grouper = shell.clone();
         let panel = detail_width.and_then(|width| self.work_panel(width, cx));
+        let switches = self.work_switches(cx);
         let bar = work_bar(
             self.tabs.work().chips(),
             &self.work_filter,
             &self.theme,
-            group_switch(
-                self.tabs.work().by_epic(),
-                &self.theme,
-                move |by_epic, _, cx| {
-                    grouper
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().set_by_epic(by_epic);
-                            shell
-                                .work_scroll
-                                .scroll_to_item(shell.tabs.work().scroll_row());
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-            ),
+            switches,
             move |chip, _, cx| {
                 shell
                     .update(cx, |shell, cx| {
@@ -3029,6 +3020,91 @@ impl Shell {
                 )
                 .into_any_element(),
         )
+    }
+
+    fn work_switches(&mut self, cx: &Context<'_, Self>) -> Vec<SegmentedControl> {
+        let viewer = cx.entity().downgrade();
+        let grouper = viewer.clone();
+        let graph = self.tabs.work().graph_on();
+        let mut switches = vec![view_switch(graph, &self.theme, move |graph, _, cx| {
+            let _gone = viewer.update(cx, |shell, cx| {
+                shell.tabs.work().set_graph(graph);
+                cx.notify();
+            });
+        })];
+        if !graph {
+            let by_epic = self.tabs.work().by_epic();
+            switches.push(group_switch(by_epic, &self.theme, move |by_epic, _, cx| {
+                let _gone = grouper.update(cx, |shell, cx| shell.group_work(by_epic, cx));
+            }));
+        }
+
+        switches
+    }
+
+    fn work_graph_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let Some(graph) = self.tabs.work().graph() else {
+            return self.work_rows(cx);
+        };
+        let shell = cx.entity().downgrade();
+        let input: OnInput = Rc::new(move |input, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, cx));
+        });
+
+        work_graph(graph, *self.tabs.work().graph_view(), &self.theme, &input)
+    }
+
+    fn on_graph(&mut self, input: GraphInput, cx: &mut Context<'_, Self>) {
+        if self.graph_input(input) {
+            cx.notify();
+        }
+    }
+
+    fn group_work(&mut self, by_epic: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_by_epic(by_epic);
+        self.work_scroll
+            .scroll_to_item(self.tabs.work().scroll_row());
+        cx.notify();
+    }
+
+    fn graph_input(&mut self, input: GraphInput) -> bool {
+        let work = self.tabs.work();
+        match input {
+            GraphInput::Measured(size) => {
+                let Some(graph) = work.graph() else {
+                    return false;
+                };
+                let selected = graph
+                    .nodes
+                    .iter()
+                    .find(|node| node.selected)
+                    .map(|node| (node.left, node.top));
+
+                return work
+                    .graph_view_mut()
+                    .settle(size, (graph.width, graph.height), selected);
+            }
+            GraphInput::Press(at) => {
+                work.graph_view_mut().press(at);
+                return false;
+            }
+            GraphInput::Drag(at) => return work.graph_view_mut().drag(at),
+            GraphInput::Release => {
+                work.graph_view_mut().release();
+                return false;
+            }
+            GraphInput::Pan(by) => work.graph_view_mut().move_by(by.0, by.1),
+            GraphInput::Zoom(factor, at) => work.graph_view_mut().zoom_at(factor, at),
+            GraphInput::Fit => work.graph_view_mut().ask_fit(),
+            GraphInput::Pick(index) => {
+                if work.graph_view().dragged() {
+                    return false;
+                }
+                work.select(index);
+            }
+        }
+
+        true
     }
 
     fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {

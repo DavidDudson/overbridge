@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use ob_gui_api::metrics::graph::ZOOM_STEP;
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{PrRow, Prs, Worklist};
 use ob_worklist::{SortState, age_since};
@@ -10,22 +11,31 @@ use crate::bound::Bound;
 use crate::call::{ActionCall, silence_toggle_call};
 use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
+use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
+use crate::work_graph::{self, WorkGraph};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
     Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
 };
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Shape {
+    #[default]
+    List,
+    Graph,
+}
+
 fn own_key(name: &str) -> bool {
     delta(name).is_some()
         || Chip::ALL.into_iter().any(|chip| chip.key() == name)
-        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z")
+        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z" | "v")
         || work_table::SORT_KEYS.contains(&name)
 }
 
@@ -81,6 +91,8 @@ pub struct WorklistPane {
     reopen: Option<(String, usize)>,
     needs_you: BTreeSet<String>,
     starts: Starts,
+    shape: Shape,
+    graph_view: GraphView,
 }
 
 impl Default for WorklistPane {
@@ -103,6 +115,8 @@ impl Default for WorklistPane {
             reopen: None,
             needs_you: BTreeSet::new(),
             starts: Starts::default(),
+            shape: Shape::default(),
+            graph_view: GraphView::default(),
         }
     }
 }
@@ -234,6 +248,7 @@ impl WorklistPane {
         match found {
             Some(index) => {
                 self.cursor = index;
+                self.graph_view.ask_reveal();
                 self.refused = None;
             }
             None => self.refused = Some(HIDDEN.to_owned()),
@@ -251,7 +266,7 @@ impl WorklistPane {
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
         let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
         let rows = work_table::sorted(list, &rows, self.sort);
-        if !self.by_epic {
+        if !self.by_epic || self.graph_on() {
             return (rows, Vec::new());
         }
 
@@ -277,6 +292,47 @@ impl WorklistPane {
         let kept = self.selected_key();
         self.by_epic = by_epic;
         self.reselect(kept.as_deref());
+    }
+
+    #[must_use]
+    pub fn graph_on(&self) -> bool {
+        self.shape == Shape::Graph
+    }
+
+    pub fn set_graph(&mut self, graph: bool) {
+        let kept = self.selected_key();
+        self.shape = if graph { Shape::Graph } else { Shape::List };
+        self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
+    }
+
+    #[must_use]
+    pub fn graph(&self) -> Option<WorkGraph> {
+        let list = self.slot.model()?;
+
+        Some(work_graph::graph(list, &self.shown(list), self.cursor))
+    }
+
+    #[must_use]
+    pub const fn graph_view(&self) -> &GraphView {
+        &self.graph_view
+    }
+
+    pub const fn graph_view_mut(&mut self) -> &mut GraphView {
+        &mut self.graph_view
+    }
+
+    fn graph_keys(&mut self, name: &str) -> bool {
+        match name {
+            "v" => self.set_graph(!self.graph_on()),
+            "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
+            "-" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP.recip()),
+            "0" if self.graph_on() => self.graph_view.ask_fit(),
+            "e" | "z" | "Z" if self.graph_on() => {}
+            _other => return false,
+        }
+
+        true
     }
 
     pub fn fold(&mut self, epic: &str) {
@@ -353,7 +409,7 @@ impl WorklistPane {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
-        } else if self.epic_keys(name) {
+        } else if self.graph_keys(name) || self.epic_keys(name) {
         } else if name == "x" {
             self.call = self.silence_call();
         } else if name == "n" {
@@ -558,6 +614,7 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
         } else if let Some(by) = delta(&name) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
+            self.graph_view.ask_reveal();
             self.forget_hidden();
         } else if !self.act(&name) {
             return KeyOutcome::Ignored;
@@ -948,6 +1005,25 @@ mod tests {
             .collect();
 
         assert_eq!(shown, expected);
+    }
+
+    #[test]
+    fn the_graph_shows_the_tables_tickets_ungrouped_and_keeps_the_selection() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_epic_model()));
+        press(&mut pane, &["e"]);
+        let picked = pane.selected_key();
+
+        press(&mut pane, &["v", "z"]);
+        let graph = pane.graph().expect("a graph");
+
+        assert!(pane.graph_on(), "v turns the graph on");
+        assert_eq!(graph.nodes.len(), pane.table().rows.len());
+        assert_eq!(pane.table().groups, []);
+        assert_eq!(pane.selected_key(), picked);
+
+        press(&mut pane, &["v"]);
+        assert!(!pane.graph_on(), "v turns it off again");
     }
 
     #[test]

@@ -172,6 +172,24 @@ values! {
     NOTICE_MS = 8000,
 }
 
+pub mod graph {
+    pub const NODE_W: f32 = 244.0;
+    pub const NODE_H: f32 = 138.0;
+    pub const GAP_X: f32 = 72.0;
+    pub const GAP_Y: f32 = 26.0;
+    pub const MARGIN: f32 = 28.0;
+    pub const ZOOM_MIN: f32 = 0.25;
+    pub const ZOOM_MAX: f32 = 2.0;
+    pub const ZOOM_STEP: f32 = 1.2;
+    pub const DRAG_SLOP: f32 = 3.0;
+    pub const DASH: f32 = 5.0;
+    pub const STROKE: f32 = 1.5;
+    pub const RADIUS: f32 = 4.0;
+    pub const PAD: f32 = 8.0;
+    pub const FADED: f32 = 0.5;
+    pub const WHEEL_LINE: f32 = 20.0;
+}
+
 pub mod running {
     pub const APP_MIN: f32 = 120.0;
     pub const SAID_MAX: f32 = 120.0;
