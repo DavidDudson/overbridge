@@ -8,8 +8,9 @@ use ob_gui_api::{
     Theme, Token,
     metrics::{size, space, text},
 };
-use ob_gui_views::{FINDINGS, GROUPS, PerfPane, PerfView, PerfWindow};
+use ob_gui_views::{FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow};
 
+use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
@@ -154,6 +155,41 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         .into_any_element()
 }
 
+fn limits(rows: &[LimitRow], theme: &Theme) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S8)))
+        .border_t_1()
+        .border_color(paint(Token::Line))
+        .child(
+            div()
+                .text_color(paint(Token::InkBright))
+                .child("Claude's limits"),
+        )
+        .children(rows.iter().map(|row| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(f32::from(space::S2)))
+                .child(div().text_color(paint(Token::InkMuted)).child(row.label))
+                .child(row.used_pct.map_or_else(
+                    || {
+                        div()
+                            .text_color(paint(Token::InkMuted))
+                            .child(row.text.clone())
+                            .into_any_element()
+                    },
+                    |used| ContextGauge::new(theme, used, 100, row.text.clone()).into_any_element(),
+                ))
+        }))
+        .into_any_element()
+}
+
 pub(crate) fn screen(
     pane: &PerfPane,
     theme: &Theme,
@@ -163,6 +199,7 @@ pub(crate) fn screen(
     let pick: OnPick = Rc::new(pick);
     let notes = pane.notes();
     let footer = pane.footer();
+    let gauges = pane.limits();
     let table = pane.table().map(|table| {
         let column = Rc::clone(&pick);
         let row = Rc::clone(&pick);
@@ -189,6 +226,7 @@ pub(crate) fn screen(
                 .child(header(pane, theme, &pick))
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
+                .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
                 .children((!footer.is_empty()).then(|| {
                     div()
                         .id("perf-footer")

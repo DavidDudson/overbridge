@@ -583,6 +583,12 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, item) if prlist_store::result_kind(item).is_some() => {
             Some(Route::PrListResult)
         }
+        _ => report_route(core, method, path),
+    }
+}
+
+fn report_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    match (method, path) {
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
         (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
