@@ -5,7 +5,9 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_cli::env::repo_of;
+use ob_cli::gh_facts;
 use ob_cli::stack::{containing, read_stacks};
+use ob_cli::worklist_values::Values;
 use ob_cli::{Env, Git};
 use ob_config::Approvals;
 use ob_spawn::wait_within;
@@ -212,6 +214,18 @@ impl Real<'_> {
     }
 }
 
+fn var(key: &str) -> Option<String> {
+    std::env::var(key).ok()
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_millis()).ok())
+        .unwrap_or_default()
+}
+
 impl Run for Real<'_> {
     fn git(&self, args: &[&str]) -> Said {
         spawn("git", self.dir, args)
@@ -239,9 +253,39 @@ impl Run for Real<'_> {
     }
 
     fn viewer(&self) -> Option<String> {
-        let said = self.gh(&["api", "user", "--jq", ".login"]);
+        gh_facts::login(&Values::new(&self.env.meta()), &var, now_ms(), |args| {
+            let said = self.gh(args);
 
-        (said.ok && !said.stdout.is_empty()).then_some(said.stdout)
+            said.ok.then_some(said.stdout)
+        })
+    }
+
+    fn viewer_permission(&self) -> Said {
+        let mut said = None;
+        let role = gh_facts::role(
+            &Values::new(&self.env.meta()),
+            &var,
+            now_ms(),
+            self.dir,
+            |args| {
+                let reply = self.gh(args);
+                let read = reply.ok.then(|| reply.stdout.clone());
+                said = Some(reply);
+
+                read
+            },
+        );
+
+        match (role, said) {
+            (Some(stdout), _) => Said {
+                ok: true,
+                code: Some(0),
+                stdout,
+                stderr: String::new(),
+            },
+            (None, Some(said)) => said,
+            (None, None) => self.gh(&gh_facts::ROLE),
+        }
     }
 }
 

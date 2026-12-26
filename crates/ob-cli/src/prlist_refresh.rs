@@ -21,6 +21,7 @@ use regress::Regex;
 use serde_json::{Map, Value};
 
 use crate::env::Env;
+use crate::gh_facts;
 use crate::prlist_rows::{
     MAX_PAGE_SIZE, Probe, REVIEW_PAGE_SIZE, detail_command, filter_orgs, is_index, iso,
     linked_checks, linked_command, merge_rows, page_size_for, parse_probe, probe_command,
@@ -47,9 +48,6 @@ const FULL_MAX_AGE_MS: i64 = 10 * 60_000;
 const PRS_PER_CALL: usize = 4;
 /// Detail calls at once.
 const PARALLEL_CALLS: usize = 4;
-
-/// How long the signed-in login is kept.
-const USER_TTL_MS: i64 = 3_600_000;
 
 /// The largest integer a JavaScript number holds exactly.
 const SAFE: i64 = 9_007_199_254_740_991;
@@ -362,13 +360,13 @@ fn add_linked(gh: &dyn Gh, rows: &mut [Value]) {
 
 /// Who `gh` is signed in as, kept per account for an hour in `values.json`.
 fn github_login(gh: &dyn Gh, values: &Values, now: i64) -> Result<String, Bad> {
-    let stamp = values.account_stamp(&|key| gh.var(key));
-    let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
-        .map(str::to_owned)
-        .to_vec();
     let mut failed = String::new();
     let mut unrunnable = false;
-    let found = values.cached(&format!("gh:user:{stamp}"), USER_TTL_MS, now, || {
+    let found = gh_facts::login(values, &|key| gh.var(key), now, |args| {
+        let cmd: Vec<String> = std::iter::once(&"gh")
+            .chain(args)
+            .map(|word| (*word).to_owned())
+            .collect();
         let Some(who) = gh.run(&cmd, SYNC_LIMIT) else {
             unrunnable = true;
 
@@ -377,16 +375,14 @@ fn github_login(gh: &dyn Gh, values: &Values, now: i64) -> Result<String, Bad> {
 
         first_line(&who).clone_into(&mut failed);
 
-        who.ok
-            .then_some(who.stdout)
-            .filter(|text_s| !text_s.is_empty())
+        who.ok.then_some(who.stdout)
     });
 
     if unrunnable {
         return Err(Bad::Unsupported);
     }
 
-    found.filter(|text_s| !text_s.is_empty()).ok_or_else(|| {
+    found.ok_or_else(|| {
         Bad::Error(format!(
             "gh api user failed: {}",
             if failed.is_empty() {

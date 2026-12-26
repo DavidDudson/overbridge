@@ -57,8 +57,9 @@ pub(crate) enum Fate {
 /// What a repo's branches are read from and deleted through.
 pub(crate) trait RepoGit {
     fn locals(&self) -> Result<Vec<Local>, ReadError>;
-    /// Every PR of the repo; empty when the forge cannot be read, which only ever keeps more branches.
-    fn prs(&self) -> Vec<Pr>;
+    /// The PRs headed by these branches; one that cannot be read has none, which only ever keeps more branches.
+    /// With `reuse`, a finished PR read earlier for the same tip may answer; never pass it before a delete.
+    fn prs(&self, branches: &[Local], reuse: bool) -> Vec<Pr>;
     /// Claimed, claimed-stack, checked-out and default branches, which must stay.
     ///
     /// # Errors
@@ -118,15 +119,21 @@ pub(crate) fn prune(
     only: Option<&[String]>,
     dry_run: bool,
 ) -> Result<Report, ReadError> {
-    let locals = git.locals()?;
-    let prs = git.prs();
-    let protected = git.protected()?;
-    let mut report = Report::default();
-
-    for local in locals
+    let locals: Vec<Local> = git
+        .locals()?
         .into_iter()
         .filter(|local| only.is_none_or(|names| names.contains(&local.name)))
-    {
+        .collect();
+    let protected = git.protected()?;
+    let asked: Vec<Local> = locals
+        .iter()
+        .filter(|local| !protected.contains(&local.name))
+        .cloned()
+        .collect();
+    let prs = git.prs(&asked, dry_run);
+    let mut report = Report::default();
+
+    for local in locals {
         match judge(&local, &prs, &protected, || git.unique(&local.name)) {
             Fate::Keep(why) => report.kept.push((local, why)),
             Fate::Cull(why) => match if dry_run { Ok(()) } else { git.delete(&local) } {
@@ -167,7 +174,7 @@ mod tests {
                 .collect())
         }
 
-        fn prs(&self) -> Vec<Pr> {
+        fn prs(&self, _: &[Local], _: bool) -> Vec<Pr> {
             self.prs
                 .iter()
                 .map(|(head, oid, state)| Pr {

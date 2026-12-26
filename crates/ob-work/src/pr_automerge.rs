@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use ob_cli::gh_facts;
+use ob_cli::worklist_values::Values;
 use serde_json::Value;
 
 use crate::pr_act::{Gh, Reply};
@@ -27,7 +29,7 @@ pub(crate) struct Candidate<'run> {
     pub worktree: Option<PathBuf>,
 }
 
-fn read(gh: &dyn Gh, args: &[&str]) -> Result<Value, String> {
+fn printed(gh: &dyn Gh, args: &[&str]) -> Result<String, String> {
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let Reply {
         code,
@@ -42,7 +44,11 @@ fn read(gh: &dyn Gh, args: &[&str]) -> Result<Value, String> {
             stderr.lines().next().unwrap_or_default()
         ));
     }
-    serde_json::from_str(&stdout).map_err(|err| format!("unreadable gh reply: {err}"))
+    Ok(stdout)
+}
+
+fn read(gh: &dyn Gh, args: &[&str]) -> Result<Value, String> {
+    serde_json::from_str(&printed(gh, args)?).map_err(|err| format!("unreadable gh reply: {err}"))
 }
 
 fn text<'value>(value: &'value Value, pointer: &str) -> &'value str {
@@ -109,18 +115,30 @@ pub(crate) fn hold(
     gh: &dyn Gh,
     checkout: &dyn Checkout,
     candidate: &Candidate<'_>,
+    values: &Values,
+    now_ms: i64,
 ) -> Result<(), String> {
     let &Candidate {
         repo, number, head, ..
     } = candidate;
-    let user = read(gh, &["api", "user"])?;
+    let vars = |key: &str| std::env::var(key).ok();
+    let mut failed = "unreadable gh reply".to_owned();
+    let mut fetch = |args: &[&str]| {
+        printed(gh, args)
+            .map_err(|why| failed = why)
+            .ok()
+            .map(|out| out.trim().to_owned())
+    };
+    let me = gh_facts::login(values, &vars, now_ms, &mut fetch);
+    let Some(me) = me else {
+        return Err(failed);
+    };
     let settings = read(
         gh,
         &["repo", "view", repo, "--json", "owner,defaultBranchRef"],
     )?;
-    let me = text(&user, "/login");
 
-    if me.is_empty() || !text(&settings, "/owner/login").eq_ignore_ascii_case(me) {
+    if !text(&settings, "/owner/login").eq_ignore_ascii_case(&me) {
         return Err("not a repo you own".to_owned());
     }
     let pr = read(
@@ -139,7 +157,7 @@ pub(crate) fn hold(
     if let Some(why) = pr_hold(&pr, text(&settings, "/defaultBranchRef/name"), head) {
         return Err(why.to_owned());
     }
-    if !text(&pr, "/author/login").eq_ignore_ascii_case(me) {
+    if !text(&pr, "/author/login").eq_ignore_ascii_case(&me) {
         return Err("someone else wrote it".to_owned());
     }
     let children = read(
@@ -191,7 +209,12 @@ mod tests {
         fn run(&self, _: &[String]) -> Reply {
             Reply {
                 code: 0,
-                stdout: self.0.borrow_mut().remove(0).to_string(),
+                stdout: {
+                    let next = self.0.borrow_mut().remove(0);
+
+                    next.as_str()
+                        .map_or_else(|| next.to_string(), str::to_owned)
+                },
                 stderr: String::new(),
             }
         }
@@ -281,7 +304,7 @@ mod tests {
         #[case] want: Option<&str>,
     ) {
         let gh = Script(RefCell::new(vec![
-            json!({ "login": "me" }),
+            json!("me"),
             json!({ "owner": { "login": owner }, "defaultBranchRef": { "name": "main" } }),
             pr(change),
             children,
@@ -294,7 +317,10 @@ mod tests {
             worktree: Some(PathBuf::from("/ws/app")),
         };
 
-        let got = hold(&gh, &Unshipped(unshipped), &candidate);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let values = Values::new(dir.path());
+
+        let got = hold(&gh, &Unshipped(unshipped), &candidate, &values, 0);
 
         assert_eq!(got.err().as_deref(), want);
     }

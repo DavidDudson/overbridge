@@ -2,6 +2,7 @@
 //!
 //! Writes by rename (or to stdout with `--out -`); a full export by hand also records `<meta>/export/status.json` so the live export's reader sees it.
 
+use std::collections::BTreeMap;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -67,7 +68,8 @@ fn run_gh(args: &[&str]) -> Option<String> {
 
     ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str()));
 
-    done.success.then_some(done.stdout)
+    // `gh api graphql` exits non-zero when any alias failed, with the others' data still printed
+    (done.success || args.get(1) == Some(&"graphql")).then_some(done.stdout)
 }
 
 /// By rename so a reader never sees half a file; 0600 in a 0700 folder.
@@ -141,12 +143,20 @@ pub(crate) struct Ports<'a> {
     pub(crate) tops: &'a crate::Tops<'a>,
 }
 
-fn linked_of(meta: &Path, name: &str, now: f64, lookup: Lookup<'_>) -> Option<Value> {
-    links_of(meta, Some(name), now, lookup, true)
-        .ok()
-        .and_then(|value| value.into_iter().next())
-        .map(|(_, line)| line)
-        .or_else(|| crate::links::snapshot(meta, name))
+/// Each name's links, else its saved snapshot, in the order of `names`.
+fn linked_of(meta: &Path, names: &[String], now: f64, lookup: Lookup<'_>) -> Vec<Option<Value>> {
+    let mut read: BTreeMap<String, Value> = links_of(meta, Some(names), now, lookup, true)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+
+    names
+        .iter()
+        .map(|name| {
+            read.remove(name)
+                .or_else(|| crate::links::snapshot(meta, name))
+        })
+        .collect()
 }
 
 /// `argv` is the whole command line, `stats export` first.
@@ -191,23 +201,17 @@ pub(crate) fn serve_export(
         .iter()
         .map(|name| store::read_records(&history, name, 0.0))
         .collect();
-    let linked: Vec<Option<Value>> = names
-        .iter()
-        .map(|name| {
-            let online: Option<Gh<'_>> = if flags.offline { None } else { Some(gh) };
-
-            linked_of(
-                meta,
-                name,
-                now,
-                Lookup {
-                    slug,
-                    gh: online,
-                    tops,
-                },
-            )
-        })
-        .collect();
+    let online: Option<Gh<'_>> = if flags.offline { None } else { Some(gh) };
+    let linked = linked_of(
+        meta,
+        &names,
+        now,
+        Lookup {
+            slug,
+            gh: online,
+            tops,
+        },
+    );
     let workspaces: Vec<Workspace<'_>> = names
         .iter()
         .zip(&all)
@@ -443,13 +447,14 @@ mod tests {
         let calls = Cell::new(0);
         let gh = |args: &[&str]| -> Option<String> {
             calls.set(calls.get() + 1);
-            match args.first().copied() {
-                Some("pr") => Some(
-                    r#"{"url":"https://github.com/o/r/pull/7","createdAt":"2025-01-02T00:00:00Z","mergedAt":"2025-01-05T00:00:00Z","state":"MERGED","isDraft":false,"author":{"login":"me"},"reviews":[{"state":"APPROVED","submittedAt":"2025-01-03T00:00:00Z","author":{"login":"you"}},{"state":"COMMENTED","submittedAt":"2025-01-02T12:00:00Z","author":{"login":"me"}}],"commits":[{"committedDate":"2025-01-01T12:00:00Z"},{"committedDate":"2025-01-02T06:00:00Z"}],"statusCheckRollup":[{"conclusion":"SUCCESS","completedAt":"2025-01-02T02:00:00Z"}]}"#.to_owned(),
-                ),
-                Some("api") => Some("2025-01-02T01:00:00Z\n".to_owned()),
-                _ => None,
-            }
+            assert_eq!(args.get(..2), Some(["api", "graphql"].as_slice()));
+            let pr = r#"{"url":"https://github.com/o/r/pull/7","createdAt":"2025-01-02T00:00:00Z","mergedAt":"2025-01-05T00:00:00Z","state":"MERGED","isDraft":false,"author":{"login":"me"},
+                "reviews":{"nodes":[{"state":"APPROVED","submittedAt":"2025-01-03T00:00:00Z","author":{"login":"you"}},{"state":"COMMENTED","submittedAt":"2025-01-02T12:00:00Z","author":{"login":"me"}}]},
+                "commits":{"nodes":[{"commit":{"committedDate":"2025-01-01T12:00:00Z"}},{"commit":{"committedDate":"2025-01-02T06:00:00Z"}}]},
+                "head":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[{"conclusion":"SUCCESS","completedAt":"2025-01-02T02:00:00Z"}]}}}}]},
+                "timelineItems":{"nodes":[{"createdAt":"2025-01-02T01:00:00Z"}]}}"#;
+
+            Some(format!(r#"{{"data":{{"p0":{{"pullRequest":{pr}}}}}}}"#))
         };
         let pr = || -> Value {
             let text = std::fs::read_to_string(meta.join("links").join("a.json")).unwrap();
@@ -458,7 +463,7 @@ mod tests {
         };
 
         serve(&meta, "stats export --out=-", 5000.0, &gh);
-        assert_eq!(calls.get(), 2, "one pr view and one events read");
+        assert_eq!(calls.get(), 1, "one query for every PR");
         assert_eq!(
             pr(),
             json!({"number": 7, "url": "https://github.com/o/r/pull/7", "createdAt": "2025-01-02T00:00:00Z",
@@ -471,7 +476,7 @@ mod tests {
         serve(&meta, "stats export --out=-", 6000.0, &gh);
         assert_eq!(
             calls.get(),
-            2,
+            1,
             "a merged PR with its lifecycle is never read again"
         );
 

@@ -674,10 +674,12 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Act
             worktree,
         };
 
-        return Ok(match pr_automerge::hold(run.gh, &GitCheckout, &candidate) {
-            Ok(()) => run.merge(&target),
-            Err(why) => format!("PR #{number}: held: {why}"),
-        });
+        return Ok(
+            match pr_automerge::hold(run.gh, &GitCheckout, &candidate, &run.values, run.now_ms) {
+                Ok(()) => run.merge(&target),
+                Err(why) => format!("PR #{number}: held: {why}"),
+            },
+        );
     }
 
     Ok(match *action {

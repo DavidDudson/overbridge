@@ -42,3 +42,5 @@ paths:
 - Add a bundle field to `PrContext`, `parseContext`, `view_of` and `render_context`, then to the README section, and to `statusOf` when `pr status` shows it.
 - Mark bundles dirty on `POST /gh/invalidate`. Serve a held bundle as stale on a pause or failed read.
 - Make `pr status` print one JSON line and exit 0.
+- Read the signed-in login and the user's role in a repo through `ob_cli::gh_facts`, not your own `gh api user` or `gh repo view`. A gate that merges or deletes reads the owner, default branch and PR states live.
+- Never persist a login read with a long-lived token: the account may have changed since the token was read.

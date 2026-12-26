@@ -39,6 +39,10 @@ pub(super) trait Run {
     fn pre_commit(&self, base: &str) -> Option<String>;
     /// The `gh` user's login.
     fn viewer(&self) -> Option<String>;
+    /// The viewer's role on the repo of the working folder, as `gh` printed it.
+    fn viewer_permission(&self) -> Said {
+        self.gh(&ob_cli::gh_facts::ROLE)
+    }
 }
 
 /// What the claims, the stacks and the tracker say.
@@ -70,14 +74,7 @@ pub(super) struct Plain {
 
 /// The viewer's role on the repo and whether `gh` could read it; a failed read is recorded in `errors`.
 fn viewer_permission(run: &dyn Run, errors: &RefCell<Vec<String>>) -> (String, bool) {
-    let viewed = run.gh(&[
-        "repo",
-        "view",
-        "--json",
-        "viewerPermission",
-        "--jq",
-        ".viewerPermission",
-    ]);
+    let viewed = run.viewer_permission();
 
     if !viewed.ok {
         errors.borrow_mut().push(format!(

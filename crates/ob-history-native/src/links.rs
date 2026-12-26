@@ -2,6 +2,7 @@
 //!
 //! Merges the claims in `state.json`, the top panel's data obd holds, the previous snapshot, each claimed worktree's git remote and the recorded first-green times.
 
+use std::collections::{BTreeSet, HashMap};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::Path;
 
@@ -12,6 +13,7 @@ use ob_history::num::{js_str, num};
 use ob_history::time::parse_iso;
 
 use crate::Gh;
+use crate::lifecycle_query::{self, Looked};
 
 #[derive(Deserialize)]
 pub(crate) struct RepoClaim {
@@ -369,9 +371,6 @@ fn insert_claim_fields(
     }
 }
 
-const PR_FIELDS: &str =
-    "mergedAt,createdAt,url,state,isDraft,author,reviews,commits,statusCheckRollup";
-
 fn text_of(obj: &Obj, key: &str) -> Option<String> {
     obj.get(key)
         .and_then(Value::as_str)
@@ -529,51 +528,30 @@ fn pr_state(state: Option<&str>, draft: bool) -> &'static str {
     }
 }
 
-/// A failed lookup leaves the PR as it was.
-fn enrich(mut pr: Obj, slug: &str, gh: Gh<'_>, noted: &Obj, now: f64) -> Obj {
+fn enrich(mut pr: Obj, slug: &str, looked: &Looked, noted: &Obj, now: f64) -> Obj {
     let Some(name) = number(&pr) else {
         return pr;
     };
-    let number_text = js_str(name);
-    let Some(reply) = gh(&["pr", "view", &number_text, "-R", slug, "--json", PR_FIELDS]) else {
-        return pr;
-    };
-    let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(&reply) else {
-        return pr;
-    };
+    let raw = &looked.raw;
 
-    if let Some(url) = text_of(&raw, "url") {
+    if let Some(url) = text_of(raw, "url") {
         pr.insert("url".to_owned(), Value::from(url));
     }
 
-    if let Some(created) = text_of(&raw, "createdAt") {
+    if let Some(created) = text_of(raw, "createdAt") {
         pr.insert("createdAt".to_owned(), Value::from(created));
     }
 
-    if let Some(merged) = text_of(&raw, "mergedAt") {
+    if let Some(merged) = text_of(raw, "mergedAt") {
         pr.insert("mergedAt".to_owned(), Value::from(merged));
     }
     let draft = raw.get("isDraft") == Some(&Value::Bool(true));
 
     pr.insert(
         "state".to_owned(),
-        Value::from(pr_state(text_of(&raw, "state").as_deref(), draft)),
+        Value::from(pr_state(text_of(raw, "state").as_deref(), draft)),
     );
-    let events = gh(&[
-        "api",
-        &format!("repos/{slug}/issues/{number_text}/events"),
-        "--paginate",
-        "--jq",
-        r#".[] | select(.event=="ready_for_review") | .created_at"#,
-    ])
-    .map(|out| {
-        out.lines()
-            .map(str::trim)
-            .filter(|link| !link.is_empty())
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    });
-    let found = lifecycle_of(&raw, events.as_deref());
+    let found = lifecycle_of(raw, Some(&looked.ready));
     let found_green = found
         .iter()
         .find(|(key, _)| *key == "firstGreenAt")
@@ -593,30 +571,59 @@ fn enrich(mut pr: Obj, slug: &str, gh: Gh<'_>, noted: &Obj, now: f64) -> Obj {
         pr.insert("firstGreenAt".to_owned(), Value::from(guard));
     }
 
-    if events.is_some() {
-        pr.insert("lifecycleAt".to_owned(), num(now));
-    }
+    pr.insert("lifecycleAt".to_owned(), num(now));
     pr
 }
 
-/// Looks a PR up with `gh` only where needed; ordered by number.
-fn with_greens(mut repo: Obj, noted: &Obj, gh: Option<Gh<'_>>, now: f64) -> Value {
+fn wants_lookup(pr: &Obj) -> bool {
+    let state = pr.get("state").and_then(Value::as_str);
+
+    state != Some("closed")
+        && (state != Some("merged")
+            || pr
+                .get("mergedAt")
+                .is_none_or(|value| value.is_null() || value.as_str() == Some(""))
+            || pr.get("lifecycleAt").is_none_or(Value::is_null))
+}
+
+/// The slug and number of each PR of `repo` that GitHub has to be asked about.
+fn wanted_of(repo: &Obj) -> impl Iterator<Item = (String, u64)> {
+    let slug = repo
+        .get("slug")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned);
+
+    objects(Some(&Value::Object(repo.clone())), "prs")
+        .into_iter()
+        .filter(wants_lookup)
+        .filter_map(move |pr| Some((slug.clone()?, pr.get("number")?.as_u64()?)))
+}
+
+/// `looked` is none when nothing may be asked; ordered by number.
+fn with_greens(
+    mut repo: Obj,
+    noted: &Obj,
+    looked: Option<&HashMap<(String, u64), Looked>>,
+    now: f64,
+) -> Value {
     let slug = repo.get("slug").and_then(Value::as_str).map(str::to_owned);
     let mut prs = Vec::new();
 
     for mut pr in objects(Some(&Value::Object(repo.clone())), "prs") {
-        let state = pr.get("state").and_then(Value::as_str);
-        let wants_lookup = state != Some("merged")
-            || pr
-                .get("mergedAt")
-                .is_none_or(|value| value.is_null() || value.as_str() == Some(""))
-            || pr.get("lifecycleAt").is_none_or(Value::is_null);
-
-        if let (Some(run), Some(text)) = (gh, slug.as_deref().filter(|text| !text.is_empty()))
-            && wants_lookup
-            && state != Some("closed")
+        if let (Some(found), Some(text)) = (looked, slug.as_deref().filter(|text| !text.is_empty()))
+            && wants_lookup(&pr)
         {
-            prs.push(enrich(pr, text, run, noted, now));
+            let read = pr
+                .get("number")
+                .and_then(Value::as_u64)
+                .and_then(|num| found.get(&(text.to_owned(), num)));
+
+            // a failed lookup leaves the PR as it was
+            prs.push(match read {
+                Some(read) => enrich(pr, text, read, noted, now),
+                None => pr,
+            });
             continue;
         }
         let green = slug
@@ -689,9 +696,13 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
     items
 }
 
-/// Merged over the previous snapshot.
-#[must_use]
-pub(crate) fn read_links(ws: &str, state: &Claimed<'_>, src: &Sources<'_>, now: f64) -> Value {
+struct Gathered {
+    cache: Obj,
+    old: Option<Value>,
+    repos: Vec<(String, Obj)>,
+}
+
+fn gather(ws: &str, state: &Claimed<'_>, src: &Sources<'_>) -> Gathered {
     let cache = top_cache((src.tops)(ws));
     let old = snapshot(src.meta, ws);
     let mut repos: Vec<(String, Obj)> = Vec::new();
@@ -717,10 +728,55 @@ pub(crate) fn read_links(ws: &str, state: &Claimed<'_>, src: &Sources<'_>, now: 
 
         put(&mut repos, repo, link);
     }
+    Gathered { cache, old, repos }
+}
+
+/// Each workspace's links, merged over its previous snapshot. The PRs of all of them are asked about together.
+#[must_use]
+pub(crate) fn read_all(claimed: &[(&str, Claimed<'_>)], src: &Sources<'_>, now: f64) -> Vec<Value> {
+    let gathered: Vec<Gathered> = claimed
+        .iter()
+        .map(|(ws, state)| gather(ws, state, src))
+        .collect();
+    let looked = src.gh.map(|gh| {
+        let wanted: BTreeSet<(String, u64)> = gathered
+            .iter()
+            .flat_map(|one| &one.repos)
+            .flat_map(|(_, rule)| wanted_of(rule))
+            .collect();
+
+        lifecycle_query::read(gh, &wanted)
+    });
     let noted = greens(src.meta);
+
+    claimed
+        .iter()
+        .zip(gathered)
+        .map(|((ws, state), one)| {
+            let seen = Seen {
+                looked: looked.as_ref(),
+                noted: &noted,
+                now,
+            };
+
+            finish(ws, state, one, &seen)
+        })
+        .collect()
+}
+
+/// What was read once for every workspace.
+struct Seen<'a> {
+    looked: Option<&'a HashMap<(String, u64), Looked>>,
+    noted: &'a Obj,
+    now: f64,
+}
+
+fn finish(ws: &str, state: &Claimed<'_>, gathered: Gathered, seen: &Seen<'_>) -> Value {
+    let &Seen { looked, noted, now } = seen;
+    let Gathered { cache, old, repos } = gathered;
     let full = repos
         .into_iter()
-        .map(|(_, rule)| with_greens(rule, &noted, src.gh, now))
+        .map(|(_, rule)| with_greens(rule, noted, looked, now))
         .collect::<Vec<_>>();
     let items = items_of(old.as_ref(), &cache);
     let mut links = Obj::new();
@@ -765,7 +821,7 @@ pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::R
 mod tests {
     #[test]
     fn malformed_entries_are_left_out_of_the_links() {
-        use super::{Claimed, RepoClaim, Sources, read_links};
+        use super::{Claimed, RepoClaim, Sources, read_all};
 
         let dir = tempfile::tempdir().expect("tempdir");
         let meta = dir.path();
@@ -779,13 +835,13 @@ mod tests {
         .expect("cache");
         let claim: RepoClaim = serde_json::from_str(r#"{"pr":"12"}"#).expect("claim");
 
-        let links = read_links(
-            "w1",
-            &Claimed {
-                repos: vec![("app", &claim)],
-                created: None,
-                agent: None,
-            },
+        let claimed = Claimed {
+            repos: vec![("app", &claim)],
+            created: None,
+            agent: None,
+        };
+        let links = &read_all(
+            &[("w1", claimed)],
             &Sources {
                 meta,
                 root: meta,
@@ -794,7 +850,7 @@ mod tests {
                 gh: None,
             },
             0.0,
-        );
+        )[0];
 
         assert_eq!(
             (&links["repos"], &links["items"]),

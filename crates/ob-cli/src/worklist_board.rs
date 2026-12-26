@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
+use crate::gh_facts;
 use crate::worklist_values::Values;
 
 /// How long one `gh` or `jira` call may run.
@@ -806,28 +807,24 @@ fn first_line(string: &str) -> &str {
 
 /// Who `gh` is signed in as, kept per account for an hour in `values.json`.
 pub(crate) fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
-    let stamp = ctx.values.account_stamp(ctx.vars);
     let mut failure = String::new();
-    let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
-        .map(str::to_owned)
-        .to_vec();
-    let found = ctx
-        .values
-        .cached(&format!("gh:user:{stamp}"), 3_600_000, (ctx.now)(), || {
-            let who = ctx.runner.run(&cmd);
-            first_line(if who.stderr.is_empty() {
-                &who.stdout
-            } else {
-                &who.stderr
-            })
-            .clone_into(&mut failure);
+    let found = gh_facts::login(ctx.values, ctx.vars, (ctx.now)(), |args| {
+        let cmd: Vec<String> = std::iter::once(&"gh")
+            .chain(args)
+            .map(|word| (*word).to_owned())
+            .collect();
+        let who = ctx.runner.run(&cmd);
+        first_line(if who.stderr.is_empty() {
+            &who.stdout
+        } else {
+            &who.stderr
+        })
+        .clone_into(&mut failure);
 
-            who.ok
-                .then_some(who.stdout)
-                .filter(|string| !string.is_empty())
-        });
+        who.ok.then_some(who.stdout)
+    });
 
-    found.filter(|string| !string.is_empty()).ok_or_else(|| {
+    found.ok_or_else(|| {
         Fail::Failed(format!(
             "github: cannot tell who is signed in. gh api user failed: {}",
             if failure.is_empty() {

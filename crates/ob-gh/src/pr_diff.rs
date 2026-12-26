@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::Value;
 
@@ -6,6 +7,28 @@ use crate::client::{GhClient, GhError, RestReply};
 use crate::interdiff::interdiff;
 
 const DIFF: &str = "application/vnd.github.diff";
+
+const KEPT: usize = 32;
+
+/// The diffs last read, keyed by the commits they compare, so asking again costs only the read of the PR.
+#[derive(Debug, Clone, Default)]
+pub struct DiffCache(Arc<Mutex<VecDeque<(String, String)>>>);
+
+impl DiffCache {
+    fn get(&self, key: &str) -> Option<String> {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.iter()
+            .find(|(kept, _)| kept == key)
+            .map(|(_, diff)| diff.clone())
+    }
+
+    fn put(&self, key: String, diff: &str) {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.retain(|(kept, _)| *kept != key);
+        held.push_front((key, diff.to_owned()));
+        held.truncate(KEPT);
+    }
+}
 
 fn is_slug(repo: &str) -> bool {
     let part = |text: &str| {
@@ -36,6 +59,7 @@ fn ok(reply: RestReply) -> Result<String, GhError> {
 )]
 pub async fn open_pr_diff(
     client: &GhClient,
+    cache: &DiffCache,
     repo: &str,
     number: u64,
     since: Option<&str>,
@@ -49,28 +73,49 @@ pub async fn open_pr_diff(
     if pull.get("state").and_then(Value::as_str) != Some("open") {
         return Ok(None);
     }
-    let whole = ok(client.rest_get(&path, &[("accept", DIFF)], false).await?)?;
-    let Some(since) = since else {
-        return Ok(Some(whole));
+    let commit = |pointer: &str| {
+        pull.pointer(pointer)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
     };
-    let head = pull
-        .pointer("/head/sha")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let (head, base) = (commit("/head/sha"), commit("/base/sha"));
+    let key = (!head.is_empty() && !base.is_empty()).then(|| {
+        format!(
+            "{repo}#{number} {} {base}..{head}",
+            since.unwrap_or_default()
+        )
+    });
+    if let Some(kept) = key.as_deref().and_then(|key| cache.get(key)) {
+        return Ok(Some(kept));
+    }
+    let diff = read_diff(client, repo, &path, (base, head), since).await?;
+    if let Some(key) = key {
+        cache.put(key, &diff);
+    }
+    Ok(Some(diff))
+}
+
+async fn read_diff(
+    client: &GhClient,
+    repo: &str,
+    path: &str,
+    (base, head): (&str, &str),
+    since: Option<&str>,
+) -> Result<String, GhError> {
+    let whole = ok(client.rest_get(path, &[("accept", DIFF)], false).await?)?;
+    let Some(since) = since else {
+        return Ok(whole);
+    };
     if !is_commit(since) || !is_commit(head) {
         return Err(GhError::Transport(format!("not a commit: {since}")));
     }
-    let base = pull
-        .pointer("/base/sha")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
     let approved = compare(client, repo, base, since).await?;
     if is_rewritten(client, repo, since, head).await? {
         let moved = moved_base(client, repo, base, since).await?;
-        return Ok(Some(interdiff(&approved, &whole, &moved)));
+        return Ok(interdiff(&approved, &whole, &moved));
     }
     let new = compare(client, repo, since, head).await?;
-    Ok(Some(of_the_pr(&new, &whole, &approved)))
+    Ok(of_the_pr(&new, &whole, &approved))
 }
 
 async fn moved_base(
@@ -203,8 +248,6 @@ fn of_the_pr(new: &str, whole: &str, approved: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -277,7 +320,7 @@ mod tests {
         };
         let gate = Arc::new(RateGate::new(system_clock()));
         let client = GhClient::connect(config, gate).await.unwrap();
-        let found = open_pr_diff(&client, repo, number, since).await;
+        let found = open_pr_diff(&client, &DiffCache::default(), repo, number, since).await;
         (
             found.map_err(|error| error.to_string()),
             stub.requests().len(),
@@ -329,6 +372,28 @@ mod tests {
                 5
             )
         );
+    }
+
+    #[tokio::test]
+    async fn the_same_commits_are_compared_once() {
+        let stub = Stub::start(pulls).await;
+        let config = ClientConfig {
+            api_base: stub.url(),
+            token: Token::Fixed("tok".into()),
+            ..ClientConfig::default()
+        };
+        let gate = Arc::new(RateGate::new(system_clock()));
+        let client = GhClient::connect(config, gate).await.unwrap();
+        let cache = DiffCache::default();
+        let mut read = Vec::new();
+
+        for _ in 0..2 {
+            let found = open_pr_diff(&client, &cache, "acme/app", 4, Some("a1")).await;
+            read.push((found.unwrap(), stub.requests().len()));
+        }
+
+        assert_eq!(read[1].0, read[0].0);
+        assert_eq!((read[0].1, read[1].1), (5, 6));
     }
 
     #[tokio::test]
