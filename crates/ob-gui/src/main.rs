@@ -50,6 +50,7 @@ mod overlays;
 mod palette_model;
 mod pane_frame;
 mod perf_dashboard_view;
+mod perf_machine;
 mod perf_view;
 mod pr_header;
 mod pr_header_view;

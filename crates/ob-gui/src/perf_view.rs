@@ -14,6 +14,7 @@ use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
+use crate::perf_machine;
 use crate::table_view::Scrolls;
 use crate::{lines_view, perf_dashboard_view, table_view};
 
@@ -233,6 +234,9 @@ pub(crate) fn screen(
     let notes = pane.notes();
     let footer = pane.footer();
     let gauges = pane.limits();
+    let machine = pane
+        .machine()
+        .map(|panel| perf_machine::machine(&panel, theme));
     let table = pane.table().map(|table| {
         let column = Rc::clone(&pick);
         let row = Rc::clone(&pick);
@@ -273,6 +277,7 @@ pub(crate) fn screen(
                 .child(header(pane, theme, &pick))
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
+                .children(machine)
                 .children(dashboard)
                 .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
                 .children((!footer.is_empty()).then(|| {
