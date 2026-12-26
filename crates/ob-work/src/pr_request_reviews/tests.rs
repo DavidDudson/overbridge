@@ -9,6 +9,8 @@ use super::*;
 
 struct Fake {
     timeline: &'static str,
+    /// What the timeline reads once a review was posted for.
+    after_post: &'static str,
     post: (i32, &'static str),
     checks: Value,
     view: Value,
@@ -19,6 +21,7 @@ impl Fake {
     fn new(view: Value) -> Self {
         Self {
             timeline: "",
+            after_post: "",
             post: (0, ""),
             checks: json!([]),
             view,
@@ -41,12 +44,21 @@ impl Gh for Fake {
         let line = args.join(" ");
 
         self.calls.borrow_mut().push(line.clone());
+        let posted = !self.writes().is_empty();
         let (code, stdout) = if line.starts_with("pr view") {
             (0, self.view.to_string())
         } else if line.starts_with("pr checks") {
             (8, self.checks.to_string())
         } else if line.contains("timeline") {
-            (0, self.timeline.to_owned())
+            let read = if posted {
+                self.after_post
+            } else {
+                self.timeline
+            };
+
+            (0, read.to_owned())
+        } else if line.contains("/commits/") {
+            (0, "2026-12-01T09:00:00Z\n".to_owned())
         } else if line.contains("-X POST") {
             (self.post.0, self.post.1.to_owned())
         } else {
@@ -163,6 +175,32 @@ fn copilot_is_requested_once(
         timeline,
         post,
         ..Fake::new(draft(&[], &[]))
+    };
+    let got = copilot(&fake, &target(), &fake.view);
+
+    assert_eq!((got.requested, got.why.as_str()), (requested, why));
+    assert_eq!(fake.writes().len(), writes);
+}
+
+#[rstest]
+#[case::head_reviewed("new", "", false, "already reviewed", 0)]
+#[case::moved_since_the_review("old", "", true, "requested", 1)]
+#[case::asked_for_an_older_head("old", "Copilot 2026-12-01T08:00:00Z", true, "requested", 1)]
+#[case::asked_for_this_head("old", "Copilot 2026-12-01T09:30:00Z", false, "already requested", 0)]
+fn copilot_is_requested_once_a_head(
+    #[case] reviewed: &str,
+    #[case] timeline: &'static str,
+    #[case] requested: bool,
+    #[case] why: &str,
+    #[case] writes: usize,
+) {
+    let mut view = draft(&[], &[]);
+    view["headRefOid"] = json!("new");
+    view["reviews"] = json!([{"author": {"login": "copilot-pull-request-reviewer"}, "commit": {"oid": reviewed}}]);
+    let fake = Fake {
+        timeline,
+        after_post: "Copilot 2026-12-01T08:00:00Z\nCopilot 2026-12-01T10:00:00Z",
+        ..Fake::new(view)
     };
     let got = copilot(&fake, &target(), &fake.view);
 

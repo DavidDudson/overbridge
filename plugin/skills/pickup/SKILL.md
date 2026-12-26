@@ -242,6 +242,7 @@ When `mcp__overbridge__ship_prepare` prints `"watch": false`, nothing follows CI
 
 Pushing fixes can raise new bot comments:
 
+- Copilot: after a push, run `mcp__overbridge__pr_request_reviews {"repo": "<repo>", "pr": "<n>"}`. It asks once per head and says why when it does not. Never POST `requested_reviewers` by hand.
 - CodeRabbit: never post `@coderabbitai review` after a push (ship-pr's first-review rule is the only ask); incremental review covers it. CodeRabbit never blocks the PR. A running `CodeRabbit` check, a rate limit, a skip or a pause is no reason to wait or hold. None is a review to resolve. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
   not a failure: report it and carry on.
 - Don't wait for it. The watch brings the workspace back with `/pickup` when a bot reviews again or opens new threads. So end the turn after the push, and say in the summary which reviews may still come.
