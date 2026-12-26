@@ -35,6 +35,11 @@ pub enum Row {
     File {
         file: usize,
     },
+    /// Under the file header; `item` indexes the caller's list of what the file's functions and types did.
+    Item {
+        file: usize,
+        item: usize,
+    },
     /// Under the file header; `note` indexes the caller's own list.
     Note {
         file: usize,
@@ -112,6 +117,8 @@ pub struct Extras<'a> {
     pub risks: &'a [Vec<(Option<usize>, usize)>],
     pub threads: &'a [Vec<ThreadSpot>],
     pub loose_threads: &'a [ThreadSpot],
+    /// How many [`Row::Item`]s go under each file's header.
+    pub items: &'a [usize],
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -142,6 +149,7 @@ impl Layout {
             risks,
             threads,
             loose_threads,
+            items,
         } = extras;
         let mut layout = Self::default();
         if !loose.is_empty() {
@@ -164,6 +172,10 @@ impl Layout {
             };
             layout.file_starts.push(Some(layout.rows.len()));
             layout.rows.push(Row::File { file });
+            let listed = items.get(file).copied().unwrap_or(0);
+            layout
+                .rows
+                .extend((0..listed).map(|item| Row::Item { file, item }));
             let under = notes.get(file).map_or(&[][..], Vec::as_slice);
             layout
                 .rows
@@ -268,6 +280,7 @@ fn holds(file: &FileDiff, row: &Row, line: usize, old: bool) -> bool {
             }
         }
         Row::File { .. }
+        | Row::Item { .. }
         | Row::Note { .. }
         | Row::Loose { .. }
         | Row::Thread { .. }
@@ -463,6 +476,7 @@ diff --git a/b.rs b/b.rs
             Row::Gap { lines, .. } => format!("G{lines}"),
             Row::Why { file } => format!("Y{file}"),
             Row::Risk { file, risk } => format!("R{file}.{risk}"),
+            Row::Item { file, item } => format!("I{file}.{item}"),
             Row::Removed { line, .. } => format!("-{line}"),
             Row::Added { line, .. } => format!("+{line}"),
             Row::Pair { removed, added, .. } => {

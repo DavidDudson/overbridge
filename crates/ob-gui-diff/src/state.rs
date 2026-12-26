@@ -1,9 +1,11 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
 use std::collections::{BTreeSet, HashSet};
+use std::ops::RangeInclusive;
 
-use ob_diff::FileDiff;
+use ob_diff::{FileDiff, LineKind};
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
+use ob_proto::gui::{ItemNote, ItemStatus};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comment, Comments, Side};
@@ -182,6 +184,122 @@ impl DiffState {
             self.open_file(file, height);
         }
         true
+    }
+
+    #[must_use]
+    pub fn on_item(&self) -> bool {
+        matches!(self.layout.row(self.cursor), Some(Row::Item { .. }))
+    }
+
+    #[must_use]
+    pub fn item(&self, file: usize, item: usize) -> Option<&ItemNote> {
+        self.focus.get(file)?.as_ref()?.note.items.get(item)
+    }
+
+    /// From an item row to the item's first changed line, showing the whole file when the focused view or a fold left
+    /// it out. False off an item row, or when the diff holds no line of the item.
+    pub fn goto_item(&mut self, height: usize) -> bool {
+        let Some(&Row::Item { file, item }) = self.layout.row(self.cursor) else {
+            return false;
+        };
+        let Some(item) = self.item(file, item) else {
+            return false;
+        };
+        let old = item.status == ItemStatus::Removed;
+        let line = |at: u32| usize::try_from(at).unwrap_or(usize::MAX);
+        let lines = line(item.start)..=line(item.end);
+        if let Some(row) = self.changed_row(file, &lines, old) {
+            return self.jump(Some(row), height);
+        }
+        self.folds.retain(|id| id.file != file);
+        if !self.is_open(file) {
+            self.set_open(file, true, height);
+        }
+        self.relayout(height);
+        let row = self.item_row(file, &lines, old);
+        self.jump(row, height)
+    }
+
+    /// The first drawn row of `file` that changes one of `lines` on a side, else the first that shows one.
+    fn item_row(&self, file: usize, lines: &RangeInclusive<usize>, old: bool) -> Option<usize> {
+        self.changed_row(file, lines, old).or_else(|| {
+            self.layout
+                .window(0, self.layout.len())
+                .iter()
+                .position(|row| {
+                    self.row_line(row, old)
+                        .is_some_and(|(id, no, _)| id.file == file && lines.contains(&no))
+                })
+        })
+    }
+
+    /// As `item_row`, but only a row that changes the item. On the new side that includes a line removed inside it.
+    fn changed_row(&self, file: usize, lines: &RangeInclusive<usize>, old: bool) -> Option<usize> {
+        self.layout
+            .window(0, self.layout.len())
+            .iter()
+            .position(|row| {
+                let changed = self.row_line(row, old).is_some_and(|(id, no, kind)| {
+                    id.file == file && lines.contains(&no) && kind != LineKind::Context
+                });
+                changed || (!old && self.removes_inside(row, file, lines))
+            })
+    }
+
+    fn removes_inside(&self, row: &Row, file: usize, lines: &RangeInclusive<usize>) -> bool {
+        let (id, at) = match *row {
+            Row::Removed { id, line }
+            | Row::Pair {
+                id,
+                removed: Some(line),
+                ..
+            } => (id, line),
+            Row::File { .. }
+            | Row::Item { .. }
+            | Row::Note { .. }
+            | Row::Loose { .. }
+            | Row::Thread { .. }
+            | Row::Hidden { .. }
+            | Row::Why { .. }
+            | Row::Risk { .. }
+            | Row::Hunk { .. }
+            | Row::Context { .. }
+            | Row::Added { .. }
+            | Row::Pair { removed: None, .. }
+            | Row::Gap { .. } => return false,
+        };
+        let before = (0..at)
+            .rev()
+            .filter_map(|line| line_of(&self.files, id, line))
+            .find(|line| line.kind != LineKind::Removed);
+        id.file == file
+            && before.is_some_and(|line| lines.contains(&line.no) && line.no < *lines.end())
+    }
+
+    /// The line a row shows of one side: its hunk, its number on that side and its kind.
+    fn row_line(&self, row: &Row, old: bool) -> Option<(HunkId, usize, LineKind)> {
+        let (id, at, was) = match *row {
+            Row::Removed { id, line } | Row::Added { id, line } => (id, Some(line), None),
+            Row::Pair { id, removed, added } => (id, if old { removed } else { added }, None),
+            Row::Context { id, line, old: was } => (id, Some(line), old.then_some(was)),
+            Row::File { .. }
+            | Row::Item { .. }
+            | Row::Note { .. }
+            | Row::Loose { .. }
+            | Row::Thread { .. }
+            | Row::Hidden { .. }
+            | Row::Why { .. }
+            | Row::Risk { .. }
+            | Row::Hunk { .. }
+            | Row::Gap { .. } => return None,
+        };
+        let line = line_of(&self.files, id, at?)?;
+        let side = match line.kind {
+            LineKind::Added => !old,
+            LineKind::Removed => old,
+            LineKind::Context => true,
+        };
+        side.then_some((id, was.unwrap_or(line.no), line.kind))
     }
 
     pub fn open_file(&mut self, file: usize, height: usize) -> bool {
@@ -479,7 +597,8 @@ impl DiffState {
             Row::File { file }
             | Row::Note { file, .. }
             | Row::Why { file }
-            | Row::Risk { file, .. } => Some(*file),
+            | Row::Risk { file, .. }
+            | Row::Item { file, .. } => Some(*file),
             Row::Hidden { file } | Row::Thread { file, .. } => *file,
             Row::Hunk { id, .. }
             | Row::Context { id, .. }
@@ -692,6 +811,13 @@ impl DiffState {
                 Some((file?, line.and_then(|line| usize::try_from(line).ok())))
             }
             Anchor::File(file) => Some((file, None)),
+            Anchor::Item(file, item) => {
+                let item = self.item(file, item);
+                let line = item
+                    .filter(|item| item.status != ItemStatus::Removed)
+                    .and_then(|item| usize::try_from(item.start).ok());
+                Some((file, line))
+            }
             Anchor::Risk(file, risk) => {
                 let lines = self.risks.get(risk).and_then(|risk| risk.lines);
                 Some((file, lines.and_then(|(from, _)| usize::try_from(from).ok())))
@@ -758,7 +884,13 @@ impl DiffState {
         } else {
             (&self.mask, &listed)
         };
+        let items: Vec<usize> = self
+            .focus
+            .iter()
+            .map(|focus| focus.as_ref().map_or(0, |focus| focus.note.items.len()))
+            .collect();
         let extras = Extras {
+            items: &items,
             shown: applied,
             notes: &notes,
             loose: &loose,
@@ -824,6 +956,7 @@ pub(crate) fn shifted(from: usize, step: Move, max: usize) -> usize {
 mod tests {
     use ob_action::{HeldMark, Tier};
     use ob_diff::parse_diff;
+    use ob_proto::gui::FileNote;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -854,6 +987,78 @@ diff --git a/b.rs b/b.rs
 
     fn state() -> DiffState {
         DiffState::new(parse_diff(DIFF).unwrap_or_default(), Mode::Split)
+    }
+
+    fn listed(status: ItemStatus, start: u32) -> ItemNote {
+        ItemNote {
+            status,
+            name: "f".to_owned(),
+            from: None,
+            signature: false,
+            guess: false,
+            start,
+            end: start,
+        }
+    }
+
+    #[test]
+    fn an_item_row_goes_to_the_items_changed_line_on_its_side() {
+        let mut diff = state();
+        let focus = FileFocus {
+            note: FileNote {
+                path: "a.rs".to_owned(),
+                hidden: false,
+                reason: None,
+                same_as: None,
+                hunks: Vec::new(),
+                items: vec![
+                    listed(ItemStatus::Added, 21),
+                    listed(ItemStatus::Removed, 3),
+                ],
+            },
+            context: 3,
+            relaxed_context: 3,
+        };
+        diff.set_focus(vec![Some(focus), None], 20);
+
+        // Rows 1 and 2 are the two items, under the file header at row 0.
+        let got: Vec<Option<(usize, Option<usize>)>> = [1, 2]
+            .into_iter()
+            .map(|row| {
+                diff.pick_row(row, 20);
+                assert!(diff.goto_item(20), "row {row}");
+                diff.cursor_target()
+            })
+            .collect();
+
+        assert_eq!(got, vec![Some((0, Some(21))), Some((0, Some(3)))]);
+    }
+
+    #[test]
+    fn an_item_that_only_lost_a_line_goes_to_that_line() {
+        let text =
+            "diff --git a/c.rs b/c.rs\n--- a/c.rs\n+++ b/c.rs\n@@ -1,3 +1,2 @@\n a\n-b\n c\n";
+        let mut diff = DiffState::new(parse_diff(text).unwrap_or_default(), Mode::Inline);
+        let focus = FileFocus {
+            note: FileNote {
+                path: "c.rs".to_owned(),
+                hidden: false,
+                reason: None,
+                same_as: None,
+                hunks: Vec::new(),
+                items: vec![ItemNote {
+                    end: 2,
+                    ..listed(ItemStatus::Changed, 1)
+                }],
+            },
+            context: 3,
+            relaxed_context: 3,
+        };
+        diff.set_focus(vec![Some(focus)], 20);
+        diff.pick_row(1, 20);
+
+        assert!(diff.goto_item(20));
+        assert_eq!(diff.cursor_target(), Some((0, Some(2))));
     }
 
     #[test]

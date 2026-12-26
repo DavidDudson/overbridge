@@ -213,6 +213,7 @@ mod tests {
                 hidden,
                 reason: None,
                 same_as: None,
+                items: Vec::new(),
                 hunks: vec![HunkNote {
                     blocks: blocks
                         .iter()
@@ -221,6 +222,7 @@ mod tests {
                             note: None,
                         })
                         .collect(),
+                    item: None,
                 }],
             },
             context: 1,
@@ -283,6 +285,7 @@ mod tests {
                 Row::Thread { .. } => "T".to_owned(),
                 Row::Why { file } => format!("Y{file}"),
                 Row::Risk { .. } => "R".to_owned(),
+                Row::Item { .. } => "I".to_owned(),
                 Row::Hidden { file } => {
                     file.map_or_else(|| "X".to_owned(), |file| format!("X{file}"))
                 }

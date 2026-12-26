@@ -1,0 +1,331 @@
+//! The item list of one repo's diff: reads both sides of each file `ob-items` knows and maps what it says to the wire.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use ob_action::Git;
+use ob_diff::{FileDiff, FileStatus, Hunk, LineKind};
+use ob_items::{Change, Edit, FileText, Item, Language, Status};
+use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemStatus};
+use ob_units::Bytes;
+
+/// Over this many files of a known language, no lists: each side is one `git` read.
+const MAX_FILES: usize = 100;
+
+/// The two blob ids of an `index` line; absent for a side the file lacks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Blobs {
+    old: Option<String>,
+    new: Option<String>,
+}
+
+/// Both sides of one file of the diff; neither for a file of another language.
+type Sides = (Option<String>, Option<String>);
+
+/// Fills the item lists and hunk names of `notes`, which were read from `diff` in the worktree `dir`.
+pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &impl Git) {
+    let Ok(files) = ob_diff::parse_diff(diff) else {
+        return;
+    };
+    let known = files.iter().filter(|file| language_of(file).is_some());
+    if known.count() > MAX_FILES {
+        return;
+    }
+    let texts: Vec<Sides> = files
+        .iter()
+        .zip(blobs_of(diff))
+        .map(|(file, blobs)| {
+            if language_of(file).is_none() {
+                return (None, None);
+            }
+            let old = blobs.old.and_then(|id| blob(dir, &id, git));
+            // A worktree diff names a blob git has not stored: the file itself is that side.
+            let new = blobs
+                .new
+                .and_then(|id| blob(dir, &id, git).or_else(|| worktree(dir, &file.path)));
+            (old, new)
+        })
+        .collect();
+    fill(&files, &texts, &mut notes.files);
+}
+
+fn language_of(file: &FileDiff) -> Option<Language> {
+    Language::for_path(&file.path)
+}
+
+fn blob(dir: &Path, id: &str, git: &impl Git) -> Option<String> {
+    git.run(dir, &["cat-file", "blob", id], "").ok()
+}
+
+/// Not through a link, which could name a file outside the repo.
+fn worktree(dir: &Path, path: &str) -> Option<String> {
+    let path = dir.join(path);
+    let found = std::fs::symlink_metadata(&path).ok()?;
+    if !found.is_file() || Bytes::from(found.len()) > ob_items::default_limit() {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+/// One per file of the diff, in order.
+fn blobs_of(diff: &str) -> Vec<Blobs> {
+    let mut files: Vec<Blobs> = Vec::new();
+    let mut in_header = false;
+    for line in diff.lines() {
+        if line.starts_with("diff --git ") {
+            files.push(Blobs::default());
+            in_header = true;
+        } else if line.starts_with("@@") {
+            in_header = false;
+        } else if let Some(ids) = line.strip_prefix("index ").filter(|_| in_header)
+            && let Some(last) = files.last_mut()
+            && let Some((old, rest)) = ids.split_once("..")
+        {
+            let new = rest.split(' ').next().unwrap_or_default();
+            let named = |id: &str| (!id.bytes().all(|byte| byte == b'0')).then(|| id.to_owned());
+            *last = Blobs {
+                old: named(old),
+                new: named(new),
+            };
+        }
+    }
+    files
+}
+
+/// A file with a side that could not be read gets no list.
+fn read_whole(file: &FileDiff, (old, new): &Sides) -> bool {
+    language_of(file).is_some()
+        && (old.is_some() || file.status == FileStatus::Added)
+        && (new.is_some() || file.status == FileStatus::Deleted)
+}
+
+fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) {
+    let read: Vec<(usize, FileText<'_>)> = files
+        .iter()
+        .zip(texts)
+        .enumerate()
+        .filter(|(_, (file, sides))| read_whole(file, sides))
+        .map(|(at, (file, (old, new)))| {
+            let text = FileText {
+                old_path: &file.old_path,
+                new_path: &file.path,
+                old: old.as_deref(),
+                new: new.as_deref(),
+            };
+            (at, text)
+        })
+        .collect();
+    let limit = ob_items::default_limit();
+    let sides: Vec<FileText<'_>> = read.iter().map(|(_, text)| *text).collect();
+    let lists = ob_items::changes(&sides, limit);
+    let mut outlines: HashMap<(usize, bool), Vec<Item>> = HashMap::new();
+    for ((at, text), list) in read.iter().zip(lists) {
+        let (Some(list), Some(file), Some(note)) = (list, files.get(*at), notes.get_mut(*at))
+        else {
+            continue;
+        };
+        if note.path != file.path {
+            continue;
+        }
+        note.items = list.iter().filter_map(item_note).collect();
+        for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
+            let Some((old, line)) = first_change(hunk) else {
+                continue;
+            };
+            let (path, source) = if old {
+                (text.old_path, text.old)
+            } else {
+                (text.new_path, text.new)
+            };
+            let items = outlines.entry((*at, old)).or_insert_with(|| {
+                Language::for_path(path)
+                    .zip(source)
+                    .and_then(|(language, source)| ob_items::outline(language, source, limit))
+                    .unwrap_or_default()
+            });
+            said.item = ob_items::enclosing(items, line).map(|item| full_name(path, item));
+        }
+    }
+}
+
+/// The first added line of a hunk's first change block, else its first removed one; `true` for the old side.
+fn first_change(hunk: &Hunk) -> Option<(bool, usize)> {
+    let block = || {
+        hunk.lines
+            .iter()
+            .skip_while(|line| line.kind == LineKind::Context)
+            .take_while(|line| line.kind != LineKind::Context)
+    };
+    let first = |kind| block().find(|line| line.kind == kind);
+    first(LineKind::Added)
+        .map(|line| (false, line.no))
+        .or_else(|| first(LineKind::Removed).map(|line| (true, line.no)))
+}
+
+fn full_name(path: &str, item: &Item) -> String {
+    if item.container.is_empty() {
+        return item.name.clone();
+    }
+    let joint = match Language::for_path(path) {
+        Some(Language::Rust) => "::",
+        _ => ".",
+    };
+    format!(
+        "{}{joint}{}",
+        item.container.replace("::", joint),
+        item.name
+    )
+}
+
+fn item_note(change: &Change) -> Option<ItemNote> {
+    let side = change.new.as_ref().or(change.old.as_ref())?;
+    let name = full_name(&side.path, &side.item);
+    let before = change.old.as_ref();
+    let old_name = before.map(|old| full_name(&old.path, &old.item));
+    let from = match change.status {
+        Status::Renamed => old_name,
+        Status::Moved => before
+            .filter(|old| old.path != side.path)
+            .map(|old| old.path.clone())
+            .or(old_name),
+        Status::Added | Status::Removed | Status::Changed => None,
+    };
+    let line = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+    Some(ItemNote {
+        status: match change.status {
+            Status::Added => ItemStatus::Added,
+            Status::Removed => ItemStatus::Removed,
+            Status::Changed => ItemStatus::Changed,
+            Status::Renamed => ItemStatus::Renamed,
+            Status::Moved => ItemStatus::Moved,
+        },
+        name,
+        from,
+        signature: change.edit == Some(Edit::Signature),
+        guess: change.guess,
+        start: line(*side.item.lines.start()),
+        end: line(*side.item.lines.end()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_action::Failure;
+    use ob_diff::parse_diff;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::diff_notes::notes_of;
+
+    /// Answers `cat-file blob <id>` from a table, in place of a repository.
+    struct Blobbed(&'static [(&'static str, &'static str)]);
+
+    impl Git for Blobbed {
+        fn run(&self, _dir: &Path, args: &[&str], _input: &str) -> Result<String, Failure> {
+            self.0
+                .iter()
+                .find(|(id, _)| args.get(2) == Some(id))
+                .map(|(_, text)| (*text).to_owned())
+                .ok_or_else(|| Failure::new("no blob"))
+        }
+    }
+
+    /// A file's entries and the name of each of its hunks.
+    type Said<'a> = (
+        Vec<(ItemStatus, &'a str, Option<&'a str>)>,
+        Vec<Option<&'a str>>,
+    );
+
+    #[test]
+    fn a_hunk_is_looked_up_by_its_first_change_block() {
+        let hunk = |body: &str| {
+            let text = format!("diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n{body}");
+            parse_diff(&text)
+                .unwrap_or_default()
+                .first()
+                .and_then(|file| file.hunks.first())
+                .and_then(first_change)
+        };
+
+        assert_eq!(
+            (
+                hunk("@@ -1,3 +1,3 @@\n-a\n x\n+b\n"),
+                hunk("@@ -1,2 +1,2 @@\n-a\n+b\n x\n"),
+            ),
+            (Some((true, 1)), Some((false, 1)))
+        );
+    }
+
+    const DIFF: &str = "diff --git a/a.rs b/a.rs
+index 1111111..2222222 100644
+--- a/a.rs
++++ b/a.rs
+@@ -1 +1 @@
+-fn old_name() { one(); two(); three(); }
++fn new_name() { one(); two(); three(); }
+diff --git a/b.ts b/b.ts
+index 3333333..4444444 100644
+--- a/b.ts
++++ b/b.ts
+@@ -1,3 +1,4 @@
+ class View {
+   render() {}
++  close() {}
+ }
+diff --git a/c.md b/c.md
+index 5555555..6666666 100644
+--- a/c.md
++++ b/c.md
+@@ -1 +1 @@
+-a
++b
+";
+
+    const BLOBS: &[(&str, &str)] = &[
+        ("1111111", "fn old_name() { one(); two(); three(); }\n"),
+        ("3333333", "class View {\n  render() {}\n}\n"),
+        ("4444444", "class View {\n  render() {}\n  close() {}\n}\n"),
+    ];
+
+    #[test]
+    fn rust_and_typescript_get_lists_and_hunk_names_and_other_files_none() {
+        let dir = tempfile::tempdir().expect("dir");
+        // The new side of `a.rs` is not a stored blob, as in a worktree diff.
+        std::fs::write(
+            dir.path().join("a.rs"),
+            "fn new_name() { one(); two(); three(); }\n",
+        )
+        .expect("write");
+        let mut notes = notes_of(DIFF, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+
+        add_items(dir.path(), DIFF, &mut notes, &Blobbed(BLOBS));
+
+        let got: Vec<Said<'_>> = notes
+            .files
+            .iter()
+            .map(|file| {
+                let items = file.items.iter();
+                (
+                    items
+                        .map(|item| (item.status, item.name.as_str(), item.from.as_deref()))
+                        .collect(),
+                    file.hunks.iter().map(|hunk| hunk.item.as_deref()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (
+                    vec![(ItemStatus::Renamed, "new_name", Some("old_name"))],
+                    vec![Some("new_name")]
+                ),
+                (
+                    vec![(ItemStatus::Added, "View.close", None)],
+                    vec![Some("View.close")]
+                ),
+                (Vec::new(), vec![None]),
+            ]
+        );
+    }
+}
