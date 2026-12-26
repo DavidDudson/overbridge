@@ -2874,7 +2874,7 @@
   {
     "name": "check-queue repo ignores root keys",
     "kind": "repo",
-    "yaml": "check-queue:\n  timeout-seconds: 600\n  threads: 9\n  heavy-max-parallel: 0\n  timeout-rules: [{ match: x, seconds: 5 }]\n",
+    "yaml": "check-queue:\n  timeout-seconds: 600\n  threads: 9\n  heavy-max-parallel: 0\n  timeout-rules: [{ match: x, seconds: 5 }]\n  job-budget: 9\n",
     "expect": {
       "ok": {
         "version": 1,
@@ -3233,7 +3233,7 @@
     "kind": "repo",
     "yaml": "check-queue: 5\n",
     "expect": {
-      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, heavy-skip-queue-seconds, priority, priority-rules"
+      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, job-budget, heavy-skip-queue-seconds, priority, priority-rules"
     }
   },
   {
@@ -7417,7 +7417,7 @@
   {
     "name": "root: check-queue root keys",
     "kind": "repo",
-    "yaml": "check-queue:\n  timeout-seconds: 360\n  max-load-percent: 50\n  threads: 4\n  heavy-max-parallel: 0\n  heavy-threads: 3\n  heavy-memory-mb: 2048\n  heavy-timeout-seconds: 600\n  timeout-headroom: 3\n  max-timeout-seconds: 900\n  timeout-rules: [{ match: 'nx run portal:build', seconds: 420 }]\n",
+    "yaml": "check-queue:\n  timeout-seconds: 360\n  max-load-percent: 50\n  threads: 4\n  heavy-max-parallel: 0\n  heavy-threads: 3\n  heavy-memory-mb: 2048\n  heavy-timeout-seconds: 600\n  timeout-headroom: 3\n  max-timeout-seconds: 900\n  timeout-rules: [{ match: 'nx run portal:build', seconds: 420 }]\n  job-budget: 6\n",
     "root": true,
     "expect": {
       "ok": {
@@ -7469,6 +7469,7 @@
           "threads": 4,
           "heavyMaxParallel": 0,
           "heavyThreads": 3,
+          "jobBudget": 6,
           "heavyMemoryMb": 2048,
           "priorityRules": [],
           "classes": [
@@ -52776,7 +52777,7 @@
     "kind": "repo",
     "yaml": "{\"check-queue\":5}",
     "expect": {
-      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, heavy-skip-queue-seconds, priority, priority-rules"
+      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, job-budget, heavy-skip-queue-seconds, priority, priority-rules"
     }
   },
   {

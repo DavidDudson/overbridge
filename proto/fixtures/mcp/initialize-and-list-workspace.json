@@ -1364,7 +1364,7 @@
           },
           {
             "name": "item_edit",
-            "description": "Replace a work item's body.",
+            "description": "Change a work item's title, body, labels or assignees. Pass at least one.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -1382,6 +1382,88 @@
                 "body": {
                   "type": "string",
                   "description": "New body [string, e.g. \"The new body text.\"]"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "New title [string, e.g. \"A better title\"]"
+                },
+                "add-label": {
+                  "type": "string",
+                  "description": "Labels to add, comma-separated [string, e.g. \"bug\"]"
+                },
+                "remove-label": {
+                  "type": "string",
+                  "description": "Labels to remove, comma-separated [string, e.g. \"triage\"]"
+                },
+                "add-assignee": {
+                  "type": "string",
+                  "description": "Logins to assign, comma-separated; @me is you [string, e.g. \"@me\"]"
+                },
+                "remove-assignee": {
+                  "type": "string",
+                  "description": "Logins to unassign, comma-separated [string, e.g. \"@me\"]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "item_comment",
+            "description": "Add a comment to a work item.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Item id: a number or key [number or string, e.g. \"123\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The comment text [string, e.g. \"Fixed in the last commit.\"]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "item_reopen",
+            "description": "Reopen a closed work item.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Item id: a number or key [number or string, e.g. \"123\"]"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Jira only: the state to move to; To Do when unset [string, e.g. \"Backlog\"]"
                 }
               },
               "required": [
@@ -2346,7 +2428,7 @@
               "properties": {
                 "by": {
                   "type": "string",
-                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context, capacity [string, e.g. \"commands\"]"
+                  "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity [string, e.g. \"commands\"]"
                 },
                 "hours": {
                   "anyOf": [
@@ -2541,6 +2623,52 @@
                 "component": {
                   "type": "string",
                   "description": "A component name [string]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "automation",
+            "description": "What overbridge did on its own (scans, merges, wakes, sweeps), newest first, across all workspaces, removed ones included.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "since": {
+                  "type": "string",
+                  "description": "Only entries younger than this age [string, e.g. \"1d\"]"
+                },
+                "until": {
+                  "type": "string",
+                  "description": "Only entries older than this age [string, e.g. \"1h\"]"
+                },
+                "ws": {
+                  "type": "string",
+                  "description": "Only this workspace's entries [string, e.g. \"my-workspace\"]"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Only this action [string, e.g. \"merge\"]"
+                },
+                "outcome": {
+                  "type": "string",
+                  "description": "done, failed, skipped or no-op [string, e.g. \"failed\"]"
+                },
+                "limit": {
+                  "type": "string",
+                  "description": "Most to return; default 50, at most 500 [string, e.g. \"20\"]"
+                },
+                "cursor": {
+                  "type": "string",
+                  "description": "The next value of the page before, for older entries [string]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
                 }
               },
               "required": [],

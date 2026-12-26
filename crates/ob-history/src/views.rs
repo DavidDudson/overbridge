@@ -21,7 +21,8 @@ use crate::report::{
 };
 use crate::store::{Files, Logs};
 use crate::{
-    asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
+    asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, spend,
+    usage_view,
 };
 use crate::{
     capacity, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
@@ -30,16 +31,16 @@ use crate::{
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 29] = [
+const VIEWS: [&str; 30] = [
     "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
-    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns",
+    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context", "patterns",
     "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks", "capacity", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 20] = [
+const PORTED: [&str; 21] = [
     "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs",
-    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
+    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks", "gh",
     "capacity",
 ];
 
@@ -313,6 +314,22 @@ fn by_calls(
     out
 }
 
+/// `--by gh`: GitHub requests and points per caller and resource.
+fn by_gh(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
+    let rows = spend::rows(env.logs, since);
+    let mut out = Printed::default();
+    if opts.ws.is_some() {
+        out.err
+            .push_str("the GitHub spend ledger records no workspace: showing all of them\n");
+    }
+    if opts.json {
+        out.out = format!("{}\n", pretty(&spend::to_json(&rows)));
+    } else {
+        lines(&mut out.out, &spend::lines(&rows));
+    }
+    out
+}
+
 /// `--by jobs`: per-job time from the job history the server writes.
 fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let names = opts
@@ -398,6 +415,7 @@ fn by_skills(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since
                 model.insert("name".to_owned(), Value::String((*name).to_owned()));
                 model.insert("turns".to_owned(), num(key.turns));
                 model.insert("tokens".to_owned(), num(key.tokens));
+                model.insert("cacheTokens".to_owned(), num(key.cache_tokens));
                 model.insert("output".to_owned(), num(key.output));
                 model.insert("usd".to_owned(), num(key.usd));
                 model.insert("priced".to_owned(), num(key.priced));
@@ -763,6 +781,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     let since = opts
         .hours
         .map_or(0.0, |head| (-head).mul_add(3_600_000.0, env.now));
+    if by == Some("gh") {
+        return Ok(Ran::Printed(by_gh(opts, env, since)));
+    }
     if by == Some("jobs") {
         return Ok(Ran::Printed(by_jobs(opts, env, since)));
     }

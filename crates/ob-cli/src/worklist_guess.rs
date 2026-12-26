@@ -1,5 +1,7 @@
-//! The user's answers to guessed blockers, kept in `<meta>/worklist-guesses.json` and applied to the work list as it is
-//! served, so a refresh cannot undo them. Nothing is written to the tracker.
+//! The user's answers to guessed blockers, kept in `<meta>/worklist-guesses.json`.
+//!
+//! They are applied to the work list as it is served, so a refresh cannot undo them. A confirmed blocker is first written
+//! to the tracker; "not blocked" never is.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -7,14 +9,15 @@ use std::path::Path;
 use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
 use serde_json::{Value, json};
 
-use crate::worklist_board::key_of;
+use crate::worklist_board::{Runner, key_of};
+use crate::worklist_link::{self, End, LinkError};
 
 pub const FILE: &str = "worklist-guesses.json";
 
 const LINK: &str = "link";
 const NOT_BLOCKED: &str = "not-blocked";
 
-const USAGE: &str = "usage: overbridge worklist guess <blocked> <blocker> link|not-blocked";
+const USAGE: &str = "usage: overbridge worklist guess <blocked> <blocker> link|not-blocked [<blocked-url> <blocker-url>]";
 
 #[derive(Debug, thiserror::Error)]
 pub enum GuessError {
@@ -22,23 +25,60 @@ pub enum GuessError {
     Usage,
     #[error("only the user answers a guessed blocker, in the window")]
     Agent,
+    #[error(transparent)]
+    Link(#[from] LinkError),
     #[error("could not save the answer: {0}")]
     Folder(#[from] std::io::Error),
     #[error("could not save the answer: {0}")]
     Save(#[from] UpdateError<std::io::Error>),
 }
 
-/// `worklist guess <blocked> <blocker> link|not-blocked`. The answer is the user's, so an agent is refused.
+/// `worklist guess <blocked> <blocker> link|not-blocked [<blocked-url> <blocker-url>]`. The answer is the user's, so an
+/// agent is refused. A link the tracker does not take is not saved.
 ///
 /// # Errors
-/// The words are wrong, the caller is an agent, or the answers cannot be written.
-pub fn run(meta: &Path, args: &[&str], under_agent: bool) -> Result<String, GuessError> {
-    let &[item, blocker, answer @ (LINK | NOT_BLOCKED)] = args else {
-        return Err(GuessError::Usage);
+/// The words are wrong, the caller is an agent, the tracker does not take the link, or the answers cannot be written.
+pub fn run(
+    meta: &Path,
+    args: &[&str],
+    under_agent: bool,
+    runner: &dyn Runner,
+) -> Result<String, GuessError> {
+    let (item, blocker, answer, urls) = match *args {
+        [item, blocker, answer @ (LINK | NOT_BLOCKED)] => (item, blocker, answer, None),
+        [item, blocker, answer @ (LINK | NOT_BLOCKED), from, to] => {
+            (item, blocker, answer, Some((from, to)))
+        }
+        _ => return Err(GuessError::Usage),
     };
     if under_agent {
         return Err(GuessError::Agent);
     }
+    if answer == LINK {
+        worklist_link::link(
+            runner,
+            End {
+                key: item,
+                url: urls.map(|(url, _)| url),
+            },
+            End {
+                key: blocker,
+                url: urls.map(|(_, url)| url),
+            },
+        )?;
+    }
+
+    save(meta, item, blocker, answer == LINK)?;
+
+    Ok(String::new())
+}
+
+/// Keep the answer under `meta`, beside the others.
+///
+/// # Errors
+/// The answers cannot be written.
+pub fn save(meta: &Path, item: &str, blocker: &str, link: bool) -> Result<(), GuessError> {
+    let answer = if link { LINK } else { NOT_BLOCKED };
 
     std::fs::create_dir_all(meta)?;
     update_json(
@@ -63,7 +103,7 @@ pub fn run(meta: &Path, args: &[&str], under_agent: bool) -> Result<String, Gues
         },
     )?;
 
-    Ok(String::new())
+    Ok(())
 }
 
 /// The answers held under `meta`; none when the file is absent or does not read.
@@ -185,6 +225,20 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::worklist_board::Out;
+
+    /// A tracker that takes nothing, so "not blocked" must not reach it.
+    struct Down;
+
+    impl Runner for Down {
+        fn run(&self, _: &[String]) -> Out {
+            Out {
+                ok: false,
+                stdout: String::new(),
+                stderr: "down".to_owned(),
+            }
+        }
+    }
 
     fn doc() -> Value {
         json!({"rows": [
@@ -231,20 +285,27 @@ mod tests {
     fn an_answer_is_saved_beside_the_others() {
         let dir = tempfile::tempdir().unwrap();
 
-        run(dir.path(), &["app#1", "app#2", "link"], false).unwrap();
-        run(dir.path(), &["app#1", "app#3", "not-blocked"], false).unwrap();
+        let ask = |args: &[&str], agent| run(dir.path(), args, agent, &Down);
+
+        ask(&["ENG-1", "ENG-2", "not-blocked"], false).unwrap();
+        ask(&["app#1", "app#3", "not-blocked"], false).unwrap();
         let refused = [
-            run(dir.path(), &["app#1", "app#2", "maybe"], false),
-            run(dir.path(), &["app#1", "app#2", "not-blocked"], true),
+            ask(&["app#1", "app#2", "maybe"], false),
+            ask(&["app#1", "app#2", "not-blocked"], true),
+            ask(&["ENG-1", "ENG-3", "link"], false),
         ];
 
         assert_eq!(
             read(dir.path()),
-            json!({"app#1": {"app#2": "link", "app#3": "not-blocked"}})
+            json!({"ENG-1": {"ENG-2": "not-blocked"}, "app#1": {"app#3": "not-blocked"}})
         );
         assert!(matches!(
             refused,
-            [Err(GuessError::Usage), Err(GuessError::Agent)]
+            [
+                Err(GuessError::Usage),
+                Err(GuessError::Agent),
+                Err(GuessError::Link(_))
+            ]
         ));
     }
 }

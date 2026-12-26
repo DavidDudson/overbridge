@@ -213,6 +213,43 @@ fn action_after(inputs: &[Value]) -> Result<Option<String>, Box<dyn Error>> {
         .map(str::to_owned))
 }
 
+#[rstest::rstest]
+#[case::the_server_takes_it(true, 0)]
+#[case::no_server(false, 1)]
+fn the_top_refresh_is_spawned_only_when_the_server_does_not_take_it(
+    #[case] taken: bool,
+    #[case] spawned: usize,
+) {
+    let root = tempfile::tempdir().unwrap();
+    let root_path = fs::canonicalize(root.path()).unwrap();
+    let vars = |key: &str| match key {
+        "OVERBRIDGE_ROOT" => Some(root_path.display().to_string()),
+        "OVERBRIDGE_NAME" => Some("ws1".to_owned()),
+        "OVERBRIDGE_NO_HOOK_TIMING" => Some("1".to_owned()),
+        _ => None,
+    };
+    let env = Env::from_vars(&vars, Path::new("/nonexistent"));
+    fs::create_dir_all(env.meta()).unwrap();
+    let starts = std::cell::Cell::new(0_usize);
+    let ports = Ports {
+        now: &now_ms,
+        post: &|_| false,
+        notify_refresh: &|_| taken,
+        spawn_refresh: &|_| starts.set(starts.get().saturating_add(1_usize)),
+        background: &Vec::new,
+        diagnostics: &|_, _| None,
+    };
+
+    run(
+        &env,
+        &call("PostToolUse", "", "t1", "ls"),
+        &ports,
+        &mut Timer::start(),
+    );
+
+    assert_eq!(starts.get(), spawned);
+}
+
 const ONE_WORKSPACE: &str = r#"{"version":1,"workspaces":{"ws1":{}}}"#;
 
 fn launch(agent_id: &str, status: &str) -> Value {

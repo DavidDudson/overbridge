@@ -19,6 +19,7 @@ fn ctx_of(ctx_json: &Value) -> OrchCtx {
         root: root.into(),
         plans_dir: format!("{root}/.overbridge/orchestration/plans").into(),
         home: ctx_json["home"].as_str().unwrap_or_default().into(),
+        gh_issue: ctx_json["nextMajor"].as_bool().unwrap_or(false).into(),
         native: mode,
         native_allow: native
             .and_then(|name| name["allow"].as_array())

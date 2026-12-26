@@ -30,8 +30,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent, ViewLine,
-    WorklistScope, cleanup_call, start_call, std_duration,
+    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TurnsIntent,
+    ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -3965,8 +3965,8 @@ impl Shell {
         ))
     }
 
-    fn answer_guess(&mut self, item: &str, blocker: &str, link: bool, cx: &mut Context<'_, Self>) {
-        self.tabs.work().answer_guess(item, blocker, link);
+    fn answer_guess(&mut self, guess: &GuessLine, link: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().answer_guess(guess, link);
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -3981,9 +3981,9 @@ impl Shell {
                 matches,
                 width,
                 &self.theme,
-                move |item, blocker, link, _, cx| {
-                    let _gone = answering
-                        .update(cx, |shell, cx| shell.answer_guess(item, blocker, link, cx));
+                move |guess, link, _, cx| {
+                    let _gone =
+                        answering.update(cx, |shell, cx| shell.answer_guess(guess, link, cx));
                 },
             ));
         }
@@ -6392,8 +6392,13 @@ impl Shell {
             )
         });
         let down = self.link.down();
+        let steps = self.header().card.and_then(|card| card.steps);
         let top = prepared.as_ref().map(|(view, note, scroll)| {
-            top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
+            let around = top_view::Around {
+                steps: steps.as_ref(),
+                note: note.as_deref(),
+            };
+            top_view::top(view, around, down, scroll, &self.theme).into_any_element()
         });
         div()
             .flex_1()

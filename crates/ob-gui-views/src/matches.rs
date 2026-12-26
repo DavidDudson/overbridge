@@ -1,6 +1,8 @@
 //! The levels and matches panel: which GitHub issues and PRs were joined into a ticket, and the guessed blockers
 //! still waiting for an answer.
 
+use std::collections::HashMap;
+
 use ob_proto::gui::{WorkLinkKind, Worklist};
 use ob_worklist::key_of;
 
@@ -18,7 +20,67 @@ pub struct GuessLine {
     pub blocker: String,
     /// The words of the blocked item's description.
     pub quote: String,
+    pub blocked_url: String,
+    /// Empty when the blocker is not in the list.
+    pub blocker_url: String,
 }
+
+impl GuessLine {
+    /// Whether one tracker holds both: two Jira tickets, or two GitHub issues.
+    #[must_use]
+    pub fn linkable(&self) -> bool {
+        let sides = [
+            (&self.blocked, &self.blocked_url),
+            (&self.blocker, &self.blocker_url),
+        ];
+        let tickets = sides.iter().all(|(key, _)| !key.contains('#'));
+        let issues = sides
+            .iter()
+            .all(|(key, url)| key.contains('#') && url.contains("/issues/"));
+
+        tickets || issues
+    }
+}
+
+/// How one level or field of the graph is read from each tracker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelLine {
+    pub graph: &'static str,
+    pub jira: &'static str,
+    pub github: &'static str,
+}
+
+const fn level(graph: &'static str, jira: &'static str, github: &'static str) -> LevelLine {
+    LevelLine {
+        graph,
+        jira,
+        github,
+    }
+}
+
+/// What the work list's reads do, in words: keep it in step with `ob-cli`'s `worklist_board`, `worklist_jira` and
+/// `worklist_join`.
+pub const LEVELS: [LevelLine; 7] = [
+    level("Initiative", "Initiative, or a type above Epic", "Project"),
+    level(
+        "Epic",
+        "Epic",
+        "Issue of type Epic, or one whose sub-issues have their own",
+    ),
+    level("Task", "Story, task or bug", "Issue"),
+    level("Subtask", "Sub-task", "Sub-issue of a task"),
+    level("Blocked by", "\"Blocks\" links", "\"Blocked by\" links"),
+    level(
+        "Priority",
+        "Priority",
+        "Priority field in the project, or a P0 to P3 label",
+    ),
+    level(
+        "Same ticket",
+        "Linked GitHub issue or PR",
+        "A Jira key in the branch, title or description",
+    ),
+];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Matches {
@@ -49,11 +111,18 @@ pub(crate) fn matches(list: &Worklist) -> Matches {
                 .collect(),
         })
         .collect();
+    let pages: HashMap<String, &str> = list
+        .rows
+        .iter()
+        .map(|work| (key_of(work), work.url.as_str()))
+        .collect();
     let guesses = list
         .rows
         .iter()
         .flat_map(|work| {
             work.guesses.iter().map(|guess| GuessLine {
+                blocked_url: work.url.clone(),
+                blocker_url: pages.get(&guess.id).copied().unwrap_or("").to_owned(),
                 blocked: key_of(work),
                 blocker: guess.id.clone(),
                 quote: guess.quote.clone(),
@@ -67,9 +136,33 @@ pub(crate) fn matches(list: &Worklist) -> Matches {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use serde_json::json;
 
     use super::*;
+
+    #[rstest]
+    #[case::tickets("ENG-1", "j/browse/ENG-1", "OPS-2", "", true)]
+    #[case::issues("app#1", "g/o/app/issues/1", "lib#2", "g/o/lib/issues/2", true)]
+    #[case::across("ENG-1", "j/browse/ENG-1", "app#2", "g/o/app/issues/2", false)]
+    #[case::pull("app#1", "g/o/app/issues/1", "app#3", "g/o/app/pull/3", false)]
+    fn only_a_pair_one_tracker_holds_is_linkable(
+        #[case] blocked: &str,
+        #[case] blocked_url: &str,
+        #[case] blocker: &str,
+        #[case] blocker_url: &str,
+        #[case] want: bool,
+    ) {
+        let guess = GuessLine {
+            blocked: blocked.to_owned(),
+            blocker: blocker.to_owned(),
+            quote: String::new(),
+            blocked_url: blocked_url.to_owned(),
+            blocker_url: blocker_url.to_owned(),
+        };
+
+        assert_eq!(guess.linkable(), want);
+    }
 
     #[test]
     fn joined_tickets_and_open_guesses_are_listed() {
@@ -93,6 +186,8 @@ mod tests {
                     blocked: "ENG-1".to_owned(),
                     blocker: "ENG-2".to_owned(),
                     quote: "after ENG-2".to_owned(),
+                    blocked_url: "u".to_owned(),
+                    blocker_url: String::new(),
                 }],
             }
         );

@@ -85,7 +85,9 @@ impl Gh<'_> {
             gh.env("PATH", path);
         }
 
-        capture(&mut gh, GH_LIMIT)
+        capture(&mut gh, GH_LIMIT).inspect(|done| {
+            ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str()));
+        })
     }
 
     /// `gh`'s trimmed stdout, or the failure.

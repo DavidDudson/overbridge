@@ -498,6 +498,7 @@ fn stage_lines(
                 ("check_run_ms", string.check_run_ms),
                 ("subagents", string.subagents),
                 ("subagent_tokens", string.subagent_tokens),
+                ("subagent_cache_tokens", string.subagent_cache_tokens),
             ] {
                 put(key_x, num(val));
             }

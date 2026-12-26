@@ -12,6 +12,7 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::prlist_refresh::{CommandGh, Gh};
 use crate::refresh::{Exit, Server};
+use crate::shared_read::Shared;
 use crate::top_buttons;
 use crate::top_item::{self, Item, Pm};
 use crate::top_json::{Json, Unserved, parse};
@@ -29,6 +30,7 @@ pub struct Ports<'a> {
     pub gh: &'a dyn Gh,
     pub worklist: &'a dyn Fn() -> Option<Value>,
     pub held: &'a dyn Fn(&str) -> Option<Value>,
+    pub shared: Shared<'a>,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -59,6 +61,7 @@ pub fn run(
         gh: &CommandGh,
         worklist: server.fetch,
         held: &|_| old.clone(),
+        shared: server.shared,
     };
     let Some(found) = read(env, args, &ports) else {
         return Exit::Fallback;
@@ -119,6 +122,8 @@ pub fn read_live(
         gh: &CommandGh,
         worklist,
         held,
+        // what decides a removal is read live
+        shared: Shared::NONE,
     };
 
     read(env, args, &ports)
@@ -126,7 +131,12 @@ pub fn read_live(
 
 #[must_use]
 pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
-    let Ports { gh, worklist, held } = *ports;
+    let Ports {
+        gh,
+        worklist,
+        held,
+        shared,
+    } = *ports;
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
     let old = old_cache((held)(&ws).as_ref())?;
@@ -148,7 +158,7 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         gh,
         &ws,
         claims.iter().zip(&configs),
-        args.contains(&"--force"),
+        (shared, args.contains(&"--force")),
     )?;
     let claimed: Vec<(String, Json)> = claims
         .iter()
@@ -165,6 +175,8 @@ pub fn read(env: &Env, args: &[&str], ports: &Ports<'_>) -> Option<Refreshed> {
         root: &env.root,
         ws: &ws,
         claims: &claims,
+        shared,
+        force: args.contains(&"--force"),
         old: Previous {
             links: links_before,
             branches: old.branches.as_ref(),
@@ -509,7 +521,7 @@ fn read_item<'a>(
     gh: &dyn Gh,
     ws: &str,
     claims: impl Iterator<Item = (&'a Claim, &'a Value)>,
-    force: bool,
+    (shared, force): (Shared<'_>, bool),
 ) -> Option<Item> {
     for (claim, config) in claims {
         let (Some(pm), Some(branch)) = (
@@ -524,6 +536,7 @@ fn read_item<'a>(
             meta: &env.meta(),
             dir: &dir,
             force,
+            shared,
         };
 
         if let Some(found) = top_item::read(&pm, &read, branch).ok()? {

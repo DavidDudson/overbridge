@@ -1,6 +1,6 @@
 //! One hosted terminal: clients come and go, the child stays.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, Write};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -16,7 +16,7 @@ use crate::spec::{Size, Spawn};
 const CLIENT_QUEUE: usize = 256;
 /// How long a reaped child's last output may drain before the exit is reported anyway.
 const OUTPUT_GRACE: Duration = Duration::from_millis(250);
-const READ_CHUNK: usize = 16 * 1024;
+pub(crate) const READ_CHUNK: usize = 16 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -138,13 +138,13 @@ impl Session {
         self.exit().is_none()
     }
 
-    fn pump(&self, mut reader: Box<dyn Read + Send>, done: &Sender<()>) {
-        let mut buf = vec![0_u8; READ_CHUNK];
+    fn pump(&self, mut reader: Box<dyn BufRead + Send>, done: &Sender<()>) {
         // Linux reports the last slave closing as an error on the master: it ends the stream like EOF
-        while let Ok(len) = reader.read(&mut buf) {
-            let Some(chunk) = buf.get(..len).filter(|slice| !slice.is_empty()) else {
+        while let Ok(chunk) = reader.fill_buf() {
+            if chunk.is_empty() {
                 break;
-            };
+            }
+            let len = chunk.len();
             let mut inner = lock(&self.inner);
             inner.scrollback.push(chunk);
             inner.modes.feed(chunk);
@@ -154,6 +154,8 @@ impl Session {
                     Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
                 },
             );
+            drop(inner);
+            reader.consume(len);
         }
         done.send(()).unwrap_or(());
     }

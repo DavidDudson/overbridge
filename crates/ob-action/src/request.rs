@@ -994,13 +994,21 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
 }
 
 fn guess_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
-    only(args, &["blocked", "blocker", "verdict"])?;
+    only(
+        args,
+        &["blocked", "blocker", "verdict", "blockedUrl", "blockerUrl"],
+    )?;
     let verdict = word(args, "verdict")?;
     if !matches!(verdict, "link" | "not-blocked") {
         return Err(refused(400, format!("unknown verdict {verdict}")));
     }
     for name in ["blocked", "blocker", "verdict"] {
         line.push(word(args, name)?.to_owned());
+    }
+    // the pages of GitHub items, which a link is written by; both or neither
+    if args.contains_key("blockedUrl") || args.contains_key("blockerUrl") {
+        line.push(word(args, "blockedUrl")?.to_owned());
+        line.push(word(args, "blockerUrl")?.to_owned());
     }
 
     Ok(())
@@ -1304,6 +1312,7 @@ mod tests {
     #[case("next", json!({}), &["next"])]
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "ENG-2", "verdict": "link"}), &["worklist", "guess", "app#1", "ENG-2", "link"])]
+    #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u/1", "blockerUrl": "u/2"}), &["worklist", "guess", "app#1", "app#2", "link", "u/1", "u/2"])]
     #[case("ship-request", json!({"workspace": "w1"}), &["ship-request", "w1"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("review-send", json!({"workspace": "w1", "event": "comment", "at": "t"}), &["review", "post", "--ws", "w1", "--at", "t"])]
@@ -1414,6 +1423,7 @@ mod tests {
     #[case("silence-toggle", json!({}), 400)]
     #[case("silence-toggle", json!({"url": "--all"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "verdict": "link"}), 400)]
+    #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "link", "blockedUrl": "u"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "app#2", "verdict": "maybe"}), 400)]
     #[case("ci-rerun", json!({"repo": "app"}), 400)]
     #[case("ci-rerun", json!({"repo": "app", "check": "--all"}), 400)]

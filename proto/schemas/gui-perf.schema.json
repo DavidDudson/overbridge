@@ -1158,10 +1158,18 @@
     "PerfSkill": {
       "description": "What the turns that invoked a skill spent.",
       "properties": {
+        "cacheTokens": {
+          "description": "The cache write and read part of `tokens`, absent when it was not recorded.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },
         "tokens": {
+          "description": "Input, cache and output tokens.",
           "type": "number"
         },
         "turns": {
@@ -1184,6 +1192,18 @@
     "PerfStage": {
       "description": "One lifecycle stage.",
       "properties": {
+        "cacheCreateTokens": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cacheReadTokens": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "checkFailures": {
           "type": "number"
         },
@@ -1200,6 +1220,7 @@
           "type": "number"
         },
         "inputTokens": {
+          "description": "Input including cache write and read.",
           "type": "number"
         },
         "outputTokens": {
@@ -1211,10 +1232,18 @@
         "stage": {
           "type": "string"
         },
+        "subagentCacheTokens": {
+          "description": "The cache part of `subagent_tokens`, absent when it was not recorded.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "subagentCostUsd": {
           "type": "number"
         },
         "subagentTokens": {
+          "description": "Input, cache and output tokens of the subagents.",
           "type": "number"
         },
         "turnMs": {
@@ -1268,6 +1297,13 @@
     "PerfSubagents": {
       "description": "Subagent runs.",
       "properties": {
+        "cacheTokens": {
+          "description": "The cache write and read part of `tokens`.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "cost": {
           "$ref": "#/$defs/PerfCost"
         },
@@ -1281,6 +1317,7 @@
           "type": "number"
         },
         "tokens": {
+          "description": "Input, cache and output tokens.",
           "type": "number"
         }
       },

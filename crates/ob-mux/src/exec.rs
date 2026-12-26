@@ -120,11 +120,10 @@ impl Exec for System {
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
 
-        Outcome {
-            ok: status.is_some_and(|status| status.success()),
-            stdout,
-            stderr,
-        }
+        let ok = status.is_some_and(|status| status.success());
+        ob_meter::gh::spawned(program, args, ok, &stderr);
+
+        Outcome { ok, stdout, stderr }
     }
 }
 

@@ -188,3 +188,14 @@ Reload: hot. Set from: the root config.yml only.
 |---|---|---|---|
 | `armada.mode` | mapping | `"merge"` | What unblocks an item when `armada create` names no `--mode`. |
 | `armada.max-parallel` | integer | `4` | The most items of one armada with an agent working at once; an open PR and a blocked item do not count. |
+
+## automation
+
+How long and how much of the automation log is kept. Only the root `config.yml` sets it.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `automation.max-age` | string (such as 30s) | `"30d"` | Entries older than this are dropped. |
+| `automation.max-size` | string (such as 64MiB) | `"16MiB"` | The most the log holds on disk. A quarter is for no-op scans, the rest for actions. |

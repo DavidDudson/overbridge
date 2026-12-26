@@ -50,11 +50,14 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
     let record = read_workspace(ctx, &ws)?;
 
+    let ctx_now = ctx.now_ms;
+
     // recorded before the freeze, which closes the tab this runs in
     store::change(ctx, &name, |armada| {
         let limits = Limits {
             max_parallel: usize::MAX,
             open: usize::MAX,
+            now_ms: ctx_now,
             repo: &repo,
         };
 

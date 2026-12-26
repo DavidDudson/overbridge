@@ -37,6 +37,7 @@ mod requests_pane;
 mod reviews;
 mod slot;
 mod stats;
+mod steps;
 mod table;
 mod top;
 mod top_pane;
@@ -68,7 +69,7 @@ pub use held::HeldPane;
 pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
-pub use matches::{GuessLine, JoinedLine, Matches};
+pub use matches::{GuessLine, JoinedLine, LEVELS, LevelLine, Matches};
 pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Tile, dashboard};
@@ -85,6 +86,7 @@ pub use requests_pane::{RequestButton, RequestSections, RequestsPane};
 pub use reviews::ReviewTarget;
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
+pub use steps::step_list;
 pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,

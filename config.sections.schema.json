@@ -1412,6 +1412,34 @@
       },
       "x-reload": "hot",
       "x-scope": "root"
+    },
+    "automation": {
+      "additionalProperties": false,
+      "title": "AutomationSection",
+      "description": "How long and how much of the automation log is kept. Only the root `config.yml` sets it.",
+      "type": "object",
+      "properties": {
+        "max-age": {
+          "description": "Entries older than this are dropped.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "30d"
+        },
+        "max-size": {
+          "description": "The most the log holds on disk. A quarter is for no-op scans, the rest for actions.",
+          "type": "string",
+          "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+          "examples": [
+            "64MiB"
+          ],
+          "default": "16MiB"
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
     }
   }
 }

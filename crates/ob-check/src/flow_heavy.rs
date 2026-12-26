@@ -167,6 +167,13 @@ fn is_light(program: &str, args: &[String]) -> bool {
     args.iter().any(|lhs| lhs == "--version" || lhs == "--help")
 }
 
+/// Whether the command runs cargo, itself or through a `just` recipe.
+pub(crate) fn uses_cargo(argv: &[String]) -> bool {
+    invocations(argv, 0)
+        .iter()
+        .any(|inv| !inv.is_package_script && matches!(inv.program.as_str(), "cargo" | "just"))
+}
+
 /// Whether the command compiles or runs a whole toolchain.
 pub(crate) fn is_heavy(argv: &[String]) -> bool {
     invocations(argv, 0).iter().any(|inv| {

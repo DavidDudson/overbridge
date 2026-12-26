@@ -4,11 +4,12 @@ use gpui::{
     InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, div, px, rgb,
 };
-use ob_gui_api::metrics::text;
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::metrics::{size, text};
+use ob_gui_api::{StepList, Theme, Token};
 use ob_gui_views::{ButtonView, LineView, Ready, Sort, TicketView, Tone, TopView};
 
 use crate::fonts::Typeset as _;
+use crate::step_list::rows as step_rows;
 
 const PAD: f32 = 10.0;
 const GAP: f32 = 8.0;
@@ -163,14 +164,38 @@ fn notes(view: &TopView, note: Option<&str>, theme: &Theme) -> impl IntoElement 
     div().flex().flex_col().px(px(PAD)).children(rows)
 }
 
+/// What the pane draws besides its own view.
+#[derive(Clone, Copy)]
+pub(crate) struct Around<'a> {
+    pub(crate) steps: Option<&'a StepList>,
+    pub(crate) note: Option<&'a str>,
+}
+
 /// `scroll` keeps the cursor's row in view.
 pub(crate) fn top(
     view: &TopView,
-    note: Option<&str>,
+    around: Around<'_>,
     down: bool,
     scroll: &ScrollHandle,
     theme: &Theme,
 ) -> impl IntoElement {
+    let steps = around.steps.map(|steps| {
+        div()
+            .id("steps")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .max_h(px(f32::from(size::STEP_LIST)))
+            .overflow_y_scroll()
+            .px(px(PAD))
+            .typeset(text::CAPTION)
+            .child(
+                div()
+                    .text_color(paint(theme, Token::InkMuted))
+                    .child(format!("Steps {}", steps.count())),
+            )
+            .child(step_rows(steps, theme))
+    });
     let rows: Vec<_> = view
         .tickets
         .iter()
@@ -210,6 +235,7 @@ pub(crate) fn top(
                 .px(px(PAD))
                 .children(view.buttons.iter().map(|item| button(item, down, theme))),
         )
+        .children(steps)
         .child(div().px(px(PAD)).child(filter_line(view, theme)))
         .child(
             div()
@@ -222,7 +248,7 @@ pub(crate) fn top(
                 .children(rows)
                 .children(empty),
         )
-        .child(notes(view, note, theme))
+        .child(notes(view, around.note, theme))
 }
 
 #[cfg(test)]

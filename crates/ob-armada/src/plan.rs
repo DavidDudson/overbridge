@@ -9,6 +9,8 @@ pub struct Limits<'repo> {
     pub max_parallel: usize,
     /// How many more items the machine takes now.
     pub open: usize,
+    /// The time, in ms since the epoch: an item backing off waits for its own.
+    pub now_ms: u64,
     /// A repo's stacking and its most layers, `0` for no cap.
     pub repo: &'repo dyn Fn(&str) -> (Stacking, u32),
 }
@@ -77,6 +79,7 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
         .items
         .iter()
         .filter(|item| item.status == Status::Pending)
+        .filter(|item| item.retry_at.is_none_or(|at| at <= limits.now_ms))
         .filter_map(|item| {
             let ground = ground(armada, item, limits);
 
@@ -242,6 +245,7 @@ mod tests {
         let limits = Limits {
             max_parallel,
             open: usize::MAX,
+            now_ms: 0,
             repo: &repo,
         };
 
@@ -261,6 +265,29 @@ mod tests {
             Action::Retarget { key, .. } => format!("retarget {key}"),
             Action::Moved { key, .. } => format!("moved {key}"),
         }
+    }
+
+    #[rstest]
+    #[case::backing_off(999, &[])]
+    #[case::due(1000, &["start app#1"])]
+    fn a_failed_start_waits_for_its_backoff(#[case] now_ms: u64, #[case] want: &[&str]) {
+        let mut fleet = armada(Mode::Merge, &[("1", &[])]);
+        let repo = |_: &str| (Stacking::Off, 0);
+        let limits = Limits {
+            max_parallel: 4,
+            open: 4,
+            now_ms,
+            repo: &repo,
+        };
+
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.retry_at = Some(1000);
+        }
+
+        assert_eq!(
+            plan(&fleet, limits).iter().map(word).collect::<Vec<_>>(),
+            want
+        );
     }
 
     const DIAMOND: &[(&str, &[&str])] =
@@ -302,6 +329,7 @@ mod tests {
         let limits = Limits {
             max_parallel: 4,
             open,
+            now_ms: 0,
             repo: &repo,
         };
 

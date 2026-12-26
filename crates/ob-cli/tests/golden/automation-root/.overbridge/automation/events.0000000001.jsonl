@@ -1,0 +1,2 @@
+{"at":4102444800000,"id":"a","trigger":"watch","action":"wake","outcome":"failed","ws":"gh-app-12","reason":"no session to resume"}
+{"at":4102444860000,"id":"b","trigger":"sweep","action":"merge","outcome":"done","repo":"app","target":"PR #7","reason":"checks green"}

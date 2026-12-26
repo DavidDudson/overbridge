@@ -84,6 +84,14 @@ values! {
     HOVER_CARD = 378,
     HOVER_LABEL = 72,
     TRACK_STEP = 8,
+    /// One step of the card's step meter.
+    STEP_SEGMENT = 4,
+    /// The shape that says a listed step's state.
+    STEP_MARK = 10,
+    /// A listed step's name, ahead of its detail.
+    STEP_NAME = 168,
+    /// The pane's step list, past which it scrolls.
+    STEP_LIST = 220,
     STATE_PLATE = 28,
     CONTROL = 32,
     CONTROL_BAR = 28,

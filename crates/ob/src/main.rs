@@ -82,10 +82,15 @@ fn main() -> Result<()> {
     }
 
     let started = std::time::Instant::now();
+    let meta = Env::from_process().map(|env| env.meta());
+
+    if let Some(meta) = &meta {
+        ob_meter::gh::init(&ob::caller_name(&args), meta);
+    }
 
     if let Some(code) = rust_command(&args) {
         note_call(&args, started, Some(CallRoute::Rust), Some(code));
-        report_io();
+        end_of_run(meta.as_deref());
         std::process::exit(code);
     }
 
@@ -104,14 +109,14 @@ fn main() -> Result<()> {
                 Some(i32::from(written.is_err())),
             );
 
-            report_io();
+            end_of_run(meta.as_deref());
             return written;
         }
         Some(Native::Failed(message)) => {
             // a closed stderr cannot be reported anywhere
             writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
             note_call(&args, started, Some(CallRoute::Rust), Some(1));
-            report_io();
+            end_of_run(meta.as_deref());
             std::process::exit(1);
         }
         None => {}
@@ -119,7 +124,27 @@ fn main() -> Result<()> {
 
     let code = external_or_unknown(&args, started)?;
 
+    write_spend(meta.as_deref());
     std::process::exit(code);
+}
+
+fn end_of_run(meta: Option<&std::path::Path>) {
+    write_spend(meta);
+    report_io();
+}
+
+/// Writes what the command spent of GitHub's budgets for `history --by gh`.
+fn write_spend(meta: Option<&std::path::Path>) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default();
+
+    // the ledger is a report: a write that fails changes nothing about the command
+    if let Some(meta) = meta {
+        ob_job::append_spend(meta, ob_meter::gh::ledger(), now).unwrap_or_default();
+    }
 }
 
 /// Tell the parent that asked (obd) what this process read, its reaped children included.
@@ -305,6 +330,10 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             hand_list: &worklist_cmd::hand_list,
             top: &worklist_cmd::old_top,
             hand_top: &worklist_cmd::hand_top,
+            shared: ob_cli::shared_read::Shared {
+                get: &worklist_cmd::shared_get,
+                post: &worklist_cmd::shared_post,
+            },
         };
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
             ob_cli::refresh::Exit::Code(code) => Some(code),

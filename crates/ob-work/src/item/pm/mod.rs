@@ -20,8 +20,10 @@ mod write;
 pub use facts::ItemFacts;
 pub(crate) use facts::facts;
 
-pub(super) use lifecycle::{close_item, comment_item, find_by_body, is_done, parent_of};
-pub(super) use write::NewItem;
+pub(super) use lifecycle::{
+    add_comment, close_item, comment_item, find_by_body, is_done, parent_of, reopen_item,
+};
+pub(super) use write::{Edit, NewItem};
 
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -120,10 +122,13 @@ fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> 
             stdout: String::new(),
             stderr: format!("{program} timed out after {}s", LIMIT.as_secs()),
         },
-        |done| Ran {
-            ok: done.success(),
-            stdout,
-            stderr,
+        |done| {
+            ob_meter::gh::spawned(program, args, done.success(), &stderr);
+            Ran {
+                ok: done.success(),
+                stdout,
+                stderr,
+            }
         },
     )
 }
@@ -328,7 +333,33 @@ impl<'run> Provider<'run> {
         serde_json::from_str(&said.stdout).ok()
     }
 
-    /// An item's title, none when it cannot be read.
+    /// None when `said` shows the tracker has no such item; else why it could not be read, so a rate limit is never "not found".
+    fn absent(&self, id: &str, said: &Ran) -> Result<Option<String>, Refusal> {
+        let (tracker, marks): (_, &[&str]) = match self.settings.kind {
+            Kind::Github => ("github", &["could not resolve to a", "http 404"]),
+            Kind::Jira => ("jira", &["does not exist", "not found"]),
+        };
+        let lower = said.stderr.to_ascii_lowercase();
+
+        if said.ok || marks.iter().any(|mark| lower.contains(mark)) {
+            return Ok(None);
+        }
+        let why = said
+            .stderr
+            .lines()
+            .map(str::trim)
+            .rfind(|line| !line.is_empty())
+            .unwrap_or("it failed and said nothing");
+
+        Err(Refusal(format!(
+            "{id}: could not read from {tracker}: {why}"
+        )))
+    }
+
+    /// An item's title, none when the tracker has no such item.
+    ///
+    /// # Errors
+    /// The tracker could not be read.
     pub(crate) fn title(&self, id: &str) -> Result<Option<String>, Refusal> {
         match self.settings.kind {
             Kind::Github => {
@@ -348,16 +379,30 @@ impl<'run> Provider<'run> {
                     ],
                 );
 
-                Ok((said.ok && !said.stdout.is_empty()).then_some(said.stdout))
+                if said.ok && !said.stdout.is_empty() {
+                    return Ok(Some(said.stdout));
+                }
+
+                self.absent(id, &said)
             }
-            Kind::Jira => Ok(self
-                .ticket(id)
-                .and_then(|raw| {
-                    raw.pointer("/fields/summary")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .filter(|title| !title.is_empty())),
+            Kind::Jira => {
+                let said = self
+                    .cli
+                    .run("jira", &["issue", "view", &self.normalize(id), "--raw"]);
+
+                if !said.ok {
+                    return self.absent(id, &said);
+                }
+
+                Ok(serde_json::from_str::<Value>(&said.stdout)
+                    .ok()
+                    .and_then(|raw| {
+                        raw.pointer("/fields/summary")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .filter(|title| !title.is_empty()))
+            }
         }
     }
 

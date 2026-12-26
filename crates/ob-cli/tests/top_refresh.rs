@@ -7,6 +7,7 @@ use ob_cli::GitCli;
 use ob_cli::prlist_refresh::{CommandGh, Done, Gh};
 use ob_cli::refresh::Exit;
 use ob_cli::refresh::{Server, run};
+use ob_cli::shared_read::Shared;
 use ob_cli::top_refresh::{Ports, read};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -198,6 +199,7 @@ fn check(fixture: &str, out: &str, ws: &str) {
         gh: &gh,
         worklist: &worklist,
         held: &kept,
+        shared: Shared::NONE,
     };
 
     let found = read(&env, &["--ws", ws], &ports).unwrap();
@@ -233,6 +235,108 @@ fn check(fixture: &str, out: &str, ws: &str) {
     );
 }
 
+/// A refresh of `ws` whose server answers `get` and `post` and whose `gh` answers nothing, with the
+/// paths it asked for.
+fn served(
+    ws: &str,
+    args: &[&str],
+    get: (u16, &str),
+    post: &str,
+) -> (serde_json::Value, String, Vec<String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap().join("root");
+    copy(&golden().join("top-pr-root"), &root);
+    std::fs::write(
+        root.join("repos.toml"),
+        "[repos.app]\nurl = \"git@github.com:o/app.git\"\ndefault_branch = \"main\"\n",
+    )
+    .unwrap();
+    let env = Env {
+        cwd: root.clone(),
+        root: root.clone(),
+        name: None,
+    };
+    let gh = FileGh {
+        dir: root.join("no-gh"),
+    };
+    let asked = std::cell::RefCell::new(Vec::new());
+    let answer_get = |path: &str| {
+        asked.borrow_mut().push(path.to_owned());
+        Some((get.0, get.1.to_owned()))
+    };
+    let answer_post = |path: &str, _: &str| {
+        asked.borrow_mut().push(path.to_owned());
+        Some((200, post.to_owned()))
+    };
+    let kept = |name: &str| previous(&env, name);
+    let ports = Ports {
+        gh: &gh,
+        worklist: &|| held(&env),
+        held: &kept,
+        shared: Shared {
+            get: &answer_get,
+            post: &answer_post,
+        },
+    };
+    let mut args = args.to_vec();
+    args.extend(["--ws", ws]);
+    let found = read(&env, &args, &ports).unwrap();
+    let text = masked(&found.text, root.to_str().unwrap(), ws);
+
+    (found.cache, text, asked.into_inner())
+}
+
+#[test]
+fn a_served_pr_view_writes_what_gh_would_and_asks_once() {
+    let view = std::fs::read_to_string(golden().join("top-pr-gh/view-7.json")).unwrap();
+    let mut view: serde_json::Value = serde_json::from_str(&view).unwrap();
+    view["unresolved"] = serde_json::json!({ "Copilot": 1 });
+    view["humanUnresolved"] = serde_json::json!(1);
+    let body = serde_json::json!({ "prs": { "7": { "view": view } } }).to_string();
+
+    let (_, text, asked) = served("single", &[], (200, &body), "");
+
+    assert_eq!(
+        text,
+        std::fs::read_to_string(golden().join("top-refresh-prs/single.json")).unwrap()
+    );
+    assert_eq!(asked, ["/pr-checks?repo=o%2Fapp&prs=7"]);
+}
+
+#[rstest]
+#[case::a_stack_is_one_call("stack", &[], "/pr-checks?repo=o%2Fapp&prs=11,12,13")]
+#[case::forced("single", &["--force"], "/pr-checks?repo=o%2Fapp&prs=7&force=1")]
+fn a_refresh_asks_for_every_pr_of_a_repo_at_once(
+    #[case] ws: &str,
+    #[case] args: &[&str],
+    #[case] path: &str,
+) {
+    let (cache, _, asked) = served(ws, args, (502, r#"{"error":"paused"}"#), "");
+
+    // a failed server read is not retried through `gh`, so no row is built
+    assert_eq!(
+        (asked, &cache["prsOpen"]),
+        (vec![path.to_owned()], &false.into())
+    );
+}
+
+#[test]
+fn a_served_item_names_the_work_item_without_gh() {
+    let post = serde_json::json!({ "items": { "12": { "item": {
+        "number": 12, "kind": "issue", "repo": "o/app", "title": "Fix the thing",
+        "state": "OPEN", "url": "https://github.com/o/app/issues/12", "labels": [],
+    }, "ageMs": 0, "source": "live" } } })
+    .to_string();
+
+    let (_, text, asked) = served("ghitem", &[], (404, ""), &post);
+
+    assert_eq!(
+        text,
+        std::fs::read_to_string(golden().join("top-refresh-prs/ghitem.json")).unwrap()
+    );
+    assert!(asked.iter().all(|path| path == "/gh/read"), "{asked:?}");
+}
+
 #[rstest]
 #[case(&["top", "refresh", "--ws", "ws"], "ws", "top-refresh.json")]
 #[case(&["top", "refresh", "--force", "--ws", "ws"], "ws", "top-refresh.json")]
@@ -265,6 +369,7 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
             *handed.borrow_mut() = serde_json::to_string_pretty(cache).unwrap() + "\n";
             Ok(())
         },
+        shared: Shared::NONE,
     };
     let file_on_disk =
         || std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).ok();
@@ -336,6 +441,7 @@ fn a_rule_needing_the_work_list_keeps_the_last_class_while_it_is_unknown() {
         gh: &gh,
         worklist: &|| None,
         held: &kept,
+        shared: Shared::NONE,
     };
     let cache = read(&env, &["--ws", "ws"], &ports).unwrap().cache;
 
@@ -365,6 +471,7 @@ fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
         hand_list: &|_, _| Ok(0),
         top: &|_| Ok(None),
         hand_top: &|_, _| Ok(()),
+        shared: Shared::NONE,
     };
 
     assert_eq!(
@@ -397,6 +504,7 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
         hand_list: &|_, _| Ok(0),
         top: &|_| Ok(None),
         hand_top: &|_, _| Ok(()),
+        shared: Shared::NONE,
     };
 
     assert_eq!(
@@ -425,6 +533,7 @@ fn a_top_refresh_saves_nothing_when_the_held_data_cannot_be_read() {
         hand_list: &|_, _| Ok(0),
         top: &|_| Err("the server answered HTTP 500".to_owned()),
         hand_top: &|_, _| panic!("handed over an unread cache"),
+        shared: Shared::NONE,
     };
 
     assert_eq!(

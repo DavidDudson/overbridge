@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use ob_armada::{
     Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Stacking, Status, observe, plan,
+    start_failed, stuck,
 };
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
@@ -29,6 +30,9 @@ use crate::layout::own_command;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
 use crate::state::{read_state_value, with_state, workspace};
+
+/// The inbox the orchestrator reads.
+const ORCHESTRATOR: &str = "@root";
 
 /// A pass killed while it held the lock is taken over after this.
 const LOCK_STALE: Duration = Duration::from_mins(10);
@@ -88,7 +92,7 @@ pub(crate) fn warnings(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Fa
 
 /// Run `gh` with `args` under its time limit; its stdout, else why not.
 fn gh(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<String, String> {
-    let done = gh_ran(ctx, dir, args)?;
+    let done = ran(ctx, dir, args)?;
 
     if done.success {
         Ok(done.stdout)
@@ -97,7 +101,7 @@ fn gh(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn gh_ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured, String> {
+fn ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured, String> {
     let mut command = Command::new("gh");
 
     command.args(args).current_dir(dir);
@@ -105,6 +109,7 @@ fn gh_ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured
         command.env("PATH", path);
     }
     ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
+        .inspect(|done| ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str())))
         .map_err(|fault| fault.to_string())
 }
 
@@ -136,7 +141,7 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
     };
     let slug = slug_of(ctx, repo)?;
     let (owner, name) = slug.split_once('/').unwrap_or((&slug, ""));
-    let done = gh_ran(
+    let done = ran(
         ctx,
         &ctx.env.root,
         &[
@@ -381,9 +386,10 @@ fn start_item(
         Err(why) => {
             let said = format!("{key}: start failed: {why}");
 
+            let now_ms = ctx.now_ms;
+
             record(ctx, &armada.name, &key, |item| {
-                item.status = Status::Stalled;
-                item.why = Some(format!("start failed: {why}"));
+                start_failed(item, &why, now_ms);
             })?;
 
             return Ok(said);
@@ -403,6 +409,8 @@ fn start_item(
         item.branch = branch;
         item.base = base;
         item.why = None;
+        item.tries = 0;
+        item.retry_at = None;
     })?;
 
     Ok(said)
@@ -629,6 +637,7 @@ fn pass(
     let limits = Limits {
         max_parallel: room(ctx)?,
         open: slots(ctx, &armada),
+        now_ms: ctx.now_ms,
         repo: &repo,
     };
 
@@ -649,8 +658,45 @@ fn pass(
             Err(fault) => return Err(fault),
         }
     }
+    lines.extend(tell_stuck(ctx, name)?);
 
     Ok(lines)
+}
+
+/// Tell the orchestrator of each stuck item others wait on; one it could not tell is tried again.
+fn tell_stuck(ctx: &Ctx<'_>, name: &str) -> Result<Vec<String>, Failure> {
+    let found = store::change(ctx, name, |armada| Ok(stuck(armada)))?;
+    // sent after the armada's lock is let go: the inbox takes its own
+    let unsent: Vec<&str> = found
+        .iter()
+        .filter(|one| {
+            let id = format!("armada:{name}:{}:stuck:{}", one.key, ctx.now_ms);
+            let once = Once {
+                id: &id,
+                category: "message",
+                priority: 1,
+                summary: "an armada item is stuck",
+                body: &one.body,
+            };
+
+            !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace)
+        })
+        .map(|one| one.key.as_str())
+        .collect();
+
+    if !unsent.is_empty() {
+        store::change(ctx, name, |armada| {
+            armada
+                .items
+                .iter_mut()
+                .filter(|item| unsent.contains(&item.key().as_str()))
+                .for_each(|item| item.told = None);
+
+            Ok(())
+        })?;
+    }
+
+    Ok(found.into_iter().map(|one| one.body).collect())
 }
 
 /// One pass over `name`, or every armada; the lines say what was done. Nothing runs beside another pass.

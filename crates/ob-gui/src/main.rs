@@ -82,6 +82,7 @@ mod shell;
 mod sidebar;
 mod state_plate;
 mod status_bar;
+mod step_list;
 mod stub;
 mod tab_strip;
 mod table_view;
