@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
 use ob_prlist::Lists;
-use ob_proto::gui::{BindingRow, Bindings, Restore, WorkRow};
+use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, WorkRow};
 use ob_view::read::{Probe, Settings, Tops, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
@@ -28,9 +28,12 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 22] = [
+pub(crate) const COMPONENTS: &str = "components";
+
+const BUILT: [&str; 23] = [
     "apps",
     "apps-usage",
+    COMPONENTS,
     "bindings",
     "find",
     "sidebar",
@@ -172,7 +175,7 @@ fn root_config(root: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
+fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
     let env = Env {
         cwd: root.to_path_buf(),
         root: root.to_path_buf(),
@@ -184,7 +187,9 @@ fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
         .to_string_lossy()
         .into_owned()];
 
-    facts.decor = worklist_decor(&env, &own, rows, &facts.classes);
+    facts.decor = decorate
+        .then(|| worklist_decor(&env, &own, rows, &facts.classes))
+        .flatten();
 
     facts
 }
@@ -226,6 +231,31 @@ pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     Reply::json(reply.status, &model)
 }
 
+/// `GET /view/components`; `server` is this daemon's hello.
+pub(crate) async fn components(handle: &ViewHandle, server: Value) -> Option<Reply> {
+    let meta = Arc::clone(&handle.meta);
+    let server = Component {
+        name: "obd".to_owned(),
+        version: server
+            .get("version")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        build_time: server
+            .get("buildTime")
+            .and_then(Value::as_f64)
+            .map(Figure::from),
+        started_at_ms: server.get("startedAtMs").and_then(Value::as_u64),
+    };
+
+    tokio::task::spawn_blocking(move || {
+        serde_json::to_value(ob_view::read::components(&meta, server, &pid_alive)).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+    .map(|model| Reply::json(200, &model))
+}
+
 /// Read on a blocking thread; none when the view cannot be built.
 pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<Value> {
     let meta = Arc::clone(&handle.meta);
@@ -241,7 +271,7 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
         let mut settings = view_settings(&root);
         settings.tops = tops;
         let mut model = view_with(&meta, &rest, probe, &settings, &|rows| {
-            facts_of(&root, rows)
+            facts_of(&root, rows, true)
         })
         .ok()?;
         with_settings(&root, &meta, &rest, &mut model);
@@ -253,11 +283,18 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
     .flatten()
 }
 
+/// The work list a view draws, and whether its `tickets` decorators run.
+#[derive(Default)]
+pub(crate) struct Listed {
+    pub(crate) rows: Option<Arc<Value>>,
+    pub(crate) decorate: bool,
+}
+
 /// `rest` is what `view_of` gave.
 pub(crate) async fn answer(
     handle: &ViewHandle,
     rest: String,
-    worklist: Option<Arc<Value>>,
+    listed: Listed,
     lists: Lists,
     tops: Tops,
 ) -> Option<Reply> {
@@ -284,12 +321,12 @@ pub(crate) async fn answer(
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
                 let mut settings = view_settings(&root);
-                settings.worklist = worklist;
+                settings.worklist = listed.rows;
                 settings.lists = lists;
                 settings.tops = tops;
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {
-                    facts_of(&root, rows)
+                    facts_of(&root, rows, listed.decorate)
                 })
             }
         };
@@ -367,6 +404,7 @@ mod tests {
             ViewKey::Proposals,
             ViewKey::Review,
             ViewKey::AppsUsage,
+            ViewKey::Components,
             ViewKey::Held(ws()),
             ViewKey::Diff(ws()),
             ViewKey::CheckViews("queue".to_owned()),
@@ -436,7 +474,7 @@ mod tests {
         let missing = answer(
             &handle,
             "turns/w9".to_owned(),
-            None,
+            Listed::default(),
             Lists::default(),
             Tops::default(),
         )
@@ -445,7 +483,7 @@ mod tests {
         let sidebar = answer(
             &handle,
             "sidebar".to_owned(),
-            None,
+            Listed::default(),
             Lists::default(),
             Tops::default(),
         )

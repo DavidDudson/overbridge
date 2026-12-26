@@ -85,6 +85,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
         || {
             vec![
                 ViewKey::Sidebar,
+                ViewKey::Components,
                 ViewKey::Apps,
                 ViewKey::Procs,
                 ViewKey::Thread,
@@ -275,7 +276,8 @@ impl Worker {
             &link,
             &mut || {
                 opened.set(true);
-                if !self.signal(Signal::Opened) {
+                let read = self.ws.is_some() || self.read(ViewKey::Components);
+                if !self.signal(Signal::Opened) || !read {
                     gone.set(true);
                 }
             },
@@ -477,6 +479,7 @@ mod tests {
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
         } else if path == "/view/config/gui-views"
             || path == "/view/apps"
+            || path == "/view/components"
             || path == "/view/thread"
             || path == "/view/requests"
             || path == "/view/proposals"
@@ -528,6 +531,7 @@ mod tests {
             match link.events.recv_blocking().expect("an event") {
                 Event::Read(
                     ViewKey::Apps
+                    | ViewKey::Components
                     | ViewKey::Procs
                     | ViewKey::Thread
                     | ViewKey::Prs(_)

@@ -58,6 +58,11 @@ pub(crate) fn is_next_waiting(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "w"
 }
 
+/// Alt-G: open what needs you first.
+pub(crate) fn is_next_needed(event: &KeyDownEvent) -> bool {
+    plain_alt(event) && event.keystroke.key == "g"
+}
+
 pub(crate) fn is_close_tab(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "x"
 }
@@ -126,7 +131,8 @@ const fn chord(key: &'static str, does: &'static str, matches: fn(&KeyDownEvent)
 }
 
 /// Every chord the window takes before a terminal does.
-pub(crate) const CHORDS: [Chord; 20] = [
+pub(crate) const CHORDS: [Chord; 21] = [
+    chord("alt-g", "Go to where you are needed", is_next_needed),
     chord("alt-w", "Next waiting workspace", is_next_waiting),
     chord("alt-]", "Next tab", is_next_tab),
     chord("alt-[", "Previous tab", is_previous_tab),

@@ -9,7 +9,7 @@ use ob_state::{Group, Segment, StageGroup, segments};
 use super::surface;
 use crate::context_gauge::ContextGauge;
 use crate::fonts::Typeset as _;
-use crate::workspace_card::{PriorityMark, priority_of, segment_token};
+use crate::workspace_card::{PriorityMark, priority_mark, segment_token};
 
 /// In the order `segments` returns.
 const STAGES: [&str; 11] = [
@@ -178,7 +178,7 @@ impl HoverLook {
                 .as_deref()
                 .and_then(Group::from_key)
                 .map(Group::label),
-            priority: face.priority.as_ref().map(priority_of),
+            priority: priority_mark(face),
             stages: stages(card),
             checks: checks(card),
             context: face.context.map(|context| context.pct),

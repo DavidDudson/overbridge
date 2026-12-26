@@ -68,6 +68,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-local" => round_trip::<LocalWork>(&json, &file),
             "gui-menu" => round_trip::<TopMenu>(&json, &file),
             "gui-bindings" => round_trip::<Bindings>(&json, &file),
+            "gui-components" => round_trip::<ob_proto::gui::Components>(&json, &file),
             other => Err(format!("{file}: no model for {other}")),
         };
         done?;
