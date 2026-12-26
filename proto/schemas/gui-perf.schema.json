@@ -1,5 +1,65 @@
 {
   "$defs": {
+    "PerfCall": {
+      "properties": {
+        "at": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "chars": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "large": {
+          "type": "boolean"
+        },
+        "ms": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "retried": {
+          "type": "boolean"
+        },
+        "slow": {
+          "type": "boolean"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ws",
+        "tool",
+        "at",
+        "failed",
+        "slow",
+        "retried",
+        "large"
+      ],
+      "type": "object"
+    },
     "PerfCheckGroup": {
       "description": "The check runs of one group.",
       "properties": {
@@ -1462,6 +1522,13 @@
         "number",
         "null"
       ]
+    },
+    "calls": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PerfCall"
+      },
+      "type": "array"
     },
     "commands": {
       "items": {

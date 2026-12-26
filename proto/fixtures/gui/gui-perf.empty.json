@@ -77,5 +77,6 @@
   "commands": [],
   "denials": [],
   "usage": [],
-  "errors": []
+  "errors": [],
+  "calls": []
 }

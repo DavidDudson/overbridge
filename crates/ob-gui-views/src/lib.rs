@@ -49,6 +49,7 @@ pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
+pub use perf_history::CallFilter;
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
 pub use perf_procs::{cpu_text, memory_text};
 pub use perf_sessions::SessionsBy;

@@ -94,7 +94,7 @@ const PERF: &[Row] = &[
     row(&["t"], "Open or close all process groups"),
     row(&["b"], "By workspace or repo"),
     row(&["r"], "Reload"),
-    row(&["tab"], "Next findings table"),
+    row(&["tab"], "Next findings table or call filter"),
     CLOSE,
 ];
 const REQUESTS: &[Row] = &[

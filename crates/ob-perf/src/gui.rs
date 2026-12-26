@@ -2,9 +2,9 @@
 
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
-    Perf, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle, PerfDashboard,
-    PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit, PerfLimits,
-    PerfMachine, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim, PerfRepo,
+    Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle,
+    PerfDashboard, PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit,
+    PerfLimits, PerfMachine, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim, PerfRepo,
     PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent, PerfSubagents, PerfSummary,
     PerfTally, PerfTokens, PerfUsage, PerfWaits, PerfWorkspace, ProcKind, Procs,
 };
@@ -23,12 +23,12 @@ use crate::human::mean_chars;
 use crate::procs::{by_cpu, note, sort_groups};
 use crate::sessions::top_groups;
 use crate::{
-    CheckPressure, CommandRow, CommandSource, Compaction, Cost, CycleRow, DenialRow, ErrorRow,
-    GroupKind, HumanStats, IdleWorkspace, LimitStats, LimitsView, MachineView, PROC_DEFAULT, PrRow,
-    ProcNode, REPO_DEFAULT, ReclaimRow, RepoSummary, StageTally, Stat, Subagents, Summary, Tally,
-    Tokens, UsageGroup, UsageRow, UsageSnapshot, Views, WORKSPACE_DEFAULT, WaitsMs, Window,
-    WorkspaceSummary, list_commands, list_denials, list_errors, list_repos, list_sessions,
-    list_usage,
+    CallRow, CheckPressure, CommandRow, CommandSource, Compaction, Cost, CycleRow, DenialRow,
+    ErrorRow, GroupKind, HumanStats, IdleWorkspace, LimitStats, LimitsView, MachineView,
+    PROC_DEFAULT, PrRow, ProcNode, REPO_DEFAULT, ReclaimRow, RepoSummary, StageTally, Stat,
+    Subagents, Summary, Tally, Tokens, UsageGroup, UsageRow, UsageSnapshot, Views,
+    WORKSPACE_DEFAULT, WaitsMs, Window, WorkspaceSummary, list_commands, list_denials, list_errors,
+    list_repos, list_sessions, list_usage,
 };
 
 // used when `perf.json` names none
@@ -319,6 +319,22 @@ fn command(found: &CommandRow) -> PerfCommand {
     }
 }
 
+fn call(found: &CallRow) -> PerfCall {
+    PerfCall {
+        id: found.id.clone(),
+        ws: found.ws.clone(),
+        tool: found.tool.clone(),
+        label: found.label.clone(),
+        at: found.at,
+        ms: found.ms,
+        chars: found.chars,
+        failed: found.failed,
+        slow: found.slow,
+        retried: found.retried,
+        large: found.large,
+    }
+}
+
 fn idle(found: &IdleWorkspace) -> PerfIdle {
     PerfIdle {
         ws: found.ws.clone(),
@@ -508,6 +524,7 @@ pub fn perf_of(window: &str, views: &Views, problem: Option<String>) -> Perf {
         limits: data.limits.map(limits),
         machine: data.machine.as_ref().map(machine),
         errors: all(&list_errors(&data.errors, None), error),
+        calls: data.calls.iter().map(call).collect(),
         window: window.to_owned(),
     }
 }

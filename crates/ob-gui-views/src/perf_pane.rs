@@ -7,7 +7,7 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
-use crate::perf_history::History;
+use crate::perf_history::{CallFilter, History};
 use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
@@ -148,6 +148,7 @@ pub struct PerfPane {
     stats: Slot<Stats>,
     findings: usize,
     by: SessionsBy,
+    calls: CallFilter,
     tables: BTreeMap<(PerfView, usize), TableState>,
     procs: ProcTree,
     reload: bool,
@@ -205,6 +206,15 @@ impl PerfPane {
         self.by = by;
     }
 
+    #[must_use]
+    pub const fn call_filter(&self) -> CallFilter {
+        self.calls
+    }
+
+    pub const fn filter_calls(&mut self, filter: CallFilter) {
+        self.calls = filter;
+    }
+
     pub const fn reload(&mut self) {
         self.reload = true;
     }
@@ -252,7 +262,7 @@ impl PerfPane {
     }
 
     fn columns(&self) -> &'static [Column] {
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             return list.columns();
         }
         if self.view == PerfView::Sessions {
@@ -269,7 +279,7 @@ impl PerfPane {
     }
 
     fn sheet(&self) -> Option<Sheet> {
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             return Some(Sheet {
                 columns: list.columns(),
                 rows: list.rows(self.perf.model()?),
@@ -344,7 +354,7 @@ impl PerfPane {
     }
 
     fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             return self.sheet()?.rows.is_empty().then(|| list.empty());
         }
         if self.view == PerfView::Usage {
@@ -377,7 +387,7 @@ impl PerfPane {
         if self.view == PerfView::Procs {
             return self.procs.footer();
         }
-        if let Some(list) = History::of(self.view) {
+        if let Some(list) = History::of(self.view, self.calls) {
             let picked = self
                 .table()
                 .and_then(|table| table.rows.into_iter().nth(table.selected?));
@@ -498,6 +508,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                     self.by = self.by.other();
                 }
             }
+            "tab" if self.view == PerfView::Calls => self.calls = self.calls.next(),
             "tab" => {
                 self.findings = self
                     .findings

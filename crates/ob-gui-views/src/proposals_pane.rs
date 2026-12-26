@@ -552,10 +552,7 @@ impl ProposalsPane {
     fn noted_in(&self, all: &PickedAll) -> usize {
         all.picks
             .iter()
-            .filter_map(|picked| {
-                self.notes
-                    .get(&(picked.ws.clone(), picked.id, picked.rev))
-            })
+            .filter_map(|picked| self.notes.get(&(picked.ws.clone(), picked.id, picked.rev)))
             .map(LineNotes::len)
             .sum()
     }
