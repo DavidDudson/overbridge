@@ -1,0 +1,25 @@
+{
+  "name": "bash-job-log-refused-on-the-next-major",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh api repos/o/app/actions/jobs/7/logs"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "windowMs": 120000,
+      "now": 1000
+    },
+    "nextMajor": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "raw job logs are the largest GitHub output there is. Run `overbridge ci logs app --job 7` (the `ci_logs` tool): the failing step's end, trimmed and cached (`--tail <n>` for more lines). For output it does not print, use `overbridge request`"
+  }
+}

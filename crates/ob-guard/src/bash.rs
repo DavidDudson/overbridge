@@ -222,7 +222,15 @@ fn shell_reason(
     }
 
     if ctx.next_major && ctx.gh_nudge != GhNudge::Off {
-        let reads = crate::log_reads::log_reads(&view);
+        // `ci logs` reads only the workspace's repos
+        let reads: Vec<_> = crate::log_reads::log_reads(&view)
+            .into_iter()
+            .filter(|read| {
+                read.repo
+                    .as_ref()
+                    .is_none_or(|name| ctx.repos.as_ref().is_none_or(|held| held.contains(name)))
+            })
+            .collect();
 
         if !reads.is_empty() {
             return block(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
