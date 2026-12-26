@@ -1614,6 +1614,22 @@ mod tests {
     }
 
     #[test]
+    fn the_text_filter_narrows_check_runs_by_any_cell() {
+        let mut pane = runs(&[]);
+
+        pane.set_filter("DARK");
+        let shown: Vec<String> = pane
+            .table()
+            .expect("a table")
+            .rows
+            .iter()
+            .map(|row| row.cells[2].text.clone())
+            .collect();
+
+        assert_eq!(shown, ["dark-mode"]);
+    }
+
+    #[test]
     fn check_runs_are_read_for_the_picked_window_before_their_view_is_opened() {
         let mut pane = PerfPane::default();
 
