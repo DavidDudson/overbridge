@@ -424,7 +424,9 @@ fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<Stri
 
 /// The newest 10 comments, each cut at 2000 characters: the cache keeps more for `gh issues --comments`.
 fn shown_comments(issue: Option<&GhItem>) -> Vec<ItemComment> {
-    let all = issue.and_then(|item| item.comments.as_deref()).unwrap_or_default();
+    let all = issue
+        .and_then(|item| item.comments.as_deref())
+        .unwrap_or_default();
     all.iter()
         .skip(all.len().saturating_sub(10))
         .map(|comment| ItemComment {

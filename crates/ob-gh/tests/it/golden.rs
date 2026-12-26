@@ -194,7 +194,12 @@ async fn commands_print_what_the_typescript_ones_print() {
 }
 
 async fn ran(args: &[&str], reply: Value) -> (i32, String, Vec<Value>) {
-    let rig = rig_with(move |_, _| serde_json::from_value(reply.clone()).map_err(|err| GhError::Transport(err.to_string())), GhBulkPolicy::default());
+    let rig = rig_with(
+        move |_, _| {
+            serde_json::from_value(reply.clone()).map_err(|err| GhError::Transport(err.to_string()))
+        },
+        GhBulkPolicy::default(),
+    );
     let deps = Deps {
         rig,
         repo: Some("acme/app".to_owned()),
@@ -205,7 +210,10 @@ async fn ran(args: &[&str], reply: Value) -> (i32, String, Vec<Value>) {
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let code = gh_command(&args, &deps).await.unwrap_or(-1);
     let out = locked(&deps.out).concat();
-    let sent = locked(&deps.rig.fake.calls).iter().map(|call| call.1.clone()).collect();
+    let sent = locked(&deps.rig.fake.calls)
+        .iter()
+        .map(|call| call.1.clone())
+        .collect();
     (code, out, sent)
 }
 
@@ -243,7 +251,11 @@ async fn issues_text_prints_the_asked_body_assignees_and_milestone() {
     let node = issue(json!({ "body": "why" }));
     let reply = json!({ "data": { "repository": { "i7": node } } });
 
-    let (code, out, _) = ran(&["issues", "7", "--fields", "body,assignees,milestone"], reply).await;
+    let (code, out, _) = ran(
+        &["issues", "7", "--fields", "body,assignees,milestone"],
+        reply,
+    )
+    .await;
 
     assert_eq!(code, 0);
     assert_eq!(
@@ -257,7 +269,18 @@ async fn list_filters_by_state_label_and_assignee() {
     let reply = json!({ "data": { "search": { "issueCount": 1, "nodes": [issue(json!({}))] } } });
 
     let (code, out, sent) = ran(
-        &["list", "--state", "closed", "--label", "good first", "--assignee", "@me", "--json", "--fields", "number,assignees,milestone"],
+        &[
+            "list",
+            "--state",
+            "closed",
+            "--label",
+            "good first",
+            "--assignee",
+            "@me",
+            "--json",
+            "--fields",
+            "number,assignees,milestone",
+        ],
         reply,
     )
     .await;
@@ -265,7 +288,12 @@ async fn list_filters_by_state_label_and_assignee() {
     assert_eq!(code, 0);
     assert_eq!(
         sent,
-        [json!({ "q": "repo:acme/app is:issue is:closed label:\"good first\" assignee:\"@me\" sort:updated-desc" })]
+        [
+            json!({ "q": "repo:acme/app is:issue is:closed label:\"good first\" assignee:\"@me\" sort:updated-desc" })
+        ]
     );
-    assert_eq!(out, "[{\"number\":7,\"assignees\":[\"kim\"],\"milestone\":\"v2\",\"repo\":\"acme/app\"}]\n");
+    assert_eq!(
+        out,
+        "[{\"number\":7,\"assignees\":[\"kim\"],\"milestone\":\"v2\",\"repo\":\"acme/app\"}]\n"
+    );
 }
