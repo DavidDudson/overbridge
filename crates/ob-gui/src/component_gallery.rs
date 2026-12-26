@@ -530,6 +530,7 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
     let strip = |width, strip: TabStrip| {
         div()
             .w(px(width))
+            .h_full()
             .child(strip.on_select(|_, _, _| {}).on_close(|_, _, _| {}))
             .into_any_element()
     };
@@ -546,10 +547,13 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
             SPECIMEN_WIDTH,
             TabStrip::new("gallery-tabs-overflow", threads(), 2, theme),
         ),
-        strip(
-            SPECIMEN_WIDTH,
-            TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
-        ),
+        div()
+            .h(px(f32::from(size::TITLE_BAR)))
+            .child(strip(
+                SPECIMEN_WIDTH,
+                TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
+            ))
+            .into_any_element(),
     ]
 }
 
