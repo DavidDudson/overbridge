@@ -5566,7 +5566,7 @@ impl Shell {
     /// The shell first, as a tab with no terminal takes no focus of its own.
     fn leave_panel(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         window.focus(&self.focus, cx);
-        self.focus_tab(window, cx);
+        self.focus_pane(window, cx);
     }
 
     fn toggle_fold(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
