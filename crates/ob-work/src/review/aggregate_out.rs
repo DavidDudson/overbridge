@@ -315,7 +315,12 @@ fn status_of(name: &str, result: Option<&Persona>, unparsed: &[(String, String)]
     if let Some(one) = result {
         return result_status(name, one);
     }
-    if unparsed_why(name, unparsed).is_some() { "unparsed" } else { "no result" }.to_owned()
+    if unparsed_why(name, unparsed).is_some() {
+        "unparsed"
+    } else {
+        "no result"
+    }
+    .to_owned()
 }
 
 fn pad(text: &str, width: usize, left: bool) -> String {
