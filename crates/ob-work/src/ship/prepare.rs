@@ -254,10 +254,9 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("repo".to_owned(), json!(repo));
     out.insert("branch".to_owned(), json!(branch));
     out.insert("detached".to_owned(), json!(branch.is_none()));
-    out.insert(
-        "onDefault".to_owned(),
-        json!(branch.as_deref() == Some(plain.default_branch.as_str())),
-    );
+    let on_default = branch.as_deref() == Some(plain.default_branch.as_str());
+
+    out.insert("onDefault".to_owned(), json!(on_default));
     out.insert("defaultBranch".to_owned(), json!(plain.default_branch));
     out.insert("claimed".to_owned(), json!(claimed));
     out.insert("stack".to_owned(), json!(stack));
@@ -279,7 +278,6 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
         close_fully_value(plain.close_fully, permission_read, &permission),
     );
     out.insert("watch".to_owned(), json!(watch));
-
     out.insert("errors".to_owned(), json!(errors.into_inner()));
 
     if let Some(parent) = claimed_base {
