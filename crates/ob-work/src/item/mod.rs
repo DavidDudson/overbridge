@@ -285,15 +285,24 @@ fn filed_note(id: &str) -> String {
     )
 }
 
-/// Issue `number` of the repo in `dir` with its body and comments, through the server's cache.
+/// The repo holding the items: the tracker project when it is `owner/repo`, else the folder's.
+fn tracker_repo(project: Option<&str>, local: impl FnOnce() -> Option<String>) -> Option<String> {
+    project
+        .filter(|name| ob_ws::is_owner_repo(name))
+        .map(str::to_owned)
+        .or_else(local)
+}
+
+/// Issue `number` with its body and comments, through the server's cache.
 pub(crate) fn read_issue(
     env: &Env,
     server: &dyn Server,
     dir: &std::path::Path,
+    project: Option<&str>,
     number: u64,
 ) -> Option<ob_gh::GhItem> {
     let request = ob_gh::GhRequest::Items {
-        repo: crate::gh::slug_of_dir(dir)?,
+        repo: tracker_repo(project, || crate::gh::slug_of_dir(dir))?,
         numbers: vec![number],
         need: ob_gh::Need::Meta,
         fresh: false,

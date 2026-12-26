@@ -38,12 +38,15 @@ const CLEARLY_SMALLER_PERCENT: u64 = 80;
 /// The harness runs at most this many subagents at once.
 const HARNESS_SUBAGENT_CAP: u64 = 20;
 
+/// A directory, the tracker project and an issue number, to that issue.
+type ReadIssue<'run> = dyn Fn(&Path, Option<&str>, u64) -> Option<GhItem> + 'run;
+
 /// What the plan reads from the machine, so a test can name it.
 pub(super) struct Host<'run> {
     /// `gh <args>` in a directory.
     pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_gh::GhOut,
-    /// The issue with that number in a directory's repo, when it can be read.
-    pub(super) issue: &'run dyn Fn(&Path, u64) -> Option<GhItem>,
+    /// The issue with that number in the tracker project or the directory's repo.
+    pub(super) issue: &'run ReadIssue<'run>,
     /// The installed package: the folder holding `plugin-review/`.
     pub(super) package: Option<PathBuf>,
     pub(super) tmp: PathBuf,
@@ -64,7 +67,7 @@ impl Host<'static> {
 
         Self {
             gh: &|dir, args| ob_gh::gh_run(Some(dir), args),
-            issue: &|_, _| None,
+            issue: &|_, _, _| None,
             package,
             tmp: named("TMPDIR").unwrap_or_else(|| PathBuf::from("/tmp")),
             home: named("HOME").unwrap_or_default(),
@@ -452,7 +455,9 @@ fn is_own(dir: &Path, base: &str) -> bool {
 }
 
 pub(super) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let issue = |dir: &Path, number: u64| crate::item::read_issue(env, server, dir, number);
+    let issue = |dir: &Path, project: Option<&str>, number: u64| {
+        crate::item::read_issue(env, server, dir, project, number)
+    };
     let host = Host {
         issue: &issue,
         ..Host::from_env()
@@ -778,7 +783,7 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
 
     write_inputs(&io_dir, &diff, &names)?;
     let number = item.as_deref().and_then(|id| id.parse().ok());
-    let issue = number.and_then(|number| (host.issue)(&top, number));
+    let issue = number.and_then(|number| (host.issue)(&top, project_of(&config), number));
     write_context(&io_dir, pr.as_ref(), pr_body.as_deref(), issue.as_ref())?;
     let copilot = copilot_file(host, &top, &io_dir, pr.as_ref(), diff.working_tree);
     let changed: usize = files.iter().map(|file| file.lines.len()).sum();
@@ -851,6 +856,10 @@ fn without_body(mut pr: Value) -> (Value, Option<String>) {
         .and_then(|held| held.shift_remove("body"))
         .and_then(|body| body.as_str().map(str::to_owned));
     (pr, body)
+}
+
+fn project_of(config: &Value) -> Option<&str> {
+    config.get("projectManagement")?.get("project")?.as_str()
 }
 
 /// Write the panel's shared context, or drop an earlier round's when there is none.

@@ -281,7 +281,6 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     print(io, &show_text(&next))
 }
 
-/// Run `review <words>` (the words after `review`).
 /// `review plan` with a server to read the work item through.
 pub(crate) fn run_plan(
     env: &Env,
@@ -292,6 +291,7 @@ pub(crate) fn run_plan(
     plan::run(env, server, args, io)
 }
 
+/// Run `review <words>` (the words after `review`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     run_as(env, args, io, &crate::audited::is_agent)
 }

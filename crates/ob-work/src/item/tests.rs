@@ -616,3 +616,13 @@ fn claims_are_read_from_the_state_of_every_workspace() {
         }]
     );
 }
+
+#[rstest::rstest]
+#[case::another_repo_tracks(Some("acme/tracker"), "acme/tracker")]
+#[case::project_number(Some("12"), "acme/code")]
+#[case::unset(None, "acme/code")]
+fn items_are_read_from_the_tracker_repo(#[case] project: Option<&str>, #[case] repo: &str) {
+    let found = super::tracker_repo(project, || Some("acme/code".to_owned()));
+
+    assert_eq!(found.as_deref(), Some(repo));
+}
