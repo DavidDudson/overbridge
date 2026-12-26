@@ -27,6 +27,7 @@ macro_rules! lucide {
 }
 
 lucide! {
+    Archive => "archive",
     ArrowUp => "arrow-up",
     Asterisk => "asterisk",
     BellOff => "bell-off",
@@ -48,6 +49,7 @@ lucide! {
     GitBranch => "git-branch",
     GitMerge => "git-merge",
     GitPullRequest => "git-pull-request",
+    Hourglass => "hourglass",
     LayoutGrid => "layout-grid",
     ListChecks => "list-checks",
     Loader => "loader",
@@ -69,6 +71,7 @@ lucide! {
     TriangleAlert => "triangle-alert",
     Type => "type",
     Undo2 => "undo-2",
+    Users => "users",
     Close => "x",
 }
 
