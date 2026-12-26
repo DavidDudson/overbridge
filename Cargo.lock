@@ -5965,6 +5965,7 @@ name = "ob-proc"
 version = "0.1.0-dev"
 dependencies = [
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
  "tempfile",
