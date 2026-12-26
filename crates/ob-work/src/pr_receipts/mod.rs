@@ -20,9 +20,10 @@ use serde_json::Value;
 
 use ob_gh::strip_listen_hint;
 
+use self::evidence::Folder;
 use self::html::{Pair, data_uri};
-use self::manifest::Manifest;
-use self::render::{Evidence, Section, inline_part, markdown, spliced};
+use self::manifest::{Contents, Manifest, copies};
+use self::render::{Evidence, Media, Section, inline_part, markdown, spliced};
 use crate::audited::{Audit, bound_workspace, fail};
 use crate::gh::claims;
 use crate::pr_target::Refusal;
@@ -378,8 +379,7 @@ fn deliver(
         )));
     }
     let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
-    refuse_gaps(&manifest)?;
-    let sections = folder.sections(&manifest)?;
+    let sections = checked(&folder, &manifest)?;
 
     if sections.is_empty() {
         return Err(Refusal::new("the manifest has nothing to publish"));
@@ -392,9 +392,52 @@ fn deliver(
     publish(host, at, &sections, &scratch)
 }
 
-fn refuse_gaps(manifest: &Manifest) -> Result<(), Refusal> {
-    let gaps = gaps(manifest);
+fn contents<'doc>(
+    manifest: &'doc Manifest,
+    sections: &[Section<'_>],
+) -> Result<Vec<Contents<'doc>>, Refusal> {
+    let read = |media: &Media| {
+        std::fs::read(&media.path).map_err(|_why| Refusal(format!("{} cannot be read", media.path)))
+    };
 
+    manifest
+        .receipts
+        .iter()
+        .filter(|receipt| receipt.waived.is_none())
+        .zip(sections)
+        .filter_map(|(receipt, section)| {
+            let pair = match &section.evidence {
+                Evidence::Media { before, after } => before
+                    .as_ref()
+                    .map(read)
+                    .transpose()
+                    .and_then(|before| Ok((before, read(after)?))),
+                Evidence::Text { before, after } => Ok((
+                    before.as_ref().map(|text| text.clone().into_bytes()),
+                    after.clone().into_bytes(),
+                )),
+                Evidence::Perf { .. } => return None,
+            };
+
+            Some(pair.map(|(before, after)| Contents {
+                receipt,
+                before,
+                after,
+            }))
+        })
+        .collect()
+}
+
+fn checked<'doc>(folder: &Folder, manifest: &'doc Manifest) -> Result<Vec<Section<'doc>>, Refusal> {
+    refuse(&gaps(manifest))?;
+    let sections = folder.sections(manifest)?;
+
+    refuse(&copies(&contents(manifest, &sections)?))?;
+
+    Ok(sections)
+}
+
+fn refuse(gaps: &[String]) -> Result<(), Refusal> {
     if gaps.is_empty() {
         return Ok(());
     }
@@ -409,9 +452,7 @@ fn refuse_gaps(manifest: &Manifest) -> Result<(), Refusal> {
 /// `--check`: no gaps and every file is usable.
 fn check(env: &Env, ws: &str, words: &Words<'_>) -> Result<String, Refusal> {
     let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
-    refuse_gaps(&manifest)?;
-
-    let sections = folder.sections(&manifest)?;
+    let sections = checked(&folder, &manifest)?;
     let count = sections.len();
     let benchmarks: Vec<_> = sections
         .into_iter()

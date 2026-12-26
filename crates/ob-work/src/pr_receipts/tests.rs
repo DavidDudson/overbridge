@@ -70,7 +70,10 @@ fn world(config: &str, manifest: &str) -> (tempfile::TempDir, Env) {
     std::fs::write(app.join("overbridge.yml"), config).expect("config");
     std::fs::write(app.join("r.json"), manifest).expect("manifest");
     std::fs::write(app.join("a.png"), PNG).expect("after");
-    std::fs::write(app.join("b.png"), PNG).expect("before");
+    std::fs::write(app.join("b.png"), [PNG, b"before"].concat()).expect("before");
+    std::fs::write(app.join("a-copy.png"), PNG).expect("copy");
+    std::fs::write(app.join("t.txt"), "same").expect("text");
+    std::fs::write(app.join("t-copy.txt"), "same").expect("text copy");
     std::fs::write(app.join("out.txt"), "ghp_0123456789abcdef").expect("secret");
     std::fs::write(root.join("outside.png"), PNG).expect("outside");
     let env = Env {
@@ -149,6 +152,55 @@ fn check_reports_weak_evidence_without_calling_gh(#[case] entry: &str, #[case] w
     assert_eq!(exit, Exit::Code(1));
     assert!(err.contains(why), "{err}");
     assert_eq!(calls, Vec::<String>::new());
+}
+
+#[rstest]
+#[case::shared_pair(
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    "B Again: uses the same files as A"
+)]
+#[case::renamed_copy(
+    r#""kind":"screenshot","after":"a.png""#,
+    r#""kind":"screenshot","after":"a-copy.png""#,
+    "B Again: uses the same files as A"
+)]
+#[case::unchanged_picture(
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    r#""kind":"screenshot","changed":true,"before":"a-copy.png","after":"a.png""#,
+    "B Again: `before` and `after` are identical"
+)]
+#[case::unchanged_text(
+    r#""kind":"screenshot","after":"a.png""#,
+    r#""kind":"transcript","changed":true,"before":"t.txt","after":"t-copy.txt""#,
+    "B Again: `before` and `after` are identical"
+)]
+fn check_reports_reused_evidence(#[case] first: &str, #[case] second: &str, #[case] why: &str) {
+    let manifest = format!(
+        r#"{{"receipts":[{{"id":"A","title":"Login",{first}}},{{"id":"B","title":"Again",{second}}}]}}"#
+    );
+    let (exit, err, _calls) = call("version: 1\n", &manifest, &["app", "r.json", "--check"]);
+
+    assert_eq!(exit, Exit::Code(1));
+    assert!(err.contains(why), "{err}");
+}
+
+#[rstest]
+#[case::shared_start(
+    r#""kind":"screenshot","before":"b.png","after":"a.png""#,
+    r#""kind":"screenshot","after":"b.png""#
+)]
+#[case::waived(
+    r#""kind":"screenshot","after":"a.png""#,
+    r#""kind":"screenshot","after":"a.png","waived":"same view""#
+)]
+fn check_accepts_distinct_or_waived_evidence(#[case] first: &str, #[case] second: &str) {
+    let manifest = format!(
+        r#"{{"receipts":[{{"id":"A","title":"Login",{first}}},{{"id":"B","title":"Again",{second}}}]}}"#
+    );
+    let (exit, err, _calls) = call("version: 1\n", &manifest, &["app", "r.json", "--check"]);
+
+    assert_eq!(exit, Exit::Code(0), "{err}");
 }
 
 #[rstest]
