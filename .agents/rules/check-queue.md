@@ -24,6 +24,7 @@ paths:
 - Count every running ticket, not only those ahead, in the `gateFor` caps.
 - Gate heavy checks on `MemAvailable` less the recorded peak, never on swap in use or memory PSI alone. Never hold a check with no recorded peak, or the first run of an idle queue.
 - Measure a check only from its own cgroup scope (`crates/ob-checkq/src/cgroup.rs`); where the probe fails, run the command unwrapped and record no usage.
+- Kill a check's scope (`cgroup.kill`) wherever its group is killed for a timeout, stall or signal, or for a dead owner; never after a normal exit. A daemon that the killed run started dies with it.
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.
