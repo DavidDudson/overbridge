@@ -247,6 +247,7 @@ case "$1 $2" in
   "stack --version") [ -e "$here/no-stack" ] && exit 1; echo "gh-stack 1" ;;
   "stack checkout")
     git symbolic-ref -q HEAD >/dev/null || { echo "finding current branch: git: not on any branch" >&2; exit 1; }
+    [ -e "$here/stack-fails" ] && { echo "stack refused" >&2; exit 1; }
     git branch feat/layer-a main
     git switch -q feat/layer-b 2>/dev/null || git switch -q --no-track -c feat/layer-b main
     printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"feat/layer-a","pullRequest":{"number":8}},{"branch":"feat/layer-b","pullRequest":{"number":7}}]}]}\n' > "$(git rev-parse --path-format=absolute --git-common-dir)/gh-stack" ;;
@@ -258,6 +259,7 @@ GH
 esac
 case "${2:-}" in
   checkoutnostack*) : > "$root/bin/no-stack" ;;
+  checkoutstackfails*) : > "$root/bin/stack-fails" ;;
   checkoutheld*) jq '.workspaces.w1.repos.app.branch = "feat/layer-a"' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   checkoutremoving*) jq '.workspaces.w1.removing = {since: "2100-01-01T00:00:00.000Z"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   checkoutcatalog*) printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"feat/layer-a","pullRequest":{"number":8}},{"branch":"feat/layer-b","pullRequest":{"number":7}}]}]}\n' > "$root/.bare/app.git/gh-stack" ;;

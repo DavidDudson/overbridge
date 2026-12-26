@@ -227,11 +227,19 @@ fn claim_target(
             // a URL, because gh stack reads a bare number as a stack number first
             (Some(_), Some(url)) => {
                 // gh stack needs a current branch, and a freshly added worktree is detached
-                if current_branch(&tree).is_none() {
+                let detached = current_branch(&tree).is_none();
+                if detached {
                     ob_git::switch_to(&tree, &target.branch, &target.base, GIT_LIMIT)
                         .map_err(|fault| git_said(&fault))?;
                 }
-                gh.stack_checkout(url)?;
+                if let Err(fault) = gh.stack_checkout(url) {
+                    // unclaimed, so it must not keep the branch from other worktrees
+                    if detached {
+                        ob_git::detach(&tree, GIT_LIMIT).map_err(|left| git_said(&left))?;
+                    }
+
+                    return Err(fault);
+                }
             }
             (Some(_), None) | (None, _) => {
                 ob_git::switch_to(&tree, &target.branch, &target.base, GIT_LIMIT)
