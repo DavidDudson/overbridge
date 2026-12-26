@@ -1,6 +1,6 @@
 use ob_action::{DiffView, RepoDiff};
 use ob_cli::diff_settings::Settings;
-use ob_gh::{GhClient, GhError, open_pr_diff};
+use ob_gh::{DiffCache, GhClient, GhError, open_pr_diff};
 
 use crate::diff_notes::notes_of;
 use crate::handler::Reply;
@@ -10,11 +10,15 @@ pub(crate) const PATH: &str = "/view/pr-diff";
 #[derive(Debug, Clone)]
 pub(crate) struct PrDiffHandle {
     gh: GhClient,
+    cache: DiffCache,
 }
 
 impl PrDiffHandle {
-    pub(crate) const fn new(gh: GhClient) -> Self {
-        Self { gh }
+    pub(crate) fn new(gh: GhClient) -> Self {
+        Self {
+            gh,
+            cache: DiffCache::default(),
+        }
     }
 
     pub(crate) const fn gh(&self) -> &GhClient {
@@ -59,7 +63,7 @@ pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply 
             &serde_json::json!({ "error": "repo and number are needed" }),
         );
     };
-    let read = open_pr_diff(&handle.gh, repo, number, since).await;
+    let read = open_pr_diff(&handle.gh, &handle.cache, repo, number, since).await;
     let repo = repo.to_owned();
     tokio::task::spawn_blocking(move || {
         Reply::json(

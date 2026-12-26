@@ -7,6 +7,7 @@
 // Tier-2 lints (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,6 +25,7 @@ use ob_history::{hooks, lsp, store};
 use ob_proto::gui::TaskCounts;
 
 mod export_cmd;
+mod lifecycle_query;
 mod links;
 
 pub use export_cmd::serve_export_cli;
@@ -144,7 +146,7 @@ pub type Tops<'a> = dyn Fn(&str) -> Option<Value> + 'a;
 /// Errors when `state.json` cannot be read.
 fn links_of(
     meta: &Path,
-    ws: Option<&str>,
+    only: Option<&[String]>,
     now: f64,
     lookup: Lookup<'_>,
     keep: bool,
@@ -155,9 +157,9 @@ fn links_of(
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
         Err(err) => return Err(err),
     };
-    let names = ws.map_or_else(
+    let names = only.map_or_else(
         || store::workspaces(&meta.join("history")),
-        |ws| vec![ws.to_owned()],
+        <[String]>::to_vec,
     );
     let src = Sources {
         meta,
@@ -166,32 +168,39 @@ fn links_of(
         gh,
         tops,
     };
-    let mut out = Vec::new();
-
-    for name in names {
-        let claimed = state
-            .as_ref()
-            .and_then(|state_ref| state_ref.workspaces.get(&name));
-
-        if let Some(ch) = claimed {
+    let claimed: Vec<(&str, LinkClaim<'_>)> = names
+        .iter()
+        .filter_map(|name| {
+            let ch = state.as_ref()?.workspaces.get(name)?;
             let claim = LinkClaim {
                 repos: ch.repos.iter().collect(),
                 created: ch.created.as_deref(),
                 agent: ch.agent.as_deref(),
             };
 
-            let links = links::read_links(&name, &claim, &src, now);
+            Some((name.as_str(), claim))
+        })
+        .collect();
+    let mut read: BTreeMap<&str, Value> = claimed
+        .iter()
+        .map(|(name, _)| *name)
+        .zip(links::read_all(&claimed, &src, now))
+        .collect();
 
-            // a failed write leaves the last snapshot: the links just read are still what the caller wants
-            if keep {
-                links::write_snapshot(meta, &name, &links).unwrap_or_default();
-            }
-            out.push((name.clone(), links));
-        } else if let Some(links) = links::snapshot(meta, &name) {
-            out.push((name, links));
-        }
-    }
-    Ok(out)
+    Ok(names
+        .iter()
+        .filter_map(|name| {
+            read.remove(name.as_str())
+                .inspect(|links| {
+                    // a failed write leaves the last snapshot: the links just read are still what the caller wants
+                    if keep {
+                        links::write_snapshot(meta, name, links).unwrap_or_default();
+                    }
+                })
+                .or_else(|| links::snapshot(meta, name))
+                .map(|links| (name.clone(), links))
+        })
+        .collect())
 }
 
 /// None when `state.json` cannot be read.
@@ -420,7 +429,7 @@ fn fold_held(
 pub fn snapshot_links(meta: &Path, ws: &str, held: Option<&Value>) -> Result<(), Declined> {
     links_of(
         meta,
-        Some(ws),
+        Some(&[ws.to_owned()]),
         now_ms(),
         Lookup {
             slug: &remote_slug,
@@ -612,7 +621,7 @@ fn pr_links(
     if opts.by.as_deref() == Some("prs") && !opts.idle {
         links_of(
             meta,
-            opts.ws.as_deref(),
+            opts.ws.clone().map(|ws| vec![ws]).as_deref(),
             now,
             Lookup {
                 slug: probe.slug,

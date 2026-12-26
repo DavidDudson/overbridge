@@ -8,6 +8,7 @@ pub mod config_get;
 pub mod diff_settings;
 pub mod env;
 pub mod ext;
+pub mod gh_facts;
 pub mod git;
 pub mod help;
 mod js_text;

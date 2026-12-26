@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
+use ob_cli::worklist_values::Values;
 use ob_git::RepoSpec;
 use serde_json::Value;
 
@@ -27,6 +28,129 @@ impl Real<'_> {
         ob_git::bare_git(self.root, &self.spec.name, args, self.limits.git)
             .map_err(|fault| ReadError::new(fault.to_string()))
     }
+
+    fn read_prs(&self, branches: &[&Local]) -> Vec<Pr> {
+        let query = format!("query={}", heads_query(branches.len()));
+        let heads: Vec<String> = branches
+            .iter()
+            .enumerate()
+            .map(|(at, local)| format!("h{at}={}", local.name))
+            .collect();
+        let mut cmd = vec![
+            "gh",
+            "api",
+            "graphql",
+            "-f",
+            &query,
+            "-F",
+            "owner={owner}",
+            "-F",
+            "name={repo}",
+        ];
+
+        cmd.extend(heads.iter().flat_map(|head| ["-f", head.as_str()]));
+        let ran = self
+            .run
+            .run(&cmd, &ob_git::bare_path(self.root, &self.spec.name));
+        let reply: Value = serde_json::from_str(&ran.stdout).unwrap_or_default();
+
+        reply
+            .pointer("/data/repository")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flat_map(|fields| fields.values())
+            .filter_map(|field| field.get("nodes")?.as_array())
+            .flatten()
+            .filter_map(pr_of)
+            .collect()
+    }
+}
+
+const HEADS_PER_QUERY: usize = 30;
+/// A merged PR stays merged; a closed one can be reopened.
+const MERGED_KEPT_MS: i64 = 90 * 24 * 60 * 60_000;
+const CLOSED_KEPT_MS: i64 = 24 * 60 * 60_000;
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+fn kept_key(repo: &str, local: &Local) -> String {
+    format!("gh:pr-done:{repo}:{}:{}", local.name, local.tip)
+}
+
+fn kept_pr(values: &Values, repo: &str, local: &Local, now: i64) -> Option<Pr> {
+    let key = kept_key(repo, local);
+    let held = |state, word, ttl| {
+        (values.young(&key, ttl, now).as_deref() == Some(word)).then(|| Pr {
+            head: local.name.clone(),
+            oid: local.tip.clone(),
+            state,
+        })
+    };
+
+    held(PrState::Merged, "merged", MERGED_KEPT_MS)
+        .or_else(|| held(PrState::Closed, "closed", CLOSED_KEPT_MS))
+}
+
+/// Keeps the finished PR that ended on the branch's tip, unless the branch has an open one.
+fn keep_pr(values: &Values, repo: &str, local: &Local, prs: &[Pr], now: i64) {
+    let own = || prs.iter().filter(|pr| pr.head == local.name);
+
+    if own().any(|pr| pr.state == PrState::Open) {
+        return;
+    }
+    let word = own()
+        .find(|pr| pr.oid == local.tip)
+        .and_then(|pr| match pr.state {
+            PrState::Merged => Some("merged"),
+            PrState::Closed => Some("closed"),
+            PrState::Open => None,
+        });
+
+    if let Some(word) = word {
+        values.store(&kept_key(repo, local), word, now);
+    }
+}
+
+/// One query for the PRs of every branch in `branches`, each under its own alias.
+fn heads_query(branches: usize) -> String {
+    let vars = (0..branches)
+        .map(|at| format!(",$h{at}:String!"))
+        .collect::<Vec<_>>()
+        .concat();
+    let fields = (0..branches)
+        .map(|at| {
+            format!(
+                "b{at}:pullRequests(headRefName:$h{at},first:30,orderBy:{{field:CREATED_AT,direction:DESC}}){{nodes{{headRefName headRefOid state}}}}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    format!(
+        "query($owner:String!,$name:String!{vars}){{repository(owner:$owner,name:$name){{{fields}}}}}"
+    )
+}
+
+fn pr_of(node: &Value) -> Option<Pr> {
+    let text = |key: &str| node.get(key).and_then(Value::as_str);
+    let state = match text("state")? {
+        "OPEN" => PrState::Open,
+        "MERGED" => PrState::Merged,
+        "CLOSED" => PrState::Closed,
+        _ => return None,
+    };
+
+    Some(Pr {
+        head: text("headRefName")?.to_owned(),
+        oid: text("headRefOid")?.to_owned(),
+        state,
+    })
 }
 
 impl RepoGit for Real<'_> {
@@ -47,42 +171,27 @@ impl RepoGit for Real<'_> {
             .collect())
     }
 
-    fn prs(&self) -> Vec<Pr> {
-        let bare = ob_git::bare_path(self.root, &self.spec.name);
-        let ran = self.run.run(
-            &[
-                "gh",
-                "pr",
-                "list",
-                "--state",
-                "all",
-                "--limit",
-                "5000",
-                "--json",
-                "headRefName,headRefOid,state",
-            ],
-            &bare,
-        );
-        let Ok(Value::Array(all)) = serde_json::from_str::<Value>(&ran.stdout) else {
-            return Vec::new();
-        };
+    fn prs(&self, branches: &[Local]) -> Vec<Pr> {
+        let values = Values::new(&self.root.join(".overbridge"));
+        let now = now_ms();
+        let repo = &self.spec.name;
+        let (kept, unread): (Vec<_>, Vec<_>) = branches
+            .iter()
+            .map(|local| (local, kept_pr(&values, repo, local, now)))
+            .partition(|(_, kept)| kept.is_some());
+        let unread: Vec<&Local> = unread.into_iter().map(|(local, _)| local).collect();
+        let read: Vec<Pr> = unread
+            .chunks(HEADS_PER_QUERY)
+            .flat_map(|chunk| self.read_prs(chunk))
+            .collect();
 
-        all.iter()
-            .filter_map(|pr| {
-                let text = |key: &str| pr.get(key).and_then(Value::as_str);
-                let state = match text("state")? {
-                    "OPEN" => PrState::Open,
-                    "MERGED" => PrState::Merged,
-                    "CLOSED" => PrState::Closed,
-                    _ => return None,
-                };
+        for local in &unread {
+            keep_pr(&values, repo, local, &read, now);
+        }
 
-                Some(Pr {
-                    head: text("headRefName")?.to_owned(),
-                    oid: text("headRefOid")?.to_owned(),
-                    state,
-                })
-            })
+        kept.into_iter()
+            .filter_map(|(_, pr)| pr)
+            .chain(read)
             .collect()
     }
 
@@ -216,5 +325,82 @@ pub(crate) fn cull_after_rm(
                 plan.ws
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::cleanup_rounds::Ran;
+
+    struct Forge {
+        reply: &'static str,
+        asked: Mutex<Vec<Vec<String>>>,
+    }
+
+    impl Runner for Forge {
+        fn run(&self, cmd: &[&str], _: &Path) -> Ran {
+            let heads = cmd
+                .iter()
+                .filter(|word| word.starts_with('h'))
+                .map(|word| (*word).to_owned())
+                .collect();
+
+            self.asked.lock().unwrap().push(heads);
+
+            Ran::ok(self.reply)
+        }
+    }
+
+    #[test]
+    fn prune_asks_for_its_branches_and_not_again_for_a_finished_one() {
+        let root = tempfile::tempdir().unwrap();
+        let forge = Forge {
+            reply: r#"{"data":{"repository":{
+                "b0":{"nodes":[{"headRefName":"done","headRefOid":"a1","state":"MERGED"}]},
+                "b1":{"nodes":[{"headRefName":"open","headRefOid":"b2","state":"OPEN"}]}}}}"#,
+            asked: Mutex::default(),
+        };
+        let spec = RepoSpec {
+            name: "app".to_owned(),
+            url: String::new(),
+            default_branch: None,
+        };
+        let real = Real {
+            root: root.path(),
+            spec: &spec,
+            claimed: HashSet::new(),
+            run: &forge,
+            limits: Limits::default(),
+        };
+        let locals = [("done", "a1"), ("open", "b2")].map(|(name, tip)| Local {
+            name: name.to_owned(),
+            tip: tip.to_owned(),
+        });
+        let states = |prs: Vec<Pr>| {
+            prs.into_iter()
+                .map(|pr| (pr.head, pr.state))
+                .collect::<Vec<_>>()
+        };
+        let want = vec![
+            ("done".to_owned(), PrState::Merged),
+            ("open".to_owned(), PrState::Open),
+        ];
+
+        assert_eq!(states(real.prs(&locals)), want);
+        real.prs(&locals[..1]);
+        real.prs(&locals[1..]);
+
+        assert_eq!(
+            *forge.asked.lock().unwrap(),
+            [
+                vec!["h0=done".to_owned(), "h1=open".to_owned()],
+                vec!["h0=open".to_owned()],
+            ]
+        );
     }
 }

@@ -31,3 +31,4 @@ paths:
 - Add a bundle field to `PrContext`, `parseContext`, `view_of` and `render_context`, then to the README section, and to `statusOf` when `pr status` shows it.
 - Mark bundles dirty on `POST /gh/invalidate`. Serve a held bundle as stale on a pause or failed read.
 - Make `pr status` print one JSON line and exit 0.
+- Read the signed-in login and a repo's owner, default branch and role through `ob_cli::gh_facts`, never your own `gh api user` or `gh repo view`.

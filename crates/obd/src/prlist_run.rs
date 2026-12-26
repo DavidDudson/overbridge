@@ -7,10 +7,12 @@
 
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use num_traits::ToPrimitive as _;
+use ob_cli::gh_facts;
+use ob_cli::worklist_values::Values;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_gh::{
     ClientConfig, Clock, ContextReads, FullRead, GhBulk, GhClient, GraphQl, NotifSource,
@@ -100,7 +102,6 @@ pub struct LiveDeps<Item> {
     lists: PrListStore,
     /// The TS server's socket, for `POST /gh/invalidate`; none leaves its caches alone.
     upstream: Option<PathBuf>,
-    login: Mutex<Option<String>>,
 }
 
 impl<Item> std::fmt::Debug for LiveDeps<Item> {
@@ -128,7 +129,6 @@ impl<Item> LiveDeps<Item> {
             root,
             upstream,
             lists: PrListStore::default(),
-            login: Mutex::new(None),
         }
     }
 
@@ -232,7 +232,10 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     }
 
     async fn login(&self) -> Result<String, String> {
-        if let Some(known) = self.login.lock().ok().and_then(|line| line.clone()) {
+        let values = Values::new(&self.meta);
+        let vars = |key: &str| std::env::var(key).ok();
+        let now = i64::try_from((self.clock)()).unwrap_or(i64::MAX);
+        if let Some(known) = gh_facts::kept_login(&values, &vars, now) {
             return Ok(known);
         }
         let reply = self
@@ -245,9 +248,7 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
             .and_then(|value| value.get("login")?.as_str().map(str::to_owned))
             .filter(|line| reply.status == 200 && !line.is_empty())
             .ok_or_else(|| format!("gh api user failed: HTTP {}", reply.status))?;
-        if let Ok(mut known) = self.login.lock() {
-            *known = Some(login.clone());
-        }
+        gh_facts::keep_login(&values, &vars, now, &login);
         Ok(login)
     }
 
