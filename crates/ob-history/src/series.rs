@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::num::{num, to_f64, to_usize};
+use crate::num::{num, to_f64, to_i64, to_usize};
 use crate::record::{LimitPoint, LimitSample, MachineSample, Record, UsageSample};
 use crate::store::{self, Files, Logs};
 
@@ -45,18 +45,21 @@ pub struct Series {
 /// Read the usage store at `dir` (`<meta>/usage-history`).
 #[must_use]
 pub fn read(dir: &Path) -> Series {
-    read_from(&Files(dir), "")
+    read_from(&Files(dir), "", 0.0)
 }
 
 #[must_use]
-pub fn read_from(logs: &dyn Logs, dir: &str) -> Series {
+pub fn read_from(logs: &dyn Logs, dir: &str, since: f64) -> Series {
     let mut series = Series::default();
     for key in logs.workspaces(dir) {
         if key == MACHINE_KEY {
-            read_machine(&logs.lines(dir, MACHINE_KEY), &mut series);
+            read_machine(
+                &logs.lines_since(dir, MACHINE_KEY, to_i64(since)),
+                &mut series,
+            );
             continue;
         }
-        let records = store::records_in(logs, dir, &key);
+        let records = store::records_since(logs, dir, &key, since);
         if key == LIMITS_KEY {
             series.limits = records
                 .into_iter()
