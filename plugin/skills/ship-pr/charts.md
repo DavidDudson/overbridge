@@ -28,7 +28,7 @@ Pick the form from the shape of the data. The default is no chart: a chart has t
 - Plot only measured numbers. Never estimate or interpolate a point.
 - Bars start at 0. One unit per axis, named in the title.
 - Sort parts largest first. More than eight: keep seven and sum the rest as `other`.
-- Mermaid `xychart-beta` draws no legend: one series per chart. A receipt takes one `chart` file holding one diagram: plot the after side and let the table carry the comparison.
+- Mermaid `xychart-beta` draws no legend: one series per chart. A receipt takes one `chart` file holding one diagram, so for `xychart-beta` plot the after side and let the table carry the comparison.
 - No pie, no 3D, no second y-axis.
 
 ## Templates
