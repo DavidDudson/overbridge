@@ -240,6 +240,9 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, NAME_ONE);
     };
     let meta = env.meta();
+    let Some(_held) = hold::lock(&meta) else {
+        return fail(io, &format!("the feedback held for {ws} is busy: try again"));
+    };
     let current = match read_held(&meta, &ws) {
         Read::Held(current) => current,
         Read::NotHeld => return fail(io, &format!("nothing is held for {ws}")),
