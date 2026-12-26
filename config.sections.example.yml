@@ -197,7 +197,7 @@ stack:
 # The sandbox policy.
 sandbox:
   # `off` or `observe`.
-  mode: "off"
+  mode: "observe"
   # Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`.
   web-ports: ["47821"]
   # Programs that run without a prompt.

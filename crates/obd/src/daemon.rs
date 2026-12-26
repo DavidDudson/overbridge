@@ -1,5 +1,6 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
+use ob_cli::worklist_board::Scope;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -1029,7 +1030,7 @@ async fn components_reply(core: &Core) -> Option<Reply> {
     crate::view_run::components(core.view()?, core.identity(Instant::now())).await
 }
 
-async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
+async fn view_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {
     let rest = crate::view_run::view_of(path)?;
 
     if let Some(answered) = live_view_reply(core, rest).await {
@@ -1041,31 +1042,40 @@ async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
     if crate::perf_view::claims(rest) {
         return crate::perf_view::answer(core.perf()?, core.events(), rest).await;
     }
+    let scope = match crate::worklist_store::scope_of(query) {
+        Ok(scope) => scope,
+        Err(refused) => return Some(refused),
+    };
     if rest == "worklist/rows" {
-        return rows_reply(core).await;
+        return rows_reply(core, scope).await;
     }
-    cached_view(core, rest).await
+    cached_view(core, rest, scope).await
 }
 
 /// Off the async worker: the served rows read the user's answers from disk.
-async fn rows_reply(core: &Core) -> Option<Reply> {
-    let store = core.worklist_store().clone();
+async fn rows_reply(core: &Core, scope: Option<Scope>) -> Option<Reply> {
+    let stores = core.worklist_stores().clone();
 
-    tokio::task::spawn_blocking(move || store.rows_reply())
+    tokio::task::spawn_blocking(move || stores.rows_reply(scope))
         .await
         .ok()
 }
 
-async fn cached_view(core: &Core, rest: &str) -> Option<Reply> {
-    let store = core.worklist_store().clone();
-    let held = tokio::task::spawn_blocking(move || store.served())
+async fn cached_view(core: &Core, rest: &str, scope: Option<Scope>) -> Option<Reply> {
+    let stores = core.worklist_stores().clone();
+    let held = tokio::task::spawn_blocking(move || stores.rows(scope))
         .await
         .ok()
         .flatten();
     let lists = core.prlists().lists();
     let tops = core.tops().all();
+    // decorators keep one record per list, so a scoped view would rerun them against the configured one
+    let listed = crate::view_run::Listed {
+        rows: held,
+        decorate: scope.is_none(),
+    };
     let answered =
-        crate::view_run::answer(core.view()?, rest.to_owned(), held, lists, tops).await?;
+        crate::view_run::answer(core.view()?, rest.to_owned(), listed, lists, tops).await?;
     let restore = core
         .sessions()
         .filter(|_| rest == "sidebar")
@@ -1088,9 +1098,13 @@ async fn perf_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
 async fn worklist_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
     let force = crate::prlist_run::force_of(query);
 
-    let store = core.worklist_store();
+    let scope = match crate::worklist_store::scope_of(query) {
+        Ok(scope) => scope,
+        Err(refused) => return Some(refused),
+    };
+    let store = core.worklist_stores().of(scope);
 
-    crate::worklist_run::answer(core.worklist()?, store, core.events(), force).await
+    crate::worklist_run::answer(core.worklist()?, store, core.events(), scope, force).await
 }
 
 /// None leaves the route to the TS server.
@@ -1102,7 +1116,7 @@ async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) 
         return perf_reply(core, query).await;
     }
     if matches!(route, Route::View) {
-        return view_reply(core, path).await;
+        return view_reply(core, path, query).await;
     }
 
     worklist_reply(core, query).await

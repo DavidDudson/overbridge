@@ -122,6 +122,7 @@ pub(crate) struct InitiativeMenu {
 #[derive(Default)]
 pub(crate) struct Tabs {
     pub(crate) initiative_menu: InitiativeMenu,
+    pub(crate) project_menu: InitiativeMenu,
     work: WorklistPane,
     prs: PrsPane,
     held: HeldPane,
@@ -173,7 +174,8 @@ impl Tabs {
         match tab {
             Tab::Perf => self.perf.view_keys().to_vec(),
             Tab::Checks => vec![self.checks.view_key()],
-            Tab::Work | Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
+            Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
+            Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -206,7 +208,9 @@ impl Tabs {
                 self.perf.refresh(&fetch, key)
             }
             ViewKey::CheckViews(_) => *key == self.checks.view_key() && self.checks.refresh(&fetch),
-            ViewKey::Worklist => self.work.refresh(&fetch),
+            ViewKey::Worklist | ViewKey::WorklistScope(_) => {
+                *key == self.work.view_key() && self.work.refresh(&fetch)
+            }
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
@@ -257,6 +261,10 @@ impl Tabs {
 
     pub(crate) const fn held(&mut self) -> &mut HeldPane {
         &mut self.held
+    }
+
+    pub(crate) const fn prs(&self) -> &PrsPane {
+        &self.prs
     }
 
     pub(crate) fn reviews_waiting(&self) -> usize {

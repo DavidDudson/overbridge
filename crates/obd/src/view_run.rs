@@ -175,7 +175,7 @@ fn root_config(root: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
-fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
+fn facts_of(root: &Path, rows: &[WorkRow], decorate: bool) -> Facts {
     let env = Env {
         cwd: root.to_path_buf(),
         root: root.to_path_buf(),
@@ -187,7 +187,9 @@ fn facts_of(root: &Path, rows: &[WorkRow]) -> Facts {
         .to_string_lossy()
         .into_owned()];
 
-    facts.decor = worklist_decor(&env, &own, rows, &facts.classes);
+    facts.decor = decorate
+        .then(|| worklist_decor(&env, &own, rows, &facts.classes))
+        .flatten();
 
     facts
 }
@@ -269,7 +271,7 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
         let mut settings = view_settings(&root);
         settings.tops = tops;
         let mut model = view_with(&meta, &rest, probe, &settings, &|rows| {
-            facts_of(&root, rows)
+            facts_of(&root, rows, true)
         })
         .ok()?;
         with_settings(&root, &meta, &rest, &mut model);
@@ -281,11 +283,18 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
     .flatten()
 }
 
+/// The work list a view draws, and whether its `tickets` decorators run.
+#[derive(Default)]
+pub(crate) struct Listed {
+    pub(crate) rows: Option<Arc<Value>>,
+    pub(crate) decorate: bool,
+}
+
 /// `rest` is what `view_of` gave.
 pub(crate) async fn answer(
     handle: &ViewHandle,
     rest: String,
-    worklist: Option<Arc<Value>>,
+    listed: Listed,
     lists: Lists,
     tops: Tops,
 ) -> Option<Reply> {
@@ -312,12 +321,12 @@ pub(crate) async fn answer(
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
                 let mut settings = view_settings(&root);
-                settings.worklist = worklist;
+                settings.worklist = listed.rows;
                 settings.lists = lists;
                 settings.tops = tops;
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {
-                    facts_of(&root, rows)
+                    facts_of(&root, rows, listed.decorate)
                 })
             }
         };
@@ -465,7 +474,7 @@ mod tests {
         let missing = answer(
             &handle,
             "turns/w9".to_owned(),
-            None,
+            Listed::default(),
             Lists::default(),
             Tops::default(),
         )
@@ -474,7 +483,7 @@ mod tests {
         let sidebar = answer(
             &handle,
             "sidebar".to_owned(),
-            None,
+            Listed::default(),
             Lists::default(),
             Tops::default(),
         )

@@ -12,7 +12,7 @@
 - **Local review where it matters.** Finished work waits for your review before it ships, except on repos where your GitHub role is ADMIN (owner). `agent.local-review` under `repos.<name>`, `owners.<owner>` or `defaults` in the root `config.yml`, or `watch.local-review` for every repo, overrides that.
 - **A loop you approve.** The agent plans, you approve, it implements, reviews its own diff and opens the PR. The watch wakes it when CI fails, a conflict appears or a review bot comments. On repos you own, a ready PR merges by itself (`watch.automerge`).
 - **Built for a terminal.** One tmux tab per workspace with a sidebar, top panel, turns, diff and agent. An optional native GUI, plus a background daemon (`obd`) and MCP tools for agents.
-- **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox logs what agents would have been refused.
+- **Observable.** History and stats never store prompt text or secrets. An observe-mode sandbox, on by default, logs what agents would have been refused.
 
 ## Quick start
 

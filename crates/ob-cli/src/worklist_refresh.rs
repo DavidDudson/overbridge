@@ -17,7 +17,7 @@ use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_login,
     github_rows, is_word_char, key_of, parse_project, project_rows, pull_rows,
 };
-use crate::worklist_jira::{follow_blocked, jira_rows};
+use crate::worklist_jira::{follow_blocked, jira_rows, jql_of};
 use crate::worklist_join::{UNJOINED, carry_joined, join_rows};
 use crate::worklist_pr::{add_issue_facts, add_key_facts};
 use crate::worklist_values::Values;
@@ -64,6 +64,8 @@ enum Source {
         repos: Vec<String>,
         filter: Option<String>,
         site: Option<String>,
+        /// Set by a caller's choice; `worklist-scope` does not shape a Jira read.
+        scope: Option<Scope>,
         /// The GitHub repos whose PRs may name its tickets: (repo, `owner/name`).
         slugs: Vec<(String, String)>,
     },
@@ -197,6 +199,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
                 .collect(),
             filter,
             site: site.filter(|state| !state.is_empty()),
+            scope: None,
         });
     }
     cannot.extend(bad);
@@ -246,6 +249,9 @@ pub struct Read {
     pub viewers: Vec<String>,
     #[serde(default)]
     pub viewers_unread: bool,
+    /// Whose tickets the rows are; none when the read has no such limit to name.
+    #[serde(default)]
+    pub scope: Option<String>,
 }
 
 /// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
@@ -269,6 +275,44 @@ impl Board {
         }
     }
 
+    /// The same read for a chosen scope. It reads the issues of a repo, not its Projects board.
+    #[must_use]
+    pub fn scoped(self, chosen: Scope) -> Self {
+        Self(match self.0 {
+            Source::Github {
+                repo,
+                slug,
+                columns,
+                list_pulls,
+                join,
+                ..
+            } => Source::Github {
+                repo,
+                slug,
+                columns,
+                scope: Some(chosen),
+                project: None,
+                list_pulls,
+                join,
+            },
+            Source::Jira {
+                project,
+                repos,
+                filter,
+                site,
+                slugs,
+                ..
+            } => Source::Jira {
+                project,
+                repos,
+                filter,
+                site,
+                scope: Some(chosen),
+                slugs,
+            },
+        })
+    }
+
     /// The repo or project the note of a failed read starts with.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -279,6 +323,12 @@ impl Board {
     #[must_use]
     pub const fn is_github(&self) -> bool {
         matches!(self.0, Source::Github { .. })
+    }
+
+    /// The scope this read lists; what [`Read::scope`] holds, also when it fails.
+    #[must_use]
+    pub fn scope(&self) -> Option<String> {
+        scope_of(&self.0)
     }
 
     /// What [`Read::failed`] holds when this read fails.
@@ -334,11 +384,22 @@ pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
     read_source(ctx, &board.0, facts)
 }
 
+/// The scope every read shares; none when they differ or one names none.
+fn common_scope(reads: &[Read]) -> Option<String> {
+    let first = reads.first()?.scope.as_ref()?;
+
+    reads
+        .iter()
+        .all(|read| read.scope.as_ref() == Some(first))
+        .then(|| first.clone())
+}
+
 /// Merges the plan's notes and the reads, keeping the last good rows of a failed repo.
 #[must_use]
 pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, now: i64) -> Value {
     let last = previous_rows(previous);
     let partial = lacks_rows(&last, &reads);
+    let scope = common_scope(&reads);
     let mut read = Read::default();
 
     for part in reads {
@@ -375,6 +436,12 @@ pub fn merge(previous: Option<&Value>, plan_notes: &[String], reads: Vec<Read>, 
 
     notes.extend(read.notes);
     let mut cache = json!({ "at": now, "rows": rows, "notes": notes });
+
+    if let Some(scope) = scope
+        && let Some(fields) = cache.as_object_mut()
+    {
+        fields.insert("scope".to_owned(), Value::String(scope));
+    }
 
     if !viewers.is_empty()
         && let Some(fields) = cache.as_object_mut()
@@ -431,6 +498,12 @@ fn source_viewers(
 ) -> (Vec<String>, bool) {
     let (mut viewers, on_github): (Vec<String>, bool) = match source {
         Source::Github { .. } => (Vec::new(), true),
+        // only your own tickets name you
+        Source::Jira {
+            scope: Some(Scope::Unassigned | Scope::All),
+            slugs,
+            ..
+        } => (Vec::new(), !slugs.is_empty()),
         Source::Jira { slugs, .. } => (
             rows.iter()
                 .filter_map(|row| row.get("owner").and_then(Value::as_str))
@@ -450,6 +523,20 @@ fn source_viewers(
     }
 
     (viewers, unread)
+}
+
+/// A Projects board read for no chosen scope lists everyone's items, so it names none.
+fn scope_of(source: &Source) -> Option<String> {
+    let scope = match source {
+        Source::Github {
+            project: Some(_), ..
+        } => None,
+        Source::Github { scope, .. } | Source::Jira { scope, .. } => {
+            Some(scope.unwrap_or(Scope::Assigned))
+        }
+    };
+
+    scope.map(|scope| scope.name().to_owned())
 }
 
 /// A source that fails adds a note and no rows.
@@ -495,25 +582,30 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
             slugs,
             filter,
             site,
-            ..
-        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()).map(
-            |(mut rows, mut walk)| {
-                uncounted = follow_blocked(ctx, &mut walk)
-                    .err()
-                    .map(|fail| why(&fail).to_owned());
-                limits = walk.limits();
-                reread = walk.reread();
-                waits = walk.waits(project);
+            scope,
+        } => jira_rows(
+            ctx,
+            project,
+            repos,
+            &jql_of(project, filter.as_deref(), scope.unwrap_or(Scope::Assigned)),
+            site.as_deref(),
+        )
+        .map(|(mut rows, mut walk)| {
+            uncounted = follow_blocked(ctx, &mut walk)
+                .err()
+                .map(|fail| why(&fail).to_owned());
+            limits = walk.limits();
+            reread = walk.reread();
+            waits = walk.waits(project);
 
-                if facts {
-                    let names: Vec<String> = slugs.iter().map(|(_, slug)| slug.clone()).collect();
+            if facts {
+                let names: Vec<String> = slugs.iter().map(|(_, slug)| slug.clone()).collect();
 
-                    unread = add_key_facts(ctx, &names, &mut rows).err();
-                }
+                unread = add_key_facts(ctx, &names, &mut rows).err();
+            }
 
-                rows
-            },
-        ),
+            rows
+        }),
     };
 
     let rows = match state {
@@ -528,6 +620,7 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
 
             read.viewers = viewers;
             read.viewers_unread = viewers_unread;
+            read.scope = scope_of(state);
 
             if !facts || unread.is_some() {
                 read.stale_facts = repos_of(state);
@@ -556,6 +649,7 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
         Err(fail) => Read {
             notes: vec![format!("{}: {}", state.name(), why(&fail))],
             failed: failed_of(state),
+            scope: scope_of(state),
             ..Read::default()
         },
     }
@@ -1166,7 +1260,8 @@ mod tests {
                 repos: vec!["a".to_owned(), "b".to_owned()],
                 slugs: vec![],
                 filter: None,
-                site: None
+                site: None,
+                scope: None
             }]
         );
         assert_eq!(notes, vec!["c: cannot tell the GitHub repo from elsewhere"]);
@@ -1201,6 +1296,7 @@ mod tests {
             slugs: vec![],
             filter: None,
             site: None,
+            scope: None,
         };
         let kept = filter_by_org(
             vec![github("Acme/a"), github("other/b"), jira.clone()],
@@ -1255,6 +1351,7 @@ mod tests {
             slugs: vec![],
             filter: None,
             site: None,
+            scope: None,
         };
         let held = json!({"repo":"ENG","repos":["app"],"id":"ENG-1"});
         let other = json!({"repo":"ENG","repos":["web"],"id":"ENG-5"});
@@ -1536,6 +1633,7 @@ mod tests {
             slugs: vec![],
             filter: None,
             site: None,
+            scope: None,
         };
 
         let read = read_source(&ctx, &source, facts);
@@ -1667,6 +1765,48 @@ mod tests {
             ),
             vec![wait("u1", "u2"), wait("u2", "u3")]
         );
+    }
+
+    #[test]
+    fn a_chosen_scope_reads_the_issues_instead_of_the_projects_board() {
+        let source = Source::Github {
+            repo: "app".to_owned(),
+            slug: "acme/app".to_owned(),
+            columns: Columns::new(),
+            scope: None,
+            project: parse_project("acme/3", None, None),
+            list_pulls: false,
+            join: false,
+        };
+
+        let scoped = Board(source.clone()).scoped(Scope::All).0;
+
+        assert_eq!(
+            (scope_of(&source), scope_of(&scoped)),
+            (None, Some("all".to_owned()))
+        );
+        assert!(matches!(scoped, Source::Github { project: None, .. }));
+    }
+
+    #[rstest::rstest]
+    #[case::shared(&[Some("all"), Some("all")], Some("all"))]
+    #[case::mixed(&[Some("all"), Some("assigned")], None)]
+    #[case::one_board_names_none(&[Some("assigned"), None], None)]
+    fn a_list_names_the_scope_only_when_every_read_shares_it(
+        #[case] scopes: &[Option<&str>],
+        #[case] shared: Option<&str>,
+    ) {
+        let reads = scopes
+            .iter()
+            .map(|scope| Read {
+                scope: scope.map(str::to_owned),
+                ..Read::default()
+            })
+            .collect();
+
+        let list = merge(None, &[], reads, 1);
+
+        assert_eq!(list.get("scope").and_then(Value::as_str), shared);
     }
 
     #[test]

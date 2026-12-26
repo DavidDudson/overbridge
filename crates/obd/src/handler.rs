@@ -43,7 +43,7 @@ use crate::version::{BuildId, PROTOCOL, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
-use crate::worklist_store::{RESULT_ROUTE as WORKLIST_RESULT, WorklistStore};
+use crate::worklist_store::{RESULT_ROUTE as WORKLIST_RESULT, WorklistStore, WorklistStores};
 
 /// The handshake route.
 pub const HELLO: &str = "/v1/hello";
@@ -78,7 +78,7 @@ pub struct Core {
     perf: OnceLock<PerfHandle>,
     usage: UsageStore,
     apps_usage: UsageLease,
-    worklist_store: WorklistStore,
+    worklist_stores: WorklistStores,
     prlists: PrListStore,
     tops: TopStore,
     machine: Arc<MachineStore>,
@@ -141,7 +141,7 @@ impl Core {
             perf: OnceLock::new(),
             usage: UsageStore::default(),
             apps_usage: UsageLease::default(),
-            worklist_store: WorklistStore::default(),
+            worklist_stores: WorklistStores::default(),
             prlists: PrListStore::default(),
             tops: TopStore::default(),
             machine: Arc::default(),
@@ -309,7 +309,11 @@ impl Core {
 
     #[must_use]
     pub(crate) const fn worklist_store(&self) -> &WorklistStore {
-        &self.worklist_store
+        self.worklist_stores.of(None)
+    }
+
+    pub(crate) const fn worklist_stores(&self) -> &WorklistStores {
+        &self.worklist_stores
     }
 
     #[must_use]

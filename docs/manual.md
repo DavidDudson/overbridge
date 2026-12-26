@@ -708,11 +708,11 @@ The guard is a guardrail, not a sandbox: it pattern-checks Bash (paths into othe
 
 ### Sandbox (observe mode)
 
-The root `config.yml` can enable an audit of agent access. Nothing is blocked or prompted: accesses the policy would prompt for or refuse are recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+An audit of agent access is on by default; `mode: off` in the root `config.yml` stops it. Nothing is blocked or prompted: accesses the policy would prompt for or refuse are recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
 
 ```yaml
 sandbox:
-  mode: observe          # off (default) or observe
+  mode: observe          # observe (default) or off
   web-ports: ["47821", "3000-3999"]   # the only localhost ports that pass
   allow-exec: [overbridge, git, rg]   # programs that run without a prompt
   allow-paths: ["~/.cache/nix"]       # besides the workspace and its scratch folder
@@ -1027,8 +1027,8 @@ out; move it up if it must run.
 | `project-management.worklist-project` | none | GitHub only: a Projects v2 board, `<owner>/<number>` (or a bare number for the repo's owner), such as `DavidDudson/2`. `@work` then lists that board's issues for the repo, assigned to you or not, not only yours. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | every Status but Done | With `worklist-project`: the board Status values to list, such as `[Backlog, Ready]` |
 | `project-management.worklist-join` | `true` | `@work` joins a GitHub issue or PR naming a Jira key into that ticket's row. `false` keeps this repo's issues as their own rows and leaves its PRs unlinked |
-| `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira only: JQL that narrows `@work` to some of your open tickets. `""` lists every open ticket. Repos on the same project and filter share one read, so each ticket appears once and `n` asks which repo to start it in |
-| `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's issues that sit on a Projects v2 board; `all` is both |
+| `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira only: JQL that narrows `@work` to some of your open tickets. `""` lists every open ticket. A switched Unassigned or All list drops the default and keeps one you set. Repos on the same project and filter share one read, so each ticket appears once and `n` asks which repo to start it in |
+| `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's; `all` is every open issue. The GUI's Work screen switches between Mine, Unassigned and All and narrows to one repo; a switched list reads the repo's issues (also on Jira), not its `worklist-project` board |
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats them as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in `overbridge.yml` and in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) |
 | `loop.pr` | `true` | `true`: it then implements, self-reviews and opens the PR. `false`: it stops after self-review with the work committed on the branch and no PR (same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |

@@ -67,6 +67,7 @@ pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
 pub use matches::{GuessLine, JoinedLine, Matches};
+pub use ob_proto::gui::WorklistScope;
 pub use perf_checks::{PerfChecks, PickedCheck};
 pub use perf_dashboard::{DashItem, DashSection, Dashboard, Tile, dashboard};
 pub use perf_history::CallFilter;
