@@ -112,6 +112,40 @@ fn check_reruns<'a>(records: &[&'a Record]) -> Vec<(f64, &'a str)> {
     out
 }
 
+/// What a workspace's turns and check reruns add to its PR rows, apart from the links.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Facts {
+    turns: Vec<TurnCost>,
+    /// When each rerun ran, and its repo.
+    reruns: Vec<(f64, String)>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct TurnCost {
+    start: f64,
+    cost: Option<f64>,
+    has_usage: bool,
+}
+
+/// The facts of `records`.
+pub(crate) fn facts(records: &[&Record], prices: Option<&Prices>) -> Facts {
+    let (turns, _) = stages::fold(records, prices);
+    Facts {
+        turns: turns
+            .iter()
+            .map(|turn| TurnCost {
+                start: turn.start,
+                cost: turn.cost_usd,
+                has_usage: turn.usage.is_some(),
+            })
+            .collect(),
+        reruns: check_reruns(records)
+            .into_iter()
+            .map(|(at, repo)| (at, repo.to_owned()))
+            .collect(),
+    }
+}
+
 /// What the history adds to one PR row.
 #[derive(Default)]
 struct Acc {
@@ -139,33 +173,32 @@ fn candidates(links: &Value) -> Vec<Cand<'_>> {
 }
 
 /// Add each turn's cost to the PR it belongs to.
-fn tally_turns(cands: &[Cand<'_>], records: &[&Record], prices: Option<&Prices>, accs: &mut [Acc]) {
+fn tally_turns(cands: &[Cand<'_>], turns: &[TurnCost], accs: &mut [Acc]) {
     let all: Vec<usize> = (0..cands.len()).collect();
-    let (turns, _) = stages::fold(records, prices);
-    for tally in &turns {
+    for tally in turns {
         let Some(acc) = owner(cands, &all, tally.start).and_then(|index| accs.get_mut(index))
         else {
             continue;
         };
         acc.turns += 1.0;
-        if let Some(cost) = tally.cost_usd {
+        if let Some(cost) = tally.cost {
             acc.cost = Some(acc.cost.unwrap_or(0.0) + cost);
-        } else if tally.usage.is_some() {
+        } else if tally.has_usage {
             acc.unpriced += 1.0;
         }
     }
 }
 
 /// Count each check rerun against the PR of its repo that it belongs to.
-fn tally_reruns(cands: &[Cand<'_>], records: &[&Record], accs: &mut [Acc]) {
-    for (at, repo) in check_reruns(records) {
+fn tally_reruns(cands: &[Cand<'_>], reruns: &[(f64, String)], accs: &mut [Acc]) {
+    for (at, repo) in reruns {
         let mine: Vec<usize> = cands
             .iter()
             .enumerate()
             .filter(|(_, ch)| ch.name == repo || str_of(ch.repo, "repo") == Some(repo))
             .map(|(index, _)| index)
             .collect();
-        if let Some(acc) = owner(cands, &mine, at).and_then(|index| accs.get_mut(index)) {
+        if let Some(acc) = owner(cands, &mine, *at).and_then(|index| accs.get_mut(index)) {
             acc.reruns += 1.0;
         }
     }
@@ -183,20 +216,14 @@ fn in_window(since: Option<f64>, ch: &Cand<'_>, acc: &Acc) -> bool {
 }
 
 /// One workspace's PR rows and whether each is in the window: the agent worked on it, or it opened or merged then.
-fn ws_rows(
-    ws: &str,
-    records: &[&Record],
-    links: &Value,
-    prices: Option<&Prices>,
-    since: Option<f64>,
-) -> Vec<Value> {
+fn ws_rows(ws: &str, facts: &Facts, links: &Value, since: Option<f64>) -> Vec<Value> {
     let cands = candidates(links);
     if cands.is_empty() {
         return Vec::new();
     }
     let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
-    tally_turns(&cands, records, prices, &mut accs);
-    tally_reruns(&cands, records, &mut accs);
+    tally_turns(&cands, &facts.turns, &mut accs);
+    tally_reruns(&cands, &facts.reruns, &mut accs);
 
     let item = items(links, "items")
         .first()
@@ -273,7 +300,7 @@ pub(crate) fn pr_rows(
     links: &Value,
     prices: Option<&Prices>,
 ) -> Vec<Value> {
-    ws_rows(ws, records, links, prices, None)
+    ws_rows(ws, &facts(records, prices), links, None)
 }
 
 /// The cycle row of one workspace's links.
@@ -281,16 +308,10 @@ pub(crate) fn cycle(links: &Value) -> Option<Map<String, Value>> {
     cycle_row(links).map(|(meta, _)| meta)
 }
 
-/// The PR rows of every workspace, kept when the PR was touched in the window (`since`; 0 is all time), as a JSON array.
+/// The PR rows of one workspace, kept when the PR was touched in the window (`since`; 0 is all time).
 #[must_use]
-pub(crate) fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value {
-    let mut out = Vec::new();
-    for line in linked {
-        if let Some(links) = line.links {
-            out.extend(ws_rows(line.ws, line.records, links, prices, Some(since)));
-        }
-    }
-    Value::Array(out)
+pub(crate) fn rows_since(ws: &str, facts: &Facts, links: &Value, since: f64) -> Vec<Value> {
+    ws_rows(ws, facts, links, Some(since))
 }
 
 /// The PR rows of every workspace with no window filter: what `overbridge history --by prs` starts from.
@@ -299,7 +320,7 @@ pub(crate) fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value 
     let mut out = Vec::new();
     for line in linked {
         if let Some(links) = line.links {
-            out.extend(ws_rows(line.ws, line.records, links, prices, None));
+            out.extend(ws_rows(line.ws, &facts(line.records, prices), links, None));
         }
     }
     Value::Array(out)
@@ -386,11 +407,10 @@ fn cycle_row(links: &Value) -> Option<(Map<String, Value>, Option<f64>)> {
 
 /// The cycle row of every workspace's links, kept when merged in the window, as a JSON array.
 #[must_use]
-pub(crate) fn cycles(linked: &[Linked<'_>], since: f64) -> Value {
+pub(crate) fn cycles<'a>(links: impl Iterator<Item = &'a Value>, since: f64) -> Value {
     Value::Array(
-        linked
-            .iter()
-            .filter_map(|line| cycle_row(line.links?))
+        links
+            .filter_map(cycle_row)
             .filter(|(_, merged)| since == 0.0 || merged.is_some_and(|tally| tally >= since))
             .map(|(meta, _)| Value::Object(meta))
             .collect(),
