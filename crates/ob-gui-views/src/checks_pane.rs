@@ -7,7 +7,7 @@ use ob_proto::gui::checks::{
 };
 use ob_table::{
     CALL_KINDS, CHECK_KINDS, CallFilter, Cell, Column, FilterKind, Kind, SortState, duration_text,
-    flip_direction, sort_rows, step_column,
+    flip_direction, natural_desc, sort_rows, step_column,
 };
 
 use crate::call::{ActionCall, check_kill_call, check_move_call};
@@ -460,7 +460,7 @@ impl ChecksPane {
         };
         let desc = match self.sort() {
             Some(sort) if sort.column == column.id => !sort.desc,
-            _ => !column.starts_asc,
+            _ => natural_desc(column),
         };
         let next = SortState {
             column: column.id,
@@ -924,6 +924,26 @@ mod tests {
             (pane.view_key().path(), pane.take_read()),
             ("/view/checks/queue/7d".to_owned(), true)
         );
+    }
+
+    #[test]
+    fn a_clicked_text_column_starts_ascending() {
+        let mut pane = read(QUEUE, &[]);
+        let at = pane
+            .screen()
+            .columns
+            .iter()
+            .position(|column| column.title.eq_ignore_ascii_case("workspace"))
+            .unwrap();
+
+        pane.sort_column(at);
+
+        let sorted = pane
+            .screen()
+            .columns
+            .get(at)
+            .and_then(|column| column.sorted);
+        assert_eq!(sorted, Some(false));
     }
 
     #[test]

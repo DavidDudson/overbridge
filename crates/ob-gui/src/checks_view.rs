@@ -21,6 +21,7 @@ use crate::fonts::Typeset as _;
 use crate::lines_view;
 use crate::perf_machine;
 use crate::tab_strip::{TabItem, TabStrip};
+use crate::table_view::one_axis;
 
 const WINDOWS: [&str; 4] = ["1h", "24h", "7d", "all"];
 
@@ -38,6 +39,10 @@ pub(crate) enum ChecksPick {
 }
 
 impl ChecksPick {
+    pub(crate) const fn clicked(&self) -> bool {
+        !matches!(self, Self::Sample(..))
+    }
+
     pub(crate) fn apply(&self, pane: &mut ChecksPane) {
         match self {
             Self::Tab(at) => pane.pick_view(*at),
@@ -269,7 +274,7 @@ fn table(
         let (rows, columns) = (shown.rows.clone(), shown.columns.clone());
         let (theme, pick) = (theme.clone(), Rc::clone(pick));
 
-        uniform_list("checks-rows", rows.len(), move |range, _, _| {
+        let list = uniform_list("checks-rows", rows.len(), move |range, _, _| {
             rows.iter()
                 .skip(range.start)
                 .take(range.len())
@@ -278,9 +283,11 @@ fn table(
         })
         .flex_1()
         .min_h_0()
-        .track_scroll(scroll)
-        .into_any_element()
+        .track_scroll(scroll);
+
+        one_axis(list).into_any_element()
     };
+    let width = width(&shown.columns, acting);
     let body = shown.empty.as_ref().map_or_else(listed, |empty| {
         div()
             .p(px(f32::from(space::S12)))
@@ -289,15 +296,47 @@ fn table(
             .into_any_element()
     });
 
-    div()
-        .flex_1()
-        .min_h_0()
+    let wide = div()
         .flex()
         .flex_col()
-        .px(px(f32::from(space::S12)))
+        .size_full()
+        .min_w(px(width))
         .children((!shown.columns.is_empty()).then_some(header))
-        .child(body)
-        .into_any_element()
+        .child(body);
+
+    one_axis(
+        div()
+            .id("checks-table")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .mx(px(f32::from(space::S12)))
+            .overflow_x_scroll()
+            .child(wide),
+    )
+    .into_any_element()
+}
+
+/// The narrowest the table gets before it scrolls sideways.
+fn width(columns: &[CheckHead], acting: bool) -> f32 {
+    let last = columns.len().saturating_sub(1);
+    let cells: f32 = columns
+        .iter()
+        .enumerate()
+        .map(|(at, head)| {
+            f32::from(if head.numeric && at < last {
+                size::TABLE_NUMBER
+            } else {
+                size::TABLE_TEXT
+            })
+        })
+        .sum();
+
+    if acting {
+        cells + f32::from(size::CHECK_ACTIONS)
+    } else {
+        cells
+    }
 }
 
 fn line(
