@@ -1,4 +1,7 @@
-use gpui::{AnyElement, IntoElement as _, ParentElement as _, Styled as _, div, px, rgb};
+use gpui::{
+    AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _, div,
+    px, rgb,
+};
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{ContextUse, Theme, Token};
 use ob_proto::gui::Agent;
@@ -41,7 +44,6 @@ impl Facts {
 pub(crate) fn screen(
     theme: &Theme,
     content: AnyElement,
-    (agents, agents_width): (AnyElement, f32),
     keyboard: bool,
     facts: &Facts,
 ) -> AnyElement {
@@ -76,20 +78,8 @@ pub(crate) fn screen(
 
     div()
         .size_full()
-        .flex()
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(PaneFrame::new(theme, header, content).keyboard(keyboard)),
-        )
-        .child(
-            div()
-                .w(px(agents_width))
-                .flex_none()
-                .min_h_0()
-                .child(agents),
-        )
+        .debug_selector(|| "orchestrator-pane".to_owned())
+        .child(PaneFrame::new(theme, header, content).keyboard(keyboard))
         .into_any_element()
 }
 

@@ -37,7 +37,6 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
-use crate::agent_list;
 use crate::agent_picker;
 use crate::agent_picker_view::{self, PickerPress};
 use crate::app_log;
@@ -68,7 +67,7 @@ use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{
-    Layout, agents_width, diff_files, drawer_budget, drawer_height, layout, review_list,
+    Layout, diff_files, drawer_budget, drawer_height, layout, review_list,
     running_panel, top_beside_drawer,
 };
 use crate::lines_view;
@@ -3542,24 +3541,7 @@ impl Shell {
             content
         };
 
-        let shell = cx.entity().downgrade();
-        let open: agent_list::Open = Rc::new(move |ws, window, cx| {
-            shell
-                .update(cx, |shell, cx| shell.go_to(ws, window, cx))
-                .unwrap_or_default();
-        });
-        let rows = agent_list::rows(self.controller.workspaces().cards());
-        let agents = agent_list::list(&self.theme, rows, &open);
-        let beside = f32::from(window.viewport_size().width) - f32::from(size::RAIL);
-        let width = agents_width(beside);
-
-        orchestrator::screen(
-            &self.theme,
-            content,
-            (agents, width),
-            keyboard,
-            &self.thread.facts,
-        )
+        orchestrator::screen(&self.theme, content, keyboard, &self.thread.facts)
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
@@ -6625,12 +6607,11 @@ mod tests {
     }
 
     #[gpui::test]
-    fn choosing_an_agent_row_on_the_orchestrator_screen_opens_its_workspace(
+    fn the_orchestrator_pane_reaches_the_right_edge_of_the_window(
         cx: &mut TestAppContext,
     ) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
-        let mut made = None;
         let (_, cx) = cx.add_window_view(|window, cx| {
             let launch = Launch {
                 started: Instant::now(),
@@ -6647,22 +6628,14 @@ mod tests {
             };
             let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
             let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
-            made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
-        let shell = made.expect("a shell");
         cx.simulate_keystrokes("f1");
         cx.run_until_parked();
 
-        let row = cx.debug_bounds("agent-row-0").expect("a row");
-        cx.simulate_click(row.center(), gpui::Modifiers::default());
-        cx.run_until_parked();
-
-        let seen = shell.read_with(cx, |shell, _| {
-            let focused = shell.controller.workspaces().focused().map(str::to_owned);
-            (shell.open_tab(), focused)
-        });
-        assert_eq!(seen, (None, Some("work".to_owned())));
+        let pane = cx.debug_bounds("orchestrator-pane").expect("the pane");
+        let window_width = cx.update(|window, _| window.viewport_size().width);
+        assert_eq!(pane.right(), window_width);
     }
 
     fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
