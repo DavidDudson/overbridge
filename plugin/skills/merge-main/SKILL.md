@@ -66,9 +66,12 @@ Otherwise it enables `rerere` and fetches the default branch on its own. (A mult
 **Rebase only, branch built on a merged branch.** `staleBase: true` means the branch was stacked on another one. If that branch has since merged (especially by squash), the default branch holds its changes under different SHAs. A plain rebase then replays the stale originals and conflicts on each. Rebase only your own commits, before any rebasing `sync-main`:
 
 ```sh
+git branch <branch>-pre-rebase-backup                 # before the rebase
 git log --oneline <oldBaseTip>..HEAD                  # lists exactly your commits
 git rebase --onto origin/<default> <oldBaseTip>
 ```
+
+This path drops commits from the branch, so it is never pushed unasked: show the range-diff and ask once (step 3).
 
 ## 2. Resolve conflicts by intent
 
@@ -105,7 +108,7 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 **Rebase:**
 
 1. Compare with the backup so nothing was lost: `git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`.
-2. The rewrite changes published history. Push with `git push --force-with-lease` without asking only when both hold; `sync.strategy: rebase` is then the agreement:
+2. The rewrite changes published history. Push with `git push --force-with-lease=<branch>:<remoteTip>`, where `<remoteTip>` is the value the `sync-main` run reported (empty when it reported none), so a remote that moved since is rejected. Push without asking only when both hold; `sync.strategy: rebase` is then the agreement:
    - The `sync-main` run that rebased said `safeToForce: true`.
    - The range-diff shows nothing lost.
 3. Otherwise show the range-diff result and ask the user once before that push.

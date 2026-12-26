@@ -98,7 +98,7 @@ fn unfilled(all: &[Line<'_>]) -> Vec<String> {
         .flat_map(|line| {
             known
                 .iter()
-                .filter(|name| line.text.contains(*name))
+                .filter(|name| without_code(line.text).contains(*name))
                 .map(|name| at(line, &format!("placeholder {name} is left in")))
         })
         .collect()
@@ -154,7 +154,9 @@ fn core(all: &[Line<'_>]) -> Vec<String> {
     let mut found = Vec::new();
     let first = all.iter().find(|line| !line.text.is_empty());
 
-    if first.is_none_or(|line| line.text.starts_with(['-', '*', '#', '<', '`'])) {
+    if first.is_none_or(|line| {
+        line.text.starts_with(['-', '*', '#', '<']) || line.text.starts_with("```")
+    }) {
         found.push("the body opens with the why, unlabelled".to_owned());
     }
 
@@ -267,7 +269,10 @@ fn is_closing_line(text: &str) -> bool {
 fn is_footer(text: &str) -> bool {
     text.is_empty()
         || text.starts_with('🤖')
-        || text.starts_with("Co-Authored-By:")
+        || text.starts_with("Generated with ")
+        || text
+            .split_once(": ")
+            .is_some_and(|(key, _)| key.to_ascii_lowercase().ends_with("-by"))
         || is_closing_line(text)
 }
 
@@ -386,6 +391,8 @@ mod tests {
         "\n<details>\n<summary>Dependencies: added</summary>\n\n### x\n- [ ] y\n\n</details>\n"
     )]
     #[case::code_is_not_read("docs", "\n```\n# a\n<why: x> fixes #1\n```\n`Vec<u8>`<br>\n")]
+    #[case::placeholder_in_code("docs", "\nSee `<Closes #123>`.\n")]
+    #[case::other_trailers("docs", "\nCloses #1\n\nSigned-off-by: a\nGenerated with x\n")]
     fn a_filled_body_passes(#[case] kind: &str, #[case] rest: &str) {
         assert_eq!(
             problems(&format!("{WHY}{rest}"), kind),
@@ -422,6 +429,14 @@ mod tests {
     )]
     fn each_rule_names_its_line(#[case] kind: &str, #[case] rest: &str, #[case] want: &str) {
         assert_eq!(problems(&format!("{WHY}{rest}"), kind), [want]);
+    }
+
+    #[test]
+    fn a_why_may_open_with_inline_code() {
+        assert_eq!(
+            problems("`ls` loses the scroll.\n\n- it keeps it\n", "docs"),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

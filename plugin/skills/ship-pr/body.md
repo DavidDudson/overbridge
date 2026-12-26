@@ -11,7 +11,9 @@ Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the r
 Then check the filled body, footer included, and fix every entry in `problems` before `gh pr create` or any body edit:
 
 ```sh
-overbridge pr body --check --type <feat|fix|perf|refactor|deps|docs|chore|test|ci> --body "<filled body>"
+overbridge pr body --check --type <feat|fix|perf|refactor|deps|docs|chore|test|ci> --body-file - <<'EOF'
+<filled body>
+EOF
 ```
 
 It prints `{"ok":…,"problems":[…]}` and exits 1 on a problem. It checks placeholders, headings, checklists, empty labels, the why and bullets, the type's block and where the closing line sits.

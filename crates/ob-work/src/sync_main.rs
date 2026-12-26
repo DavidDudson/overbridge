@@ -61,6 +61,7 @@ struct Facts {
     stale_base: bool,
     safe_to_force: bool,
     old_base_tip: Option<String>,
+    remote_tip: Option<String>,
 }
 
 impl Facts {
@@ -71,6 +72,10 @@ impl Facts {
 
         if let Some(tip) = &self.old_base_tip {
             out.insert("oldBaseTip".to_owned(), tip.clone().into());
+        }
+
+        if let Some(tip) = &self.remote_tip {
+            out.insert("remoteTip".to_owned(), tip.clone().into());
         }
     }
 }
@@ -107,6 +112,18 @@ fn remote_tip(repo: &dyn Repo, branch: &str) -> Found {
     }
 }
 
+fn pushes_to_origin(repo: &dyn Repo, branch: &str) -> bool {
+    [
+        format!("branch.{branch}.pushRemote"),
+        "remote.pushDefault".to_owned(),
+        format!("branch.{branch}.remote"),
+    ]
+    .iter()
+    .map(|key| repo.git(&["config", "--get", key]))
+    .find(|found| found.ok && !found.stdout.is_empty())
+    .is_none_or(|found| found.stdout == "origin")
+}
+
 fn only_mine(repo: &dyn Repo, email: &str, origin: &str, tip: &str) -> bool {
     let log = repo.git(&["log", "--format=%ae", &format!("{origin}..{tip}")]);
 
@@ -141,7 +158,7 @@ fn facts(repo: &dyn Repo, branch: &str, origin: &str, configured_rebase: bool) -
     let base = old_base(repo, &email, origin);
     let (mine, replayed) = match &remote {
         Found::Unknown => (false, false),
-        Found::Nothing => (true, true),
+        Found::Nothing => (true, pushes_to_origin(repo, branch)),
         Found::Commit(tip) => (
             only_mine(repo, &email, origin, tip),
             repo.git(&["merge-base", "--is-ancestor", tip, "HEAD"]).ok,
@@ -158,6 +175,10 @@ fn facts(repo: &dyn Repo, branch: &str, origin: &str, configured_rebase: bool) -
         stale_base: old_base_tip.is_some(),
         safe_to_force: configured_rebase && mine && replayed && unstacked,
         old_base_tip,
+        remote_tip: match remote {
+            Found::Commit(tip) => Some(tip),
+            Found::Unknown | Found::Nothing => None,
+        },
     }
 }
 
@@ -763,6 +784,23 @@ mod tests {
         git(&world.other, &["push", "-q", "origin", "feat/x"]);
 
         assert_eq!(flags(&world.checked()), [false, false, false]);
+    }
+
+    #[test]
+    fn the_judged_remote_tip_is_reported_for_the_lease() {
+        let world = World::new(0);
+        git(&world.work, &["push", "-q", "origin", "feat/x"]);
+        let tip = world.git(&["rev-parse", "HEAD"]).stdout;
+
+        assert_eq!(world.checked()["remoteTip"], Value::from(tip));
+    }
+
+    #[test]
+    fn a_branch_that_pushes_to_another_remote_is_never_safe() {
+        let world = World::new(0);
+        git(&world.work, &["config", "branch.feat/x.pushRemote", "fork"]);
+
+        assert_eq!(flags(&world.checked()), [true, false, false]);
     }
 
     #[test]
