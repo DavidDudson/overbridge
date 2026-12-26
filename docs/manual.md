@@ -837,7 +837,7 @@ no `--changed`, `--related`, narrow `--include` glob or spec file path
 - `cargo test`, `cargo nextest` or `cargo clippy` with `--workspace` or `--all`; scope with `-p <package>`
 - a `just` recipe named in `full-suite-recipes`
 
-The full run that `check --changed` starts itself, when a change reaches every package, is let through.
+The commands `check --changed` runs itself are not held to these two, so a change that reaches every package still runs.
 
 The scope check reads through env
 prefixes, `sh -c`/`bash -c`, `npx`, `pnpm exec`, `pnpm dlx`, `pnpm nx`, `timeout` and `nice`. The guard and `overbridge check` refuse `npx`, `bunx`, `pnpx`, `pnpm dlx`, `yarn dlx`, `bun x` and `npm exec`: an agent that thinks it needs one must ask the user. The refusal names the

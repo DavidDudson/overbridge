@@ -432,11 +432,11 @@ fn call_refusal<Source: BuildHasher>(
     }
 
     if call.program == "cargo" {
-        return cargo_refusal(&call.args);
+        return full_suite.and_then(|_| cargo_refusal(&call.args));
     }
 
     if call.program == "just" {
-        return just_refusal(&call.args, full_suite);
+        return full_suite.and_then(|recipes| just_refusal(&call.args, recipes));
     }
 
     if call.is_package_script {
@@ -453,12 +453,12 @@ fn call_refusal<Source: BuildHasher>(
 
 /// Why `argv` is not scoped to the branch's changes, or `None` when it is.
 ///
-/// `full_suite` names the `just` recipes that run everything. `inherited` is the environment the command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
+/// `full_suite` names the `just` recipes that run everything; `None` lets the cargo and `just` full runs through. `inherited` is the environment the command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
 #[must_use]
 pub fn find_refusal<Source: BuildHasher>(
     argv: &[String],
     max_projects: usize,
-    full_suite: &[String],
+    full_suite: Option<&[String]>,
     inherited: &HashMap<String, String, Source>,
 ) -> Option<Refusal> {
     invocations(argv, 0)
@@ -516,7 +516,7 @@ mod tests {
     }
 
     fn rule_of(words: &[&str]) -> Option<&'static str> {
-        find_refusal(&argv(words), CAP, &[], &HashMap::new()).map(|res| res.rule.as_str())
+        find_refusal(&argv(words), CAP, Some(&[]), &HashMap::new()).map(|res| res.rule.as_str())
     }
 
     fn sh(cmd: &str) -> Vec<&str> {
@@ -919,7 +919,7 @@ mod tests {
         let lint = ["nx", "affected", "-t", "lint", "--base=origin/main"];
         let with = |lead: &[&str]| -> Vec<String> { argv(&[lead, &lint[..]].concat()) };
         let rule = |words: Vec<String>, inherited: &HashMap<String, String>| {
-            find_refusal(&words, CAP, &[], inherited).map(|res| res.rule.as_str())
+            find_refusal(&words, CAP, Some(&[]), inherited).map(|res| res.rule.as_str())
         };
         let on = env(&[("NX_SKIP_NX_CACHE", "true")]);
         let off = env(&[("NX_SKIP_NX_CACHE", "false")]);
@@ -934,7 +934,7 @@ mod tests {
             Some("skip-cache")
         );
         assert_eq!(
-            find_refusal(&with(&[]), CAP, &[], &on).map(|res| res.reason),
+            find_refusal(&with(&[]), CAP, Some(&[]), &on).map(|res| res.reason),
             Some("NX_SKIP_NX_CACHE=true in the environment turns off the nx cache, so every project runs again".to_owned())
         );
     }
@@ -1017,7 +1017,7 @@ mod tests {
         ];
 
         for (words, cap, expected) in cases {
-            let got = find_refusal(&argv(&words), cap, &[], &HashMap::new());
+            let got = find_refusal(&argv(&words), cap, Some(&[]), &HashMap::new());
 
             assert_eq!(got, Some(expected), "{words:?}");
         }
@@ -1026,7 +1026,7 @@ mod tests {
             find_refusal(
                 &argv(&["nx", "run-many", "-t", "lint", "-p", "a,b,c,d,e,f"]),
                 10,
-                &[],
+                Some(&[]),
                 &HashMap::new()
             ),
             None
@@ -1109,13 +1109,19 @@ mod tests {
         ];
 
         for (words, expected) in table {
-            let got = find_refusal(&argv(&words), CAP, &recipes, &HashMap::new())
+            let got = find_refusal(&argv(&words), CAP, Some(&recipes), &HashMap::new())
                 .map(|res| res.rule.as_str());
 
             assert_eq!(got, expected, "{words:?}");
         }
 
         assert_eq!(rule_of(&["just", "rs-test"]), None);
+        let allowed = |words: &[&str]| {
+            find_refusal(&argv(words), CAP, None, &HashMap::new()).map(|res| res.rule.as_str())
+        };
+        assert_eq!(allowed(&["cargo", "test", "--workspace"]), None);
+        assert_eq!(allowed(&["just", "rs-test"]), None);
+        assert_eq!(allowed(&["nx", "affected", "--all"]), Some("affected-all"));
     }
 
     #[test]
@@ -1123,7 +1129,7 @@ mod tests {
         let refusal = find_refusal(
             &argv(&["cargo", "test", "--workspace"]),
             CAP,
-            &[],
+            Some(&[]),
             &HashMap::new(),
         )
         .expect("--workspace is refused");
@@ -1144,7 +1150,7 @@ mod tests {
         let refusal = find_refusal(
             &argv(&["nx", "run-many", "-t", "typecheck"]),
             CAP,
-            &[],
+            Some(&[]),
             &HashMap::new(),
         );
         let refusal = refusal.expect("run-many without -p is refused");

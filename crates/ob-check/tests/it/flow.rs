@@ -376,10 +376,18 @@ fn changed_runs_every_package_when_the_change_reaches_them_all() {
 
     assert!(!res.said("runs every package"), "{:?}", res.log);
     assert!(
-        res.said("  overbridge check app --changed"),
+        res.said("  overbridge check app --changed --base origin/main --targets test"),
         "{:?}",
         res.log
     );
+}
+
+#[test]
+fn changed_runs_a_configured_workspace_command() {
+    let file = Fixture::new("commands:\n  test: cargo test --workspace\n");
+    let res = file.check(&["--changed", "--base", "origin/main", "--targets", "test"]);
+
+    assert!(!res.said("runs every package"), "{:?}", res.log);
 }
 
 #[test]

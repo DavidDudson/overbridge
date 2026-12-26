@@ -71,7 +71,7 @@ pub(crate) struct StepResult {
 pub(crate) enum StepKind {
     List,
     Target,
-    /// A target run over everything because the change reaches it all, which the scope rule lets through.
+    /// A target run over everything because the change reaches it all, so only `--changed` can rerun it.
     FullTarget,
 }
 
@@ -524,7 +524,9 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
         if !matches!(outcome, Outcome::Pass | Outcome::Queued) {
             // a full run is only let through from `--changed` itself
             rerun.push(match kind {
-                StepKind::FullTarget => RERUN_CHANGED.to_owned(),
+                StepKind::FullTarget => {
+                    format!("{RERUN_CHANGED} --base {} --targets {target}", plan.base)
+                }
                 StepKind::List | StepKind::Target => command.clone(),
             });
             failures.extend(step_failures(&plan.repo, target, outcome, &result.output));

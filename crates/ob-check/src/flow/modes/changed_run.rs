@@ -92,7 +92,7 @@ impl Deps for Runner<'_> {
                 worklist: self.worklist,
                 stdout_file: Some(&file),
                 wake: wake.as_ref(),
-                full_reach: kind == StepKind::FullTarget,
+                from_changed: true,
             };
 
             run_with(self.env, &parsed, io, &mut sink)

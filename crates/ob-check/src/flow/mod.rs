@@ -414,7 +414,7 @@ fn plan(
     let Io {
         vars,
         worklist,
-        full_reach,
+        from_changed,
         ..
     } = io;
     let argv = parsed.command.clone();
@@ -450,12 +450,17 @@ fn plan(
         .collect::<Vec<_>>()
         .join(" ");
 
-    // a detached holder reruns a command whose check already passed the scope rule
+    // a detached holder reruns a command its parent already let through
     let held = ob_checkq::hold::parse(vars(HOLD_ENV).as_deref()).is_some();
 
-    if !full_reach && !held {
-        scope_check(&target.config, &argv, &command, vars, log)?;
-    }
+    scope_check(
+        &target.config,
+        &argv,
+        &command,
+        from_changed || held,
+        vars,
+        log,
+    )?;
 
     let heavy = is_heavy(&argv);
     let meta = env.meta();
@@ -523,6 +528,7 @@ fn scope_check(
     config: &Value,
     argv: &[String],
     command: &str,
+    full_allowed: bool,
     vars: &dyn Fn(&str) -> Option<String>,
     log: &mut dyn FnMut(&str),
 ) -> Result<(), Exit> {
@@ -544,7 +550,12 @@ fn scope_check(
         .into_iter()
         .collect();
     let full_suite = strings(config.pointer("/checkScope/fullSuiteRecipes"));
-    let Some(refusal) = find_refusal(argv, max, &full_suite, &inherited) else {
+    let Some(refusal) = find_refusal(
+        argv,
+        max,
+        (!full_allowed).then_some(full_suite.as_slice()),
+        &inherited,
+    ) else {
         return Ok(());
     };
 
@@ -761,8 +772,8 @@ pub(crate) struct Io<'a> {
     pub(crate) stdout_file: Option<&'a Path>,
     /// Set for a step of a `--changed` run.
     pub(crate) wake: Option<&'a WakeRun>,
-    /// Set for a `--changed` step that runs everything because the change reaches it all.
-    pub(crate) full_reach: bool,
+    /// Set for a `--changed` step, whose command may run the full cargo or `just` suite.
+    pub(crate) from_changed: bool,
     pub(crate) worklist: Worklist,
 }
 
@@ -822,7 +833,7 @@ fn run_plain(
             vars: sources.vars,
             stdout_file,
             wake: None,
-            full_reach: false,
+            from_changed: false,
             worklist: sources.worklist,
         },
         log,

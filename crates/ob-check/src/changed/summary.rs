@@ -333,9 +333,14 @@ pub(crate) fn build_summary(input: &SummaryInput<'_>) -> Summary {
     if rows.iter().any(|row| row.outcome.failed()) && !input.rerun.is_empty() {
         out.push(String::new());
         out.push("rerun only what failed:".to_owned());
-        out.extend(input.rerun.iter().map(|command| match command.as_str() {
-            RERUN_CHANGED => format!("  overbridge check {} {RERUN_CHANGED}", input.repo),
-            _ => format!("  overbridge check {} -- {command}", input.repo),
+        out.extend(input.rerun.iter().map(|command| {
+            let dashes = if command.starts_with(RERUN_CHANGED) {
+                ""
+            } else {
+                "-- "
+            };
+
+            format!("  overbridge check {} {dashes}{command}", input.repo)
         }));
     }
 
