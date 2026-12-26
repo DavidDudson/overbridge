@@ -1,8 +1,8 @@
 //! ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, CheckResult, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitWindow,
-    MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Target,
+    Activity, Card, CheckResult, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk,
+    LimitWindow, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Target,
 };
 use ob_proto::gui::{
     MainCheckResult, MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator,
@@ -40,6 +40,13 @@ pub(crate) fn server_facts(sidebar: &Sidebar) -> ServerFacts {
     let window = |read: ob_proto::gui::LimitWindow| LimitWindow {
         pct: read.pct,
         resets_at: read.resets_at,
+        risk: read.risk.and_then(|risk| match risk {
+            ob_proto::gui::LimitRisk::Low => Some(LimitRisk::Low),
+            ob_proto::gui::LimitRisk::Medium => Some(LimitRisk::Medium),
+            ob_proto::gui::LimitRisk::High => Some(LimitRisk::High),
+            ob_proto::gui::LimitRisk::Unknown => None,
+        }),
+        projected: read.projected,
     };
 
     ServerFacts {

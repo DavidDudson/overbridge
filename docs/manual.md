@@ -358,7 +358,7 @@ orphans: workspace folders under the root that `overbridge status` does not list
 - **`ask`**: no PR, no commits, and nothing unsaved, and the item is not done. It was never started.
 - **`keep`**: work in progress, or a read failed.
 
-**Agent-recommended cleanup.** A workspace ending with no PR to ship (the scope check said SPLIT and filed the slices, an audit or spike filed tickets, a duplicate was closed, the work is blocked) runs `overbridge cleanup mark --reason "<why>" [--items a,b]`, or `overbridge release --cleanup --reason "<why>"`, which also frees its claim. The mark records each repo's HEAD. `overbridge cleanup` then reports a clean workspace as `remove` / `agent-recommended` with the reason and the filed items, and one with unsaved work as `review`. A later commit, a push that moves HEAD, or a PR clears the mark with no step from the agent (`cleanup unmark` takes it back). `overbridge status` shows `ready for cleanup: <reason>` and the sidebar card says the same while the agent is at rest. The `mcp__overbridge__cleanup_mark` tool does the same from an agent.
+**Agent-recommended cleanup.** A workspace ending with no PR to ship (filing a ticket was the whole task, the scope check said SPLIT and filed the slices, an audit or spike filed tickets, a duplicate was closed, the work is blocked) runs `overbridge cleanup mark --reason "<why>" [--items a,b]`, or `overbridge release --cleanup --reason "<why>"`, which also frees its claim. The mark records each repo's HEAD. `overbridge cleanup` then reports a clean workspace as `remove` / `agent-recommended` with the reason and the filed items, and one with unsaved work as `review`. A later commit, a push that moves HEAD, or a PR clears the mark with no step from the agent (`cleanup unmark` takes it back). `overbridge status` shows `ready for cleanup: <reason>` and the sidebar card says the same while the agent is at rest. The `mcp__overbridge__cleanup_mark` tool does the same from an agent.
 
 `overbridge cleanup --json` prints the facts behind each verdict, and `--no-fetch` skips fetching the repos first.
 
@@ -647,9 +647,23 @@ Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `ove
 
 Verify an archive's build provenance attestation: `gh attestation verify <archive> --repo DavidDudson/overbridge`.
 
-### Upgrading
+### Upgrade and migrate
 
-Unpack the new archive over the old, `share/overbridge` included, and restart running Claude sessions.
+```sh
+overbridge upgrade [<version>]   # update this install, then run the new binary's migrate
+overbridge migrate [--dry-run]   # apply what is pending; --dry-run lists it
+```
+
+`upgrade` updates the install it runs from:
+
+- **Release archive:** it downloads the release, checks its `.sha256` and swaps `ob`, `obd`, `ob-hook` and `share/overbridge` in the archive's folder. It needs `curl` and `tar`.
+- **Homebrew:** it runs `brew upgrade overbridge`. Homebrew installs only the latest release.
+- **Nix:** it changes nothing and prints what to run. Run `overbridge migrate` after the rebuild.
+- **A source build:** it changes nothing. Update it the way you built it, then run `overbridge migrate`.
+
+It then points Claude's plugin marketplace at the new plugins, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions.
+
+`migrate` applies, in order, each change to your config and state that a newer release needs, and records it in `<root>/.overbridge/migrations.json`, so it runs once. A migration that fails changes nothing and names its guide. A step you must do by hand is printed with its guide. Under Claude only `--dry-run` runs. A downgrade undoes no migration.
 
 ### Version
 
@@ -671,7 +685,7 @@ Versions are CalVer, `YYYY.M.PATCH`: PATCH counts up within a month and restarts
 
 A breaking change keeps its `!` and ships behind `next_major()`, so only nightly builds and `OVERBRIDGE_NEXT=1` see it. Removing the gate makes it stable.
 
-The release workflow writes the version into `Cargo.toml` and `Cargo.lock` on a commit that only the tag holds, so `main` stays at `0.1.0-dev`. A release attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
+The release workflow writes the version into `Cargo.toml` and `Cargo.lock` on a commit that only the tag holds, so `main` stays at `0.1.0-dev`. A release attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The release publishes with the Linux assets; the `release-mac` workflow, started at the tag, attaches the `aarch64-darwin` ones when a macOS runner has built them. If it fails, rerun it with `gh workflow run release-mac.yml --ref <tag>`. Its `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
 
 ## Platforms
 
@@ -694,11 +708,11 @@ The guard is a guardrail, not a sandbox: it pattern-checks Bash (paths into othe
 
 ### Sandbox (observe mode)
 
-The root `config.yml` can enable an audit of agent access. Nothing is blocked or prompted: accesses the policy would prompt for or refuse are recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+An audit of agent access is on by default; `mode: off` in the root `config.yml` stops it. Nothing is blocked or prompted: accesses the policy would prompt for or refuse are recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
 
 ```yaml
 sandbox:
-  mode: observe          # off (default) or observe
+  mode: observe          # observe (default) or off
   web-ports: ["47821", "3000-3999"]   # the only localhost ports that pass
   allow-exec: [overbridge, git, rg]   # programs that run without a prompt
   allow-paths: ["~/.cache/nix"]       # besides the workspace and its scratch folder
@@ -1012,6 +1026,7 @@ out; move it up if it must run.
 | `project-management.issue-type` | `Task` | Jira issue type for new items |
 | `project-management.worklist-project` | none | GitHub only: a Projects v2 board, `<owner>/<number>` (or a bare number for the repo's owner), such as `DavidDudson/2`. `@work` then lists that board's issues for the repo, assigned to you or not, not only yours. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | every Status but Done | With `worklist-project`: the board Status values to list, such as `[Backlog, Ready]` |
+| `project-management.worklist-join` | `true` | `@work` joins a GitHub issue or PR naming a Jira key into that ticket's row. `false` keeps this repo's issues as their own rows and leaves its PRs unlinked |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira only: JQL that narrows `@work` to some of your open tickets. `""` lists every open ticket. Repos on the same project and filter share one read, so each ticket appears once and `n` asks which repo to start it in |
 | `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's issues that sit on a Projects v2 board; `all` is both |
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
@@ -2188,7 +2203,7 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` iceboxes the selected workspace (thaws an iceboxed one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added, tool calls, checks and diff size. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
+In the window, `z` iceboxes the selected workspace (thaws an iceboxed one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The cursor of the focused terminal pane blinks unless `cursor-blink` is `false`; other panes show a hollow one. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added as a share of the context window, tool calls, checks and diff size; an expanded turn says how much of the window is in use after it. With no context reading for the workspace, both are token counts. Moving the selection to a turn or a file moves a diff that is on screen to it. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
@@ -2217,8 +2232,9 @@ while it lasts. Claude's statusline script writes them to
 seconds); unknown or over six hours old shows `–`.
 
 A busy card also shows a context gauge, `working ▕███░░▏62%`, with `↻` for 30 minutes after a compaction. Claude's
-statusline writes the percent to `<meta>/context/<ws>.json` as `{"at": <ms>, "pct": 62}` (read only while under ten
-minutes old). The selected card shows a last-turn receipt (`last turn 2m14s · 3 edits · 1 error`) from
+statusline writes the percent to `<meta>/context/<ws>.json` as `{"at": <ms>, "pct": 62}` (the sidebar reads it only while under ten
+minutes old). The turns drawer takes the window size from `"window"` (tokens) when the file has it, else estimates 200k or 1M from
+`pct` when the reading is within a minute of the last turn's end. The selected card shows a last-turn receipt (`last turn 2m14s · 3 edits · 1 error`) from
 `<meta>/agent/<ws>.turn.json`, which the agent hook updates only on a prompt, an edit tool, a failure, a stop or a
 compaction. Both files are read mtime-cached; the sidebar never reads the history.
 
@@ -2620,12 +2636,12 @@ show the data as unknown, and after a restart each workspace is unknown until it
 
 ## Review findings
 
-Every review finding is kept with its source, reviewer, file and line, severity and the reviewer's **full recommendation text**, in `<meta>/findings/<ws>.jsonl` (0600). It is a store of its own, apart from `history`, because history never keeps a reviewer's text. Sources: `panel` (each persona and the built-in `code-review`), `coderabbit-cli` (CodeRabbit's CLI as a panel reviewer), `coderabbit` and `copilot` (their PR bots) and `other-bot`.
+Every review finding is kept with its source, reviewer, file and line, severity and the reviewer's **full recommendation text**, in `<meta>/findings/<ws>.jsonl` (0600). It is a store of its own, apart from `history`, because history never keeps a reviewer's text. Sources: `panel` (each persona and the built-in `code-review`), `coderabbit-cli` (CodeRabbit's CLI as a panel reviewer), `coderabbit` and `copilot` (their PR bots) and `other-bot`. Tables, the overlap matrix and `findings ls` name a panel finding by its persona and an `other-bot` finding by its login; `--source` takes the stored values.
 
 - **Capture.** `review aggregate` stores every finding of the panel, the ones its own filters dropped too (those get a `not-actioned` / `duplicate` or `nitpick-style` decision by `aggregate`). `findings ingest` stores a PR's bot-opened review threads; `pickup` runs it before it replies or resolves. The agent tool `findings_add` takes a finding the threads do not hold; `findings_dispose`, `findings_add`, `findings_link` and `findings_taxonomy` are MCP tools served by the Rust `ob-findings` crate and have no CLI form.
 - **Decisions.** `findings dispose --items '[{"id":..,"outcome":"actioned"|"not-actioned","reason":..,"note":..}]'` records what became of findings (the id is the finding's or its thread's). A not-actioned finding needs a `reason` and a one-line `note`; the call refuses the whole batch otherwise. `findings taxonomy` lists the reasons: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate`, `deferred-followup`, `needs-human` and, as a last resort, `ignored` (its note must say why nothing else fits). `deferred-followup` and `needs-human` do not count as noise; `needs-human` stays undecided. `mob-review`'s apply step and `pickup` call it.
 - **Overlap.** Findings of different reviewers in one workspace are one issue when they are on the same file and spot (within 3 lines, then 10, then anywhere in the file) and share enough wording (Jaccard over the summary and the start of the text: 0.1, 0.25, 0.4; 0.5 with no file), or when an agent links them (`findings link`) or gives them a `dedupeKey`.
-- **Stats.** `findings stats` (also appended to `review stats`, and the Perf tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the open count, overlap and unique share, the top reasons, the source-by-source overlap matrix and the issues several sources raised. `findings ls --full` lists each with its text and decision.
+- **Stats.** `findings stats` (also appended to `review stats`, and the Perf tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the open count, overlap and unique share, the top reasons, the overlap matrix and the issues raised by several sources, where each persona and each other bot counts as its own source. `findings ls --full` lists each with its text and decision.
 - **Skill.** `audit-history` (reviews mode) reads these and recommends which personas and bots to trim or retune, which rules to change, the repeated false positives and the coverage two sources duplicate.
 
 ## Extending

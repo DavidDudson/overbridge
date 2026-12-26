@@ -24,7 +24,7 @@ paths:
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
 - Take colours from a `Theme` token, never a literal: `repo_guards.rs` fails on one outside `theme.rs`. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 text, statuses, diffs and terminal text; 3:1 outlines, the prompt mark, syntax, ANSI) on its surface.
 - Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
-- Take type, size, radius, spacing and motion values from `ob_gui_api::metrics`, and add a new one there. Set ligatures by surface: on in the diff and editor, off in the window root, terminal, tool output and approvals. Draw state changes at once; only the running glyph moves.
+- Take type, size, radius, spacing and motion values from `ob_gui_api::metrics`, and add a new one there. Set ligatures by surface: on in the diff and editor, off in the window root, terminal, tool output and approvals. Draw state changes at once; only the running glyph and a focused terminal cursor move.
 - Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
 - Keep the window's workspace chords as tmux's (`crates/ob-mux/src/conf.rs`). Alt-1..9 and Alt-comma / Alt-period reach every workspace in list order, opening its tab. Iceboxed cards take no number. Alt-[ and Alt-] cycle opened tabs only.
 - A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`. It also needs coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
@@ -36,6 +36,7 @@ paths:
 - Add a field to the selected ticket's panel as a line in `crates/ob-gui-views/src/work_detail.rs`; `ob-gui` only draws the lines.
 - Choose the "Pick up next" suggestions and word their reasons only in `crates/ob-gui-views/src/work_picks.rs`; a new rank reason is a case of `clause`. `ob-gui` only draws them.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top pane and the turns drawer. Alt-M (and the palette entries `Tab: @<name>`) shows an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
+- The turns drawer shows context as a share of `Turns.contextWindow` (`ob-view` decides it from the context reading); without one it shows token counts. A cursor move queues `TurnsIntent::Follow`, which only repoints a diff already on screen and never takes the keyboard.
 - Show requests (Alt-R) and proposals (Alt-P) in the side panel beside the pane, never over it. The panel takes the diff column's place, lands on the selected workspace's rows; requests list every workspace's, proposals show one at a time with its position. It wraps its lines, so what is approved is never cut. A title bar button shows only while the selected workspace has one waiting.
 - Draw the requests panel as the picked request's card, its buttons, the queue, then the selected workspace's decisions, program name only (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view.
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
@@ -45,7 +46,6 @@ paths:
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Head the Orchestrator pane with the model, effort and context from `/view/agent/@root` (`Facts` in `orchestrator.rs`), shown only.
 - Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
-- Draw the Orchestrator agent list only in `agent_list.rs`, one row per card in the sidebar's order, worded by `CardLook`.
 - With `gui-chat.enabled`, the Orchestrator screen draws the `@root` thread over that terminal once the session has events. A `> ` prompt under the thread sends to `@root` with the `send` action. Enter on a blank prompt or the screen's button returns to the terminal, and a thread arriving while the screen is open never takes the keyboard from it.
 - On the Orchestrator screen, put the fleet strip (`rail::strip`, every state in `ob_state::Block` order) in the sidebar's place and show the list's status, prompt and notice beside the pane. A count opens the Fleet screen.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by block alone and keep the server's order inside one.
@@ -65,9 +65,9 @@ paths:
 - Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. Never post `button-press`; a key with no action posts a notice.
 - Add a fact to the agent pane heading in `agent_heading.rs`, from the focused card or the `procs` view. A `procs` read redraws only when the words shown change.
 - Decide the model and effort picker's words and its `model` calls in `agent_picker.rs`; a new model or effort level is a row of its tables.
-- A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.
+- A notice is posted to `NoticeStack` and never takes focus; its timing lives in `ob_gui_api::Notices`. Let every kind leave on its own unless hovered, one that needs you soonest. Keep the stack the same gap from the right edge and from the status bar, over whatever is there. `changes.rs` alone picks which workspace changes post one, from sidebar reads; a first sight of a workspace posts nothing.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
-- Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving and the tick that counts down the open diff panel. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
+- Give the GUI no timer or idle poll, except the one shot that drops the next notice while one is leaving, the one shot that takes down a terminal's "Copied" hint, the tick that counts down the open diff panel, and the blink of a focused terminal cursor, which ends when a tick finds the cursor unpainted and never starts without focus. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
 - Drive the terminal through obd's session host on `session.sock`: `agent-<ws>` for Claude, `gui-<ws>-<kind>` for the rest, so a restarted GUI reattaches. The agent pane attaches to `agent-<ws>` and never starts one. A GUI attaches as a viewer unless it claims control. Never type Enter for the user into the shell pane.
 - A theme setting (`[gui] theme`, `OB_GUI_THEME`) is a built-in name or a file path; a file names its `base` or takes Darcula. A built-in theme is a row of `BUILTINS` in `theme.rs` and passes every floor. Label a `primary` fill with `primary_ink`.
 - Write a bad theme file or env entry to stderr and fall back to the built-in theme. Never apply a theme half way. `OB_GUI_THEME_WATCH=1` (off by default, for development) reloads the `OB_GUI_THEME` file on save; a bad save keeps the theme in use.
@@ -77,15 +77,19 @@ paths:
 - Move a followed diff to the signalled edit (`edits` on `/view/diff/<ws>`, from `diff-focus`); fall back to the first changed file only when no edit was ever signalled.
 - Draw a held review finding with `Flag` (filled when sent, hollow and muted when toggled off), and take findings only from `/view/diff/<ws>`, or on the Reviews screen from `/view/held/<ws>`. List those on no file of the diff above it, and mark no line for a stale one.
 - Draw the review diff on the Reviews screen through the `review_diff.rs` host, from obd's `/view/pr-diff`, one read per open PR in `PrRow.change` order, off the UI thread and only when the selected review changes. Read each PR's review threads from `/view/pr-threads` in the same job; a failed or cut read is said on that PR's heading and never blocks its diff. Fold a resolved thread. Its pane is `read_only`: no patch, scope, comment or editor key. A review with `PrRow.reapproval` reads only what is new since that commit (`since=`), and `b` reads the whole diff.
-- Keep idle renders of the window at 30 or fewer.
+- Keep idle renders of the window at 30 or fewer, a focused cursor's blink aside.
 - Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
 - Answer a pending orchestrator question from the thread only by typing its number into the `agent-@root` terminal, never through `send`, and only for a single-select question asked alone with no option previews, where a digit alone answers. A digit answers only while the `@root` prompt is blank; otherwise it types into the prompt.
 - Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.
 - Build anything that floats from `ob-gui`'s `overlays` modules on `overlays::surface`, and give a shadow (`Theme::shadow`) to nothing else. A key hint shows the keymap's name for the key, never a typed-in string.
 - Draw a gallery code pane from `ob-gui-fixture` through the shell's own `pane_config`, so it cannot drift from the live pane.
 - Read `apps-usage` only while the Running screen is open: the worker passes its change on as `Event::Stale`, and reading it is what keeps obd sampling.
+- Draw a count beside an icon or in a tab only with `count_badge` (`count_badge.rs`), which holds its width from 1 to `99+`.
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
+- Colour a usage-limit ring only by the `risk` the sidebar view sends. The rule is `ob_history::runout`, shared with the sidebar pane.
 - Build window chrome from `TitleBar`, `StatusBar`, `TabStrip` and `Workbench` (`title_bar.rs`, `status_bar.rs`, `tab_strip.rs`, `workbench.rs`); never lay out a second bar, tab row or pane frame by hand.
+- Open a workspace from a left click (card, rail plate, toast body or button) through `Shell::go_to`. A button inside a clickable surface stops propagation.
+- Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`).
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
 - Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
@@ -97,6 +101,7 @@ paths:
 - The `rust / gui` job runs whenever `.github/scripts/changes.sh` reports `rust`. `gui / nix` runs in `nightly.yml`, never on PRs.
 - Keep the app icon drawings in `crates/ob-gui/assets/icons`, one `currentColor` path each. The `gui` package in `flake.nix` maps sizes to drawings; `icon.rs` owns the app id, which the desktop entry must match.
 - Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
+- Copy a terminal selection to the clipboard and primary selection on release or Ctrl-Shift-C, never an empty one. Confirm every copy, OSC 52 too, with the hint inside `TerminalView`, never a notice.
 - Keep `Notice::Clipboard` copy-only: a program must never read the clipboard.
 
 - Keep these crates toolkit-free: nothing reads a transcript, socket or clock. The shell injects the transport (`Fetch`) and calls in; panes draw `ViewLine`s with `ob_gui_api::Token`.

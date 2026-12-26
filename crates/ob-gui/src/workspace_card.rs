@@ -139,18 +139,6 @@ impl CardLook {
         }
     }
 
-    pub(crate) fn item(&self) -> Option<&str> {
-        self.item.as_deref()
-    }
-
-    pub(crate) fn title(&self) -> &str {
-        &self.title
-    }
-
-    pub(crate) fn detail(&self) -> &str {
-        &self.detail
-    }
-
     /// What names the card and nothing of its state.
     pub(crate) fn attaching(card: &Card) -> Self {
         Self {

@@ -57,6 +57,7 @@ const WORK: &[Row] = &[
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
     row(&["n"], "Start loop on the ticket"),
+    row(&["m"], "Levels and matches"),
     row(&["e"], "Group by epic"),
     row(&["v"], "Switch between list and graph"),
     row(&["+", "=", "-"], "Zoom the graph"),

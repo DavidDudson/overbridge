@@ -21,6 +21,7 @@ const RM_BACKUP: &str = "rm-backup";
 const START: &str = "start";
 
 const SILENCE_TOGGLE: &str = "silence-toggle";
+const GUESS_DECIDE: &str = "guess-decide";
 const BINDING_RUN: &str = "binding-run";
 const CHECK_MOVE: &str = "check-move";
 const CHECK_KILL: &str = "check-kill";
@@ -129,6 +130,20 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
 #[must_use]
 pub fn silence_toggle_call(url: &str) -> ActionCall {
     ActionCall::new(SILENCE_TOGGLE, [("url", url.into())])
+}
+/// The user's answer to a guessed blocker.
+#[must_use]
+pub fn guess_decide_call(item: &str, blocker: &str, link: bool) -> ActionCall {
+    let verdict = if link { "link" } else { "not-blocked" };
+
+    ActionCall::new(
+        GUESS_DECIDE,
+        [
+            ("blocked", item.into()),
+            ("blocker", blocker.into()),
+            ("verdict", verdict.into()),
+        ],
+    )
 }
 /// `since` is when the mark the person reviewed was made.
 #[must_use]
@@ -356,6 +371,17 @@ mod tests {
                     json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "approve"})
                 ),
             )
+        );
+    }
+
+    #[test]
+    fn a_guess_answer_is_a_command_the_daemon_runs() {
+        let call = guess_decide_call("ENG-1", "app#2", false);
+        let action = ob_action::Action::parse(call.action).expect("the daemon has the action");
+
+        assert_eq!(
+            ob_action::argv(action, &call.args).expect("accepted"),
+            ["worklist", "guess", "ENG-1", "app#2", "not-blocked"]
         );
     }
 

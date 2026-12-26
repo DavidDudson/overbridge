@@ -6,7 +6,7 @@ use super::{
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
     peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
     record_waits, recorded_for, redact_command, refused, skips_queue, supervise, system_clock_ms,
-    wait_for_start,
+    usage_report_path, wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -127,10 +127,14 @@ fn queued_with(
 
 impl Session<'_, '_> {
     /// A run stopped by a signal, in the queue (`started` none) or running: kill its group, record it, leave the queue.
-    fn killed(&self, started: Option<i64>, exit: i32, run_pid: i64, usage: Option<Usage>) {
+    fn killed(&self, started: Option<i64>, exit: i32, run_pid: i64, finished: Option<&Finished>) {
         if run_pid > 0 {
             kill_group(run_pid, self.grace);
         }
+        if let Some(scope) = finished.and_then(|run| run.scope.as_ref()) {
+            scope.kill();
+        }
+        let usage = finished.and_then(|run| run.usage);
         let now = system_clock_ms();
         let mut writer = self.waits.borrow().clone();
         if let (None, Some(opt)) = (started, self.open.get()) {
@@ -284,10 +288,10 @@ impl Session<'_, '_> {
     }
 
     fn usage_report(&self) -> Option<PathBuf> {
-        let dir = self.ctx.meta.join("check-usage");
-        std::fs::create_dir_all(&dir).ok()?;
+        let report = usage_report_path(self.dir, &self.me);
+        std::fs::create_dir_all(report.parent()?).ok()?;
 
-        Some(std::path::absolute(dir).ok()?.join(file_name(&self.me)))
+        std::path::absolute(report).ok()
     }
 
     fn profile_file(&self) -> PathBuf {
@@ -347,7 +351,7 @@ impl Session<'_, '_> {
                 Some(started),
                 128_i32.saturating_add(self.watcher.signo()),
                 run_pid,
-                ran.ok().and_then(|finished| finished.usage),
+                ran.as_ref().ok(),
             );
 
             return Err(None);

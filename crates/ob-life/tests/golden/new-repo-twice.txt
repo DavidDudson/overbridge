@@ -53,7 +53,8 @@ comments
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/fresh",
     "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/fresh",
-    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0"
+    "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
+    "CLAUDE_CODE_ACCESSIBILITY": "1"
   },
   "extraKnownMarketplaces": {
     "overbridge": {

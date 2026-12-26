@@ -99,6 +99,8 @@ values! {
     PANE_HEADER = 40,
     BLOCK_HEAD = 32,
     BADGE = 20,
+    /// The least width of a count badge, wide enough for `99+`.
+    COUNT = 24,
     VACANT = 560,
     SHEET_COLUMN = 230,
     SIDEBAR = 304,
@@ -107,7 +109,7 @@ values! {
     RAIL = 52,
     DIFF_PANEL = 432,
     DETAIL_PANEL = 300,
-    AGENT_LIST = 560,
+    REVIEW_LIST = 560,
     TRACK = 5,
     TRACK_GAP = 1,
     TAB_UNDERLINE = 3,
@@ -171,6 +173,9 @@ values! {
     motion:
     GLYPH_TURN_MS = 1600,
     NOTICE_MS = 8000,
+    /// How long a terminal's "Copied" hint stays.
+    COPIED_MS = 1500,
+    NEEDS_YOU_NOTICE_MS = 3000,
 }
 
 pub mod graph {

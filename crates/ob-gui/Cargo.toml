@@ -18,6 +18,8 @@ async-channel = "2"
 # Sink for GPUI's own adapter, surface and swapchain errors.
 log = { version = "0.4", default-features = false }
 gpui = "0.3.0"
+# Unstyled tabs: gpui-component's `TabBar` fixes its tabs' height below the bar's.
+gpui-base = "1.1.0"
 gpui-component = "1.1.0"
 gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
 jiff.workspace = true

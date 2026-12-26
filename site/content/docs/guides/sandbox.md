@@ -3,11 +3,11 @@ title = "Sandbox (observe mode)"
 weight = 5
 +++
 
-The root `config.yml` can turn on an audit of what agents reach for. It blocks and prompts nothing. Each access the policy would prompt for or refuse is recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
+An audit of what agents reach for is on by default. It blocks and prompts nothing. Set `mode: off` in the root `config.yml` to stop it. Each access the policy would prompt for or refuse is recorded as `would-prompt` or `would-block` under `<meta>/sandbox/<workspace>.jsonl`.
 
 ```yaml
 sandbox:
-  mode: observe          # off (default) or observe
+  mode: observe          # observe (default) or off
   web-ports: ["47821", "3000-3999"]
   allow-exec: [overbridge, git, rg]
   allow-paths: ["~/.cache/nix"]

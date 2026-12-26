@@ -128,6 +128,34 @@ fn a_run_that_ignores_term_keeps_its_ticket_until_kill() {
 }
 
 #[test]
+fn term_kills_a_child_that_left_the_group() {
+    let file = Fixture::new("");
+    let report = file.root().join("probe");
+    if ob_checkq::cgroup::scoped(&["true".to_owned()], &report).is_none() {
+        return;
+    }
+    let marker = file.root().join("scripts").join("setsid.pid");
+    let script = file.script(
+        "setsid.sh",
+        &format!(
+            "setsid sleep 30 >/dev/null 2>&1 &\necho $! > {}\nsleep 30\n",
+            marker.display()
+        ),
+    );
+    let mut child = spawn(&file, "1000", &["--", "sh", script.to_str().unwrap()]);
+    let pid = || std::fs::read_to_string(&marker).unwrap_or_default();
+
+    assert!(wait_for(|| pid().ends_with('\n') && running(&file)));
+    signal(&child, "TERM");
+
+    assert_eq!(exit_code(&mut child), Some(143));
+    let stat = format!("/proc/{}/stat", pid().trim());
+    assert!(wait_for(|| {
+        std::fs::read_to_string(&stat).map_or(true, |text| text.contains(") Z "))
+    }));
+}
+
+#[test]
 fn a_signal_while_queued_leaves_the_queue() {
     let file = Fixture::new("  wait-seconds: 30\n  max-parallel: 1\n");
     let queue = file.meta().join("check-queue");

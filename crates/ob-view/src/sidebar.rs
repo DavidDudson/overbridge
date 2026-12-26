@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    Agent, AgentSettings, AgentState, BrowserCard, ContextUse, Figure, LimitWindow, MainCi,
-    Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator, SidebarRow,
-    StateCard, UsageLimits,
+    Agent, AgentSettings, AgentState, BrowserCard, ContextUse, Figure, LimitRisk, LimitWindow,
+    MainCi, Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator,
+    SidebarRow, StateCard, UsageLimits,
 };
 use ob_state::{
     Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of, sidebar_label,
@@ -182,6 +183,12 @@ pub struct Input {
     /// Epoch ms the limits are judged at.
     #[serde(default)]
     pub now: u64,
+    /// The root config's parsed `working-hours`, which the weekly limit is counted in.
+    #[serde(default)]
+    pub working_hours: Option<Value>,
+    /// Minutes the local zone is east of UTC.
+    #[serde(default)]
+    pub offset_min: f64,
     #[serde(default)]
     pub version: Option<String>,
     /// In config order.
@@ -307,17 +314,35 @@ pub(crate) fn priority(name: Option<&str>, icon: Option<&str>) -> Option<Priorit
     })
 }
 
-/// None when neither window holds at `now`.
-fn usage(raw: Option<&Value>, now: u64) -> Option<UsageLimits> {
-    let now = Duration::from_millis(now).as_secs_f64() * 1000.0;
-    let current = Limits::from_value(raw?)?.current(now);
-    let window = |limit: Limit| LimitWindow {
-        pct: limit.percent(),
-        resets_at: limit.resets_at_ms(),
+/// None when neither window holds at `input.now`.
+fn usage(input: &Input) -> Option<UsageLimits> {
+    let now = Duration::from_millis(input.now).as_secs_f64();
+    let current = Limits::from_value(input.limits.as_ref()?)?.current(now * 1000.0);
+    let window = |span: LimitSpan, limit: Limit| {
+        let progress = span.progress(
+            limit.resets_at,
+            now,
+            input.working_hours.as_ref(),
+            input.offset_min,
+        );
+        let found = outlook(limit.pct, progress);
+
+        LimitWindow {
+            pct: limit.percent(),
+            resets_at: limit.resets_at_ms(),
+            risk: Some(match found.risk {
+                Risk::Low => LimitRisk::Low,
+                Risk::Medium => LimitRisk::Medium,
+                Risk::High => LimitRisk::High,
+            }),
+            projected: found.projected,
+        }
     };
     let limits = UsageLimits {
-        five_hour: current.five_hour.map(window),
-        weekly: current.weekly.map(window),
+        five_hour: current
+            .five_hour
+            .map(|limit| window(LimitSpan::FiveHour, limit)),
+        weekly: current.weekly.map(|limit| window(LimitSpan::Weekly, limit)),
     };
 
     (limits.five_hour.is_some() || limits.weekly.is_some()).then_some(limits)
@@ -366,7 +391,7 @@ fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
 pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
         restore: None,
-        limits: usage(input.limits.as_ref(), input.now),
+        limits: usage(input),
         mains: mains_of(input.mains.as_ref(), input.now),
         server_version: input.version.clone(),
         decorators: input.decorators.clone(),

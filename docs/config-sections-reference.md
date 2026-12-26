@@ -104,6 +104,7 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
 | `gui-views.agent-attach` | boolean | `false` | Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`. |
+| `gui-views.cursor-blink` | boolean | `true` | Whether the cursor of the focused terminal pane blinks. |
 | `gui-views.list-width` | integer | `360` | The widest the workspace list gets, in logical pixels; a window 1100 wide or less caps it at 272. |
 | `gui-views.top-height` | integer | `300` | The tallest the top pane above the terminal pane gets, in logical pixels; it takes at most 45% of the window's height. |
 
@@ -147,7 +148,7 @@ Reload: hot. Set from: the root config.yml only.
 
 | key | type | default | description |
 |---|---|---|---|
-| `sandbox.mode` | mapping | `"off"` | `off` or `observe`. |
+| `sandbox.mode` | mapping | `"observe"` | `off` or `observe`. |
 | `sandbox.web-ports` | array | `["47821"]` | Local ports of the internal web server and workspace apps, the only ones allowed on localhost: `"47821"` or `"3000-3999"`. |
 | `sandbox.allow-exec` | array | `["overbridge","ob","cd","echo","printf","pwd","true","false","test","[","export","set","unset","read","ls","cat","head","tail","wc","sort","uniq","cut","tr","diff","rg","grep","fd","find","jq","git","gh","awk","date","basename","dirname","stat","file","which","sleep"]` | Programs that run without a prompt. |
 | `sandbox.allow-paths` | array | `["/nix/store","/dev/null","/dev/stdin","/dev/stdout","/dev/stderr","/proc/self"]` | Paths a workspace may use besides its own folder and scratch folder; a leading `~/` is the home folder. |

@@ -50,7 +50,7 @@ use crate::removal;
 use crate::removal_view;
 use crate::sidebar::{Badge, block_name};
 use crate::state_plate::{PlateState, StatePlate};
-use ob_gui_api::{MainCi, MainState};
+use ob_gui_api::{LimitRisk, MainCi, MainState};
 
 use crate::status_bar::{Limit, Server, StatusBar, StatusFacts};
 use crate::tab_strip::{Leading, TabItem, TabStrip};
@@ -530,6 +530,7 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
     let strip = |width, strip: TabStrip| {
         div()
             .w(px(width))
+            .h_full()
             .child(strip.on_select(|_, _, _| {}).on_close(|_, _, _| {}))
             .into_any_element()
     };
@@ -546,10 +547,13 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
             SPECIMEN_WIDTH,
             TabStrip::new("gallery-tabs-overflow", threads(), 2, theme),
         ),
-        strip(
-            SPECIMEN_WIDTH,
-            TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
-        ),
+        div()
+            .h(px(f32::from(size::TITLE_BAR)))
+            .child(strip(
+                SPECIMEN_WIDTH,
+                TabStrip::new("gallery-tabs-tall", screens, 0, theme).tall(),
+            ))
+            .into_any_element(),
     ]
 }
 
@@ -622,6 +626,12 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
                 name: name.into(),
                 percent,
                 resets_at: 0,
+                risk: Some(match percent {
+                    0..50 => LimitRisk::Low,
+                    50..90 => LimitRisk::Medium,
+                    _ => LimitRisk::High,
+                }),
+                projected: None,
             })
             .collect(),
     };

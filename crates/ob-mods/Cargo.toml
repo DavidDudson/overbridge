@@ -11,11 +11,13 @@ publish.workspace = true
 
 [dependencies]
 ob-config = { path = "../ob-config" }
+ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-spawn = { path = "../ob-spawn" }
 ob-ws = { path = "../ob-ws" }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

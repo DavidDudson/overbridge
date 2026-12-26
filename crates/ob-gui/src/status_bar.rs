@@ -13,7 +13,7 @@ use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{CheckResult, MainCheck, MainCi, MainState, ServerFacts, Theme, Token};
+use ob_gui_api::{CheckResult, LimitRisk, MainCheck, MainCi, MainState, ServerFacts, Theme, Token};
 use ob_proto::gui::{Apps, RunStatus};
 use ob_units::{Duration as Span, Millis};
 
@@ -21,8 +21,9 @@ use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip;
+use crate::screens::Screen;
 
-type OnOpen = Rc<dyn Fn(StatusTarget, &mut Window, &mut App)>;
+type OnOpen = Rc<dyn Fn(Screen, &mut Window, &mut App)>;
 
 /// So no state is told by colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,11 +41,22 @@ const fn mark(state: MainState) -> (Mark, Token) {
     }
 }
 
+const fn spent_token(risk: Option<LimitRisk>) -> Token {
+    match risk {
+        Some(LimitRisk::Low) => Token::StatusDone,
+        Some(LimitRisk::Medium) => Token::StatusAttention,
+        Some(LimitRisk::High) => Token::StatusFailed,
+        None => Token::Ink,
+    }
+}
+
 /// The reset time is epoch ms.
 pub(crate) struct Limit {
     pub(crate) name: SharedString,
     pub(crate) percent: u8,
     pub(crate) resets_at: u64,
+    pub(crate) risk: Option<LimitRisk>,
+    pub(crate) projected: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -88,6 +100,8 @@ pub(crate) fn limits(facts: &ServerFacts, now: u64) -> Vec<Limit> {
                     name: name.into(),
                     percent: u8::try_from(window.pct).unwrap_or(100),
                     resets_at: window.resets_at,
+                    risk: window.risk,
+                    projected: window.projected,
                 })
         })
         .collect()
@@ -213,7 +227,7 @@ fn main_tip(main: &MainCi, now: u64) -> String {
         .join("\n")
 }
 
-fn limit_tip(name: &str, percent: u8, resets_at: u64, now: u64) -> String {
+fn limit_tip(name: &str, percent: u8, resets_at: u64, projected: Option<u64>, now: u64) -> String {
     let left = Duration::from_millis(resets_at.saturating_sub(now));
     let reset = if left.as_secs() == 0 {
         "resets now".to_owned()
@@ -221,7 +235,12 @@ fn limit_tip(name: &str, percent: u8, resets_at: u64, now: u64) -> String {
         format!("resets in {}", spelled(left))
     };
 
-    format!("{name} limit: {percent}% used, {reset}")
+    let tip = format!("{name} limit: {percent}% used, {reset}");
+
+    match projected {
+        Some(projected) => format!("{tip}, projected {projected}% by then"),
+        None => tip,
+    }
 }
 
 pub(crate) fn epoch_ms() -> u64 {
@@ -230,15 +249,6 @@ pub(crate) fn epoch_ms() -> u64 {
         .ok()
         .and_then(|since| u64::try_from(since.as_millis()).ok())
         .unwrap_or(0)
-}
-
-/// A repo or a limit is its index in [`StatusFacts`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StatusTarget {
-    Server,
-    Main(usize),
-    Apps,
-    Limit(usize),
 }
 
 #[derive(IntoElement)]
@@ -259,7 +269,7 @@ impl StatusBar {
 
     pub(crate) fn on_open(
         mut self,
-        handler: impl Fn(StatusTarget, &mut Window, &mut App) + 'static,
+        handler: impl Fn(Screen, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_open = Some(Rc::new(handler));
         self
@@ -272,15 +282,29 @@ struct Draw {
 }
 
 impl Draw {
-    fn item(&self, id: impl Into<SharedString>, target: StatusTarget) -> Stateful<Div> {
+    /// Only an item that opens a screen looks clickable.
+    fn item(&self, id: impl Into<SharedString>, opens: Option<Screen>) -> Stateful<Div> {
         let hover = paint(&self.theme, Some(Token::Hull));
+        let id: SharedString = id.into();
+        let selector = id.clone();
         row(space::S4)
-            .id(id.into())
-            .when_some(self.on_open.clone(), |item, open| {
+            .id(id)
+            .debug_selector(move || selector.to_string())
+            .when_some(self.on_open.clone().zip(opens), |item, (open, screen)| {
                 item.cursor_pointer()
                     .hover(move |style| style.bg(hover))
-                    .on_click(move |_, window, cx| open(target, window, cx))
+                    .on_click(move |_, window, cx| open(screen, window, cx))
             })
+    }
+
+    /// Makes `item` open `url` on a click, when there is one.
+    fn linked(&self, item: Stateful<Div>, url: Option<String>) -> Stateful<Div> {
+        let hover = paint(&self.theme, Some(Token::Hull));
+        item.when_some(url, |item, url| {
+            item.cursor_pointer()
+                .hover(move |style| style.bg(hover))
+                .on_click(move |_, _, cx| cx.open_url(&url))
+        })
     }
 
     /// The tooltip text is made when the pointer asks for it.
@@ -306,8 +330,8 @@ impl Draw {
         }
     }
 
-    fn ring(&self, percent: u8) -> impl IntoElement + use<> {
-        let spent = self.colour(Token::Ink);
+    fn ring(&self, percent: u8, risk: Option<LimitRisk>) -> impl IntoElement + use<> {
+        let spent = self.colour(spent_token(risk));
         let left = self.colour(Token::Line);
         let end = f32::from(percent.min(100)) / 100.0 * TAU;
         canvas(
@@ -326,12 +350,13 @@ impl Draw {
     }
 }
 
-/// Makes `item` open `url` on a click, when there is one.
-fn opens(item: Stateful<Div>, url: Option<String>) -> Stateful<Div> {
-    item.when_some(url, |item, url| {
-        item.cursor_pointer()
-            .on_click(move |_, _, cx| cx.open_url(&url))
-    })
+/// None when nothing runs, which leaves the item out.
+fn apps_label(running: u32) -> Option<String> {
+    match running {
+        0 => None,
+        1 => Some("1 app running".to_owned()),
+        count => Some(format!("{count} apps running")),
+    }
 }
 
 fn row(gap: u16) -> Div {
@@ -349,7 +374,7 @@ impl RenderOnce for StatusBar {
             on_open: self.on_open,
         };
         let facts = self.facts;
-        let server = draw.item("status-server", StatusTarget::Server);
+        let server = draw.item("status-server", None);
         let server = match facts.server {
             Server::Connecting => server.child("Connecting\u{2026}"),
             Server::Connected => server.child("Connected"),
@@ -365,29 +390,31 @@ impl RenderOnce for StatusBar {
         let mains = (!facts.mains.is_empty()).then(|| {
             row(space::S8)
                 .child("main")
-                .children(facts.mains.into_iter().enumerate().map(|(index, main)| {
+                .children(facts.mains.into_iter().map(|main| {
                     let id = SharedString::from(format!("status-main-{}", main.repo));
                     let item = draw
-                        .item(id, StatusTarget::Main(index))
+                        .item(id, None)
                         .child(draw.mark(main.state))
                         .child(SharedString::from(main.repo.clone()));
-                    let item = opens(item, main_url(&main).map(str::to_owned));
+                    let item = draw.linked(item, main_url(&main).map(str::to_owned));
                     draw.tipped(item, move || main_tip(&main, epoch_ms()))
                 }))
         });
-        let apps = facts.apps.map(|running| match running {
-            0 => "No apps running".to_owned(),
-            1 => "1 app running".to_owned(),
-            count => format!("{count} apps running"),
-        });
-        let limits = facts.limits.into_iter().enumerate().map(|(index, limit)| {
+        let apps = facts.apps.and_then(apps_label);
+        let limits = facts.limits.into_iter().map(|limit| {
             let id = SharedString::from(format!("status-limit-{}", limit.name));
             let item = draw
-                .item(id, StatusTarget::Limit(index))
-                .child(draw.ring(limit.percent))
+                .item(id, None)
+                .child(draw.ring(limit.percent, limit.risk))
                 .child(limit.name.clone());
             draw.tipped(item, move || {
-                limit_tip(&limit.name, limit.percent, limit.resets_at, epoch_ms())
+                limit_tip(
+                    &limit.name,
+                    limit.percent,
+                    limit.resets_at,
+                    limit.projected,
+                    epoch_ms(),
+                )
             })
         });
         Bar::new()
@@ -412,7 +439,8 @@ impl RenderOnce for StatusBar {
                             .children(mains)
                             .children(
                                 apps.map(|apps| {
-                                    draw.item("status-apps", StatusTarget::Apps).child(apps)
+                                    draw.item("status-apps", Some(Screen::Running))
+                                        .child(apps)
                                 }),
                             ),
                     )
@@ -444,11 +472,11 @@ mod tests {
                 "Last event 2m ago",
             ),
             (
-                limit_tip("5h", 43, 7_830_000, 0),
-                "5h limit: 43% used, resets in 2h10m",
+                limit_tip("5h", 43, 7_830_000, Some(61), 0),
+                "5h limit: 43% used, resets in 2h10m, projected 61% by then",
             ),
             (
-                limit_tip("Week", 9, 1_000, 2_000),
+                limit_tip("Week", 9, 1_000, None, 2_000),
                 "Week limit: 9% used, resets now",
             ),
         ];
@@ -533,10 +561,14 @@ mod tests {
             five_hour: Some(LimitWindow {
                 pct: 9,
                 resets_at: 5,
+                risk: None,
+                projected: None,
             }),
             weekly: Some(LimitWindow {
                 pct: 43,
                 resets_at: 7,
+                risk: None,
+                projected: None,
             }),
             ..ServerFacts::default()
         };
@@ -554,6 +586,31 @@ mod tests {
 
         assert_eq!(running_apps(body), Some(2));
         assert_eq!(running_apps("not json"), None);
+    }
+
+    #[test]
+    fn a_ring_is_coloured_by_its_risk() {
+        let cases = [
+            (Some(LimitRisk::Low), Token::StatusDone),
+            (Some(LimitRisk::Medium), Token::StatusAttention),
+            (Some(LimitRisk::High), Token::StatusFailed),
+            (None, Token::Ink),
+        ];
+        for (risk, expected) in cases {
+            assert_eq!(spent_token(risk), expected, "{risk:?}");
+        }
+    }
+
+    #[test]
+    fn apps_item_is_left_out_when_nothing_runs() {
+        let cases = [
+            (0, None),
+            (1, Some("1 app running")),
+            (3, Some("3 apps running")),
+        ];
+        for (running, expected) in cases {
+            assert_eq!(apps_label(running).as_deref(), expected, "{running}");
+        }
     }
 
     #[test]

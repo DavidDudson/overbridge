@@ -790,6 +790,8 @@ fn sidebar_view(
         limits: fs::read_to_string(meta.join("limits.json"))
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok()),
+        working_hours: settings.working_hours.clone(),
+        offset_min: settings.offset_min,
         mains: fs::read_to_string(meta.join("main-ci.json"))
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok()),
@@ -830,6 +832,10 @@ pub struct Settings {
     pub worklist: Option<Arc<Value>>,
     pub lists: ob_prlist::Lists,
     pub tops: Tops,
+    /// The root config's parsed `working-hours`.
+    pub working_hours: Option<Value>,
+    /// Minutes the local zone is east of UTC; the caller reads it.
+    pub offset_min: f64,
 }
 
 pub type Tops = BTreeMap<String, Arc<Value>>;
@@ -845,8 +851,18 @@ impl Settings {
             worklist: None,
             lists: ob_prlist::Lists::default(),
             tops: Tops::default(),
+            working_hours: working_hours(root),
+            offset_min: 0.0,
         }
     }
+}
+
+/// None without any, or when the root config is invalid (`config show` says why).
+fn working_hours(root: &Value) -> Option<Value> {
+    let layers =
+        ob_config::root_layers_from(Some(root).filter(|root| !root.is_null()), "config.yml");
+
+    layers.ok()?.to_json().get("workingHours").cloned()
 }
 
 /// A bad `state:` section draws the compiled-in rows: `config show` reports it, and a card must still draw.
@@ -1008,12 +1024,15 @@ pub fn view_with(
                 serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
                     .map_err(|err| ViewError::State(err.to_string()))?;
             let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
+            let context = json_file(&meta.join("context").join(format!("{ws}.json")))
+                .and_then(|reading| serde_json::from_value(reading).ok());
 
             model(&turns::turns(turns::Input {
                 ws,
                 ring,
                 history,
                 now: probe.now_ms,
+                context,
             }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),

@@ -20,11 +20,7 @@ pub(crate) fn diff_files(width: f32) -> f32 {
 }
 
 pub(crate) fn review_list(width: f32) -> Option<f32> {
-    (width > f32::from(size::NARROW)).then(|| agents_width(width))
-}
-
-pub(crate) fn agents_width(width: f32) -> f32 {
-    f32::from(size::AGENT_LIST).min(width * 0.4)
+    (width > f32::from(size::NARROW)).then(|| f32::from(size::REVIEW_LIST).min(width * 0.4))
 }
 
 pub(crate) fn drawer_budget(height: f32, top: f32, header: u16) -> f32 {
@@ -115,6 +111,14 @@ mod tests {
     }
 
     #[test]
+    fn the_review_list_takes_a_share_of_the_window_up_to_its_width() {
+        let cases = [(1200.0, 480.0), (1400.0, 560.0), (2000.0, 560.0)];
+        for (width, expected) in cases {
+            assert_eq!((width, review_list(width)), (width, Some(expected)));
+        }
+    }
+
+    #[test]
     fn the_columns_follow_the_window() {
         let cases = [
             (
@@ -142,14 +146,6 @@ mod tests {
                 expected,
                 "{width}x{height}"
             );
-        }
-    }
-
-    #[test]
-    fn the_agent_list_takes_a_share_of_what_the_sidebar_leaves_up_to_its_width() {
-        let cases = [(500.0, 200.0), (1400.0, 560.0), (2000.0, 560.0)];
-        for (width, expected) in cases {
-            assert_eq!((width, agents_width(width)), (width, expected));
         }
     }
 

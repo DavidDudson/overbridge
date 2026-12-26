@@ -13,7 +13,7 @@ use ob_spawn::wait_within;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
 use thiserror::Error;
 
-use crate::cgroup::{self, Usage};
+use crate::cgroup::{self, Scope, Usage};
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
 use crate::watch::{StopReason, Watchdog, advance, exit_for};
 
@@ -360,6 +360,8 @@ pub struct Finished {
     /// What the run printed, when the spec asked to keep it.
     pub output: Option<String>,
     pub usage: Option<Usage>,
+    /// The scope of a measured run, for a caller that kills it.
+    pub scope: Option<Scope>,
 }
 
 type Kept = Arc<Mutex<Vec<u8>>>;
@@ -437,6 +439,18 @@ fn spawn(spec: &Launch) -> io::Result<Child> {
     command.spawn()
 }
 
+/// The launch wrapped in its own cgroup scope, when it is measured and a scope can be made.
+fn in_scope(spec: &Launch) -> Option<Launch> {
+    let report = spec.usage_report.as_deref()?;
+    let cmd = cgroup::resolved(&spec.cmd, spec.cwd.as_deref(), &spec.env)?;
+    let cmd = cgroup::scoped(&cmd, report)?;
+
+    Some(Launch {
+        cmd,
+        ..spec.clone()
+    })
+}
+
 /// Run the command in its own process group and watch it until it exits, times out or stalls.
 ///
 /// A stopped run's group gets TERM, then KILL after `kill_grace_ms`, and the result carries
@@ -451,15 +465,7 @@ pub fn supervise(
     on_start: impl FnOnce(u32),
     clock: &dyn Fn() -> i64,
 ) -> io::Result<Finished> {
-    let scoped = spec.usage_report.as_deref().and_then(|report| {
-        let cmd = cgroup::resolved(&spec.cmd, spec.cwd.as_deref(), &spec.env)?;
-        let cmd = cgroup::scoped(&cmd, report)?;
-
-        Some(Launch {
-            cmd,
-            ..spec.clone()
-        })
-    });
+    let scoped = in_scope(spec);
     let mut child = spawn(scoped.as_ref().unwrap_or(spec))?;
     let pid = child.id();
     on_start(pid);
@@ -523,6 +529,10 @@ pub fn supervise(
         }
         pause(TICK_MS);
     };
+    let scope = spec.usage_report.as_deref().and_then(cgroup::take_scope);
+    if let (Some(_), Some(scope)) = (&verdict, &scope) {
+        scope.kill();
+    }
     settle(out);
     settle(err);
 
@@ -543,6 +553,7 @@ pub fn supervise(
             tail,
             output,
             usage,
+            scope,
         },
         None => Finished {
             code: exit_code_of(status),
@@ -551,8 +562,25 @@ pub fn supervise(
             tail,
             output,
             usage,
+            scope,
         },
     })
+}
+
+/// Where a ticket's run reports its usage and scope, beside the queue folder.
+#[must_use]
+pub fn usage_report_path(queue_dir: &Path, item: &Ticket) -> PathBuf {
+    queue_dir
+        .with_file_name("check-usage")
+        .join(file_name(item))
+}
+
+/// `SIGKILL` a run whose owner cannot: its group, then what left the group but not the scope.
+fn kill_run(item: &Ticket, dir: &Path, run: i64) {
+    signal_group(run, Signal::KILL);
+    if let Some(scope) = cgroup::take_scope(&usage_report_path(dir, item)) {
+        scope.kill();
+    }
 }
 
 /// Stop a queued or running check.
@@ -565,10 +593,8 @@ pub fn stop_ticket(item: &Ticket, dir: &Path) {
     {
         return;
     }
-    if let Some(run) = item.run_pid
-        && group_alive(run)
-    {
-        signal_group(run, Signal::KILL);
+    if let Some(run) = item.run_pid {
+        kill_run(item, dir, run);
     }
     drop(fs::remove_file(dir.join(file_name(item))));
 }
@@ -594,11 +620,11 @@ pub struct StopError {
 
 /// A dead owner's ticket: kill the command it left running, so the queue moves on, then drop the ticket.
 pub fn reap(item: &Ticket, dir: &Path, log: &mut dyn FnMut(&str)) {
-    if let Some(run) = item.run_pid
-        && group_alive(run)
-    {
-        log(&reap_message(item));
-        signal_group(run, Signal::KILL);
+    if let Some(run) = item.run_pid {
+        if group_alive(run) {
+            log(&reap_message(item));
+        }
+        kill_run(item, dir, run);
     }
     drop(fs::remove_file(dir.join(file_name(item))));
 }
@@ -640,7 +666,7 @@ pub fn stop_checks_for(
     let late: Vec<&Ticket> = mine.iter().filter(|item| !stopped(item, dir)).collect();
     for item in &late {
         if let Some(run) = item.run_pid {
-            signal_group(run, Signal::KILL);
+            kill_run(item, dir, run);
         }
         drop(fs::remove_file(dir.join(file_name(item))));
     }
@@ -845,6 +871,48 @@ mod tests {
         assert!(!group_alive(i64::from(pid)));
     }
 
+    /// Gone, or a zombie that only waits to be read.
+    fn ended(pid: &str) -> bool {
+        fs::read_to_string(format!("/proc/{}/stat", pid.trim())).map_or(true, |stat| {
+            stat.rsplit(')')
+                .next()
+                .is_some_and(|rest| rest.trim_start().starts_with('Z'))
+        })
+    }
+
+    #[rstest]
+    #[case::timeout(3, 600, 124)]
+    #[case::stall(600, 1, 137)]
+    fn a_stopped_scoped_run_kills_a_child_that_left_its_group(
+        #[case] timeout_seconds: u64,
+        #[case] stall_seconds: u64,
+        #[case] expected: i32,
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = dir.path().join("usage");
+        if !has_scope(&report) {
+            return;
+        }
+        let pidfile = dir.path().join("pid");
+        let script = format!(
+            "setsid sleep 30 >/dev/null 2>&1 & echo $! > {}; sleep 30",
+            pidfile.display()
+        );
+        let limits = Limits {
+            timeout_seconds,
+            stall_seconds,
+            ..ROOMY
+        };
+        let (res, _) = run(&measured(&script, &report), limits);
+        assert_eq!(res.code, expected);
+        let pid = fs::read_to_string(pidfile).expect("pid");
+        let deadline = deadline_after(5_000);
+        while !ended(&pid) && Instant::now() < deadline {
+            pause(POLL_MS);
+        }
+        assert!(ended(&pid), "setsid child {pid} survived");
+    }
+
     #[test]
     fn a_run_over_its_timeout_exits_124() {
         let limits = Limits {
@@ -1028,6 +1096,30 @@ mod tests {
                 "overbridge check: the holder from ghost died. Killing what it left running: sleep 30"
                     .to_owned()
             ]
+        );
+    }
+
+    #[test]
+    fn reaping_a_dead_holder_kills_the_scope_it_left() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let queue = dir.path().join("check-queue");
+        let left = dir.path().join("left.scope");
+        for made in [&queue, &left, &dir.path().join("check-usage")] {
+            fs::create_dir_all(made).expect("mkdir");
+        }
+        let mut run = orphan();
+        let item = ticket(dead_owner(), Some(i64::from(run.id())));
+        write_ticket(&queue, &item);
+        let mut record = usage_report_path(&queue, &item).into_os_string();
+        record.push(".scope");
+        fs::write(record, format!("{}\n", left.display())).expect("write");
+
+        reap(&item, &queue, &mut |_| ());
+
+        run.wait().expect("wait");
+        assert_eq!(
+            fs::read_to_string(left.join("cgroup.kill")).expect("killed"),
+            "1"
         );
     }
 

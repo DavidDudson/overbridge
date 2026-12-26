@@ -218,6 +218,15 @@
       },
       "type": "array"
     },
+    "contextWindow": {
+      "description": "The agent's context window in tokens, absent when no reading gives it.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "turns": {
       "items": {
         "$ref": "#/$defs/Turn"
