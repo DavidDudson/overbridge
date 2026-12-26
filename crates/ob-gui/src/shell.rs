@@ -1439,6 +1439,14 @@ impl Shell {
             }
             running::Intent::Log(path) => cx.open_with_system(&path),
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::Filter(chip) => {
+                self.running.model.filter(chip);
+                self.running.follow();
+            }
+            running::Intent::Sort(column) => {
+                self.running.model.sort_by(column);
+                self.running.follow();
+            }
             running::Intent::AskStop => self.running.model.ask(),
             running::Intent::Cancel => self.running.model.cancel(),
             running::Intent::Confirm => {
