@@ -23,6 +23,7 @@ Reading the numbers:
 - **noise** counts every not-actioned reason except `deferred-followup`, `needs-human` and `left-unfixed`.
 - **overlap** is the share of a row's findings that another persona, bot or tool (another reviewer, on the reviewer rows) also raised; **unique** is the rest. **uniqueActioned** (in the JSON) is what only that reviewer gave and someone acted on.
 - **ignored** is the last-resort reason. A reviewer or a workspace with many `ignored` means the taxonomy is not being used: say so, and read those notes.
+- **left-unfixed** is the default `review outcome` records for a skipped finding. It counts as decided, so many of them mean specific reasons are being skipped: fix that before judging a reviewer's noise share.
 
 ## 2. Find the noise
 

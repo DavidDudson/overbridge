@@ -130,7 +130,14 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_as(
         &env,
-        &["outcome", rev.to_str().expect("path"), "--skipped", "a,c"],
+        &[
+            "outcome",
+            rev.to_str().expect("path"),
+            "--fixed",
+            "b",
+            "--skipped",
+            "a,b,c",
+        ],
         &mut Io {
             now_ms: 2,
             out: &mut out,
@@ -148,9 +155,15 @@ fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
     assert_eq!(exit, Exit::Code(0));
     assert_eq!(
         written,
-        [serde_json::json!({
+        [
+            serde_json::json!({
+                "kind": "disposition", "at": 2, "ws": "alpha", "id": "b", "outcome": "actioned",
+                "note": "fixed in the mob-review apply step", "by": "review-outcome",
+            }),
+            serde_json::json!({
             "kind": "disposition", "at": 2, "ws": "alpha", "id": "a", "outcome": "not-actioned",
             "reason": "left-unfixed", "note": "left unfixed in the mob-review apply step", "by": "review-outcome",
-        })]
+            })
+        ]
     );
 }

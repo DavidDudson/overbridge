@@ -225,7 +225,7 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     });
     let left = skipped
         .iter()
-        .filter(|id| !kept.contains(**id))
+        .filter(|id| !kept.contains(**id) && !fixed.contains(id))
         .map(|id| {
             json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "not-actioned", "reason": "left-unfixed", "note": SKIPPED_NOTE, "by": "review-outcome" })
         });
