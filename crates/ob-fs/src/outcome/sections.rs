@@ -1,0 +1,113 @@
+//! The review, proposal and pull request sections.
+
+use serde::{Deserialize, Serialize};
+
+use super::{MAX_ITEMS, clipped};
+
+/// The local review of a branch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Review {
+    pub personas: Vec<String>,
+    pub findings: Vec<Finding>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Disposition {
+    Open,
+    Fixed,
+    Dismissed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    pub id: String,
+    pub severity: String,
+    pub disposition: Disposition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// One change put to the user for approval.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Proposal {
+    pub id: u64,
+    pub kind: String,
+    pub file: String,
+    pub why: String,
+    /// `pending`, `approved`, `denied`, `changed`, `edited` or `withdrawn`.
+    pub decision: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Checks {
+    pub passed: u64,
+    pub pending: u64,
+    pub failing: Vec<String>,
+}
+
+/// The branch's pull request, as last read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PullRequest {
+    pub number: u64,
+    pub url: Option<String>,
+    /// `merged`, `closed` or how the open PR stands; absent when only its number is known.
+    pub state: Option<String>,
+    /// GitHub's review decision.
+    pub review: Option<String>,
+    pub checks: Option<Checks>,
+}
+
+impl Review {
+    /// Add a panel's reviewers and findings. A finding already held keeps what became of it.
+    pub fn add(
+        &mut self,
+        personas: impl IntoIterator<Item = String>,
+        findings: impl IntoIterator<Item = (String, String)>,
+    ) {
+        for persona in personas {
+            if !self.personas.contains(&persona) && self.personas.len() < MAX_ITEMS {
+                self.personas.push(persona);
+            }
+        }
+        for (id, severity) in findings {
+            if !self.findings.iter().any(|finding| finding.id == id)
+                && self.findings.len() < MAX_ITEMS
+            {
+                self.findings.push(Finding {
+                    id,
+                    severity,
+                    disposition: Disposition::Open,
+                    reason: None,
+                });
+            }
+        }
+    }
+
+    /// Say what became of finding `id`, when this review holds it.
+    pub fn dispose(&mut self, id: &str, disposition: Disposition, reason: Option<&str>) {
+        for finding in self.findings.iter_mut().filter(|finding| finding.id == id) {
+            finding.disposition = disposition;
+            finding.reason = reason.map(clipped);
+        }
+    }
+}
+
+/// Take `next` over the same proposal, else append it, dropping the oldest past the bound.
+pub(super) fn upsert(held: &mut Vec<Proposal>, next: Proposal) {
+    match held
+        .iter_mut()
+        .find(|old| old.id == next.id && old.file == next.file)
+    {
+        Some(old) => *old = next,
+        None => held.push(next),
+    }
+    let extra = held.len().saturating_sub(MAX_ITEMS);
+
+    held.drain(..extra);
+}

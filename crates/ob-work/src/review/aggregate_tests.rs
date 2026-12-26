@@ -239,6 +239,35 @@ fn a_repo_with_no_earlier_panel_is_recorded_here() {
     assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));
 }
 
+#[test]
+fn a_panel_in_a_worktree_is_counted_in_the_outcome_record() {
+    let (root, mut env, dir) = folder(true);
+    env.root = root.path().canonicalize().expect("root");
+    env.cwd = env.root.join("alpha/app");
+    std::fs::create_dir_all(&env.cwd).expect("worktree");
+    assert!(
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .arg(&env.cwd)
+            .status()
+            .expect("git")
+            .success()
+    );
+
+    assert_eq!(aggregate_run(&env, &dir).0, Exit::Code(0));
+
+    let review = ob_fs::outcome::read(&env.root.join(".overbridge"), "alpha")
+        .expect("read")
+        .expect("record")
+        .layers["app@"]
+        .review
+        .clone()
+        .expect("review");
+
+    assert_eq!(review.findings.len(), 3);
+    assert_ne!(review.personas, Vec::<String>::new());
+}
+
 /// A repo in `root` with `src/auth.ts` committed twice, line 10 changed in between: the two trees.
 fn two_trees(root: &Path) -> (String, String) {
     let git = |args: &[&str]| {

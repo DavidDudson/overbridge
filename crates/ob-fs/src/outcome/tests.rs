@@ -147,6 +147,91 @@ fn an_unreadable_capture_keeps_the_earlier_reference() {
 }
 
 #[test]
+fn a_disposition_lands_on_the_finding_and_a_second_panel_keeps_it() {
+    let meta = tempfile::tempdir().unwrap();
+    let panel = || {
+        update(meta.path(), "w", "app", 1, |layer| {
+            layer.review.get_or_insert_default().add(
+                ["correctness".to_owned()],
+                [("a1".to_owned(), "nit".to_owned())],
+            );
+        })
+        .unwrap();
+    };
+
+    panel();
+    dispose(
+        meta.path(),
+        "w",
+        2,
+        &[("a1", Disposition::Dismissed, Some("by design"))],
+    )
+    .unwrap();
+    panel();
+
+    let review = read(meta.path(), "w").unwrap().unwrap().layers["app@"]
+        .review
+        .clone();
+    assert_eq!(
+        review,
+        Some(Review {
+            personas: vec!["correctness".to_owned()],
+            findings: vec![Finding {
+                id: "a1".to_owned(),
+                severity: "nit".to_owned(),
+                disposition: Disposition::Dismissed,
+                reason: Some("by design".to_owned()),
+            }],
+        })
+    );
+}
+
+#[test]
+fn a_later_pr_read_keeps_the_url_and_takes_the_new_state() {
+    let read = |url: Option<&str>, state: &str| PullRequest {
+        number: 3,
+        url: url.map(str::to_owned),
+        state: Some(state.to_owned()),
+        ..PullRequest::default()
+    };
+    let mut layer = Layer::default();
+
+    layer.pull_request(read(Some("https://example.test/3"), "pending"));
+    layer.pull_request(read(None, "merged"));
+
+    assert_eq!(
+        layer.pr,
+        Some(read(Some("https://example.test/3"), "merged"))
+    );
+}
+
+#[test]
+fn a_decision_lands_on_the_layer_that_first_held_the_proposal() {
+    let meta = tempfile::tempdir().unwrap();
+    let state = |branch: &str| {
+        let text =
+            format!(r#"{{"workspaces":{{"w":{{"repos":{{"app":{{"branch":"{branch}"}}}}}}}}}}"#);
+        fs::write(meta.path().join("state.json"), text).unwrap();
+    };
+    let found = |decision: &str| Proposal {
+        id: 1,
+        kind: "docs".to_owned(),
+        file: "a.md".to_owned(),
+        why: "w".to_owned(),
+        decision: decision.to_owned(),
+    };
+
+    state("one");
+    proposals(meta.path(), "w", 1, &[("app", found("pending"))]).unwrap();
+    state("two");
+    proposals(meta.path(), "w", 2, &[("app", found("approved"))]).unwrap();
+
+    let layers = read(meta.path(), "w").unwrap().unwrap().layers;
+    assert_eq!(layers.keys().collect::<Vec<_>>(), ["app@one"]);
+    assert_eq!(layers["app@one"].proposals, Some(vec![found("approved")]));
+}
+
+#[test]
 fn a_file_over_the_bound_is_not_retained() {
     let meta = tempfile::tempdir().unwrap();
     let over = vec![0; usize::try_from(MAX_FILE_BYTES).unwrap() + 1];
