@@ -20,3 +20,26 @@ pub(crate) trait Clickable: InteractiveElement + Styled {
 }
 
 impl<E: InteractiveElement + Styled> Clickable for E {}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{CursorStyle, div};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_clickable_element_takes_the_pointer_cursor_even_when_selected() {
+        let theme = Theme::darcula();
+
+        for selected in [false, true] {
+            let mut element = div().clickable_unless(selected, &theme);
+
+            assert_eq!(
+                element.style().mouse_cursor,
+                Some(CursorStyle::PointingHand),
+                "{selected}"
+            );
+        }
+    }
+}

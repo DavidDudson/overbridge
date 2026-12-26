@@ -198,6 +198,7 @@ pub(crate) fn work_table(
         let select = Rc::clone(&select);
         work_row(work, theme, &widths, title_at)
             .id(("work-row", index))
+            .clickable_unless(work.line.selected, theme)
             .on_click(move |_, window, cx| select(index, window, cx))
     };
 

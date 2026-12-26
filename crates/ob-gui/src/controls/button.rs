@@ -12,6 +12,8 @@ use super::{paint, ring_token, ringed};
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
+const PRIMARY_HOVER_OPACITY: f32 = 0.8;
+
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,12 +185,18 @@ impl RenderOnce for Button {
         } else {
             text::LABEL
         };
+        // Hull under `PrimaryInk` is unreadable in high contrast, so a primary dims its own fill.
+        let hover_opacity = if self.variant == Variant::Primary && !self.disabled {
+            PRIMARY_HOVER_OPACITY
+        } else {
+            1.0
+        };
         // The library takes a custom variant's hover border from its base colour.
         let variant = ButtonCustomVariant::new(cx)
             .color(colour(look.hover_border))
             .foreground(label)
-            .hover(colour(look.hover_fill))
-            .active(colour(look.hover_fill));
+            .hover(colour(look.hover_fill).opacity(hover_opacity))
+            .active(colour(look.hover_fill).opacity(hover_opacity));
         let content = div()
             .flex()
             .items_center()
