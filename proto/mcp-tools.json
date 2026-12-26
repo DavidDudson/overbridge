@@ -741,6 +741,153 @@
       ],
       "flags": [
         {
+          "name": "prompt",
+          "description": "What the agent does after reading the handoff; else its Next line",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "thaw",
+      "cli": [
+        "thaw"
+      ],
+      "description": "Reopen an iceboxed workspace; its agent resumes from the handoff."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "no-code-mode",
+          "description": "Launch with code mode off",
+          "type": "boolean"
+        },
+        {
+          "name": "chrome",
+          "description": "Launch with Claude in Chrome",
+          "type": "boolean"
+        },
+        {
+          "name": "prompt",
+          "description": "Prompt for the restarted agent",
+          "type": "string"
+        },
+        {
+          "name": "fresh",
+          "description": "Start a new session instead of continuing",
+          "type": "boolean"
+        },
+        {
+          "name": "force",
+          "description": "Stop the agent even mid-turn",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "relaunch",
+      "cli": [
+        "relaunch"
+      ],
+      "description": "Restart a workspace's agent, such as a stuck one. no-code-mode and chrome replace its launch settings; with neither it goes back to config. Refuses a busy agent unless force=true, and an iceboxed workspace (use thaw)."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "wait-inbox",
+          "description": "An inbox event thaws it; unsaved work is kept",
+          "type": "boolean"
+        },
+        {
+          "name": "prune",
+          "description": "Delete the repo's icebox.prune paths (untracked only)",
+          "type": "boolean"
+        },
+        {
+          "name": "drop-worktree",
+          "description": "Remove worktrees, keep branches",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "icebox",
+      "cli": [
+        "icebox"
+      ],
+      "description": "Pause a workspace: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work unless wait-inbox=true."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        },
+        {
+          "name": "model",
+          "description": "Model name or alias, or default to drop the setting. Without model and effort, prints the current one",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "effort",
+          "description": "Effort level, or default",
+          "type": "string"
+        },
+        {
+          "name": "fresh",
+          "description": "Start a new session instead of continuing",
+          "type": "boolean"
+        },
+        {
+          "name": "force",
+          "description": "Stop the agent even mid-turn",
+          "type": "boolean"
+        },
+        {
+          "name": "when-idle",
+          "description": "Apply after the turn in progress ends",
+          "type": "boolean"
+        },
+        {
+          "name": "check",
+          "description": "Only check the model the workspace starts on; give no model or effort",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "model",
+      "cli": [
+        "model"
+      ],
+      "description": "Relaunch a workspace's agent on another model or effort; the setting sticks."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
           "name": "force",
           "description": "Remove despite unsaved work",
           "type": "boolean"

@@ -612,6 +612,146 @@
             }
           },
           {
+            "name": "thaw",
+            "description": "Reopen an iceboxed workspace; its agent resumes from the handoff.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace name [string, e.g. \"ws1\"]"
+                },
+                "prompt": {
+                  "type": "string",
+                  "description": "What the agent does after reading the handoff; else its Next line [string, e.g. \"Start on this\"]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "relaunch",
+            "description": "Restart a workspace's agent, such as a stuck one. no-code-mode and chrome replace its launch settings; with neither it goes back to config. Refuses a busy agent unless force=true, and an iceboxed workspace (use thaw).",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace name [string, e.g. \"ws1\"]"
+                },
+                "no-code-mode": {
+                  "type": "boolean",
+                  "description": "Launch with code mode off [boolean, e.g. true]"
+                },
+                "chrome": {
+                  "type": "boolean",
+                  "description": "Launch with Claude in Chrome [boolean, e.g. true]"
+                },
+                "prompt": {
+                  "type": "string",
+                  "description": "Prompt for the restarted agent [string, e.g. \"Start on this\"]"
+                },
+                "fresh": {
+                  "type": "boolean",
+                  "description": "Start a new session instead of continuing [boolean, e.g. true]"
+                },
+                "force": {
+                  "type": "boolean",
+                  "description": "Stop the agent even mid-turn [boolean, e.g. true]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "icebox",
+            "description": "Pause a workspace: stop apps and checks, write a handoff, close its tab. Claims stay. Refuses unsaved work unless wait-inbox=true.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace name [string, e.g. \"ws1\"]"
+                },
+                "wait-inbox": {
+                  "type": "boolean",
+                  "description": "An inbox event thaws it; unsaved work is kept [boolean, e.g. true]"
+                },
+                "prune": {
+                  "type": "boolean",
+                  "description": "Delete the repo's icebox.prune paths (untracked only) [boolean, e.g. true]"
+                },
+                "drop-worktree": {
+                  "type": "boolean",
+                  "description": "Remove worktrees, keep branches [boolean, e.g. true]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "model",
+            "description": "Relaunch a workspace's agent on another model or effort; the setting sticks.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "type": "string",
+                  "description": "Workspace name [string, e.g. \"ws1\"]"
+                },
+                "model": {
+                  "type": "string",
+                  "description": "Model name or alias, or default to drop the setting. Without model and effort, prints the current one [string]"
+                },
+                "effort": {
+                  "type": "string",
+                  "description": "Effort level, or default [string]"
+                },
+                "fresh": {
+                  "type": "boolean",
+                  "description": "Start a new session instead of continuing [boolean, e.g. true]"
+                },
+                "force": {
+                  "type": "boolean",
+                  "description": "Stop the agent even mid-turn [boolean, e.g. true]"
+                },
+                "when-idle": {
+                  "type": "boolean",
+                  "description": "Apply after the turn in progress ends [boolean, e.g. true]"
+                },
+                "check": {
+                  "type": "boolean",
+                  "description": "Only check the model the workspace starts on; give no model or effort [boolean, e.g. \"build\"]"
+                }
+              },
+              "required": [
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "rm",
             "description": "Remove a workspace and its worktrees; refuses unsaved work unless force=true.",
             "inputSchema": {
