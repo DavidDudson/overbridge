@@ -26,6 +26,7 @@
           "label": "node 1",
           "cpuPct": 2,
           "rssKb": 100,
+          "elapsedSeconds": 7200,
           "children": [
             {
               "pid": 3,
@@ -33,6 +34,7 @@
               "label": "node 3",
               "cpuPct": 50.5,
               "rssKb": 100,
+              "elapsedSeconds": 40,
               "children": []
             },
             {
@@ -41,6 +43,7 @@
               "label": "node 2",
               "cpuPct": 1,
               "rssKb": 100,
+              "elapsedSeconds": 65,
               "children": []
             }
           ]

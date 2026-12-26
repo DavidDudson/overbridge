@@ -1468,7 +1468,9 @@ impl Shell {
         if *key == ViewKey::Apps {
             self.tail_log(cx);
         }
-        if self.tabs.apply(key, body) || suggested || apps {
+        let changed = self.tabs.apply(key, body)
+            && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
+        if changed || suggested || apps {
             cx.notify();
         }
     }
@@ -2209,7 +2211,12 @@ impl Shell {
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
             Event::Read(key @ (ViewKey::Apps | ViewKey::Procs), body) => {
-                let changed = self.apps_read(&key, &body, cx);
+                let changed = if key == ViewKey::Procs {
+                    self.tab_read(&key, body, cx);
+                    false
+                } else {
+                    self.apps_read(&key, &body, cx)
+                };
                 self.tail_log(cx);
                 changed
             }

@@ -8,6 +8,7 @@ use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_history::History;
+use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
@@ -148,6 +149,7 @@ pub struct PerfPane {
     findings: usize,
     by: SessionsBy,
     tables: BTreeMap<(PerfView, usize), TableState>,
+    procs: ProcTree,
     reload: bool,
 }
 
@@ -173,8 +175,8 @@ impl PerfPane {
     }
 
     #[must_use]
-    pub const fn view_keys(&self) -> [ViewKey; 2] {
-        [ViewKey::Perf(self.window), ViewKey::Stats]
+    pub const fn view_keys(&self) -> [ViewKey; 3] {
+        [ViewKey::Perf(self.window), ViewKey::Stats, ViewKey::Procs]
     }
 
     pub const fn show(&mut self, view: PerfView) {
@@ -211,11 +213,27 @@ impl PerfPane {
         std::mem::replace(&mut self.reload, false)
     }
 
+    #[must_use]
+    pub fn all_open(&self) -> Option<bool> {
+        (self.view == PerfView::Procs).then(|| self.procs.all_open())
+    }
+
+    pub fn toggle_all(&mut self) {
+        self.procs.toggle_all();
+    }
+
     pub fn select(&mut self, id: &str) {
+        if self.view == PerfView::Procs {
+            self.procs.click(id);
+            return;
+        }
         self.state().select(id);
     }
 
     pub fn sort_by(&mut self, column: usize) {
+        if self.view == PerfView::Procs {
+            return;
+        }
         if let Some(sheet) = self.sheet() {
             self.state().sort_by(sheet.columns, column);
         }
@@ -282,7 +300,9 @@ impl PerfPane {
     }
 
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
-        if *key == ViewKey::Stats {
+        if *key == ViewKey::Procs {
+            self.procs.refresh(fetch, key) && self.view == PerfView::Procs
+        } else if *key == ViewKey::Stats {
             self.stats.refresh(fetch, key)
         } else {
             *key == ViewKey::Perf(self.window) && self.perf.refresh(fetch, key)
@@ -291,6 +311,9 @@ impl PerfPane {
 
     #[must_use]
     pub fn table(&self) -> Option<Table> {
+        if self.view == PerfView::Procs {
+            return Some(self.procs.table());
+        }
         let Sheet { columns, rows } = self.sheet()?;
         let unsorted = TableState::default();
         let state = self.tables.get(&self.slot()).unwrap_or(&unsorted);
@@ -300,6 +323,9 @@ impl PerfPane {
 
     #[must_use]
     pub fn notes(&self) -> Vec<ViewLine> {
+        if self.view == PerfView::Procs {
+            return self.procs.notes();
+        }
         let (error, waiting) = if self.view == PerfView::Findings {
             (self.stats.error(), self.stats.model().is_none())
         } else {
@@ -348,6 +374,9 @@ impl PerfPane {
 
     #[must_use]
     pub fn footer(&self) -> Vec<ViewLine> {
+        if self.view == PerfView::Procs {
+            return self.procs.footer();
+        }
         if let Some(list) = History::of(self.view) {
             let picked = self
                 .table()
@@ -452,7 +481,11 @@ impl Pane<Vec<ViewLine>> for PerfPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
+        if self.view == PerfView::Procs && self.procs.key(key) == KeyOutcome::Consumed {
+            return KeyOutcome::Consumed;
+        }
         match key_name(key).as_str() {
+            " " | "t" => {}
             "v" => self.view = self.view.next(),
             "w" => {
                 if self.view.windowed() {
@@ -472,6 +505,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                     .checked_rem(FINDINGS.len())
                     .unwrap_or_default();
             }
+            _ if self.view == PerfView::Procs => return KeyOutcome::Ignored,
             _ => {
                 let shown = self
                     .table()
@@ -824,5 +858,19 @@ mod tests {
             (picked, pane.table().and_then(|table| table.selected)),
             (Some(1), Some(1))
         );
+    }
+
+    #[test]
+    fn sort_keys_on_procs_are_left_alone() {
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Procs);
+
+        for name in ["<", ">", "S"] {
+            let key = Key {
+                name: name.to_owned(),
+                modifiers: Modifiers::NONE,
+            };
+            assert_eq!(pane.key(&key), KeyOutcome::Ignored, "{name}");
+        }
     }
 }
