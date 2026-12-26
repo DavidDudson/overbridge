@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::TurnSummary;
 
+pub mod check_queue;
 mod figure;
 pub mod perf;
 

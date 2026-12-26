@@ -187,6 +187,17 @@
         "externalWaitMs": 0
       }
     ],
+    "tasks": [
+      {
+        "ws": "alpha",
+        "left": 2,
+        "blocked": 1,
+        "acsMet": 3,
+        "acsSkipped": 1,
+        "acsOpen": 2,
+        "removed": false
+      }
+    ],
     "reclaims": [
       {
         "ws": "beta",

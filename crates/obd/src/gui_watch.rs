@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 9] = [
+const WATCHED_DIRS: [&str; 10] = [
     "",
     "agent",
+    "check-queue",
     "inbox",
     "decorators",
     "propose",
@@ -96,6 +97,9 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
         "top" | "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "propose" if agent_workspace(name).is_some() => vec!["proposals".to_owned()],
         "requests" if name.strip_suffix(".json").is_some() => vec!["requests".to_owned()],
+        "check-queue" if name == "order.state" || name.strip_suffix(".json").is_some() => {
+            vec!["checks".to_owned()]
+        }
         // a review workspace is named after its repo, which may hold a dot
         "review-held" => name.strip_suffix(".json").map_or_else(Vec::new, |ws| {
             let held = (!ws.is_empty() && !ws.starts_with('.')).then(|| format!("held:{ws}"));
@@ -446,6 +450,9 @@ mod tests {
     #[case("propose", "ws1.json.tmp", &[])]
     #[case("requests", "r1.json", &["requests"])]
     #[case("requests", "r1.tmp", &[])]
+    #[case("check-queue", "000000000000001-2.json", &["checks"])]
+    #[case("check-queue", "order.state", &["checks"])]
+    #[case("check-queue", ".order.state.tmp", &[])]
     #[case("top", "ws1.json", &["sidebar"])]
     #[case("decorators", "a.b.json", &["sidebar"])]
     #[case("decorators", "a.started.json", &[])]

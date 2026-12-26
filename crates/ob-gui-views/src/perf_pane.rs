@@ -7,6 +7,7 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_dashboard::{Dashboard, dashboard};
 use crate::perf_history::{CallFilter, History};
 use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
@@ -147,6 +148,7 @@ pub struct PerfPane {
     perf: Slot<Perf>,
     stats: Slot<Stats>,
     findings: usize,
+    section: usize,
     by: SessionsBy,
     calls: CallFilter,
     tables: BTreeMap<(PerfView, usize), TableState>,
@@ -309,6 +311,43 @@ impl PerfPane {
         })
     }
 
+    #[must_use]
+    pub fn dashboard(&self) -> Option<Dashboard> {
+        if self.view != PerfView::Dashboard {
+            return None;
+        }
+
+        self.perf.model().map(dashboard)
+    }
+
+    #[must_use]
+    pub fn section(&self) -> usize {
+        let count = self.dashboard().map_or(0, |found| found.sections.len());
+
+        self.section.min(count.saturating_sub(1))
+    }
+
+    fn dashboard_key(&mut self, name: &str) -> bool {
+        let at = self.section();
+        match name {
+            "j" | "down" => self.section = at.saturating_add(1),
+            "k" | "up" => self.section = at.saturating_sub(1),
+            "g" => self.section = 0,
+            "G" => self.section = usize::MAX,
+            "enter" => {
+                if let Some(view) = self
+                    .dashboard()
+                    .and_then(|found| found.sections.get(at).and_then(|section| section.opens))
+                {
+                    self.view = view;
+                }
+            }
+            _ => return false,
+        }
+
+        true
+    }
+
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
         if *key == ViewKey::Procs {
             self.procs.refresh(fetch, key) && self.view == PerfView::Procs
@@ -361,6 +400,16 @@ impl PerfPane {
             let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
             return none
                 .then_some("no samples yet. The server records every perf.usage-interval-seconds");
+        }
+        if self.view == PerfView::Dashboard {
+            if waiting {
+                return errors.is_empty().then_some("reading the history");
+            }
+            return self
+                .dashboard()?
+                .tiles
+                .is_empty()
+                .then_some("no history yet. It fills as Claude and checks run");
         }
         if !matches!(self.view, PerfView::Findings | PerfView::Sessions) {
             return Some("not in the window yet: see ob perf");
@@ -494,6 +543,10 @@ impl Pane<Vec<ViewLine>> for PerfPane {
         if self.view == PerfView::Procs && self.procs.key(key) == KeyOutcome::Consumed {
             return KeyOutcome::Consumed;
         }
+        if self.view == PerfView::Dashboard && self.dashboard_key(&key_name(key)) {
+            return KeyOutcome::Consumed;
+        }
+
         match key_name(key).as_str() {
             " " | "t" => {}
             "v" => self.view = self.view.next(),
@@ -550,6 +603,14 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                 .map(|row| ViewLine::plain(format!("{}  {}", row.label, row.text), Token::Ink)),
         );
         out.extend(self.footer());
+        if let Some(found) = self.dashboard() {
+            let at = self.section();
+            out.extend(found.sections.iter().enumerate().map(|(index, section)| {
+                let mut line = ViewLine::plain(section.title.clone(), Token::Ink);
+                line.selected = index == at;
+                line
+            }));
+        }
 
         out
     }
@@ -649,6 +710,25 @@ mod tests {
         let changed = pane.refresh(&fetch, &ViewKey::Perf(PerfWindow::Hour));
 
         assert_eq!((changed, fetch.0.borrow().len()), (false, 0));
+    }
+
+    #[test]
+    fn enter_opens_the_full_view_of_the_picked_section() {
+        const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+        let mut pane = PerfPane::default();
+        let fetch = Canned(PERF.to_owned());
+        pane.refresh(&fetch, &ViewKey::Perf(pane.window()));
+
+        press(&mut pane, "enter");
+        let first = pane.view_shown();
+        pane.show(PerfView::Dashboard);
+        press(&mut pane, "j");
+        press(&mut pane, "enter");
+
+        assert_eq!(
+            (first, pane.view_shown(), pane.section()),
+            (PerfView::Sessions, PerfView::Dashboard, 1)
+        );
     }
 
     #[test]

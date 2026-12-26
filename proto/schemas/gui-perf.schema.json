@@ -312,6 +312,13 @@
         },
         "summary": {
           "$ref": "#/$defs/PerfSummary"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PerfTask"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -1334,6 +1341,41 @@
         "count",
         "ms",
         "meanMs"
+      ],
+      "type": "object"
+    },
+    "PerfTask": {
+      "properties": {
+        "acsMet": {
+          "type": "number"
+        },
+        "acsOpen": {
+          "type": "number"
+        },
+        "acsSkipped": {
+          "type": "number"
+        },
+        "blocked": {
+          "type": "number"
+        },
+        "left": {
+          "type": "number"
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "left",
+        "blocked",
+        "acsMet",
+        "acsSkipped",
+        "acsOpen",
+        "removed"
       ],
       "type": "object"
     },
