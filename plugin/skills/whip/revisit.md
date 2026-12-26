@@ -8,8 +8,8 @@ Where it runs and `--dry-run` are as in `SKILL.md`. The orchestrator guard block
 
 ## 1. Inventory
 
-```sh
-overbridge ahead --json       # live workspaces whose HEAD holds commits origin/<default> lacks
+```text
+mcp__overbridge__ahead {}  # live workspaces whose HEAD holds commits origin/<default> lacks
 ```
 
 Each row has `ws`, `repo`, `branch`, `session`, `ahead`, `behind`, `subjects`, `lastCommit`, `pr` and `dirty`. `session` is the Claude session name, equal to the workspace name. `behind` is how far main has moved. `subjects` are newest first. `pr` is present when recorded.

@@ -4,7 +4,7 @@ Where comments need approval, add none while you work. The one exception is a TO
 
 ## 1. Gate
 
-Run `overbridge ship prepare`. When `approvals.comments` is not `true`, stop: say the step does not apply and change nothing. (`propose_add_comments` itself does not check this: the gate is yours.)
+Call `mcp__overbridge__ship_prepare {}`. When `approvals.comments` is not `true`, stop: say the step does not apply and change nothing. (`propose_add_comments` itself does not check this: the gate is yours.)
 
 Run it only after the checks pass, and never on a branch whose diff is empty.
 

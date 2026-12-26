@@ -6,16 +6,16 @@ requires: gh-stack
 
 # Working in an overbridge workspace
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 `overbridge` binds each session it launches to one workspace (`$OVERBRIDGE_NAME`). The guard hook enforces this.
 
 ## Orient first
 
-```sh
-overbridge whoami          # workspace name
-overbridge status          # repos in this workspace: claimed branch, PR, actual head, dirty, `from <branch>` after a re-bind
-overbridge status --all    # every workspace (read-only view of other claims)
+```text
+mcp__overbridge__whoami {}             # workspace name
+mcp__overbridge__status {}             # repos in this workspace: claimed branch, PR, actual head, dirty, `from <branch>` after a re-bind
+mcp__overbridge__status {"all": true}  # every workspace (read-only view of other claims)
 ```
 
 Each subdirectory of the workspace is a git worktree of one repo. A workspace can start empty:
@@ -39,11 +39,11 @@ Each subdirectory of the workspace is a git worktree of one repo. A workspace ca
 
 Always use `overbridge checkout`. It fetches, checks the claim, switches and records it.
 
-```sh
-overbridge checkout <repo> <branch>     # existing local/remote branch, or new branch off origin/<default>
-overbridge checkout <repo> #123         # PR by number (fork PRs land on local branch pr-123)
-overbridge checkout <repo> <pr-url>
-overbridge checkout <branch>            # repo omitted when the workspace has exactly one repo
+```text
+mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}                                                            # existing local/remote branch, or new branch off origin/<default>
+mcp__overbridge__checkout {"repo": "<repo>", "ref": "#123"}           # PR by number (fork PRs land on local branch pr-123)
+mcp__overbridge__checkout {"repo": "<repo>", "ref": "<pr-url>"}
+mcp__overbridge__checkout {"ref": "<branch>"}                                                                              # repo omitted when the workspace has exactly one repo
 ```
 
 Discard file changes with `git restore <path>`.
@@ -61,20 +61,22 @@ These commands cover what the guard would otherwise block. Each acts for this wo
 ```sh
 overbridge repo unlock [repo]               # git says index.lock exists and none of your gits runs: removes that one file once it is 60 s old
 overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or compare a rev; prints its path. `ls`, `rm <path>`; removed with the workspace
-overbridge pr receipts <repo> receipts.json    # check (--check) or publish a PR's evidence (pr-artifacts: true)
-overbridge pr body --check --type fix --body "<body>"   # validate a PR body against the template
-overbridge pr request-reviews [repo]        # ask Copilot and CodeRabbit once; prints what was requested or why not
-overbridge handoff latest [--list]          # newest handoff and drift per repo; also handoff new, handoff picked-up
-overbridge pr reply <thread-id> --body t    # a bot's review thread on your PR (see pickup); `pr resolve <thread-id>`
+```
+```text
+mcp__overbridge__pr_receipts {"repo": "<repo>", "manifest": "receipts.json"}  # check (--check) or publish a PR's evidence (pr-artifacts: true)
+mcp__overbridge__pr_body {"check": true, "type": "fix", "body": "<body>"}     # validate a PR body against the template
+mcp__overbridge__pr_request_reviews {"repo": "<repo>"}                        # repo optional; ask Copilot and CodeRabbit once; prints what was requested or why not
+mcp__overbridge__handoff_latest {}                                            # "list": true for the last five; newest handoff and drift per repo; also handoff new, handoff picked-up
+mcp__overbridge__pr_reply {"thread": "<thread-id>", "body": "t"}              # a bot's review thread on your PR (see pickup); `pr resolve <thread-id>`
 ```
 
 A refusal says why (a git is running, the lock is too young, a person wrote in the thread). Do not work around it: wait, or tell the user.
 
 ## Done with a branch
 
-```sh
-overbridge release <repo>   # detaches the worktree in place and frees the claim
-overbridge cleanup mark --reason "<why>" [--items a,b]   # ended with no PR (split, tickets filed, spike, duplicate, blocked): recommend removal
+```text
+mcp__overbridge__release {"repo": "<repo>"}                        # detaches the worktree in place and frees the claim
+mcp__overbridge__cleanup_mark {"reason": "<why>", "items": "a,b"}  # items optional; ended with no PR (split, tickets filed, spike, duplicate, blocked): recommend removal
                                                          # (`release --cleanup --reason ...` does both; a commit, push or PR clears the mark)
 ```
 

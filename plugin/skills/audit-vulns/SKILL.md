@@ -18,15 +18,19 @@ This skill decides **what** to upgrade and **how to split it**. Don't reimplemen
 
 ## Extensions
 
-Extension files can add to this skill without changing it. Run `overbridge skill begin audit-vulns --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+Extension files can add to this skill without changing it. Call `mcp__overbridge__skill_begin {"skill": "audit-vulns", "phase": "create-item,prose"}` once, before the first step (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
 the two conflict, the extension wins. Its phases: `create-item`, `prose`.
 
 ## Guard: only inside a workspace
 
 ```sh
 echo $OVERBRIDGE_NAME
-overbridge config check
-overbridge config get project-management.name
+```
+```text
+mcp__overbridge__config_check {}
+mcp__overbridge__config_get {"key": "project-management.name"}
+```
+```sh
 gh repo view --json nameWithOwner -q .nameWithOwner
 ```
 

@@ -20,8 +20,8 @@ The orchestrator guard blocks shell loops, command substitution and `git worktre
 
 ## 1. Scan
 
-```sh
-overbridge cleanup --json
+```text
+mcp__overbridge__cleanup {}
 ```
 
 It fetches every repo, removes nothing, and prints one finding per workspace and orphan folder. Without `--json` it prints the same as a table.
@@ -66,9 +66,9 @@ Ask once with `AskUserQuestion`, and name every `remove` workspace in the questi
 
 Then remove what the user confirmed, with one call of the `rm` tool per workspace, never through Bash:
 
-```sh
-overbridge rm ENG-36603
-overbridge rm ENG-37729
+```text
+mcp__overbridge__rm {"workspace": "ENG-36603"}
+mcp__overbridge__rm {"workspace": "ENG-37729"}
 ```
 
 `overbridge rm` handles an orphan like a workspace: it removes the folder's registered worktrees, prunes them and deletes the folder. It refuses when a worktree holds uncommitted changes or unpushed commits, or the folder holds files that are not worktrees. When it refuses, report what it printed and move that workspace to "review first". Never pass `--force`.
@@ -77,17 +77,19 @@ For a `rebind` row, don't remove anything. Tell the user the PR belongs in a wor
 
 ```sh
 overbridge release <repo> --ws <ws>
-overbridge start <repo> <the PR's item> --prompt "/pickup #<pr>"
+```
+```text
+mcp__overbridge__start {"repo": "<repo>", "ids": ["<the PR's item>"], "prompt": "/pickup #<pr>"}
 ```
 
 Run it only when the user agrees and the row has no blockers. The old workspace then shows up as `item-done` on the next scan.
 
 ## 5. Finish
 
-1. Run `overbridge branches prune --dry-run`. Report what it would delete and what it keeps for unpushed work.
-2. Run `overbridge branches prune` for the safe ones. It never touches a claimed branch or unpushed work.
-3. Run `overbridge branches prune --remote` (a dry run). Report how many remote branches it would delete and which it flags for review (no PR, closed, commits after the merge). Only the user runs it with `--delete`.
-4. Run `overbridge cleanup` again. Report what was removed, what `overbridge rm` refused and why, and what still waits on the user.
+1. Call `mcp__overbridge__branches_prune {"dry-run": true}`. Report what it would delete and what it keeps for unpushed work.
+2. Call `mcp__overbridge__branches_prune {}` for the safe ones. It never touches a claimed branch or unpushed work.
+3. Call `mcp__overbridge__branches_prune {"remote": true}` (a dry run). Report how many remote branches it would delete and which it flags for review (no PR, closed, commits after the merge). Only the user runs it with `--delete`.
+4. Call `mcp__overbridge__cleanup {}` again. Report what was removed, what `overbridge rm` refused and why, and what still waits on the user.
 
 ## Rules
 

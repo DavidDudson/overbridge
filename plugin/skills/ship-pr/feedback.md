@@ -1,7 +1,7 @@
 # 11. Request Copilot and CodeRabbit
 
-```sh
-overbridge pr request-reviews [repo] [--pr n]
+```text
+mcp__overbridge__pr_request_reviews {"repo": "<repo>", "pr": "<n>"}  # pr, repo optional
 ```
 
 It asks Copilot once, and comments for a CodeRabbit review once, only on a draft CodeRabbit has not answered. For each it returns `requested` and `why`. Record both in the report. A quota, skip or pause is never a failure of the PR.

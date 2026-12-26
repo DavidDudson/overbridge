@@ -10,7 +10,7 @@ If it is missing, tell the user to run `gh extension install github/gh-stack` (i
 
 Use the `gh-stack` skill for the non-interactive flags, the rebase and conflict flow, and merging; this file adds what overbridge needs.
 
-**A claim covers the whole stack.** `overbridge checkout <repo> '#<pr>'` pulls an existing stack and claims every layer. Never `gh stack checkout` or `gh stack trunk` (both blocked). Run `overbridge pr <repo>` after submitting and after moving between layers. If `overbridge checkout` refuses a branch or PR claimed by another workspace, stop and tell the user. A workspace opened with `overbridge start <repo> --stack <id>...` already holds a local stack with one empty-diff layer per item (bottom first). Fill each layer in order and `gh stack up` to the next, rather than `gh stack add`.
+**A claim covers the whole stack.** `overbridge checkout <repo> '#<pr>'` pulls an existing stack and claims every layer. Never `gh stack checkout` or `gh stack trunk` (both blocked). Call `mcp__overbridge__pr_record {"repo": "<repo>"}` after submitting and after moving between layers. If `overbridge checkout` refuses a branch or PR claimed by another workspace, stop and tell the user. A workspace opened with `overbridge start <repo> --stack <id>...` already holds a local stack with one empty-diff layer per item (bottom first). Fill each layer in order and `gh stack up` to the next, rather than `gh stack add`.
 
 **Every layer of a stack lives in this workspace.** Never suggest a new workspace, tab or `overbridge start` for another layer. Add it with `gh stack add` (or `gh stack up` when it exists) and carry on here. When another workspace claims the stack's base branch, it owns the lower layers: stop and tell the user which one.
 
@@ -45,9 +45,9 @@ BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
 
 `gh stack init` and `gh stack link` adopt each local branch as it stands, and `gh stack push` force-pushes every branch. A local copy of a lower branch that is behind origin overwrites the real branch, and GitHub closes the PR as having no commits. Before `init`, `link`, `add`, `push` or `submit`, run, from the head's worktree:
 
-```sh
-overbridge stack verify --fix                     # every layer below the head, from its local stack
-overbridge stack verify --fix --below a,b         # no stack yet (before `init`/`link`): name the branches, bottom first
+```text
+mcp__overbridge__stack_verify {"fix": true}                  # every layer below the head, from its local stack
+mcp__overbridge__stack_verify {"fix": true, "below": "a,b"}  # no stack yet (before `init`/`link`): name the branches, bottom first
 ```
 
 It fetches, then takes each lower branch bottom first:

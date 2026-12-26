@@ -28,10 +28,10 @@ Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) 
 
 Item id and header:
 
-```bash
-overbridge item from-branch                 # id named by the current branch, or null (unresolved: see step 3 above)
-overbridge item view <id>                   # {id,title,url}
-overbridge config get project-management.name
+```text
+mcp__overbridge__item_from_branch {}                            # id named by the current branch, or null (unresolved: see step 3 above)
+mcp__overbridge__item_view {"id": "<id>"}                       # {id,title,url}
+mcp__overbridge__config_get {"key": "project-management.name"}
 ```
 
 Item AC: `item view` carries only `{id,title,url}`, so read the body (acceptance criteria, Background/Goal for intent, comments) with the provider CLI picked by `project-management.name`:

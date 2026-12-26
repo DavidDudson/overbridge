@@ -37,7 +37,7 @@ Show the items, the dependencies (marking the ones you proposed) and the mode. A
 ]}
 ```
 
-Write it in your scratch folder, then run `overbridge armada create <name> --mode <mode> --file <path>` and pass on any warning it prints.
+Write it in your scratch folder, then call `mcp__overbridge__armada_create {"name": "<name>", "mode": "<mode>", "file": "<path>"}` and pass on any warning it prints.
 
 ## 5. Afterwards
 

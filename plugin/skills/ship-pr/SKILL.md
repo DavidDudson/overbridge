@@ -6,7 +6,7 @@ requires: gh-stack
 
 # Ship a PR from a workspace
 
-> Prerequisites: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisites: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 >
 > You also need the `overbridge-review` plugin for `mob-review`, unless `overbridge config get review.ship-pr` (run from the repo directory) prints `false`. If it is missing, stop and tell the user to install it or set `review.ship-pr: false` in `overbridge.yml`.
 
@@ -14,7 +14,7 @@ Run everything from the repo directory on the claimed branch. Discard file chang
 
 ## Extensions
 
-Before the first step, run `overbridge skill begin ship-pr --phase commit,screenshots,pr-body,post-pr,prose` once (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
+Before the first step, call `mcp__overbridge__skill_begin {"skill": "ship-pr", "phase": "commit,screenshots,pr-body,post-pr,prose"}` once (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
 
 ## Run to completion
 
@@ -35,8 +35,8 @@ Every "ask" below goes through `AskUserQuestion`. It applies only then, or when 
 
 ## 1. Check state
 
-```sh
-overbridge ship prepare
+```text
+mcp__overbridge__ship_prepare {}
 ```
 
 One JSON blob for steps 1 and 2:
@@ -55,7 +55,7 @@ One JSON blob for steps 1 and 2:
 - `preCommit` (step 5a): absent when commits run the repo's pre-commit hook.
 - `errors`: reads that failed. When it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them.
 
-Confirm `claimed` is true (not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR. It must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
+Confirm `claimed` is true (not `detached`, not `onDefault`). On the default branch or detached, ask for a branch name and call `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR. It must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
 **Stack policy.** `overbridge stack policy` prints the repo's `stack` rules. Add `--layers <branch>:<lines>:<files>[:independent],...` (sizes from `overbridge review plan`) for the `plan` and `steps` to build. They say what stays one PR with commits and what merges into a neighbour. They also say what must split, and which layers are siblings on the default branch. Never pick sizes or depth yourself. Style `branch`: plain branches, each PR based on the layer below, no `gh stack`. Style `none`: one PR per branch on the default branch, merging it in on conflict. A `plan.refused` or exit 1 is a stop: say why.
 
@@ -123,7 +123,7 @@ Read `receipts.md` now. Every run. Capture what the change owes and run its `--c
 
 Post the pre-push report (step 3, plus any missing receipt) first. With anything still unmet, do not push.
 
-Plain branch: `git push -u origin HEAD`. Stacked branch: run `overbridge stack verify` (`stacked.md` → Line up the lower branches) first, then `gh stack push`. If a PR already exists for the branch, pushing updated it; skip creation.
+Plain branch: `git push -u origin HEAD`. Stacked branch: call `mcp__overbridge__stack_verify {}` (`stacked.md` → Line up the lower branches) first, then `gh stack push`. If a PR already exists for the branch, pushing updated it; skip creation.
 
 ## 7. Publish receipts
 

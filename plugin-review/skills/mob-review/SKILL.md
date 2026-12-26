@@ -6,13 +6,13 @@ requires: gh-stack
 
 # Mob Review: staff-engineer review panel
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 Spawn every in-scope `persona-*` reviewer (narrow, non-overlapping specialists) in parallel over one diff, then aggregate their findings into one ranked report.
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge skill begin mob-review --phase panel` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where the two conflict, the extension wins. Its phases: `panel`.
+At each step marked `ext: <phase>`, call `mcp__overbridge__skill_begin {"skill": "mob-review", "phase": "panel"}` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where the two conflict, the extension wins. Its phases: `panel`.
 
 
 ## Stages
@@ -56,7 +56,7 @@ A review environment (a workspace named `review-<repo>-<n>`, started with a prom
 
 1. Skip Step 6 even though the branch is not yours to fix: edit, commit, push and post nothing.
 2. Write `<SCRATCH>/notes.json`: `{"does": "<two or three sentences: what the PR does>", "checked": [{"check": "<what you checked>", "result": "<what you found>", "ok": true}], "skim": "<which files or lines are safe to skim, and why>"}`. List only checks the panel or you did, with `ok: false` where one found a gap. Leave `skim` empty when nothing is safe to skim.
-3. Run `overbridge review hold <SCRATCH> --summary "<two or three sentences: the panel's overall take>"`. The summary is posted as the review's body; `notes.json` is never posted. It keeps the findings for the user, who toggles, approves or posts them from the sidebar and the reviews table of `@prs`.
+3. Call `mcp__overbridge__review_hold {"dir": "<SCRATCH>", "summary": "<two or three sentences: the panel's overall take>"}`. The summary is posted as the review's body; `notes.json` is never posted. It keeps the findings for the user, who toggles, approves or posts them from the sidebar and the reviews table of `@prs`.
 4. Stop. Never run `gh pr review`, `gh pr comment` or `gh api` writes: `overbridge review post` is the only way feedback leaves, and the user triggers it.
 
 ## Notes

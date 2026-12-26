@@ -11,7 +11,7 @@ Turn one big branch into a stack of smaller PRs, one slice per layer. The `-pres
    git branch -f "${SRC}-presplit-backup" HEAD
    ```
    Tell the user the backup branch name. Keep it until they say the stack is good.
-2. **Get the plan.** Use the user's plan if they gave one (layers and which files go where). Otherwise propose bottom→top slices yourself, with branch names, per-slice file scope and dependency order (`overbridge review plan` gives the changed-line count as `size`). Put groundwork (types, helpers, refactors) at the bottom and behaviour on top; a lower layer never imports from a higher one. Then run `overbridge stack policy --layers <branch>:<lines>:<files>,...` over them. Build its `plan` (slices merged, split or squashed to `max-depth`) and `steps`, not your own sizes.
+2. **Get the plan.** Use the user's plan if they gave one (layers and which files go where). Otherwise propose bottom→top slices yourself, with branch names, per-slice file scope and dependency order (`overbridge review plan` gives the changed-line count as `size`). Put groundwork (types, helpers, refactors) at the bottom and behaviour on top; a lower layer never imports from a higher one. Then call `mcp__overbridge__stack_policy {"layers": "<branch>:<lines>:<files>,..."}` over them. Build its `plan` (slices merged, split or squashed to `max-depth`) and `steps`, not your own sizes.
 3. **Normalise to file boundaries.** Each layer owns a **disjoint set of whole files**. A plan that needs two layers to touch the same file is a hunk-level split. Keep those files in one layer, or tell the user that layer needs manual `git add -p` staging. Every changed file lands in exactly one layer, verified against `git diff --merge-base "$BASE_REF" HEAD --name-only`.
 4. **State** the layers, branch names, file→layer map and the resulting diagram, then build.
 5. **Build bottom→top.** Check paths out of the source with `git restore`, which the guard allows, not `git checkout <ref> -- <path>`. `git restore --source` cannot record a deletion, so this helper removes what the source deleted:
@@ -27,8 +27,10 @@ Turn one big branch into a stack of smaller PRs, one slice per layer. The `-pres
    }
    ```
    Renames are a delete plus an add: put both paths in the same layer.
+   ```text
+   mcp__overbridge__checkout {"repo": "<repo>", "ref": "<L1-branch>"}  # new branch from origin/<default>; the claim moves from SRC to L1
+   ```
    ```sh
-   overbridge checkout <repo> "<L1-branch>"     # new branch from origin/<default>; the claim moves from SRC to L1
    gh stack init                                 # adopt L1 as the bottom of a new stack (see the gh-stack skill for flags)
    bring_in <L1 files>
    git commit -m "<type>(<scope>): <L1 summary>"
@@ -45,5 +47,5 @@ Turn one big branch into a stack of smaller PRs, one slice per layer. The `-pres
    git diff "<Ln-branch>" "$SRC" --stat     # expect empty
    ```
    Non-empty means a file was missed or misassigned. Fix the layer before submitting; never open PRs on an incomplete split.
-7. **Submit.** Run `mob-review` (step 5) on each layer, bottom first, against the layer below. When it commits fixes on a layer, run `gh stack rebase --upstack` from that layer before reviewing the next. The step 6 tree check no longer holds once fixes land. Then run step 5a on each layer when `preCommit` is set. Then run the lower-branch checks from `stacked.md` when the stack sits on an existing branch. Then run `gh stack push` and `gh stack submit --auto`. Fill every layer's description from the template, scoped to that layer. Run `overbridge pr <repo>`. Report the bottom→top list of PR links, which is the base of which, and that the bottom PR merges first.
+7. **Submit.** Run `mob-review` (step 5) on each layer, bottom first, against the layer below. When it commits fixes on a layer, run `gh stack rebase --upstack` from that layer before reviewing the next. The step 6 tree check no longer holds once fixes land. Then run step 5a on each layer when `preCommit` is set. Then run the lower-branch checks from `stacked.md` when the stack sits on an existing branch. Then run `gh stack push` and `gh stack submit --auto`. Fill every layer's description from the template, scoped to that layer. Call `mcp__overbridge__pr_record {"repo": "<repo>"}`. Report the bottom→top list of PR links, which is the base of which, and that the bottom PR merges first.
 8. Request Copilot and, where the repo uses it, CodeRabbit (step 11) on each PR, bottom first. Then stop: the watch follows every PR of the split.

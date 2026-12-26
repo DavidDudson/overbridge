@@ -6,7 +6,7 @@ requires: gh-stack
 
 # Update the branch from main
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 Sync when the user asks, the branch conflicts with the default branch, the branch needs a change that landed there, or GitHub blocks the merge until it is up to date (merge state `BEHIND`). Being behind alone is not a reason: say so and stop.
 
@@ -27,7 +27,7 @@ gh stack rebase     # rebase the whole stack on the latest default branch
 gh stack push       # push every layer with a lease
 ```
 
-Before any of those writes, run `overbridge stack verify --fix`. A stale local copy of a lower layer gets force-pushed over origin, and GitHub closes its PR. The command lines each lower layer up with origin and stops on a divergence (`ship-pr`'s `stacked.md` has the detail).
+Before any of those writes, call `mcp__overbridge__stack_verify {"fix": true}`. A stale local copy of a lower layer gets force-pushed over origin, and GitHub closes its PR. The command lines each lower layer up with origin and stops on a divergence (`ship-pr`'s `stacked.md` has the detail).
 
 ## 1. Sync
 
@@ -38,11 +38,11 @@ When the branch has a PR, read its cached status first. `overbridge pr status` g
 
 `base.known: false` (not measured) says nothing; carry on.
 
-```sh
-overbridge sync-main              # per sync.strategy, merge when unset
-overbridge sync-main --merge      # merge
-overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
-overbridge sync-main --check      # the three facts only
+```text
+mcp__overbridge__sync_main {}                # per sync.strategy, merge when unset
+mcp__overbridge__sync_main {"merge": true}   # merge
+mcp__overbridge__sync_main {"rebase": true}  # rebase, behind a <branch>-pre-rebase-backup ref
+mcp__overbridge__sync_main {"check": true}   # the three facts only
 ```
 
 Before a rebase, run `sync-main --check`. It changes no branch and reports three facts, which every run also carries. A fact it cannot read is `false`.
@@ -124,8 +124,8 @@ When `approvals.comments` is `true` (`overbridge ship prepare`) and resolving a 
 
 Then confirm the PR is mergeable:
 
-```sh
-overbridge pr context --fresh     # merge state and conflict facts for the pushed head, read live
+```text
+mcp__overbridge__pr_context {"fresh": true}  # merge state and conflict facts for the pushed head, read live
 ```
 
 `BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it.

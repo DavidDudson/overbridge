@@ -4,12 +4,12 @@ Nothing waits on CI: after a push, end the turn. overbridge's watch follows ever
 
 Use this file when the watch woke you for failed CI, or when you need the checks once:
 
-```sh
-overbridge pr checks <repo> --pr <pr>   # the pr_checks tool: one read, never a loop
-overbridge pr context <repo> --pr <pr>  # each failing check with its log tail, from the cached bundle
+```text
+mcp__overbridge__pr_checks {"repo": "<repo>", "pr": "<pr>"}   # the pr_checks tool: one read, never a loop
+mcp__overbridge__pr_context {"repo": "<repo>", "pr": "<pr>"}  # each failing check with its log tail, from the cached bundle
 ```
 
-`<repo>` is the name `overbridge status` shows. On a stack, the watch's task names the layer that failed. Move to it with `gh stack up` or `gh stack down`, then run `overbridge pr <repo>` so the claim follows the layer.
+`<repo>` is the name `overbridge status` shows. On a stack, the watch's task names the layer that failed. Move to it with `gh stack up` or `gh stack down`, then call `mcp__overbridge__pr_record {"repo": "<repo>"}` so the claim follows the layer.
 
 - **Gates** are checks that wait for a person (a policy or approval bot, a visual-review check). `ci.gates` in the root `config.yml` lists them as regexes, and `overbridge pr status` reports them apart. Identify new ones by name, and tell the user which you are treating as gates and to add them to `ci.gates`. A pending gate is not a failure: hand the user its link and say it needs their approval. Never rerun it.
 

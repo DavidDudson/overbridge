@@ -9,7 +9,7 @@ A handoff is a markdown file the previous session wrote before it was cleared: w
 
 ## Extensions
 
-Extension files can add to this skill without changing it. Run `overbridge skill begin read-handoff --phase write,resume` once, first, whether reading or writing a handoff. It also checks prereqs and returns the workspace, claims and config. `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step marked `ext: <phase>` as well as this skill. If `ok` is false, say `error` in one line and carry on without extension text. This departs from the other skills, which stop. `thaw`, `relaunch` and an unblocked workspace start every agent on `read-handoff`, often with nobody watching. So it must not stall on a missing prerequisite. Where the two conflict, the extension wins. Its phases:
+Extension files can add to this skill without changing it. Call `mcp__overbridge__skill_begin {"skill": "read-handoff", "phase": "write,resume"}` once, first, whether reading or writing a handoff. It also checks prereqs and returns the workspace, claims and config. `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step marked `ext: <phase>` as well as this skill. If `ok` is false, say `error` in one line and carry on without extension text. This departs from the other skills, which stop. `thaw`, `relaunch` and an unblocked workspace start every agent on `read-handoff`, often with nobody watching. So it must not stall on a missing prerequisite. Where the two conflict, the extension wins. Its phases:
 - `write`: handoffs an agent writes; it adds sections and rules to `HANDOFF-FORMAT.md`. It does not cover the ones `icebox` and `relaunch` write.
 - `resume`: reading one; checks or steps once the drift check in Step 3 passes.
 
@@ -19,15 +19,15 @@ A section a `write` extension adds may be missing from a handoff, so treat such 
 
 Accept an optional argument: `--list`, or `--then <request>`. `overbridge thaw --prompt` passes `--then` when someone asked the thawed workspace for something. Check for `--then` first: everything after it is the request, word for word, even when it contains `--list`.
 
-```sh
-overbridge handoff latest
+```text
+mcp__overbridge__handoff_latest {}
 ```
 
 It reads only this workspace's handoffs and returns `handoff` (`path`, `old`, `pickedUp`, `next`), an overall `verdict`, and each repo's `verdict` with `why`. Never read or act on another workspace's handoff.
 
 ## Step 2: Decide whether to use it
 
-With `--list`, run `overbridge handoff latest --list`, show the five entries, then stop.
+With `--list`, call `mcp__overbridge__handoff_latest {"list": true}`, show the five entries, then stop.
 
 If `handoff` is null, say so and stop. Don't rebuild the context from git history unprompted. Offer `pickup` or `overbridge status` instead.
 
@@ -48,8 +48,8 @@ Read the whole file, then act on `verdict`:
 
 ## Step 4: Mark it picked up
 
-```sh
-overbridge handoff picked-up <file>
+```text
+mcp__overbridge__handoff_picked_up {"file": "<file>"}
 ```
 
 This stops `--list` from offering the same handoff as unread.

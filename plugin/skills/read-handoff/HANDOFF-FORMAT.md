@@ -4,7 +4,7 @@ One file per handoff, written by the session that is stopping and read by `read-
 
 **Extensions** (`ext: write`): use `ext.write` from `skill begin` if present. It comes from the one `overbridge skill begin read-handoff --phase write,resume` call that `read-handoff` makes first, whether reading or writing. Make the call now if this session hasn't. If it fails, write in this format anyway. Follow it with this file, such as a team's extra sections or rules for a section; where the two conflict, the extension wins. With no extension file the format below is all there is. The handoffs `overbridge icebox` and `overbridge relaunch` write themselves keep their fixed sections and don't read it.
 
-**Where:** run `overbridge handoff new --reason context|manual`. It creates the file under this workspace's `.overbridge/handoffs/` with the `## State` table filled from the checkouts, and prints its path. Then fill in the title, `Next:` and the sections below.
+**Where:** call `mcp__overbridge__handoff_new {"reason": "context|manual"}`. It creates the file under this workspace's `.overbridge/handoffs/` with the `## State` table filled from the checkouts, and prints its path. Then fill in the title, `Next:` and the sections below.
 
 **Who writes one:**
 

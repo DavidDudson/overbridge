@@ -6,7 +6,7 @@ requires: gh-stack
 
 # Loop an item
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 ```
 orient → read the item → scope gate → claim branch → PLAN MODE (approval) → implement → commit → self-review → ship-pr → the watch
@@ -39,9 +39,9 @@ Anything else after the id is the user's extra instruction: follow it as well as
 
 ## 1. Orient
 
-```sh
-overbridge skill begin loop-item --phase read-item,plan,create-item --config loop.pr,loop.approve,loop.plan   # prereqs, workspace, claims, ext text, loop.pr, loop.approve; ok:false means stop and say why
-overbridge config check            # the repo's overbridge.yml must validate
+```text
+mcp__overbridge__skill_begin {"skill": "loop-item", "phase": "read-item,plan,create-item", "config": "loop.pr,loop.approve,loop.plan"}  # prereqs, workspace, claims, ext text, loop.pr, loop.approve; ok:false means stop and say why
+mcp__overbridge__config_check {}                                                                                                        # the repo's overbridge.yml must validate
 ```
 
 Mode: `--no-pr` means stop before the PR, and `--pr` means full. With neither, `config.loop.pr` from the call above decides (`false` = stop before the PR, unset or `true` = full). Say which mode you are in when you present the plan. `config.loop.approve` (`ask` when unset) decides step 5.
@@ -57,8 +57,8 @@ Only with `--tech-debt`: read `file-item.md` (beside this file) and follow it.
 
 `ext: read-item`: use `ext.read-item` from `skill begin` if present (what to read and record about the item).
 
-```sh
-overbridge item brief <id>
+```text
+mcp__overbridge__item_brief {"id": "<id>"}
 ```
 
 It is one JSON document: title, body, the newest comments, lineage and `proposedBranch`. It also has the open PRs and branches naming the item, and the workspaces claiming it (`claimedBy`, `mine`). Reuse this brief for the later steps instead of reading the item again. A body past 4000 characters has
@@ -79,13 +79,13 @@ Read `claim.md` (beside this file) and follow it. It ends at step 5 here, or sto
 
 ## 5. Plan mode (STOP: the user approves)
 
-Run `overbridge phase plan` so the sidebar shows the workspace as planning.
+Call `mcp__overbridge__phase {"phase": "plan"}` so the sidebar shows the workspace as planning.
 
 `ext: plan`: use `ext.plan` from `skill begin` if present (what the plan must cover). It applies to the questions and the page as well as the plan text.
 
 Unless `config.loop.plan` is `false`, run the `plan` skill (`../plan/SKILL.md`) up to its approval step: it asks the open questions, gathers designs, example contracts and baselines, and publishes the plan page.
 
-Then record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, run `overbridge task add "<item id> <letter>: <criterion>" --kind ac`. Do this before plan mode, which is read-only.
+Then record the criteria. Read `../workspace/tasks.md` (from this skill's folder): it holds the task commands, the resolutions and the finish rule. Then, for each acceptance criterion from step 2 that `overbridge task ls` does not list, call `mcp__overbridge__task_add {"title": "<item id> <letter>: <criterion>", "kind": "ac"}`. Do this before plan mode, which is read-only.
 
 Enter plan mode, in every mode and however the run started (typed, `overbridge start`, the orchestrator). The plan leads with what a person approves:
 
@@ -116,7 +116,7 @@ Keep the approved plan for the PR body's summary and the outgrown-scope check in
 
 ## 6. Implement
 
-Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` for layer n of an m-layer stack).
+Call `mcp__overbridge__phase {"phase": "implement"}` (add `"stack": "<n>/<m>"` for layer n of an m-layer stack).
 
 Then, however the plan was approved, add one task per step of its approach: `overbridge task add "<step>"`. Add `--after <id>` where a step needs an earlier one. A criterion the plan added or changed gets its own `--kind ac` task, and the one it replaces is resolved `obsolete`. A criterion a later stack layer delivers is resolved `blocked`, naming the layer; `task start` reopens it there.
 
@@ -131,11 +131,11 @@ Then, however the plan was approved, add one task per step of its approach: `ove
   - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
   - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Not even to satisfy a reviewer.
 - Verify with the repo's own commands once the change for this push is done (not after each edit). Run cheap affected typecheck and lint first, slow tests last.
-  ```sh
-  overbridge config get commands.test        # unset: the repo has none, say so
-  overbridge config get commands.typecheck
-  overbridge config get commands.lint
-  overbridge config get commands.format
+  ```text
+  mcp__overbridge__config_get {"key": "commands.test"}       # unset: the repo has none, say so
+  mcp__overbridge__config_get {"key": "commands.typecheck"}
+  mcp__overbridge__config_get {"key": "commands.lint"}
+  mcp__overbridge__config_get {"key": "commands.format"}
   ```
   Scope every run to what the branch changed: one file, one project, or an affected-only mode (`nx affected -t <target> --base=origin/<base>`, `vitest run --changed origin/<base>`). `<base>` is the PR's base: the stack base on a stacked layer, else the default branch. When the layer below is not on origin yet, use its local branch. When `overbridge check` refuses a run as unscoped, scope it as its message says; do not work around it.
   Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` through `overbridge shell <repo> -- <command>`.
@@ -146,7 +146,7 @@ Then, however the plan was approved, add one task per step of its approach: `ove
 
 ## 7. Commit, then self-review
 
-When `review.ship-pr` is `false`, run `overbridge phase mob-review` before the panel run below.
+When `review.ship-pr` is `false`, call `mcp__overbridge__phase {"phase": "mob-review"}` before the panel run below.
 
 Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets) but do not push yet. Review sees only committed work.
 

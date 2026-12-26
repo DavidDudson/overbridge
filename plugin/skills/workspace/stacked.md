@@ -4,13 +4,17 @@ A claim covers a whole [gh-stack](https://github.github.com/gh-stack/) stack: ev
 layer, every layer's PR. The stack catalog lives in the shared bare repo, so other
 workspaces see the stack and cannot check out any of its layers.
 
+```text
+mcp__overbridge__checkout {"repo": "<repo>", "ref": "#123"}  # 123 is stacked → runs `gh stack checkout`, claims every layer
+```
 ```sh
-overbridge checkout <repo> #123          # 123 is stacked → runs `gh stack checkout`, claims every layer
 gh stack init feat/auth          # start a stack here (from a claimed or detached worktree)
 gh stack add feat/api            # new layer on top
 gh stack up | down | top | bottom
 gh stack submit --auto           # push + open/update every PR
-overbridge pr <repo>                     # claim follows HEAD to the current layer, records its PR
+```
+```text
+mcp__overbridge__pr_record {"repo": "<repo>"}                                                                                         # claim follows HEAD to the current layer, records its PR
 ```
 
 Only `init`, `add`, `up`, `down`, `top`, `bottom`, `push`, `submit`, `rebase`, `sync` and `view` run here.

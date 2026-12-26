@@ -6,11 +6,11 @@ Read-only: read recorded findings, propose changes. Edit and file nothing unless
 
 Use a window long enough to be typical (30 days), and say which one you used.
 
-```sh
-overbridge findings stats --days 30 --json     # per party (persona, other bot or source), reviewer and party/category: found, actioned, noise, reasons, overlap; the party matrix
-overbridge findings stats --days 30            # the same as text, for the summary
-overbridge findings ls --days 30 --full --json # every finding with its full text, state and decision note
-overbridge findings taxonomy                   # what each reason means and which count as noise
+```text
+mcp__overbridge__findings_stats {"days": "30"}             # per party (persona, other bot or source), reviewer and party/category: found, actioned, noise, reasons, overlap; the party matrix
+mcp__overbridge__findings_stats {"days": "30"}             # the same as text, for the summary
+mcp__overbridge__findings_ls {"days": "30", "full": true}  # every finding with its full text, state and decision note
+mcp__overbridge__findings_taxonomy {}                      # what each reason means and which count as noise
 ```
 
 Source row keys are not `--source` values: `findings ls --source` takes the stored source (`panel`, `other-bot`, ...).

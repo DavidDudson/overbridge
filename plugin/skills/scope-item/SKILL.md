@@ -9,7 +9,7 @@ Decide whether one branch and one PR can finish this item. Read-only: create, ed
 
 ## Extensions
 
-Run `overbridge skill begin scope-item --phase verdict` once, before the first step (it checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
+Call `mcp__overbridge__skill_begin {"skill": "scope-item", "phase": "verdict"}` once, before the first step (it checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
 
 ## Arguments
 
@@ -17,8 +17,8 @@ An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
 
 ## Read the item
 
-```sh
-overbridge item brief <id>         # title, body, newest comments, lineage, PRs, claim, branch
+```text
+mcp__overbridge__item_brief {"id": "<id>"}  # title, body, newest comments, lineage, PRs, claim, branch
 ```
 
 Skip this when `loop-item` already ran it. A body past 4000 characters has `bodyTruncated`: read the rest with
@@ -49,7 +49,7 @@ Print exactly one of:
 - `CLARIFY`: list the questions, each naming the line of the item that is unclear. Do not guess
   answers.
 
-A `SPLIT` or a closed duplicate can leave nothing to run in this workspace (the slices are filed for other workspaces). Then, after filing, run `overbridge cleanup mark --reason "split into <ids>" --items <ids>`. A `CLARIFY` stays open: do not mark it.
+A `SPLIT` or a closed duplicate can leave nothing to run in this workspace (the slices are filed for other workspaces). Then, after filing, call `mcp__overbridge__cleanup_mark {"reason": "split into <ids>", "items": "<ids>"}`. A `CLARIFY` stays open: do not mark it.
 
 With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do, and may close automatically then: file every slice now, and make any acceptance criterion of the parent itself a child, not a box on the parent. Never `PROCEED` expecting to follow up later.
 

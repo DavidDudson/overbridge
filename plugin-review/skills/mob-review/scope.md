@@ -14,8 +14,8 @@ git fetch origin main --quiet
 
 Compute the scope once, to disk:
 
-```sh
-overbridge review plan --trigger manual   # add --base <ref> when the caller named a base; --trigger ship-pr when `ship-pr` called you, or review-pr after `checkout.md`
+```text
+mcp__overbridge__review_plan {"trigger": "manual"}  # add "base": "<ref>" when the caller named a base; "trigger" is "ship-pr" when `ship-pr` called you, or "review-pr" after `checkout.md`
 ```
 
 It prints JSON and writes `diff.patch`, `files.txt`, `plan.json` and (with a PR) `copilot.jsonl` to `scope.dir`, which is keyed by branch and sha, so a re-review round never reads a stale patch. `<SCRATCH>` in the other stage files means `scope.dir`. The JSON fields:

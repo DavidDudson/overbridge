@@ -7,7 +7,7 @@ requires: gh-stack
 
 # Whip
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 Send a plain "continue" to every workspace Claude that still has something to finish. The orchestrator only coordinates: read git and GitHub, decide, and send messages. Change nothing else. The one thing you start is a workspace for an open PR that needs the user and that no workspace holds (step 3).
 
@@ -24,8 +24,8 @@ The orchestrator guard blocks shell loops, command substitution and redirects. Y
 
 ## 1. Plan
 
-```sh
-overbridge whip plan --json
+```text
+mcp__overbridge__whip_plan {}
 ```
 
 It reads the state file, git in each claimed worktree and one cached `pr-state` per repo (it judges every layer of a stack). It prints a row per workspace: `ws`, `agent`, `send`, `reason`, `lines`, `proposals` and `prs`. It sends nothing. Without `--json` it prints the same as a table. `--draft-hold-hours N` overrides the root `watch.draft-hold-hours` (24; 0 holds none).
@@ -66,7 +66,7 @@ Otherwise, unless `--dry-run`, start a workspace for each `pickup` entry, as the
 
 1. Find its head branch: `gh pr view <url> --json headRefName -q .headRefName`.
 2. Find its item: `overbridge item from-branch <branch>` (`null` when it names none).
-3. Run `overbridge start <repo> <id> --prompt '/pickup <url>'`. `<repo>` is the entry's `registeredRepo`. With no item, use `--task pr-<number>` instead of the id.
+3. Call `mcp__overbridge__start {"repo": "<repo>", "ids": ["<id>"], "prompt": "/pickup <url>"}`. `<repo>` is the entry's `registeredRepo`. With no item, pass `"task": "pr-<number>"` instead of `ids`.
 
 If `start` refuses because another workspace holds the branch, message that workspace's session as in step 4 instead.
 

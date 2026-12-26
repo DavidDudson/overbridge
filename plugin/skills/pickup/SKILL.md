@@ -6,11 +6,11 @@ requires: gh-stack
 
 # Resolve review feedback
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 ## Extensions
 
-Extension files add to this skill without changing it. Run `overbridge skill begin pickup --phase fix,prose` once, before the first step (it checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause. Phases: `fix`, `prose`.
+Extension files add to this skill without changing it. Call `mcp__overbridge__skill_begin {"skill": "pickup", "phase": "fix,prose"}` once, before the first step (it checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause. Phases: `fix`, `prose`.
 
 ## Hard rules on replies and resolution (read first)
 
@@ -44,7 +44,7 @@ Read GitHub through `overbridge pr context [--pr <n>]` (the `pr_context` tool), 
 
 Never run `gh api graphql` over `reviewThreads`, `gh pr view` or `gh run view` for these.
 
-A watch task may end with a digest of the bundle (thread ids, failing check names, conflict files, its age). Use it to learn what woke you. Then still run `overbridge pr context` once for the comment text and hunks: the digest quotes a bot's first sentence only.
+A watch task may end with a digest of the bundle (thread ids, failing check names, conflict files, its age). Use it to learn what woke you. Then still call `mcp__overbridge__pr_context {}` once for the comment text and hunks: the digest quotes a bot's first sentence only.
 
 Add `--fresh` only when the bundle is stale:
 - Its `head` is not your `git rev-parse HEAD` (someone pushed).
@@ -81,9 +81,9 @@ Show the title, branch and URL, and what you are about to do.
 
 Only through `overbridge`:
 
-```sh
-overbridge checkout <repo> '#<n>'      # or: overbridge checkout <repo> <branch>
-overbridge status                      # confirm the claim and the head
+```text
+mcp__overbridge__checkout {"repo": "<repo>", "ref": "#<n>"}  # or "ref": "<branch>"
+mcp__overbridge__status {}                                   # confirm the claim and the head
 ```
 
 If the claim is refused because another workspace holds the branch, look it up in `overbridge status --all`:
@@ -102,7 +102,9 @@ A stacked PR pulls its whole stack. Say so, and run the rest of this skill on th
 git fetch origin <branch>
 git status -sb
 git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>": which way local and remote differ
-overbridge pr status --fresh    # when the branch has a PR: pushed, base.behind/conflicts, checks, threads, next
+```
+```text
+mcp__overbridge__pr_status {"fresh": true}  # when the branch has a PR: pushed, base.behind/conflicts, checks, threads, next
 ```
 
 - Behind only: fast-forward with `git merge --ff-only origin/<branch>`.
@@ -118,7 +120,11 @@ Then step 0 syncs the branch if it needs it, with `merge-main`, or `gh stack syn
 
 ```sh
 git fetch origin <default-branch>
-overbridge pr status [--pr <n>]    # base.behind/ahead/conflicts/files, mergeStateStatus, pushed, checks, threads (bot/human), next
+```
+```text
+mcp__overbridge__pr_status {"pr": "<n>"}  # pr optional; base.behind/ahead/conflicts/files, mergeStateStatus, pushed, checks, threads (bot/human), next
+```
+```sh
 git rev-list --left-right --count origin/<default-branch>...HEAD    # "<behind> <ahead>", local and current
 ```
 
@@ -142,7 +148,7 @@ No unresolved threads and no review body asking for something: say so and stop. 
 
 ## 1b. Record the findings
 
-Right after reading the bundle, before any reply or resolve, run `overbridge findings ingest` (the `findings_ingest` tool; `--pr <n>` when you gave one). It stores each bot-opened thread as a finding with the reviewer's full text, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It records nothing a human wrote and is safe to
+Right after reading the bundle, before any reply or resolve, call `mcp__overbridge__findings_ingest {}` (the `findings_ingest` tool; `"pr": "<n>"` when you gave one). It stores each bot-opened thread as a finding with the reviewer's full text, and prints each finding's `id` and `thread`. The review-noise stats and `audit-history` reviews mode read that text. It records nothing a human wrote and is safe to
 run again (same comment, same id). Add a bot finding the threads do not hold (a review-body comment, an outside-diff nitpick) with `findings add`.
 
 ## 2. Categorise each comment
@@ -187,9 +193,9 @@ In that mode, when the fixes changed code, run `propose-changes` in comments mod
 
 Group related fixes and apply them all first. Then check once per push (never after each fix), cheap typecheck first and the slow test run last, with the repo's own commands:
 
-```sh
-overbridge config get commands.typecheck
-overbridge config get commands.test
+```text
+mcp__overbridge__config_get {"key": "commands.typecheck"}
+mcp__overbridge__config_get {"key": "commands.test"}
 ```
 
 Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 124 means it hit the hard time limit: split it into smaller, tighter-scoped checks and run each. Report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU: report it rather than retrying in a loop. On exit 75, follow `../ship-pr/check.md`.
@@ -200,9 +206,9 @@ Do not block on Ask items. Apply the Fix items, push and stop (step 4), then lis
 
 For each bot comment actually fixed (Fix items, and Ask items once the user has approved them), reply and resolve:
 
-```sh
-overbridge pr reply <threadId> --body "Claude says: Resolved"
-overbridge pr resolve <threadId>
+```text
+mcp__overbridge__pr_reply {"thread": "<threadId>", "body": "Claude says: Resolved"}
+mcp__overbridge__pr_resolve {"thread": "<threadId>"}
 ```
 
 Both take the thread's node id (`threadId` above), not the comment id. They refuse a thread a person opened or wrote in, and one on a PR this workspace does not claim. Do not retry a refusal through `gh api`. Do neither for Dismiss items, declined Ask items or any
@@ -214,8 +220,8 @@ To answer a human thread, wait until the fix is pushed and any comments-mode pro
 
 One call covers every bot finding of this round. It is the `findings_dispose` tool: `items` is a JSON array, and `id` is the finding id or the thread id from the ingest:
 
-```sh
-overbridge findings dispose --items '[{"id":"b-1a2b3c4d5e6f","outcome":"actioned","fix":"as-suggested","note":"added the null guard"},{"id":"b-9f8e7d6c5b4a","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller validates it at src/a.rs:40"}]'
+```text
+mcp__overbridge__findings_dispose {"items": "[{\"id\": \"b-1a2b3c4d5e6f\",\"outcome\": \"actioned\",\"fix\": \"as-suggested\",\"note\": \"added the null guard\"},{\"id\": \"b-9f8e7d6c5b4a\",\"outcome\": \"not-actioned\",\"reason\": \"incorrect-claim\",\"note\": \"the caller validates it at src/a.rs:40\"}]"}
 ```
 
 A missing reason or note refuses the whole call and names the problem; fix it and send again. Do this before the push so the decision is kept even if the turn ends there.
@@ -242,7 +248,7 @@ Pushing fixes can raise new bot comments:
 
 ## 5. Summary
 
-When the PR is already merged or closed and there is nothing to push, run `overbridge cleanup mark --reason "<PR state>, nothing to do"` first. Follow the table with one short block: PR title and URL, branch, how it was brought up to date, what was done with feedback, and the CI status. List anything that needs the user (a human thread to answer, an approval gate, a failure that is not from this branch).
+When the PR is already merged or closed and there is nothing to push, call `mcp__overbridge__cleanup_mark {"reason": "<PR state>, nothing to do"}` first. Follow the table with one short block: PR title and URL, branch, how it was brought up to date, what was done with feedback, and the CI status. List anything that needs the user (a human thread to answer, an approval gate, a failure that is not from this branch).
 
 The pickup ends under the finish rule in `../workspace/tasks.md`.
 

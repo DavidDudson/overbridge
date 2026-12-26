@@ -6,7 +6,7 @@ requires: gh-stack
 
 # Update library
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 Upgrade one dependency, or a batch of them (see *Batch mode*), to a target version, as a tracked and shipped tech-debt change:
 
@@ -20,14 +20,16 @@ resolve versions → research changelog/breaking/deprecations → build template
 
 ## Extensions
 
-Extension files can add to this skill without changing it. Run `overbridge skill begin update-library --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+Extension files can add to this skill without changing it. Call `mcp__overbridge__skill_begin {"skill": "update-library", "phase": "create-item,prose"}` once, before the first step (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
 the two conflict, the extension wins. Its phases: `create-item`, `prose`.
 
 ## Guard
 
 ```sh
 echo $OVERBRIDGE_NAME
-overbridge config check
+```
+```text
+mcp__overbridge__config_check {}
 ```
 
 Empty `OVERBRIDGE_NAME` → stop: run this from a Claude session inside an overbridge workspace. A failing `config check` → stop and say what is wrong.
