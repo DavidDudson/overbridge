@@ -45,15 +45,6 @@ impl Values {
         }
     }
 
-    /// The stored value while under `ttl_ms` old.
-    pub(crate) fn young(&self, key: &str, ttl_ms: i64, now: i64) -> Option<String> {
-        let entries = self.read();
-        let entry = entries.get(key).filter(|_| !self.forced)?;
-
-        is_young(entry.get("at")?.as_f64()?, now, ttl_ms)
-            .then(|| entry.get("value")?.as_str().map(str::to_owned))?
-    }
-
     /// Stores every entry in one write, dropping the ones `keep_ms` old.
     pub(crate) fn store_all(&self, new: Vec<(String, String)>, now: i64, keep_ms: i64) {
         self.write(self.read(), new, now, keep_ms);
@@ -132,7 +123,7 @@ impl Values {
     #[must_use]
     pub fn young(&self, key: &str, ttl_ms: i64, now: i64) -> Option<String> {
         let entries = self.read();
-        let entry = entries.get(key)?;
+        let entry = entries.get(key).filter(|_| !self.forced)?;
 
         is_young(entry.get("at")?.as_f64()?, now, ttl_ms)
             .then(|| entry.get("value")?.as_str().map(str::to_owned))?
