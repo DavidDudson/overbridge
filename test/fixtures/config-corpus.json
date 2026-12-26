@@ -54527,7 +54527,8 @@
         },
         "loop": {
           "pr": false,
-          "approve": "ask"
+          "approve": "ask",
+          "plan": true
         },
         "branch": {
           "unique": "collision"
