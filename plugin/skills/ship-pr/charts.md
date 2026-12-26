@@ -8,7 +8,7 @@ Pick the form from the shape of the data. The default is no chart: a chart has t
 | --- | --- | --- |
 | One number, or one before/after pair | No chart | the `perf` table |
 | Two metrics, or metrics better in opposite directions | No chart | the `perf` table |
-| p50, p95, max | No chart | one metric per percentile |
+| p50, p95, max | As any other metrics | one metric per percentile; three or more get ratio bars |
 | Value against a budget | No chart | the metric's `target` |
 | Three or more metrics, before and after | Ratio bars | automatic; no `chart` file |
 | Cost split over four or more parts | Sorted bars | `chart`: Breakdown |
@@ -19,7 +19,8 @@ Pick the form from the shape of the data. The default is no chart: a chart has t
 `chart` is a Mermaid file on a `perf` receipt, shown under its table in place of the automatic bars. `metrics` still carry the runs:
 
 ```json
-{"id": "C", "title": "History load", "kind": "perf", "setup": "release build", "chart": "c.mmd", "metrics": []}
+{"id": "C", "title": "History load", "kind": "perf", "setup": "release build", "chart": "c.mmd", "metrics": [
+  {"name": "load 1M rows", "unit": "ms", "better": "lower", "before": [2100, 2140, 2090], "after": [840, 851, 833]}]}
 ```
 
 ## Rules
@@ -27,7 +28,7 @@ Pick the form from the shape of the data. The default is no chart: a chart has t
 - Plot only measured numbers. Never estimate or interpolate a point.
 - Bars start at 0. One unit per axis, named in the title.
 - Sort parts largest first. More than eight: keep seven and sum the rest as `other`.
-- Mermaid `xychart-beta` draws no legend: one series per chart. Before and after are two charts with the same `y-axis` range.
+- Mermaid `xychart-beta` draws no legend: one series per chart. A receipt takes one `chart` file holding one diagram: plot the after side and let the table carry the comparison.
 - No pie, no 3D, no second y-axis.
 
 ## Templates
