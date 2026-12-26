@@ -31,7 +31,7 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
         ],
     ),
     ("checkout", &["ws"]),
-    ("ci logs", &["pr", "run", "failed", "tail"]),
+    ("ci logs", &["pr", "run", "job", "failed", "tail"]),
     ("claude", &["role"]),
     ("config set", &["repo"]),
     ("explore", &[]),

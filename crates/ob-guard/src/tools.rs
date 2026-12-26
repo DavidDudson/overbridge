@@ -47,6 +47,8 @@ pub struct Ctx {
     pub native_loaded: bool,
     /// `gh-bulk.nudge`.
     pub gh_nudge: GhNudge,
+    /// `ob_proc::next_major`: raw job-log reads are refused, unless `gh-bulk.nudge` is off.
+    pub next_major: bool,
     pub ship_ask: Option<&'static str>,
     /// `guard.browser-mcp`: may the agent call the `chrome-devtools` MCP server that drives its browser panel.
     pub browser_mcp: BrowserMcp,
@@ -338,6 +340,32 @@ mod tests {
             setting: Setting::Own,
             ..Ctx::default()
         }
+    }
+
+    #[rstest::rstest]
+    #[case::next(true, GhNudge::Unrecorded, "gh run view --job 7 --log", true)]
+    #[case::stable(
+        false,
+        GhNudge::Unrecorded,
+        "gh api repos/o/r/actions/jobs/7/logs",
+        false
+    )]
+    #[case::nudge_off(true, GhNudge::Off, "gh api repos/o/r/actions/jobs/7/logs", false)]
+    fn a_raw_job_log_read_is_refused_only_on_the_next_major(
+        #[case] next_major: bool,
+        #[case] gh_nudge: GhNudge,
+        #[case] cmd: &str,
+        #[case] refused: bool,
+    ) {
+        let ctx = Ctx {
+            gh_nudge,
+            next_major,
+            ..ctx(Path::new("/w"))
+        };
+        let verdict = check(&call("Bash", &json!({ "command": cmd })), &ctx);
+        let said = matches!(&verdict, Verdict::Block(why) if why.contains("overbridge ci logs app --job 7"));
+
+        assert_eq!(said, refused, "{verdict:?}");
     }
 
     fn call(tool: &str, input: &Value) -> hook::Input {

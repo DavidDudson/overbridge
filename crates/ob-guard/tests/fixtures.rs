@@ -55,6 +55,7 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
     };
 
     Ctx {
+        next_major: false,
         root: text("root").into(),
         ws: text("ws"),
         home: text("home").into(),

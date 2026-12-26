@@ -60,36 +60,51 @@ fn show(reply: &Reply, shown: &Shown<'_>, out: &mut String) -> i32 {
     0
 }
 
-/// The log of one run.
-fn run_logs(host: &dyn Host, slug: &str, run: &str, tail: usize) -> (String, i32) {
+/// The log of one run or job.
+fn one_log(host: &dyn Host, slug: &str, target: &LogTarget, tail: usize) -> (String, i32) {
+    let (label, run) = match target {
+        LogTarget::Run(run) => (format!("run {run}"), Some(run.as_str())),
+        LogTarget::Job(job) => (format!("job {job}"), None),
+    };
     let shown = Shown {
-        label: format!("run {run}"),
+        label,
         tail,
-        hint: Hint {
-            pr: None,
-            run: Some(run),
-        },
+        hint: Hint { pr: None, run },
         check: &|job| job.to_owned(),
     };
     let mut out = String::new();
-    let code = show(
-        &host.log(slug, &LogTarget::Run(run.to_owned())),
-        &shown,
-        &mut out,
-    );
+    let code = show(&host.log(slug, target), &shown, &mut out);
 
     (out, code)
 }
 
-/// The text of `ci logs` for a run, or for each failed check of `target`, and the exit code: 1 when a read failed.
+/// The one log `--run` or `--job` names, or why the flags do not name one.
+fn named_log(flags: &Flags) -> Result<Option<LogTarget>, &'static str> {
+    let numeric = |id: &str| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit());
+
+    match (
+        flags.value("--run"),
+        flags.value("--job"),
+        flags.pr.as_ref(),
+    ) {
+        (None, None, _) => Ok(None),
+        (Some(run), None, None) if numeric(run) => Ok(Some(LogTarget::Run(run.to_owned()))),
+        (None, Some(job), None) if numeric(job) => Ok(Some(LogTarget::Job(job.to_owned()))),
+        (Some(_), None, _) => Err("--run takes a run id and excludes --pr"),
+        (None, Some(_), _) => Err("--job takes a job id and excludes --pr"),
+        (Some(_), Some(_), _) => Err("give one of --run and --job"),
+    }
+}
+
+/// The text of `ci logs` for one run or job, or for each failed check of `target`, and the exit code: 1 when a read failed.
 pub(super) fn logs_with(
     host: &dyn Host,
     target: &Target,
-    run: Option<&str>,
+    wanted: Option<&LogTarget>,
     tail: usize,
 ) -> (String, i32) {
-    if let Some(id) = run {
-        return run_logs(host, &target.slug, id, tail);
+    if let Some(one) = wanted {
+        return one_log(host, &target.slug, one, tail);
     }
     let rows = match host.rows(target) {
         Ok(read) => read,
@@ -196,13 +211,13 @@ pub(super) fn command(
             None => return refuse(io, &format!("--tail takes a number of lines, not '{text}'")),
         },
     };
-    let (text, code) = if let Some(run) = flags.value("--run") {
-        if run.is_empty() || !run.bytes().all(|byte| byte.is_ascii_digit()) || flags.pr.is_some() {
-            return refuse(io, "--run takes a run id and excludes --pr");
-        }
-
+    let wanted = match named_log(flags) {
+        Ok(wanted) => wanted,
+        Err(why) => return refuse(io, why),
+    };
+    let (text, code) = if let Some(one) = wanted {
         match slug_for_run(env, flags) {
-            Ok(slug) => run_logs(host, &slug, run, tail),
+            Ok(slug) => one_log(host, &slug, &one, tail),
             Err(refusal) => return refuse(io, &refusal.0),
         }
     } else {

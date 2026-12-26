@@ -437,12 +437,23 @@ fn habit_advice(segment: &str) -> Option<String> {
         ));
     }
 
+    if test(&GH_API, seg) {
+        let reads = ob_guard::log_reads::log_reads(seg);
+
+        if !reads.is_empty() {
+            return Some(format!(
+                "`gh api .../logs` prints the whole log. `{}` returns the failing step's end. {ADVICE_ONLY}",
+                ob_guard::log_reads::logs_commands(&reads, "<repo>")
+            ));
+        }
+    }
+
     let run = GH_RUN_VIEW.find(seg)?;
     let rest = js::group(&run, seg, 1).unwrap_or("");
 
     if test(&GH_RUN_LOG, rest) {
         return Some(format!(
-            "`gh run view --log` prints every line of every job. `overbridge ci logs [--pr n | --run id] --failed --tail 80` returns the failing step's end. {ADVICE_ONLY}"
+            "`gh run view --log` prints every line of every job. `overbridge ci logs [--pr n | --run id | --job id] --failed --tail 80` returns the failing step's end. {ADVICE_ONLY}"
         ));
     }
 

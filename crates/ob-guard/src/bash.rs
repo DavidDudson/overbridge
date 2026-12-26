@@ -221,6 +221,14 @@ fn shell_reason(
         return block(reason);
     }
 
+    if ctx.next_major && ctx.gh_nudge != GhNudge::Off {
+        let reads = crate::log_reads::log_reads(&view);
+
+        if !reads.is_empty() {
+            return block(crate::log_reads::refusal(&reads, &repo_of(scope, cwd)));
+        }
+    }
+
     // last, so a blocked call is not recorded as a read
     match &ctx.gh_nudge {
         GhNudge::Off => None,

@@ -384,7 +384,7 @@ overbridge pr checks                       # the PR's checks from the server's s
 overbridge pr status                       # one JSON line: behind/conflicts, checks grouped, threads bot/human, reviews in flight, next action (see PR context bundle)
 overbridge pr context                      # the PR's threads (text, path, line, hunk), reviews, failing checks with log tail and conflict facts, from the server's cache (see PR context bundle)
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
-overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
+overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete), --job <id> one job; --tail n sets the lines. Goes through the server's rate-limit gate when it runs
 overbridge find login                      # workspaces, claims, inbox events, requests and tasks holding every word
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
@@ -2509,7 +2509,7 @@ and held ones are served until the reset. `overbridge server status` shows the c
 
 **Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view`, `gh pr checks`, `gh pr diff`, `gh run view` or `gh api` issue and PR reads in one command (also inside `bash -c`) is refused with the command to run instead. A second read of those kinds, `pr list`, `issue list` or `run list`, of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
 
-`gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded. State is `<meta>/gh-nudge/<ws>.json`. Run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`); `gh api` reads of other endpoints are not nudged.
+`gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded. State is `<meta>/gh-nudge/<ws>.json`. Run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`): a raw log read (`gh run view --log`, `gh api .../actions/{jobs,runs}/<id>/logs`) is advised toward it. On the next major (`OVERBRIDGE_NEXT=1` or a nightly build) the guard refuses it instead, unless `gh-bulk.nudge` is `false`. `gh api` reads of other endpoints are not nudged.
 
 The root `config.yml` `gh-bulk` block (root-only; `false` turns the cache and the nudge off) holds the policy, in seconds:
 

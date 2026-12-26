@@ -143,6 +143,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 } else {
                     GhNudge::Off
                 },
+                next_major: ob_proc::next_major(),
                 ship_ask,
                 browser_mcp: cfg.browser_mcp,
             };
