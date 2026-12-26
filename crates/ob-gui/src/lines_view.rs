@@ -150,6 +150,19 @@ fn marked(row: &ViewLine, theme: &Theme) -> StyledText {
     StyledText::new(text).with_highlights(highlights)
 }
 
+pub(crate) fn flowed(rows: &[ViewLine], theme: &Theme) -> Div {
+    div()
+        .w_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .font_family(fonts::MONO)
+        .children(
+            rows.iter()
+                .map(|row| div().w_full().min_w_0().child(marked(row, theme))),
+        )
+}
+
 /// For a parent that scrolls them with what is above.
 pub(crate) fn listed(rows: &[ViewLine], theme: &Theme) -> Div {
     column(rows, theme).h_auto().flex_none()

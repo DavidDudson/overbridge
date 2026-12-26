@@ -85,12 +85,14 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
     let log = log_hint.map(|hint| {
         let on_press = Rc::clone(on_press);
         Button::new("pr-failed-log", "Failed log", theme)
+            .in_bar()
             .hint(hint.to_owned())
             .on_click(move |_, window, cx| on_press(Press::FailedLog, window, cx))
     });
     let merge = merge.map(|merge| {
         let on_press = Rc::clone(on_press);
         Button::new("pr-merge", merge.label, theme)
+            .in_bar()
             .hint(merge.hint.to_owned())
             .disabled(merge.disabled)
             .on_click(move |_, window, cx| on_press(Press::Merge, window, cx))
@@ -121,7 +123,8 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
         .items_center()
         .gap(px(f32::from(space::S8)))
         .h(px(f32::from(ROW)))
-        .px(px(f32::from(space::S8)))
+        .pl(px(f32::from(space::S12)))
+        .pr(px(f32::from(space::S8)))
         .children(
             header
                 .item
@@ -178,6 +181,7 @@ fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl Int
         .on_hover(move |over, window, cx| hover(Press::OverApps(*over), window, cx))
         .child(
             Button::new("apps", label, theme)
+                .in_bar()
                 .icon(Lucide::Play)
                 .on_click(move |_, window, cx| press(Press::Apps, window, cx)),
         )
@@ -263,6 +267,7 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
             let text = text.clone();
             Some(
                 Button::new("pr-log-copy", "Copy", theme)
+                    .in_bar()
                     .icon(Lucide::Copy)
                     .on_click(move |_, window, cx| {
                         on_press(Press::Copy(text.clone()), window, cx);
@@ -297,6 +302,7 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
                 .children(copy)
                 .child(
                     Button::new("pr-log-close", "Close", theme)
+                        .in_bar()
                         .hint("escape".to_owned())
                         .on_click(move |_, window, cx| close(Press::CloseLog, window, cx)),
                 ),

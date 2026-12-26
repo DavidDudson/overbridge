@@ -17,6 +17,7 @@ use ob_units::{Millis, ShortAge};
 const DENY_NOTE_MAX_CHARS: usize = 1000;
 const DENY_NOTE_ROW_CHARS: usize = 60;
 const FACT_LABEL: usize = 11;
+const EFFECT_LABEL: usize = 18;
 
 fn note_rows(text: &str) -> Vec<ViewLine> {
     let typed: Vec<char> = text.chars().chain(['█']).collect();
@@ -103,9 +104,7 @@ fn status_text(row: &RequestRow, now_ms: u64) -> String {
         format!("pending, expires in {}", ShortAge::from(left))
     };
 
-    if is_permission(row) {
-        text.push_str(". If unanswered, it is declined and the agent continues with other work");
-    } else if let Some(timeout) = row.timeout_ms {
+    if let Some(timeout) = row.timeout_ms.filter(|_| !is_permission(row)) {
         let seconds = timeout.saturating_add(500) / 1000;
         text = format!("{text}, timeout {seconds}s");
     }
@@ -114,11 +113,12 @@ fn status_text(row: &RequestRow, now_ms: u64) -> String {
 }
 
 fn fact(label: &str, text: String, token: Token) -> ViewLine {
+    padded(format!("{label:<FACT_LABEL$}"), text, token)
+}
+
+fn padded(label: String, text: String, token: Token) -> ViewLine {
     ViewLine {
-        spans: vec![
-            Span::new(format!("{label:<FACT_LABEL$}"), Token::InkMuted),
-            Span::new(text, token),
-        ],
+        spans: vec![Span::new(label, Token::InkMuted), Span::new(text, token)],
         selected: false,
     }
 }
@@ -138,6 +138,15 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
         ));
         out.push(ViewLine::plain(why.clone(), Token::Ink));
     }
+    let effects = [
+        ("reaches", &shown.reaches),
+        ("can be undone", &shown.undo),
+        ("while you decide", &shown.waiting),
+    ];
+    out.extend(effects.into_iter().filter_map(|(label, text)| {
+        text.as_ref()
+            .map(|text| padded(format!("{label:<EFFECT_LABEL$}"), text.clone(), Token::Ink))
+    }));
     out.push(fact("folder", shown.cwd.clone(), Token::Ink));
     out.push(fact("workspace", shown.ws.clone(), Token::Ink));
     let origin = if row.tainted {
@@ -543,6 +552,9 @@ mod tests {
                 ws: "ws1".to_owned(),
                 origin: vec!["clean turn".to_owned()],
                 why: Some("clean".to_owned()),
+                reaches: None,
+                undo: None,
+                waiting: None,
             }),
         }
     }
@@ -738,6 +750,11 @@ mod tests {
         }
         let mut picked = row("abcd", "d1");
         picked.timeout_ms = Some(60_000);
+        if let Some(shown) = &mut picked.shown {
+            shown.reaches = Some("agent, unverified: \"staging\"".to_owned());
+            shown.undo = Some("not stated".to_owned());
+            shown.waiting = Some("nothing runs until you decide".to_owned());
+        }
         let mut pane = pane_with(vec![picked, next], false);
         press(&mut pane, &["a"]);
 
@@ -749,6 +766,9 @@ mod tests {
                 "[1] x",
                 "reason (written by the agent, not verified):",
                 "clean",
+                "reaches           agent, unverified: \"staging\"",
+                "can be undone     not stated",
+                "while you decide  nothing runs until you decide",
                 "folder     /work",
                 "workspace  ws1",
                 "origin     clean turn",

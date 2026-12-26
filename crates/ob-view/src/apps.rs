@@ -1,6 +1,6 @@
 //! Which apps show, under which name and in what order.
 
-use ob_proto::gui::{AppProblem, AppRow, Apps, LeftOver, RunStatus};
+use ob_proto::gui::{AppProblem, AppRow, AppStarter, Apps, LeftOver, RunStatus};
 use serde::Deserialize;
 
 /// Workspace key of the Explore checkouts.
@@ -22,6 +22,12 @@ pub struct AppIn {
     pub log: String,
     #[serde(default, rename = "leftOver")]
     pub left_over: Option<LeftOver>,
+    #[serde(default, rename = "startedBy")]
+    pub started_by: Option<AppStarter>,
+    #[serde(default, rename = "startedAtMs")]
+    pub started_at_ms: Option<u64>,
+    #[serde(default, rename = "preferredPort")]
+    pub preferred_port: Option<u16>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -91,6 +97,9 @@ pub fn apps(input: Input) -> Apps {
                     dir: app.dir,
                     log: app.log,
                     left_over: app.left_over,
+                    started_by: app.started_by,
+                    started_at_ms: app.started_at_ms,
+                    preferred_port: app.preferred_port,
                 }),
         );
     }

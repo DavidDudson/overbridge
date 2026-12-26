@@ -55,6 +55,7 @@ const WORK: &[Row] = &[
     row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
+    row(&["n"], "Loop on the ticket"),
     row(&["e"], "Group by epic"),
     row(&["z"], "Fold or reopen the epic"),
     row(&["Z"], "Fold or unfold all epics"),

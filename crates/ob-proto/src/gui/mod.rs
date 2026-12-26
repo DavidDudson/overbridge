@@ -1170,6 +1170,13 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    AppStarter {
+        User => "user",
+        Agent => "agent",
+    }
+}
+
 /// An app a checkout declares, with what its record and probes say now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1192,6 +1199,12 @@ pub struct AppRow {
     pub log: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_over: Option<LeftOver>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_by: Option<AppStarter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_port: Option<u16>,
 }
 
 /// A checkout whose apps cannot be read, and why.
@@ -1375,6 +1388,12 @@ pub struct RequestShown {
     pub origin: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaches: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<String>,
 }
 
 /// `GET /gui/requests`: what waits on the user, oldest first.

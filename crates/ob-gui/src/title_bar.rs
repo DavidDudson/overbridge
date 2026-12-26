@@ -119,7 +119,7 @@ impl RenderOnce for TitleBar {
         Bar::new()
             .h(px(f32::from(size::TITLE_BAR)))
             .bg(paint(&theme, Some(Token::Deck)))
-            .pr(px(f32::from(space::S4)))
+            .pr(px(f32::from(space::S8)))
             .when_some(close, |bar, close| bar.on_close_window(close))
             .child(
                 div()
