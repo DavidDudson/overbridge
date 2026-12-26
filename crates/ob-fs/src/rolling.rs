@@ -9,6 +9,9 @@ use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use rustix::io::Errno;
+use rustix::process::{Pid, test_kill_process};
+
 /// A file rolls to the next sequence number past this size.
 pub const FILE_MAX_BYTES: u64 = 1024 * 1024;
 
@@ -86,12 +89,14 @@ impl RollingLog {
     }
 }
 
-/// Another process's file is left alone while that process runs (read from `/proc`).
+/// Another process's file is left alone while that process runs.
 fn held_elsewhere(name: &str, own: u32) -> bool {
     name.split('.')
         .nth(1)
         .and_then(|pid| pid.parse::<u32>().ok())
-        .is_some_and(|pid| pid != own && Path::new("/proc").join(pid.to_string()).exists())
+        .filter(|pid| *pid != own)
+        .and_then(|pid| Pid::from_raw(i32::try_from(pid).ok()?))
+        .is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))
 }
 
 fn prune(dir: &Path, component: &str, own: u32) {
