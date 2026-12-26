@@ -173,6 +173,10 @@ impl Tabs {
         self.work.prompting()
     }
 
+    pub(crate) fn bound_keys(&self) -> Vec<(String, String)> {
+        self.work.bound_keys()
+    }
+
     pub(crate) const fn work(&mut self) -> &mut WorklistPane {
         &mut self.work
     }

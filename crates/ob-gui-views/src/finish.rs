@@ -223,7 +223,7 @@ impl Finish {
         if self.needs_force(review) {
             let force = if self.forced(review) { "x" } else { " " };
             lines.push(ViewLine::plain(
-                format!("[{force}] f Send anyway"),
+                format!("[{force}] Send anyway"),
                 Token::StatusAttention,
             ));
         }

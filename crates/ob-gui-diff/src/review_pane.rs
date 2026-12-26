@@ -411,7 +411,7 @@ impl ReviewPane {
             );
         } else if self.stale() {
             self.notice = format!(
-                "{} changed since this review opened (a commit, PR or cleared mark): refresh the review the diff",
+                "{} changed since this review opened (a commit, PR or cleared mark): refresh the review",
                 open.ws
             );
         } else if let Some(out) = self.list.approve() {
@@ -432,7 +432,7 @@ impl ReviewPane {
             self.say("No notes to send");
         } else if self.stale() {
             self.notice = format!(
-                "{} changed since this review opened: refresh the review the diff",
+                "{} changed since this review opened: refresh the review",
                 open.ws
             );
         } else if let Some(out) = self.list.send(&notes) {
@@ -785,7 +785,7 @@ mod tests {
         match pane.view() {
             ReviewView::Chunk(chunk) => assert_eq!(
                 chunk.notice,
-                "w1 changed since this review opened (a commit, PR or cleared mark): refresh the review the diff"
+                "w1 changed since this review opened (a commit, PR or cleared mark): refresh the review"
             ),
             ReviewView::List { .. } => panic!("the review closed"),
         }

@@ -1970,6 +1970,7 @@ impl Shell {
                 self.controller.leader_name(),
                 &self.shortcuts_scroll,
             )
+            .configured(crate::key_groups::configured(&self.tabs.bound_keys()))
             .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })

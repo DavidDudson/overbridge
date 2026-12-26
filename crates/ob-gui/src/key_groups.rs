@@ -20,6 +20,7 @@ pub(crate) enum Place {
     List,
     Work,
     Reviews,
+    Finish,
     Requests,
     Running,
     Perf,
@@ -98,6 +99,15 @@ const REVIEWS: &[Row] = &[
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
 ];
+const FINISH: &[Row] = &[
+    row(&["c"], "Choose comment"),
+    row(&["a"], "Choose approve"),
+    row(&["r"], "Choose request changes"),
+    row(&["d"], "Choose dismiss"),
+    row(&["f"], "Send anyway when the PR has moved"),
+    row(&["enter"], "Send the choice"),
+    row(&["escape"], "Back"),
+];
 const PERF: &[Row] = &[
     DOWN,
     UP,
@@ -148,7 +158,7 @@ const REQUESTS: &[Row] = &[
     row(&["a"], "Approve once"),
     row(&["w"], "Approve for the workspace"),
     row(&["d"], "Deny"),
-    row(&["N"], "Deny with a note"),
+    row(&["N"], "Deny with a note; enter sends it"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Cancel"),
     CLOSE,
@@ -175,9 +185,12 @@ const PROPOSALS: &[Row] = &[
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
-    row(&["e"], "Edit the reply, or apply and open the editor"),
-    row(&["c"], "Ask for a change"),
-    row(&["n"], "Note on the selected line"),
+    row(
+        &["e"],
+        "Edit the reply (enter saves), or apply and open the editor",
+    ),
+    row(&["c"], "Ask for a change; enter sends it"),
+    row(&["n"], "Note on the selected line; enter keeps it"),
     row(&["x"], "Discard the line's note"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Back"),
@@ -294,9 +307,10 @@ const COMPOSER: &[Row] = &[
 ];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 13] = [
+const PANES: [(Place, &str, &[Row]); 14] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
+    (Place::Finish, "Finish review", FINISH),
     (Place::Requests, "Requests", REQUESTS),
     (Place::Running, "Running", RUNNING),
     (Place::Perf, "Perf", PERF),
@@ -463,6 +477,20 @@ fn list() -> Group {
         title: "Workspace list",
         rows,
     }
+}
+
+/// The Work screen's keys from the config, listed after Work's own.
+pub(crate) fn configured(bound: &[(String, String)]) -> Option<Group> {
+    let rows: Vec<Binding> = bound
+        .iter()
+        .map(|(key, label)| binding(key, shown(key), label))
+        .collect();
+
+    (!rows.is_empty()).then_some(Group {
+        place: Place::Work,
+        title: "Work · from config",
+        rows,
+    })
 }
 
 /// The group for `here` is first, the rest in fixed order. `leader` is the button chord, when one is set.
@@ -671,9 +699,22 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 16);
+        assert_eq!(from_window.len(), 17);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 16);
+        assert_eq!(from_diff.len(), 17);
+    }
+
+    #[test]
+    fn configured_keys_make_a_group_only_when_there_are_some() {
+        let bound = [("T".to_owned(), "Triage".to_owned())];
+        let rows = configured(&bound)
+            .into_iter()
+            .flat_map(|group| group.rows)
+            .map(|row| (row.keys, row.does))
+            .collect::<Vec<_>>();
+
+        assert_eq!(rows, [("T".to_owned(), "Triage".to_owned())]);
+        assert!(configured(&[]).is_none());
     }
 
     #[test]

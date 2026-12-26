@@ -244,6 +244,12 @@ impl WorklistPane {
         project.map_or_else(|| none.to_owned(), |project| format!("{none} in {project}"))
     }
 
+    /// Each key the config binds here, with its label.
+    #[must_use]
+    pub fn bound_keys(&self) -> Vec<(String, String)> {
+        self.bound.keys()
+    }
+
     /// Every ticket read, whatever the filter shows.
     #[must_use]
     pub fn total(&self) -> usize {

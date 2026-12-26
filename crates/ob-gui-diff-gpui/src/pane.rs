@@ -1142,7 +1142,6 @@ impl DiffPane {
             .line()
             .child(self.part(Token::InkBright, &place))
             .children(failure.map(|failure| self.part(Token::StatusFailed, &failure)))
-            .child(self.part(Token::InkMuted, "files"))
             .children((!self.state.threads().is_empty()).then(|| {
                 let text = if self.state.threads_hidden() {
                     "show threads"

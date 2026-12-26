@@ -39,6 +39,15 @@ impl Bound {
             .find(|binding| binding.key == name)
     }
 
+    pub(crate) fn keys(&self) -> Vec<(String, String)> {
+        self.slot
+            .model()
+            .into_iter()
+            .flat_map(|model| &model.bindings)
+            .map(|binding| (binding.key.clone(), plain(&binding.label)))
+            .collect()
+    }
+
     pub(crate) fn takes(&self, name: &str) -> bool {
         self.find(name).is_some()
     }
