@@ -172,6 +172,7 @@ impl Heading {
                 .child(words)
         };
         let context = self.context.map(|context| context_fact(theme, context));
+        let count = |words: String| fact(words).flex_none();
 
         div()
             .flex()
@@ -194,8 +195,8 @@ impl Heading {
                     .children(self.branch),
             )
             .children(picker)
-            .children(self.counts.tasks.map(fact))
-            .children(self.counts.unread.map(fact))
+            .children(self.counts.tasks.map(count))
+            .children(self.counts.unread.map(count))
             .children(self.running.subagents.map(fact))
             .children(self.running.usage.map(fact))
             .children(context)
