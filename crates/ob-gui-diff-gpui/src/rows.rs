@@ -2,11 +2,12 @@
 
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
+use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, item_label, reasons, safe_to_skip};
 use ob_proto::gui::ItemStatus;
 
-use crate::syntax::{Colour, Syntax};
+use crate::syntax::Syntax;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {

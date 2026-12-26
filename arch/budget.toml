@@ -59,7 +59,8 @@ crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
 # paste.
 # 545 (#1950). The cap includes gpui's test-support for ob-gui's window tests (dev-only: proptest, criterion and theirs;
 # one proc-macro, proptest-macro).
-max-unique-crates = 557
+# 564: +7 for the diff grammars (#2692): tree-sitter bash, javascript, md, nix, toml-ng, typescript and yaml.
+max-unique-crates = 564
 proc-macro-allow = [
   "async-recursion",
   "async-trait",

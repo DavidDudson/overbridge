@@ -132,11 +132,7 @@ pub(crate) fn wrapped(
             };
             let last = row.spans.len().saturating_sub(1);
             let line = div().flex().flex_none().min_h(px(f32::from(size::ICON)));
-            if row
-                .spans
-                .iter()
-                .any(|span| !matches!(span.mark, None | Some(Mark::Silenced)))
-            {
+            if exact(row) {
                 let fill = row.spans.iter().any(|span| span.mark == Some(Mark::Added));
                 let ground = if fill { Token::DiffAdded } else { background };
                 return line
@@ -162,6 +158,24 @@ pub(crate) fn wrapped(
                 .min_h(px(f32::from(size::ICON)))
         }))
         .children(unavailable(rows, theme))
+}
+
+/// Spans that are pieces of one line of text, which a gap between them or a trim would break.
+fn exact(row: &ViewLine) -> bool {
+    row.spans.iter().any(|span| {
+        !matches!(span.mark, None | Some(Mark::Silenced))
+            || matches!(
+                span.token,
+                Token::SyntaxKeyword
+                    | Token::SyntaxString
+                    | Token::SyntaxNumber
+                    | Token::SyntaxComment
+                    | Token::SyntaxFunction
+                    | Token::SyntaxType
+                    | Token::SyntaxConstant
+                    | Token::SyntaxAttribute
+            )
+    })
 }
 
 fn marked(row: &ViewLine, theme: &Theme) -> StyledText {
@@ -251,4 +265,29 @@ fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
             }))
         }))
         .children(unavailable(rows, theme))
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::Token;
+    use ob_gui_views::{Span, ViewLine};
+    use pretty_assertions::assert_eq;
+
+    use super::exact;
+
+    #[test]
+    fn a_syntax_coloured_row_is_drawn_as_one_text_and_a_column_row_is_not() {
+        let row = |token| ViewLine {
+            spans: vec![Span::new("pub ", token), Span::new("fn", Token::Ink)],
+            selected: false,
+        };
+
+        assert_eq!(
+            (
+                exact(&row(Token::SyntaxKeyword)),
+                exact(&row(Token::InkMuted))
+            ),
+            (true, false)
+        );
+    }
 }

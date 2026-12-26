@@ -303,6 +303,7 @@ mod tests {
                 reason: None,
                 same_as: None,
                 items: Vec::new(),
+                text: Vec::new(),
                 source: None,
                 hunks: vec![HunkNote {
                     blocks: blocks
