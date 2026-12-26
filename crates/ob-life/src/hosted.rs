@@ -357,15 +357,18 @@ pub(crate) fn join_running(
     term: &mut dyn Terminal,
     wait: &dyn Fn(),
 ) -> Option<i32> {
-    match session_running(api, id) {
-        Some(true) => {}
-        _ if !api.held(id) => return None,
-        Some(false) => {}
-        None => term.write(
-            b"overbridge: this agent still runs. Waiting for the server (overbridge server start)\r\n",
-        ),
+    let listed = session_running(api, id);
+    if listed != Some(true) && !api.held(id) {
+        return None;
     }
     term.attached();
+    if listed.is_none() {
+        term.write(b"overbridge: this agent still runs. Waiting for the server (overbridge server start)\r\n");
+        // a size sent to a server that is away is lost
+        while !term.closed() && api.held(id) && session_running(api, id).is_none() {
+            revive_and_wait(api, wait);
+        }
+    }
     // the session may have been started without a size, and a signal only says it changed
     resize_session(api, id, term.size());
 
@@ -696,6 +699,34 @@ mod tests {
 
         assert_eq!((code, api.revived.get()), (Some(0), 1));
         assert!(String::from_utf8(screen.out).unwrap().ends_with("back"));
+    }
+
+    #[test]
+    fn a_held_session_is_sized_once_the_host_is_back() {
+        let mut fake = Fake::default();
+        fake.replies.borrow_mut().extend([None, None]);
+        fake = fake
+            .reply(200, r#"{"sessions":[]}"#)
+            .reply(200, "{}")
+            .reply(200, r#"{"sessions":[]}"#)
+            .stream(frame(1, r#"{"code":0,"signal":null}"#));
+        let api = Held {
+            inner: fake,
+            ..Held::default()
+        };
+        let joined = join_running(&api, "orchestration-root", &mut Screen::default(), &|| {});
+        let paths = api.inner.paths();
+
+        assert_eq!((joined, api.revived.get()), (Some(0), 1));
+        assert_eq!(
+            paths[..4],
+            [
+                "GET /session",
+                "GET /session",
+                "GET /session",
+                "POST /session/orchestration-root/resize",
+            ]
+        );
     }
 
     #[test]
