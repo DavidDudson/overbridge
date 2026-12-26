@@ -2,7 +2,8 @@
 //!
 //! One rebuild of `<meta>/perf.json` within a window (`ob_cache` key `perf`: 5 s, a stale set
 //! served for 60 s while one builds). The rebuild is `ob_history_native::refresh_perf` on a
-//! blocking thread; each rebuild that works publishes `perf` and `stats`, whoever asked for it. The reply is `{served, error?}`,
+//! blocking thread; each rebuild that works, or fails a
+//! new way, publishes `perf` and `stats`, whoever asked for it. The reply is `{served, error?}`,
 //! or 202 `{queued: "perf"}` under `async=1`, with `error` when the last rebuild failed.
 
 use std::pin::Pin;
@@ -154,17 +155,20 @@ impl Inner {
         if let Some(error) = &failed {
             tracing::warn!(error, "could not rebuild the perf views");
         }
-        *self
-            .last_error
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = failed;
-
-        built.map(|()| {
+        let before = std::mem::replace(
+            &mut *self
+                .last_error
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            failed.clone(),
+        );
+        // A repeated failure publishes nothing, or each re-read would start another.
+        if failed.is_none() || failed != before {
             events.publish("perf");
             events.publish("stats");
+        }
 
-            now_ms()
-        })
+        built.map(|()| now_ms())
     }
 }
 
@@ -204,6 +208,9 @@ pub(crate) async fn answer(handle: &PerfHandle, events: &Events, query: Option<&
 
     match handle.get(events, opts).await {
         Ok(got) => {
+            if let Some(refresh) = got.refresh {
+                drop(tokio::spawn(refresh));
+            }
             let mut out = Map::new();
 
             out.insert("served".to_owned(), Value::from(served_name(got.served)));

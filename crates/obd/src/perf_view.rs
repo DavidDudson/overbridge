@@ -100,14 +100,15 @@ async fn current(handle: &PerfHandle, events: &Events) -> Folded {
 
     match (stale(&held.views), held.text.is_empty()) {
         (false, _) => held,
-        (true, true) => {
-            handle.refresh(events).await;
-            handle.views().last()
-        }
-        (true, false) => {
+        (true, nothing_held) => {
             let (behind, events) = (handle.clone(), events.clone());
-            tokio::spawn(async move { behind.refresh(&events).await });
-            held
+            // Spawned, so a client that gives up cannot leave the rebuild unpolled.
+            let rebuild = tokio::spawn(async move { behind.refresh(&events).await });
+            if !nothing_held {
+                return held;
+            }
+            drop(rebuild.await);
+            handle.views().last()
         }
     }
 }
@@ -323,6 +324,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_first_read_its_client_gives_up_on_still_publishes() {
+        let (_dir, handle) = root();
+        let events = Events::starting_at(100);
+        let mut stream = events.subscribe(std::time::Duration::from_secs(60), Some(100));
+
+        drop(
+            tokio::time::timeout(std::time::Duration::ZERO, answer(&handle, &events, "perf")).await,
+        );
+        let mut frames = Vec::new();
+        for _ in 0..3 {
+            let frame = stream.next().await.expect("frame");
+            frames.push(String::from_utf8_lossy(&frame).into_owned());
+        }
+
+        assert!(frames[2].contains(r#""key":"perf""#), "{frames:?}");
+    }
+
+    #[tokio::test]
     async fn a_failed_rebuild_keeps_the_last_views_and_says_why() {
         let (dir, handle) = root();
         handle
@@ -331,7 +350,12 @@ mod tests {
             .expect("views");
         std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
 
-        handle.refresh(&Events::default()).await;
+        let events = Events::starting_at(100);
+        let mut stream = events.subscribe(std::time::Duration::from_secs(60), Some(100));
+        answer(&handle, &events, "perf").await.expect("reply");
+        for _ in 0..3 {
+            stream.next().await.expect("frame");
+        }
         let (status, body) = get(&handle, "perf").await;
 
         assert_eq!(
