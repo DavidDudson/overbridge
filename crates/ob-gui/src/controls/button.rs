@@ -67,10 +67,12 @@ const fn look(variant: Variant, disabled: bool) -> Look {
             hover_border: border,
         };
     }
-    let (hover_fill, hover_border) = match variant {
-        Variant::Primary => (fill, Some(Token::InkBright)),
-        Variant::Secondary | Variant::Ghost | Variant::Danger => (Some(Token::Hull), border),
+    // A button on a hovered row already sits on hull, so the border has to show the hover too.
+    let hover_fill = match variant {
+        Variant::Primary => fill,
+        Variant::Secondary | Variant::Ghost | Variant::Danger => Some(Token::Hull),
     };
+    let hover_border = Some(Token::InkBright);
     Look {
         fill,
         border,
@@ -273,7 +275,7 @@ mod tests {
                 Some(Edge),
                 InkBright,
                 Some(Hull),
-                Some(Edge),
+                Some(InkBright),
             ),
             (
                 Variant::Ghost,
@@ -282,7 +284,7 @@ mod tests {
                 None,
                 InkBright,
                 Some(Hull),
-                None,
+                Some(InkBright),
             ),
             (
                 Variant::Danger,
@@ -291,7 +293,7 @@ mod tests {
                 Some(FAILED),
                 FAILED,
                 Some(Hull),
-                Some(FAILED),
+                Some(InkBright),
             ),
             (
                 Variant::Primary,

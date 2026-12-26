@@ -885,7 +885,8 @@ impl DiffPane {
             Some(token) => column.bg(self.colour(token)),
             None => column,
         };
-        self.clickable(column, Pick::Comment(gutter.index, side), gutter.on_pick)
+        let on_pick = gutter.on_pick.filter(|_| !self.read_only);
+        self.clickable(column, Pick::Comment(gutter.index, side), on_pick)
     }
 
     fn text(&self, cell: &Cell) -> Div {
@@ -1116,7 +1117,8 @@ impl DiffPane {
         let Some(on_pick) = on_pick.cloned() else {
             return row;
         };
-        let filled = row.style().background.is_some();
+        let selected = gpui::Fill::from(self.colour(Token::Selected));
+        let filled = row.style().background == Some(selected);
         let hull = self.colour(Token::Hull);
         row.cursor_pointer()
             .hover(move |style| if filled { style } else { style.bg(hull) })
