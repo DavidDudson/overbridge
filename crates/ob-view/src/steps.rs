@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use ob_proto::gui::{StateStep, StateSteps, StepStatus};
-use ob_state::{EndMark, KindWords, StepFacts, StepRecord, StepState, Steps, UserReview, WorkKind};
+use ob_state::{
+    EndMark, Evidence, KindWords, StepFacts, StepRecord, StepState, Steps, UserReview, WorkKind,
+};
 use serde_json::Value;
 
 /// Where the facts are read from.
@@ -106,11 +108,13 @@ impl Sources<'_> {
 
     pub(crate) fn facts(&self) -> StepFacts {
         let progress = self.meta.join("progress").join(format!("{}.json", self.ws));
+        let local = read_json(&progress).unwrap_or_default();
 
         StepFacts {
             kind: self.kind(),
             end: self.end(),
-            record: read_json(&progress).map_or_default(|facts| StepRecord::in_facts(&facts)),
+            record: StepRecord::in_facts(&local),
+            evidence: Evidence::in_facts(&local),
             user_review: self.user_review(),
             proposal_pending: self.proposal_pending(),
         }
@@ -140,11 +144,11 @@ pub(crate) fn wire(steps: &Steps) -> StateSteps {
 
     StateSteps {
         headline: steps.headline(),
-        done: count(steps.done),
-        total: count(steps.total),
-        current: steps.current.as_ref().map(name_of),
+        done: count(steps.done()),
+        total: count(steps.total()),
+        current: steps.current().as_ref().map(name_of),
         list: steps
-            .list
+            .list()
             .iter()
             .map(|step| StateStep {
                 key: name_of(&step.key),
