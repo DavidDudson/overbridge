@@ -387,7 +387,7 @@ mod tests {
         };
 
         store.serve_from(dir.path().to_path_buf());
-        worklist_guess::run(dir.path(), &["app#1", "app#2", "link"], false).expect("saved");
+        worklist_guess::save(dir.path(), "app#1", "app#2", true).expect("saved");
         guessed(10);
         guessed(20);
 

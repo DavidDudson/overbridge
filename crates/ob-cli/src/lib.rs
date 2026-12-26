@@ -37,6 +37,7 @@ pub mod worklist_board;
 pub mod worklist_guess;
 pub mod worklist_jira;
 mod worklist_join;
+pub mod worklist_link;
 mod worklist_merged;
 mod worklist_pr;
 pub mod worklist_refresh;
@@ -105,7 +106,9 @@ pub fn run_with_sections(
             );
         }
         ["worklist", "guess", rest @ ..] => {
-            return worklist_guess::run(&env.meta(), rest, ob_proc::under_agent())
+            let runner = worklist_board::CommandRunner;
+
+            return worklist_guess::run(&env.meta(), rest, ob_proc::under_agent(), &runner)
                 .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["logs", rest @ ..] => {

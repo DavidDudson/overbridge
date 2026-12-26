@@ -1,6 +1,8 @@
 //! The levels and matches panel: which GitHub issues and PRs were joined into a ticket, and the guessed blockers
 //! still waiting for an answer.
 
+use std::collections::HashMap;
+
 use ob_proto::gui::{WorkLinkKind, Worklist};
 use ob_worklist::key_of;
 
@@ -18,7 +20,50 @@ pub struct GuessLine {
     pub blocker: String,
     /// The words of the blocked item's description.
     pub quote: String,
+    pub blocked_url: String,
+    /// Empty when the blocker is not in the list.
+    pub blocker_url: String,
 }
+
+/// How one level or field of the graph is read from each tracker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LevelLine {
+    pub graph: &'static str,
+    pub jira: &'static str,
+    pub github: &'static str,
+}
+
+const fn level(graph: &'static str, jira: &'static str, github: &'static str) -> LevelLine {
+    LevelLine {
+        graph,
+        jira,
+        github,
+    }
+}
+
+/// What the work list's reads do, in words: keep it in step with `ob-cli`'s `worklist_board`, `worklist_jira` and
+/// `worklist_join`.
+pub const LEVELS: [LevelLine; 7] = [
+    level("Initiative", "Initiative, or a type above Epic", "Project"),
+    level(
+        "Epic",
+        "Epic",
+        "Issue of type Epic, or one whose sub-issues have their own",
+    ),
+    level("Task", "Story, task or bug", "Issue"),
+    level("Subtask", "Sub-task", "Sub-issue of a task"),
+    level("Blocked by", "\"Blocks\" links", "\"Blocked by\" links"),
+    level(
+        "Priority",
+        "Priority",
+        "Priority field in the project, or a P0 to P3 label",
+    ),
+    level(
+        "Same ticket",
+        "Linked GitHub issue or PR",
+        "A Jira key in the branch, title or description",
+    ),
+];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Matches {
@@ -49,11 +94,18 @@ pub(crate) fn matches(list: &Worklist) -> Matches {
                 .collect(),
         })
         .collect();
+    let pages: HashMap<String, &str> = list
+        .rows
+        .iter()
+        .map(|work| (key_of(work), work.url.as_str()))
+        .collect();
     let guesses = list
         .rows
         .iter()
         .flat_map(|work| {
             work.guesses.iter().map(|guess| GuessLine {
+                blocked_url: work.url.clone(),
+                blocker_url: pages.get(&guess.id).copied().unwrap_or("").to_owned(),
                 blocked: key_of(work),
                 blocker: guess.id.clone(),
                 quote: guess.quote.clone(),
@@ -93,6 +145,8 @@ mod tests {
                     blocked: "ENG-1".to_owned(),
                     blocker: "ENG-2".to_owned(),
                     quote: "after ENG-2".to_owned(),
+                    blocked_url: "u".to_owned(),
+                    blocker_url: String::new(),
                 }],
             }
         );
