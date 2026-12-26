@@ -41,8 +41,7 @@ impl Facts {
 pub(crate) fn screen(
     theme: &Theme,
     content: AnyElement,
-    agents: AnyElement,
-    agents_width: f32,
+    (agents, agents_width): (AnyElement, f32),
     keyboard: bool,
     facts: &Facts,
 ) -> AnyElement {
