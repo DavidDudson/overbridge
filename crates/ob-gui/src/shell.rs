@@ -67,8 +67,8 @@ use crate::full_diff::{self, read_label};
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{
-    Layout, diff_files, drawer_budget, drawer_height, layout, review_list,
-    running_panel, top_beside_drawer,
+    Layout, diff_files, drawer_budget, drawer_height, layout, review_list, running_panel,
+    top_beside_drawer,
 };
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -6607,9 +6607,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_orchestrator_pane_reaches_the_right_edge_of_the_window(
-        cx: &mut TestAppContext,
-    ) {
+    fn the_orchestrator_pane_reaches_the_right_edge_of_the_window(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let (_, cx) = cx.add_window_view(|window, cx| {
