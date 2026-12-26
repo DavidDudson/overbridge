@@ -52,7 +52,7 @@ pub(crate) fn screen(
             .text_color(rgb(theme.color(Token::InkMuted).hex()))
             .child(words)
     });
-    let context = facts.context.map(|context| context_fact(theme, context));
+    let gauge = facts.context.map(|used| context_fact(theme, used));
 
     let header = div()
         .flex()
@@ -72,7 +72,7 @@ pub(crate) fn screen(
         )
         .child(div().flex_1())
         .children(model)
-        .children(context);
+        .children(gauge);
 
     div()
         .size_full()
