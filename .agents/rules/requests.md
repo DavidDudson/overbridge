@@ -30,3 +30,4 @@ paths:
 - `propose` is MCP-only plus the user-typed `propose open`.
 - Take the proposal store lock with `ob_fs::StateLock` (`store.rs`), the one lock scheme the shared state files use.
 - Change goldens in `tests/golden` by hand in the same PR as the behaviour change.
+- Post a proposed review reply only from `propose-ui decide` on the user's approval, never under an agent. A failed post leaves it pending.

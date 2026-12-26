@@ -276,7 +276,7 @@ impl ProposalsPane {
             .model()?
             .rows
             .iter()
-            .filter(|row| &row.ws == ws && row.status == "pending")
+            .filter(|row| &row.ws == ws && row.status == "pending" && row.kind != "reply")
             .collect();
         let names = pending
             .iter()
