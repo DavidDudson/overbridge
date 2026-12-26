@@ -5,6 +5,7 @@
 //! Every run, refusals too, is in the workspace's history; the reply text is not.
 
 mod facts;
+pub(crate) mod proposed;
 mod real;
 pub(crate) use self::facts::Held;
 pub(crate) use self::real::{Real, registered_slug, repo_by_slug, shadowed};

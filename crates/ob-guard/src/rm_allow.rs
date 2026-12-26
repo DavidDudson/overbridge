@@ -103,7 +103,9 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
     else {
         return 0;
     };
-    let kinds = ["rules", "docs", "markdown", "comments", "code", "other"];
+    let kinds = [
+        "rules", "docs", "markdown", "comments", "code", "other", "reply",
+    ];
     let text_of = |params: &Value, key: &str| params.get(key).is_some_and(Value::is_string);
     let num_of = |params: &Value, key: &str| params.get(key).is_some_and(Value::is_number);
 

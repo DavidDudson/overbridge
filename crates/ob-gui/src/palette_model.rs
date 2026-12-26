@@ -8,7 +8,7 @@ use ob_gui_api::{Command, Target};
 
 use crate::actions::DOWN;
 use crate::controller::{MORE_COMMAND, OPEN_PALETTE, TOGGLE_SIDEBAR_COMMAND};
-use crate::key_groups::{self, Binding, Place};
+use crate::key_groups::{self, ANSWER, Binding, Place};
 use crate::more_menu::{More, Row as MoreRow};
 use crate::overlays::command_palette::{Entry, Group};
 use crate::pr_header::HeaderAction;
@@ -127,7 +127,7 @@ impl Builder {
     fn window_row(&mut self, row: &Binding, state: &State<'_>) {
         let screen = SCREENS.iter().any(|screen| screen.key == row.key);
         let numbered = row.key == NUMBERED && !state.workspaces.is_empty();
-        if row.key == OPEN_PALETTE || screen || numbered {
+        if row.key == OPEN_PALETTE || row.key == ANSWER || screen || numbered {
             return;
         }
         let id = format!("key:{}", row.key);
@@ -528,12 +528,16 @@ mod tests {
                     .map(move |row| (id_of(place, title, &row.key), row))
             })
             // the palette's own chord has no entry, and the numbered one is an entry for each workspace
-            .filter(|(_, row)| row.key != OPEN_PALETTE && row.key != NUMBERED)
+            .filter(|(_, row)| ![OPEN_PALETTE, NUMBERED, ANSWER].contains(&row.key.as_str()))
             .map(|(id, row)| (id, row.keys))
             .filter(|row| !shown.contains(row))
             .collect();
 
         assert_eq!(missing, Vec::<(String, String)>::new());
+        assert!(
+            !model.choices.contains_key("key:1"),
+            "answers only on the thread"
+        );
     }
 
     #[test]

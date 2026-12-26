@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ob_propose::{ApplyMode, Clock, Env, run};
+use ob_propose::{ApplyMode, Clock, Env, Quote, reply, run};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -198,4 +198,28 @@ fn withdraw_removes_only_an_open_proposal_that_left_no_edit() {
         .collect();
 
     assert_eq!(left, [&json!(2), &json!(3)]);
+}
+
+#[test]
+fn a_reply_is_proposed_with_its_reason_and_never_without_one() {
+    let meta = tempfile::tempdir().expect("scratch");
+    let quote = |_: &str| {
+        Ok(Quote {
+            place: "o/r#1 a.rs:3".to_owned(),
+            comments: vec![("bob".to_owned(), "why?".to_owned())],
+        })
+    };
+    let unexplained = reply(meta.path(), "work", &words(&["T1", "--body", "ok"]), &quote);
+    let proposed = reply(
+        meta.path(),
+        "work",
+        &words(&["T1", "--body", "ok", "--why", "answers"]),
+        &quote,
+    );
+
+    assert_eq!((unexplained.code, proposed.code), (1, 0));
+    assert_eq!(
+        call(meta.path(), &["status"], &fits).1["proposals"],
+        json!([{"id": 1, "status": "pending", "kind": "reply", "file": "o/r#1 a.rs:3", "rev": 0}])
+    );
 }

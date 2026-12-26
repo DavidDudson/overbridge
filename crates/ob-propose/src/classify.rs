@@ -15,6 +15,7 @@ pub enum Kind {
     Comments,
     Code,
     Other,
+    Reply,
 }
 
 impl Kind {
@@ -27,6 +28,7 @@ impl Kind {
             Self::Comments => "comments",
             Self::Code => "code",
             Self::Other => "other",
+            Self::Reply => "reply",
         }
     }
 
@@ -39,6 +41,7 @@ impl Kind {
             Self::Comments,
             Self::Code,
             Self::Other,
+            Self::Reply,
         ]
         .into_iter()
         .find(|kind| kind.word() == word)

@@ -46,19 +46,25 @@ pub(crate) enum Op {
     Resolve,
 }
 
-/// Why `op` on this thread is refused, or none when it is allowed.
-pub(super) fn refusal(thread: &Thread, held: &[Held], op: Op) -> Option<String> {
+pub(super) fn unclaimed(thread: &Thread, held: &[Held]) -> Option<String> {
     let claimed = held.iter().any(|each| {
         each.slug.eq_ignore_ascii_case(&thread.slug)
             && (each.prs.contains(&thread.pr)
                 || (!thread.fork && each.branches.contains(&thread.head_ref)))
     });
 
-    if !claimed {
-        return Some(format!(
+    (!claimed).then(|| {
+        format!(
             "{}#{} is not a PR this workspace claims",
             thread.slug, thread.pr
-        ));
+        )
+    })
+}
+
+/// Why `op` on this thread is refused, or none when it is allowed.
+pub(super) fn refusal(thread: &Thread, held: &[Held], op: Op) -> Option<String> {
+    if let Some(why) = unclaimed(thread, held) {
+        return Some(why);
     }
     let first = thread.comments.first().filter(|_| !thread.truncated);
 

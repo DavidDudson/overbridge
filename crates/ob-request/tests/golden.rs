@@ -108,6 +108,29 @@ fn a_record_serialises_to_the_typescript_text() -> Outcome {
 }
 
 #[test]
+fn a_rewrite_keeps_the_agents_claims() -> Outcome {
+    let (dir, store) = store_with(&[("b82e6ce62bafd6ac5e78b1f69d6cbd89", "plain.json")])?;
+    let path = dir
+        .path()
+        .join("requests/b82e6ce62bafd6ac5e78b1f69d6cbd89.json");
+    let mut raw: Value = serde_json::from_str(&text("plain.json")?)?;
+    raw["reaches"] = "staging".into();
+    raw["undo"] = "no".into();
+    fs::write(&path, raw.to_string())?;
+    let record = store
+        .read("b82e6ce62bafd6ac5e78b1f69d6cbd89")
+        .ok_or("did not read")?;
+    let written: Value = serde_json::from_str(&record.to_file())?;
+
+    assert_eq!(
+        [&written["reaches"], &written["undo"]],
+        [&Value::from("staging"), &Value::from("no")]
+    );
+
+    Ok(())
+}
+
+#[test]
 fn digests_match_the_typescript_ones() -> Outcome {
     let raw: Value = serde_json::from_str(&text("digests.json")?)?;
     let base = &raw["base"];

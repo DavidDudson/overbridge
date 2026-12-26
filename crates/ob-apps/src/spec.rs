@@ -21,10 +21,36 @@ pub struct Spec {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Starter {
+    User,
+    Agent,
+}
+
+impl Starter {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Agent => "agent",
+        }
+    }
+
+    fn of(word: &str) -> Option<Self> {
+        match word {
+            "user" => Some(Self::User),
+            "agent" => Some(Self::Agent),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Record {
     pub pid: u32,
     pub port: Option<u16>,
     pub started_at_ms: u64,
+    pub by: Option<Starter>,
+    pub preferred: Option<u16>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,16 +221,22 @@ pub fn read_record(root: &Path, ws: &str, repo: &str, id: &str) -> Option<Record
     if pid <= 1 {
         return None;
     }
-    let port = raw
-        .get("port")
-        .and_then(Value::as_u64)
-        .and_then(|part| u16::try_from(part).ok());
+    let port_of = |key: &str| {
+        raw.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|part| u16::try_from(part).ok())
+    };
+    let port = port_of("port");
+    let preferred = port_of("preferred");
+    let by = raw.get("by").and_then(Value::as_str).and_then(Starter::of);
     let started_at_ms = raw.get("startedAtMs").and_then(Value::as_u64).unwrap_or(0);
 
     Some(Record {
         pid,
         port,
         started_at_ms,
+        by,
+        preferred,
     })
 }
 
@@ -217,6 +249,14 @@ pub fn write_record(root: &Path, ws: &str, repo: &str, id: &str, rec: &Record) -
 
     if let Some(part) = rec.port {
         map.insert("port".into(), json!(part));
+    }
+
+    if let Some(by) = rec.by {
+        map.insert("by".into(), json!(by.word()));
+    }
+
+    if let Some(part) = rec.preferred {
+        map.insert("preferred".into(), json!(part));
     }
 
     std::fs::write(

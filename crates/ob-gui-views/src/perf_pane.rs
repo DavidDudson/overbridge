@@ -5,7 +5,9 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_history::History;
 use crate::perf_procs::ProcTree;
+use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
@@ -81,7 +83,7 @@ impl PerfView {
     pub const fn windowed(self) -> bool {
         !matches!(
             self,
-            Self::Usage | Self::Machine | Self::Procs | Self::Checks | Self::Findings
+            Self::Machine | Self::Procs | Self::Checks | Self::Findings
         )
     }
 
@@ -143,6 +145,8 @@ pub struct PerfPane {
     stats: Slot<Stats>,
     findings: usize,
     tables: [TableState; 3],
+    history: [TableState; 3],
+    usage: TableState,
     procs: ProcTree,
     reload: bool,
 }
@@ -207,7 +211,7 @@ impl PerfPane {
             self.procs.click(id);
             return;
         }
-        if let Some(state) = self.tables.get_mut(self.findings) {
+        if let Some(state) = self.state_mut() {
             state.select(id);
         }
     }
@@ -216,8 +220,27 @@ impl PerfPane {
         if self.view == PerfView::Procs {
             return;
         }
-        if let Some(state) = self.tables.get_mut(self.findings) {
-            state.sort_by(&COLUMNS, column);
+        let columns = self.columns();
+        if let Some(state) = self.state_mut() {
+            state.sort_by(columns, column);
+        }
+    }
+
+    fn columns(&self) -> &'static [Column] {
+        match History::of(self.view) {
+            Some(list) => list.columns(),
+            None if self.view == PerfView::Usage => &perf_usage::COLUMNS,
+            None => &COLUMNS,
+        }
+    }
+
+    fn state_mut(&mut self) -> Option<&mut TableState> {
+        if let Some(list) = History::of(self.view) {
+            self.history.get_mut(list.slot())
+        } else if self.view == PerfView::Usage {
+            Some(&mut self.usage)
+        } else {
+            self.tables.get_mut(self.findings)
         }
     }
 
@@ -235,6 +258,16 @@ impl PerfPane {
     pub fn table(&self) -> Option<Table> {
         if self.view == PerfView::Procs {
             return Some(self.procs.table());
+        }
+        if let Some(list) = History::of(self.view) {
+            let rows = list.rows(self.perf.model()?);
+            let state = self.history.get(list.slot())?;
+
+            return Some(state.table(list.columns(), rows));
+        }
+        if self.view == PerfView::Usage {
+            let rows = perf_usage::rows(self.perf.model()?);
+            return Some(self.usage.table(&perf_usage::COLUMNS, rows));
         }
         if self.view != PerfView::Findings {
             return None;
@@ -262,22 +295,49 @@ impl PerfPane {
             .filter(|_| self.view != PerfView::Findings)
             .and_then(|perf| perf.problem.as_deref());
         let mut out: Vec<ViewLine> = error.into_iter().chain(problem).map(error_line).collect();
-        if self.view != PerfView::Findings {
-            out.push(ViewLine::plain(
-                "not in the window yet: see ob perf",
-                Token::InkMuted,
-            ));
-        } else if waiting && out.is_empty() {
-            out.push(ViewLine::plain("no stats yet", Token::InkMuted));
+        let empty = match History::of(self.view) {
+            Some(list) => self
+                .table()
+                .is_some_and(|table| table.rows.is_empty())
+                .then_some(list.empty()),
+            None if self.view == PerfView::Findings => {
+                (waiting && out.is_empty()).then_some("no stats yet")
+            }
+            None if self.view == PerfView::Usage => self
+                .perf
+                .model()
+                .is_some_and(|perf| perf.usage.is_empty() && out.is_empty())
+                .then_some("no samples yet. The server records every perf.usage-interval-seconds"),
+            None => Some("not in the window yet: see ob perf"),
+        };
+        if let Some(text) = empty {
+            out.push(ViewLine::plain(text, Token::InkMuted));
         }
 
         out
     }
 
     #[must_use]
+    pub fn limits(&self) -> Vec<LimitRow> {
+        self.perf
+            .model()
+            .filter(|_| self.view == PerfView::Usage)
+            .map_or_else(Vec::new, perf_usage::limits)
+    }
+
+    #[must_use]
     pub fn footer(&self) -> Vec<ViewLine> {
         if self.view == PerfView::Procs {
             return self.procs.footer();
+        }
+        if let Some(list) = History::of(self.view) {
+            let picked = self
+                .table()
+                .and_then(|table| table.rows.into_iter().nth(table.selected?));
+
+            return picked
+                .zip(self.perf.model())
+                .map_or_else(Vec::new, |(row, perf)| list.detail(perf, &row.id));
         }
         let Some(stats) = self
             .stats
@@ -397,10 +457,9 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             _ => {
                 let shown = self
                     .table()
-                    .unwrap_or_else(|| TableState::default().table(&COLUMNS, Vec::new()));
+                    .unwrap_or_else(|| TableState::default().table(self.columns(), Vec::new()));
                 return self
-                    .tables
-                    .get_mut(self.findings)
+                    .state_mut()
                     .map_or(KeyOutcome::Ignored, |state| state.key(key, &shown));
             }
         }
@@ -424,6 +483,11 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                 line
             }));
         }
+        out.extend(
+            self.limits()
+                .into_iter()
+                .map(|row| ViewLine::plain(format!("{}  {}", row.label, row.text), Token::Ink)),
+        );
         out.extend(self.footer());
 
         out
@@ -523,6 +587,76 @@ mod tests {
         press(&mut pane, "r");
 
         assert_eq!((pane.take_reload(), pane.take_reload()), (true, false));
+    }
+
+    #[test]
+    fn the_usage_view_sorts_by_number_and_shows_the_limits() {
+        const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+        struct Read;
+        impl Fetch for Read {
+            fn get(&self, _: &str) -> Result<String, FetchError> {
+                Ok(PERF.to_owned())
+            }
+        }
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Usage);
+        pane.refresh(&Read, &ViewKey::Perf(pane.window()));
+        let order = |pane: &PerfPane| {
+            pane.table().map_or_else(Vec::new, |table| {
+                table.rows.iter().map(|row| row.id.clone()).collect()
+            })
+        };
+
+        let first = order(&pane);
+        press(&mut pane, "w");
+        let windowed = pane.view_keys()[0].path();
+        assert_eq!(windowed, "/view/perf/7d");
+        pane.set_window(PerfWindow::default());
+        pane.refresh(&Read, &ViewKey::Perf(pane.window()));
+        pane.sort_by(1);
+        pane.sort_by(1);
+
+        assert_eq!(
+            (first, order(&pane), pane.limits().len(), pane.notes()),
+            (
+                vec!["heavy".to_owned(), "light".to_owned()],
+                vec!["light".to_owned(), "heavy".to_owned()],
+                2,
+                Vec::new()
+            )
+        );
+    }
+
+    #[test]
+    fn the_usage_view_claims_no_samples_only_after_a_read() {
+        let mut pane = PerfPane::default();
+
+        pane.show(PerfView::Usage);
+
+        assert_eq!(pane.notes(), []);
+    }
+
+    #[test]
+    fn the_usage_view_shows_a_read_problem_without_claiming_no_samples() {
+        struct Failed(String);
+        impl Fetch for Failed {
+            fn get(&self, _: &str) -> Result<String, FetchError> {
+                Ok(self.0.clone())
+            }
+        }
+        let mut perf: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-perf.full.json"
+        ))
+        .unwrap();
+        perf["usage"] = serde_json::json!([]);
+        perf["problem"] = serde_json::json!("usage.json is unreadable");
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Usage);
+
+        pane.refresh(&Failed(perf.to_string()), &ViewKey::Perf(pane.window()));
+
+        let notes: Vec<String> = pane.notes().iter().map(ViewLine::text).collect();
+        assert_eq!(notes, ["! usage.json is unreadable"]);
     }
 
     #[test]

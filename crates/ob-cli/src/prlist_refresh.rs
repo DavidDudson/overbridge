@@ -16,15 +16,16 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ob_config::{RootLayers, load_root_layers};
-use ob_prlist::{NotifAnswer, NotifState, NotifVerdict, RestReply};
+use ob_prlist::{Lookup, NotifAnswer, NotifState, NotifVerdict, RestReply};
 use regress::Regex;
 use serde_json::{Map, Value};
 
 use crate::env::Env;
 use crate::prlist_rows::{
-    MAX_PAGE_SIZE, Probe, REVIEW_PAGE_SIZE, detail_command, filter_orgs, is_index, iso, merge_rows,
-    page_size_for, parse_probe, probe_command, review_command, review_search, rows_from_details,
-    rows_from_reviews, search_command, search_from_graphql, search_query,
+    MAX_PAGE_SIZE, Probe, REVIEW_PAGE_SIZE, detail_command, filter_orgs, is_index, iso,
+    linked_checks, linked_command, merge_rows, page_size_for, parse_probe, probe_command,
+    review_command, review_search, rows_from_details, rows_from_reviews, search_command,
+    search_from_graphql, search_query,
 };
 use crate::prlist_status::Bad;
 use crate::refresh::{Exit, Server};
@@ -336,7 +337,25 @@ fn read_reviews(
         lists.push(rows_from_reviews(&result.stdout, login)?);
     }
 
-    filter_orgs(merge_rows(lists)?, orgs)
+    let mut rows = filter_orgs(merge_rows(lists)?, orgs)?;
+    add_linked(gh, &mut rows);
+
+    Ok(rows)
+}
+
+fn linked_reply(gh: &dyn Gh, query: &str) -> Value {
+    call(gh, &linked_command(query), ASYNC_LIMIT)
+        .ok()
+        .and_then(|done| serde_json::from_str(&done.stdout).ok())
+        .unwrap_or_default()
+}
+
+fn add_linked(gh: &dyn Gh, rows: &mut [Value]) {
+    let mut lookup = Lookup::new(rows);
+    while let Some(query) = lookup.query() {
+        lookup.read(&linked_reply(gh, &query));
+    }
+    lookup.attach(rows, &linked_checks);
 }
 
 /// Who `gh` is signed in as, kept per account for an hour in `values.json`.

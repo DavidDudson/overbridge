@@ -1047,19 +1047,31 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         pause: &pause,
         open: &open,
     };
-    let reply = ob_propose::run(
-        &words,
-        &ob_propose::Env {
-            meta: &meta,
-            ws,
-            cwd: &env.cwd,
-            ws_dir: Some(&ws_dir),
-            repo_root: &ob_propose::repo_root,
-            apply: &|dir, diff, mode| ob_propose::apply_diff(dir, diff, mode),
-            read_file: &read_file,
-            clock: &clock,
-        },
-    )?;
+    let quote = |thread: &str| {
+        ob_work::reply_quote(&env, ws, thread).map(|quoted| ob_propose::Quote {
+            place: quoted.place,
+            comments: quoted.comments,
+        })
+    };
+    let proposed_reply = words
+        .split_first()
+        .filter(|(word, _)| *word == "reply")
+        .map(|(_, rest)| ob_propose::reply(&meta, ws, rest, &quote));
+    let reply = proposed_reply.or_else(|| {
+        ob_propose::run(
+            &words,
+            &ob_propose::Env {
+                meta: &meta,
+                ws,
+                cwd: &env.cwd,
+                ws_dir: Some(&ws_dir),
+                repo_root: &ob_propose::repo_root,
+                apply: &|dir, diff, mode| ob_propose::apply_diff(dir, diff, mode),
+                read_file: &read_file,
+                clock: &clock,
+            },
+        )
+    })?;
 
     // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
     write!(std::io::stdout(), "{}", reply.stdout).unwrap_or_default();
@@ -1122,6 +1134,7 @@ fn decide_remote(
         ob_propose_ui::Action::Deny => ("deny", None),
         ob_propose_ui::Action::Edit => ("edit", None),
         ob_propose_ui::Action::Change(text) => ("change", Some(text.as_str())),
+        ob_propose_ui::Action::Rewrite(text) => ("rewrite", Some(text.as_str())),
         ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => return Ok(()),
     };
     let Some(token) = obd_client::human_token(client) else {
@@ -1269,6 +1282,15 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
 
     if deciding {
         let edit = |_file: &std::path::Path, _line: u64| None;
+        let send = |reply: &ob_propose::ReplyTarget| {
+            ob_work::post_reply(
+                &env,
+                &meta,
+                (&ws, epoch_ms()),
+                ob_proc::under_agent(),
+                (&reply.thread, &reply.body, &reply.seen),
+            )
+        };
         let deps = ob_propose_ui::ActDeps {
             meta: &meta,
             ws: &ws,
@@ -1276,6 +1298,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
             edit: &edit,
             alive: &alive,
             type_text: &type_text,
+            send: &send,
         };
         let (text, code) = match ob_propose_ui::decide(&deps, &decision) {
             Ok(status) => (status, 0),

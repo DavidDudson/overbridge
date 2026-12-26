@@ -55,6 +55,7 @@ const WORK: &[Row] = &[
     row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
+    row(&["n"], "Loop on the ticket"),
     row(&["e"], "Group by epic"),
     row(&["z"], "Fold or reopen the epic"),
     row(&["Z"], "Fold or unfold all epics"),
@@ -70,6 +71,7 @@ const REVIEWS: &[Row] = &[
     row(&["s"], "Sort"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
+    row(&["D"], "Full diff of the review"),
     row(&["enter"], "Open the review workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
@@ -120,6 +122,7 @@ const PROPOSALS: &[Row] = &[
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
     row(&["c"], "Ask for a change"),
+    row(&["e"], "Edit a proposed reply"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Back"),
     CLOSE,
@@ -218,6 +221,7 @@ const CHUNKS: &[Row] = &[
     row(&["r"], "Reload"),
     row(&["q", "escape"], "Back to the list"),
 ];
+pub(crate) const ANSWER: &str = "1";
 const COMPOSER: &[Row] = &[
     row(&["enter"], "Send"),
     row(&["shift-enter", "alt-enter"], "New line"),
@@ -307,6 +311,11 @@ fn window(leader: Option<&str>) -> Group {
         "Command palette",
     ));
     rows.push(binding("?", "?".to_owned(), "Keyboard shortcuts"));
+    rows.push(binding(
+        ANSWER,
+        "1-9".to_owned(),
+        "Answer the orchestrator's question",
+    ));
     if let Some(leader) = leader {
         rows.push(binding(
             leader,
@@ -489,7 +498,10 @@ mod tests {
             ),
             (
                 Place::Reviews,
-                taken(true, consumes(|| Box::new(PrsPane::default()))),
+                taken(true, |key| {
+                    PrsPane::default().key(key) == KeyOutcome::Consumed
+                        || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+                }),
             ),
             (
                 Place::Requests,

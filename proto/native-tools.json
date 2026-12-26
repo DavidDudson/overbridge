@@ -2013,6 +2013,38 @@
     {
       "positionals": [
         {
+          "name": "thread_id",
+          "description": "Review thread id (the threadId of the pickup listing)",
+          "required": true,
+          "example": "PRRT_kwDOAbc123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "body",
+          "description": "The reply, as text",
+          "type": "string",
+          "example": "Good catch, fixed in the last commit."
+        },
+        {
+          "name": "why",
+          "description": "Why this reply is worth posting; shown to the user beside it",
+          "type": "string",
+          "example": "answers the question about the retry limit"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "propose_reply",
+      "cli": [
+        "propose",
+        "reply"
+      ],
+      "description": "Propose a reply to a pull request review thread of a PR this workspace claims, posted under the user's GitHub login only if they approve it. Pass the thread id, the reply text and why. overbridge reads the thread from GitHub and shows it beside your reply. Nothing is posted until the user approves it in propose_review. To change one, propose_withdraw it and submit a new one."
+    },
+    {
+      "positionals": [
+        {
           "name": "id",
           "description": "Proposal number from propose_add or propose_status",
           "required": true,
