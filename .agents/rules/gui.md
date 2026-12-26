@@ -53,7 +53,7 @@ paths:
 - Follow an app log on the worker's `applogs` event, never a timer: re-read only the selected app's log and redraw only on a changed tail. Add a fact to the Running screen's app panel as a row of `Entry::facts`.
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
-- Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it.
+- Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it. A list with buttons in its rows (Running) draws its own rows.
 - Add a Perf view's content in `perf_pane.rs` and its list entry in `GROUPS`. A view listing `Perf` rows is an arm of `History` in `perf_history.rs`.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.
 - Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. Never post `button-press`; a key with no action posts a notice.

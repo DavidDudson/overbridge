@@ -215,6 +215,9 @@ impl Running {
             return !std::mem::replace(&mut self.unreadable, true);
         };
         let changed = self.unreadable || self.apps.as_ref() != Some(&apps);
+        if self.selected.is_none() {
+            self.pin();
+        }
         self.apps = Some(apps);
         self.unreadable = false;
         if self.asking().is_empty() {
@@ -240,6 +243,9 @@ impl Running {
                 .collect()
         });
         let before = (self.entries(), self.total_memory());
+        if self.selected.is_none() {
+            self.pin();
+        }
         self.usage = usage;
 
         before != (self.entries(), self.total_memory())
@@ -323,6 +329,7 @@ impl Running {
         self.chip = (self.chip != Some(chip)).then_some(chip);
         if self.cursor().is_none() {
             self.selected = None;
+            self.pin();
         }
     }
 
@@ -935,6 +942,19 @@ mod tests {
             shown(&running)[..3],
             ["w1 Docs", "w1 Site", "review-7 Docs"]
         );
+    }
+
+    #[test]
+    fn a_usage_sample_that_reorders_the_rows_leaves_the_cursor_on_its_app() {
+        const USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
+        let mut running = loaded();
+        running.sort_by(5);
+        running.selected = None;
+
+        running.apply_usage(&Ok(USAGE.to_owned()));
+
+        assert_eq!(shown(&running)[0], "w1 Docs");
+        assert_eq!(under_cursor(&running).1, "Site");
     }
 
     #[test]
