@@ -80,7 +80,11 @@ fn replace(new: &Path, from: &Path, old: &Path) -> Res<()> {
     if from.is_dir() {
         ob_fs::move_path(from, old).map_err(|err| Fail(err.to_string()))?;
     } else if from.exists() {
-        fs::copy(from, old).map_err(io_fail(old))?;
+        // only a whole copy gets the name `restore` looks for
+        let partial = old.with_extension("partial");
+
+        fs::copy(from, &partial).map_err(io_fail(&partial))?;
+        ob_fs::move_path(&partial, old).map_err(|err| Fail(err.to_string()))?;
     }
     if let Some(dir) = from.parent() {
         fs::create_dir_all(dir).map_err(io_fail(dir))?;
@@ -90,15 +94,17 @@ fn replace(new: &Path, from: &Path, old: &Path) -> Res<()> {
 }
 
 /// Puts back what `replace` kept.
-fn restore(dir: &Path, old: &Path, part: &str) {
+fn restore(dir: &Path, old: &Path, part: &str) -> Res<()> {
     let (kept, at) = (old.join(part), dir.join(part));
 
-    if kept.exists() {
-        if at.is_dir() {
-            drop(fs::remove_dir_all(&at));
-        }
-        drop(ob_fs::move_path(&kept, &at));
+    if !kept.exists() {
+        return Ok(());
     }
+    if at.is_dir() {
+        fs::remove_dir_all(&at).map_err(io_fail(&at))?;
+    }
+
+    ob_fs::move_path(&kept, &at).map_err(|err| Fail(err.to_string()))
 }
 
 /// All of the parts, or none of them.
@@ -110,10 +116,23 @@ fn swap(new: &Path, dir: &Path, old: &Path) -> Res<()> {
     }
 
     PARTS.iter().try_for_each(|part| {
-        replace(&new.join(part), &dir.join(part), &old.join(part)).inspect_err(|_| {
+        replace(&new.join(part), &dir.join(part), &old.join(part)).map_err(|why| {
             // `restore` leaves a part that was never kept, so every part is safe to ask for
-            for done in PARTS {
-                restore(dir, old, done);
+            let stuck: Vec<String> = PARTS
+                .iter()
+                .filter_map(|done| restore(dir, old, done).err())
+                .map(|fail| fail.0)
+                .collect();
+
+            if stuck.is_empty() {
+                why
+            } else {
+                Fail(format!(
+                    "{}\ncould not put back, so copy these from {}: {}",
+                    why.0,
+                    old.display(),
+                    stuck.join("; ")
+                ))
             }
         })
     })
@@ -153,8 +172,15 @@ pub(crate) fn install(deps: &Deps<'_>, dir: &Path, version: &str, stamp: &str) -
     fs::create_dir_all(&staging).map_err(io_fail(&staging))?;
     let done = download_and_swap(deps, dir, version, &staging);
 
-    // a leftover download folder changes nothing
-    drop(fs::remove_dir_all(&staging));
+    // kept parts are the only copy when one could not be put back
+    if done.is_ok()
+        || !PARTS
+            .iter()
+            .any(|part| staging.join("old").join(part).exists())
+    {
+        // a leftover download folder changes nothing
+        drop(fs::remove_dir_all(&staging));
+    }
 
     done
 }

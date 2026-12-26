@@ -665,10 +665,6 @@ It then points Claude's plugin marketplace at the new plugins, runs `migrate` an
 
 `migrate` applies, in order, each change to your config and state that a newer release needs, and records it in `<root>/.overbridge/migrations.json`, so it runs once. A migration that fails changes nothing and names its guide. A step you must do by hand is printed with its guide. Under Claude only `--dry-run` runs. A downgrade undoes no migration.
 
-### Upgrading
-
-Unpack the new archive over the old, `share/overbridge` included, and restart running Claude sessions.
-
 ### Version
 
 The app version is defined only in `[workspace.package] version` in the root `Cargo.toml`. All crates, GUI included, inherit it (`version.workspace = true`); `overbridge --version`, `obd --version`, the Nix package names and the plugin files all follow it. The plugin manifests have no `version`, so Claude versions plugins by git commit. The protocol, action and export schema versions, and the bundled mods' own versions, are independent. `just version-check` (a step of the CI job `rust / static`) fails when a crate, `Cargo.lock`, `flake.nix` or a plugin JSON disagrees with the source. Given built binaries (`just version-check result/bin/ob`), it also fails when one reports another version or sits in a store path naming `0.0.0`.

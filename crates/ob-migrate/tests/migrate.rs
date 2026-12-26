@@ -1,14 +1,14 @@
 #![expect(clippy::unnecessary_wraps, reason = "the signature of a plan")]
 
 use std::cell::RefCell;
-use std::fs;
-use std::os::unix::fs::symlink;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 
-use ob_migrate::{Change, Gates, Io, Migration, Paths, run};
+use ob_migrate::{Change, Gates, Io, MigrateError, Migration, Paths, run};
 use pretty_assertions::assert_eq;
 
-fn row(id: &'static str, plan: fn(&Paths) -> Result<Vec<Change>, String>) -> Migration {
+fn row(id: &'static str, plan: fn(&Paths) -> Result<Vec<Change>, MigrateError>) -> Migration {
     Migration {
         id,
         summary: "rewrite settings",
@@ -26,16 +26,16 @@ fn append(paths: &Paths, word: &str) -> Vec<Change> {
     vec![Change::Write { path, contents }]
 }
 
-fn first(paths: &Paths) -> Result<Vec<Change>, String> {
+fn first(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
     Ok(append(paths, "1"))
 }
 
-fn second(paths: &Paths) -> Result<Vec<Change>, String> {
+fn second(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
     Ok(append(paths, "2"))
 }
 
 /// Rewrites a file and removes a link, then writes under a file, which fails.
-fn broken(paths: &Paths) -> Result<Vec<Change>, String> {
+fn broken(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
     let write = |name: &str| Change::Write {
         path: paths.root.join(name),
         contents: "new".to_owned(),
@@ -52,7 +52,7 @@ fn broken(paths: &Paths) -> Result<Vec<Change>, String> {
     ])
 }
 
-fn by_hand(_: &Paths) -> Result<Vec<Change>, String> {
+fn by_hand(_: &Paths) -> Result<Vec<Change>, MigrateError> {
     Ok(vec![Change::Manual {
         step: "move the file".to_owned(),
     }])
@@ -212,4 +212,26 @@ fn an_agent_may_not_apply() {
     let (code, _) = migrate(dir.path(), &[row("a", first)], under_agent, &[]);
 
     assert_eq!((code, read(dir.path(), "log")), (1, None));
+}
+
+fn rewrite_shared(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
+    Ok(vec![Change::Write {
+        path: paths.root.join("shared"),
+        contents: "new".to_owned(),
+    }])
+}
+
+#[test]
+fn a_rewritten_file_keeps_its_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let shared = dir.path().join("shared");
+
+    fs::write(&shared, "old").unwrap();
+    fs::set_permissions(&shared, Permissions::from_mode(0o666)).unwrap();
+    migrate(dir.path(), &[row("a", rewrite_shared)], OPEN, &[]);
+
+    assert_eq!(
+        fs::metadata(&shared).unwrap().permissions().mode() & 0o777,
+        0o666
+    );
 }

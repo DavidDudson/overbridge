@@ -334,9 +334,21 @@ fn upgrade_archive(
     dir: &Path,
     requested: Option<String>,
 ) -> Res<Installed> {
+    let asked = requested.is_some();
     let version = match requested {
         Some(version) => version,
         None => release::latest(deps)?,
+    };
+
+    // the latest release is older than a nightly or a build ahead of it
+    let older = !asked && semver_order(&version, setup.version) == Ordering::Less;
+    let version = if older {
+        deps.say(&format!(
+            "the latest release, {version}, is older than this one. Name it to downgrade: overbridge upgrade {version}"
+        ));
+        setup.version.to_owned()
+    } else {
+        version
     };
 
     if version == setup.version {
@@ -450,8 +462,8 @@ pub(crate) fn upgrade(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str
     let installed = update_install(deps, setup, requested)?;
     let pkg = installed.package.as_path();
 
-    repoint_plugins(deps, pkg)?;
-    clear_shadowing(deps, setup, pkg)?;
+    // the new release is installed either way, so a plugin failure still migrates
+    let pointed = repoint_plugins(deps, pkg).and_then(|()| clear_shadowing(deps, setup, pkg));
     let migrated = migrate(deps, setup, &installed);
     let checked = closing_checks(deps, setup, &installed.cli);
 
@@ -459,6 +471,7 @@ pub(crate) fn upgrade(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str
         "overbridge {} -> {}. Restart running Claude sessions to load it.",
         setup.version, installed.version
     ));
+    pointed?;
 
     Ok(i32::from(!(migrated && checked)))
 }

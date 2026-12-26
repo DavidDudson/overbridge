@@ -2,6 +2,7 @@
 //! A migration only plans [`Change`]s; this crate previews or applies them, all of one migration or none of it.
 
 mod apply;
+mod error;
 mod registry;
 
 use std::path::PathBuf;
@@ -9,13 +10,10 @@ use std::path::PathBuf;
 use ob_fs::{LockPolicy, MetaDir, StateLock, SystemPace};
 use serde::{Deserialize, Serialize};
 
+pub use crate::error::MigrateError;
 pub use crate::registry::MIGRATIONS;
 
 pub const ROUTES: &[&[&str]] = &[&["migrate"]];
-
-const USAGE: &str = "usage: overbridge migrate [--dry-run]";
-
-const AGENT_REFUSAL: &str = "migrations change your config and state, so only you may apply them. Run 'overbridge migrate' in a terminal outside Claude, or 'overbridge migrate --dry-run' here";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Migration {
@@ -26,7 +24,7 @@ pub struct Migration {
     /// Serves a breaking change behind `ob_proc::next_major`: skipped, and not recorded, while the gate is off.
     pub gated: bool,
     /// Reads only. It may run again after an interrupted apply, so it plans nothing for data already migrated.
-    pub plan: fn(&Paths) -> Result<Vec<Change>, String>,
+    pub plan: fn(&Paths) -> Result<Vec<Change>, MigrateError>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,7 +83,7 @@ pub fn run(
     let dry_run = match words.get(1..).unwrap_or_default() {
         [] => Ok(false),
         [flag] if flag == "--dry-run" => Ok(true),
-        _ => Err(USAGE.to_owned()),
+        _ => Err(MigrateError::Usage),
     };
 
     dry_run
@@ -106,8 +104,8 @@ fn migrate(
     gates: Gates,
     io: &Io<'_>,
     dry_run: bool,
-) -> Result<(), String> {
-    let meta = MetaDir::open(&paths.root).map_err(|err| err.to_string())?;
+) -> Result<(), MigrateError> {
+    let meta = MetaDir::open(&paths.root)?;
     let file = meta.as_ref().join("migrations.json");
     let pending = |record: &Record| -> Vec<&Migration> {
         migrations
@@ -116,11 +114,8 @@ fn migrate(
             .filter(|one| !record.applied.iter().any(|id| id == one.id))
             .collect()
     };
-    let read = || -> Result<Record, String> {
-        ob_fs::read_json(&file)
-            .map(Option::unwrap_or_default)
-            .map_err(|err| err.to_string())
-    };
+    let read =
+        || -> Result<Record, MigrateError> { Ok(ob_fs::read_json(&file)?.unwrap_or_default()) };
 
     if pending(&read()?).is_empty() {
         (io.out)("nothing to migrate");
@@ -133,21 +128,18 @@ fn migrate(
             .try_for_each(|one| preview(paths, one, io));
     }
     if gates.under_agent {
-        return Err(AGENT_REFUSAL.to_owned());
+        return Err(MigrateError::AgentRefused);
     }
-    let _lock = StateLock::acquire(&meta.state_lock(), LockPolicy::default(), &SystemPace)
-        .map_err(|err| err.to_string())?;
+    let _lock = StateLock::acquire(&meta.state_lock(), LockPolicy::default(), &SystemPace)?;
     // Read again under the lock: another run may have applied some.
     let mut record = read()?;
 
     pending(&record).into_iter().try_for_each(|one| {
-        let changes = (one.plan)(paths).map_err(|why| failed(one, &why))?;
+        let changes = (one.plan)(paths).map_err(|why| why.during(one))?;
 
         record.applied.push(one.id.to_owned());
-        apply::apply(&changes, || {
-            ob_fs::write_json(&file, &record).map_err(|err| err.to_string())
-        })
-        .map_err(|why| failed(one, &why))?;
+        apply::apply(&changes, || Ok(ob_fs::write_json(&file, &record)?))
+            .map_err(|why| why.during(one))?;
         (io.out)(&format!("applied {}: {}", one.id, one.summary));
         for change in &changes {
             if let Change::Manual { step } = change {
@@ -159,8 +151,8 @@ fn migrate(
     })
 }
 
-fn preview(paths: &Paths, one: &Migration, io: &Io<'_>) -> Result<(), String> {
-    let changes = (one.plan)(paths).map_err(|why| failed(one, &why))?;
+fn preview(paths: &Paths, one: &Migration, io: &Io<'_>) -> Result<(), MigrateError> {
+    let changes = (one.plan)(paths).map_err(|why| why.during(one))?;
 
     (io.out)(&format!("pending {}: {}", one.id, one.summary));
     for change in &changes {
@@ -176,11 +168,4 @@ fn preview(paths: &Paths, one: &Migration, io: &Io<'_>) -> Result<(), String> {
 
 fn manual(one: &Migration, step: &str) -> String {
     format!("  manual step: {step}\n  guide: {}", one.guide)
-}
-
-fn failed(one: &Migration, why: &str) -> String {
-    format!(
-        "migration {} failed and changed nothing: {why}\nguide: {}",
-        one.id, one.guide
-    )
 }

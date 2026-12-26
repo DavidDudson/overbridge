@@ -2,7 +2,7 @@
 //! repoints
 //! Claude's plugin marketplace.
 //!
-//! Every process goes through [`Runner`], so tests script `git`, `claude` and `pnpm`.
+//! Every process goes through [`Runner`], so tests script `git`, `claude`, `curl`, `tar` and `brew`.
 
 mod args;
 mod deps;

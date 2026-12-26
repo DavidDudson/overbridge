@@ -88,6 +88,7 @@ struct Case {
     agent: bool,
     sum: &'static str,
     fail: &'static str,
+    version: &'static str,
 }
 
 impl Case {
@@ -106,6 +107,7 @@ impl Case {
             agent: false,
             sum: SUM,
             fail: "",
+            version: "1.0.0",
         }
     }
 
@@ -133,7 +135,7 @@ impl Case {
             package: None,
             under_claude: self.agent,
             exe,
-            version: "1.0.0".to_owned(),
+            version: self.version.to_owned(),
             now_ms: 0,
         };
         let said = RefCell::new(String::new());
@@ -273,4 +275,33 @@ fn refusals_run_nothing(#[case] exe: &'static str, #[case] args: &[&str], #[case
 
     assert_eq!((seen.code, seen.ran.len()), (1, 0));
     assert!(seen.said.contains(want), "{}", seen.said);
+}
+
+#[test]
+fn a_plugin_failure_still_migrates() {
+    let case = Case {
+        fail: "plugin marketplace list --json",
+        ..Case::new("app/ob")
+    };
+
+    let seen = case.upgrade(&[]);
+
+    assert_eq!(seen.code, 1);
+    assert_eq!(
+        cli_runs(&seen, "<base>/app/ob "),
+        ["migrate", "mods ls", "config check CONFIG"]
+    );
+}
+
+#[test]
+fn an_older_latest_release_is_not_installed_unasked() {
+    let case = Case {
+        version: "3.0.0",
+        ..Case::new("app/ob")
+    };
+
+    let seen = case.upgrade(&[]);
+
+    assert_eq!(seen.code, 0, "{}", seen.said);
+    assert_eq!(case.parts(), ["old", "old", "old", "old"]);
 }

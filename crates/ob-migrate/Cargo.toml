@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-fs = { path = "../ob-fs" }
 serde.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
