@@ -182,6 +182,8 @@ pub enum RowView {
     /// Lines the focused view left out.
     Gap {
         lines: usize,
+        /// Why changes among them are hidden.
+        why: Option<&'static str>,
     },
     Hidden {
         file: Option<HiddenFile>,
@@ -500,7 +502,7 @@ pub fn row_view(
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
             folded,
         },
-        Row::Gap { lines, .. } => RowView::Gap { lines },
+        Row::Gap { lines, .. } => RowView::Gap { lines, why: None },
         Row::Context { id, line, old } => {
             let new = whole(files, id, line, syntax)?;
             match mode {

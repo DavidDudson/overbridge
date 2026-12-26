@@ -50,7 +50,8 @@ pub(crate) const fn anchor_of(row: &Row) -> Anchor {
         Row::Thread { file, thread, part } => Anchor::Thread(*file, *thread, *part),
         Row::Risk { file, risk } => Anchor::Risk(*file, *risk),
         Row::Item { file, item } => Anchor::Item(*file, *item),
-        Row::Hunk { id, .. } | Row::Gap { id, .. } => Anchor::Hunk(*id),
+        Row::Hunk { id, .. } => Anchor::Hunk(*id),
+        Row::Gap { id, from, .. } => Anchor::Line(*id, *from),
         Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
             Anchor::Line(*id, *line)
         }
@@ -97,6 +98,14 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
         ) => thread == *have && part == *at,
         (Anchor::Hidden(file), Row::Hidden { file: have }) => file == *have,
         (Anchor::Hunk(id), Row::Hunk { id: have, .. }) => id == *have,
+        (
+            Anchor::Line(id, line),
+            Row::Gap {
+                id: have,
+                from,
+                lines,
+            },
+        ) => id == *have && (*from..from.saturating_add(*lines)).contains(&line),
         (
             Anchor::Line(id, line),
             Row::Context {

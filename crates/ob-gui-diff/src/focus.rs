@@ -1,6 +1,11 @@
+use std::collections::BTreeSet;
+use std::ops::Range;
+
 use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
 use ob_diffview::{HunkId, Shown};
 use ob_proto::gui::{FileNote, HideReason, HunkNote};
+
+use crate::fold::{Own, fold, places};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFocus {
@@ -50,8 +55,18 @@ pub const fn safe_to_skip(reason: HideReason) -> Option<&'static str> {
     })
 }
 
+/// A run of new-side lines the user opened in a file, by path.
+pub(crate) type Opened = BTreeSet<(String, usize, usize)>;
+
+/// `padded` marks the files drawn by function, whose hunks [`crate::fold::pad`] grew.
 #[must_use]
-pub(crate) fn shown(files: &[FileDiff], focus: &[Option<FileFocus>], relaxed: bool) -> Vec<Shown> {
+pub(crate) fn shown(
+    files: &[FileDiff],
+    focus: &[Option<FileFocus>],
+    padded: &[Option<Own>],
+    relaxed: bool,
+    opened: &Opened,
+) -> Vec<Shown> {
     files
         .iter()
         .enumerate()
@@ -68,15 +83,87 @@ pub(crate) fn shown(files: &[FileDiff], focus: &[Option<FileFocus>], relaxed: bo
                 focus.context
             };
             let context = usize::try_from(context).unwrap_or(usize::MAX);
-            Shown::Lines(
-                file.hunks
+            let mut mask: Vec<Vec<bool>> = file
+                .hunks
+                .iter()
+                .enumerate()
+                .map(|(at, hunk)| hunk_lines(hunk, focus.note.hunks.get(at), context))
+                .collect();
+            let source = padded
+                .get(index)
+                .and_then(Option::as_ref)
+                .and(focus.note.source.as_ref());
+            if let Some(source) = source {
+                let noise: Vec<Vec<bool>> = file
+                    .hunks
                     .iter()
                     .enumerate()
-                    .map(|(at, hunk)| hunk_lines(hunk, focus.note.hunks.get(at), context))
-                    .collect(),
-            )
+                    .map(|(at, hunk)| noise(hunk, focus.note.hunks.get(at)))
+                    .collect();
+                fold(file, &mut mask, &noise, &source.items);
+            }
+            open(file, &mut mask, opened);
+            if source.is_some() {
+                Shown::Folded(mask)
+            } else {
+                Shown::Lines(mask)
+            }
         })
         .collect()
+}
+
+fn open(file: &FileDiff, mask: &mut [Vec<bool>], opened: &Opened) {
+    let ranges: Vec<(usize, usize)> = opened
+        .iter()
+        .filter(|(path, _, _)| *path == file.path)
+        .map(|&(_, first, last)| (first, last))
+        .collect();
+    if ranges.is_empty() {
+        return;
+    }
+    for (hunk, mask) in file.hunks.iter().zip(mask) {
+        let first = hunk.lines.first().map_or(1, |text| text.no);
+        for (at, shown) in places(first, &hunk.lines).zip(mask) {
+            *shown |= ranges.iter().any(|&(from, to)| (from..=to).contains(&at));
+        }
+    }
+}
+
+/// Why the changes among `lines` of a hunk are hidden: the reason of the first hidden block they reach.
+#[must_use]
+pub(crate) fn reason_in(hunk: &Hunk, note: &HunkNote, lines: Range<usize>) -> Option<HideReason> {
+    let mut block = 0_usize;
+    let mut inside = false;
+    for (at, line) in hunk.lines.iter().enumerate().take(lines.end) {
+        if line.kind == LineKind::Context {
+            if inside {
+                block = block.saturating_add(1);
+            }
+            inside = false;
+            continue;
+        }
+        inside = true;
+        let reason = note.blocks.get(block).and_then(|block| block.reason);
+        if at >= lines.start && reason.is_some() {
+            return reason;
+        }
+    }
+    None
+}
+
+/// The mask that draws what the diff itself holds and none of the padding.
+#[must_use]
+pub(crate) fn unpadded(file: &FileDiff, own: Option<&Own>) -> Shown {
+    let Some(own) = own else {
+        return Shown::All;
+    };
+    Shown::Lines(
+        file.hunks
+            .iter()
+            .zip(own)
+            .map(|(hunk, own)| (0..hunk.lines.len()).map(|at| own.contains(&at)).collect())
+            .collect(),
+    )
 }
 
 fn changed(line: &DiffLine) -> bool {
@@ -95,7 +182,7 @@ fn left_out(hunk: &Hunk, mask: &[bool]) -> usize {
 pub(crate) fn hides_change(files: &[FileDiff], mask: &[Shown], id: HunkId) -> bool {
     let hunk = files.get(id.file).and_then(|file| file.hunks.get(id.hunk));
     let lines = match mask.get(id.file) {
-        Some(Shown::Lines(hunks)) => hunks.get(id.hunk),
+        Some(Shown::Lines(hunks) | Shown::Folded(hunks)) => hunks.get(id.hunk),
         _ => None,
     };
     hunk.zip(lines)
@@ -113,7 +200,7 @@ pub(crate) fn hidden(files: &[FileDiff], mask: &[Shown]) -> (usize, u64) {
                 let all = file.hunks.iter().flat_map(|hunk| &hunk.lines);
                 all.filter(|line| changed(line)).count()
             }
-            Shown::Lines(hunks) => file
+            Shown::Lines(hunks) | Shown::Folded(hunks) => file
                 .hunks
                 .iter()
                 .zip(hunks)
@@ -214,6 +301,7 @@ mod tests {
                 reason: None,
                 same_as: None,
                 items: Vec::new(),
+                source: None,
                 hunks: vec![HunkNote {
                     blocks: blocks
                         .iter()

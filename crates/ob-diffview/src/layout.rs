@@ -19,6 +19,8 @@ pub enum Shown {
     Hidden,
     /// Per hunk, per line. A hunk with no line shown is left out; one the list does not name is drawn whole.
     Lines(Vec<Vec<bool>>),
+    /// As `Lines`, with a [`Row::Gap`] also before the first and after the last shown line of a hunk.
+    Folded(Vec<Vec<bool>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -82,9 +84,11 @@ pub enum Row {
         id: HunkId,
         line: usize,
     },
-    /// Left out by a focused layout, between two shown lines.
+    /// Left out by a focused layout.
     Gap {
         id: HunkId,
+        /// Index of the first line left out.
+        from: usize,
         lines: usize,
     },
     /// Either side may be empty when a block has unequal removed and added counts.
@@ -162,13 +166,14 @@ impl Layout {
             layout.rows.extend(thread_rows(None, spot));
         }
         for (file, diff) in files.iter().enumerate() {
-            let lines = match shown.get(file) {
+            let (lines, ends) = match shown.get(file) {
                 Some(Shown::Hidden) => {
                     layout.file_starts.push(None);
                     continue;
                 }
-                Some(Shown::Lines(hunks)) => hunks.as_slice(),
-                Some(Shown::All) | None => &[],
+                Some(Shown::Lines(hunks)) => (hunks.as_slice(), false),
+                Some(Shown::Folded(hunks)) => (hunks.as_slice(), true),
+                Some(Shown::All) | None => (&[][..], false),
             };
             layout.file_starts.push(Some(layout.rows.len()));
             layout.rows.push(Row::File { file });
@@ -199,7 +204,7 @@ impl Layout {
                 let id = HunkId { file, hunk };
                 let folded = folds.contains(&id);
                 let header = layout.rows.len().saturating_add(1);
-                push_hunk(&mut layout.rows, id, body, (mode, folded), mask);
+                push_hunk(&mut layout.rows, id, body, (mode, folded), (mask, ends));
                 layout.rows.splice(header..header, at(Some(hunk)));
             }
             if let Some(spots) = threads.get(file) {
@@ -352,7 +357,7 @@ fn push_hunk(
     id: HunkId,
     hunk: &Hunk,
     (mode, folded): (Mode, bool),
-    shown: Option<&[bool]>,
+    (shown, ends): (Option<&[bool]>, bool),
 ) {
     rows.push(Row::Hunk { id, folded });
     if folded {
@@ -372,8 +377,13 @@ fn push_hunk(
             }
             continue;
         }
-        if skipped > 0 && drawn {
-            rows.push(Row::Gap { id, lines: skipped });
+        if skipped > 0 && (drawn || ends) {
+            let from = line.saturating_sub(skipped);
+            rows.push(Row::Gap {
+                id,
+                from,
+                lines: skipped,
+            });
         }
         (skipped, drawn) = (0, true);
         match text.kind {
@@ -390,6 +400,14 @@ fn push_hunk(
         }
     }
     flush(rows, id, mode, &mut removed, &mut added);
+    if skipped > 0 && ends {
+        let from = lines.len().saturating_sub(skipped);
+        rows.push(Row::Gap {
+            id,
+            from,
+            lines: skipped,
+        });
+    }
 }
 
 /// 1 when the header has none.
@@ -616,6 +634,37 @@ diff --git a/b.rs b/b.rs
         assert_eq!(
             (layout.window(12, 99).len(), layout.window(99, 5).len()),
             (2, 0)
+        );
+    }
+
+    #[test]
+    fn only_a_folded_mask_shows_the_gaps_at_a_hunk_s_ends() {
+        let mask = vec![vec![false, false, true, false, false, false, false]];
+        let drawn = |shown: Shown| {
+            let extras = Extras {
+                shown: &[shown],
+                ..Extras::default()
+            };
+            tags(&Layout::build_noted(
+                &files(),
+                Mode::Inline,
+                &Folds::new(),
+                extras,
+            ))[..5]
+                .to_vec()
+        };
+
+        assert_eq!(
+            (
+                drawn(Shown::Lines(mask.clone())),
+                drawn(Shown::Folded(mask))
+            ),
+            (
+                ["F0", "H0.0", "-2", "H0.1", "-0"]
+                    .map(String::from)
+                    .to_vec(),
+                ["F0", "H0.0", "G2", "-2", "G4"].map(String::from).to_vec(),
+            )
         );
     }
 

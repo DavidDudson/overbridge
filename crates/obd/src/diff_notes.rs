@@ -30,6 +30,7 @@ fn file_note(file: &AnalyzedFile) -> FileNote {
         same_as: file.same_as.clone(),
         hunks: file.hunks.iter().map(hunk_note).collect(),
         items: Vec::new(),
+        source: None,
     }
 }
 
@@ -147,6 +148,7 @@ mod tests {
             reason,
             same_as: None,
             items: Vec::new(),
+            source: None,
             hunks: if blocks.is_empty() {
                 Vec::new()
             } else {

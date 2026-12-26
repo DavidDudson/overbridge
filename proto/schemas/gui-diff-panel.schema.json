@@ -141,6 +141,17 @@
             "string",
             "null"
           ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceNote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The new side's text and items, for a view that shows changed items whole; absent for a file without them."
         }
       },
       "required": [
@@ -273,6 +284,38 @@
       ],
       "type": "object"
     },
+    "ItemSpan": {
+      "description": "Where one function or type sits; every line is 1-based.",
+      "properties": {
+        "container": {
+          "default": false,
+          "description": "It only holds other items, such as an impl or a class, so it is never shown whole.",
+          "type": "boolean"
+        },
+        "end": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "header": {
+          "description": "The line that names it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "header",
+        "end"
+      ],
+      "type": "object"
+    },
     "ItemStatus": {
       "examples": [
         "added",
@@ -324,6 +367,29 @@
       "required": [
         "repo",
         "diff"
+      ],
+      "type": "object"
+    },
+    "SourceNote": {
+      "description": "The new side of one file.",
+      "properties": {
+        "items": {
+          "description": "Its functions and types, in source order.",
+          "items": {
+            "$ref": "#/$defs/ItemSpan"
+          },
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines",
+        "items"
       ],
       "type": "object"
     }

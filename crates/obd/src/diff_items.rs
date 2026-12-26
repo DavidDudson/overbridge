@@ -5,8 +5,8 @@ use std::path::Path;
 
 use ob_action::Git;
 use ob_diff::{FileDiff, FileStatus, Hunk, LineKind};
-use ob_items::{Change, Edit, FileText, Item, Language, Status};
-use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemStatus};
+use ob_items::{Change, Edit, FileText, Item, Kind, Language, Status};
+use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
 use ob_units::Bytes;
 
 /// Over this many files of a known language, no lists: each side is one `git` read.
@@ -22,7 +22,10 @@ struct Blobs {
 /// Both sides of one file of the diff; neither for a file of another language.
 type Sides = (Option<String>, Option<String>);
 
-/// Fills the item lists and hunk names of `notes`, which were read from `diff` in the worktree `dir`.
+/// Text sent for one repo's diff, over all its files; a file that would pass it is focused by context lines alone.
+const MAX_SOURCE: usize = 1024 * 1024;
+
+/// Fills the item lists, hunk names and new-side texts of `notes`, which were read from `diff` in the worktree `dir`.
 pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &impl Git) {
     let Ok(files) = ob_diff::parse_diff(diff) else {
         return;
@@ -119,6 +122,7 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) {
     let sides: Vec<FileText<'_>> = read.iter().map(|(_, text)| *text).collect();
     let lists = ob_items::changes(&sides, limit);
     let mut outlines: HashMap<(usize, bool), Vec<Item>> = HashMap::new();
+    let mut room = MAX_SOURCE;
     for ((at, text), list) in read.iter().zip(lists) {
         let (Some(list), Some(file), Some(note)) = (list, files.get(*at), notes.get_mut(*at))
         else {
@@ -128,6 +132,12 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) {
             continue;
         }
         note.items = list.iter().filter_map(item_note).collect();
+        note.source = text.new.and_then(|new| source_note(file, new, room));
+        room = room.saturating_sub(
+            note.source
+                .as_ref()
+                .map_or(0, |_| text.new.map_or(0, str::len)),
+        );
         for (hunk, said) in file.hunks.iter().zip(&mut note.hunks) {
             let Some((old, line)) = first_change(hunk) else {
                 continue;
@@ -145,6 +155,28 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) {
             });
             said.item = ob_items::enclosing(items, line).map(|item| full_name(path, item));
         }
+    }
+}
+
+/// Only for a file both sides have: an added or removed one is whole in its diff.
+fn source_note(file: &FileDiff, new: &str, room: usize) -> Option<SourceNote> {
+    if !matches!(file.status, FileStatus::Modified | FileStatus::Renamed) || new.len() > room {
+        return None;
+    }
+    let items = ob_items::outline(language_of(file)?, new, ob_items::default_limit())?;
+    Some(SourceNote {
+        lines: new.lines().map(str::to_owned).collect(),
+        items: items.iter().map(item_span).collect(),
+    })
+}
+
+fn item_span(item: &Item) -> ItemSpan {
+    let number = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+    ItemSpan {
+        start: number(*item.lines.start()),
+        header: number(item.header),
+        end: number(*item.lines.end()),
+        container: matches!(item.kind, Kind::Impl | Kind::Class | Kind::Trait),
     }
 }
 
@@ -299,6 +331,22 @@ index 5555555..6666666 100644
         let mut notes = notes_of(DIFF, ob_cli::diff_settings::Settings::defaults()).expect("notes");
 
         add_items(dir.path(), DIFF, &mut notes, &Blobbed(BLOBS));
+
+        // The new side and its items go with a changed file; a class only holds its methods.
+        let source = notes.files.get(1).and_then(|file| file.source.as_ref());
+        assert_eq!(
+            source.map(|source| {
+                (
+                    source.lines.len(),
+                    source
+                        .items
+                        .iter()
+                        .map(|item| (item.start, item.end, item.container))
+                        .collect::<Vec<_>>(),
+                )
+            }),
+            Some((4, vec![(1, 4, true), (2, 2, false), (3, 3, false)]))
+        );
 
         let got: Vec<Said<'_>> = notes
             .files
