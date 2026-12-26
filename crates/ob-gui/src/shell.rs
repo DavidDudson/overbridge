@@ -334,6 +334,8 @@ pub(crate) struct Shell {
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
+    /// The focus of an agent pane just replaced, which the next frame hands on.
+    replaced: Option<FocusHandle>,
     shells: HashSet<String>,
     /// Until the editor exits.
     editors: HashMap<String, Vec<String>>,
@@ -495,6 +497,7 @@ impl Shell {
             shells: HashSet::new(),
             editors: HashMap::new(),
             terminals,
+            replaced: None,
         }
     }
 
@@ -635,6 +638,19 @@ impl Shell {
                 self.diff_error = Some((workspace.to_owned(), message));
                 self.focus_tab(window, cx);
             }
+        }
+    }
+
+    /// The server says something changed, maybe a new agent under a pane whose own has exited.
+    fn revive_agent(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let id = session_id(&workspace, PaneKind::Claude);
+        let focus = self.terminals.focus_handle(&id, cx);
+        if self.terminals.revive_agent(&workspace, cx) {
+            self.replaced = focus;
+            cx.notify();
         }
     }
 
@@ -2563,6 +2579,7 @@ impl Shell {
         if self.heading.apply_agent(&view) {
             cx.notify();
         }
+        self.revive_agent(cx);
         self.reload_after_agent(ws, view, cx);
     }
 
@@ -2597,6 +2614,7 @@ impl Shell {
             };
             if failure.is_none() {
                 self.sync_top(cx);
+                self.revive_agent(cx);
             }
             self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
             self.suggest_when_empty(cx);
@@ -6636,6 +6654,13 @@ impl Render for Shell {
         if std::mem::take(&mut self.more.stale) {
             self.more.open = None;
             cx.defer_in(window, Self::open_more);
+        }
+        if self
+            .replaced
+            .take()
+            .is_some_and(|old| old.is_focused(window))
+        {
+            cx.defer_in(window, Self::focus_tab);
         }
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());

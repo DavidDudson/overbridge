@@ -173,8 +173,33 @@ impl Terminals {
     /// Starts a shell or editor that is not running; the agent is only attached. A failure stays as the pane's message.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
+        if kind == PaneKind::Claude
+            && (matches!(self.slots.get(&id), Some(Slot::Failed(_))) || self.replaced(&id))
+        {
+            self.close(&id);
+        }
         self.open(workspace, kind, id.clone(), cx);
         self.keep(id, (workspace, kind));
+    }
+
+    /// An agent pane that is dead, its stream ended or never opened, while a session runs under its id.
+    fn replaced(&self, id: &str) -> bool {
+        let dead = match self.slots.get(id) {
+            Some(Slot::Live(pane)) => pane.status().is_some(),
+            Some(Slot::Failed(_)) => true,
+            None => false,
+        };
+        dead && self.client.running(id).unwrap_or(false)    }
+
+    /// Swaps a dead agent pane for its replacement, and says whether it did. Never starts a session, so an agent the
+    /// user quit keeps its pane and resume message.
+    pub(crate) fn revive_agent(&mut self, workspace: &str, cx: &mut App) -> bool {
+        let id = session_id(workspace, PaneKind::Claude);
+        let replaced = self.replaced(&id);
+        if replaced {
+            self.ensure(workspace, PaneKind::Claude, cx);
+        }
+        replaced
     }
 
     fn open(&mut self, workspace: &str, kind: PaneKind, id: String, cx: &mut App) {
@@ -440,9 +465,167 @@ pub(crate) fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use gpui::TestAppContext;
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::test_obd::fake_obd;
+
+    /// How the fake session host takes one attach.
+    enum Attach {
+        Refuse,
+        Exit,
+        Hold,
+    }
+
+    #[derive(Default)]
+    struct Host {
+        attaches: VecDeque<Attach>,
+        running: bool,
+    }
+
+    fn take(mut stream: UnixStream, host: &Mutex<Host>) {
+        let mut line = String::new();
+        BufReader::new(stream.try_clone().expect("clones"))
+            .read_line(&mut line)
+            .expect("reads");
+        if line.contains(r#""op":"list""#) {
+            let running = host.lock().expect("lock").running;
+            let reply = serde_json::json!({
+                "ok": true,
+                "sessions": [{"id": "agent-w1", "running": running}],
+            });
+            writeln!(stream, "{reply}").expect("writes");
+        } else if line.contains(r#""op":"attach""#) {
+            let next = host.lock().expect("lock").attaches.pop_front();
+            attach(stream, &next.unwrap_or(Attach::Hold));
+        } else {
+            writeln!(stream, r#"{{"ok":true}}"#).unwrap_or_default();
+        }
+    }
+
+    fn attach(mut stream: UnixStream, how: &Attach) {
+        if matches!(how, Attach::Refuse) {
+            writeln!(stream, r#"{{"error":"no session"}}"#).expect("writes");
+            return;
+        }
+        writeln!(stream, r#"{{"ok":true}}"#).expect("writes");
+        if matches!(how, Attach::Exit) {
+            // an exit frame: tag 1, the length, the JSON
+            stream
+                .write_all(b"\x01\x00\x00\x00\x0a{\"code\":0}")
+                .expect("writes");
+            return;
+        }
+        // open until the pane hangs up
+        std::thread::spawn(move || stream.read_to_end(&mut Vec::new()));
+    }
+
+    /// A session host for `agent-w1`; attaches past the script are held open.
+    fn fake_host(root: &Path, attaches: impl IntoIterator<Item = Attach>) -> Arc<Mutex<Host>> {
+        std::fs::create_dir_all(root.join(".overbridge")).expect("dir");
+        let listener = UnixListener::bind(socket(root)).expect("binds");
+        let host = Arc::new(Mutex::new(Host {
+            attaches: attaches.into_iter().collect(),
+            running: true,
+        }));
+        let shared = Arc::clone(&host);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                take(stream, &shared);
+            }
+        });
+
+        host
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).unwrap_or_default();
+
+        root
+    }
+
+    fn terminals(root: &Path, attach: bool) -> Terminals {
+        let mut terminals = Terminals::new(root.to_path_buf(), Theme::darcula());
+        if attach {
+            let (daemon, _) = fake_obd(root, r#"{"id":"agent-w1"}"#, "{}");
+            terminals.attach_agents(Some(daemon));
+        }
+
+        terminals
+    }
+
+    /// The pane reads on its own thread, so this waits for the exit to arrive.
+    fn until_ended(terminals: &Terminals, cx: &TestAppContext) {
+        let begun = Instant::now();
+        while !terminals.is_over("agent-w1") {
+            assert!(
+                begun.elapsed() < Duration::from_secs(5),
+                "no exit: {:?}",
+                match terminals.slots.get("agent-w1") {
+                    Some(Slot::Live(pane)) => pane.status(),
+                    Some(Slot::Failed(message)) => Some(format!("failed: {message}")),
+                    None => None,
+                }
+            );
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+    }
+
+    #[gpui::test]
+    fn an_exited_agent_pane_gives_way_only_to_a_running_replacement(cx: &TestAppContext) {
+        cx.executor().allow_parking();
+        for attach in [false, true] {
+            let root = scratch(if attach { "revive-on" } else { "revive-off" });
+            let host = fake_host(&root, [Attach::Exit]);
+            let mut terminals = terminals(&root, attach);
+            cx.update(|cx| terminals.ensure("w1", PaneKind::Claude, cx));
+            until_ended(&terminals, cx);
+
+            host.lock().expect("lock").running = false;
+            let quit = cx.update(|cx| terminals.revive_agent("w1", cx));
+            host.lock().expect("lock").running = true;
+            let replaced = cx.update(|cx| terminals.revive_agent("w1", cx));
+
+            assert_eq!(
+                (quit, replaced, terminals.type_into("agent-w1", "")),
+                (false, true, true),
+                "attach {attach}"
+            );
+            std::fs::remove_dir_all(&root).expect("removes");
+        }
+    }
+
+    #[gpui::test]
+    fn opening_the_agent_pane_again_takes_a_replacement_or_retries_a_failure(cx: &TestAppContext) {
+        cx.executor().allow_parking();
+        for (name, first) in [
+            ("reopen-exit", Attach::Exit),
+            ("reopen-fail", Attach::Refuse),
+        ] {
+            let root = scratch(name);
+            let ends = matches!(first, Attach::Exit);
+            fake_host(&root, [first]);
+            let mut terminals = terminals(&root, true);
+            cx.update(|cx| terminals.ensure("w1", PaneKind::Claude, cx));
+            if ends {
+                until_ended(&terminals, cx);
+            }
+
+            cx.update(|cx| terminals.ensure("w1", PaneKind::Claude, cx));
+
+            assert!(terminals.type_into("agent-w1", ""), "{name}");
+            std::fs::remove_dir_all(&root).expect("removes");
+        }
+    }
 
     #[test]
     fn only_the_editor_pane_draws_ligatures() {
