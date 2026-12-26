@@ -105,7 +105,7 @@ pub use query::{
 };
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
 pub use reply_error::ReplyError;
-pub use review_rows::{read_reviews, review_query};
+pub use review_rows::{ReviewRead, read_reviews, review_detail_query};
 pub use reviewers::{
     Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,
 };

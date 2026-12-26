@@ -3,7 +3,7 @@
     "search": {
       "nodes": [
         {
-          "url": "https://github.com/Acme/app/pull/11",
+          "id":"PR_11","url": "https://github.com/Acme/app/pull/11",
           "updatedAt": "2026-01-03T00:00:00Z",
           "commits": {
             "nodes": [
@@ -18,7 +18,7 @@
           }
         },
         {
-          "url": "https://github.com/Acme/app/pull/12",
+          "id":"PR_12","url": "https://github.com/Acme/app/pull/12",
           "updatedAt": "2026-01-04T00:00:00Z",
           "commits": {
             "nodes": [
@@ -33,7 +33,7 @@
           }
         },
         {
-          "url": "https://github.com/Acme/app/pull/13",
+          "id":"PR_13","url": "https://github.com/Acme/app/pull/13",
           "updatedAt": "2026-01-02T00:00:00Z",
           "commits": {
             "nodes": [

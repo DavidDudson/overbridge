@@ -22,10 +22,12 @@ fn the_probe_query_and_combined_signature_are_the_typescript_text() {
         Probe {
             signature: "a".into(),
             count: 1,
+            found: Vec::new(),
         },
         Probe {
             signature: "b\nc".into(),
             count: 2,
+            found: Vec::new(),
         },
     ];
 

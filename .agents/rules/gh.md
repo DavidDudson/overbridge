@@ -27,6 +27,7 @@ paths:
 - Send every request through the `RateGate`: replies feed it and a paused gate refuses before sending.
 - A poller reads through obd's store, never a `gh` spawn of its own: a child through the `light` op of `/gh/read` (`ob-life`'s `light_read`), obd itself through `GhHandle::raw`. `gh` runs only when nothing answers there; a server's failed read stays failed. Ask only the fields the poller uses, with `rateLimit`, and keep light rows out of the item store.
 - Give a gate `with_marker(<meta>/gh-limit)` so processes share one pause, and a client `for_caller` so the ledger names it.
+- A reviews refresh reads PR detail by id only for the rows whose probe line moved (`ob_prlist::split_reuse`); a forced, failed or 10-minute-old read takes every row.
 - A work list or PR list refresh command asks obd first (`ob_cli::refresh::ask`). Read PR detail only for a picked open PR (`worklist_detail`); `crates/obd/tests/worklist_points.rs` pins the points.
 - Do not add octocrab. Reads need raw reply bodies, the `ETag` and `X-Poll-Interval` headers and the gate on every call.
 - Tests use the loopback stub in `src/testkit.rs` or a scripted `GraphQl`, never the network. Inject the clock.

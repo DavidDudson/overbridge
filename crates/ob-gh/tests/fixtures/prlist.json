@@ -730,7 +730,7 @@
   }
  ],
  "text": {
-  "probeQuery": "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
+  "probeQuery": "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
   "mentionQuery": [
    {
     "count": 1,
