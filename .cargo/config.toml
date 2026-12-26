@@ -4,3 +4,5 @@ xtask = "run --quiet --package xtask --"
 [env]
 # obd's jemalloc: give freed pages back after 1 s, not the default 10 s, so RSS drops soon after a rebuild.
 JEMALLOC_SYS_WITH_MALLOC_CONF = "dirty_decay_ms:1000,muzzy_decay_ms:0"
+# jemalloc takes the page size of the build host, and aborts on a kernel with larger pages. 64 KiB pages run on all of them.
+AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE = "16"
