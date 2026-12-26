@@ -418,6 +418,16 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     Ok(action)
 }
 
+fn app_verb(action: Action) -> &'static str {
+    if action == Action::AppStart {
+        "start"
+    } else if action == Action::AppStop {
+        "stop"
+    } else {
+        "restart"
+    }
+}
+
 fn top_args(
     action: Action,
     args: &Map<String, Value>,
@@ -427,12 +437,7 @@ fn top_args(
         Action::AppStart | Action::AppStop | Action::AppRestart => {
             only(args, &["workspace", "id", "repo"])?;
             line.push(word(args, "id")?.to_owned());
-            let verb = match action {
-                Action::AppStart => "start",
-                Action::AppStop => "stop",
-                _ => "restart",
-            };
-            line.push(verb.to_owned());
+            line.push(app_verb(action).to_owned());
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
             if args.contains_key("repo") {
                 line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
