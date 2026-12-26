@@ -15,6 +15,7 @@ use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 use crate::changes::{Change, States};
 use crate::more_menu::{More, item_url};
 use crate::pr_header::HeaderAction;
+use crate::screens::Screen;
 use crate::sidebar::{self, Arrangement, Decorations, ListSort};
 use crate::workspace_list::{self, ListState, Shown};
 
@@ -160,7 +161,11 @@ pub(crate) struct Controller {
     prompt: Option<String>,
     leader: Option<Leader>,
     awaiting_button: bool,
+    /// The choice on Fleet, kept while another screen is shown.
     column: Column,
+    screen: Screen,
+    /// Overrides `column` on a screen that draws the list but is not Fleet.
+    away: Option<Column>,
     /// None once the server has attached every agent.
     restore: Option<Restore>,
     needs_you: BTreeSet<String>,
@@ -196,6 +201,8 @@ impl Controller {
             leader: None,
             awaiting_button: false,
             column: Column::List,
+            screen: Screen::Fleet,
+            away: None,
             restore: None,
             needs_you: BTreeSet::new(),
             suggested: Vec::new(),
@@ -214,7 +221,48 @@ impl Controller {
     }
 
     pub(crate) const fn collapsed(&self) -> bool {
-        matches!(self.column, Column::Rail)
+        matches!(self.column_shown(), Column::Rail)
+    }
+
+    const fn column_shown(&self) -> Column {
+        match self.away {
+            Some(column) => column,
+            None => self.column,
+        }
+    }
+
+    const fn set_column(&mut self, column: Column) {
+        match self.away {
+            Some(_) => self.away = Some(column),
+            None => self.column = column,
+        }
+    }
+
+    /// Every other screen that draws the list starts it collapsed, each time it is entered. The
+    /// Orchestrator draws its own strip, so it keeps Fleet's choice and its list keys act at once.
+    pub(crate) fn enter_screen(&mut self, screen: Screen) {
+        if screen == self.screen {
+            return;
+        }
+        self.screen = screen;
+        self.away = match screen {
+            Screen::Fleet | Screen::Orchestrator => None,
+            Screen::Reviews | Screen::Work | Screen::Running | Screen::Checks | Screen::Perf => {
+                Some(Column::Rail)
+            }
+        };
+        if self.away.is_some() {
+            self.leave_list();
+        }
+    }
+
+    /// The rail has no place for the prompt, which would go on taking every key.
+    fn leave_list(&mut self) {
+        self.release();
+        // A click can leave the list between the leader chord and its button key.
+        self.awaiting_button = false;
+        self.prompt = None;
+        self.peek = Peek::Off;
     }
 
     pub(crate) const fn awaiting_button(&self) -> bool {
@@ -222,16 +270,11 @@ impl Controller {
     }
 
     pub(crate) fn toggle_sidebar(&mut self) {
-        self.release();
-        // A click can toggle between the leader chord and its button key.
-        self.awaiting_button = false;
-        // The rail has no place for the prompt, which would go on taking every key.
-        self.prompt = None;
-        self.peek = Peek::Off;
-        self.column = match self.column {
+        self.leave_list();
+        self.set_column(match self.column_shown() {
             Column::List => Column::Rail,
             Column::Rail => Column::List,
-        };
+        });
     }
 
     /// Must reach the controller before a terminal pane sees the keys. None when `key` is not part of a chord.
@@ -625,7 +668,7 @@ impl Controller {
         if hidden {
             self.toggle_sidebar();
         } else {
-            self.column = Column::List;
+            self.set_column(Column::List);
         }
         hidden
     }
@@ -815,6 +858,7 @@ mod tests {
 
     use super::{Controller, Leader, Outcome};
     use crate::more_menu::More;
+    use crate::screens::Screen;
     use crate::workspace_list::ListState;
 
     fn key(name: &str, modifiers: Modifiers) -> Key {
@@ -1154,6 +1198,48 @@ mod tests {
                 Some(Outcome::Notice("leader: press a button key".to_owned())),
                 Some(Outcome::Idle),
             ]
+        );
+    }
+
+    #[test]
+    fn only_fleet_keeps_its_sidebar_choice_across_screens() {
+        let mut controller = controller();
+        let mut at = |screen, toggle: bool| {
+            controller.enter_screen(screen);
+            if toggle {
+                controller.toggle_sidebar();
+            }
+            controller.collapsed()
+        };
+        let steps = [
+            (Screen::Work, false, true),
+            (Screen::Fleet, false, false),
+            (Screen::Reviews, true, false),
+            (Screen::Reviews, false, false),
+            (Screen::Perf, false, true),
+            (Screen::Fleet, true, true),
+            (Screen::Checks, true, false),
+            (Screen::Fleet, false, true),
+            (Screen::Orchestrator, false, true),
+        ];
+
+        for (step, (screen, toggle, expect)) in steps.into_iter().enumerate() {
+            assert_eq!(at(screen, toggle), expect, "step {step}: {screen:?}");
+        }
+    }
+
+    #[test]
+    fn a_list_key_on_another_screen_expands_before_acting() {
+        let mut controller = controller();
+        controller.enter_screen(Screen::Work);
+
+        press(&mut controller, "j", Modifiers::NONE, None);
+        let first = (controller.collapsed(), selected(&controller).map(str::to_owned));
+        press(&mut controller, "j", Modifiers::NONE, None);
+
+        assert_eq!(
+            (first, selected(&controller)),
+            ((false, Some("a".to_owned())), Some("b"))
         );
     }
 

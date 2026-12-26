@@ -5424,6 +5424,8 @@ impl Shell {
         }
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
+        // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
+        self.controller.enter_screen(screens::shown(self.open_tab()));
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -7238,8 +7240,12 @@ mod tests {
         cx.simulate_keystrokes("shift-d");
         cx.run_until_parked();
         let full = shell.update(cx, |shell, _| shell.review_diff.full());
+        let away = shell.update(cx, |shell, _| shell.controller.collapsed());
+        cx.simulate_keystrokes("shift-d f2");
+        cx.run_until_parked();
+        let back = shell.update(cx, |shell, _| shell.controller.collapsed());
 
-        assert_eq!((read, full), (true, true));
+        assert_eq!((read, full, away, back), (true, true, true, false));
     }
 
     #[gpui::test]
