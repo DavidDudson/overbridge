@@ -1102,6 +1102,16 @@ pub struct Ranking {
     pub silenced: bool,
 }
 
+wire_enum! {
+    /// Whose tickets a work list holds.
+    #[derive(Hash)]
+    WorklistScope {
+        Assigned => "assigned",
+        Unassigned => "unassigned",
+        All => "all",
+    }
+}
+
 /// `GET /gui/worklist`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Worklist {
@@ -1111,6 +1121,9 @@ pub struct Worklist {
     pub columns: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub viewers: Vec<String>,
+    /// Left out when the repos differ or a list names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<WorklistScope>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
 }
@@ -1199,6 +1212,9 @@ pub struct PrRow {
     pub merged: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<String>,
+    /// The pending checks are all gates, so `ci` reads as passing though the PR cannot merge yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gated: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failing: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1371,6 +1387,29 @@ pub struct AppUsage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AppsUsage {
     pub rows: Vec<AppUsage>,
+}
+
+/// One long-lived overbridge process and the build it runs; no `version` when it recorded none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Component {
+    /// The workspace of an MCP server, the session of a holder; `obd` for the server.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Seconds since epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_time: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+}
+
+/// `GET /view/components`: what is running and on which build.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Components {
+    pub server: Component,
+    pub mcp: Vec<Component>,
+    pub holders: Vec<Component>,
 }
 
 /// `GET /view/apps`: the apps of every workspace and Explore checkout.

@@ -172,11 +172,19 @@ fn listed_urls(prs: &Lists, held: Option<&Value>) -> Option<BTreeSet<String>> {
         return None;
     }
 
+    // tickets only a scoped work list holds: listed, so their silences are kept
+    let elsewhere = held
+        .and_then(|list| list.get("listedElsewhere")?.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|url| url.as_str().map(str::to_owned));
+
     Some(
         lists
             .into_iter()
             .flat_map(|line| line.rows)
             .map(|result| result.url)
+            .chain(elsewhere)
             .collect(),
     )
 }
@@ -739,5 +747,24 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
         ["refresh"] => refresh(env, server, io),
         ["toggle", url] => toggle(env, server, url, io),
         _ => fail(io, USAGE),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_only_a_scoped_work_list_holds_counts_as_listed() {
+        let list = || Some(std::sync::Arc::new(json!({"at":1,"rows":[]})));
+        let lists = Lists {
+            prs: list(),
+            reviews: list(),
+        };
+        let held = json!({"at":1,"rows":[],"notes":[],"listedElsewhere":["u2"]});
+
+        let urls = listed_urls(&lists, Some(&held)).expect("every list read");
+
+        assert!(urls.contains("u2"), "{urls:?}");
     }
 }

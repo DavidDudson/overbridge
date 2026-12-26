@@ -197,6 +197,7 @@ impl AppsMenu {
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist
+            | ViewKey::WorklistScope(_)
             | ViewKey::Bindings
             | ViewKey::Prs(_)
             | ViewKey::Stats
@@ -210,6 +211,7 @@ impl AppsMenu {
             | ViewKey::DiffPanel(_)
             | ViewKey::CheckViews(_)
             | ViewKey::AppsUsage
+            | ViewKey::Components
             | ViewKey::Thread
             | ViewKey::Checks => false,
         }

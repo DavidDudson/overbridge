@@ -74,6 +74,7 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
                 rows: Vec::new(),
                 columns: Vec::new(),
                 viewers: Vec::new(),
+                scope: None,
                 notes: Vec::new(),
             },
             |raw| Worklist {
@@ -81,6 +82,9 @@ pub(crate) fn worklist(held: Option<&Value>) -> worklist::Input {
                 rows: rows_of::<WorkRow>(&raw),
                 columns: Vec::new(),
                 viewers: strings_of(&raw, "viewers"),
+                scope: raw
+                    .get("scope")
+                    .and_then(|scope| serde_json::from_value(scope.clone()).ok()),
                 notes: strings_of(&raw, "notes"),
             },
         );

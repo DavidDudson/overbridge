@@ -172,10 +172,8 @@ values! {
     /// Milliseconds. A state change draws at once; only the running glyph moves.
     motion:
     GLYPH_TURN_MS = 1600,
-    NOTICE_MS = 8000,
     /// How long a terminal's "Copied" hint stays.
     COPIED_MS = 1500,
-    NEEDS_YOU_NOTICE_MS = 3000,
 }
 
 pub mod graph {

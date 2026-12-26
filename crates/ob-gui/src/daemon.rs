@@ -90,7 +90,7 @@ fn archive_headers(id: &BuildId) -> String {
     })
 }
 
-fn own_build() -> BuildId {
+pub(crate) fn own_build() -> BuildId {
     let env = |name: &str| std::env::var(name).ok();
 
     resolve_id(
