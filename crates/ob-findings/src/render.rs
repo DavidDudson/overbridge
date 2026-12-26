@@ -261,6 +261,20 @@ mod tests {
     }
 
     #[test]
+    fn a_listed_finding_names_another_bot_by_its_login() {
+        let record = serde_json::json!({"id": "b-1", "source": "other-bot", "reviewer": "dependabot[bot]", "file": "a.ts", "line": 3, "severity": "nit", "summary": "Bump x"});
+        let found = Resolved {
+            record: record.as_object().cloned().unwrap_or_default(),
+            disposition: None,
+        };
+
+        assert_eq!(
+            render_finding(&found, false),
+            "b-1  dependabot[bot]  a.ts:3  nit  [open]  Bump x"
+        );
+    }
+
+    #[test]
     fn columns_pad_by_utf16_units() {
         let head = titles(&["", "n"]);
         let rows = vec![
