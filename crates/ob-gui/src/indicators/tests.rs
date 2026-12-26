@@ -21,7 +21,7 @@ fn each_indicator_takes_its_mark_and_count_from_the_face() {
             2,
             Some((1, 4)),
             tallies(0, 2, 1, 3, 1),
-            [(Mark::Open, 2), (Mark::Open, 3), (Mark::Open, 3)],
+            [(Mark::Open, 2), (Mark::Blocked, 3), (Mark::Open, 3)],
         ),
         (
             3,

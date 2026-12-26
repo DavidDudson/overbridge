@@ -1203,6 +1203,7 @@ impl Shell {
             } else if self.top.is_some() {
                 self.focus_top(false);
                 self.focus_turns(false);
+                self.close_peek();
                 self.parked = self.top.take();
             }
             self.top_focused = false;
@@ -1762,6 +1763,9 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         if (self.top.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
+            if let Err(why) = &body {
+                self.report(why.to_string());
+            }
             cx.notify();
         }
         if *key == ViewKey::Prs(PrKind::Reviews) {
@@ -5526,6 +5530,7 @@ impl Shell {
             return;
         }
         let url = pr_header::lead(&header).map(|pr| pr.url.clone());
+        self.close_peek();
         if matches!(
             action,
             HeaderAction::Details | HeaderAction::Merge | HeaderAction::FailedLog
@@ -5780,6 +5785,16 @@ impl Shell {
         self.top.as_ref()?.indicators.wanted()
     }
 
+    /// True when a popover was showing.
+    fn close_peek(&mut self) -> bool {
+        let open = self.peeked_view().is_some();
+        if let Some(top) = self.top.as_mut() {
+            top.indicators = indicators::Watch::default();
+        }
+
+        open
+    }
+
     fn reread_peek(&self, cx: &Context<'_, Self>) {
         if let Some(key) = self.peeked_view() {
             self.read_view(key, cx);
@@ -5791,6 +5806,11 @@ impl Shell {
             return;
         };
         let ws = top.host.ws().to_owned();
+        if matches!(act, indicators_view::Act::Press(_)) {
+            top.details_open = false;
+            top.log = None;
+            self.apps.close_from_outside();
+        }
         let before = top.indicators.wanted();
         top.indicators = std::mem::take(&mut top.indicators).changed(&ws, |peek| match act {
             indicators_view::Act::Press(kind) => peek.pressed(kind),
@@ -5894,7 +5914,9 @@ impl Shell {
             && self.cover == Cover::None
             && self.full_diff().is_none()
             && key_of(&event.keystroke).name == "escape"
-            && (self.apps.close_for(self.controller.workspaces().focused()) || self.close_log())
+            && (self.close_peek()
+                || self.apps.close_for(self.controller.workspaces().focused())
+                || self.close_log())
     }
 
     fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {

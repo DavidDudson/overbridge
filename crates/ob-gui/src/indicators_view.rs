@@ -116,7 +116,6 @@ pub(crate) fn popover(kind: Kind, body: &Body, theme: &Theme, on_act: &OnAct) ->
     let said = |words: String| div().text_color(muted).child(words);
     let content = match body {
         Body::Loading => vec![said("Loading".to_owned()).into_any_element()],
-        Body::Failed(why) => vec![said(why.clone()).into_any_element()],
         Body::Empty(words) => vec![said((*words).to_owned()).into_any_element()],
         Body::Listed(runs) => runs
             .iter()

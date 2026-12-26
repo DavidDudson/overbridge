@@ -87,8 +87,8 @@ pub(crate) fn indicators(face: &Face) -> [Indicator; 3] {
     };
     let listed = face.task_tally.is_some_and(|tally| tally.total > 0);
     let tasks = match (left, blocked) {
-        (1.., _) => (Mark::Open, left.saturating_add(blocked)),
-        (0, 1..) => (Mark::Blocked, blocked),
+        (_, 1..) => (Mark::Blocked, left.saturating_add(blocked)),
+        (1.., 0) => (Mark::Open, left),
         (0, 0) if listed => (Mark::Done, 0),
         (0, 0) => (Mark::Nothing, 0),
     };
@@ -228,9 +228,10 @@ impl Watch {
 }
 
 fn parsed<T: serde::de::DeserializeOwned>(body: &Result<String, FetchError>) -> Result<T, String> {
-    let text = body.as_ref().map_err(ToString::to_string)?;
-
-    serde_json::from_str(text).map_err(|error| format!("Bad reply: {error}"))
+    body.as_ref()
+        .map_err(ToString::to_string)
+        .and_then(|text| serde_json::from_str(text).map_err(|error| format!("Bad reply: {error}")))
+        .inspect_err(|why| log::warn!("indicator popover: {why}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -243,7 +244,6 @@ pub(crate) struct Line {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Body {
     Loading,
-    Failed(String),
     Empty(&'static str),
     /// Headed runs of lines; no run is empty.
     Listed(Vec<(&'static str, Vec<Line>)>),
@@ -318,7 +318,10 @@ fn waits_on(status: &TaskStatus, ids: &[u64]) -> Option<String> {
         let left = status.left.iter().map(|task| (task.id, &task.title));
         let blocked = status.blocked.iter().map(|task| (task.id, &task.title));
 
+        let open = status.acs.open.iter().map(|task| (task.id, &task.title));
+
         left.chain(blocked)
+            .chain(open)
             .find(|(held, _)| held == id)
             .map_or_else(|| format!("#{id}"), |(_, title)| clean(title))
     };
@@ -397,7 +400,7 @@ pub(crate) fn body(kind: Kind, held: &Held) -> Body {
     fn of<T>(read: Option<&Result<T, String>>, draw: fn(&T) -> Body) -> Body {
         match read {
             None => Body::Loading,
-            Some(Err(why)) => Body::Failed(clean(why)),
+            Some(Err(_)) => Body::Empty("This could not be read."),
             Some(Ok(value)) => draw(value),
         }
     }
