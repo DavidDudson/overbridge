@@ -427,12 +427,10 @@ fn top_args(
         Action::AppStart | Action::AppStop | Action::AppRestart => {
             only(args, &["workspace", "id", "repo"])?;
             line.push(word(args, "id")?.to_owned());
-            let verb = if action == Action::AppStart {
-                "start"
-            } else if action == Action::AppStop {
-                "stop"
-            } else {
-                "restart"
+            let verb = match action {
+                Action::AppStart => "start",
+                Action::AppStop => "stop",
+                _ => "restart",
             };
             line.push(verb.to_owned());
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
