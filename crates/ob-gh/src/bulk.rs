@@ -3,7 +3,7 @@
 //! `read` splits a request into hits, stale entries (served while one refetch runs) and misses; a repo's misses
 //! starting within one window go out as one query. Pure over [`GraphQl`], clock and gate.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -258,6 +258,8 @@ struct State {
     held: HashMap<(String, u64), Entry>,
     seq: u64,
     lists: HashMap<String, (u64, u64, ListValue)>,
+    /// Lists a write outdated: read again, but still served when the read cannot happen.
+    expired: HashSet<String>,
     pending: HashMap<String, Pending>,
     counters: GhBulkStats,
 }
@@ -454,7 +456,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         // a named write can move an item in or out of any held search
         if !numbers.is_empty() {
             touched = touched.saturating_add(state.lists.len());
-            state.lists.clear();
+            state.expired = state.lists.keys().cloned().collect();
         }
         drop(state);
 
@@ -647,18 +649,21 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         Load: FnOnce() -> Fut,
         Fut: Future<Output = Result<ListValue, String>>,
     {
-        let held = self
-            .lock()
-            .lists
-            .get(key)
-            .map(|(_, at, value)| (*at, value.clone()));
+        let (held, expired) = {
+            let state = self.lock();
+            let held = state
+                .lists
+                .get(key)
+                .map(|(_, at, value)| (*at, value.clone()));
+            (held, state.expired.contains(key))
+        };
         let age = held
             .as_ref()
             .map_or(u64::MAX, |(at, _)| self.now().saturating_sub(*at));
         let paused = if fresh { None } else { self.hold() };
         if let Some((_, value)) = &held
             && !fresh
-            && (age <= self.shared.policy.search_ttl_ms || paused.is_some())
+            && ((!expired && age <= self.shared.policy.search_ttl_ms) || paused.is_some())
         {
             bump(&mut self.lock().counters.hits);
             return Ok(ListRead {
@@ -678,6 +683,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 let seq = state.seq;
                 // an existing key keeps its place in the eviction order
                 let seq = state.lists.get(key).map_or(seq, |(old, _, _)| *old);
+                state.expired.remove(key);
                 state
                     .lists
                     .insert(key.to_owned(), (seq, now, value.clone()));

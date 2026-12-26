@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use ob_cli::{Env, Git};
 use serde_json::Value;
 
-use pm::{Edit, NewItem};
 pub(crate) use pm::{Cli, Proc, Provider, Settings};
+use pm::{Edit, NewItem};
 pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
 
 use crate::{Exit, Io, Server};
@@ -130,7 +130,11 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
                             "Option '--{name} <value>' argument missing"
                         )));
                     }
-                    Some(next) if option_like(next) => {
+                    Some(next)
+                        if option_like(next)
+                            && !(matches!(name, "body" | "title")
+                                && next.contains(char::is_whitespace)) =>
+                    {
                         return Err(Refusal(format!(
                             "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
                         )));
@@ -505,7 +509,11 @@ pub(crate) fn run(
 }
 
 /// Tell the server's cache that `ids` changed. Only GitHub reads are cached.
-fn forget<'ids>(provider: &Provider<'_>, server: &dyn Server, ids: impl Iterator<Item = &'ids str>) {
+fn forget<'ids>(
+    provider: &Provider<'_>,
+    server: &dyn Server,
+    ids: impl Iterator<Item = &'ids str>,
+) {
     let Some(repo) = provider.cached_repo() else {
         return;
     };

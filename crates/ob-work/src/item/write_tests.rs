@@ -196,9 +196,23 @@ fn item_on(
 #[case::jira_unassign(
     JIRA,
     &["edit", "5", "--remove-assignee", "kim"],
-    vec![],
+    vec![("jira issue view", said(r#"{"fields":{"assignee":{"displayName":"Kim"}}}"#))],
     "",
-    &["jira issue assign ENG-5 x"],
+    &["jira issue view ENG-5 --raw", "jira issue assign ENG-5 x"],
+)]
+#[case::jira_unassign_someone_else(
+    JIRA,
+    &["edit", "5", "--remove-assignee", "lee"],
+    vec![("jira issue view", said(r#"{"fields":{"assignee":{"displayName":"Kim"}}}"#))],
+    "",
+    &["jira issue view ENG-5 --raw"],
+)]
+#[case::jira_assign_me(
+    JIRA,
+    &["edit", "5", "--add-assignee", "@me"],
+    vec![("jira me", said("kim@example.com"))],
+    "",
+    &["jira me", "jira issue assign ENG-5 kim@example.com"],
 )]
 #[case::github_comment(
     GITHUB,
@@ -212,7 +226,14 @@ fn item_on(
     &["comment", "eng-5", "--body", "Hi"],
     vec![],
     "",
-    &["jira issue comment add ENG-5 Hi --no-input"],
+    &["jira issue comment add --no-input -- ENG-5 Hi"],
+)]
+#[case::github_comment_bullet(
+    GITHUB,
+    &["comment", "12", "--body", "- done"],
+    vec![],
+    "",
+    &["gh issue comment 12 -R acme/app --body - done"],
 )]
 #[case::github_reopen(
     GITHUB,

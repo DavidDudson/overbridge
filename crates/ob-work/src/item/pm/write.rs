@@ -271,15 +271,13 @@ impl Provider<'_> {
     fn edit_ticket(&self, id: &str, edit: &Edit) -> Result<(), Refusal> {
         let ticket = self.normalize(id);
         let what = format!("jira: updating {ticket} failed");
-        // jira holds one assignee, and `x` unassigns
-        let assignee = match (edit.add_assignees.as_slice(), edit.remove_assignees.as_slice()) {
-            ([], []) => None,
-            ([], _) => Some("x"),
-            ([who], _) => Some(who.as_str()),
-            _ => return Err(Refusal("jira: a ticket takes one assignee".to_owned())),
-        };
+        let assignee = self.ticket_assignee(id, edit)?;
         // jira-cli removes a label named with a leading `-`
-        let removed: Vec<String> = edit.remove_labels.iter().map(|name| format!("-{name}")).collect();
+        let removed: Vec<String> = edit
+            .remove_labels
+            .iter()
+            .map(|name| format!("-{name}"))
+            .collect();
         let changes: Vec<&str> = edit
             .title
             .iter()
@@ -302,8 +300,40 @@ impl Provider<'_> {
             self.wrote("jira", &args, &what)?;
         }
         assignee.map_or(Ok(()), |who| {
-            self.wrote("jira", &["issue", "assign", &ticket, who], &what)
+            self.wrote("jira", &["issue", "assign", &ticket, &who], &what)
         })
+    }
+
+    /// Who `edit` leaves on a Jira ticket, which holds one assignee; `x` unassigns, none keeps it.
+    fn ticket_assignee(&self, id: &str, edit: &Edit) -> Result<Option<String>, Refusal> {
+        match (
+            edit.add_assignees.as_slice(),
+            edit.remove_assignees.as_slice(),
+        ) {
+            ([], []) => Ok(None),
+            ([], removed) => {
+                let ticket = self
+                    .ticket(id)
+                    .ok_or_else(|| Refusal("jira: cannot read the assignee".to_owned()))?;
+                let held = ["name", "displayName", "emailAddress"]
+                    .iter()
+                    .filter_map(|key| ticket.pointer(&format!("/fields/assignee/{key}"))?.as_str())
+                    .any(|held| removed.iter().any(|name| name.eq_ignore_ascii_case(held)));
+
+                Ok(held.then(|| "x".to_owned()))
+            }
+            ([who], _) if who == "@me" => {
+                let said = self.cli.run("jira", &["me"]);
+
+                if said.ok {
+                    Ok(Some(said.stdout))
+                } else {
+                    Err(Refusal("jira: cannot read your login".to_owned()))
+                }
+            }
+            ([who], _) => Ok(Some(who.clone())),
+            _ => Err(Refusal("jira: a ticket takes one assignee".to_owned())),
+        }
     }
 
     /// Run a write; `what` opens its failure message.

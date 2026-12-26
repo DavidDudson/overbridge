@@ -168,7 +168,7 @@ pub(crate) fn add_comment(provider: &Provider<'_>, id: &str, text: &str) -> Resu
 
             provider.wrote(
                 "jira",
-                &["issue", "comment", "add", &ticket, text, "--no-input"],
+                &["issue", "comment", "add", "--no-input", "--", &ticket, text],
                 &format!("jira: commenting on {ticket} failed"),
             )
         }
