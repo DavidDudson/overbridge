@@ -3,7 +3,7 @@ use std::path::Path;
 
 use ob_checkq::estimate::{Store, read_estimates};
 use ob_checkq::ticket::{
-    QueueOverrides, Ticket, file_name, read_overrides, read_tickets, split_queue,
+    QueueOverrides, Ticket, comparator_for, file_name, read_overrides, read_tickets, split_queue,
 };
 use ob_proto::gui::check_queue::{CheckQueue, QueuedCheck};
 use ob_shellview::redact_command;
@@ -39,7 +39,14 @@ pub fn live_queue<S: std::hash::BuildHasher>(
     queue_of(live, overrides, &read_estimates(meta), now_ms)
 }
 
-fn queue_of(live: Vec<Ticket>, overrides: QueueOverrides, store: &Store, now_ms: i64) -> LiveQueue {
+fn queue_of(
+    mut live: Vec<Ticket>,
+    overrides: QueueOverrides,
+    store: &Store,
+    now_ms: i64,
+) -> LiveQueue {
+    let cmp = comparator_for(&live, &overrides);
+    live.sort_by(|left, right| cmp.compare(left, right));
     let (running, waiting): (Vec<Ticket>, Vec<Ticket>) =
         live.into_iter().partition(Ticket::is_running);
     let estimates = queue_estimates(&running, &waiting, store, now_ms, None);
@@ -79,6 +86,9 @@ pub fn queue_model(rows: &[CheckRow], now_ms: i64) -> CheckQueue {
 
 #[must_use]
 pub fn moved_by_id(queue: &LiveQueue, id: &str, step: Move) -> Option<QueueOverrides> {
+    if queue.rows.iter().any(|row| row.ticket.rank.is_none()) {
+        return None;
+    }
     let at = queue
         .rows
         .iter()
@@ -159,5 +169,37 @@ mod tests {
         });
 
         assert_eq!(keys, want);
+    }
+
+    #[test]
+    fn live_checks_are_ordered_by_rank_over_the_time_order_they_were_read_in() {
+        let live = vec![
+            Ticket {
+                rank: Some(1),
+                ..ticket(1, 10_000, None)
+            },
+            ticket(2, 20_000, None),
+        ];
+
+        let rows = queue_of(live, QueueOverrides::new(), &Store::new(), NOW).rows;
+
+        let pids: Vec<i64> = rows.iter().map(|row| row.ticket.pid).collect();
+        assert_eq!(pids, [2, 1]);
+    }
+
+    #[test]
+    fn no_move_is_offered_while_an_unranked_check_keeps_the_queue_in_time_order() {
+        let live = vec![
+            Ticket {
+                rank: None,
+                ..ticket(1, 10_000, None)
+            },
+            ticket(2, 20_000, None),
+        ];
+        let queue = queue_of(live, QueueOverrides::new(), &Store::new(), NOW);
+
+        let moved = moved_by_id(&queue, "000000000020000-2.json", Move::Up);
+
+        assert_eq!(moved, None);
     }
 }
