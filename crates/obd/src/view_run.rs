@@ -8,12 +8,13 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
 use ob_prlist::Lists;
-use ob_proto::gui::{BindingRow, Bindings, Restore, WorkRow};
+use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, WorkRow};
+use ob_state::Finisher;
 use ob_view::read::{Probe, Settings, Tops, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
@@ -22,15 +23,20 @@ use serde_json::{Value, json};
 use crate::checks_view;
 use crate::files::meta_dir;
 use crate::handler::Reply;
+use crate::live::MachineStore;
 use crate::spawn_run;
 use crate::view_apps;
 use crate::view_extra;
+use crate::view_marks;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 22] = [
+pub(crate) const COMPONENTS: &str = "components";
+
+const BUILT: [&str; 23] = [
     "apps",
     "apps-usage",
+    COMPONENTS,
     "bindings",
     "find",
     "sidebar",
@@ -117,6 +123,9 @@ pub(crate) struct ViewHandle {
     meta: Arc<Path>,
     pub(crate) root: PathBuf,
     pub(crate) program: OsString,
+    /// Read for the reaper's marks.
+    machine: Option<Arc<MachineStore>>,
+    finisher: Arc<Mutex<Finisher>>,
 }
 
 impl ViewHandle {
@@ -126,7 +135,15 @@ impl ViewHandle {
             meta: Arc::from(meta_dir(root)),
             root: root.to_path_buf(),
             program: crate::export_run::ob_program(),
+            machine: None,
+            finisher: Arc::default(),
         }
+    }
+
+    #[must_use]
+    pub(crate) fn reading(mut self, machine: Arc<MachineStore>) -> Self {
+        self.machine = Some(machine);
+        self
     }
 }
 
@@ -228,6 +245,31 @@ pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     Reply::json(reply.status, &model)
 }
 
+/// `GET /view/components`; `server` is this daemon's hello.
+pub(crate) async fn components(handle: &ViewHandle, server: Value) -> Option<Reply> {
+    let meta = Arc::clone(&handle.meta);
+    let server = Component {
+        name: "obd".to_owned(),
+        version: server
+            .get("version")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        build_time: server
+            .get("buildTime")
+            .and_then(Value::as_f64)
+            .map(Figure::from),
+        started_at_ms: server.get("startedAtMs").and_then(Value::as_u64),
+    };
+
+    tokio::task::spawn_blocking(move || {
+        serde_json::to_value(ob_view::read::components(&meta, server, &pid_alive)).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+    .map(|model| Reply::json(200, &model))
+}
+
 /// Read on a blocking thread; none when the view cannot be built.
 pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<Value> {
     let meta = Arc::clone(&handle.meta);
@@ -280,6 +322,8 @@ pub(crate) async fn answer(
     }
     let meta = Arc::clone(&handle.meta);
     let root = handle.root.clone();
+    let finisher = Arc::clone(&handle.finisher);
+    let machine = handle.machine.as_ref().map(|store| store.view());
     let built = tokio::task::spawn_blocking(move || {
         let probe = Probe {
             now_ms: now_ms(),
@@ -296,6 +340,17 @@ pub(crate) async fn answer(
                 settings.worklist = listed.rows;
                 settings.lists = lists;
                 settings.tops = tops;
+                if rest == "sidebar" {
+                    let from = view_marks::Sources {
+                        root: &root,
+                        meta: &meta,
+                        machine: machine.as_ref(),
+                        tops: &settings.tops,
+                    };
+                    let now = Duration::from_millis(probe.now_ms).as_secs_f64() * 1000.0;
+
+                    settings.marks = view_marks::marks(from, &finisher, now);
+                }
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {
                     facts_of(&root, rows, listed.decorate)
@@ -376,6 +431,7 @@ mod tests {
             ViewKey::Proposals,
             ViewKey::Review,
             ViewKey::AppsUsage,
+            ViewKey::Components,
             ViewKey::Held(ws()),
             ViewKey::Diff(ws()),
             ViewKey::CheckViews("queue".to_owned()),

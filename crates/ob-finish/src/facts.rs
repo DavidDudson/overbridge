@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_git::GitRead;
-use ob_sidebar::{FinishFacts, top_cache_fault};
+use ob_state::FinishFacts;
 use serde_json::{Map, Value};
 
 /// The git reads a finish check makes.
@@ -128,10 +128,6 @@ impl<'a, P: Probe> GitFacts<'a, P> {
         let Some(raw) = (self.top)(ws) else {
             return none;
         };
-
-        if top_cache_fault(&raw).is_some() {
-            return none;
-        }
 
         let open = raw.get("prsOpen").and_then(Value::as_bool) == Some(true);
         let merged = raw.get("merged").and_then(Value::as_object).cloned();

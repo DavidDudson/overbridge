@@ -74,6 +74,23 @@ fn own_passes(names: &[String]) -> anyhow::Result<Vec<pass::Name>> {
     Ok(out)
 }
 
+/// Lets obd tell a holder left over from before an upgrade; a failed write only leaves its build unknown.
+fn record_holder_build(dir: &std::path::Path, stem: &str) {
+    let env = |name: &str| std::env::var(name).ok();
+    let id = obd::version::resolve_id(
+        env("OVERBRIDGE_VERSION").as_deref(),
+        env("OVERBRIDGE_BUILD_TIME").as_deref(),
+    );
+    let record = serde_json::json!({
+        "pid": std::process::id(),
+        "version": id.version,
+        "buildTime": id.build_time,
+    });
+    if let Err(err) = std::fs::write(ob_pty::holder::version_path(dir, stem), record.to_string()) {
+        tracing::warn!(error = %err, "could not record the holder's build");
+    }
+}
+
 /// `obd hold`: keep one agent's terminal until it ends; none for any other command.
 fn run_hold(cli: &Cli) -> Option<ExitCode> {
     let Some(Cmd::Hold {
@@ -86,6 +103,8 @@ fn run_hold(cli: &Cli) -> Option<ExitCode> {
     else {
         return None;
     };
+
+    record_holder_build(dir, stem);
 
     Some(
         match ob_pty::holder::hold(

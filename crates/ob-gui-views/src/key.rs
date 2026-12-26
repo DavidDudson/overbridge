@@ -61,6 +61,7 @@ pub enum ViewKey {
     Sidebar,
     Apps,
     AppsUsage,
+    Components,
     Agent(String),
     Top(String),
     Worklist,
@@ -116,7 +117,8 @@ pub(crate) const fn is_hidden(ch: char) -> bool {
 }
 
 impl ViewKey {
-    /// None for a key this build does not know. `prlist:<kind>` and `prs:<kind>` name one view, as do `perf` and `stats`.
+    /// None for a key this build does not know. `prlist:<kind>` and `prs:<kind>` name one view. A rebuild publishes `perf` and `stats`; only
+    /// `stats` names a view, so it is read once.
     #[must_use]
     pub fn from_changed(key: &str) -> Option<Self> {
         let (head, arg) = match key.split_once(':') {
@@ -128,6 +130,7 @@ impl ViewKey {
             ("sidebar", None) => Some(Self::Sidebar),
             ("apps", None) => Some(Self::Apps),
             ("apps-usage", None) => Some(Self::AppsUsage),
+            ("components", None) => Some(Self::Components),
             ("worklist", None) => Some(Self::Worklist),
             ("bindings", None) => Some(Self::Bindings),
             ("requests", None) => Some(Self::Requests),
@@ -135,7 +138,7 @@ impl ViewKey {
             ("review", None) => Some(Self::Review),
             ("procs", None) => Some(Self::Procs),
             ("thread", None) => Some(Self::Thread),
-            ("stats" | "perf", None) => Some(Self::Stats),
+            ("stats", None) => Some(Self::Stats),
             ("checks", None) => Some(Self::Checks),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
             ("agent", Some("@root")) => Some(Self::Agent("@root".to_owned())),
@@ -155,6 +158,7 @@ impl ViewKey {
             Self::Sidebar => "/view/sidebar".to_owned(),
             Self::Apps => "/view/apps".to_owned(),
             Self::AppsUsage => "/view/apps-usage".to_owned(),
+            Self::Components => "/view/components".to_owned(),
             Self::Agent(ws) => format!("/view/agent/{ws}"),
             Self::Top(ws) => format!("/view/top/{ws}"),
             Self::Worklist => "/view/worklist".to_owned(),
@@ -200,7 +204,7 @@ mod tests {
     #[case::diff_ws_with_path("diff:../x", None)]
     #[case::prs_new("prs:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
     #[case::prs_old("prlist:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
-    #[case::perf("perf", Some(ViewKey::Stats))]
+    #[case::perf_rides_with_stats("perf", None)]
     #[case::stats("stats", Some(ViewKey::Stats))]
     #[case::proposals("proposals", Some(ViewKey::Proposals))]
     #[case::procs("procs", Some(ViewKey::Procs))]

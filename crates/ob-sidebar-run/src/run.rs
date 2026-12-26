@@ -9,14 +9,15 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
+use ob_finish::{GitFacts, claims_of, default_base};
 use ob_fs::SystemPace;
-use ob_git::{CliGit, GitRead as _, RepoSpec};
+use ob_git::{CliGit, GitRead as _};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
 use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::review_approved;
 use ob_section::Section as _;
-use ob_sidebar::{Layout, OrchestrationTab, QueueView};
+use ob_sidebar::{Layout, OrchestrationTab, QueueView, read_reap_marks};
 use ob_view::read::pid_alive;
 use serde_json::Value;
 
@@ -34,15 +35,13 @@ use crate::digits::Digits;
 use crate::drawing::{Drawing, Reads as DrawReads};
 use crate::errors::ErrorHint;
 use crate::extras::{Around, RootExtras};
-use crate::facts::{Claim, GitFacts};
-use crate::git_reads::{base_branch, head_time, registered_branch, stack_layers};
+use crate::git_reads::{head_time, stack_layers};
 use crate::judge::{Reads as JudgeReads, RootJudge};
 use crate::listing::{Inputs as ListingInputs, Listing};
 use crate::machine_view;
 use crate::polling::Polling;
 use crate::presence::{Ping, Presence, in_background};
 use crate::queue::QueueRead;
-use crate::reap_marks::read_reap_marks;
 use crate::root_cards::RootCards;
 use crate::settings::pace_of;
 use crate::source::{Reach as SourceReach, StateSource};
@@ -163,27 +162,6 @@ fn repo_trees(state: &Value, root: &Path, ws: &str) -> Vec<(String, PathBuf)> {
         })
 }
 
-fn claims_of(state: &Value, ws: &str) -> Option<Vec<Claim>> {
-    let repos = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?;
-
-    Some(
-        repos
-            .iter()
-            .map(|(repo, claim)| Claim {
-                repo: repo.clone(),
-                branch: claim
-                    .get("branch")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            })
-            .collect(),
-    )
-}
-
 /// `overbridge sidebar [--ws name|@tab]`: the exit code, or none for another `sidebar` command.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -229,21 +207,9 @@ fn register_pane(env: &Env, mux: &dyn Mux, own: &str) {
 
 type Source<'a> = StateSource<'a, RootCards<'a>>;
 
-const BASE_LIMIT: Duration = Duration::from_secs(5);
-
-/// The registered default branch, else the bare clone's HEAD.
-fn default_base(root: &Path, repo: &str) -> Option<String> {
-    let text = std::fs::read_to_string(root.join("repos.toml")).unwrap_or_default();
-
-    base_branch(registered_branch(&text, repo), || {
-        let spec = RepoSpec {
-            name: repo.to_owned(),
-            url: String::new(),
-            default_branch: None,
-        };
-
-        ob_git::default_branch(root, &spec, BASE_LIMIT).ok()
-    })
+/// The top cache of a workspace, unless it is misshapen.
+fn sound(top: impl Fn(&str) -> Option<Value>) -> impl Fn(&str) -> Option<Value> {
+    move |ws| top(ws).filter(|raw| ob_sidebar::top_cache_fault(raw).is_none())
 }
 
 fn listing(root: &Path) -> Listing<'static> {
@@ -342,7 +308,7 @@ fn polling<'a>(
             move |repo| default_base(&root, repo)
         }),
     )
-    .holding(Box::new(feeds.top));
+    .holding(Box::new(sound(feeds.top)));
     let judge = RootJudge::new(JudgeReads {
         reaped: Box::new(move || read_reap_marks(machine().as_deref(), now_ms())),
         cards: Box::new(move || {

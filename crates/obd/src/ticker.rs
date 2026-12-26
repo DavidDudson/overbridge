@@ -87,6 +87,8 @@ impl TickDeps for SystemDeps {
                 });
                 self.core.usage().keep(snapshot.clone());
                 self.core.events().publish("procs");
+                // a killed MCP server or holder changes no file
+                self.core.events().publish("components");
                 // the series is a view: a failing append never fails the pass that writes usage.json
                 let deps = usage_record::RecordDeps {
                     meta: &self.meta,

@@ -1,15 +1,16 @@
 //! The window's thread never blocks on the socket or a child. One thread reads changed keys from `GET /events` and the views
 //! they name; another carries out what the user asked. Both send [`Event`]s on a channel the window waits on, so it redraws
 //! only when something arrives. Dropping the [`Link`] ends both: the commands thread when its channel closes, the events thread
-//! at its next wait or frame.
+//! at once, since its socket is shut down.
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ob_feed::link::{Backoff, Settings as Stream, follow};
+use ob_feed::link::{Backoff, Cut, Settings as Stream, follow};
 use ob_feed::{Feed, Update};
 use ob_gui_chat::ChatSection;
 use ob_gui_views::{
@@ -77,6 +78,16 @@ pub(crate) struct Link {
     pub(crate) commands: mpsc::Sender<Command>,
     pub(crate) events: async_channel::Receiver<Event>,
     pub(crate) retry: mpsc::Sender<()>,
+    _stream: CutOnDrop,
+}
+
+#[derive(Debug)]
+struct CutOnDrop(Cut);
+
+impl Drop for CutOnDrop {
+    fn drop(&mut self) {
+        self.0.cut();
+    }
 }
 
 /// The workspace list when `ws` is none, else its top pane.
@@ -85,6 +96,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
         || {
             vec![
                 ViewKey::Sidebar,
+                ViewKey::Components,
                 ViewKey::Apps,
                 ViewKey::Procs,
                 ViewKey::Thread,
@@ -112,7 +124,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
         keys.push(ViewKey::Review);
-        keys.extend([ViewKey::Stats, ViewKey::Worklist, ViewKey::Checks]);
+        keys.extend([ViewKey::Worklist, ViewKey::Checks]);
     }
 
     keys
@@ -157,13 +169,32 @@ pub(crate) fn open_link(url: &str) -> Result<(), SpawnFailed> {
     Ok(())
 }
 
+/// Reads queued keys one at a time until the queue closes or `read` returns false. A key queued again while it waits is read
+/// once; one queued while it is being read is read once more.
+fn read_queued(queued: &mpsc::Receiver<ViewKey>, mut read: impl FnMut(ViewKey) -> bool) {
+    let mut waiting = VecDeque::new();
+    while let Some(key) = waiting.pop_front().or_else(|| queued.recv().ok()) {
+        for next in queued.try_iter() {
+            if next != key && !waiting.contains(&next) {
+                waiting.push_back(next);
+            }
+        }
+        if !read(key) {
+            return;
+        }
+    }
+}
+
 struct Worker {
     ws: Option<String>,
+    reads: mpsc::Sender<ViewKey>,
     section: GuiViewsSection,
     daemon: Daemon,
     /// A longer time limit for button presses: the server reads the config before it answers.
     presser: Daemon,
     events: async_channel::Sender<Event>,
+    /// Cut once the window drops the [`Link`].
+    cut: Cut,
 }
 
 impl Worker {
@@ -172,11 +203,9 @@ impl Worker {
         self.events.send_blocking(event).is_ok()
     }
 
-    /// False once the window is gone.
+    /// Queues a read, so a slow one never holds up the event thread. False once the window is gone.
     fn read(&self, key: ViewKey) -> bool {
-        let body = self.daemon.get(&key.path());
-
-        self.tell(Event::Read(key, body))
+        self.reads.send(key).is_ok()
     }
 
     fn read_all(&self) -> bool {
@@ -215,11 +244,11 @@ impl Worker {
             }
             Update::Changed(name) if name == "checks:queue" => self.checks_stale(true),
             Update::Changed(name) if name == "checks:history" => self.checks_stale(false),
-            Update::Changed(name) if ViewKey::from_changed(&name) == Some(ViewKey::AppsUsage) => {
-                self.stale(ViewKey::AppsUsage)
-            }
             Update::Changed(name)
-                if matches!(ViewKey::from_changed(&name), Some(ViewKey::Held(_))) =>
+                if matches!(
+                    ViewKey::from_changed(&name),
+                    Some(ViewKey::AppsUsage | ViewKey::Stats | ViewKey::Held(_))
+                ) =>
             {
                 ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
             }
@@ -268,6 +297,7 @@ impl Worker {
         let link = Stream {
             headers: "",
             idle: STREAM_IDLE,
+            cut: Some(&self.cut),
         };
         let result = follow(
             self.daemon.sock(),
@@ -275,17 +305,18 @@ impl Worker {
             &link,
             &mut || {
                 opened.set(true);
-                if !self.signal(Signal::Opened) {
+                let read = self.ws.is_some() || self.read(ViewKey::Components);
+                if !self.signal(Signal::Opened) || !read {
                     gone.set(true);
                 }
             },
             &mut |update| {
-                if !gone.get() && !self.react(update) {
+                if !gone.get() && !self.cut.is_cut() && !self.react(update) {
                     gone.set(true);
                 }
             },
         );
-        if gone.get() || !self.signal(Signal::Closed) {
+        if gone.get() || self.cut.is_cut() || !self.signal(Signal::Closed) {
             return None;
         }
         match result {
@@ -380,10 +411,23 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let ws = ws.map(str::to_owned);
     let (stop, stopped) = mpsc::channel::<()>();
     let retry = stop.clone();
+    let cut = Cut::default();
+    let stream = CutOnDrop(cut.clone());
     std::thread::spawn(move || {
         let section = load_section(&sock);
+        let (reads, queued) = mpsc::channel();
+        let reader = Daemon::new(sock.clone(), std_duration(section.request_timeout));
+        let told = events.clone();
+        std::thread::spawn(move || {
+            read_queued(&queued, |key| {
+                let body = reader.get(&key.path());
+
+                told.send_blocking(Event::Read(key, body)).is_ok()
+            });
+        });
         let worker = std::sync::Arc::new(Worker {
             ws,
+            reads,
             presser: Daemon::new(
                 sock.clone(),
                 std_duration(section.config_timeout)
@@ -392,6 +436,7 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
             daemon: Daemon::new(sock, std_duration(section.request_timeout)),
             section,
             events,
+            cut,
         });
         let watching = std::sync::Arc::clone(&worker);
         std::thread::spawn(move || watching.watch(&stopped));
@@ -407,6 +452,7 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
         commands,
         events: arrived,
         retry,
+        _stream: stream,
     })
 }
 
@@ -415,6 +461,61 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn one_rebuild_reads_no_view_and_marks_stats_stale_once() {
+        let (events, arrived) = async_channel::unbounded();
+        let (reads, queued) = mpsc::channel();
+        let sock = PathBuf::from("/nonexistent/s.sock");
+        let worker = Worker {
+            ws: None,
+            section: GuiViewsSection::default(),
+            daemon: Daemon::new(sock.clone(), Duration::from_secs(2)),
+            presser: Daemon::new(sock, Duration::from_secs(2)),
+            events,
+            reads,
+            cut: Cut::default(),
+        };
+
+        assert!(
+            ["perf", "stats"]
+                .into_iter()
+                .all(|name| worker.reread(Update::Changed(name.to_owned())))
+        );
+
+        assert_eq!(queued.try_iter().collect::<Vec<_>>(), []);
+        let told: Vec<_> = std::iter::from_fn(|| arrived.try_recv().ok()).collect();
+        assert!(
+            matches!(told.as_slice(), [Event::Stale(ViewKey::Stats)]),
+            "{told:?}"
+        );
+    }
+
+    #[test]
+    fn keys_queued_behind_a_slow_read_are_read_once_each() {
+        let (reads, queued) = mpsc::channel();
+        let send = |key| reads.send(key).expect("queued");
+        let mut seen = Vec::new();
+        send(ViewKey::Sidebar);
+
+        read_queued(&queued, |key| {
+            if seen.is_empty() {
+                [
+                    ViewKey::Sidebar,
+                    ViewKey::Apps,
+                    ViewKey::Sidebar,
+                    ViewKey::Apps,
+                ]
+                .into_iter()
+                .for_each(send);
+            }
+            seen.push(key);
+
+            seen.len() < 3
+        });
+
+        assert_eq!(seen, [ViewKey::Sidebar, ViewKey::Sidebar, ViewKey::Apps]);
+    }
 
     #[test]
     fn the_workspace_list_watches_the_check_queue() {
@@ -471,12 +572,18 @@ mod tests {
         reader.read_line(&mut head).expect("reads the request line");
         let path = head.split(' ').nth(1).unwrap_or_default();
         if path == "/events" {
-            out.write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: snapshot\ndata: {\"seq\":1,\"keys\":{}}\n\nevent: changed\nid: 2\ndata: {\"key\":\"sidebar\",\"seq\":2}\n\n")
+            out.write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: snapshot\ndata: {\"seq\":1,\"keys\":{}}\n\n")
+                .expect("writes");
+            while reads.load(Ordering::SeqCst) == 0 {
+                std::thread::yield_now();
+            }
+            out.write_all(b"event: changed\nid: 2\ndata: {\"key\":\"sidebar\",\"seq\":2}\n\n")
                 .expect("writes");
             let mut rest = String::new();
             while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
         } else if path == "/view/config/gui-views"
             || path == "/view/apps"
+            || path == "/view/components"
             || path == "/view/thread"
             || path == "/view/requests"
             || path == "/view/proposals"
@@ -528,6 +635,7 @@ mod tests {
             match link.events.recv_blocking().expect("an event") {
                 Event::Read(
                     ViewKey::Apps
+                    | ViewKey::Components
                     | ViewKey::Procs
                     | ViewKey::Thread
                     | ViewKey::Prs(_)
@@ -590,6 +698,8 @@ mod tests {
             daemon: Daemon::new(sock.clone(), Duration::from_secs(2)),
             presser: Daemon::new(sock, Duration::from_secs(2)),
             events,
+            reads: mpsc::channel().0,
+            cut: Cut::default(),
         };
         let (retry, stop) = mpsc::channel();
         std::thread::spawn(move || worker.watch(&stop));
@@ -607,6 +717,63 @@ mod tests {
 
         closed.recv_timeout(limit).expect("a second attempt fails");
     }
+    /// Says `true` when an `/events` stream opens and `false` when the client closes it.
+    fn answer_stream(mut stream: std::os::unix::net::UnixStream, seen: &mpsc::Sender<bool>) {
+        use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+
+        let mut reader = BufReader::new(stream.try_clone().expect("clones"));
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("reads the request line");
+        stream
+            .write_all(b"HTTP/1.0 200 OK\r\n\r\n")
+            .expect("writes");
+        if line.starts_with("GET /events ") {
+            seen.send(true).expect("the test listens");
+            reader.read_to_end(&mut Vec::new()).unwrap_or_default();
+            seen.send(false).unwrap_or_default();
+        }
+    }
+
+    fn serve_streams(sock: &Path) -> mpsc::Receiver<bool> {
+        let listener = std::os::unix::net::UnixListener::bind(sock).expect("binds");
+        let (seen, streams) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let seen = seen.clone();
+                std::thread::spawn(move || answer_stream(stream, &seen));
+            }
+        });
+
+        streams
+    }
+
+    #[test]
+    fn switching_workspaces_leaves_one_event_stream() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let streams = serve_streams(&dir.join("s.sock"));
+        let settings = Settings {
+            sock: Some(dir.join("s.sock")),
+        };
+        let open = |ws| {
+            let link = start(Some(ws), &settings).expect("a socket was named");
+            assert_eq!(streams.recv_timeout(Duration::from_secs(5)), Ok(true));
+            link
+        };
+
+        let mut shown = open("w1");
+        for ws in ["w2", "w3"] {
+            shown = open(ws);
+            assert_eq!(streams.recv_timeout(Duration::from_secs(5)), Ok(false));
+        }
+
+        assert_eq!(
+            streams.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        drop(shown);
+    }
+
     /// Returns the request lines it saw.
     fn answer_each(
         replies: Vec<&'static str>,
@@ -650,6 +817,8 @@ mod tests {
             daemon: Daemon::new(sock.clone(), Duration::from_secs(2)),
             presser: Daemon::new(sock, Duration::from_secs(2)),
             events,
+            reads: mpsc::channel().0,
+            cut: Cut::default(),
         };
 
         let notes = [

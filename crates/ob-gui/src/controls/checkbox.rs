@@ -1,5 +1,7 @@
 //! For a setting that applies on confirm, as in a dialog; one that applies at once takes a [`super::switch::Switch`].
 
+use crate::controls::clickable::Clickable as _;
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ElementId, InteractiveElement as _, IntoElement, RenderOnce, SharedString, Styled as _,
     Window, px,
@@ -78,6 +80,7 @@ impl RenderOnce for Checkbox {
             Some(handler) => widget.on_change(handler),
             None => widget,
         };
+        let widget = widget.when(!self.disabled, |widget| widget.clickable(&self.theme));
         let ring = (self.show_focus || focused).then(|| paint(&self.theme, Some(Token::Focus)));
         ringed(widget, ring).track_focus(&focus)
     }

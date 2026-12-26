@@ -33,7 +33,7 @@ use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent, ViewLine,
     WorklistScope, cleanup_call, start_call, std_duration,
 };
-use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
+use ob_proto::gui::{Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -54,9 +54,11 @@ use crate::controller::{
     Controller, DIFF_KEY, MORE_KEY, OPEN_PALETTE, Outcome, SHELL_KEY, TOGGLE_SIDEBAR_KEY,
 };
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
+use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
-use crate::daemon::Daemon;
+use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, Placement};
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::disconnected_banner::{Banner, banner};
@@ -325,6 +327,7 @@ pub(crate) struct Shell {
     link: ServerLink,
     heard: Rc<Cell<Option<Instant>>>,
     running_apps: Option<u32>,
+    components: Option<Rc<Components>>,
     running: RunningScreen,
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
@@ -422,6 +425,7 @@ impl Shell {
             link: first_link(launch.settings.sock.as_deref()),
             heard: Rc::default(),
             running_apps: None,
+            components: None,
             running: RunningScreen::default(),
             list,
             started: launch.started,
@@ -1416,7 +1420,7 @@ impl Shell {
     }
 
     fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
-        if matches!(view, ViewKey::CheckViews(_)) && !self.tabs.checks_gate.begin() {
+        if !self.tabs.gates.begin(&view) {
             return;
         }
         let reader = Reader::new(view, self.daemon.clone());
@@ -1435,11 +1439,8 @@ impl Shell {
     }
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
-        if matches!(key, ViewKey::CheckViews(_))
-            && self.tabs.checks_gate.finish()
-            && self.open_tab() == Some(Tab::Checks)
-        {
-            self.read_tab(Tab::Checks, cx);
+        if self.tabs.gates.finish(key) && self.tabs.wants(key, self.open_tab()) {
+            self.read_view(key.clone(), cx);
         }
     }
 
@@ -2414,6 +2415,13 @@ impl Shell {
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
+            Event::Read(ViewKey::Components, body) => {
+                let found = body
+                    .ok()
+                    .and_then(|text| serde_json::from_str(&text).ok())
+                    .map(Rc::new);
+                std::mem::replace(&mut self.components, found) != self.components
+            }
             Event::ChecksStale { queue } => {
                 if self.overlay == Overlay::Tab(Tab::Checks)
                     && self.tabs.checks_shows_queue() == queue
@@ -2436,10 +2444,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_) | ViewKey::Checks), body) => {
-                if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
-                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
-                }
+            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks), body) => {
                 self.tab_read(&key, body, cx);
                 false
             }
@@ -2448,6 +2453,13 @@ impl Shell {
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
             Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
+            Event::Stale(ViewKey::Stats) => {
+                if self.open_tab() == Some(Tab::Perf) {
+                    self.read_view(ViewKey::Stats, cx);
+                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
+                false
+            }
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2573,6 +2585,9 @@ impl Shell {
         if signal == Signal::Frame {
             self.heard.set(Some(Instant::now()));
         }
+        if signal == Signal::Opened {
+            self.components = None;
+        }
         if self.link.apply(signal, SystemTime::now()) {
             self.sync_down();
             cx.notify();
@@ -2633,19 +2648,14 @@ impl Shell {
             status_bar::epoch_ms(),
         );
 
-        let mains = self
-            .controller
-            .workspaces()
-            .server()
-            .mains
-            .iter()
-            .map(|main| (main.repo.clone().into(), main.state))
-            .collect();
+        let mains = self.controller.workspaces().server().mains.clone();
 
         StatusBar::new(
             StatusFacts {
                 server: self.link.state(),
                 heard: Rc::clone(&self.heard),
+                components: self.components.clone(),
+                build: daemon::own_build(),
                 mains,
                 apps: self.running_apps,
                 limits,
@@ -3892,15 +3902,13 @@ impl Shell {
 
     /// A click starts it.
     fn suggestion_row(&self, item: &WorkRow, row: Div, cx: &Context<'_, Self>) -> AnyElement {
-        let hull = rgb(self.theme.color(Token::Hull).hex());
         let call = start_call(&item.repo, &item.id);
 
         row.id(SharedString::from(format!(
             "suggested-{}-{}",
             item.repo, item.id
         )))
-        .cursor_pointer()
-        .hover(move |style| style.bg(hull))
+        .clickable(&self.theme)
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.carry_out(Outcome::Act(call.clone()), window, cx);
             cx.notify();
@@ -6049,6 +6057,8 @@ impl Shell {
             .flex()
             .flex_col()
             .flex_none()
+            .border_r_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
             .children(self.list_status())
             .child(
                 div()
@@ -6114,7 +6124,16 @@ impl Shell {
                 pr_header::height(&self.header(), self.apps_present()),
             );
             let shell = cx.entity().downgrade();
-            let row = move |index: usize, line: Div| turn_row(shell.clone(), index, line);
+            let theme = &self.theme;
+            let cursor = parts
+                .rows
+                .as_deref()
+                .and_then(|rows| rows.iter().position(|row| row.selected));
+            let row = move |index: usize, line: Div| {
+                let line = line.clickable_unless(cursor == Some(index), theme);
+                turn_row(shell.clone(), index, line)
+            };
+            let summary_hover = paint(theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
             turns_drawer(&self.theme, budget, &parts, edge, &row).child(
                 div()
                     .id("turns-summary")
@@ -6124,6 +6143,8 @@ impl Shell {
                     .right_0()
                     .h(px(drawer_height(None, 0.0)))
                     .cursor_pointer()
+                    // It lies over the summary's text, so its fill lets that show through.
+                    .hover(move |style| style.bg(summary_hover))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
             )
         });
@@ -6461,9 +6482,10 @@ fn list_pointer(
     }
 }
 
+const SUMMARY_HOVER_OPACITY: f32 = 0.6;
+
 fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
     line.id(("turn-row", index))
-        .cursor_pointer()
         .on_click(move |_, window, cx| {
             shell
                 .update(cx, |shell, cx| shell.click_turns(index, window, cx))
