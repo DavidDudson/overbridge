@@ -219,6 +219,7 @@ const CHUNKS: &[Row] = &[
     row(&["r"], "Reload"),
     row(&["q", "escape"], "Back to the list"),
 ];
+pub(crate) const ANSWER: &str = "1";
 const COMPOSER: &[Row] = &[
     row(&["enter"], "Send"),
     row(&["shift-enter", "alt-enter"], "New line"),
@@ -308,6 +309,11 @@ fn window(leader: Option<&str>) -> Group {
         "Command palette",
     ));
     rows.push(binding("?", "?".to_owned(), "Keyboard shortcuts"));
+    rows.push(binding(
+        ANSWER,
+        "1-9".to_owned(),
+        "Answer the orchestrator's question",
+    ));
     if let Some(leader) = leader {
         rows.push(binding(
             leader,

@@ -72,6 +72,7 @@ paths:
 - Draw the review diff on the Reviews screen through the `review_diff.rs` host, from obd's `/view/pr-diff`, one read per open PR in `PrRow.change` order, off the UI thread and only when the selected review changes. Its pane is `read_only`: no patch, scope, comment or editor key.
 - Keep idle renders of the window at 30 or fewer.
 - Build form controls from `ob-gui`'s `controls` modules, never from raw library widgets, and show each state of a new one in `component_gallery.rs`. Map state to tokens in a pure function, and draw focus with `controls::ringed` with the library's own ring off.
+- Answer a pending orchestrator question from the thread only by typing its number into the `agent-@root` terminal, never through `send`, and only for a single-select question asked alone with no option previews, where a digit alone answers. A digit answers only while the `@root` prompt is blank; otherwise it types into the prompt.
 - Compose a thread from `ob-gui`'s `thread` modules. The caller owns their state and carries out their actions; `ApprovalPrompt` never takes focus and never cuts what is approved.
 - Build anything that floats from `ob-gui`'s `overlays` modules on `overlays::surface`, and give a shadow (`Theme::shadow`) to nothing else. A key hint shows the keymap's name for the key, never a typed-in string.
 - Draw a gallery code pane from `ob-gui-fixture` through the shell's own `pane_config`, so it cannot drift from the live pane.
