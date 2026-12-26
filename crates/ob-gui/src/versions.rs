@@ -74,8 +74,7 @@ fn line(row: &Component, server: &Component, zone: &TimeZone) -> String {
     let built = row
         .build_time
         .and_then(|time| built(time.get(), zone))
-        .map(|at| format!("  built {at}"))
-        .unwrap_or_default();
+        .map_or_default(|at| format!("  built {at}"));
     let mark = if differs(row, server) {
         "  differs"
     } else {

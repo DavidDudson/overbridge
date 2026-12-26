@@ -388,6 +388,13 @@ fn first_list_state(sock: Option<&Path>) -> ListState {
     )
 }
 
+fn section_of(settings: &Settings) -> GuiViewsSection {
+    settings
+        .sock
+        .as_ref()
+        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock))
+}
+
 fn chat_section(sock: Option<&Path>) -> ChatSection {
     sock.map_or_else(ChatSection::default, worker::load_chat)
 }
@@ -402,11 +409,7 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
-        let section = launch
-            .settings
-            .sock
-            .as_ref()
-            .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
+        let section = section_of(&launch.settings);
         if let Some(sock) = launch.settings.sock.as_ref() {
             terminals.attach_agents(
                 section
