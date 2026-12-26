@@ -16,8 +16,12 @@ pub struct ReviewPost {
     pub pr: Option<u64>,
 }
 
-static ENDPOINT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^/?repos/(.+?)/pulls/([^/]+)/requested_reviewers$", ""));
+static ENDPOINT: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"^(?:https://api\.github\.com)?/?repos/(.+?)/pulls/([^/]+)/requested_reviewers$",
+        "",
+    )
+});
 
 const FIELD_FLAGS: [&str; 4] = ["-f", "-F", "--field", "--raw-field"];
 
@@ -114,6 +118,10 @@ mod tests {
     #[case::variable(
         r#"bash -c 'gh api --method=post repos/o/r/pulls/$n/requested_reviewers -F "reviewers[]=Copilot"'"#,
         "overbridge pr request-reviews r --pr <n>"
+    )]
+    #[case::full_url(
+        "gh api -X POST https://api.github.com/repos/o/r/pulls/7/requested_reviewers -f reviewers[]=Copilot",
+        "overbridge pr request-reviews r --pr 7"
     )]
     fn a_copilot_request_is_pointed_at_the_command(#[case] cmd: &str, #[case] want: &str) {
         let said = advice(&review_posts(cmd), "app");

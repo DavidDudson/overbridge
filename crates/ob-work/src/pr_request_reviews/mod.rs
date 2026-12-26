@@ -181,6 +181,11 @@ fn asked_for_head(
     view: &Value,
     requests: &[Option<Timestamp>],
 ) -> Result<bool, String> {
+    let answered = list(view, "reviews")
+        .iter()
+        .filter(|node| by(node, "copilot"))
+        .filter_map(|node| text(node, "/submittedAt").parse::<Timestamp>().ok())
+        .max();
     let head = text(view, "/headRefOid");
 
     if requests.is_empty() || head.is_empty() {
@@ -188,7 +193,9 @@ fn asked_for_head(
     }
     let pushed = head_time(gh, target, head)?;
 
-    Ok(requests.iter().any(|at| at.is_none_or(|at| at >= pushed)))
+    Ok(requests
+        .iter()
+        .any(|at| at.is_none_or(|at| at >= pushed && answered.is_none_or(|done| at > done))))
 }
 
 fn copilot(gh: &dyn Gh, target: &Target, view: &Value) -> Verdict {
