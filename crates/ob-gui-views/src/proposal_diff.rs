@@ -1,13 +1,62 @@
 use ob_diffview::{Span as Words, token_spans};
-use ob_gui_api::Token;
+use ob_gui_api::{Colour, Highlight, Token};
 
 use crate::lines::{Mark, Span, ViewLine};
 
-pub(crate) fn diff_lines(diff: &str) -> Vec<ViewLine> {
-    let lines: Vec<String> = diff
-        .lines()
+/// `diff_lines` with the unchanged lines of each hunk in `path`'s syntax colours; a changed line keeps its tone.
+pub(crate) fn coloured_lines(diff: &str, path: &str, syntax: &dyn Highlight) -> Vec<ViewLine> {
+    let mut out = diff_lines(diff);
+    let lines = shown(diff);
+    let mut at = 0_usize;
+    for hunk in lines.split(|line| line.starts_with("@@")) {
+        let (rows, side): (Vec<usize>, Vec<&str>) = hunk
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.starts_with(' ') || line.starts_with('+'))
+            .filter_map(|(row, line)| Some((at.saturating_add(row), line.get(1..)?)))
+            .unzip();
+        for ((row, text), colours) in rows.iter().zip(&side).zip(syntax.highlight(path, &side)) {
+            if starts(&lines, *row, " ")
+                && !colours.is_empty()
+                && let Some(line) = out.get_mut(*row)
+            {
+                line.spans = coloured(text, &colours);
+            }
+        }
+        at = at.saturating_add(hunk.len()).saturating_add(1);
+    }
+    out
+}
+
+fn coloured(text: &str, colours: &[Colour]) -> Vec<Span> {
+    let plain = |from: usize, to: usize| Some((from..to, Token::Ink));
+    let mut done = 0_usize;
+    let mut runs: Vec<_> = vec![Span::new(" ", Token::Ink)];
+    let pieces = colours.iter().flat_map(|colour| {
+        let before = plain(done, colour.range.start);
+        done = colour.range.end;
+        [before, Some((colour.range.clone(), colour.token))]
+    });
+    let cut: Vec<_> = pieces.flatten().collect();
+    runs.extend(
+        cut.into_iter()
+            .chain(plain(done, text.len()))
+            .filter_map(|(range, token)| {
+                let piece = text.get(range).filter(|piece| !piece.is_empty())?;
+                Some(Span::new(piece, token))
+            }),
+    );
+    runs
+}
+
+fn shown(diff: &str) -> Vec<String> {
+    diff.lines()
         .map(|line| line.replace('\t', "    "))
-        .collect();
+        .collect()
+}
+
+pub(crate) fn diff_lines(diff: &str) -> Vec<ViewLine> {
+    let lines = shown(diff);
     let mut out: Vec<ViewLine> = lines.iter().map(|line| whole(line)).collect();
     let mut index = 0_usize;
 
@@ -181,6 +230,53 @@ mod tests {
     ) {
         assert_eq!(words(diff, Mark::RemovedWord), removed);
         assert_eq!(words(diff, Mark::AddedWord), added);
+    }
+
+    /// Colours each `let` as a keyword.
+    #[derive(Debug)]
+    struct Lets;
+
+    impl Highlight for Lets {
+        fn highlight(&self, _path: &str, lines: &[&str]) -> Vec<Vec<Colour>> {
+            lines
+                .iter()
+                .map(|line| {
+                    line.match_indices("let")
+                        .map(|(at, word)| Colour {
+                            range: at..at.saturating_add(word.len()),
+                            token: Token::SyntaxKeyword,
+                        })
+                        .collect()
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn only_unchanged_lines_take_syntax_colours_and_keep_their_text() {
+        let diff = "@@ -1 +1 @@\n let a;\n+let b;\n@@ -5 +5 @@\n x; let c;";
+
+        let lines = coloured_lines(diff, "a.rs", &Lets);
+        let keywords: Vec<usize> = lines
+            .iter()
+            .map(|line| {
+                line.spans
+                    .iter()
+                    .filter(|span| span.token == Token::SyntaxKeyword)
+                    .count()
+            })
+            .collect();
+
+        assert_eq!(
+            (
+                keywords,
+                lines.iter().map(ViewLine::text).collect::<Vec<_>>()
+            ),
+            (
+                vec![0, 1, 0, 0, 1],
+                diff.lines().map(str::to_owned).collect::<Vec<_>>()
+            )
+        );
     }
 
     #[test]

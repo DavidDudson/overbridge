@@ -248,6 +248,9 @@ pub struct FileNote {
     /// The new side's text and items, for a view that shows changed items whole; absent for a file without them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<SourceNote>,
+    /// The new side's lines, for syntax colours, where `source` does not carry them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub text: Vec<String>,
 }
 
 /// The new side of one file.

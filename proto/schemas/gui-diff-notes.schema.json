@@ -118,6 +118,13 @@
             }
           ],
           "description": "The new side's text and items, for a view that shows changed items whole; absent for a file without them."
+        },
+        "text": {
+          "description": "The new side's lines, for syntax colours, where `source` does not carry them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [

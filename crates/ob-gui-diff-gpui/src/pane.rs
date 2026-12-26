@@ -277,9 +277,9 @@ impl DiffPane {
 
     /// Keeps the layout mode, from the top.
     pub fn set_files(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
-        self.syntax.clear();
         self.listing = None;
         self.state = self.state.replaced(files, focus);
+        self.syntax.reset(self.state.texts());
     }
 
     #[must_use]
@@ -802,7 +802,7 @@ impl DiffPane {
             let before = self.state.focus() != focus.as_slice();
             self.state.set_focus(focus, self.rows);
             if before {
-                self.syntax.clear();
+                self.syntax.reset(self.state.texts());
             }
             return before;
         }
@@ -1793,6 +1793,7 @@ mod tests {
                 reason: None,
                 same_as: None,
                 items: Vec::new(),
+                text: Vec::new(),
                 source: None,
                 hunks: vec![HunkNote {
                     blocks: vec![block(Some(HideReason::Imports)), block(None)],
@@ -1820,6 +1821,7 @@ mod tests {
                 reason: Some(HideReason::Generated),
                 same_as: None,
                 items: Vec::new(),
+                text: Vec::new(),
                 source: None,
                 hunks: Vec::new(),
             },
@@ -1861,6 +1863,7 @@ mod tests {
                 reason: Some(HideReason::Generated),
                 same_as: None,
                 items: Vec::new(),
+                text: Vec::new(),
                 source: None,
                 hunks: Vec::new(),
             },
@@ -1905,6 +1908,7 @@ mod tests {
                 reason: Some(HideReason::Docs),
                 same_as: None,
                 items: Vec::new(),
+                text: Vec::new(),
                 source: None,
                 hunks: Vec::new(),
             },
@@ -1940,6 +1944,7 @@ mod tests {
                 reason: Some(HideReason::Docs),
                 same_as: None,
                 items: Vec::new(),
+                text: Vec::new(),
                 source: None,
                 hunks: Vec::new(),
             },
@@ -2018,6 +2023,7 @@ mod tests {
             reason: None,
             same_as: None,
             items: Vec::new(),
+            text: Vec::new(),
             source: None,
             hunks: vec![HunkNote {
                 blocks: vec![

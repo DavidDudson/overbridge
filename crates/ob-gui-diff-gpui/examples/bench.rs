@@ -6,13 +6,17 @@ use std::time::Instant;
 
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, Modifiers, Pane as _, Size, Theme};
+use ob_gui_diff::FileFocus;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
+use ob_proto::gui::{FileNote, HunkNote};
 
 const RUNS: usize = 50;
 const FILES: usize = 400;
 const HUNKS: usize = 20;
 const VIEWPORT: u32 = 1200;
 const FRAME_BUDGET_MS: f64 = 16.7;
+/// Just under `ob_diff::MAX_WHOLE_BYTES` of the lines below, the largest text parsed whole.
+const TEXT_LINES: usize = 1600;
 
 fn synthetic() -> Result<String, std::fmt::Error> {
     let mut text = String::new();
@@ -45,6 +49,46 @@ fn synthetic() -> Result<String, std::fmt::Error> {
         }
     }
     Ok(text)
+}
+
+/// One changed line in a Rust file whose whole text is sent, so the first view parses all of it.
+fn whole_file(pane: &mut DiffPane) -> Result<f64, Box<dyn std::error::Error>> {
+    let text: Vec<String> = (0..TEXT_LINES)
+        .map(|no| format!("let value_{no} = compute(first_{no}, \"text\"); // note"))
+        .collect();
+    let kept = text.get(1).ok_or("no text")?;
+    let diff = format!(
+        "diff --git a/w.rs b/w.rs\n--- a/w.rs\n+++ b/w.rs\n@@ -2,2 +2,2 @@\n {kept}\n-old\n+{}\n",
+        text.get(2).ok_or("no text")?
+    );
+    let files = parse_diff(&diff)?;
+    let note = FileNote {
+        path: "w.rs".to_owned(),
+        hidden: false,
+        reason: None,
+        same_as: None,
+        hunks: vec![HunkNote {
+            blocks: Vec::new(),
+            item: None,
+        }],
+        items: Vec::new(),
+        source: None,
+        text,
+    };
+    let focus = FileFocus {
+        note,
+        context: 3,
+        relaxed_context: 3,
+    };
+    let times = (0..RUNS)
+        .map(|_| {
+            pane.set_files(files.clone(), vec![Some(focus.clone())]);
+            let start = Instant::now();
+            std::hint::black_box(pane.view());
+            start.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    Ok(p50(times))
 }
 
 fn p50(mut times: Vec<f64>) -> f64 {
@@ -88,6 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("view, window not seen before", p50(cold)),
         ("view, same window again", p50(warm)),
         ("one key and the view after it", p50(scrolled)),
+        ("first view of a 96 KiB file", whole_file(&mut pane)?),
     ];
     let mut out = std::io::stdout().lock();
     writeln!(

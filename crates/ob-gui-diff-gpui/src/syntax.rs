@@ -1,192 +1,361 @@
-//! Each side of a hunk is parsed as one piece of text: exact inside the hunk, but may misread a construct that opens above it.
+//! A side is parsed as the whole file where its text is known, else one hunk at a time, which may misread a construct
+//! that opens above the hunk.
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ops::Range;
 
-use ob_diff::{FileDiff, LineKind};
+use ob_diff::{FileDiff, Grammar, LineKind, MAX_WHOLE_BYTES};
 use ob_diffview::HunkId;
-use ob_gui_api::Token;
+use ob_gui_api::{Colour, Highlight, Token};
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 /// Capture names the grammar queries are matched against, each with its colour slot.
-const CLASSES: [(&str, Token); 9] = [
+const CLASSES: [(&str, Token); 13] = [
     ("keyword", Token::SyntaxKeyword),
     ("string", Token::SyntaxString),
     ("escape", Token::SyntaxString),
     ("number", Token::SyntaxNumber),
+    ("boolean", Token::SyntaxConstant),
     ("comment", Token::SyntaxComment),
     ("function", Token::SyntaxFunction),
     ("type", Token::SyntaxType),
     ("constant", Token::SyntaxConstant),
     ("attribute", Token::SyntaxAttribute),
+    ("text.title", Token::SyntaxKeyword),
+    ("text.literal", Token::SyntaxString),
+    ("text.uri", Token::SyntaxString),
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Colour {
-    /// Inside the line.
-    pub range: Range<usize>,
-    pub token: Token,
-}
+/// The grammar's own query leaves out an inline node's punctuation children, which breaks every span they delimit.
+const MARKDOWN_INLINE: &str = r#"((inline) @injection.content
+  (#set! injection.language "markdown_inline")
+  (#set! injection.include-children))"#;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Side {
-    Old,
-    New,
-}
-
-fn config(
+/// The grammar and queries of one language; `None` for the inline half of Markdown.
+struct Spec {
     language: tree_sitter::Language,
-    name: &str,
-    highlights: &str,
-    injections: &str,
-) -> Option<HighlightConfiguration> {
+    highlights: String,
+    injections: &'static str,
+}
+
+fn spec(grammar: Option<Grammar>) -> Spec {
+    let plain = |language: tree_sitter::Language, highlights: &str| Spec {
+        language,
+        highlights: highlights.to_owned(),
+        injections: "",
+    };
+    // A TypeScript query adds to the JavaScript one; the later pattern of a node wins.
+    let typed = |language: tree_sitter::Language, jsx: &str| Spec {
+        language,
+        highlights: [
+            tree_sitter_javascript::HIGHLIGHT_QUERY,
+            jsx,
+            tree_sitter_typescript::HIGHLIGHTS_QUERY,
+        ]
+        .join("\n"),
+        injections: "",
+    };
+    let Some(grammar) = grammar else {
+        return plain(
+            tree_sitter_md::INLINE_LANGUAGE.into(),
+            tree_sitter_md::HIGHLIGHT_QUERY_INLINE,
+        );
+    };
+    match grammar {
+        Grammar::Rust => plain(
+            tree_sitter_rust::LANGUAGE.into(),
+            tree_sitter_rust::HIGHLIGHTS_QUERY,
+        ),
+        Grammar::TypeScript => typed(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(), ""),
+        Grammar::Tsx => typed(
+            tree_sitter_typescript::LANGUAGE_TSX.into(),
+            tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+        ),
+        Grammar::JavaScript => plain(
+            tree_sitter_javascript::LANGUAGE.into(),
+            &[
+                tree_sitter_javascript::HIGHLIGHT_QUERY,
+                tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+            ]
+            .join("\n"),
+        ),
+        Grammar::Json => plain(
+            tree_sitter_json::LANGUAGE.into(),
+            tree_sitter_json::HIGHLIGHTS_QUERY,
+        ),
+        Grammar::Toml => plain(
+            tree_sitter_toml_ng::LANGUAGE.into(),
+            tree_sitter_toml_ng::HIGHLIGHTS_QUERY,
+        ),
+        Grammar::Yaml => plain(
+            tree_sitter_yaml::LANGUAGE.into(),
+            tree_sitter_yaml::HIGHLIGHTS_QUERY,
+        ),
+        Grammar::Markdown => Spec {
+            language: tree_sitter_md::LANGUAGE.into(),
+            highlights: tree_sitter_md::HIGHLIGHT_QUERY_BLOCK.to_owned(),
+            injections: MARKDOWN_INLINE,
+        },
+        Grammar::Shell => plain(
+            tree_sitter_bash::LANGUAGE.into(),
+            tree_sitter_bash::HIGHLIGHT_QUERY,
+        ),
+        Grammar::Nix => plain(
+            tree_sitter_nix::LANGUAGE.into(),
+            tree_sitter_nix::HIGHLIGHTS_QUERY,
+        ),
+    }
+}
+
+fn config(grammar: Option<Grammar>) -> Option<HighlightConfiguration> {
+    let spec = spec(grammar);
     let mut config =
-        HighlightConfiguration::new(language, name, highlights, injections, "").ok()?;
+        HighlightConfiguration::new(spec.language, "diff", &spec.highlights, spec.injections, "")
+            .ok()?;
     let names: Vec<&str> = CLASSES.iter().map(|(name, _)| *name).collect();
     config.configure(&names);
     Some(config)
 }
 
-pub struct Syntax {
-    engine: Highlighter,
-    rust: Option<HighlightConfiguration>,
-    json: Option<HighlightConfiguration>,
+/// Each built at its first use: compiling a query takes milliseconds.
+#[derive(Default)]
+struct Configs {
+    by_grammar: [OnceCell<Option<HighlightConfiguration>>; Grammar::ALL.len()],
+    inline: OnceCell<Option<HighlightConfiguration>>,
+}
+
+impl Configs {
+    fn get(&self, grammar: Grammar) -> Option<&HighlightConfiguration> {
+        let at = Grammar::ALL.iter().position(|known| *known == grammar)?;
+        self.by_grammar
+            .get(at)?
+            .get_or_init(|| config(Some(grammar)))
+            .as_ref()
+    }
+
+    fn inline(&self) -> Option<&HighlightConfiguration> {
+        self.inline.get_or_init(|| config(None)).as_ref()
+    }
+}
+
+struct Engine {
+    highlighter: Highlighter,
+    configs: Configs,
     max_bytes: usize,
-    cache: HashMap<(HunkId, bool), Vec<Vec<Colour>>>,
+}
+
+impl Engine {
+    /// The colours of each line, read as one text; all empty when the language is unknown or the text too big.
+    fn lines(&mut self, path: &str, lines: &[&str]) -> Vec<Vec<Colour>> {
+        let mut found: Vec<Vec<Colour>> = vec![Vec::new(); lines.len()];
+        let size: usize = lines.iter().map(|line| line.len().saturating_add(1)).sum();
+        let Some(grammar) = Grammar::for_path(path).filter(|_| size <= self.max_bytes) else {
+            return found;
+        };
+        let Some(config) = self.configs.get(grammar) else {
+            return found;
+        };
+        let mut text = String::with_capacity(size);
+        let starts: Vec<usize> = lines
+            .iter()
+            .map(|line| {
+                let start = text.len();
+                text.push_str(line);
+                text.push('\n');
+                start
+            })
+            .collect();
+        let configs = &self.configs;
+        for (range, token) in colours(&mut self.highlighter, config, configs, &text) {
+            spread(&mut found, &starts, lines, range, token);
+        }
+        found
+    }
+}
+
+pub struct Syntax {
+    engine: Engine,
+    /// The new side of each file that has its text, in the diff's order.
+    texts: Vec<Option<Vec<String>>>,
+    whole: HashMap<usize, Vec<Vec<Colour>>>,
+    hunks: HashMap<(HunkId, bool), Vec<Vec<Colour>>>,
 }
 
 impl std::fmt::Debug for Syntax {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.debug_struct("Syntax")
-            .field("max_bytes", &self.max_bytes)
-            .field("cached", &self.cache.len())
+            .field("max_bytes", &self.engine.max_bytes)
+            .field("cached", &(self.whole.len(), self.hunks.len()))
             .finish_non_exhaustive()
     }
 }
 
 impl Syntax {
-    /// Skips a hunk side over `max_bytes`; zero turns highlighting off.
+    /// Skips a text over `max_bytes`; zero turns highlighting off.
     #[must_use]
     pub fn new(max_bytes: usize) -> Self {
         Self {
-            engine: Highlighter::new(),
-            rust: config(
-                tree_sitter_rust::LANGUAGE.into(),
-                "rust",
-                tree_sitter_rust::HIGHLIGHTS_QUERY,
-                tree_sitter_rust::INJECTIONS_QUERY,
-            ),
-            json: config(
-                tree_sitter_json::LANGUAGE.into(),
-                "json",
-                tree_sitter_json::HIGHLIGHTS_QUERY,
-                "",
-            ),
-            max_bytes,
-            cache: HashMap::new(),
+            engine: Engine {
+                highlighter: Highlighter::new(),
+                configs: Configs::default(),
+                max_bytes,
+            },
+            texts: Vec::new(),
+            whole: HashMap::new(),
+            hunks: HashMap::new(),
         }
     }
 
-    /// Call when the files change.
-    pub fn clear(&mut self) {
-        self.cache.clear();
+    /// Call when the files change, with the new side of each that has it.
+    pub fn reset(&mut self, texts: Vec<Option<Vec<String>>>) {
+        self.texts = texts;
+        self.whole.clear();
+        self.hunks.clear();
     }
 
-    /// Empty when the language is unknown or the hunk is too big.
+    /// Empty when the language is unknown or the text too big.
     pub fn line(&mut self, files: &[FileDiff], id: HunkId, index: usize) -> &[Colour] {
-        let Some(kind) = files
-            .get(id.file)
-            .and_then(|file| file.hunks.get(id.hunk))
+        let Some(file) = files.get(id.file) else {
+            return &[];
+        };
+        let Some(line) = file
+            .hunks
+            .get(id.hunk)
             .and_then(|hunk| hunk.lines.get(index))
-            .map(|line| line.kind)
         else {
             return &[];
         };
-        let new = kind != LineKind::Removed;
-        if !self.cache.contains_key(&(id, new)) {
-            let side = if new { Side::New } else { Side::Old };
-            let lines = self.side(files, id, side);
-            self.cache.insert((id, new), lines);
+        let new = line.kind != LineKind::Removed;
+        let at = new
+            .then(|| self.held(id.file, line.no, &line.text))
+            .flatten();
+        if let Some(at) = at {
+            return self.whole(id.file, &file.path, at);
         }
-        self.cache
-            .get(&(id, new))
-            .and_then(|lines| lines.get(index))
+        let engine = &mut self.engine;
+        self.hunks
+            .entry((id, new))
+            .or_insert_with(|| side(engine, file, id.hunk, new))
+            .get(index)
             .map_or(&[], Vec::as_slice)
     }
 
-    fn side(&mut self, files: &[FileDiff], id: HunkId, side: Side) -> Vec<Vec<Colour>> {
-        let Some(file) = files.get(id.file) else {
-            return Vec::new();
-        };
-        let Some(hunk) = file.hunks.get(id.hunk) else {
-            return Vec::new();
-        };
-        let mut lines: Vec<Vec<Colour>> = vec![Vec::new(); hunk.lines.len()];
-        let config = match language_of(&file.path) {
-            Some(Language::Rust) => self.rust.as_ref(),
-            Some(Language::Json) => self.json.as_ref(),
-            None => None,
-        };
-        let on_side = |kind: LineKind| match side {
-            Side::Old => kind != LineKind::Added,
-            Side::New => kind != LineKind::Removed,
-        };
-        let mut text = String::new();
-        let mut starts: Vec<(usize, usize)> = Vec::new();
-        for (index, line) in hunk.lines.iter().enumerate() {
-            if on_side(line.kind) {
-                starts.push((index, text.len()));
-                text.push_str(&line.text);
-                text.push('\n');
-            }
-        }
-        let Some(config) = config.filter(|_| text.len() <= self.max_bytes) else {
-            return lines;
-        };
-        for (range, token) in colours(&mut self.engine, config, &text) {
-            spread(&mut lines, &starts, &text, range, token);
-        }
-        lines
+    /// Where the file's text holds this line, so a stale text colours nothing wrong.
+    fn held(&self, file: usize, no: usize, line: &str) -> Option<usize> {
+        let text = self.texts.get(file)?.as_ref()?;
+        let at = no.checked_sub(1)?;
+        let same = text.get(at)?.trim_end_matches('\r') == line.trim_end_matches('\r');
+        (same && self.fits(text)).then_some(at)
+    }
+
+    /// One line of a file parsed whole.
+    fn whole(&mut self, file: usize, path: &str, at: usize) -> &[Colour] {
+        let engine = &mut self.engine;
+        let text = self.texts.get(file).and_then(Option::as_ref);
+        self.whole
+            .entry(file)
+            .or_insert_with(|| {
+                let lines: Vec<&str> = text.into_iter().flatten().map(String::as_str).collect();
+                engine.lines(path, &lines)
+            })
+            .get(at)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// A text over the limit leaves the file to the per-hunk parse.
+    fn fits(&self, text: &[String]) -> bool {
+        let size: usize = text.iter().map(|line| line.len().saturating_add(1)).sum();
+        size <= self.engine.max_bytes.min(MAX_WHOLE_BYTES)
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-enum Language {
-    Rust,
-    Json,
+/// One side of one hunk, indexed as the hunk's lines.
+fn side(engine: &mut Engine, file: &FileDiff, hunk: usize, new: bool) -> Vec<Vec<Colour>> {
+    let Some(hunk) = file.hunks.get(hunk) else {
+        return Vec::new();
+    };
+    let (at, lines): (Vec<usize>, Vec<&str>) = hunk
+        .lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| match line.kind {
+            LineKind::Context => true,
+            LineKind::Added => new,
+            LineKind::Removed => !new,
+        })
+        .map(|(at, line)| (at, line.text.as_str()))
+        .unzip();
+    let mut found: Vec<Vec<Colour>> = vec![Vec::new(); hunk.lines.len()];
+    for (at, colours) in at.into_iter().zip(engine.lines(&file.path, &lines)) {
+        if let Some(slot) = found.get_mut(at) {
+            *slot = colours;
+        }
+    }
+    found
 }
 
-fn language_of(path: &str) -> Option<Language> {
-    match path.rsplit_once('.')?.1 {
-        "rs" => Some(Language::Rust),
-        "json" => Some(Language::Json),
-        _ => None,
+/// [`Syntax`] as the port a toolkit-free pane takes, keeping its last answer.
+#[derive(Debug)]
+pub struct Painter(RefCell<Painted>);
+
+#[derive(Debug)]
+struct Painted {
+    syntax: Syntax,
+    last: HashMap<(String, String), Vec<Vec<Colour>>>,
+}
+
+/// Texts a [`Painter`] keeps before it starts over.
+const PAINTED: usize = 64;
+
+impl Painter {
+    #[must_use]
+    pub fn new(max_bytes: usize) -> Self {
+        Self(RefCell::new(Painted {
+            syntax: Syntax::new(max_bytes),
+            last: HashMap::new(),
+        }))
+    }
+}
+
+impl Highlight for Painter {
+    fn highlight(&self, path: &str, lines: &[&str]) -> Vec<Vec<Colour>> {
+        let Ok(mut painted) = self.0.try_borrow_mut() else {
+            return Vec::new();
+        };
+        let Painted { syntax, last } = &mut *painted;
+        if last.len() >= PAINTED {
+            last.clear();
+        }
+        last.entry((path.to_owned(), lines.join("\n")))
+            .or_insert_with(|| syntax.engine.lines(path, lines))
+            .clone()
     }
 }
 
 /// Innermost colour of each run, in order, not overlapping.
 fn colours(
-    engine: &mut Highlighter,
+    highlighter: &mut Highlighter,
     config: &HighlightConfiguration,
+    configs: &Configs,
     text: &str,
 ) -> Vec<(Range<usize>, Token)> {
-    let Ok(events) = engine.highlight(config, text.as_bytes(), None, None, |_| None) else {
+    let inject = |name: &str| configs.inline().filter(|_| name == "markdown_inline");
+    let Ok(events) = highlighter.highlight(config, text.as_bytes(), None, None, inject) else {
         return Vec::new();
     };
-    let mut open: Vec<Token> = Vec::new();
+    let mut open: Vec<Option<Token>> = Vec::new();
     let mut found = Vec::new();
     for event in events.map_while(Result::ok) {
         match event {
             HighlightEvent::HighlightStart(class) => {
-                if let Some((_, token)) = CLASSES.get(class.0) {
-                    open.push(*token);
-                }
+                open.push(CLASSES.get(class.0).map(|(_, token)| *token));
             }
             HighlightEvent::HighlightEnd => {
                 open.pop();
             }
             HighlightEvent::Source { start, end } => {
-                if let Some(token) = open.last() {
+                if let Some(Some(token)) = open.last() {
                     found.push((start..end, *token));
                 }
             }
@@ -195,22 +364,27 @@ fn colours(
     found
 }
 
+/// Cuts a run over the lines it covers; `starts` is each line's offset in the joined text.
 fn spread(
-    lines: &mut [Vec<Colour>],
-    starts: &[(usize, usize)],
-    text: &str,
+    found: &mut [Vec<Colour>],
+    starts: &[usize],
+    lines: &[&str],
     range: Range<usize>,
     token: Token,
 ) {
-    for (position, (index, start)) in starts.iter().enumerate() {
-        let end = starts
-            .get(position.saturating_add(1))
-            .map_or(text.len(), |(_, next)| *next);
+    let first = starts
+        .partition_point(|start| *start <= range.start)
+        .saturating_sub(1);
+    for ((slot, start), line) in found
+        .iter_mut()
+        .zip(starts)
+        .zip(lines)
+        .skip(first)
+        .take_while(|((_, start), _)| **start < range.end)
+    {
         let from = range.start.max(*start);
-        let to = range.end.min(end.saturating_sub(1));
-        if from < to
-            && let Some(slot) = lines.get_mut(*index)
-        {
+        let to = range.end.min(start.saturating_add(line.len()));
+        if from < to {
             slot.push(Colour {
                 range: from.saturating_sub(*start)..to.saturating_sub(*start),
                 token,
@@ -264,6 +438,70 @@ mod tests {
                 tokens.last().copied()
             ),
             (true, Some(Token::SyntaxComment))
+        );
+    }
+
+    #[test]
+    fn every_grammar_colours_its_own_text() {
+        use Token::{SyntaxComment as Comment, SyntaxKeyword as Keyword, SyntaxString as Text};
+        let painter = Painter::new(10_000);
+        let cases = [
+            ("a.rs", "let a = 1;", Keyword),
+            ("a.ts", "const a: string = 'x';", Keyword),
+            ("a.tsx", "const a = <b c=\"d\">{e}</b>;", Text),
+            ("a.js", "return 1;", Keyword),
+            ("a.json", "{\"a\": \"b\"}", Text),
+            ("a.toml", "a = \"b\"", Text),
+            ("a.yaml", "a: \"b\"", Text),
+            ("a.md", "# Title", Keyword),
+            ("a.md", "say `code` here", Text),
+            ("a.sh", "if true; then echo; fi", Keyword),
+            ("a.nix", "{ a = 1; } # note", Comment),
+        ];
+
+        let plain: Vec<(&str, &str)> = cases
+            .iter()
+            .filter(|(path, line, token)| {
+                !painter
+                    .highlight(path, &[line])
+                    .iter()
+                    .flatten()
+                    .any(|colour| colour.token == *token)
+            })
+            .map(|(path, line, _)| (*path, *line))
+            .collect();
+
+        assert_eq!(plain, Vec::<(&str, &str)>::new());
+    }
+
+    #[test]
+    fn a_hunk_inside_a_block_comment_is_a_comment_when_the_file_text_is_known() {
+        let files = parse_diff(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -2,1 +2,1 @@\n let inside = 1;\n",
+        )
+        .unwrap_or_default();
+        let text = ["/*", "let inside = 1;", "*/"].map(str::to_owned).to_vec();
+        let stale = ["/*", "something else", "*/"].map(str::to_owned).to_vec();
+        let mut syntax = Syntax::new(10_000);
+        let mut first = |texts| {
+            syntax.reset(texts);
+            syntax
+                .line(&files, id(), 0)
+                .first()
+                .map(|colour| colour.token)
+        };
+
+        assert_eq!(
+            (
+                first(vec![Some(text)]),
+                first(vec![Some(stale)]),
+                first(Vec::new())
+            ),
+            (
+                Some(Token::SyntaxComment),
+                Some(Token::SyntaxKeyword),
+                Some(Token::SyntaxKeyword)
+            )
         );
     }
 
