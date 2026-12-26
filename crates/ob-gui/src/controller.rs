@@ -239,7 +239,7 @@ impl Controller {
     }
 
     /// Every other screen that draws the list starts it collapsed, each time it is entered. The
-    /// Orchestrator draws its own strip, so it keeps Fleet's choice and its list keys act at once.
+    /// Orchestrator draws its own strip, so it keeps Fleet's choice.
     pub(crate) fn enter_screen(&mut self, screen: Screen) {
         if screen == self.screen {
             return;
@@ -251,7 +251,7 @@ impl Controller {
                 Some(Column::Rail)
             }
         };
-        if self.away.is_some() {
+        if self.collapsed() {
             self.leave_list();
         }
     }
@@ -1226,6 +1226,18 @@ mod tests {
         for (step, (screen, toggle, expect)) in steps.into_iter().enumerate() {
             assert_eq!(at(screen, toggle), expect, "step {step}: {screen:?}");
         }
+    }
+
+    #[test]
+    fn a_screen_switch_onto_a_rail_closes_the_new_workspace_prompt() {
+        let mut controller = controller();
+        controller.toggle_sidebar();
+        controller.enter_screen(Screen::Work);
+        press(&mut controller, "n", Modifiers::NONE, None);
+
+        controller.enter_screen(Screen::Fleet);
+
+        assert_eq!((controller.collapsed(), controller.prompt()), (true, None));
     }
 
     #[test]
