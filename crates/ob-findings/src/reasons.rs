@@ -96,7 +96,7 @@ const MEANINGS: [(&str, bool, &str); 17] = [
     (
         "needs-human",
         false,
-        "a judgement call left to the user. The finding stays undecided",
+        "a judgement call left to the user. Counted as left, not fixed",
     ),
     (
         "left-unfixed",

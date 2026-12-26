@@ -37,8 +37,8 @@ Show the items, the dependencies (marking the ones you proposed) and the mode. A
 ]}
 ```
 
-Write it to `<root>/.overbridge/orchestration/plans/<name>.json`, the one folder the orchestrator may write (`<root>` is `$OVERBRIDGE_ROOT`). Then call the `armada_create` tool with that absolute path (`overbridge armada create <name> --mode <mode> --file <path>`) and pass on any warning it prints.
+Write it to `<root>/.overbridge/orchestration/plans/<name>.json`, the one folder the orchestrator may write (`<root>` is `$OVERBRIDGE_ROOT`). Then call `mcp__overbridge__armada_create {"name": "<name>", "mode": "<mode>", "file": "<path>"}` with that absolute path and pass on any warning it prints.
 
 ## 5. Afterwards
 
-Use the `armada_*` tools. `armada_status` shows where each item is. `armada_add`, `armada_drop` and `armada_dep` change the list, `armada_retry` restarts a stalled item, `armada_pause` holds new starts and `armada_resume` releases them. The watch drives it; `armada_tick` runs one pass now.
+Use the `armada_*` tools. `mcp__overbridge__armada_status {"name": "<name>"}` shows where each item is. `armada_add`, `armada_drop` and `armada_dep` change the list, `armada_retry` restarts a stalled item, `armada_pause` holds new starts and `armada_resume` releases them. The watch drives it; `mcp__overbridge__armada_tick {"name": "<name>"}` runs one pass now.

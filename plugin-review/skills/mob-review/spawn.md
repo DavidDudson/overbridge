@@ -4,6 +4,14 @@ Launch **one subagent per in-scope persona, all in a single message** (multiple 
 
 **Agent gate.** overbridge paces subagents across every workspace (root `agent-gate`): an `Agent` call waits while the machine runs its share of subagents or the CPU is busy, so some personas start minutes late. Don't cancel or re-send them. Never skip a persona: a call refused with `overbridge agent gate: waited …` did not run, so spawn it again once the first reports come back.
 
+**No result.** Every reviewer in the plan leaves a file. When one is not launched, or returns without writing its file (an error, a timeout, a refusal you do not retry), write `<SCRATCH>/<persona-name>.json` yourself:
+
+```json
+{ "persona": "<persona-name>", "inScope": false, "status": "skipped|failed|timed-out", "reason": "one short line", "findings": [] }
+```
+
+Give `reason` as your own words about what happened, never tool output or a command. The panel record keeps it.
+
 **Model per persona.** The plan gives each persona's `model`. `sonnet` means pass `model: "sonnet"` on its `Agent` call; `default` means pass the plan's `reviewerRole` (root `agent-roles.reviewer`): its `model` as `model` on the `Agent` call (the `Agent` tool takes aliases: pass `opus`, `sonnet`, `haiku` or `fable` by the family of a full id) and its `effort` as `effort`, each only when set; with no `reviewerRole`, pass none. `panel-model` in the persona's frontmatter sets this; the default-model personas are those whose misses are silent and expensive (security, production-protector, structure, database, skills, tests); a local persona is `sonnet` unless its frontmatter says otherwise.
 
 **Addenda.** A plan entry with `addenda` (paths of `extends` files from `persona-dirs` or `review.local-dir`) gets one more line after the contract below: "Also read `<addendum path>` (each one): its rules add to the persona's, and win where the two conflict." An addendum is never spawned on its own.
@@ -44,7 +52,7 @@ For `persona-ac-check`, also give the work-item id (from the branch or PR title)
 
 Skip `code-review` when the plan says `codeReview` is false. Low and medium keep to fewer, high-confidence findings, which suits a panel of specialists. Don't raise it from medium unless the user asks.
 
-**CodeRabbit CLI, same message.** When the plan says `coderabbit` is true, add one more call to the same message (a tool call, not an `Agent`; it is not in any wave and costs no subagent): `overbridge review coderabbit <SCRATCH>`. It runs locally over the planned diff and writes `<SCRATCH>/coderabbit-cli.json` in the persona schema, so Step 4 merges it with the rest. CodeRabbit is advisory: the call blocks until the review ends or `review.coderabbit.timeout-seconds` (5 minutes by default; a longer review is reported `timed-out`, never waited for), so start it first and carry on with the personas' reports as they land. Don't poll it, and don't start the aggregate before it returns.
+**CodeRabbit CLI, same message.** When the plan says `coderabbit` is true, add one more call to the same message (a tool call, not an `Agent`; it is not in any wave and costs no subagent): `mcp__overbridge__review_coderabbit {"dir": "<SCRATCH>"}`. It runs locally over the planned diff and writes `<SCRATCH>/coderabbit-cli.json` in the persona schema, so Step 4 merges it with the rest. CodeRabbit is advisory: the call blocks until the review ends or `review.coderabbit.timeout-seconds` (5 minutes by default; a longer review is reported `timed-out`, never waited for), so start it first and carry on with the personas' reports as they land. Don't poll it, and don't start the aggregate before it returns.
 
 It returns `{status, reason?, findings, file}` and always writes the file. `status` is `ok`, or `skipped` (the CLI is not installed or not signed in, CodeRabbit is rate limited, or it skipped the review), `timed-out` or `failed`: each shows in the coverage table with its `reason`. Never read any of them as "CodeRabbit found nothing", and never rerun a `skipped` or `timed-out` one in a loop (a rate limit answers the same until the hour turns). Say in the report when it did not run, and why; for a missing CLI add the install line from the reason. Skip the call only when the plan says `coderabbit` is false.
 

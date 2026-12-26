@@ -52,7 +52,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 - Prose quality, tone, AI-writing tells → the `writing` skill, not a review finding.
 - Whether a skill's *policy* is right (such as "always open drafts"), only whether it is followable and consistent.
 - Secrets in committed files → `persona-security`.
-- PR size: `overbridge review plan` reports it; not a finding.
+- PR size: `mcp__overbridge__review_plan` reports it; not a finding.
 
 ## Severity
 

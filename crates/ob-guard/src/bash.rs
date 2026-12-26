@@ -36,13 +36,6 @@ static ATTACHED_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^-[A-Za-z0-9]+?(?=
 static SCOPED_CD: LazyLock<Regex> =
     LazyLock::new(|| re(r"^\s*(?:[({]|(?:(?:builtin|command)\s+)?pushd\b)", ""));
 static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| re(r"&&|\|\||;|\n", "g"));
-static GH_READ: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r#"(?:^|[\s;&|(\x60]|(?<=sh\s+-\w*c\s+['"]))gh\s+(?:(?:issue|pr)\s+(?:view|list|checks)|search\s+(?:issues|prs))\b"#,
-        "",
-    )
-});
-
 pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
     let ctx = scope.ctx;
     let cwd = scope.cwd();
@@ -189,7 +182,10 @@ fn shell_reason(
 
     advice.extend(native.advice);
 
-    if ctx.setting == Setting::Review && GH_WRITES.iter().any(|pattern| is_match(pattern, cmd)) {
+    if ctx.setting == Setting::Review
+        && (GH_WRITES.iter().any(|pattern| is_match(pattern, cmd))
+            || crate::gh_write::gh_write(cmd).is_some())
+    {
         return block(REVIEW_BLOCK.to_owned());
     }
 
@@ -218,7 +214,8 @@ fn shell_reason(
     // last, so a blocked call is not recorded as a read
     match &ctx.gh_nudge {
         GhNudge::Off => None,
-        GhNudge::Unrecorded => is_match(&GH_READ, &view).then_some(Verdict::Deferred("gh nudge")),
+        GhNudge::Unrecorded => (!crate::gh_nudge::gh_reads(&view, cmd).is_empty())
+            .then_some(Verdict::Deferred("gh nudge")),
         GhNudge::Record(name) => {
             crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name).map(Verdict::Block)
         }

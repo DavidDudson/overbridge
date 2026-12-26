@@ -1,11 +1,14 @@
 //! Terminal modes a replay must restore.
 //!
-//! Once the scrollback ring wraps, the switches for bracketed paste, mouse reporting and the kitty keyboard protocol
-//! are gone. [`Modes`] tracks them and writes the state back after the replay. It parses nothing else:
+//! Once the scrollback ring wraps, the switches for the alternate screen, bracketed paste, mouse reporting and the
+//! kitty keyboard protocol are gone. [`Modes`] tracks them, to enter the screen before the replay and write the rest
+//! back after it. It parses nothing else:
 //! a parsed screen is per client, for the visible terminal only.
 
 /// DEC private modes that change what a terminal sends or how input is read.
 const TRACKED: [u16; 11] = [1, 25, 1000, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 2004];
+/// Each switches to the alternate screen.
+const ALTERNATE: [u16; 3] = [47, 1047, 1049];
 /// The only tracked mode that starts on.
 const CURSOR_VISIBLE: u16 = 25;
 /// The kitty protocol asks terminals to bound the stack.
@@ -34,6 +37,7 @@ pub struct Modes {
     active: Vec<u16>,
     /// Flags: the base entry, then one per push.
     kitty: Vec<u32>,
+    alternate: bool,
 }
 
 impl Default for Modes {
@@ -42,8 +46,15 @@ impl Default for Modes {
             stage: Stage::Ground,
             active: vec![CURSOR_VISIBLE],
             kitty: vec![0],
+            alternate: false,
         }
     }
+}
+
+fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|seen| seen == needle)
 }
 
 fn numbers(params: &[u8]) -> Vec<Option<u32>> {
@@ -157,12 +168,36 @@ impl Modes {
     }
 
     fn private(&mut self, mode: u16, on: bool) {
+        if ALTERNATE.contains(&mode) {
+            self.alternate = on;
+        }
         if !TRACKED.contains(&mode) {
             return;
         }
         self.active.retain(|held| *held != mode);
         if on {
             self.active.push(mode);
+        }
+    }
+
+    /// What goes ahead of a wrapped `replay`: the switch to the alternate screen, when the replay starts on it,
+    /// which its first switch leaving says, or the program's state when it holds none. Restating it after the
+    /// replay would clear what was drawn.
+    #[must_use]
+    pub fn enter(&self, replay: &[u8]) -> &'static [u8] {
+        let first_leaves = ALTERNATE
+            .iter()
+            .flat_map(|mode| [(mode, 'h'), (mode, 'l')])
+            .filter_map(|(mode, verb)| {
+                position(replay, format!("\x1b[?{mode}{verb}").as_bytes())
+                    .map(|at| (at, verb == 'l'))
+            })
+            .min()
+            .map(|(_, leaves)| leaves);
+        if first_leaves.unwrap_or(self.alternate) {
+            b"\x1b[?1049h"
+        } else {
+            b""
         }
     }
 

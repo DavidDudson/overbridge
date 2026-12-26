@@ -1,0 +1,41 @@
+exit 0
+adding app to w5
+w5/app → feat/layer-b (PR #7)
+stack: (main) <- feat/layer-a <- feat/layer-b
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/layer-b",
+          "pr": 7
+        }
+      }
+    }
+  }
+}

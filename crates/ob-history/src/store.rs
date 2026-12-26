@@ -119,6 +119,11 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
 pub trait Logs: Sync + std::fmt::Debug {
     fn workspaces(&self, dir: &str) -> Vec<String>;
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
+
+    /// At least every line stamped at or after `since_ms`; older ones may come too.
+    fn lines_since(&self, dir: &str, ws: &str, _since_ms: i64) -> Vec<u8> {
+        self.lines(dir, ws)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

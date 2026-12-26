@@ -6,14 +6,14 @@ Read-only: read recorded history, propose changes. Edit and file nothing unless 
 
 Use a window long enough to be typical (a week), and say which one you used.
 
-```sh
-overbridge history --by repo --hours 168 --json     # check runs per repo, with groups and full commands
-overbridge history --hours 168 --json               # rows of {ws, summary}: Claude time split, tools, check groups
-overbridge history --by repo --hours 24             # the same, for today only
-overbridge history --by queue --hours 168 --json    # check-queue pressure by hour: depth, waits, cap vs gate
-overbridge history --by prs --hours 168 --json      # per PR: time to green, review wait, rework, cost
-overbridge history --by denials --hours 168 --json  # refused tool calls per rule: source, count, workspaces hit, last seen
-overbridge history --idle --json                    # claims with no turn in perf.idle-days days
+```text
+mcp__overbridge__history {"by": "repo", "hours": "168"}     # check runs per repo, with groups and full commands
+mcp__overbridge__history {"hours": "168"}                   # rows of {ws, summary}: Claude time split, tools, check groups
+mcp__overbridge__history {"by": "repo", "hours": "24"}      # the same, for today only
+mcp__overbridge__history {"by": "queue", "hours": "168"}    # check-queue pressure by hour: depth, waits, cap vs gate
+mcp__overbridge__history {"by": "prs", "hours": "168"}      # per PR: time to green, review wait, rework, cost
+mcp__overbridge__history {"by": "denials", "hours": "168"}  # refused tool calls per rule: source, count, workspaces hit, last seen
+mcp__overbridge__history {"idle": true}                     # claims with no turn in perf.idle-days days
 ```
 
 `--by repo` matters most: repo tools (`check`, `lint`, `test`, `typecheck`, `build`) are what can be

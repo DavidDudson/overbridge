@@ -4,8 +4,8 @@ Read-only: read recorded asks, propose changes. Edit and file nothing unless ask
 
 ## 1. Gather
 
-```sh
-overbridge history --by asks --hours 720 --json
+```text
+mcp__overbridge__history {"by": "asks", "hours": "720"}
 ```
 
 One entry per `AskUserQuestion` call, oldest first: `ws`, `skill` (the last one started before it in its session), `outcome`, `waitMs`, and `questions` (`header`, `question`, `options`, `answer`, `note`). `outcome` is `answered`, `declined`, `refused` (the guard turned it down) or `open` (no end recorded: still waiting, dismissed or the session ended). No entries: say so and stop. State the window. Wording is missing under `OVERBRIDGE_NO_HUMAN_TEXT`: judge nothing from counts alone.

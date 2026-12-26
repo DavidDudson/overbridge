@@ -2,8 +2,8 @@
 
 Every persona, `code-review` and (when the plan has it) `coderabbit-cli` wrote `<SCRATCH>/<name>.json`. Merge them:
 
-```sh
-overbridge review aggregate <SCRATCH> --own      # or --theirs, from the plan's `own`
+```text
+mcp__overbridge__review_aggregate {"dir": "<SCRATCH>", "own": true}  # or "theirs": true, from the plan's `own`
 ```
 
 It prints `{findings, table, notes, unparsed, dropped, copilotBodies, tally, summary}` (and saves it as `aggregate.json`). Read `summary` first: `counts`, the ranked `top` findings (each with the `id` you name later), `coverage` per reviewer, `failed` reviewers and `next`, the exact steps. It has already:

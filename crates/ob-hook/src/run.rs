@@ -14,7 +14,7 @@ use crate::calls;
 use crate::classify::is_check_command;
 use crate::denial::failure_denial;
 use crate::env::{Env, Nudge};
-use crate::gh::{gh_writes, invalidate_path};
+use crate::gh::{gh_writes, invalidate_paths};
 use crate::history::{
     MAX_FILE_BYTES, append_trim, claude_record, enrich, is_not_found_error, store_file,
 };
@@ -472,9 +472,13 @@ fn post_tool_bookkeeping(
 
     if str_field(input, "tool_name") == Some("Bash")
         && let (Some(command), Some(name)) = (command, env.name.as_deref())
-        && let Some(numbers) = gh_writes(command)
+        && let Some(write) = gh_writes(command)
     {
-        timer.run("server", || (ports.post)(&invalidate_path(name, &numbers)));
+        timer.run("server", || {
+            for path in invalidate_paths(name, &write) {
+                (ports.post)(&path);
+            }
+        });
     }
 }
 

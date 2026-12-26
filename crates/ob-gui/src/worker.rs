@@ -131,10 +131,9 @@ fn startup(ws: Option<&str>) -> Vec<ViewKey> {
 
 /// What the threads read, plus the requests for the workspace list.
 fn watched(ws: Option<&str>) -> Vec<ViewKey> {
-    let mut keys = views(ws);
+    let mut keys = startup(ws);
     if ws.is_none() {
         keys.push(ViewKey::Review);
-        keys.extend([ViewKey::Worklist, ViewKey::Checks]);
     }
 
     keys
@@ -527,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn the_workspace_list_watches_the_check_queue() {
+    fn the_workspace_list_watches_the_check_queue_for_its_count() {
         assert!(watched(None).contains(&ViewKey::Checks));
     }
 

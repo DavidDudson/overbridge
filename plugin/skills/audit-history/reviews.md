@@ -6,11 +6,9 @@ Read-only: read recorded findings, propose changes. Edit and file nothing unless
 
 Use a window long enough to be typical (30 days), and say which one you used.
 
-```sh
-overbridge findings stats --days 30 --json     # per party (persona, other bot or source), reviewer and party/category: found, actioned, noise, reasons, overlap; the party matrix
-overbridge findings stats --days 30            # the same as text, for the summary
-overbridge findings ls --days 30 --full --json # every finding with its full text, state and decision note
-overbridge findings taxonomy                   # what each reason means and which count as noise
+```text
+mcp__overbridge__findings_stats {"days": "30"}             # per party (persona, other bot or source), reviewer and party/category: found, actioned, noise, reasons, overlap; the party matrixmcp__overbridge__findings_ls {"days": "30", "full": true}  # every finding with its full text, state and decision note
+mcp__overbridge__findings_taxonomy {}                      # what each reason means and which count as noise
 ```
 
 Source row keys are not `--source` values: `findings ls --source` takes the stored source (`panel`, `other-bot`, ...).
@@ -19,9 +17,9 @@ No findings: say so and stop. Panels record theirs at `review aggregate`, bots' 
 
 Reading the numbers:
 
-- **actioned** and **noise** are shares of *decided* findings (actioned plus not-actioned except `needs-human`). **open** is the rest: a high open share means capture is being skipped: fix that before judging a reviewer.
+- **actioned** and **noise** are shares of *decided* findings (actioned plus not-actioned, `needs-human` included). **left** counts the `needs-human` ones: decided and not fixed. Duplicates the aggregate dropped count as overlap and are in neither share. **open** has no decision yet: a high open share means capture is being skipped: fix that before judging a reviewer.
 - **noise** counts every not-actioned reason except `deferred-followup`, `needs-human` and `left-unfixed`.
-- **overlap** is the share of a row's findings that another persona, bot or tool (another reviewer, on the reviewer rows) also raised; **unique** is the rest. **uniqueActioned** (in the JSON) is what only that reviewer gave and someone acted on.
+- **overlap** is the share of a row's findings that another persona, bot or tool (another reviewer, on the reviewer rows) also raised, or that the aggregate dropped as a duplicate; **unique** is the rest. **uniqueActioned** (in the JSON) is what only that reviewer gave and someone acted on.
 - **ignored** is the last-resort reason. A reviewer or a workspace with many `ignored` means the taxonomy is not being used: say so, and read those notes.
 - **left-unfixed** is the default `review outcome` records for a skipped finding. It counts as decided, so many of them mean specific reasons are being skipped: fix that before judging a reviewer's noise share.
 
@@ -33,7 +31,7 @@ Reading the numbers:
 | One reason dominates a reviewer | `byReason` | The fix is that reason's: `incorrect-claim`/`stale-knowledge` → pin its knowledge or drop its rule; `misread-context` → give it more context or narrow its lane; `repo-convention` → put the convention where the reviewer reads it (the persona, CLAUDE.md, the bot's config); `out-of-scope` → tighten its scope to the diff; `nitpick-style`/`subjective-preference` → drop the nit tier or the guard; `tooling-false-positive` → turn the tool off in the bot's config; `outdated` → it reviews a stale head. |
 | High overlap, one source adds nothing unique | matrix, `uniqueActioned` = 0 | Duplicated coverage: keep the cheaper source, trim the other. |
 | Same finding text across several PRs, always not-actioned | `findings ls --full`: group by summary | Repeated false positive: name it and the rule that fixes it. |
-| Many `duplicate` with the aggregate as decider | `by: aggregate` in the notes | The panel and Copilot cover the same ground; the dedupe is hiding the cost. |
+| Many duplicates the aggregate dropped | `duplicates` in the JSON | The panel and Copilot cover the same ground; the dedupe is hiding the cost. |
 | Findings with no decision | `open` | Not noise, a missed capture. |
 
 Before recommending a retune, read the full text of a sample: the ten most repeated or oldest not-actioned findings. Only the text says why a reviewer is noisy.

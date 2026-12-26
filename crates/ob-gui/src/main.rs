@@ -88,6 +88,8 @@ mod tabs;
 mod terminals;
 #[cfg(test)]
 mod test_obd;
+#[cfg(test)]
+mod test_ptyd;
 mod theme_file;
 mod thread;
 mod title_bar;

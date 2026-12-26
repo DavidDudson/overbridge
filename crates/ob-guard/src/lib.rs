@@ -5,6 +5,7 @@ pub mod config;
 pub mod decide;
 pub mod deny;
 pub mod gh_nudge;
+pub mod gh_write;
 pub mod native;
 pub mod orchestrator;
 pub mod paths;
