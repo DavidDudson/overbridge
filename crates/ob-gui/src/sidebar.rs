@@ -77,11 +77,19 @@ fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
 fn block_of(group: Option<&str>) -> Option<String> {
     group
         .and_then(Group::from_key)
-        .map(|found| found.block().label().to_owned())
+        .map(|found| found.label().to_owned())
 }
 
-pub(crate) const fn first_open() -> &'static str {
-    Block::NeedsYou.label()
+/// The sections open at start: each group that needs the user.
+pub(crate) fn first_open() -> impl Iterator<Item = &'static str> {
+    Group::ALL
+        .into_iter()
+        .filter(|group| group.block() == Block::NeedsYou)
+        .map(Group::label)
+}
+
+pub(crate) fn opens_first(section: &str) -> bool {
+    first_open().any(|open| open == section)
 }
 
 pub(crate) fn block_name(block: &str) -> String {
@@ -412,14 +420,10 @@ pub(crate) fn arranged(
         })
         .collect();
     let Some(ranked) = ranked else {
-        // A block gets one head, so its cards must stay together.
+        // A section gets one head, so its cards must stay together.
         list.sort_by_key(|card| {
-            let block = card
-                .group
-                .as_deref()
-                .and_then(Group::from_key)
-                .map(Group::block);
-            (block.is_none(), block)
+            let group = card.group.as_deref().and_then(Group::from_key);
+            (group.is_none(), group)
         });
         return list;
     };
@@ -893,12 +897,12 @@ mod tests {
         assert_eq!(
             blocks,
             [
-                "Needs you",
-                "Needs you",
-                "Needs you",
-                "Active",
-                "Active",
-                "Quiet",
+                "Comment proposals",
+                "Needs input",
+                "Needs input",
+                "Working",
+                "Working",
+                "Idle",
                 "Iceboxed"
             ]
         );
@@ -1060,7 +1064,7 @@ mod tests {
     }
 
     #[test]
-    fn a_block_has_one_badge_per_state_in_list_order() {
+    fn a_section_has_one_badge_for_its_state_in_list_order() {
         let list = [
             grouped("w1", "waiting-on-others", None),
             grouped("ask", "waiting-for-input", None),
@@ -1073,11 +1077,8 @@ mod tests {
         };
 
         assert_eq!(
-            badges(&list, "active"),
-            [
-                badge(Group::BurningTokens, &["b1"]),
-                badge(Group::WaitingOnOthers, &["w1", "w2"]),
-            ]
+            badges(&list, "Waiting on others"),
+            [badge(Group::WaitingOnOthers, &["w1", "w2"])]
         );
     }
 

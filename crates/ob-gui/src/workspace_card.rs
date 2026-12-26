@@ -4,14 +4,14 @@ use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Activity, Card, Priority, Theme, Token};
-use ob_state::{Group, Segment, StageGroup, segments};
+use ob_state::{Block, Group, Segment, StageGroup, segments};
 
 use crate::context_gauge::hot;
 use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
-use crate::sidebar::first_open;
+use crate::sidebar::opens_first;
 use crate::state_plate::{PlateState, StatePlate};
 
 /// By priority class name: mark and whether it stands out. An unknown name draws as the middle one.
@@ -117,8 +117,8 @@ impl CardLook {
             });
         // The block is a decorator's group while the list is grouped, so the state group says it first.
         let needs_you = card.group.as_deref().and_then(Group::from_key).map_or_else(
-            || card.block.as_deref() == Some(first_open()),
-            |group| group.block().label() == first_open(),
+            || card.block.as_deref().is_some_and(opens_first),
+            |group| group.block() == Block::NeedsYou,
         );
 
         Self {

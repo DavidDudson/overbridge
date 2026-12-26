@@ -423,9 +423,9 @@ fn block_heads(theme: &Theme) -> Vec<AnyElement> {
     };
 
     vec![
-        shown("needs you", true, false, Vec::new()),
-        shown("active", false, false, badges()),
-        shown("quiet", false, true, badges()),
+        shown("Needs input", true, false, Vec::new()),
+        shown("Working", false, false, badges()),
+        shown("Idle", false, true, badges()),
     ]
 }
 
@@ -473,7 +473,7 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
             errors,
             ..Face::default()
         },
-        block: Some(group.block().label().to_owned()),
+        block: Some(group.label().to_owned()),
         tasks: None,
         since: None,
         background: false,
