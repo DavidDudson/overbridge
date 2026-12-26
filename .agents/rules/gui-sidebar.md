@@ -1,0 +1,27 @@
+---
+paths:
+  - "crates/ob-gui/src/sidebar.rs"
+  - "crates/ob-gui/src/rail.rs"
+  - "crates/ob-gui/src/fleet*.rs"
+  - "crates/ob-gui/src/workspace_card.rs"
+  - "crates/ob-gui/src/workspace_list.rs"
+  - "crates/ob-gui/src/card_menu.rs"
+  - "crates/ob-gui/src/agent_card.rs"
+  - "crates/ob-gui/src/context_ring.rs"
+  - "crates/ob-gui/src/controller.rs"
+  - "crates/ob-gui/src/shell.rs"
+  - "crates/ob-view/src/sidebar.rs"
+  - "crates/ob-gui-api/src/workspaces.rs"
+---
+
+- On the Orchestrator screen, put the fleet strip (`rail::strip`, every state in `ob_state::Block` order) in the sidebar's place and show the list's status, prompt and notice beside the pane. A count opens the Fleet screen.
+- Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by group alone and keep the server's order inside one.
+- Head the workspace list with the TUI's sections, `ob_state::Group::label`, open at start only for groups in `Block::NeedsYou`. A folded head shows its group's badge, drawn with `PlateState::of`. Rows marked `review` are headed `ob_state::REVIEWS`, unranked, after every group. Any other row without a group gets no head.
+- A list key (sort, focus, compact, group) changes only how `sidebar::arranged` and `Workspaces` lay the cards out, and every card stays in the list. A decorator sort takes the wait's place in `ob_state::order`. A decorator grouping replaces the state heads with its group names, all open at start. For the workspaces list obd reads cached decorator records and never runs a decorator.
+- Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
+- Prune tabs, count waiting agents and find the next one over every card, those in folded blocks too.
+- Colour a usage-limit ring only by the `risk` the sidebar view sends. The rule is `ob_history::runout`, shared with the sidebar pane.
+- Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`).
+- Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
+- Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
+- Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.

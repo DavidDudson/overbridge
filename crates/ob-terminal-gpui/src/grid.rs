@@ -59,13 +59,13 @@ impl Metrics {
         )
     }
 
-    /// Positive is down; any scroll moves at least one row.
+    /// `delta` is GPUI's, positive up. The rows are positive down, and any scroll moves at least one.
     #[must_use]
     pub fn lines_of(&self, delta: f32) -> i32 {
         let rows = i32::from(whole_steps(delta.abs(), self.cell_height, 1_000)).max(1);
-        if delta < 0.0 {
+        if delta > 0.0 {
             rows.saturating_neg()
-        } else if delta > 0.0 {
+        } else if delta < 0.0 {
             rows
         } else {
             0
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn a_scroll_moves_whole_rows_and_at_least_one() {
-        let cases = [(0.0, 0), (3.0, 1), (-3.0, -1), (48.0, 3), (-40.0, -2)];
+        let cases = [(0.0, 0), (3.0, -1), (-3.0, 1), (48.0, -3), (-40.0, 2)];
         for (delta, expected) in cases {
             assert_eq!(METRICS.lines_of(delta), expected, "{delta}");
         }
