@@ -196,6 +196,10 @@ fn begin_marks_spawns_and_closes_the_tab_then_the_worker_removes_and_logs() -> R
         first_record(&after),
         [some("w1"), some("removed"), some("cleanup"), some("ci")]
     );
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(world.root.join(".overbridge/outcomes/w1.json"))?)?;
+
+    assert_eq!(record["end"]["cause"], "cleanup");
 
     Ok(())
 }
