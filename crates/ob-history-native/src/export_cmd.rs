@@ -2,10 +2,9 @@
 //!
 //! Writes by rename (or to stdout with `--out -`); a full export by hand also records `<meta>/export/status.json` so the live export's reader sees it.
 
-use std::io::Read as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -64,34 +63,11 @@ fn parse(words: &[String]) -> Option<Args> {
 
 /// None when it failed or ran past [`GH_LIMIT`].
 fn run_gh(args: &[&str]) -> Option<String> {
-    let mut child = Command::new("gh")
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (sent, received) = std::sync::mpsc::channel();
+    let done = ob_spawn::capture(Command::new("gh").args(args), GH_LIMIT).ok()?;
 
-    std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let read = stdout.read_to_end(&mut bytes).map(|_| bytes);
+    ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str()));
 
-        // the receiver is gone once the limit passed
-        sent.send(read).unwrap_or_default();
-    });
-    let Ok(Ok(bytes)) = received.recv_timeout(GH_LIMIT) else {
-        child.kill().unwrap_or_default();
-        child.wait().unwrap_or_default();
-
-        return None;
-    };
-
-    let ok = child.wait().ok()?.success();
-    ob_meter::gh::ran(args, None);
-
-    ok.then(|| String::from_utf8_lossy(&bytes).into_owned())
+    done.success.then_some(done.stdout)
 }
 
 /// By rename so a reader never sees half a file; 0600 in a 0700 folder.
