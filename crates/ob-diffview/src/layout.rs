@@ -338,7 +338,7 @@ fn folded_over(file: &FileDiff, row: &Row, line: usize, old: bool) -> bool {
         return false;
     };
     if old {
-        let start = old_start(&hunk.header);
+        let start = first_old(hunk);
         let count = hunk
             .lines
             .iter()
@@ -363,10 +363,10 @@ fn push_hunk(
     if folded {
         return;
     }
-    let (header, lines) = (hunk.header.as_str(), hunk.lines.as_slice());
+    let lines = hunk.lines.as_slice();
     let (mut removed, mut added): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
     // advances on context and removed lines
-    let mut old = old_start(header);
+    let mut old = first_old(hunk);
     let (mut skipped, mut drawn) = (0_usize, false);
     for (line, text) in lines.iter().enumerate() {
         if shown.is_some_and(|shown| shown.get(line) == Some(&false)) {
@@ -410,15 +410,21 @@ fn push_hunk(
     }
 }
 
-/// 1 when the header has none.
-fn old_start(header: &str) -> usize {
-    header
-        .split_whitespace()
-        .nth(1)
-        .and_then(|range| range.strip_prefix('-'))
-        .and_then(|range| range.split(',').next())
-        .and_then(|start| start.parse().ok())
-        .unwrap_or(1)
+/// The old-side number of the first line. A hunk may carry context from above where its header starts.
+fn first_old(hunk: &Hunk) -> usize {
+    let start = |at, sign| {
+        hunk.header
+            .split_whitespace()
+            .nth(at)
+            .and_then(|range: &str| range.strip_prefix(sign))
+            .and_then(|range| range.split(',').next())
+            .and_then(|start| start.parse::<usize>().ok())
+    };
+    let lead = match (start(2, '+'), hunk.lines.first()) {
+        (Some(new), Some(line)) if line.kind == LineKind::Context => new.saturating_sub(line.no),
+        _ => 0,
+    };
+    start(1, '-').map_or(1, |old| old.saturating_sub(lead))
 }
 
 fn flush(
@@ -635,6 +641,44 @@ diff --git a/b.rs b/b.rs
             (layout.window(12, 99).len(), layout.window(99, 5).len()),
             (2, 0)
         );
+    }
+
+    #[test]
+    fn context_above_a_header_s_start_counts_back_the_old_numbers() {
+        let text = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -8,1 +8,1 @@\n-old\n+new\n";
+        let mut files = parse_diff(text).expect("diff");
+        let above = DiffLine {
+            kind: LineKind::Context,
+            text: "above".to_owned(),
+            no: 7,
+        };
+        if let Some(hunk) = files.first_mut().and_then(|file| file.hunks.first_mut()) {
+            hunk.lines.insert(0, above);
+        }
+
+        let layout = Layout::build(&files, Mode::Inline, &Folds::new());
+        let old: Vec<usize> = layout
+            .window(0, layout.len())
+            .iter()
+            .filter_map(|row| match row {
+                Row::Context { old, .. } => Some(*old),
+                Row::File { .. }
+                | Row::Item { .. }
+                | Row::Note { .. }
+                | Row::Loose { .. }
+                | Row::Thread { .. }
+                | Row::Hidden { .. }
+                | Row::Why { .. }
+                | Row::Risk { .. }
+                | Row::Hunk { .. }
+                | Row::Removed { .. }
+                | Row::Added { .. }
+                | Row::Gap { .. }
+                | Row::Pair { .. } => None,
+            })
+            .collect();
+
+        assert_eq!(old, [7]);
     }
 
     #[test]
