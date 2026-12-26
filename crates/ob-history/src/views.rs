@@ -19,7 +19,7 @@ use crate::record::{Record, WsRecords};
 use crate::report::{
     command_line, denial_table_lines, field, merge_denials, repo_lines, summary_lines, text,
 };
-use crate::store::Files;
+use crate::store::{Files, Logs};
 use crate::{
     asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
 };
@@ -158,6 +158,7 @@ pub enum Ran {
 #[derive(Debug, Clone, Copy)]
 pub struct Env<'a> {
     pub meta: &'a Path,
+    pub logs: &'a dyn Logs,
     pub now: f64,
     pub prices: Option<&'a Prices>,
     /// The check queue's `max-parallel`, when configured.
@@ -182,10 +183,12 @@ fn array(val: Value) -> Vec<Value> {
 
 /// One workspace's records, or every workspace's.
 fn read(env: &Env<'_>, ws: Option<&str>) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
-    let dir = env.meta.join("history");
     ws.map_or_else(
-        || perf::read_all(&Files(env.meta), "history"),
-        |ws| Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
+        || perf::read_all(env.logs, "history"),
+        |ws| {
+            let records = store::read_records_in(env.logs, "history", ws, 0.0);
+            Ok(vec![(ws.to_owned(), records)])
+        },
     )
 }
 
@@ -301,14 +304,13 @@ fn by_calls(
 
 /// `--by jobs`: per-job time from the job history the server writes.
 fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
-    let dir = env.meta.join("job-history");
     let names = opts
         .ws
         .clone()
-        .map_or_else(|| store::workspaces(&dir), |ws| vec![ws]);
+        .map_or_else(|| env.logs.workspaces("job-history"), |ws| vec![ws]);
     let records: Vec<Record> = names
         .iter()
-        .flat_map(|ws| store::read_records(&dir, ws, since))
+        .flat_map(|ws| store::read_records_in(env.logs, "job-history", ws, since))
         .collect();
     let runs: Vec<&crate::record::JobRun> = records
         .iter()
@@ -333,7 +335,7 @@ fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
 
 /// `--by asks`: every question put to the user and what came back.
 fn by_asks(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
-    let found = asks::read(env.meta, opts.ws.as_deref(), since);
+    let found = asks::read(env.meta, env.logs, opts.ws.as_deref(), since);
     let mut out = Printed::default();
     if opts.json {
         out.out = format!("{}\n", pretty(&Value::Array(found)));
@@ -347,7 +349,7 @@ fn by_asks(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
 
 /// `--by errors`: the internal errors the engine recorded, one row per fingerprint.
 fn by_errors(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
-    let records = store::read_records(&env.meta.join("engine-errors"), "@engine", 0.0);
+    let records = store::read_records_in(env.logs, "engine-errors", "@engine", 0.0);
     let mut rows = array(reclaims::errors(&records, since));
     let mut out = Printed::default();
     if opts.json {
@@ -488,7 +490,7 @@ pub fn review_stats(
 
 /// `--by usage` and `--by machine`: every workspace's memory and CPU, or the whole machine, and Claude's limits.
 fn by_usage(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
-    let series = series::read(&env.meta.join("usage-history"));
+    let series = series::read_from(env.logs, "usage-history");
     let gap = env
         .deps
         .map_or(DEFAULT_USAGE_GAP_MS, |data| data.usage_gap_ms);
@@ -621,11 +623,10 @@ fn by_records(
 
 /// `--idle`: the claimed workspaces with no turn in `perf.idle-days` days.
 fn idle_view(opts: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
-    let dir = env.meta.join("history");
     let last = |ws: &str| {
         let mut last: Option<f64> = None;
 
-        store::for_each(&dir, ws, 0.0, Some("\"claude\""), |line| {
+        store::for_each_in(env.logs, ("history", ws), 0.0, Some("\"claude\""), |line| {
             if line.kind.as_deref() == Some("claude")
                 && matches!(line.event.as_deref(), Some("Stop" | "UserPromptSubmit"))
                 && let Some(at) = line.at

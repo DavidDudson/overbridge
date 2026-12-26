@@ -2,6 +2,8 @@
 paths:
   - "crates/ob-analytics/**"
   - "crates/obd/src/analytics_run.rs"
+  - "crates/obd/src/history_run.rs"
+  - "crates/ob/src/history_serve.rs"
 ---
 
 - Only obd opens `<meta>/analytics.db`. Hooks and the CLI append to JSONL; readers ask obd (`GET /analytics`).
@@ -12,4 +14,5 @@ paths:
 - Store a history line whole in `record`; it is safe only while history holds no prompt or command text.
 - Trim a log that is ingested with an atomic rename, never in place.
 - Fold the perf views in obd from the database through `ob_history::store::Logs`; fall back to the files when the database cannot catch up.
+- Answer `POST /history` from the database through `ob_history::store::Logs`, listing workspaces from the files; answer non-200 when the database cannot catch up or be read, so `ob` and the MCP server fall back to the files. Never ingest `asks` or `human-input`.
 - Never store prompt text, Bash text or secrets.
