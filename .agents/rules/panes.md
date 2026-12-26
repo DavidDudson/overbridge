@@ -15,7 +15,7 @@ paths:
 - Keep `@prs` keys `m y u R A` in the pane (`action_for_key`), not in the shared key table `crates/ob-life/src/keys.rs`, whose keys top-panel buttons must avoid.
 - Implement `PrView.scroll` for a view that draws more lines than rows.
 - Act on `ownRow`, never a stack's summary row.
-- Let `prs act ready|merge|auto|no-auto` expand a stacked PR to every layer, so each frontend sends one call and shows one result.
+- Let `prs act ready|no-auto` expand a stacked PR to every layer, and `merge|auto` act on its bottom layer only, moving it off a merged base first, so each frontend sends one call and shows one result.
 - Keep pure parts unit-tested; put tty loops in the `*-run` crates.
 
 - Pad every row to the full width. Neither `frame()` nor the painter clears a line.

@@ -394,7 +394,11 @@ fn github_stacked(world: &World, child: &str, carriers: &str) -> Res<()> {
 /// The child's PR merged into its blocker's branch: it counts as merged only when that branch landed with it.
 #[test]
 fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<()> {
-    for (landed, want) in [(true, "merged"), (false, "stalled")] {
+    for (carried, want) in [
+        ("kept", "merged"),
+        ("rebased", "merged"),
+        ("none", "stalled"),
+    ] {
         let server = Server::start("armada-stranded");
         let world = fixture()?;
         std::fs::write(
@@ -404,25 +408,46 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         let list = world.root.join("list.json").to_string_lossy().into_owned();
         run(&world, &server, &["create", "epic", "--file", &list])?;
         run(&world, &server, &["tick", "epic"])?;
-        let head = Command::new("git")
-            .arg("-C")
-            .arg(world.root.join(".bare/app.git"))
-            .args(["rev-parse", "HEAD"])
-            .output()?;
-        let oid = String::from_utf8(head.stdout)?.trim().to_owned();
+        let bare = world.root.join(".bare/app.git");
+        let source = world.root.with_file_name("root.src");
+        // the child's commit, and the same patch again on a parent branch that was rebased
+        git(&source, &["switch", "-q", "-c", "child"])?;
+        std::fs::write(source.join("child.txt"), "change\n")?;
+        git(&source, &["add", "child.txt"])?;
+        git(&source, &["commit", "-q", "-m", "child"])?;
+        git(&source, &["switch", "-q", "-c", "rebased", "HEAD~1"])?;
+        git(&source, &["commit", "-q", "--allow-empty", "-m", "moved"])?;
+        git(&source, &["cherry-pick", "child"])?;
+        let from = source.to_string_lossy().into_owned();
+        git(&bare, &["fetch", "-q", &from, "child", "rebased"])?;
+        let oid = |name: &str| -> Res<String> {
+            let found = Command::new("git")
+                .arg("-C")
+                .arg(&source)
+                .args(["rev-parse", name])
+                .output()?;
+
+            Ok(String::from_utf8(found.stdout)?.trim().to_owned())
+        };
+        let (commit, moved) = (oid("child")?, oid("rebased")?);
+        let head = if carried == "rebased" {
+            &moved
+        } else {
+            &commit
+        };
         let child = format!(
-            r#"{{"h0":{{"nodes":[{{"number":9,"state":"MERGED","headRefOid":"abc","baseRefName":"parent","mergeCommit":{{"oid":"{oid}"}},"isCrossRepository":false}}]}}}}"#
+            r#"{{"h0":{{"nodes":[{{"number":9,"state":"MERGED","headRefOid":"abc","baseRefName":"parent","mergeCommit":{{"oid":"{commit}"}},"isCrossRepository":false}}]}}}}"#
         );
         let parent = format!(
-            r#"{{"h0":{{"nodes":[{{"number":8,"state":"MERGED","headRefOid":"{oid}","baseRefName":"main","mergeCommit":{{"oid":"m8"}},"isCrossRepository":false}}]}}}}"#
+            r#"{{"h0":{{"nodes":[{{"number":8,"state":"MERGED","headRefOid":"{head}","baseRefName":"main","mergeCommit":{{"oid":"m8"}},"isCrossRepository":false}}]}}}}"#
         );
         github_stacked(
             &world,
             &child,
-            if landed {
-                &parent
-            } else {
+            if carried == "none" {
                 r#"{"h0":{"nodes":[]}}"#
+            } else {
+                &parent
             },
         )?;
 

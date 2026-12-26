@@ -27,7 +27,7 @@ enum Landing {
     Stranded,
 }
 
-/// Whether the history of `head`, the head of PR `number`, holds `commit`.
+/// Whether the history of `head`, the head of PR `number`, holds `commit` or, after a rebase, its patch.
 fn holds(
     ctx: &Ctx<'_>,
     bare: &Path,
@@ -49,7 +49,15 @@ fn holds(
             .map_err(|fault| Failure::say(fault.to_string()))?;
     }
 
-    Ok(git(&["merge-base", "--is-ancestor", commit, head])?.success)
+    if git(&["merge-base", "--is-ancestor", commit, head])?.success {
+        return Ok(true);
+    }
+    // a rebase of the branch rewrote the commit; `-` marks a patch `head` already has
+    let parent = format!("{commit}^");
+
+    Ok(git(&["cherry", head, commit, &parent])?
+        .stdout
+        .starts_with('-'))
 }
 
 fn trace(

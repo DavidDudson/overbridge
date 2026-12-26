@@ -211,7 +211,7 @@ fn merge_flag(settings: Option<String>) -> Option<&'static str> {
 ///
 /// A parent is the one PR whose head branch is the base; a child the one PR based on the head. Fork PRs never
 /// link (their branch is another repo's). Fewer than two when `number` is in no stack.
-fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
+fn layers_in(text: &str, number: u64, default: Option<&str>) -> Vec<(u64, String)> {
     struct Found<'text> {
         number: u64,
         base: &'text str,
@@ -243,6 +243,10 @@ fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
             break;
         };
         let (base, own_number) = (&bottom.base, bottom.number);
+
+        if default == Some(*base) {
+            break;
+        }
         let mut parents = prs
             .iter()
             .filter(|pr| pr.number != own_number && pr.head == *base);
@@ -260,6 +264,10 @@ fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
             break;
         };
         let (head, own_number) = (&top.head, top.number);
+
+        if default == Some(*head) {
+            break;
+        }
         let mut children = prs
             .iter()
             .filter(|pr| pr.number != own_number && pr.base == *head);
@@ -276,6 +284,14 @@ fn layers_in(text: &str, number: u64) -> Vec<(u64, String)> {
         .iter()
         .map(|pr| (pr.number, pr.sha.to_owned()))
         .collect()
+}
+
+/// What a PR's base branch is to it.
+enum Parent {
+    Live,
+    /// Its own PR merged it into the default branch, and nothing moved it since.
+    Finished,
+    Doubtful,
 }
 
 struct Target<'run> {
@@ -322,22 +338,62 @@ impl Act<'_> {
             .cached(&Self::settings_key(target), ttl_ms, self.now_ms, read)
     }
 
-    /// Whether `branch` is a finished parent: one merged PR came from it. A branch merged again and again lives on.
-    fn spent(&self, target: &Target<'_>, branch: &str) -> Result<bool, String> {
+    fn default_branch(&self, target: &Target<'_>) -> Option<String> {
+        self.settings(target, SETTINGS_TTL_MS)
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|info| {
+                info.pointer("/defaultBranchRef/name")?
+                    .as_str()
+                    .map(str::to_owned)
+            })
+    }
+
+    /// Whether `branch` is a finished parent. One that no PR, or many, merged from lives on.
+    fn parent(&self, target: &Target<'_>, branch: &str, default: &str) -> Result<Parent, String> {
         let reply = self.pr(
             target,
             &[
-                "list", "--head", branch, "--state", "merged", "--json", "number", "--limit", "2",
+                "list",
+                "--head",
+                branch,
+                "--state",
+                "merged",
+                "--json",
+                "baseRefName,headRefOid,isCrossRepository",
+                "--limit",
+                "10",
             ],
         );
 
         if !ok(&reply) {
             return Err(failure(&reply));
         }
+        let found: Vec<Value> =
+            serde_json::from_str(&reply.stdout).map_err(|fault| fault.to_string())?;
+        let ours: Vec<&Value> = found
+            .iter()
+            .filter(|pr| !truthy(pr.get("isCrossRepository")))
+            .collect();
+        let [merged] = ours.as_slice() else {
+            return Ok(Parent::Live);
+        };
+        let tip = self.gh.run(&[
+            "api".to_owned(),
+            format!("repos/{}/git/ref/heads/{branch}", target.repo),
+        ]);
 
-        serde_json::from_str::<Vec<Value>>(&reply.stdout)
-            .map(|found| found.len() == 1)
-            .map_err(|fault| fault.to_string())
+        if !ok(&tip) {
+            return Err(failure(&tip));
+        }
+        let tip = serde_json::from_str::<Value>(&tip.stdout).map_err(|fault| fault.to_string())?;
+        let unmoved = tip.pointer("/object/sha") == merged.get("headRefOid");
+        let into_default = merged.get("baseRefName").and_then(Value::as_str) == Some(default);
+
+        Ok(if unmoved && into_default {
+            Parent::Finished
+        } else {
+            Parent::Doubtful
+        })
     }
 
     /// Move `number` to the default branch when its base has already merged, as merging it there would strand
@@ -356,14 +412,7 @@ impl Act<'_> {
         if parent_open {
             return None;
         }
-        let default = self
-            .settings(target, SETTINGS_TTL_MS)
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|info| {
-                info.pointer("/defaultBranchRef/name")?
-                    .as_str()
-                    .map(str::to_owned)
-            });
+        let default = self.default_branch(target);
         let Some(default) = default else {
             return Some(format!("PR #{number}: could not read the default branch"));
         };
@@ -372,12 +421,15 @@ impl Act<'_> {
             return None;
         }
 
-        match self.spent(target, &base) {
-            Ok(false) => None,
+        match self.parent(target, &base, &default) {
+            Ok(Parent::Live) => None,
+            Ok(Parent::Doubtful) => Some(format!(
+                "PR #{number}: a PR already merged from its base `{base}`, so merging there may strand it. Change its base, or merge it on GitHub"
+            )),
             Err(why) => Some(format!(
                 "PR #{number}: could not tell whether `{base}` already merged: {why}"
             )),
-            Ok(true) => {
+            Ok(Parent::Finished) => {
                 let reply = self.pr(target, &["edit", &number.to_string(), "--base", &default]);
 
                 Some(if ok(&reply) {
@@ -446,6 +498,18 @@ impl Act<'_> {
         } else {
             format!("PR #{number}: {}", failure(&reply))
         }
+    }
+
+    fn layers(&self, action: &str, target: &Target<'_>, list: &str) -> Vec<(u64, String)> {
+        let layers = layers_in(list, target.number, None);
+
+        // a PR from the default branch, such as a release, is no parent of the PRs into it
+        if layers.len() < 2 || !matches!(action, "merge" | "auto") {
+            return layers;
+        }
+        let default = self.default_branch(target);
+
+        layers_in(list, target.number, default.as_deref())
     }
 
     /// Arm the merge of the bottom of `layers`, or of `target` when in no stack and it must move first. None
@@ -519,7 +583,7 @@ impl Act<'_> {
                 target.number
             ));
         }
-        let layers = layers_in(&list.stdout, target.number);
+        let layers = self.layers(action, target, &list.stdout);
         let total = layers.len();
 
         if matches!(action, "merge" | "auto") {
@@ -872,7 +936,7 @@ mod tests {
                 .map(|(number, base, head, fork)| pr_json(*number, base, head, *fork))
                 .collect(),
         );
-        let got: Vec<u64> = layers_in(&list.to_string(), pressed)
+        let got: Vec<u64> = layers_in(&list.to_string(), pressed, None)
             .into_iter()
             .map(|(number, _)| number)
             .collect();
@@ -891,7 +955,7 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prs-act/cases.json");
         let cases: Vec<Value> =
             serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-        assert_eq!(cases.len(), 27);
+        assert_eq!(cases.len(), 29);
 
         for case in cases {
             let name = text(&case, "name");

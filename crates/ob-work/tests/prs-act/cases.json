@@ -1147,7 +1147,12 @@
    },
    {
     "code": 0,
-    "stdout": "[{\"number\":6}]",
+    "stdout": "[{\"baseRefName\":\"main\",\"headRefOid\":\"p1\",\"isCrossRepository\":false}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"object\":{\"sha\":\"p1\"}}",
     "stderr": ""
    },
    {
@@ -1188,11 +1193,15 @@
      "--state",
      "merged",
      "--json",
-     "number",
+     "baseRefName,headRefOid,isCrossRepository",
      "--limit",
-     "2",
+     "10",
      "-R",
      "a/b"
+    ],
+    [
+     "api",
+     "repos/a/b/git/ref/heads/parent"
     ],
     [
      "pr",
@@ -1227,7 +1236,7 @@
    },
    {
     "code": 0,
-    "stdout": "[{\"number\":2},{\"number\":6}]",
+    "stdout": "[{\"isCrossRepository\":false},{\"isCrossRepository\":false},{\"isCrossRepository\":true}]",
     "stderr": ""
    },
    {
@@ -1268,9 +1277,9 @@
      "--state",
      "merged",
      "--json",
-     "number",
+     "baseRefName,headRefOid,isCrossRepository",
      "--limit",
-     "2",
+     "10",
      "-R",
      "a/b"
     ],
@@ -1278,6 +1287,144 @@
      "pr",
      "merge",
      "7",
+     "--squash",
+     "--match-head-commit",
+     "abc",
+     "--auto",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "merge-into-a-moved-branch-writes-nothing",
+  "args": [
+   "merge",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":7,\"baseRefName\":\"parent\",\"headRefName\":\"child\",\"headRefOid\":\"abc\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "[{\"baseRefName\":\"main\",\"headRefOid\":\"p1\",\"isCrossRepository\":false}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"object\":{\"sha\":\"p2\"}}",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #7: a PR already merged from its base `parent`, so merging there may strand it. Change its base, or merge it on GitHub\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
+    ],
+    [
+     "pr",
+     "list",
+     "--head",
+     "parent",
+     "--state",
+     "merged",
+     "--json",
+     "baseRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "10",
+     "-R",
+     "a/b"
+    ],
+    [
+     "api",
+     "repos/a/b/git/ref/heads/parent"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "auto-beside-a-release-pr-arms-the-pressed-one",
+  "args": [
+   "auto",
+   "a/b#2",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":1,\"baseRefName\":\"production\",\"headRefName\":\"main\",\"headRefOid\":\"m1\"},{\"number\":2,\"baseRefName\":\"main\",\"headRefName\":\"feature\",\"headRefOid\":\"abc\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #2: auto-merge on\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
+    ],
+    [
+     "pr",
+     "merge",
+     "2",
      "--squash",
      "--match-head-commit",
      "abc",
