@@ -3064,7 +3064,22 @@ impl Shell {
         };
         let input = Self::graph_sender(cx);
 
-        work_graph(graph, *self.tabs.work().graph_view(), &self.theme, &input)
+        let view = *self.tabs.work().graph_view();
+        let table = self.tabs.work().table();
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(lines_view::listed(&table.above, &self.theme))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(work_graph(graph, view, &self.theme, &input)),
+            )
+            .child(lines_view::listed(&table.below, &self.theme))
+            .into_any_element()
     }
 
     fn on_graph(&mut self, input: GraphInput, cx: &mut Context<'_, Self>) {

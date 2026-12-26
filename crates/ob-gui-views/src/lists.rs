@@ -136,6 +136,9 @@ impl WorklistPane {
         if let Some(list) = self.slot.model() {
             self.starts.drop_unlisted_pick(&list.rows);
         }
+        if changed {
+            self.graph_view.ask_reveal();
+        }
 
         changed
     }
@@ -261,6 +264,7 @@ impl WorklistPane {
             self.sort = work_table::head_sort(list, self.sort, column);
         }
         self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
     }
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
@@ -492,6 +496,7 @@ impl WorklistPane {
         let kept = self.selected_key();
         filter.clone_into(&mut self.query.filter);
         self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
     }
 
     pub fn toggle(&mut self, chip: Chip) {
@@ -500,6 +505,7 @@ impl WorklistPane {
             self.chips.insert(chip);
         }
         self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
     }
 
     #[must_use]
@@ -1024,6 +1030,22 @@ mod tests {
 
         press(&mut pane, &["v"]);
         assert!(!pane.graph_on(), "v turns it off again");
+    }
+
+    #[test]
+    fn filtering_brings_a_panned_away_graph_back_to_the_selection() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&by_epic_model()));
+        press(&mut pane, &["v"]);
+        pane.graph_view_mut()
+            .settle((800.0, 600.0), (900.0, 700.0), None);
+        pane.graph_view_mut().move_by(-5000.0, -5000.0);
+
+        pane.set_filter("");
+        pane.graph_view_mut()
+            .settle((800.0, 600.0), (900.0, 700.0), Some((28.0, 28.0)));
+
+        assert!(pane.graph_view().pan().1 > -700.0);
     }
 
     #[test]

@@ -11,7 +11,7 @@ use ob_gui_api::metrics::graph::{
 };
 use ob_gui_api::metrics::{TextStyle, space, text};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{EdgeKind, GraphEdge, GraphNode, GraphView, WorkGraph};
+use ob_gui_views::{EdgeKind, GraphEdge, GraphNode, GraphView, WorkGraph, wheel_factor};
 
 use crate::controls::button::{Button, Variant};
 
@@ -350,12 +350,7 @@ pub(crate) fn work_graph(
             let send = if event.modifiers.secondary(cx) {
                 let at = xy(event.position);
                 let (left, top) = origin.get();
-                let factor = if delta.1 > 0.0 {
-                    ZOOM_STEP
-                } else {
-                    ZOOM_STEP.recip()
-                };
-                GraphInput::Zoom(factor, (at.0 - left, at.1 - top))
+                GraphInput::Zoom(wheel_factor(delta.1), (at.0 - left, at.1 - top))
             } else {
                 GraphInput::Pan(delta)
             };

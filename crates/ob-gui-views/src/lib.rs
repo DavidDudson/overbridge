@@ -48,7 +48,7 @@ pub use call::{
 pub use config::{GuiViewsSection, std_duration};
 pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
-pub use graph_view::GraphView;
+pub use graph_view::{GraphView, wheel_factor};
 pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};

@@ -1,4 +1,6 @@
-use ob_gui_api::metrics::graph::{DRAG_SLOP, MARGIN, NODE_H, NODE_W, ZOOM_MAX, ZOOM_MIN};
+use ob_gui_api::metrics::graph::{
+    DRAG_SLOP, MARGIN, NODE_H, NODE_W, WHEEL_LINE, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GraphView {
@@ -146,12 +148,25 @@ impl GraphView {
     }
 }
 
+#[must_use]
+pub fn wheel_factor(delta: f32) -> f32 {
+    ZOOM_STEP.powf(delta / WHEEL_LINE)
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case::one_line_up(20.0, 1.2)]
+    #[case::sideways_only(0.0, 1.0)]
+    #[case::two_lines_down(-40.0, 0.694_444_4)]
+    fn the_wheel_zooms_by_how_far_it_turned(#[case] delta: f32, #[case] factor: f32) {
+        assert!((wheel_factor(delta) - factor).abs() < 0.001);
+    }
 
     fn settled(viewport: (f32, f32), graph: (f32, f32)) -> GraphView {
         let mut view = GraphView::default();
