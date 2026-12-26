@@ -22,6 +22,7 @@ pub(crate) enum Pick {
     View(PerfView),
     Window(PerfWindow),
     Reload,
+    ToggleAll,
     Findings(usize),
     Column(usize),
     Row(String),
@@ -33,6 +34,7 @@ impl Pick {
             Self::View(view) => pane.show(*view),
             Self::Window(window) => pane.set_window(*window),
             Self::Reload => pane.reload(),
+            Self::ToggleAll => pane.toggle_all(),
             Self::Findings(tab) => pane.pick_findings(*tab),
             Self::Column(column) => pane.sort_by(*column),
             Self::Row(id) => pane.select(id),
@@ -125,6 +127,14 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .on_select(move |index, window, cx| pick(Pick::Findings(index), window, cx))
     });
+    let toggle = pane.all_open().map(|open| {
+        let pick = Rc::clone(pick);
+        let label = if open { "Close all" } else { "Open all" };
+        Button::new("perf-toggle-all", label, theme)
+            .variant(Variant::Ghost)
+            .hint("t")
+            .on_click(move |_, window, cx| pick(Pick::ToggleAll, window, cx))
+    });
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Reload", theme)
@@ -150,6 +160,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .children(tabs)
         .children(windows)
+        .children(toggle)
         .child(reload)
         .into_any_element()
 }

@@ -151,7 +151,7 @@ impl Tabs {
         };
 
         match key {
-            ViewKey::Stats | ViewKey::Perf(_) => self.perf.refresh(&fetch, key),
+            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs => self.perf.refresh(&fetch, key),
             ViewKey::Worklist => self.work.refresh(&fetch),
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
@@ -165,7 +165,6 @@ impl Tabs {
             | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_)
-            | ViewKey::Procs
             | ViewKey::Thread => false,
         }
     }

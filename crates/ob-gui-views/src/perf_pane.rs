@@ -5,6 +5,7 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_procs::ProcTree;
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
@@ -142,6 +143,7 @@ pub struct PerfPane {
     stats: Slot<Stats>,
     findings: usize,
     tables: [TableState; 3],
+    procs: ProcTree,
     reload: bool,
 }
 
@@ -162,8 +164,8 @@ impl PerfPane {
     }
 
     #[must_use]
-    pub const fn view_keys(&self) -> [ViewKey; 2] {
-        [ViewKey::Perf(self.window), ViewKey::Stats]
+    pub const fn view_keys(&self) -> [ViewKey; 3] {
+        [ViewKey::Perf(self.window), ViewKey::Stats, ViewKey::Procs]
     }
 
     pub const fn show(&mut self, view: PerfView) {
@@ -191,20 +193,38 @@ impl PerfPane {
         std::mem::replace(&mut self.reload, false)
     }
 
+    #[must_use]
+    pub fn all_open(&self) -> Option<bool> {
+        (self.view == PerfView::Procs).then(|| self.procs.all_open())
+    }
+
+    pub fn toggle_all(&mut self) {
+        self.procs.toggle_all();
+    }
+
     pub fn select(&mut self, id: &str) {
+        if self.view == PerfView::Procs {
+            self.procs.click(id);
+            return;
+        }
         if let Some(state) = self.tables.get_mut(self.findings) {
             state.select(id);
         }
     }
 
     pub fn sort_by(&mut self, column: usize) {
+        if self.view == PerfView::Procs {
+            return;
+        }
         if let Some(state) = self.tables.get_mut(self.findings) {
             state.sort_by(&COLUMNS, column);
         }
     }
 
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
-        if *key == ViewKey::Stats {
+        if *key == ViewKey::Procs {
+            self.procs.refresh(fetch, key) && self.view == PerfView::Procs
+        } else if *key == ViewKey::Stats {
             self.stats.refresh(fetch, key)
         } else {
             *key == ViewKey::Perf(self.window) && self.perf.refresh(fetch, key)
@@ -213,6 +233,9 @@ impl PerfPane {
 
     #[must_use]
     pub fn table(&self) -> Option<Table> {
+        if self.view == PerfView::Procs {
+            return Some(self.procs.table());
+        }
         if self.view != PerfView::Findings {
             return None;
         }
@@ -225,6 +248,9 @@ impl PerfPane {
 
     #[must_use]
     pub fn notes(&self) -> Vec<ViewLine> {
+        if self.view == PerfView::Procs {
+            return self.procs.notes();
+        }
         let (error, waiting) = if self.view == PerfView::Findings {
             (self.stats.error(), self.stats.model().is_none())
         } else {
@@ -250,6 +276,9 @@ impl PerfPane {
 
     #[must_use]
     pub fn footer(&self) -> Vec<ViewLine> {
+        if self.view == PerfView::Procs {
+            return self.procs.footer();
+        }
         let Some(stats) = self
             .stats
             .model()
@@ -345,7 +374,11 @@ impl Pane<Vec<ViewLine>> for PerfPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
+        if self.view == PerfView::Procs && self.procs.key(key) == KeyOutcome::Consumed {
+            return KeyOutcome::Consumed;
+        }
         match key_name(key).as_str() {
+            " " | "t" => {}
             "v" => self.view = self.view.next(),
             "w" => {
                 if self.view.windowed() {

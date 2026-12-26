@@ -83,6 +83,8 @@ const PERF: &[Row] = &[
     row(&["S"], "Reverse the sort"),
     row(&["v"], "Next view"),
     row(&["w"], "Next window"),
+    row(&[" "], "Open or close a process group"),
+    row(&["t"], "Open or close all process groups"),
     row(&["r"], "Reload"),
     row(&["tab"], "Next findings table"),
     CLOSE,
