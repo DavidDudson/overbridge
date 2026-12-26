@@ -244,6 +244,12 @@ impl WorklistPane {
         project.map_or_else(|| none.to_owned(), |project| format!("{none} in {project}"))
     }
 
+    /// Every ticket read, whatever the filter shows.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.slot.model().map_or(0, |list| list.rows.len())
+    }
+
     /// Keeps the cursor on its ticket. Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let kept = self.selected_key();
@@ -843,14 +849,13 @@ impl WorklistPane {
             .map(|at| age_since(at, self.now_ms))
             .filter(|read| !read.is_empty())
         {
-            table.above.push(ViewLine::plain(
-                format!("read {read} ago · r reads the boards again"),
-                Token::InkMuted,
-            ));
+            table
+                .above
+                .push(ViewLine::plain(format!("read {read} ago"), Token::InkMuted));
         }
         table
             .above
-            .extend(self.bound.lines(own_key, self.slot.error().is_some()));
+            .extend(self.bound.lines(self.slot.error().is_some()));
         table.heads = work_table::heads(list, self.sort);
         let (shown, groups) = self.arranged(list);
         table.groups = groups;
@@ -962,6 +967,11 @@ impl PrsPane {
         self.reselect(kept.as_deref());
 
         changed
+    }
+
+    #[must_use]
+    pub fn review_total(&self) -> usize {
+        self.asked.model().map_or(0, |list| list.rows.len())
     }
 
     #[must_use]
@@ -1748,7 +1758,7 @@ mod tests {
         assert_eq!([pane.take_refresh(), pane.take_refresh()], [true, false]);
         assert_eq!(
             texts(&pane.lines()).first().map(String::as_str),
-            Some("read 3m ago · r reads the boards again")
+            Some("read 3m ago")
         );
     }
 
@@ -2117,7 +2127,7 @@ mod tests {
 
         press(&mut pane, &["n"]);
 
-        assert_eq!(above(&pane), ["Start app#7 in: 1 app  2 web   esc cancel"]);
+        assert_eq!(above(&pane), ["Start app#7 in: 1 app  2 web"]);
     }
 
     #[test]

@@ -445,14 +445,7 @@ fn list() -> Group {
     let mut rows: Vec<_> = WORKSPACE_LIST
         .into_iter()
         .zip(action_commands(&WORKSPACE_LIST))
-        .map(|(action, command)| {
-            let suffix = format!(" ({})", action.key());
-            let does = command
-                .title
-                .strip_suffix(&suffix)
-                .unwrap_or(&command.title);
-            binding(action.key(), shown(action.key()), does)
-        })
+        .map(|(action, command)| binding(action.key(), shown(action.key()), &command.title))
         .chain(
             HISTORY_KEYS
                 .iter()

@@ -98,7 +98,6 @@ pub(crate) fn work_bar(
             theme,
         )
         .variant(variant)
-        .hint(state.chip.key())
         .on_click(move |_, window, cx| toggle(state.chip, window, cx))
     });
 

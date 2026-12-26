@@ -111,7 +111,7 @@ impl Bound {
         None
     }
 
-    pub(crate) fn lines(&self, taken: impl Fn(&str) -> bool, quiet: bool) -> Vec<ViewLine> {
+    pub(crate) fn lines(&self, quiet: bool) -> Vec<ViewLine> {
         if let Some(prompt) = &self.prompt {
             let asked = prompt.binding.prompt.as_deref().unwrap_or_default();
             return vec![ViewLine {
@@ -121,7 +121,6 @@ impl Bound {
                         Token::InkMuted,
                     ),
                     Span::new(format!("{}▏", prompt.text), Token::Ink),
-                    Span::new("  enter runs · esc cancels", Token::InkMuted),
                 ],
                 selected: false,
             }];
@@ -135,25 +134,8 @@ impl Bound {
                 .into_iter()
                 .collect();
         };
-        let spans: Vec<Span> = model
-            .bindings
-            .iter()
-            .filter(|binding| !taken(&binding.key))
-            .flat_map(|binding| {
-                [
-                    Span::new(format!("{} ", plain(&binding.key)), Token::Ink),
-                    Span::new(format!("{}   ", plain(&binding.label)), Token::InkMuted),
-                ]
-            })
-            .collect();
-        let legend = (!spans.is_empty()).then_some(ViewLine {
-            spans,
-            selected: false,
-        });
-
-        legend
+        self.status()
             .into_iter()
-            .chain(self.status())
             .chain(
                 model
                     .fault
@@ -230,7 +212,7 @@ mod tests {
         let mut bound = loaded();
         let last = |bound: &Bound| {
             bound
-                .lines(|_| false, false)
+                .lines(false)
                 .last()
                 .map(|line| line.spans[0].text.clone())
         };

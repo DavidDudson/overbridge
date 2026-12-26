@@ -13,13 +13,11 @@ pub(crate) fn bar(checks: &PerfChecks, theme: &Theme, pick: &OnPick) -> Option<A
     let press = |id: &'static str,
                  label: &'static str,
                  key: (&'static str, bool),
-                 hint: &'static str,
                  variant: Variant|
      -> AnyElement {
         let pick = Rc::clone(pick);
         Button::new(id, label, theme)
             .variant(variant)
-            .hint(hint)
             .on_click(move |_, window, cx| pick(Pick::Key(key.0, key.1), window, cx))
             .into_any_element()
     };
@@ -33,42 +31,22 @@ pub(crate) fn bar(checks: &PerfChecks, theme: &Theme, pick: &OnPick) -> Option<A
                 "check-kill-yes",
                 "Kill check",
                 ("y", false),
-                "y",
                 Variant::Danger,
             ),
-            press(
-                "check-kill-no",
-                "Keep check",
-                ("n", false),
-                "n",
-                Variant::Ghost,
-            ),
+            press("check-kill-no", "Keep check", ("n", false), Variant::Ghost),
         ]
     } else {
         let mut out = Vec::new();
         if picked.movable {
-            out.push(press(
-                "check-up",
-                "Move up",
-                ("k", true),
-                "shift-k",
-                Variant::Ghost,
-            ));
+            out.push(press("check-up", "Move up", ("k", true), Variant::Ghost));
             out.push(press(
                 "check-down",
                 "Move down",
                 ("j", true),
-                "shift-j",
                 Variant::Ghost,
             ));
         }
-        out.push(press(
-            "check-kill",
-            "Kill",
-            ("d", false),
-            "d",
-            Variant::Ghost,
-        ));
+        out.push(press("check-kill", "Kill", ("d", false), Variant::Ghost));
         out
     };
 

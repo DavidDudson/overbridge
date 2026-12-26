@@ -320,9 +320,7 @@ impl Draw {
     /// The tooltip text is made when the pointer asks for it.
     fn tipped(&self, item: Stateful<Div>, text: impl Fn() -> String + 'static) -> Stateful<Div> {
         let theme = self.theme.clone();
-        item.tooltip(move |window, cx| {
-            tooltip::hovered(text().into(), None, theme.clone(), window, cx)
-        })
+        item.tooltip(move |window, cx| tooltip::hovered(text().into(), theme.clone(), window, cx))
     }
 
     fn colour(&self, token: Token) -> gpui::Hsla {

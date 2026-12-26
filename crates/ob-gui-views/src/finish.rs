@@ -173,12 +173,9 @@ impl Finish {
             format!("Finish {}#{}", clean(&review.slug), review.pr),
             Token::InkBright,
         )];
-        for (key, choice, label) in CHOICES {
+        for (_key, choice, label) in CHOICES {
             let mark = if chosen == Some(choice) { "x" } else { " " };
-            lines.push(ViewLine::plain(
-                format!("[{mark}] {key} {label}"),
-                Token::Ink,
-            ));
+            lines.push(ViewLine::plain(format!("[{mark}] {label}"), Token::Ink));
         }
         self.status_lines(review, chosen, &mut lines);
         let mut body = self.body(review);
@@ -241,19 +238,18 @@ impl Finish {
             None => {}
         }
         let hint = if self.sending.is_some() {
-            "sending\u{2026}"
+            Some("sending\u{2026}")
         } else if self.spent {
-            "Check the PR, then esc and F to try again"
+            Some("Check the PR, then try again")
         } else {
-            match chosen {
-                Some(Choice::Dismiss) => {
-                    "enter removes the review workspace \u{b7} esc keep reviewing"
+            chosen.map(|choice| match choice {
+                Choice::Dismiss => "removes the review workspace",
+                Choice::Comment | Choice::Approve | Choice::RequestChanges => {
+                    "sends it to GitHub as you"
                 }
-                Some(_) => "enter sends it to GitHub as you \u{b7} esc keep reviewing",
-                None => "c a r d choose \u{b7} j k read \u{b7} esc keep reviewing",
-            }
+            })
         };
-        lines.push(ViewLine::plain(hint, Token::InkMuted));
+        lines.extend(hint.map(|hint| ViewLine::plain(hint, Token::InkMuted)));
     }
 }
 

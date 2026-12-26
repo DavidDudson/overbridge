@@ -198,13 +198,6 @@ impl PromptPane {
             line.selected = index == self.cursor;
             out.push(line);
         }
-        let hint = if question.multi {
-            "space marks, enter confirms"
-        } else {
-            "enter picks"
-        };
-        out.push(ViewLine::plain(hint, Token::InkMuted));
-
         out
     }
 }
@@ -225,11 +218,6 @@ fn permission_lines(tool: &str, target: &str, denial: Option<&str>) -> Vec<ViewL
                 .map(|line| ViewLine::plain(format!("  {line}"), Token::StatusAttention)),
         );
     }
-    out.push(ViewLine::plain(
-        "y approves once, n denies",
-        Token::InkMuted,
-    ));
-
     out
 }
 
@@ -239,10 +227,6 @@ fn plan_lines(plan: &str) -> Vec<ViewLine> {
         plan.lines()
             .map(|line| ViewLine::plain(format!("  {line}"), Token::Ink)),
     );
-    out.push(ViewLine::plain(
-        "y or enter approves, n rejects",
-        Token::InkMuted,
-    ));
 
     out
 }
@@ -331,12 +315,7 @@ mod tests {
         assert!(pane.waiting());
         assert_eq!(
             texts(&mut pane),
-            [
-                "? Pick (1/2): One?",
-                "  ( ) a",
-                "  ( ) b - bee",
-                "enter picks"
-            ]
+            ["? Pick (1/2): One?", "  ( ) a", "  ( ) b - bee",]
         );
 
         press(&mut pane, &["down", "enter"]);
@@ -447,7 +426,6 @@ mod tests {
                 "Allow Bash git push?",
                 "  blocked by the guard",
                 "  ask with: overbridge request",
-                "y approves once, n denies",
                 "1 more waiting"
             ]
         );

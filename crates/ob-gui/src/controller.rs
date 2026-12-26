@@ -342,7 +342,7 @@ impl Controller {
         {
             self.awaiting_button = true;
 
-            return Some(Outcome::Notice("leader: press a button key".to_owned()));
+            return Some(Outcome::Notice("leader: waiting for a button".to_owned()));
         }
 
         None
@@ -838,7 +838,7 @@ impl Controller {
         if confirmed {
             return Outcome::Act(kill_call(&ws));
         }
-        let notice = format!("press d again to kill {ws}; unsaved work is lost");
+        let notice = format!("kill {ws} again to confirm; unsaved work is lost");
         self.armed_kill = Some((ws, now));
 
         Outcome::Notice(notice)
@@ -1082,7 +1082,7 @@ mod tests {
             (Action::Dismiss, Outcome::Remove("c".to_owned())),
             (
                 Action::Delete,
-                Outcome::Notice("press d again to kill c; unsaved work is lost".to_owned()),
+                Outcome::Notice("kill c again to confirm; unsaved work is lost".to_owned()),
             ),
         ];
 
@@ -1121,9 +1121,9 @@ mod tests {
         assert_eq!(
             (first, moved, rearmed, killed, frozen),
             (
-                Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned()),
+                Outcome::Notice("kill a again to confirm; unsaved work is lost".to_owned()),
                 Outcome::Idle,
-                Outcome::Notice("press d again to kill b; unsaved work is lost".to_owned()),
+                Outcome::Notice("kill b again to confirm; unsaved work is lost".to_owned()),
                 Outcome::Act(kill_call("b")),
                 Outcome::Act(icebox_call("b")),
             )
@@ -1231,10 +1231,10 @@ mod tests {
             steps,
             [
                 None,
-                Some(Outcome::Notice("leader: press a button key".to_owned())),
+                Some(Outcome::Notice("leader: waiting for a button".to_owned())),
                 Some(top_key("b", "r")),
                 None,
-                Some(Outcome::Notice("leader: press a button key".to_owned())),
+                Some(Outcome::Notice("leader: waiting for a button".to_owned())),
                 Some(Outcome::Idle),
             ]
         );
@@ -1783,7 +1783,7 @@ mod tests {
 
     #[test]
     fn dd_kills_when_keys_arrive_as_the_window_sends_them() {
-        let armed = Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned());
+        let armed = Outcome::Notice("kill a again to confirm; unsaved work is lost".to_owned());
         let cases = [
             (vec!["d", "d"], Outcome::Act(kill_call("a"))),
             (vec!["d", "r", "d"], armed.clone()),
@@ -1812,7 +1812,7 @@ mod tests {
 
     #[test]
     fn a_second_d_kills_only_within_five_seconds_of_the_first() {
-        let armed = Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned());
+        let armed = Outcome::Notice("kill a again to confirm; unsaved work is lost".to_owned());
         let cases: [(fn() -> Instant, Outcome); 2] = [
             (
                 || start_of_time() + Duration::from_secs(5),
@@ -1842,7 +1842,7 @@ mod tests {
         assert_eq!(
             (again, wider),
             (
-                Outcome::Notice("press d again to kill a; unsaved work is lost".to_owned()),
+                Outcome::Notice("kill a again to confirm; unsaved work is lost".to_owned()),
                 None
             )
         );

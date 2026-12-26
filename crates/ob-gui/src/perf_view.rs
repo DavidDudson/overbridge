@@ -171,7 +171,6 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         let label = if open { "Close all" } else { "Open all" };
         Button::new("perf-toggle-all", label, theme)
             .variant(Variant::Ghost)
-            .hint("t")
             .on_click(move |_, window, cx| pick(Pick::ToggleAll, window, cx))
     });
     let grouping = (view == PerfView::Sessions).then(|| {
@@ -197,7 +196,6 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Refresh", theme)
             .variant(Variant::Ghost)
-            .hint("r")
             .on_click(move |_, window, cx| pick(Pick::Reload, window, cx))
     };
 
