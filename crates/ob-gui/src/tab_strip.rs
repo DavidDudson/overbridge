@@ -15,6 +15,7 @@ use ob_gui_api::{Theme, Token};
 use crate::agent_status::AgentState;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
+use crate::count_badge::count_badge;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 
@@ -225,12 +226,9 @@ impl Draw<'_> {
             .children(item.leading.map(|leading| self.leading(leading)))
             .child(title)
             .children(item.badge.map(|count| {
-                div()
-                    .typeset(text::READOUT)
-                    .px(px(f32::from(space::S4)))
+                count_badge(usize::try_from(count).unwrap_or(usize::MAX))
                     .bg(colour(Token::StatusAttention))
                     .text_color(colour(Token::Deck))
-                    .child(count.to_string())
             }))
             .children(item.hint.map(|key| {
                 div()

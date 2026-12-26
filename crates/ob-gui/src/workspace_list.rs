@@ -13,6 +13,7 @@ use ob_state::Block;
 
 use crate::card_menu::{choices, pull_request};
 use crate::controls::ringed_field;
+use crate::count_badge::count_badge;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::context_menu::{ContextMenu, Entry, Item};
@@ -91,12 +92,7 @@ fn badge(block: &str, badge: &Badge, theme: &Theme) -> impl IntoElement {
                 .with_size(px(f32::from(size::ICON)))
                 .text_color(ink(theme, plate.ink())),
         )
-        .child(
-            div()
-                .typeset(text::CAPTION)
-                .text_color(ink(theme, Token::InkBright))
-                .child(badge.names.len().to_string()),
-        );
+        .child(count_badge(badge.names.len()).text_color(ink(theme, Token::InkBright)));
     let id = SharedString::from(format!("badge-{block}-{}", badge.group.key()));
 
     Tooltip::new(id, label, face, theme)
