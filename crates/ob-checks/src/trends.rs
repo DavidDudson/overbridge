@@ -56,7 +56,6 @@ pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trend
             .unwrap_or_else(|| to - to_f64(RECENT_WINDOW_MS))
     };
     let width = ((to - from) / f64::from(BUCKETS)).max(1.0);
-    let measured = runs.iter().any(|run| run.cpu_ms.is_some());
     let series = |value: &dyn Fn((f64, f64)) -> Option<f64>| -> Vec<Option<Figure>> {
         (0..BUCKETS)
             .map(|at| {
@@ -71,17 +70,20 @@ pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trend
         from: ms(from),
         to: now_ms,
         cpu: series(&|bucket| {
-            measured.then(|| {
-                runs.iter()
-                    .filter(|run| run.end > run.start)
-                    .filter_map(|run| {
-                        let share = overlap(run.start, run.end, bucket) / (run.end - run.start);
+            let busy = runs
+                .iter()
+                .filter(|run| overlap(run.start, run.end, bucket) > 0.0);
+            let measured: Vec<f64> = busy
+                .clone()
+                .filter_map(|run| {
+                    let share = overlap(run.start, run.end, bucket) / (run.end - run.start);
 
-                        run.cpu_ms.map(|cpu| cpu * share)
-                    })
-                    .sum::<f64>()
-                    / width
-            })
+                    run.cpu_ms.map(|cpu| cpu * share)
+                })
+                .collect();
+            let unknown = measured.is_empty() && (busy.count() > 0 || runs.is_empty());
+
+            (!unknown).then(|| measured.iter().fold(0.0, |sum, cpu| sum + cpu) / width)
         }),
         memory: series(&|bucket| {
             runs.iter()
@@ -100,7 +102,7 @@ pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trend
         run_ms: series(&|(low, high)| {
             mean(
                 runs.iter()
-                    .filter(|run| run.end > low && run.end <= high)
+                    .filter(|run| run.end > run.start && run.end > low && run.end <= high)
                     .map(|run| run.end - run.start),
             )
         }),
@@ -148,6 +150,7 @@ mod tests {
         let found = [
             run(4_000, 1_000, 2_000, Some(4_000), 100),
             run(3_000, 0, 1_000, None, 300),
+            run(3_000, 0, 0, None, 0),
         ];
 
         let got = trends(&found, 1_000, 49_000);
@@ -161,6 +164,18 @@ mod tests {
                 vec![None, Some(1_000.0), Some(2_000.0), None],
             ]
         );
+    }
+
+    #[test]
+    fn a_bucket_of_unmeasured_checks_has_no_cpu_point() {
+        let found = [
+            run(2_000, 0, 1_000, None, 0),
+            run(3_000, 0, 1_000, Some(500), 0),
+        ];
+
+        let got = trends(&found, 1_000, 49_000);
+
+        assert_eq!(head(&got.cpu), [None, Some(0.5), Some(0.0), Some(0.0)]);
     }
 
     #[test]
