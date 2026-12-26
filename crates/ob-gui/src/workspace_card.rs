@@ -3,7 +3,7 @@ use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _}
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Activity, Card, Face, Priority, Theme, Token};
+use ob_gui_api::{Activity, Card, Face, Priority, StepList, Theme, Token};
 use ob_state::{Block, Group, Segment, StageGroup, segments};
 
 use crate::context_gauge::hot;
@@ -14,6 +14,7 @@ use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::opens_first;
 use crate::state_plate::{PlateState, StatePlate};
+use crate::step_list::meter;
 
 /// By priority class name: mark and whether it stands out. An unknown name draws as the middle one.
 const PRIORITIES: [(&str, Lucide, bool); 6] = [
@@ -47,6 +48,8 @@ pub(crate) struct CardLook {
     ask: Option<String>,
     /// Empty when the server does not know it.
     bar: Vec<(StageGroup, Segment)>,
+    /// Stands in for the bar.
+    steps: Option<StepList>,
     /// Shown on the plate instead of a state.
     attaching: bool,
 }
@@ -143,7 +146,9 @@ impl CardLook {
             bar: face
                 .progress
                 .as_ref()
+                .filter(|_| face.steps.is_none())
                 .map_or_else(Vec::new, |progress| segments(&progress.cells)),
+            steps: face.steps.clone(),
             attaching: false,
         }
     }
@@ -168,6 +173,7 @@ impl CardLook {
             tasks: None,
             ask: None,
             bar: Vec::new(),
+            steps: None,
             attaching: true,
             ..Self::of(card)
         }
@@ -247,6 +253,27 @@ fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
         .when(!look.bar.is_empty(), |row| {
             row.child(track(&look.bar, theme))
         })
+        .children(
+            look.steps
+                .as_ref()
+                .map(|steps| step_meter(steps, line(group, Token::InkMuted, theme), theme)),
+        )
+}
+
+/// The meter and its count.
+fn step_meter(steps: &StepList, count: Div, theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S6)))
+        .child(meter(steps, theme))
+        .child(
+            count
+                .flex_none()
+                .typeset(text::CAPTION)
+                .child(steps.count()),
+        )
 }
 
 fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> Div {
@@ -281,6 +308,11 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .when(!look.bar.is_empty(), |row| {
             row.child(track(&look.bar, theme))
         })
+        .children(
+            look.steps
+                .as_ref()
+                .map(|steps| step_meter(steps, line(Token::InkMuted), theme)),
+        )
         .children(look.tasks.map(|tasks| {
             line(Token::InkMuted)
                 .flex_none()
@@ -361,7 +393,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Card, ContextUse, Face, Priority, Token};
+    use ob_gui_api::{Activity, Card, ContextUse, Face, Priority, Progress, StepList, Token};
     use pretty_assertions::assert_eq;
 
     use super::{CardLook, Lucide, PlateState};
@@ -433,6 +465,30 @@ mod tests {
         };
 
         assert_eq!(CardLook::of(&card).tasks.as_deref(), Some("2 left"));
+    }
+
+    #[test]
+    fn a_step_list_takes_the_place_of_the_stage_bar() {
+        let steps = StepList {
+            done: 1,
+            total: 2,
+            rows: Vec::new(),
+        };
+        let progress = Progress {
+            cells: vec!["done".to_owned()],
+            current: "plan".to_owned(),
+            mergeable: false,
+            closed: false,
+        };
+        for (steps, barred) in [(None, true), (Some(steps), false)] {
+            let look = working(Face {
+                progress: Some(progress.clone()),
+                steps: steps.clone(),
+                ..Face::default()
+            });
+
+            assert_eq!((look.bar.is_empty(), look.steps), (!barred, steps));
+        }
     }
 
     #[test]

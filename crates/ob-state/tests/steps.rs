@@ -1,7 +1,7 @@
 use ob_state::{
     BenchmarkFacts, CheckOutcome, Decision, EndMark, Evidence, KindWords, LocalFacts, PrStatus,
-    ProgressFacts, ProgressPr, ReceiptFacts, ShipFacts, StepFacts, StepKey, StepRecord, StepState,
-    Steps, UserReview, WorkKind, progress_of, steps_of,
+    ProgressFacts, ProgressPr, ReceiptFacts, ShipFacts, StepFacts, StepKey, StepNotes, StepRecord,
+    StepState, Steps, UserReview, WorkKind, progress_of, steps_of,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -480,5 +480,50 @@ fn labels_and_the_title_type_name_the_kind() {
         ),
     ] {
         assert_eq!(WorkKind::of(labels, title, &more), want, "{title}");
+    }
+}
+
+#[test]
+fn an_unsettled_step_says_what_is_left_of_it() {
+    let notes = StepNotes {
+        failing_checks: "lint".to_owned(),
+        open_findings: 2,
+    };
+    let facts = StepFacts {
+        notes,
+        record: StepRecord {
+            receipts: Some(ReceiptFacts {
+                entries: 2,
+                captures: 2,
+                captured: 1,
+                benchmark: Some(BenchmarkFacts {
+                    before: true,
+                    ..BenchmarkFacts::default()
+                }),
+                ..ReceiptFacts::default()
+            }),
+            ..StepRecord::default()
+        },
+        ..StepFacts::default()
+    };
+    let mut progress = open_pr();
+    progress.local.checks = [(
+        "app\tjust lint".to_owned(),
+        CheckOutcome {
+            ok_at: None,
+            fail_at: Some(2),
+        },
+    )]
+    .into();
+    let steps = steps(&progress, &facts);
+    let cases = [
+        (StepKey::Checks, Some("failing lint")),
+        (StepKey::Benchmark, Some("after benchmark still to run")),
+        (StepKey::Captures, Some("1 of 2 captured")),
+        (StepKey::Ci, None),
+    ];
+
+    for (key, want) in cases {
+        assert_eq!(reason(&steps, key), want, "{key:?}");
     }
 }
