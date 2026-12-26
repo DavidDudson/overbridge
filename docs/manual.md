@@ -1012,6 +1012,7 @@ out; move it up if it must run.
 | `project-management.issue-type` | `Task` | Jira issue type for new items |
 | `project-management.worklist-project` | none | GitHub only: a Projects v2 board, `<owner>/<number>` (or a bare number for the repo's owner), such as `DavidDudson/2`. `@work` then lists that board's issues for the repo, assigned to you or not, not only yours. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | every Status but Done | With `worklist-project`: the board Status values to list, such as `[Backlog, Ready]` |
+| `project-management.worklist-join` | `true` | `@work` joins a GitHub issue or PR naming a Jira key into that ticket's row. `false` keeps this repo's issues as their own rows and leaves its PRs unlinked |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira only: JQL that narrows `@work` to some of your open tickets. `""` lists every open ticket. Repos on the same project and filter share one read, so each ticket appears once and `n` asks which repo to start it in |
 | `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's issues that sit on a Projects v2 board; `all` is both |
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |

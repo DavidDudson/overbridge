@@ -1,6 +1,8 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use ob_cli::worklist_guess;
 use ob_cli::worklist_refresh::{Read, merge};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,6 +22,8 @@ struct Held {
     at: i64,
     tried: Option<Instant>,
     revision: u64,
+    /// Where the answers to guessed blockers are; none serves the rows as read.
+    meta: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -39,6 +43,24 @@ impl WorklistStore {
 
     pub(crate) fn rows(&self) -> Option<Arc<Value>> {
         self.held().doc.clone()
+    }
+
+    pub(crate) fn serve_from(&self, meta: PathBuf) {
+        self.held().meta = Some(meta);
+    }
+
+    /// The rows as served: what was read, with the user's answers applied.
+    pub(crate) fn served(&self) -> Option<Arc<Value>> {
+        let (doc, meta) = {
+            let held = self.held();
+
+            (held.doc.clone()?, held.meta.clone())
+        };
+
+        Some(match meta {
+            Some(meta) => Arc::new(worklist_guess::apply(&doc, &worklist_guess::read(&meta))),
+            None => doc,
+        })
     }
 
     pub(crate) fn merge(&self, notes: &[String], reads: Vec<Read>, at: i64) -> bool {
@@ -76,7 +98,7 @@ impl WorklistStore {
     }
 
     pub(crate) fn rows_reply(&self) -> Reply {
-        self.rows().map_or_else(
+        self.served().map_or_else(
             || Reply::json(404, &json!({ "error": "no work list yet" })),
             |doc| Reply::json(200, &doc),
         )
@@ -172,6 +194,39 @@ mod tests {
                 r#"{"served":20,"rows":1}"#.to_owned(),
                 (json!(20), json!("kept"))
             )
+        );
+    }
+
+    #[test]
+    fn a_saved_answer_is_served_after_a_refresh() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let store = WorklistStore::default();
+        let guessed = |at| {
+            let mut blocked = row("app", "u");
+            blocked["guesses"] = json!([{"id": "app#2", "quote": "after #2"}]);
+            let mut other = row("app", "u");
+            other["id"] = json!("2");
+            let reads = vec![Read {
+                rows: vec![blocked, other],
+                ..Read::default()
+            }];
+
+            store.merge(&[], reads, at);
+        };
+
+        store.serve_from(dir.path().to_path_buf());
+        worklist_guess::run(dir.path(), &["app#1", "app#2", "link"], false).expect("saved");
+        guessed(10);
+        guessed(20);
+
+        let served = store.served().expect("held");
+
+        assert_eq!(
+            (
+                &served["rows"][0]["blockedBy"],
+                &served["rows"][0]["guesses"]
+            ),
+            (&json!(["app#2"]), &json!([]))
         );
     }
 

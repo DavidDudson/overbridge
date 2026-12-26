@@ -73,6 +73,7 @@ use crate::layout::{
 };
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::matches_panel::matches_panel;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
@@ -3260,7 +3261,12 @@ impl Shell {
         };
         let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
-        let panel = detail_width.and_then(|width| self.work_panel(width, cx));
+        let side = self.work_panel(detail_width, cx);
+        // a window too narrow for both shows the panel in the list's place
+        let (table, panel) = match (detail_width, side) {
+            (None, Some(side)) => (side, None),
+            (_, side) => (table, side),
+        };
         let switches = self.work_switches(cx);
         let bar = work_bar(
             self.tabs.work().chips(),
@@ -3342,8 +3348,29 @@ impl Shell {
             });
             switches.push(grouping.into_any_element());
         }
+        switches.push(self.matches_button(cx));
 
         switches
+    }
+
+    fn matches_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let count = self.tabs.work().guesses_to_check();
+        let label = if count == 0 {
+            "Levels and matches".to_owned()
+        } else {
+            format!("Levels and matches, {count} to check")
+        };
+        let shell = cx.entity().downgrade();
+
+        Button::new("work-matches-toggle", label, &self.theme)
+            .variant(Variant::Secondary)
+            .on_click(move |_, _, cx| {
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.tabs.work().toggle_matches();
+                    cx.notify();
+                });
+            })
+            .into_any_element()
     }
 
     fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
@@ -3541,7 +3568,29 @@ impl Shell {
         ))
     }
 
-    fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn answer_guess(&mut self, item: &str, blocker: &str, link: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().answer_guess(item, blocker, link);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
+    }
+
+    fn work_panel(&mut self, width: Option<f32>, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(matches) = self.tabs.work().matches() {
+            let answering = cx.entity().downgrade();
+
+            return Some(matches_panel(
+                matches,
+                width,
+                &self.theme,
+                move |item, blocker, link, _, cx| {
+                    let _gone = answering
+                        .update(cx, |shell, cx| shell.answer_guess(item, blocker, link, cx));
+                },
+            ));
+        }
+        let width = width?;
         let detail = self.tabs.work().detail()?;
         let jumper = cx.entity().downgrade();
         let starter = jumper.clone();

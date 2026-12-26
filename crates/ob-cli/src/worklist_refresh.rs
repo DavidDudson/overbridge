@@ -18,7 +18,7 @@ use crate::worklist_board::{
     github_rows, is_word_char, key_of, parse_project, project_rows, pull_rows,
 };
 use crate::worklist_jira::{follow_blocked, jira_rows};
-use crate::worklist_join::{carry_joined, join_rows};
+use crate::worklist_join::{UNJOINED, carry_joined, join_rows};
 use crate::worklist_pr::{add_issue_facts, add_key_facts};
 use crate::worklist_values::Values;
 use crate::worklist_waits::Walk;
@@ -33,6 +33,8 @@ struct Pm {
     scope: Option<Scope>,
     worklist_project: Option<String>,
     statuses: Option<Vec<String>>,
+    /// Whether its issues and PRs may be joined into tickets.
+    join: bool,
 }
 
 /// What the plan reads of one repo.
@@ -55,6 +57,7 @@ enum Source {
         project: Option<Project>,
         /// Whether to list its PRs, as a ticket system's rows may claim them.
         list_pulls: bool,
+        join: bool,
     },
     Jira {
         project: String,
@@ -158,13 +161,17 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             scope: pm.scope,
             project,
             list_pulls: false,
+            join: pm.join,
         });
     }
 
     if !groups.is_empty() {
         for source in &mut sources {
-            if let Source::Github { list_pulls, .. } = source {
-                *list_pulls = true;
+            if let Source::Github {
+                list_pulls, join, ..
+            } = source
+            {
+                *list_pulls = *join;
             }
         }
     }
@@ -173,6 +180,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
         sources.push(Source::Jira {
             slugs: group
                 .iter()
+                .filter(|(result, _)| result.pm.as_ref().is_some_and(|pm| pm.join))
                 .filter_map(|(result, _)| {
                     result
                         .url
@@ -508,6 +516,11 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
         ),
     };
 
+    let rows = match state {
+        Source::Github { join: false, .. } => rows.map(unjoined),
+        Source::Github { .. } | Source::Jira { .. } => rows,
+    };
+
     match rows {
         Ok(rows) => {
             let (viewers, viewers_unread) = source_viewers(ctx, state, &rows, facts);
@@ -546,6 +559,19 @@ fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
             ..Read::default()
         },
     }
+}
+
+/// Marks the rows that stay their own, never a ticket.
+fn unjoined(rows: Vec<Value>) -> Vec<Value> {
+    rows.into_iter()
+        .map(|mut row| {
+            if let Some(fields) = row.as_object_mut() {
+                fields.insert(UNJOINED.to_owned(), Value::Bool(true));
+            }
+
+            row
+        })
+        .collect()
 }
 
 fn stale_waits(source: &Source, read_facts: bool, uncounted: Option<&str>) -> Vec<String> {
@@ -841,6 +867,10 @@ fn pm_of(config: &Value) -> Option<Pm> {
                     .filter_map(|state| state.as_str().map(str::to_owned))
                     .collect()
             }),
+        join: pm
+            .get("worklistJoin")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
     })
 }
 
@@ -1107,6 +1137,7 @@ mod tests {
             scope: None,
             worklist_project: None,
             statuses: None,
+            join: true,
         }
     }
 
@@ -1162,6 +1193,7 @@ mod tests {
             scope: None,
             project: None,
             list_pulls: false,
+            join: true,
         };
         let jira = Source::Jira {
             project: "ENG".to_owned(),
@@ -1267,6 +1299,7 @@ mod tests {
             scope: Some(Scope::All),
             project: None,
             list_pulls: false,
+            join: true,
         };
         let read = read_source(&ctx, &source, true);
 
@@ -1313,6 +1346,7 @@ mod tests {
             scope: None,
             project: parse_project("acme/3", None, None),
             list_pulls: false,
+            join: true,
         };
         let read = read_source(&ctx, &source, true);
 
@@ -1406,6 +1440,7 @@ mod tests {
             scope: Some(Scope::All),
             project: None,
             list_pulls: false,
+            join: true,
         };
 
         read_source(&ctx, &source, facts)
