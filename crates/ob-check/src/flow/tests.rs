@@ -2,6 +2,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
+use crate::flow_heavy::uses_cargo;
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
@@ -49,6 +50,34 @@ fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
 }
 
 #[rstest]
+#[case("cargo clippy -p ob", true)]
+#[case("just rs-test", true)]
+#[case("nix develop -c cargo build", true)]
+#[case("cargo fmt", true)]
+#[case("vitest run a.ts", false)]
+#[case("pnpm build", false)]
+fn knows_cargo_commands(#[case] command: &str, #[case] cargo: bool) {
+    assert_eq!(uses_cargo(&words(command)), cargo, "{command}");
+}
+
+#[rstest]
+#[case::a_cargo_run_shares(28, true, &[], Some(28))]
+#[case::another_tool_does_not(28, false, &[], None)]
+#[case::zero_turns_it_off(0, true, &[], None)]
+#[case::a_callers_jobserver_stays(28, true, &[("MAKEFLAGS", "-j --jobserver-auth=3,4")], None)]
+#[case::plain_make_flags_do_not_count(28, true, &[("MAKEFLAGS", "-s")], Some(28))]
+fn shares_jobs_with_cargo_runs(
+    #[case] budget: u64,
+    #[case] cargo: bool,
+    #[case] env: &[(&str, &str)],
+    #[case] want: Option<usize>,
+) {
+    let jobs = shared_jobs(budget, cargo, Path::new("/m"), &vars(env));
+
+    assert_eq!(jobs.map(|jobs| jobs.budget), want);
+}
+
+#[rstest]
 #[case(
     "npx vitest",
     Some(
@@ -86,6 +115,7 @@ const CAPS: Caps = Caps {
     heavy_threads: 1,
     heavy_memory_mb: 4096,
     cargo_jobs: Some(8),
+    job_budget: 28,
 };
 
 const WHO: Who<'static> = Who {
