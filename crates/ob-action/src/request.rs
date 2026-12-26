@@ -76,7 +76,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 45] = [
+const ALL: [Action; 47] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -911,8 +911,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
         Action::ProposalApply | Action::ProposalReject => {
             only(args, &["id", "digest"])?;
-            line.push(word(args, "id")?.to_owned());
-            line.push(word(args, "digest")?.to_owned());
+            line.extend([word(args, "id")?, word(args, "digest")?].map(str::to_owned));
         }
         Action::Next | Action::FitWidths => only(args, &[])?,
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
