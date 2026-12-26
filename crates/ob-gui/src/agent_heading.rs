@@ -197,14 +197,7 @@ impl Heading {
         let chips = (!chips.is_empty())
             .then(|| UsageChips::new(chips, detail, theme.clone(), Rc::clone(on_usage)));
         let context = self.context.map(|context| context_fact(theme, context));
-        let count = |words: String| {
-            div()
-                .min_w_0()
-                .truncate()
-                .text_color(muted)
-                .child(words)
-                .flex_none()
-        };
+        let count = |words: String| div().min_w_0().truncate().text_color(muted).child(words);
 
         div()
             .flex()
