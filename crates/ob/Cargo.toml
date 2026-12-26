@@ -27,6 +27,7 @@ ob-fs = { path = "../ob-fs" }
 ob-guardprop = { path = "../ob-guardprop" }
 ob-propose = { path = "../ob-propose" }
 ob-propose-ui = { path = "../ob-propose-ui" }
+ob-migrate = { path = "../ob-migrate" }
 ob-mods = { path = "../ob-mods" }
 ob-proc = { path = "../ob-proc" }
 ob-history-native = { path = "../ob-history-native" }

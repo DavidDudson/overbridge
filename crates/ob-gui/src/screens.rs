@@ -102,6 +102,12 @@ pub(crate) fn active(open: Option<Tab>) -> usize {
         .unwrap_or_default()
 }
 
+pub(crate) fn shown(open: Option<Tab>) -> Screen {
+    SCREENS
+        .get(active(open))
+        .map_or(Screen::Fleet, |row| row.screen)
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;

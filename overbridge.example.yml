@@ -16,6 +16,7 @@ project-management:
   # worklist-jql: "sprint in openSprints()"   # Jira only: narrows the @work list; default: open sprint or in progress; "" lists all
   # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you
   # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done
+  # worklist-join: true                  # false: GitHub issues and PRs naming a Jira key are not joined into that ticket; default: true
 
 # GitHub Projects v2 only: maps the board's Status column to the @work list. Needs `gh auth refresh -s read:project`.
 # board:

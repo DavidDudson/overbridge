@@ -8,6 +8,9 @@ use serde_json::{Map, Value, json};
 use crate::worklist::is_jira_key;
 use crate::worklist_board::key_of;
 
+/// Set on a row whose repo has `project-management.worklist-join: false`.
+pub(crate) const UNJOINED: &str = "unjoined";
+
 /// The words that make the ticket after them a blocker.
 const CUES: [&str; 6] = [
     "blocked by",
@@ -359,7 +362,7 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
 
     for row in rows {
         let (repo, id) = (text(&row, "repo"), text(&row, "id"));
-        let ticket = (!is_jira_key(id))
+        let ticket = (!is_jira_key(id) && row.get(UNJOINED).is_none())
             .then(|| ticket_of_row(&row, &tickets))
             .flatten();
         let Some(ticket) = ticket else {
@@ -526,6 +529,21 @@ mod tests {
             ])
         );
         assert_eq!(out[1]["blockedBy"], json!(["ENG-1"]));
+    }
+
+    #[test]
+    fn an_unjoined_issue_stays_its_own_row() {
+        let rows = vec![
+            issue("ENG-1", &json!({ "repo": "ENG" })),
+            issue("4", &json!({ "title": "ENG-1: fix", "unjoined": true })),
+        ];
+
+        let ids: Vec<String> = join_rows(rows, &[])
+            .iter()
+            .map(|row| text(row, "id").to_owned())
+            .collect();
+
+        assert_eq!(ids, ["ENG-1", "4"]);
     }
 
     #[rstest]

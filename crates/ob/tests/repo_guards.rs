@@ -412,6 +412,24 @@ fn a_generated_page_source_rebuilds_and_redeploys_the_site() -> Result<(), Strin
 }
 
 #[test]
+fn a_release_dispatches_the_mac_build() -> Result<(), String> {
+    let release = read(".github/workflows/release.yml")?;
+    let mac = read(".github/workflows/release-mac.yml")?;
+
+    assert!(
+        release.contains(
+            r#"gh workflow run release-mac.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION""#
+        ),
+        "release.yml does not dispatch release-mac.yml"
+    );
+    assert!(
+        mac.contains("\n  workflow_dispatch:"),
+        "release-mac.yml cannot be dispatched"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_release_dispatches_the_site_deploy() -> Result<(), String> {
     let release = read(".github/workflows/release.yml")?;
     let pages = read(".github/workflows/pages.yml")?;

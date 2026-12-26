@@ -1,5 +1,6 @@
 {
   "ws": "ws1",
+  "contextWindow": 200000,
   "turns": [
     {
       "at": 1759999991000,

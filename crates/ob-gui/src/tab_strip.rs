@@ -5,10 +5,10 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
-    ScrollHandle, SharedString, Styled, Window, div, px, svg,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px, svg,
 };
-use gpui_component::tab::{Tab, TabBar};
-use gpui_component::{Icon, Sizable as _, Size};
+use gpui_base::{Tab, Tabs};
+use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -93,7 +93,7 @@ pub(crate) struct TabStrip {
     active: usize,
     theme: Theme,
     keyboard: bool,
-    size: Size,
+    tall: bool,
     on_select: Option<OnTab>,
     on_close: Option<OnTab>,
 }
@@ -111,7 +111,7 @@ impl TabStrip {
             active,
             theme: theme.clone(),
             keyboard: false,
-            size: Size::Medium,
+            tall: false,
             on_select: None,
             on_close: None,
         }
@@ -122,8 +122,9 @@ impl TabStrip {
         self
     }
 
+    /// Fills its parent's height and leaves the line under it to the parent.
     pub(crate) const fn tall(mut self) -> Self {
-        self.size = Size::Large;
+        self.tall = true;
         self
     }
 
@@ -149,6 +150,7 @@ impl RenderOnce for TabStrip {
         let title = self.items.get(self.active).map(|item| item.title.clone());
         let shown = (self.active, title, window.viewport_size().width);
         let scroll = scroll_to(&self.id, shown, window, cx);
+        let count = self.items.len();
         let tabs: Vec<Tab> = self
             .items
             .into_iter()
@@ -160,20 +162,45 @@ impl RenderOnce for TabStrip {
                     index,
                     active: self.active,
                     keyboard: self.keyboard,
-                    large: self.size == Size::Large,
+                    tall: self.tall,
+                    count,
                 };
-                draw.tab(item, self.on_close.clone())
+                let tab = draw.tab(item, self.on_close.clone());
+                match self.on_select.clone() {
+                    Some(handler) => tab.on_click(move |_, window, cx| handler(index, window, cx)),
+                    None => tab,
+                }
             })
             .collect();
-        let bar = TabBar::new(self.id)
-            .with_size(self.size)
+        let line = paint(&self.theme, Some(Token::Line));
+        let strip = Tabs::new(self.id)
+            .flex()
+            .size_full()
+            .min_w_0()
+            .overflow_x_scroll()
             .track_scroll(&scroll)
-            .selected_index(self.active)
             .children(tabs);
-        match self.on_select {
-            Some(handler) => bar.on_click(move |index, window, cx| handler(*index, window, cx)),
-            None => bar,
-        }
+        div()
+            .relative()
+            .w_full()
+            .min_w_0()
+            .map(|frame| {
+                if self.tall {
+                    frame.h_full()
+                } else {
+                    // Behind the tabs, so the selected underline covers it.
+                    frame.flex_none().h(px(f32::from(size::PANE_HEADER))).child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .border_b_1()
+                            .border_color(line),
+                    )
+                }
+            })
+            .child(strip)
     }
 }
 
@@ -198,8 +225,9 @@ struct Draw<'a> {
     index: usize,
     active: usize,
     keyboard: bool,
-    /// The library pads and sizes the taller strip differently.
-    large: bool,
+    /// The taller strip pads its tabs more.
+    tall: bool,
+    count: usize,
 }
 
 impl Draw<'_> {
@@ -217,8 +245,6 @@ impl Draw<'_> {
             .group_hover(self.group.clone(), move |label| label.text_color(hovered))
             .child(item.title.clone());
         let content = div()
-            .relative()
-            .h_full()
             .flex()
             .items_center()
             .gap(px(f32::from(space::S6)))
@@ -238,28 +264,42 @@ impl Draw<'_> {
                     .text_color(colour(Token::InkMuted))
                     .child(key)
             }))
-            .children(self.close(item.closable, &item.title, on_close))
-            .children((self.index == self.active).then(|| self.underline()));
-        let height = if self.large {
-            size::TITLE_BAR
-        } else {
-            size::PANE_HEADER
-        };
-        Tab::new()
-            .h(px(f32::from(height)))
+            .children(self.close(item.closable, &item.title, on_close));
+        let selected = self.index == self.active;
+        let padding = if self.tall { space::S16 } else { space::S12 };
+        let side = colour(Token::Line);
+        let focus = colour(Token::Focus);
+        let group = self.group.clone();
+        Tab::new(self.group.clone())
+            .selected(selected)
+            .set_position(self.index.saturating_add(1), self.count)
+            .accessibility_label(item.title)
+            .relative()
+            .flex_none()
+            .h_full()
+            .px(px(f32::from(padding)))
+            // Every tab keeps the room for its sides, so none moves when selected.
+            .border_r_1()
+            .when(self.index > 0, Styled::border_l_1)
+            .border_color(if selected { side } else { paint(self.theme, None) })
+            // The narrower padding keeps the label still under the wider ring.
+            .focus_visible(move |style| {
+                style
+                    .border_2()
+                    .border_color(focus)
+                    .px(px(f32::from(padding) - 1.))
+            })
             .group(self.group.clone())
-            .aria_label(item.title)
+            .debug_selector(move || group.to_string())
             .child(content)
+            .children(selected.then(|| self.underline()))
     }
 
     fn underline(&self) -> gpui::Div {
-        // The library pads the content at each side, and clips to it.
-        let padding = if self.large { space::S16 } else { space::S12 };
-        let reach = px(-f32::from(padding));
         div()
             .absolute()
-            .left(reach)
-            .right(reach)
+            .left_0()
+            .right_0()
             .bottom_0()
             .h(px(f32::from(size::TAB_UNDERLINE)))
             .bg(paint(self.theme, Some(underline(self.keyboard))))

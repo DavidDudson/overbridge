@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use crate::client::{GhClient, GhError, RestReply};
+use crate::interdiff::interdiff;
 
 const DIFF: &str = "application/vnd.github.diff";
 
@@ -63,9 +64,44 @@ pub async fn open_pr_diff(
         .pointer("/base/sha")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let new = compare(client, repo, since, head).await?;
     let approved = compare(client, repo, base, since).await?;
+    if is_rewritten(client, repo, since, head).await? {
+        let moved = moved_base(client, repo, base, since).await?;
+        return Ok(Some(interdiff(&approved, &whole, &moved)));
+    }
+    let new = compare(client, repo, since, head).await?;
     Ok(Some(of_the_pr(&new, &whole, &approved)))
+}
+
+async fn moved_base(
+    client: &GhClient,
+    repo: &str,
+    base: &str,
+    since: &str,
+) -> Result<String, GhError> {
+    let path = format!("/repos/{repo}/compare/{base}...{since}");
+    let found = ok(client.rest_get(&path, &[], false).await?)?;
+    let found = serde_json::from_str::<Value>(&found).unwrap_or_default();
+    match found
+        .pointer("/merge_base_commit/sha")
+        .and_then(Value::as_str)
+    {
+        Some(fork) if fork != base && is_commit(fork) => compare(client, repo, fork, base).await,
+        _ => Ok(String::new()),
+    }
+}
+
+async fn is_rewritten(
+    client: &GhClient,
+    repo: &str,
+    since: &str,
+    head: &str,
+) -> Result<bool, GhError> {
+    let path = format!("/repos/{repo}/compare/{since}...{head}");
+    let found = ok(client.rest_get(&path, &[], false).await?)?;
+    let found = serde_json::from_str::<Value>(&found).unwrap_or_default();
+    let status = found.get("status").and_then(Value::as_str);
+    Ok(matches!(status, Some("diverged" | "behind")))
 }
 
 async fn compare(client: &GhClient, repo: &str, from: &str, to: &str) -> Result<String, GhError> {
@@ -77,7 +113,7 @@ fn is_commit(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|ch| ch.is_ascii_hexdigit())
 }
 
-fn path_of(header: &str) -> Option<&str> {
+pub(crate) fn path_of(header: &str) -> Option<&str> {
     let names = header.strip_prefix("diff --git ")?.trim_end();
     let found = names
         .rsplit_once(" b/")
@@ -117,7 +153,7 @@ fn is_the_prs(line: &str, path: &str, whole: &Changes<'_>, approved: &Changes<'_
     holds(whole, line) || holds(approved, &undone)
 }
 
-fn parts_of<'diff>(text: &'diff str, marker: &str) -> Vec<&'diff str> {
+pub(crate) fn parts_of<'diff>(text: &'diff str, marker: &str) -> Vec<&'diff str> {
     let cuts: Vec<usize> = text
         .split_inclusive('\n')
         .scan(0_usize, |at, line| {
@@ -192,11 +228,15 @@ mod tests {
                 "diff --git a/x b/x\n@@ -1 +1,3 @@\n+one\n+two\n\
                  diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n",
             ),
+            ("/repos/acme/app/compare/c3...a1", false) => {
+                Reply::json(200, r#"{"merge_base_commit":{"sha":"c3"}}"#)
+            }
             ("/repos/acme/app/compare/c3...a1", true) => Reply::json(
                 200,
                 "diff --git a/x b/x\n@@ -1 +1,2 @@\n+one\n\
                  diff --git a/gone b/gone\n@@ -1 +1 @@\n+fix\n",
             ),
+            ("/repos/acme/app/compare/a1...b2", false) => Reply::json(200, r#"{"status":"ahead"}"#),
             ("/repos/acme/app/compare/a1...b2", true) => Reply::json(
                 200,
                 "diff --git a/base b/base\n@@ -1 +1 @@\n+merged\n\
@@ -204,6 +244,17 @@ mod tests {
                  diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n\
                  diff --git a/gone b/gone\n@@ -1 +1 @@\n-fix\n",
             ),
+            ("/repos/acme/app/pulls/5", false) => Reply::json(
+                200,
+                r#"{"state":"open","head":{"sha":"d4"},"base":{"sha":"c3"}}"#,
+            ),
+            ("/repos/acme/app/pulls/5" | "/repos/acme/app/compare/a1...d4", true) => Reply::json(
+                200,
+                "diff --git a/x b/x\n@@ -1 +1,3 @@\n keep\n+one\n+three\n",
+            ),
+            ("/repos/acme/app/compare/a1...d4", false) => {
+                Reply::json(200, r#"{"status":"diverged"}"#)
+            }
             ("/repos/acme/app/pulls/2", false) => Reply::json(200, r#"{"state":"closed"}"#),
             _ => Reply::json(406, "too large"),
         }
@@ -253,7 +304,7 @@ mod tests {
                      diff --git a/gone b/gone\n@@ -1 +1 @@\n-fix\n"
                         .to_owned()
                 )),
-                4
+                5
             )
         );
         assert_eq!(
@@ -261,6 +312,21 @@ mod tests {
             (
                 Err("GitHub request failed: not a commit: a1/../x".to_owned()),
                 2
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn after_a_rewrite_approved_lines_are_hidden_and_dropped_ones_shown() {
+        assert_eq!(
+            read_since("acme/app", 5, Some("a1")).await,
+            (
+                Ok(Some(
+                    "diff --git a/x b/x\n@@ -1,2 +1,3 @@\n keep\n one\n+three\n\
+                     diff --git a/gone b/gone\n@@ -1,1 +1,0 @@\n-fix\n"
+                        .to_owned()
+                )),
+                5
             )
         );
     }

@@ -1024,12 +1024,15 @@ pub fn view_with(
                 serde_json::from_value(ob_turn::ring::json(&ob_turn::ring::read(meta, &ws)))
                     .map_err(|err| ViewError::State(err.to_string()))?;
             let history = history_since(meta, &ws, ring.first().map(|turn| turn.at));
+            let context = json_file(&meta.join("context").join(format!("{ws}.json")))
+                .and_then(|reading| serde_json::from_value(reading).ok());
 
             model(&turns::turns(turns::Input {
                 ws,
                 ring,
                 history,
                 now: probe.now_ms,
+                context,
             }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),

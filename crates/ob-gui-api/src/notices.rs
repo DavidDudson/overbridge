@@ -7,13 +7,18 @@ use crate::metrics::motion;
 /// Older ones are only counted.
 const SHOWN: usize = 3;
 
-fn stays() -> Duration {
-    Duration::from_millis(u64::from(motion::NOTICE_MS))
+impl NoticeKind {
+    /// How long its notice shows before it leaves.
+    fn stays(self) -> Duration {
+        Duration::from_millis(u64::from(match self {
+            Self::NeedsYou => motion::NEEDS_YOU_NOTICE_MS,
+            Self::Done | Self::Failed => motion::NOTICE_MS,
+        }))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeKind {
-    /// Stays until dismissed.
     NeedsYou,
     Done,
     Failed,
@@ -31,7 +36,6 @@ pub struct Notice {
 
 #[derive(Debug, Clone, Copy)]
 enum Clock {
-    Stays,
     Leaves(Duration),
     /// Time left, held while under the pointer.
     Held(Duration),
@@ -65,10 +69,7 @@ pub struct Notices {
 impl Notices {
     pub fn post(&mut self, now: Duration, notice: Notice) -> u64 {
         self.last_id = self.last_id.saturating_add(1);
-        let clock = match notice.kind {
-            NoticeKind::NeedsYou => Clock::Stays,
-            NoticeKind::Done | NoticeKind::Failed => Clock::Leaves(now.saturating_add(stays())),
-        };
+        let clock = Clock::Leaves(now.saturating_add(notice.kind.stays()));
         if let Some(target) = &notice.target {
             self.clear(target);
         }
@@ -122,7 +123,7 @@ impl Notices {
             .iter()
             .filter_map(|posted| match posted.clock {
                 Clock::Leaves(at) => Some(at),
-                Clock::Stays | Clock::Held(_) => None,
+                Clock::Held(_) => None,
             })
             .min()
     }
@@ -168,18 +169,20 @@ mod tests {
     }
 
     #[test]
-    fn done_and_failed_leave_after_eight_seconds_and_needs_you_stays() {
+    fn needs_you_leaves_after_three_seconds_and_done_and_failed_after_eight() {
         let mut notices = Notices::default();
         notices.post(secs(0), notice(NoticeKind::NeedsYou, "input"));
         notices.post(secs(1), notice(NoticeKind::Done, "done"));
         notices.post(secs(2), notice(NoticeKind::Failed, "failed"));
 
-        assert_eq!(notices.next_expiry(), Some(secs(9)));
+        assert_eq!(notices.next_expiry(), Some(secs(3)));
+        assert!(!notices.expire(secs(2)));
+        assert!(notices.expire(secs(3)));
+        assert_eq!(titles(&notices), ["done", "failed"]);
         assert!(!notices.expire(secs(8)));
         assert!(notices.expire(secs(9)));
-        assert_eq!(titles(&notices), ["input", "failed"]);
+        assert_eq!(titles(&notices), ["failed"]);
         assert!(notices.expire(secs(10)));
-        assert_eq!(titles(&notices), ["input"]);
         assert_eq!(notices.next_expiry(), None);
     }
 
@@ -219,7 +222,7 @@ mod tests {
         notices.hover(secs(5), id, true);
 
         for title in ["a", "b", "c"] {
-            notices.post(secs(20), notice(NoticeKind::NeedsYou, title));
+            notices.post(secs(20), notice(NoticeKind::Failed, title));
         }
 
         assert_eq!(notices.next_expiry(), Some(secs(23)));
