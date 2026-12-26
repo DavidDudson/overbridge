@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
 use ob_prlist::Lists;
-use ob_proto::gui::{BindingRow, Bindings, Restore, WorkRow};
+use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, WorkRow};
 use ob_view::read::{Probe, Settings, Tops, ViewError, pid_alive, view_with};
 use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
@@ -28,9 +28,12 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 22] = [
+pub(crate) const COMPONENTS: &str = "components";
+
+const BUILT: [&str; 23] = [
     "apps",
     "apps-usage",
+    COMPONENTS,
     "bindings",
     "find",
     "sidebar",
@@ -228,6 +231,31 @@ pub(crate) fn with_restore(reply: Reply, restore: &Restore) -> Reply {
     Reply::json(reply.status, &model)
 }
 
+/// `GET /view/components`; `server` is this daemon's hello.
+pub(crate) async fn components(handle: &ViewHandle, server: Value) -> Option<Reply> {
+    let meta = Arc::clone(&handle.meta);
+    let server = Component {
+        name: "obd".to_owned(),
+        version: server
+            .get("version")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        build_time: server
+            .get("buildTime")
+            .and_then(Value::as_f64)
+            .map(Figure::from),
+        started_at_ms: server.get("startedAtMs").and_then(Value::as_u64),
+    };
+
+    tokio::task::spawn_blocking(move || {
+        serde_json::to_value(ob_view::read::components(&meta, server, &pid_alive)).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+    .map(|model| Reply::json(200, &model))
+}
+
 /// Read on a blocking thread; none when the view cannot be built.
 pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<Value> {
     let meta = Arc::clone(&handle.meta);
@@ -376,6 +404,7 @@ mod tests {
             ViewKey::Proposals,
             ViewKey::Review,
             ViewKey::AppsUsage,
+            ViewKey::Components,
             ViewKey::Held(ws()),
             ViewKey::Diff(ws()),
             ViewKey::CheckViews("queue".to_owned()),
