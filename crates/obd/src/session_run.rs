@@ -451,6 +451,15 @@ const NOT_APPLIED: &str = "The model or effort change is stored but not applied 
 /// How long reading the launch settings again may take.
 const REBUILD_LIMIT: Duration = Duration::from_secs(30);
 
+/// What a variable holds when no launch layer sets it.
+fn launch_default(name: &str) -> Option<(String, String)> {
+    match name {
+        ob_ws::CODE_MODE_ENV => Some(ob_ws::code_mode_default(None)),
+        "FORCE_HYPERLINK" => Some((name.to_owned(), "1".to_owned())),
+        _ => None,
+    }
+}
+
 /// Take the launch settings as they are now into `sup` and `body`; on a fault both stay, so the agent still comes back.
 async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervise) -> bool {
     let Some(rebuild) = handle.rebuild.clone() else {
@@ -464,10 +473,8 @@ async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervi
             sup.tail = now.tail;
             for name in &sup.launch_env {
                 body.env.remove(name);
-                if name == ob_ws::CODE_MODE_ENV {
-                    let (name, value) = ob_ws::code_mode_default(None);
-                    body.env.insert(name, value);
-                }
+                // the launch env that set it is gone, so the default is back
+                body.env.extend(launch_default(name));
             }
             sup.launch_env = now.env.keys().cloned().collect();
             body.env.extend(now.env);
