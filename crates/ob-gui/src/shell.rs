@@ -2628,7 +2628,7 @@ impl Shell {
             },
         );
     }
-    fn status_bar(&self) -> StatusBar {
+    fn status_bar(&self, cx: &Context<'_, Self>) -> StatusBar {
         let limits = status_bar::limits(
             self.controller.workspaces().server(),
             status_bar::epoch_ms(),
@@ -2653,6 +2653,12 @@ impl Shell {
             },
             &self.theme,
         )
+        .on_open({
+            let shell = cx.entity().downgrade();
+            move |screen, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show(screen, window, cx));
+            }
+        })
     }
 
     fn tell(&self, changes: Vec<Change>, cx: &mut Context<'_, Self>) {
@@ -5791,8 +5797,8 @@ impl Shell {
             .child(self.sidebar_toggle(cx))
     }
 
-    fn show_fleet(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Fleet) {
+    fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(row) = SCREENS.iter().find(|row| row.screen == screen) {
             self.show_screen(row, window, cx);
         }
     }
@@ -5801,7 +5807,7 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let open: rail::Open = Rc::new(move |window, cx| {
             let _gone = shell.update(cx, |shell, cx| {
-                shell.show_fleet(window, cx);
+                shell.show(Screen::Fleet, window, cx);
                 cx.notify();
             });
         });
@@ -5983,7 +5989,7 @@ impl Shell {
             .child(self.title_bar(cx))
             .children(self.disconnected_banner(cx))
             .child(main)
-            .child(self.status_bar())
+            .child(self.status_bar(cx))
             .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
@@ -6876,6 +6882,45 @@ mod tests {
             (listed, covered, told.as_deref(), drafting),
             (true, None, Some(NO_ORCHESTRATOR), None)
         );
+    }
+
+    #[gpui::test]
+    fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, cx| {
+            shell.running_apps = Some(2);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let count = cx.debug_bounds("status-apps").expect("a count");
+
+        cx.simulate_click(count.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let open = shell.update(cx, |shell, _| shell.open_tab());
+        assert_eq!(open, Some(Tab::Running));
     }
 
     #[gpui::test]
