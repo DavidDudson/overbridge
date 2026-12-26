@@ -12,6 +12,7 @@ use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
+use crate::lines_view;
 use crate::running::{Entry, Intent, Running, starter_name};
 use crate::running_panel_view::{self, Panel};
 
@@ -178,11 +179,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
                 theme,
             ),
             ink(state, app.state, theme),
-            ink(
-                Token::StatusFailed,
-                entry.problem.unwrap_or_default(),
-                theme,
-            ),
+            ink(Token::InkMuted, logged(entry.problem), theme),
             div().children(open).child(toggle).children(go),
         ],
         figures.map(|figure| ink(Token::Ink, figure, theme)),
@@ -198,6 +195,14 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
             Token::Deck
         }),
     ))
+}
+
+/// The cell stays empty; the status bar's icon shows why.
+fn logged(problem: Option<&str>) -> String {
+    if let Some(problem) = problem {
+        lines_view::fault(problem);
+    }
+    String::new()
 }
 
 fn confirm(asking: &[Entry], look: &Look<'_>) -> Div {
@@ -357,12 +362,6 @@ pub(crate) fn screen(
                 .children(stop_left)
         }))
         .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
-        .children(running.failure().map(|failure| {
-            said(Token::StatusFailed, failure.to_owned())
-                .id("running-failure")
-                .max_h(px(running::SAID_MAX))
-                .overflow_y_scroll()
-        }))
         .child(headings(running, theme, on_intent))
         .child(
             div()
@@ -377,19 +376,10 @@ pub(crate) fn screen(
                         .note()
                         .map(|note| said(Token::InkMuted, note.to_owned())),
                 ),
-        )
-        .child(
-            div()
-                .id("running-problems")
-                .max_h(px(running::SAID_MAX))
-                .overflow_y_scroll()
-                .children(
-                    running
-                        .problems()
-                        .into_iter()
-                        .map(|problem| said(Token::StatusFailed, problem)),
-                ),
         );
+    for problem in running.problems() {
+        lines_view::fault(&problem);
+    }
     let frame = div().size_full().flex();
     let frame = match place {
         PanelPlace::Beside => frame,

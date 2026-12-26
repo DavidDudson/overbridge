@@ -12,6 +12,7 @@ use crate::controls::button::Button;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
+use crate::lines_view;
 use crate::pr_log::State;
 use crate::running::{Entry, Intent};
 use crate::running_view::OnIntent;
@@ -69,7 +70,10 @@ fn log_body(panel: &Panel<'_>) -> impl IntoElement + use<> {
     let (body, token) = match panel.log {
         None | Some(State::Loading) => ("Reading the log…", Token::InkMuted),
         Some(State::Read(text)) => (text.as_str(), Token::Ink),
-        Some(State::Failed(why)) => (why.as_str(), Token::StatusFailed),
+        Some(State::Failed(why)) => {
+            lines_view::fault(why);
+            ("Log unavailable", Token::InkMuted)
+        }
     };
 
     div()

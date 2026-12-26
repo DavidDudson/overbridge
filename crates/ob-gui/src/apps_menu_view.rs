@@ -11,6 +11,7 @@ use crate::apps_menu::{Menu, Row};
 use crate::controls::button::Button;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::lines_view;
 use crate::overlays::surface;
 use crate::pr_header_view::{OnPress, Press};
 
@@ -101,6 +102,9 @@ pub(crate) fn panel(panel: &Panel<'_>, theme: &Theme, on_press: &OnPress) -> imp
         .enumerate()
         .map(|(index, row)| app_row(index, row, panel.down, theme, on_press))
         .collect();
+    for problem in &panel.menu.problems {
+        lines_view::fault(problem);
+    }
     let empty = panel.note.map(|note| muted(note, theme));
 
     surface(div(), theme, radius::POPUP)
@@ -115,11 +119,5 @@ pub(crate) fn panel(panel: &Panel<'_>, theme: &Theme, on_press: &OnPress) -> imp
         .on_mouse_down_out(move |_, window, cx| close(Press::CloseApps, window, cx))
         .children(rows)
         .children(empty)
-        .children(panel.menu.problems.iter().map(|problem| {
-            div()
-                .px(px(f32::from(space::S8)))
-                .text_color(paint(theme, Some(Token::StatusFailed)))
-                .child(problem.clone())
-        }))
         .children(panel.uses.map(|uses| muted(uses, theme)))
 }

@@ -27,10 +27,12 @@ pub(crate) enum PlateState {
     Idle,
     Done,
     Iceboxed,
+    /// The window asked for its removal; no sidebar group has it.
+    Removing,
 }
 
 impl PlateState {
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Comments,
         Self::Input,
         Self::Plan,
@@ -46,6 +48,7 @@ impl PlateState {
         Self::Idle,
         Self::Done,
         Self::Iceboxed,
+        Self::Removing,
     ];
 
     pub(crate) const fn of(group: Group) -> Self {
@@ -85,6 +88,7 @@ impl PlateState {
             Self::Idle => Lucide::Minus,
             Self::Done => Lucide::Archive,
             Self::Iceboxed => Lucide::Asterisk,
+            Self::Removing => Lucide::Trash2,
         }
     }
 
@@ -100,7 +104,8 @@ impl PlateState {
             | Self::WaitingOnOthers
             | Self::Idle
             | Self::Done
-            | Self::Iceboxed => Token::Edge,
+            | Self::Iceboxed
+            | Self::Removing => Token::Edge,
         }
     }
 
@@ -108,7 +113,7 @@ impl PlateState {
     pub(crate) const fn ink(self) -> Token {
         match self {
             Self::WaitingOnChecks | Self::WaitingOnOthers => Token::InkBright,
-            Self::Idle | Self::Done | Self::Iceboxed => Token::InkMuted,
+            Self::Idle | Self::Done | Self::Iceboxed | Self::Removing => Token::InkMuted,
             Self::Comments
             | Self::Input
             | Self::Plan
@@ -262,6 +267,7 @@ mod tests {
             (State::Idle, Draw::Minus, QUIET, false),
             (State::Done, Draw::Archive, QUIET, false),
             (State::Iceboxed, Draw::Asterisk, QUIET, true),
+            (State::Removing, Draw::Trash2, QUIET, false),
         ];
         let shown = PlateState::ALL.map(|state| {
             (
