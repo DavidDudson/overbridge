@@ -7,6 +7,7 @@ use ob_proto::gui::perf::Perf;
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_checks::PerfChecks;
 use crate::perf_dashboard::{Dashboard, dashboard};
 use crate::perf_history::History;
 use crate::perf_machine::{self, MachinePanel};
@@ -151,6 +152,7 @@ pub struct PerfPane {
     tables: BTreeMap<(PerfView, usize), TableState>,
     procs: ProcTree,
     reload: bool,
+    checks: PerfChecks,
 }
 
 struct Sheet {
@@ -175,8 +177,22 @@ impl PerfPane {
     }
 
     #[must_use]
-    pub const fn view_keys(&self) -> [ViewKey; 3] {
-        [ViewKey::Perf(self.window), ViewKey::Stats, ViewKey::Procs]
+    pub const fn view_keys(&self) -> [ViewKey; 4] {
+        [
+            ViewKey::Perf(self.window),
+            ViewKey::Stats,
+            ViewKey::Procs,
+            ViewKey::Checks,
+        ]
+    }
+
+    #[must_use]
+    pub const fn checks(&self) -> &PerfChecks {
+        &self.checks
+    }
+
+    pub const fn checks_mut(&mut self) -> &mut PerfChecks {
+        &mut self.checks
     }
 
     pub const fn show(&mut self, view: PerfView) {
@@ -227,14 +243,20 @@ impl PerfPane {
             self.procs.click(id);
             return;
         }
-        self.state().select(id);
+        if self.view == PerfView::Checks {
+            self.checks.select(id);
+        } else {
+            self.state().select(id);
+        }
     }
 
     pub fn sort_by(&mut self, column: usize) {
         if self.view == PerfView::Procs {
             return;
         }
-        if let Some(sheet) = self.sheet() {
+        if self.view == PerfView::Checks {
+            self.checks.sort_by(column);
+        } else if let Some(sheet) = self.sheet() {
             self.state().sort_by(sheet.columns, column);
         }
     }
@@ -339,6 +361,8 @@ impl PerfPane {
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
         if *key == ViewKey::Procs {
             self.procs.refresh(fetch, key) && self.view == PerfView::Procs
+        } else if *key == ViewKey::Checks {
+            self.checks.refresh(fetch, key)
         } else if *key == ViewKey::Stats {
             self.stats.refresh(fetch, key)
         } else {
@@ -351,6 +375,9 @@ impl PerfPane {
         if self.view == PerfView::Procs {
             return Some(self.procs.table());
         }
+        if self.view == PerfView::Checks {
+            return self.checks.table();
+        }
         let Sheet { columns, rows } = self.sheet()?;
         let unsorted = TableState::default();
         let state = self.tables.get(&self.slot()).unwrap_or(&unsorted);
@@ -362,6 +389,9 @@ impl PerfPane {
     pub fn notes(&self) -> Vec<ViewLine> {
         if self.view == PerfView::Procs {
             return self.procs.notes();
+        }
+        if self.view == PerfView::Checks {
+            return self.checks.notes();
         }
         let (error, waiting) = if self.view == PerfView::Findings {
             (self.stats.error(), self.stats.model().is_none())
@@ -545,11 +575,15 @@ impl Pane<Vec<ViewLine>> for PerfPane {
         if self.view == PerfView::Procs && self.procs.key(key) == KeyOutcome::Consumed {
             return KeyOutcome::Consumed;
         }
-        if self.view == PerfView::Dashboard && self.dashboard_key(&key_name(key)) {
+        let name = key_name(key);
+        if self.view == PerfView::Checks && !matches!(name.as_str(), "v" | "r" | "w") {
+            return self.checks.key(key);
+        }
+        if self.view == PerfView::Dashboard && self.dashboard_key(&name) {
             return KeyOutcome::Consumed;
         }
 
-        match key_name(key).as_str() {
+        match name.as_str() {
             " " | "t" => {}
             "v" => self.view = self.view.next(),
             "w" => {

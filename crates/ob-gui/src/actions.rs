@@ -139,6 +139,8 @@ impl Actions {
                 | Action::PrMerge
                 | Action::PrAuto
                 | Action::BindingRun
+                | Action::CheckMove
+                | Action::CheckKill
                 | Action::ReviewToggle
         );
         let key = if action.needs_human() && repeats {
