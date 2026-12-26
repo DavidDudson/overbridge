@@ -1214,7 +1214,8 @@ mod tests {
                 "Tools",
                 "Blocked on you",
                 "Idle",
-                "Tokens",
+                "Real tokens",
+                "Cache tokens",
                 "Cache hits",
                 "Context",
                 "Turns",
@@ -1273,24 +1274,36 @@ mod tests {
         pane.refresh(&Canned(perf.to_string()), &ViewKey::Perf(pane.window()));
         let table = pane.table().expect("a table");
 
-        let shown: Vec<String> = ["Model", "Tokens", "Cache hits", "Context"]
-            .iter()
-            .map(|title| column(&table, title)[0].clone())
-            .collect();
+        let shown: Vec<String> = [
+            "Model",
+            "Real tokens",
+            "Cache tokens",
+            "Cache hits",
+            "Context",
+        ]
+        .iter()
+        .map(|title| column(&table, title)[0].clone())
+        .collect();
 
-        assert_eq!(shown, ["2m05s", "38.5k", "90.0%", "12.0k"]);
+        assert_eq!(shown, ["2m05s", "1000", "37.5k", "90.0%", "12.0k"]);
     }
 
     #[test]
     fn a_workspace_with_no_model_calls_shows_no_token_figures() {
         let table = sessions().table().expect("a table");
 
-        let shown: Vec<String> = ["Tokens", "Cache hits", "Context", "Peak context"]
-            .iter()
-            .map(|title| column(&table, title)[0].clone())
-            .collect();
+        let shown: Vec<String> = [
+            "Real tokens",
+            "Cache tokens",
+            "Cache hits",
+            "Context",
+            "Peak context",
+        ]
+        .iter()
+        .map(|title| column(&table, title)[0].clone())
+        .collect();
 
-        assert_eq!(shown, ["-", "-", "-", "-"]);
+        assert_eq!(shown, ["-", "-", "-", "-", "-"]);
     }
 
     #[test]

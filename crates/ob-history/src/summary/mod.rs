@@ -443,6 +443,8 @@ pub(crate) struct SkillCost {
     pub turns: f64,
     /// Input (with cache) plus output tokens.
     pub tokens: f64,
+    /// Cache write and read tokens, a part of `tokens`.
+    pub cache_tokens: f64,
     /// Output tokens.
     pub output: f64,
     /// Cost of the priced turns.
@@ -456,6 +458,7 @@ impl SkillCost {
         obj([
             ("turns", num(self.turns)),
             ("tokens", num(self.tokens)),
+            ("cacheTokens", num(self.cache_tokens)),
             ("output", num(self.output)),
             ("usd", num(self.usd)),
             ("priced", num(self.priced)),
@@ -684,6 +687,7 @@ pub(crate) fn merge(list: &[&Summary]) -> Summary {
             add_tally(&mut out.skill_tokens, key_x, item, |first, second| {
                 first.turns += second.turns;
                 first.tokens += second.tokens;
+                first.cache_tokens += second.cache_tokens;
                 first.output += second.output;
                 first.usd += second.usd;
                 first.priced += second.priced;

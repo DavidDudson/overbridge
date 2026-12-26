@@ -123,6 +123,53 @@ fn every_case_draws_what_the_typescript_drew() {
 }
 
 #[test]
+fn tokens_rank_by_input_plus_output_and_an_unsplit_record_reads_unknown() {
+    let summary: Summary = serde_json::from_value(serde_json::json!({
+        "skillTokens": {
+            "cached": { "turns": 1, "tokens": 900_100, "cacheTokens": 900_000 },
+            "talkative": { "turns": 1, "tokens": 6000, "cacheTokens": 1000 },
+            "old": { "turns": 1, "tokens": 800_000 },
+        }
+    }))
+    .unwrap();
+    let stages: Vec<StageTally> = serde_json::from_value(serde_json::json!([{
+        "stage": "plan", "inputTokens": 50_300, "outputTokens": 200,
+        "cacheReadTokens": 40_000, "cacheCreateTokens": 10_000,
+        "subagentTokens": 70_000,
+    }]))
+    .unwrap();
+
+    let view = dashboard_view(
+        &summary,
+        1,
+        DashboardExtra {
+            stages: &stages,
+            ..DashboardExtra::default()
+        },
+    );
+    let rows: Vec<String> = view
+        .lines
+        .iter()
+        .filter(|line| {
+            ["cached", "talkative", "old", "plan"]
+                .iter()
+                .any(|name| line.trim_start().starts_with(name))
+        })
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect();
+
+    assert_eq!(
+        rows,
+        [
+            "talkative 1 turns 5000 real 1000 cache n/a",
+            "cached 1 turns 100 real 900.0k cache n/a",
+            "old 1 turns unknown real unknown cache n/a",
+            "plan 0× 0ms 0.0% 0 turns 0ms unknown real unknown cache wait 0ms",
+        ]
+    );
+}
+
+#[test]
 fn the_tasks_section_lists_each_workspace_and_marks_removed_ones() {
     let tasks: Vec<TaskRow> = serde_json::from_str(
         r#"[{"ws":"live","left":2,"blocked":1,"acsMet":1,"acsSkipped":1,"acsOpen":3},
