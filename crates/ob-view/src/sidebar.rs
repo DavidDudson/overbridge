@@ -52,6 +52,8 @@ pub struct WorkspaceIn {
     pub iceboxed: Option<IceboxIn>,
     #[serde(default)]
     pub tasks: Value,
+    #[serde(default)]
+    pub review: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -426,6 +428,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                         .iceboxed
                         .as_ref()
                         .is_some_and(|index| index.blocked.is_some()),
+                    review: work.review.is_some(),
                     state: card.cloned(),
                     group: Some(group),
                     waiting_since,

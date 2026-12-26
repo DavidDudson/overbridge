@@ -1011,7 +1011,8 @@ impl Shell {
 
     /// Unless it is already the one shown.
     fn sync_top(&mut self, cx: &Context<'_, Self>) {
-        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+        self.sync_screen();
+        let Some(ws) = self.controller.panel_workspace().map(str::to_owned) else {
             self.top = None;
             self.top_focused = false;
             return;
@@ -1592,6 +1593,7 @@ impl Shell {
     ) {
         self.cover = Cover::None;
         self.over.full = None;
+        self.controller.turn_to(screen.screen);
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(tab) => {
@@ -1746,6 +1748,12 @@ impl Shell {
         true
     }
 
+    fn active_screen(&self) -> usize {
+        let review = self.controller.workspaces().focused_review();
+
+        screens::active(self.open_tab(), review)
+    }
+
     fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
         let items = SCREENS
             .iter()
@@ -1763,7 +1771,7 @@ impl Shell {
         let help = select.clone();
         let waiting = self.waiting_buttons(cx);
 
-        TitleBar::new(items, screens::active(self.open_tab()), &self.theme)
+        TitleBar::new(items, self.active_screen(), &self.theme)
             .trailing(waiting)
             .on_screen(move |index, window, cx| {
                 let _gone = select.update(cx, |shell, cx| shell.pick_screen(index, window, cx));
@@ -4925,7 +4933,7 @@ impl Shell {
 
     fn header_entries(&self) -> Vec<HeaderEntry> {
         let header = self.header();
-        let focused = self.controller.workspaces().focused().is_some();
+        let focused = self.controller.panel_workspace().is_some();
 
         HeaderAction::ALL
             .into_iter()
@@ -5520,7 +5528,7 @@ impl Shell {
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
-        self.sync_screen();
+        self.sync_top(cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -5564,8 +5572,9 @@ impl Shell {
 
     fn sync_screen(&mut self) {
         let chord = self.controller.awaiting_button();
+        let review = self.controller.workspaces().focused_review();
         self.controller
-            .enter_screen(screens::shown(self.open_tab()));
+            .enter_screen(screens::shown(self.open_tab(), review));
         // A dropped chord takes its prompt with it.
         if chord && !self.controller.awaiting_button() {
             self.notice = None;
@@ -5900,7 +5909,7 @@ impl Shell {
 
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let orchestrating = self.overlay == Overlay::Tab(Tab::Orchestrator);
-        let header = self.header_bar(cx).filter(|_| !orchestrating);
+        let header = self.header_bar(cx);
         let viewport = window.viewport_size();
         let sizes = layout(
             f32::from(viewport.width),
@@ -5927,7 +5936,7 @@ impl Shell {
                 scroll: top.turns_scroll.clone(),
             }
         });
-        let turns = turns.filter(|_| !orchestrating).map(|parts| {
+        let turns = turns.map(|parts| {
             let edge = edge_of(self.turns_focused());
             let budget = drawer_budget(
                 f32::from(viewport.height),
@@ -5949,12 +5958,9 @@ impl Shell {
             )
         });
         let down = self.link.down();
-        let top = prepared
-            .as_ref()
-            .filter(|_| !orchestrating)
-            .map(|(view, note, scroll)| {
-                top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
-            });
+        let top = prepared.as_ref().map(|(view, note, scroll)| {
+            top_view::top(view, note.as_deref(), down, scroll, &self.theme).into_any_element()
+        });
         div()
             .flex_1()
             .min_h_0()
@@ -6486,6 +6492,7 @@ mod tests {
             claims: Vec::new(),
             iceboxed: false,
             blocked: false,
+            review: false,
             group: None,
             waiting_since: None,
             face: ob_gui_api::Face::default(),
@@ -6818,6 +6825,12 @@ mod tests {
         let after_right = shell.read_with(cx, |shell, _| focused(shell));
         cx.simulate_keystrokes("escape");
 
+        // Work lists nothing, so the other screen a card is clicked from is Reviews.
+        shell.update(cx, |shell, cx| {
+            let review = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false,"review":true}]}"#;
+            shell.controller.apply_sidebar(review).expect("reads");
+            cx.notify();
+        });
         let seen: Vec<_> = [false, true]
             .into_iter()
             .map(|compact| {
@@ -6831,11 +6844,11 @@ mod tests {
                     });
                 }
                 shell.update(cx, |shell, cx| {
-                    shell.overlay = Overlay::Tab(Tab::Work);
+                    shell.overlay = Overlay::Tab(Tab::Prs);
                     cx.notify();
                 });
                 cx.run_until_parked();
-                // The Work screen starts with the sidebar collapsed.
+                // The Reviews screen starts with the sidebar collapsed.
                 shell.update(cx, |shell, cx| {
                     shell.controller.toggle_sidebar();
                     cx.notify();

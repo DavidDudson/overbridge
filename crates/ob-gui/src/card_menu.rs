@@ -69,6 +69,7 @@ mod tests {
             }],
             iceboxed,
             blocked: false,
+            review: false,
             group: None,
             waiting_since: None,
             face: Face::default(),

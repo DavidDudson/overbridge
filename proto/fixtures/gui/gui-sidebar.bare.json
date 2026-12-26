@@ -12,6 +12,7 @@
       ],
       "iceboxed": false,
       "blocked": false,
+      "review": true,
       "group": "idle"
     },
     {

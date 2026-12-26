@@ -1,8 +1,8 @@
 //! ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk, LimitWindow, MainCi,
-    MainState, Priority, Progress, ServerFacts, Target,
+    Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk, LimitWindow,
+    Listing, MainCi, MainState, Priority, Progress, ServerFacts, Target,
 };
 use ob_proto::gui::{
     MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
@@ -128,7 +128,8 @@ pub(crate) struct Rail<'a> {
     pub(crate) rest: Vec<(&'a str, Vec<Badge>)>,
 }
 
-pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
+/// Numbers count every card, listed or not, as Alt does.
+pub(crate) fn rail(cards: &[Card], listing: Listing) -> Rail<'_> {
     let mut number = 0_usize;
     let mut plates = Vec::new();
     let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
@@ -138,6 +139,9 @@ pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
             number = number.saturating_add(1);
             number
         });
+        if !listing.admits(card) {
+            continue;
+        }
         // By the card's state, not its heading: a decorator's grouping renames `block`.
         match card.group.as_deref().and_then(Group::from_key) {
             Some(group) if group.block() != Block::NeedsYou => {
@@ -470,6 +474,7 @@ fn card(row: &SidebarRow, prs: Option<&Prs>) -> Card {
         claims: row.repos.iter().map(|claim| claim_of(claim, prs)).collect(),
         iceboxed: row.iceboxed,
         blocked: row.blocked,
+        review: row.review,
         group: row.group.clone(),
         waiting_since: row.waiting_since,
         face: face(row),
@@ -569,7 +574,7 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
 #[cfg(test)]
 mod tests {
     use ob_gui_api::{Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress};
-    use ob_gui_api::{Command, Target};
+    use ob_gui_api::{Command, Listing, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
     use serde_json::json;
@@ -635,6 +640,7 @@ mod tests {
             claims: Vec::new(),
             iceboxed,
             blocked: false,
+            review: false,
             group: Some(group.to_owned()),
             waiting_since: None,
             face: Face::default(),
@@ -656,7 +662,7 @@ mod tests {
             card.block = Some("infra".to_owned());
         }
 
-        let shown = rail(&cards);
+        let shown = rail(&cards, Listing::All);
 
         let plates: Vec<_> = shown
             .plates
@@ -688,6 +694,7 @@ mod tests {
                 claims: Vec::new(),
                 iceboxed: false,
                 blocked: false,
+                review: false,
                 group: Some("waiting-for-input".to_owned()),
                 waiting_since: None,
                 face: Face::default(),
@@ -698,13 +705,41 @@ mod tests {
             })
             .collect();
 
-        let numbers: Vec<_> = rail(&cards)
+        let numbers: Vec<_> = rail(&cards, Listing::All)
             .plates
             .iter()
             .map(|(_, number)| *number)
             .collect();
 
         assert_eq!(numbers[8..], [Some(9), None]);
+    }
+
+    #[test]
+    fn a_card_the_listing_leaves_out_keeps_its_number() {
+        let card = |ws: &str, review| ob_gui_api::Card {
+            ws: ws.to_owned(),
+            activity: Activity::Idle,
+            claims: Vec::new(),
+            iceboxed: false,
+            blocked: false,
+            review,
+            group: None,
+            waiting_since: None,
+            face: Face::default(),
+            block: None,
+            tasks: None,
+            since: None,
+            background: false,
+        };
+        let cards = [card("a", false), card("r", true), card("b", false)];
+
+        let shown: Vec<_> = rail(&cards, Listing::Own)
+            .plates
+            .iter()
+            .map(|(card, number)| (card.ws.as_str(), *number))
+            .collect();
+
+        assert_eq!(shown, [("a", Some(1)), ("b", Some(3))]);
     }
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
@@ -849,6 +884,7 @@ mod tests {
             claims: Vec::new(),
             iceboxed: false,
             blocked: false,
+            review: false,
             group: Some(group.to_owned()),
             waiting_since: since,
             face: Face::default(),

@@ -449,6 +449,7 @@ fn workspace_cards(theme: &Theme) -> Vec<AnyElement> {
         claims: Vec::new(),
         iceboxed: false,
         blocked: false,
+        review: false,
         group: Some(group.key().to_owned()),
         waiting_since: None,
         face: Face {

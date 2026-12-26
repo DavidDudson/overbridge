@@ -457,6 +457,10 @@
           },
           "type": "array"
         },
+        "review": {
+          "description": "The workspace reviews someone's PR.",
+          "type": "boolean"
+        },
         "state": {
           "anyOf": [
             {

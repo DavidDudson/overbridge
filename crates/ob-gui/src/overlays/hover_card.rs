@@ -347,6 +347,7 @@ mod tests {
             claims,
             iceboxed: false,
             blocked: false,
+            review: false,
             group: Some("burning-tokens".to_owned()),
             waiting_since: None,
             since: None,
