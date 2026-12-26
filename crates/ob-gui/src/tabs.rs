@@ -450,6 +450,20 @@ mod tests {
     }
 
     #[test]
+    fn a_runs_read_fills_the_perf_view_that_shows_it() {
+        let mut tabs = Tabs::default();
+        tabs.perf().show(PerfView::CheckRuns);
+        let key = tabs.perf_shown().runs_key();
+        let runs = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
+
+        let wanted = [Tab::Perf, Tab::Checks].map(|tab| tabs.wants(&key, Some(tab)));
+        tabs.apply(&key, Ok(runs.to_owned()));
+        let rows = tabs.perf_shown().table().map(|table| table.rows.len());
+
+        assert_eq!((wanted, rows), ([true, false], Some(2)));
+    }
+
+    #[test]
     fn the_checks_tab_reads_the_view_its_keys_chose_and_ignores_a_late_read_of_another() {
         let mut tabs = Tabs::default();
         let queue = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
