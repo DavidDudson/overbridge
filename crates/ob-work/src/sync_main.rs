@@ -75,35 +75,45 @@ impl Facts {
     }
 }
 
-fn remote_tip(repo: &dyn Repo, branch: &str) -> Option<Option<String>> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Found {
+    Unknown,
+    Nothing,
+    Commit(String),
+}
+
+fn remote_tip(repo: &dyn Repo, branch: &str) -> Found {
     let name = format!("refs/heads/{branch}");
     let listed = repo.git(&["ls-remote", "--heads", "origin", &name]);
 
     if !listed.ok {
-        return None;
+        return Found::Unknown;
     }
 
     if listed.stdout.is_empty() {
-        return Some(None);
+        return Found::Nothing;
     }
 
     if !repo.git(&["fetch", "origin", branch]).ok {
-        return None;
+        return Found::Unknown;
     }
     let tracking = format!("refs/remotes/origin/{branch}");
     let tip = repo.git(&["rev-parse", "--verify", &tracking]);
 
-    tip.ok.then_some(Some(tip.stdout))
+    if tip.ok {
+        Found::Commit(tip.stdout)
+    } else {
+        Found::Unknown
+    }
 }
 
-fn only_mine(repo: &dyn Repo, email: &str, origin: &str, tip: Option<&str>) -> bool {
-    let Some(tip) = tip else { return true };
+fn only_mine(repo: &dyn Repo, email: &str, origin: &str, tip: &str) -> bool {
     let log = repo.git(&["log", "--format=%ae", &format!("{origin}..{tip}")]);
 
     !email.is_empty() && log.ok && log.stdout.lines().all(|author| author == email)
 }
 
-fn old_base(repo: &dyn Repo, email: &str, origin: &str) -> Option<Option<String>> {
+fn old_base(repo: &dyn Repo, email: &str, origin: &str) -> Found {
     let range = format!("{origin}..HEAD");
     let log = repo.git(&[
         "log",
@@ -115,35 +125,39 @@ fn old_base(repo: &dyn Repo, email: &str, origin: &str) -> Option<Option<String>
     ]);
 
     if !log.ok || email.is_empty() {
-        return None;
+        return Found::Unknown;
     }
 
-    Some(
-        log.stdout
-            .lines()
-            .map_while(|line| line.split_once(' ').filter(|(_, author)| *author != email))
-            .last()
-            .map(|(sha, _)| sha.to_owned()),
-    )
+    log.stdout
+        .lines()
+        .map_while(|line| line.split_once(' ').filter(|(_, author)| *author != email))
+        .last()
+        .map_or(Found::Nothing, |(sha, _)| Found::Commit(sha.to_owned()))
 }
 
 fn facts(repo: &dyn Repo, branch: &str, origin: &str, configured_rebase: bool) -> Facts {
     let email = repo.git(&["config", "user.email"]).stdout;
     let remote = remote_tip(repo, branch);
     let base = old_base(repo, &email, origin);
-    let mine = remote
-        .as_ref()
-        .is_some_and(|tip| only_mine(repo, &email, origin, tip.as_deref()));
-    let replayed = remote.as_ref().is_some_and(|tip| {
-        tip.as_deref()
-            .is_none_or(|tip| repo.git(&["merge-base", "--is-ancestor", tip, "HEAD"]).ok)
-    });
+    let (mine, replayed) = match &remote {
+        Found::Unknown => (false, false),
+        Found::Nothing => (true, true),
+        Found::Commit(tip) => (
+            only_mine(repo, &email, origin, tip),
+            repo.git(&["merge-base", "--is-ancestor", tip, "HEAD"]).ok,
+        ),
+    };
+    let unstacked = base == Found::Nothing;
+    let old_base_tip = match base {
+        Found::Commit(tip) => Some(tip),
+        Found::Unknown | Found::Nothing => None,
+    };
 
     Facts {
         only_mine: mine,
-        stale_base: matches!(base, Some(Some(_))),
-        safe_to_force: configured_rebase && mine && replayed && base == Some(None),
-        old_base_tip: base.flatten(),
+        stale_base: old_base_tip.is_some(),
+        safe_to_force: configured_rebase && mine && replayed && unstacked,
+        old_base_tip,
     }
 }
 
@@ -411,7 +425,11 @@ fn configured_rebase(
 /// `sync-main` with its arguments after the command word.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let check = args.contains(&"--check");
-    let words: Vec<&str> = args.iter().copied().filter(|arg| *arg != "--check").collect();
+    let words: Vec<&str> = args
+        .iter()
+        .copied()
+        .filter(|arg| *arg != "--check")
+        .collect();
     let asked_rebase = match words.as_slice() {
         [] => None,
         ["--merge"] => Some(false),
@@ -581,7 +599,7 @@ mod tests {
             sync(self, "main", ask).json()
         }
 
-        fn commit_as(&self, dir: &Path, file: &str, author: &str) {
+        fn commit_as(dir: &Path, file: &str, author: &str) {
             std::fs::write(dir.join(file), file).unwrap();
             git(dir, &["add", "-A"]);
             git(dir, &["commit", "-q", "-m", file, "--author", author]);
@@ -640,7 +658,9 @@ mod tests {
     fn nothing_new_on_the_default_branch_is_current() {
         assert_eq!(
             World::new(0).sync(false),
-            json(r#"{"status":"current","defaultBranch":"main","behind":0,"onlyMine":true,"staleBase":false,"safeToForce":false}"#)
+            json(
+                r#"{"status":"current","defaultBranch":"main","behind":0,"onlyMine":true,"staleBase":false,"safeToForce":false}"#
+            )
         );
     }
 
@@ -651,7 +671,9 @@ mod tests {
 
         assert_eq!(
             world.sync(false),
-            json(r#"{"status":"merged","defaultBranch":"main","behind":1,"onlyMine":true,"staleBase":false,"safeToForce":false}"#)
+            json(
+                r#"{"status":"merged","defaultBranch":"main","behind":1,"onlyMine":true,"staleBase":false,"safeToForce":false}"#
+            )
         );
         assert_eq!(
             world
@@ -737,7 +759,7 @@ mod tests {
 
         git(&world.other, &["fetch", "-q", "origin"]);
         git(&world.other, &["checkout", "-q", "feat/x"]);
-        world.commit_as(&world.other, "theirs.txt", "o <o@x>");
+        World::commit_as(&world.other, "theirs.txt", "o <o@x>");
         git(&world.other, &["push", "-q", "origin", "feat/x"]);
 
         assert_eq!(flags(&world.checked()), [false, false, false]);
@@ -747,7 +769,7 @@ mod tests {
     fn another_persons_commit_under_ones_own_is_a_stale_base() {
         let world = World::new(0);
         git(&world.work, &["checkout", "-q", "-B", "feat/x", "main"]);
-        world.commit_as(&world.work, "theirs.txt", "o <o@x>");
+        World::commit_as(&world.work, "theirs.txt", "o <o@x>");
         let theirs = world.git(&["rev-parse", "HEAD"]).stdout;
         commit(&world.work, "mine.txt", "mine\n");
 
@@ -765,9 +787,12 @@ mod tests {
         let cut_off = World::new(0);
 
         assert_eq!(flags(&nameless.checked()), [false, false, false]);
-        assert_eq!(remote_tip(&cut_off, "feat/x"), Some(None));
-        git(&cut_off.work, &["remote", "set-url", "origin", "/nonexistent"]);
-        assert_eq!(remote_tip(&cut_off, "feat/x"), None);
+        assert_eq!(remote_tip(&cut_off, "feat/x"), Found::Nothing);
+        git(
+            &cut_off.work,
+            &["remote", "set-url", "origin", "/nonexistent"],
+        );
+        assert_eq!(remote_tip(&cut_off, "feat/x"), Found::Unknown);
     }
 
     #[test]
