@@ -1,0 +1,17 @@
+{
+  "workspaces": [],
+  "limits": {
+    "fiveHour": {
+      "pct": 40,
+      "resetsAt": 1760009000000,
+      "risk": "medium",
+      "projected": 80
+    },
+    "weekly": {
+      "pct": 61,
+      "resetsAt": 1760302400000,
+      "risk": "low"
+    }
+  },
+  "serverVersion": "1.2.3"
+}

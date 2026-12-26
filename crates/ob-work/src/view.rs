@@ -30,6 +30,9 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
         .unwrap_or(serde_json::Value::Null);
 
     let mut settings = Settings::of(&config);
+    if settings.working_hours.is_some() {
+        settings.offset_min = ob_history_native::local_offset_min();
+    }
     settings.worklist = held_worklist(server).map(std::sync::Arc::new);
 
     settings.lists = held_lists(server);

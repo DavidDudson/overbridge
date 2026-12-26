@@ -609,6 +609,12 @@ pub struct LimitWindow {
     pub pct: u64,
     /// Epoch ms the window resets.
     pub resets_at: u64,
+    /// How likely the window is to run out before it resets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<LimitRisk>,
+    /// The share projected at reset, which may pass 100; absent early in the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected: Option<u64>,
 }
 
 /// Claude's usage limits; a window is absent without a fresh reading of it, or once it has reset.
@@ -619,6 +625,14 @@ pub struct UsageLimits {
     pub five_hour: Option<LimitWindow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weekly: Option<LimitWindow>,
+}
+
+wire_enum! {
+    LimitRisk {
+        Low => "low",
+        Medium => "medium",
+        High => "high",
+    }
 }
 
 wire_enum! {

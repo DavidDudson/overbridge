@@ -13,7 +13,7 @@ use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{MainState, ServerFacts, Theme, Token};
+use ob_gui_api::{LimitRisk, MainState, ServerFacts, Theme, Token};
 use ob_proto::gui::{Apps, Components, RunStatus};
 use ob_proto::identity::BuildId;
 use ob_units::{Duration as Span, Millis};
@@ -43,11 +43,22 @@ const fn mark(state: MainState) -> (Mark, Token) {
     }
 }
 
+const fn spent_token(risk: Option<LimitRisk>) -> Token {
+    match risk {
+        Some(LimitRisk::Low) => Token::StatusDone,
+        Some(LimitRisk::Medium) => Token::StatusAttention,
+        Some(LimitRisk::High) => Token::StatusFailed,
+        None => Token::Ink,
+    }
+}
+
 /// The reset time is epoch ms.
 pub(crate) struct Limit {
     pub(crate) name: SharedString,
     pub(crate) percent: u8,
     pub(crate) resets_at: u64,
+    pub(crate) risk: Option<LimitRisk>,
+    pub(crate) projected: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -95,6 +106,8 @@ pub(crate) fn limits(facts: &ServerFacts, now: u64) -> Vec<Limit> {
                     name: name.into(),
                     percent: u8::try_from(window.pct).unwrap_or(100),
                     resets_at: window.resets_at,
+                    risk: window.risk,
+                    projected: window.projected,
                 })
         })
         .collect()
@@ -120,7 +133,7 @@ fn event_tip(age: Option<Duration>) -> String {
     }
 }
 
-fn limit_tip(name: &str, percent: u8, resets_at: u64, now: u64) -> String {
+fn limit_tip(name: &str, percent: u8, resets_at: u64, projected: Option<u64>, now: u64) -> String {
     let left = Duration::from_millis(resets_at.saturating_sub(now));
     let reset = if left.as_secs() == 0 {
         "resets now".to_owned()
@@ -128,7 +141,12 @@ fn limit_tip(name: &str, percent: u8, resets_at: u64, now: u64) -> String {
         format!("resets in {}", spelled(left))
     };
 
-    format!("{name} limit: {percent}% used, {reset}")
+    let tip = format!("{name} limit: {percent}% used, {reset}");
+
+    match projected {
+        Some(projected) => format!("{tip}, projected {projected}% by then"),
+        None => tip,
+    }
 }
 
 pub(crate) fn epoch_ms() -> u64 {
@@ -208,8 +226,8 @@ impl Draw {
         }
     }
 
-    fn ring(&self, percent: u8) -> impl IntoElement + use<> {
-        let spent = self.colour(Token::Ink);
+    fn ring(&self, percent: u8, risk: Option<LimitRisk>) -> impl IntoElement + use<> {
+        let spent = self.colour(spent_token(risk));
         let left = self.colour(Token::Line);
         let end = f32::from(percent.min(100)) / 100.0 * TAU;
         canvas(
@@ -291,10 +309,16 @@ impl RenderOnce for StatusBar {
             let id = SharedString::from(format!("status-limit-{}", limit.name));
             let item = draw
                 .item(id, None)
-                .child(draw.ring(limit.percent))
+                .child(draw.ring(limit.percent, limit.risk))
                 .child(limit.name.clone());
             draw.tipped(item, move || {
-                limit_tip(&limit.name, limit.percent, limit.resets_at, epoch_ms())
+                limit_tip(
+                    &limit.name,
+                    limit.percent,
+                    limit.resets_at,
+                    limit.projected,
+                    epoch_ms(),
+                )
             })
         });
         Bar::new()
@@ -352,11 +376,11 @@ mod tests {
                 "Last event 2m ago",
             ),
             (
-                limit_tip("5h", 43, 7_830_000, 0),
-                "5h limit: 43% used, resets in 2h10m",
+                limit_tip("5h", 43, 7_830_000, Some(61), 0),
+                "5h limit: 43% used, resets in 2h10m, projected 61% by then",
             ),
             (
-                limit_tip("Week", 9, 1_000, 2_000),
+                limit_tip("Week", 9, 1_000, None, 2_000),
                 "Week limit: 9% used, resets now",
             ),
         ];
@@ -371,10 +395,14 @@ mod tests {
             five_hour: Some(LimitWindow {
                 pct: 9,
                 resets_at: 5,
+                risk: None,
+                projected: None,
             }),
             weekly: Some(LimitWindow {
                 pct: 43,
                 resets_at: 7,
+                risk: None,
+                projected: None,
             }),
             ..ServerFacts::default()
         };
@@ -392,6 +420,19 @@ mod tests {
 
         assert_eq!(running_apps(body), Some(2));
         assert_eq!(running_apps("not json"), None);
+    }
+
+    #[test]
+    fn a_ring_is_coloured_by_its_risk() {
+        let cases = [
+            (Some(LimitRisk::Low), Token::StatusDone),
+            (Some(LimitRisk::Medium), Token::StatusAttention),
+            (Some(LimitRisk::High), Token::StatusFailed),
+            (None, Token::Ink),
+        ];
+        for (risk, expected) in cases {
+            assert_eq!(spent_token(risk), expected, "{risk:?}");
+        }
     }
 
     #[test]

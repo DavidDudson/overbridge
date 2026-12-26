@@ -154,6 +154,19 @@ pub(crate) fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
+/// The root config's view settings, with the local offset where working hours need it. The offset
+/// is read once per process, as the sidebar does.
+fn view_settings(root: &Path) -> Settings {
+    static OFFSET_MIN: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+
+    let mut settings = Settings::of(&root_config(root));
+    if settings.working_hours.is_some() {
+        settings.offset_min = *OFFSET_MIN.get_or_init(ob_history_native::local_offset_min);
+    }
+
+    settings
+}
+
 /// Null when there is no root `config.yml` or it does not parse (`config show` says why).
 fn root_config(root: &Path) -> Value {
     std::fs::read_to_string(root.join("config.yml"))
@@ -253,7 +266,7 @@ pub(crate) async fn read(handle: &ViewHandle, rest: &str, tops: Tops) -> Option<
             alive: &pid_alive,
         };
 
-        let mut settings = Settings::of(&root_config(&root));
+        let mut settings = view_settings(&root);
         settings.tops = tops;
         let mut model = view_with(&meta, &rest, probe, &settings, &|rows| {
             facts_of(&root, rows)
@@ -298,7 +311,7 @@ pub(crate) async fn answer(
             _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
             _ => {
-                let mut settings = Settings::of(&root_config(&root));
+                let mut settings = view_settings(&root);
                 settings.worklist = worklist;
                 settings.lists = lists;
                 settings.tops = tops;
