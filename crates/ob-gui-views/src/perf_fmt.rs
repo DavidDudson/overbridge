@@ -29,6 +29,11 @@ pub(crate) fn duration(ms: f64) -> String {
     )
 }
 
+/// A token count split from a total, `unknown` when the record could not be split.
+pub(crate) fn split_tokens(count: Option<f64>) -> String {
+    count.map_or_else(|| "unknown".to_owned(), tokens)
+}
+
 pub(crate) fn tokens(count: f64) -> String {
     if count >= 1e6 {
         format!("{}M", tenths(count / 1e6))

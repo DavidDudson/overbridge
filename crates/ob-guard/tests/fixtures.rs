@@ -88,6 +88,11 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
             .and_then(|name| name.get("loaded"))
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        gh_issue: ctx_json
+            .get("nextMajor")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            .into(),
         gh_nudge: ctx_json.get("ghNudge").map_or(GhNudge::Off, |nudge| {
             GhNudge::Record(Nudge {
                 dir: store_dir.to_path_buf(),

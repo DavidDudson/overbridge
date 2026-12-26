@@ -13,6 +13,8 @@ publish.workspace = true
 name = "ob_cli"
 
 [dependencies]
+ob-argv = { path = "../ob-argv" }
+ob-automation = { path = "../ob-automation" }
 ob-ids = { path = "../ob-ids" }
 jiff.workspace = true
 ob-config = { path = "../ob-config" }
@@ -22,9 +24,11 @@ ob-meter = { path = "../ob-meter" }
 ob-proc = { path = "../ob-proc" }
 ob-prlist = { path = "../ob-prlist" }
 ob-proto = { path = "../ob-proto" }
+ob-section = { path = "../ob-section" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-state = { path = "../ob-state" }
+ob-units = { path = "../ob-units" }
 regress.workspace = true
 serde.workspace = true
 serde_json.workspace = true

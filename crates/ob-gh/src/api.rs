@@ -143,7 +143,7 @@ pub fn parse_reply(body: &str) -> Result<GhReply, String> {
 /// # Errors
 /// GitHub cannot be reached (no token, no network), or the request's problem.
 pub async fn read_locally(result: &GhRequest) -> Result<GhReply, String> {
-    let gate = Arc::new(RateGate::new(system_clock()));
+    let gate = Arc::new(RateGate::for_process(system_clock()));
     let client = GhClient::connect(ClientConfig::default(), Arc::clone(&gate))
         .await
         .map_err(|entry| entry.to_string())?;

@@ -298,6 +298,10 @@ pub(crate) fn read_prs(
         gh.env("PATH", path);
     }
     let done = ob_spawn::capture(&mut gh, root_limits(&ctx.env.root).gh).ok()?;
+    ob_meter::gh::ran(
+        &["api", "graphql"],
+        (!done.success).then_some(done.stderr.as_str()),
+    );
     let reply = serde_json::from_str::<Value>(&done.stdout).ok()?;
 
     parse_items(&reply, slug, numbers)

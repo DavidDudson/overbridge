@@ -1,6 +1,7 @@
 //! The receipts manifest: what a pull request has to prove, and the files that prove it. The rules here are the gate: an
 //! entry with missing or weak evidence is a gap.
 
+use ob_state::{BenchmarkFacts, ReceiptFacts};
 use serde::Deserialize;
 
 /// Runs each side of a benchmark needs.
@@ -99,6 +100,56 @@ impl Metric {
 
     const fn short(&self) -> bool {
         self.before.len() < MIN_RUNS || self.after.len() < MIN_RUNS
+    }
+}
+
+impl Manifest {
+    /// What the manifest owes and holds, for the workspace's step list.
+    pub(super) fn facts(&self) -> ReceiptFacts {
+        let count = |wanted: &dyn Fn(&Receipt) -> bool| {
+            u32::try_from(self.receipts.iter().filter(|each| wanted(each)).count())
+                .unwrap_or(u32::MAX)
+        };
+        let is_capture = |each: &Receipt| matches!(each.kind, Kind::Screenshot | Kind::Recording);
+
+        ReceiptFacts {
+            entries: count(&|_| true),
+            captures: count(&is_capture),
+            captured: count(&|each| {
+                is_capture(each) && each.waived.is_none() && each.after.is_some()
+            }),
+            waived: count(&|each| is_capture(each) && each.waived.is_some()),
+            benchmark: self.benchmark(),
+            published_at: None,
+        }
+    }
+
+    fn benchmark(&self) -> Option<BenchmarkFacts> {
+        let owed: Vec<&Receipt> = self
+            .receipts
+            .iter()
+            .filter(|each| each.kind == Kind::Perf)
+            .collect();
+        let first = owed.first()?;
+        let active: Vec<&Metric> = owed
+            .iter()
+            .filter(|each| each.waived.is_none())
+            .flat_map(|each| &each.metrics)
+            .collect();
+        let all = |runs: fn(&Metric) -> &[f64]| {
+            !active.is_empty() && active.iter().all(|metric| runs(metric).len() >= MIN_RUNS)
+        };
+
+        Some(BenchmarkFacts {
+            started: active.iter().any(|metric| !metric.before.is_empty()),
+            before: all(|metric| &metric.before),
+            after: all(|metric| &metric.after),
+            baseline_at: None,
+            waived: first
+                .waived
+                .clone()
+                .filter(|_| owed.iter().all(|each| each.waived.is_some())),
+        })
     }
 }
 

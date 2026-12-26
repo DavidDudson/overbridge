@@ -77,6 +77,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
         let cfg = config::load(&config_file);
         let (native, native_allow) = orchestrator_native(&cfg);
         let ctx = OrchCtx {
+            gh_issue: ob_proc::next_major().into(),
             root: root.clone(),
             plans_dir: meta.join("orchestration").join("plans"),
             home,
@@ -134,6 +135,7 @@ pub fn decide(input: &hook::Input, vars: &dyn Vars, now_ms: u64) -> Decision {
                 native: cfg.native,
                 native_allow: cfg.native_allow,
                 native_loaded: mcp_loaded(&meta, &ws),
+                gh_issue: ob_proc::next_major().into(),
                 gh_nudge: if cfg.gh_nudge {
                     GhNudge::Record(crate::gh_nudge::Nudge {
                         dir: meta.join("gh-nudge"),

@@ -1,6 +1,6 @@
 //! The PTY seam, so tests run with no process.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, Write};
 
 use crate::error::Failure;
 use crate::spec::{Size, Spawn};
@@ -34,7 +34,8 @@ pub trait Waiter: Send {
 
 pub struct Spawned {
     pub pid: Option<u32>,
-    pub reader: Box<dyn Read + Send>,
+    /// Each filled buffer reaches clients as one chunk.
+    pub reader: Box<dyn BufRead + Send>,
     pub writer: Box<dyn Write + Send>,
     pub control: Box<dyn Control>,
     pub waiter: Box<dyn Waiter>,

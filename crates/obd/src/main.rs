@@ -163,6 +163,8 @@ async fn main() -> anyhow::Result<ExitCode> {
         )))
         .init();
 
+    ob_meter::gh::init("obd", &obd::files::meta_dir(&cfg.root));
+
     // an upgrade replaces the binary's path, so its absence says this daemon is old
     cfg.worker_file = std::env::current_exe().ok();
     cfg.passes = own_passes(&cli.own_passes)?;

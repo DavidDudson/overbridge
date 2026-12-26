@@ -8,6 +8,7 @@ Run as tool calls in one script. Big replies are saved to a file: read it with `
 
 ```text
 mcp__overbridge__history {"hours": "168", "by": "total"}     # time split, tools, bash classes, skills, checks, groups, tokens, compaction, subagents
+mcp__overbridge__history {"by": "capacity"}                    # active workspaces each repo runs well (ideal, max, wait by count)
 mcp__overbridge__history {"hours": "168", "by": "queue"}     # check-queue wait by cause (queue, headOfLine, heavy, cpu, memory), per hour, maxParallel
 mcp__overbridge__history {"hours": "168", "by": "context"}   # context added per tool and per load source (skill/agent listings, memory, nested rules, hooks)
 mcp__overbridge__history {"hours": "168", "by": "commands"}  # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
@@ -22,7 +23,7 @@ Pull the rest only when a signal points there:
 - `--by blocked`, `--by retries`.
 - `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
 
-Also `--by jobs` (background jobs: cpu, children, gh calls), `--by scripts`, `--by patterns`, `--by output`, `--by denials`, `--by repo`, `--by prs`. Bash history keeps a program and, for task runners, the task; check runs keep the whole line in `fulls`. The Turns pane (`t`) shows turn categories live. State the window. No history: say so and stop.
+Also `--by jobs` (background jobs: cpu, children, gh calls), `--by gh` (GitHub requests and points per caller and resource), `--by scripts`, `--by patterns`, `--by output`, `--by denials`, `--by repo`, `--by prs`. Bash history keeps a program and, for task runners, the task; check runs keep the whole line in `fulls`. The Turns pane (`t`) shows turn categories live. State the window. No history: say so and stop.
 
 ## 2. Where the time went
 

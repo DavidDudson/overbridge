@@ -21,23 +21,27 @@ use crate::report::{
 };
 use crate::store::{Files, Logs};
 use crate::{
-    asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
+    asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, spend,
+    usage_view,
 };
-use crate::{perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
+use crate::{
+    capacity, perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary,
+};
 
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 28] = [
+const VIEWS: [&str; 30] = [
     "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
-    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns",
-    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks", "",
+    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context", "patterns",
+    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks", "capacity", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 19] = [
+const PORTED: [&str; 21] = [
     "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs",
-    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
+    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks", "gh",
+    "capacity",
 ];
 
 /// The usage gap when no deps file says otherwise.
@@ -310,6 +314,22 @@ fn by_calls(
     out
 }
 
+/// `--by gh`: GitHub requests and points per caller and resource.
+fn by_gh(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
+    let rows = spend::rows(env.logs, since);
+    let mut out = Printed::default();
+    if opts.ws.is_some() {
+        out.err
+            .push_str("the GitHub spend ledger records no workspace: showing all of them\n");
+    }
+    if opts.json {
+        out.out = format!("{}\n", pretty(&spend::to_json(&rows)));
+    } else {
+        lines(&mut out.out, &spend::lines(&rows));
+    }
+    out
+}
+
 /// `--by jobs`: per-job time from the job history the server writes.
 fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let names = opts
@@ -395,6 +415,7 @@ fn by_skills(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since
                 model.insert("name".to_owned(), Value::String((*name).to_owned()));
                 model.insert("turns".to_owned(), num(key.turns));
                 model.insert("tokens".to_owned(), num(key.tokens));
+                model.insert("cacheTokens".to_owned(), num(key.cache_tokens));
                 model.insert("output".to_owned(), num(key.output));
                 model.insert("usd".to_owned(), num(key.usd));
                 model.insert("priced".to_owned(), num(key.priced));
@@ -632,6 +653,30 @@ fn by_records(
     out
 }
 
+/// `--by capacity`: how many workspaces each repo runs well. It always reads every workspace, and saves what it shows.
+fn by_capacity(opts: &Options, env: &Env<'_>) -> Result<Printed, HistoryError> {
+    let all = read(env, None, env.now - capacity::HISTORY_MS)?;
+    let report = capacity::compute(&all, env.now);
+    let mut out = Printed::default();
+
+    if let Err(fault) = capacity::save(env.meta, &report) {
+        out.err = format!("overbridge: {fault}\n");
+    }
+    if opts.json {
+        out.out = format!("{}\n", pretty(&report));
+    } else {
+        let text = capacity::lines(&report);
+
+        if text.is_empty() {
+            out.out.push_str("no check runs in the last 7 days\n");
+        } else {
+            lines(&mut out.out, &text);
+        }
+    }
+
+    Ok(out)
+}
+
 /// `--idle`: the claimed workspaces with no turn in `perf.idle-days` days.
 fn idle_view(opts: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
     let last = |ws: &str| {
@@ -736,6 +781,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     let since = opts
         .hours
         .map_or(0.0, |head| (-head).mul_add(3_600_000.0, env.now));
+    if by == Some("gh") {
+        return Ok(Ran::Printed(by_gh(opts, env, since)));
+    }
     if by == Some("jobs") {
         return Ok(Ran::Printed(by_jobs(opts, env, since)));
     }
@@ -747,6 +795,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     }
     if matches!(by, Some("usage" | "machine")) {
         return Ok(Ran::Printed(by_usage(opts, env, since)));
+    }
+    if by == Some("capacity") {
+        return Ok(Ran::Printed(by_capacity(opts, env)?));
     }
     let all = read(env, opts.ws.as_deref(), since)?;
     if by == Some("prs") {

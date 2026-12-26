@@ -69,7 +69,7 @@ git diff && git diff --cached
 
 With `item` set, read it for the PR's acceptance criteria and links. `mcp__overbridge__item_view {"id": "<id>"}` gives `{id,title,url}`. The body and comments come from the provider's CLI, picked by `mcp__overbridge__config_get {"key": "project-management.name"}`:
 
-- `github`: `gh issue view <id> --comments`
+- `github`: `overbridge gh issues <id> --body --comments`
 - `jira`: `jira issue view <id> --comments 20`
 
 Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no closing line.

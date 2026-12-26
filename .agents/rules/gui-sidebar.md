@@ -4,6 +4,9 @@ paths:
   - "crates/ob-gui/src/rail.rs"
   - "crates/ob-gui/src/fleet*.rs"
   - "crates/ob-gui/src/workspace_card.rs"
+  - "crates/ob-gui/src/step_list.rs"
+  - "crates/ob-gui/src/overlays/hover_card.rs"
+  - "crates/ob-gui/src/top_view.rs"
   - "crates/ob-gui/src/workspace_list.rs"
   - "crates/ob-gui/src/card_menu.rs"
   - "crates/ob-gui/src/agent_card.rs"
@@ -25,3 +28,4 @@ paths:
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
 - Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
+- Draw a workspace's steps only with `step_list.rs` (the card's meter, the hover card's and ticket pane's rows); a state is a shape as well as a colour. A card with steps draws no stage track. List no step the work does not owe.

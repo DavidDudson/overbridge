@@ -9,6 +9,7 @@ paths:
 - A pane carries out nothing itself. It queues an intent (`take_intent`, `take_target`, `take_reply`, `take_diff`, `take_copy`) for the shell to run.
 - `GET /view/held/<ws>` is a review workspace's held findings; re-read it on `held:<ws>`, `review` and `prlist:reviews`. Leave `newCommits` absent unless the reviews list or the environment says so.
 - A view reads `GET /view/<path>` and re-reads it only on an `event: changed` frame, never on a timer. Refuse a workspace name containing `/` in a `ViewKey` or refresh path.
+- Keep `LEVELS` in `matches.rs` in step with what `ob-cli`'s work list reads take from Jira and GitHub.
 - `confirm` of a request decision refuses under an agent and when nothing was picked. It also refuses when the request is gone, decided, expired or has another digest than the one shown.
 - Keep `stage_of` in `crates/ob-gui-views/src/prs.rs` in step with `stage_of` in `crates/ob-prs-cmd/src/stage.rs`.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.

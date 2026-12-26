@@ -78,6 +78,7 @@ pub use notif::{
     NotifAnswer, NotifSource, NotifState, NotifVerdict, WatchKeys, judge_notifs, probe_notifs,
     read_notif_state, write_notif_state,
 };
+pub(crate) use ob_meter::gh::is_rate_limited;
 pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
     parse_batch, settled, ttl_for,
@@ -100,7 +101,6 @@ pub use query::{
     Parsed, SearchResult, build_items_query, map_item, parse_heads, parse_items, parse_search,
     search_text,
 };
-pub(crate) use rate::is_rate_limited;
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
 pub use reply_error::ReplyError;
 pub use review_rows::{read_reviews, review_query};

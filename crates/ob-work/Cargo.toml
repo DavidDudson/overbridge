@@ -25,6 +25,8 @@ ob-diff = { path = "../ob-diff" }
 ob-glob = { path = "../ob-glob" }
 ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
+ob-meter = { path = "../ob-meter" }
+ob-state = { path = "../ob-state" }
 ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }

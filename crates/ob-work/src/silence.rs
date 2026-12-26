@@ -629,7 +629,7 @@ fn local_scan(
 
     runtime
         .block_on(tokio::time::timeout(SCAN_TIMEOUT, async {
-            let gate = std::sync::Arc::new(RateGate::new(system_clock()));
+            let gate = std::sync::Arc::new(RateGate::for_process(system_clock()));
             let gh = GhClient::connect(ClientConfig::default(), gate)
                 .await
                 .map_err(|event| user_failed(&event))?;

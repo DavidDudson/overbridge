@@ -19,3 +19,7 @@ paths:
 - Add a Perf view's content in `perf_pane.rs` and its list entry in `GROUPS`. A view listing `Perf` rows is an arm of `History` in `perf_history.rs`.
 - Move and kill queued checks only with the `check-move` and `check-kill` actions (`ob check-queue`, refused under an agent). `ob-checks` owns the queue order; offer a move only while the table is in queue order, and a kill only after a confirmation.
 - Build the Perf models (`ob_proto::gui::perf`) in `ob_perf::gui`, not `ob-view`, so their order and figures are the pane's own. `obd`'s `perf_view.rs` serves them.
+- Send where overbridge acts on load (`PerfMachine.thresholds`) from obd (`perf_thresholds.rs`), read from the root config; a pane never reads config. A new level is a row there.
+- Show real tokens (input plus output) apart from cache tokens, never one "tokens" sum. Split a recorded total only with its cache part (`real_part` in `ob_proto::gui::perf`), and show `unknown` without it.
+- Decide what marks a Perf row (its problem and filter chips) in `ob_perf`'s `marks.rs`, and send it as `PerfMarks`; a pane filters on the marks and judges no threshold itself.
+- Check runs is the exception: it reads `/view/checks/runs/<window>` and marks a run slow in the pane (`perf_runs.rs`), since a key steps that threshold. Read it whenever the Perf tab is open: the view list counts its problems.
