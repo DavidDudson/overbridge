@@ -5050,6 +5050,7 @@ dependencies = [
  "ob-life",
  "ob-lsp",
  "ob-mcp",
+ "ob-migrate",
  "ob-mods",
  "ob-mux",
  "ob-perf-cmd",
@@ -5847,10 +5848,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-migrate"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-fs",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-mods"
 version = "0.1.0-dev"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-gh",
  "ob-spawn",
  "ob-ws",
@@ -5858,6 +5871,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 

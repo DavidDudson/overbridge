@@ -1,0 +1,160 @@
+//! The GitHub release archive: find the latest, download, verify and swap it into an install folder.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value;
+use sha2::{Digest as _, Sha256};
+
+use crate::deps::Deps;
+use crate::fail::{Fail, Res};
+use crate::upgrade::stdout_of;
+
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
+
+/// What an archive holds. The binaries are files; the plugins are a folder beside them.
+const PARTS: [&str; 4] = ["ob", "obd", "ob-hook", "share/overbridge"];
+
+/// The release target of this build.
+fn target() -> Res<&'static str> {
+    match (std::env::consts::ARCH, std::env::consts::OS) {
+        ("x86_64", "linux") => Ok("x86_64-linux"),
+        ("aarch64", "linux") => Ok("aarch64-linux"),
+        ("aarch64", "macos") => Ok("aarch64-darwin"),
+        (arch, os) => Err(Fail(format!(
+            "no release archive is built for {arch}-{os}. Build from source: {REPOSITORY}"
+        ))),
+    }
+}
+
+/// The newest release that is not a pre-release.
+pub(crate) fn latest(deps: &Deps<'_>) -> Res<String> {
+    let api = REPOSITORY.replace("//github.com/", "//api.github.com/repos/");
+    let url = format!("{api}/releases/latest");
+    let body = stdout_of(deps, &["curl", "-fsSL", &url])?;
+
+    serde_json::from_str::<Value>(&body)
+        .ok()
+        .and_then(|release| {
+            release
+                .get("tag_name")?
+                .as_str()
+                .map(|tag| tag.trim_start_matches('v').to_owned())
+        })
+        .ok_or_else(|| Fail(format!("{url} named no release")))
+}
+
+fn io_fail(path: &Path) -> impl Fn(std::io::Error) -> Fail {
+    move |err| Fail(format!("{}: {err}", path.display()))
+}
+
+/// `published` is a `shasum` line: the hash, then the file name.
+fn verify(archive: &Path, published: &Path) -> Res<()> {
+    let bytes = fs::read(archive).map_err(io_fail(archive))?;
+    let want = fs::read_to_string(published).map_err(io_fail(published))?;
+    let got = Sha256::digest(&bytes)
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            // writing to a String cannot fail
+            write!(hex, "{byte:02x}").unwrap_or_default();
+            hex
+        });
+
+    if want.split_whitespace().next() == Some(got.as_str()) {
+        Ok(())
+    } else {
+        Err(Fail(format!(
+            "{} does not match its published sha256, so nothing was installed",
+            archive.display()
+        )))
+    }
+}
+
+/// Keeps what is at `from` under `old`, then puts `new` there. A binary is replaced by one rename, so a hook
+/// never finds it missing.
+fn replace(new: &Path, from: &Path, old: &Path) -> Res<()> {
+    if let Some(dir) = old.parent() {
+        fs::create_dir_all(dir).map_err(io_fail(dir))?;
+    }
+    if from.is_dir() {
+        ob_fs::move_path(from, old).map_err(|err| Fail(err.to_string()))?;
+    } else if from.exists() {
+        fs::copy(from, old).map_err(io_fail(old))?;
+    }
+    if let Some(dir) = from.parent() {
+        fs::create_dir_all(dir).map_err(io_fail(dir))?;
+    }
+
+    ob_fs::move_path(new, from).map_err(|err| Fail(err.to_string()))
+}
+
+/// Puts back what `replace` kept.
+fn restore(dir: &Path, old: &Path, part: &str) {
+    let (kept, at) = (old.join(part), dir.join(part));
+
+    if kept.exists() {
+        if at.is_dir() {
+            drop(fs::remove_dir_all(&at));
+        }
+        drop(ob_fs::move_path(&kept, &at));
+    }
+}
+
+/// All of the parts, or none of them.
+fn swap(new: &Path, dir: &Path, old: &Path) -> Res<()> {
+    if let Some(missing) = PARTS.iter().find(|part| !new.join(part).exists()) {
+        return Err(Fail(format!(
+            "the archive has no {missing}, so nothing was installed"
+        )));
+    }
+
+    PARTS.iter().try_for_each(|part| {
+        replace(&new.join(part), &dir.join(part), &old.join(part)).inspect_err(|_| {
+            // `restore` leaves a part that was never kept, so every part is safe to ask for
+            for done in PARTS {
+                restore(dir, old, done);
+            }
+        })
+    })
+}
+
+fn fetch(deps: &Deps<'_>, url: &str, to: &Path) -> Res<()> {
+    stdout_of(deps, &["curl", "-fsSL", "-o", &to.to_string_lossy(), url]).map(drop)
+}
+
+fn download_and_swap(deps: &Deps<'_>, dir: &Path, version: &str, staging: &Path) -> Res<()> {
+    let name = format!("overbridge-v{version}-{}", target()?);
+    let url = format!("{REPOSITORY}/releases/download/v{version}/{name}.tar.gz");
+    let archive = staging.join(format!("{name}.tar.gz"));
+    let published = staging.join(format!("{name}.tar.gz.sha256"));
+
+    fetch(deps, &url, &archive)?;
+    fetch(deps, &format!("{url}.sha256"), &published)?;
+    verify(&archive, &published)?;
+    stdout_of(
+        deps,
+        &[
+            "tar",
+            "-xzf",
+            &archive.to_string_lossy(),
+            "-C",
+            &staging.to_string_lossy(),
+        ],
+    )?;
+
+    swap(&staging.join(name), dir, &staging.join("old"))
+}
+
+/// Downloads into a folder inside `dir`, so each swap is a rename on one filesystem.
+pub(crate) fn install(deps: &Deps<'_>, dir: &Path, version: &str, stamp: &str) -> Res<()> {
+    let staging = dir.join(format!(".upgrade-{stamp}"));
+
+    fs::create_dir_all(&staging).map_err(io_fail(&staging))?;
+    let done = download_and_swap(deps, dir, version, &staging);
+
+    // a leftover download folder changes nothing
+    drop(fs::remove_dir_all(&staging));
+
+    done
+}

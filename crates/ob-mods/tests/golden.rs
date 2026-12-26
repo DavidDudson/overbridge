@@ -172,18 +172,14 @@ fn replay(case: &Case, now: u64) -> Result<Seen, Box<dyn Error>> {
     let (lines, errors) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
     let out = |line: &str| lines.borrow_mut().push(line.replace(&text, "{dir}"));
     let err = |line: &str| errors.borrow_mut().push(line.replace(&text, "{dir}"));
-    let package = if case.kind == "upgrade" {
-        "running"
-    } else {
-        "pkg"
-    };
     let ctx = Ctx {
         root: base.join("root"),
         home: base.join("home"),
         claude_config: None,
-        package: Some(base.join(package)),
+        package: Some(base.join("pkg")),
         under_claude: case.under_claude,
-        cli: vec!["CLI".to_owned()],
+        exe: base.join("bin/ob"),
+        version: "1.0.0".to_owned(),
         now_ms: now,
     };
     let mut words = vec![case.kind.clone()];
@@ -220,7 +216,7 @@ fn replay(case: &Case, now: u64) -> Result<Seen, Box<dyn Error>> {
 }
 
 #[test]
-fn mods_and_upgrade_match_the_typescript() -> Outcome {
+fn mods_match_the_typescript() -> Outcome {
     let golden: Golden = serde_json::from_str(include_str!("golden/cases.json"))?;
     let mut wrong = Vec::new();
 

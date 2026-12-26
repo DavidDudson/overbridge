@@ -1,4 +1,5 @@
-//! `upgrade`: install a release with pnpm, point Claude's plugin marketplace at it and check the result.
+//! `upgrade`: update this install the way it was made, point Claude's plugin marketplace at it, run the new
+//! binary's `migrate` and check the result.
 
 use std::cmp::Ordering;
 use std::fs;
@@ -8,44 +9,47 @@ use serde_json::Value;
 
 use crate::deps::Deps;
 use crate::fail::{Fail, Res};
+use crate::release;
 use crate::runner::Run;
 use crate::shadow::remove_shadowing;
 
-const PACKAGE_NAME: &str = "@daviddudson/overbridge";
-
 pub(crate) const USAGE: &str = "usage: overbridge upgrade [<version>]";
-
-/// pnpm's words for a registry it could not reach; on a private one this usually means the VPN is off.
-const UNREACHABLE: [&str; 6] = [
-    "ERR_SOCKET_TIMEOUT",
-    "FetchError",
-    "ETIMEDOUT",
-    "ECONNREFUSED",
-    "ENOTFOUND",
-    "EAI_AGAIN",
-];
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Setup<'setup> {
     /// The working folder for the new CLI's checks.
     pub(crate) root: &'setup Path,
     pub(crate) root_config: &'setup Path,
-    /// The program (and leading words) that runs the overbridge CLI for the closing checks.
-    pub(crate) cli: &'setup [String],
-    /// Why this process may not change the user's mods.
-    pub(crate) mods_refusal: Option<&'setup str>,
-    /// The package folder this process runs from, to warn when PATH runs another install.
-    pub(crate) running: Option<&'setup Path>,
-    /// Names a mod folder moved aside.
+    /// This binary, symlinks resolved.
+    pub(crate) exe: &'setup Path,
+    /// This binary's version.
+    pub(crate) version: &'setup str,
+    /// Why this process may not change the user's mods or config.
+    pub(crate) agent: Option<&'setup str>,
+    /// Names a mod folder moved aside and the download folder.
     pub(crate) stamp: &'setup str,
     /// From the root config's `bundled-mods`.
     pub(crate) bundled_enabled: bool,
 }
 
-struct Install {
-    link: PathBuf,
+/// How this binary was installed.
+#[derive(Debug, PartialEq, Eq)]
+enum Kind<'exe> {
+    /// A release archive unpacked into this folder.
+    Archive(&'exe Path),
+    Homebrew,
+    Nix,
+    Npm,
+    Source,
+}
+
+struct Installed {
+    /// The package folder holding the plugins.
+    package: PathBuf,
+    cli: PathBuf,
     version: String,
-    real: PathBuf,
+    /// An older release was asked for.
+    downgrade: bool,
 }
 
 struct Known {
@@ -56,29 +60,34 @@ struct Known {
     url: Option<String>,
 }
 
+fn kind(exe: &Path) -> Kind<'_> {
+    let has = |name: &str| exe.components().any(|part| part.as_os_str() == name);
+
+    if exe.starts_with("/nix/store") {
+        Kind::Nix
+    } else if has("Cellar") {
+        Kind::Homebrew
+    } else if has("node_modules") {
+        Kind::Npm
+    } else {
+        exe.parent()
+            .filter(|dir| {
+                dir.join("share/overbridge/.claude-plugin/marketplace.json")
+                    .is_file()
+            })
+            .map_or(Kind::Source, Kind::Archive)
+    }
+}
+
 fn last_line(text: &str) -> &str {
     text.trim().lines().last().unwrap_or_default().trim()
 }
 
-/// For an unreachable registry the error says to connect the VPN rather than retry.
 fn command_failure(cmd: &[&str], run: &Run) -> String {
-    let text = run.combined();
-    let first = UNREACHABLE
-        .iter()
-        .filter_map(|word| text.find(word).map(|at| (at, *word)))
-        .min_by_key(|(at, _)| *at)
-        .map(|(_, word)| word);
-
-    match (cmd.first(), first) {
-        (Some(&"pnpm"), Some(word)) => format!(
-            "`{}` could not reach a package registry ({word}). If the registry is on a private network, connect its VPN. Then run 'overbridge upgrade' again.",
-            cmd.join(" ")
-        ),
-        _ => format!("`{}` failed:\n{text}", cmd.join(" ")),
-    }
+    format!("`{}` failed:\n{}", cmd.join(" "), run.combined())
 }
 
-fn stdout_of(deps: &Deps<'_>, cmd: &[&str]) -> Res<String> {
+pub(crate) fn stdout_of(deps: &Deps<'_>, cmd: &[&str]) -> Res<String> {
     let run = deps.run(cmd, None);
 
     if run.ok {
@@ -88,39 +97,7 @@ fn stdout_of(deps: &Deps<'_>, cmd: &[&str]) -> Res<String> {
     }
 }
 
-fn installed_version(dir: &Path) -> Option<String> {
-    let text = fs::read_to_string(dir.join("package.json")).ok()?;
-    let parsed: Value = serde_json::from_str(&text).ok()?;
-
-    parsed.get("version")?.as_str().map(str::to_owned)
-}
-
-/// pnpm 10 links `<root>/<name>`; pnpm 11+ uses `<root>/<install>/node_modules/<name>`.
-fn install_candidates(global_root: &Path) -> Vec<PathBuf> {
-    let mut isolated: Vec<PathBuf> = fs::read_dir(global_root)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| !name.starts_with('@') && !name.starts_with('.'))
-        .map(|name| {
-            global_root
-                .join(name)
-                .join("node_modules")
-                .join(PACKAGE_NAME)
-        })
-        .collect();
-
-    isolated.sort();
-
-    let mut all = vec![global_root.join(PACKAGE_NAME)];
-
-    all.extend(isolated);
-
-    all
-}
-
-/// Semver order: numbers, then a release before its pre-releases, then pre-release words.
+/// Numbers, then a release before its pre-releases, then pre-release words.
 fn semver_order(left: &str, right: &str) -> Ordering {
     let split = |text: &str| -> (Vec<u64>, Option<String>) {
         let (core, pre) = text
@@ -144,26 +121,6 @@ fn semver_order(left: &str, right: &str) -> Ordering {
             (Some(_), None) => Ordering::Less,
             (Some(one), Some(other)) => one.cmp(&other),
         })
-}
-
-fn find_installs(global_root: &Path) -> Vec<Install> {
-    let mut found: Vec<Install> = install_candidates(global_root)
-        .into_iter()
-        .filter_map(|link| {
-            let version = installed_version(&link)?;
-            let real = fs::canonicalize(&link).ok()?;
-
-            Some(Install {
-                link,
-                version,
-                real,
-            })
-        })
-        .collect();
-
-    found.sort_by(|left, right| semver_order(&right.version, &left.version));
-
-    found
 }
 
 fn known_marketplaces(stdout: &str) -> Vec<Known> {
@@ -334,35 +291,27 @@ fn is_version(text: &str) -> bool {
         })
 }
 
-fn target_version(deps: &Deps<'_>, requested: Option<&str>) -> Res<String> {
-    if let Some(asked) = requested {
-        let bare = asked.strip_prefix('v').unwrap_or(asked);
+fn requested_version(requested: Option<&str>) -> Res<Option<String>> {
+    requested
+        .map(|asked| {
+            let bare = asked.strip_prefix('v').unwrap_or(asked);
 
-        return if is_version(bare) {
-            Ok(bare.to_owned())
-        } else {
-            Err(Fail(format!(
-                "'{asked}' is not a version such as 1.2.3. {USAGE}"
-            )))
-        };
-    }
-    let out = stdout_of(deps, &["pnpm", "view", PACKAGE_NAME, "version"])?;
-    let latest = last_line(&out);
-
-    if is_version(latest) {
-        Ok(latest.to_owned())
-    } else {
-        Err(Fail(format!(
-            "pnpm view {PACKAGE_NAME} version printed '{latest}', not a version"
-        )))
-    }
+            if is_version(bare) {
+                Ok(bare.to_owned())
+            } else {
+                Err(Fail(format!(
+                    "'{asked}' is not a version such as 1.2.3. {USAGE}"
+                )))
+            }
+        })
+        .transpose()
 }
 
 fn clear_shadowing(deps: &Deps<'_>, setup: &Setup<'_>, pkg: &Path) -> Res<()> {
     if !setup.bundled_enabled {
         return Ok(());
     }
-    if let Some(refusal) = setup.mods_refusal {
+    if let Some(refusal) = setup.agent {
         deps.say(&format!(
             "mods left alone: {refusal}. Run 'overbridge upgrade' there to clear user mods that shadow a bundled one."
         ));
@@ -379,133 +328,137 @@ fn clear_shadowing(deps: &Deps<'_>, setup: &Setup<'_>, pkg: &Path) -> Res<()> {
     Ok(())
 }
 
-/// Skips when the target is the only install.
-fn install_release(deps: &Deps<'_>, target: &str, previous: &[Install]) -> Res<()> {
-    let before = previous.first().map(|found| found.version.as_str());
-
-    if previous.len() == 1 && before == Some(target) {
-        deps.say(&format!("{PACKAGE_NAME}@{target} is already installed"));
-
-        return Ok(());
-    }
-    deps.say(&format!(
-        "installing {PACKAGE_NAME}@{target} (installed: {})",
-        before.unwrap_or("none")
-    ));
-    stdout_of(
-        deps,
-        &["pnpm", "add", "-g", &format!("{PACKAGE_NAME}@{target}")],
-    )?;
-
-    Ok(())
-}
-
-/// The install at the target version, the one this run added when there is one.
-fn chosen_install<'found>(
-    installs: &'found [Install],
-    previous: &[Install],
-    target: &str,
-    global_root: &Path,
-) -> Res<&'found Install> {
-    let at_target: Vec<&Install> = installs
-        .iter()
-        .filter(|found| found.version == target)
-        .collect();
-    let is_new = |found: &Install| {
-        !previous
-            .iter()
-            .any(|old| old.link == found.link && old.real == found.real)
+fn upgrade_archive(
+    deps: &Deps<'_>,
+    setup: &Setup<'_>,
+    dir: &Path,
+    requested: Option<String>,
+) -> Res<Installed> {
+    let version = match requested {
+        Some(version) => version,
+        None => release::latest(deps)?,
     };
 
-    at_target
-        .iter()
-        .find(|found| is_new(found))
-        .or_else(|| at_target.first())
-        .copied()
-        .ok_or_else(|| {
-            let looked: Vec<String> = install_candidates(global_root)
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect();
+    if version == setup.version {
+        deps.say(&format!("overbridge {version} is already installed"));
+    } else {
+        deps.say(&format!(
+            "installing overbridge {version} into {}",
+            dir.display()
+        ));
+        release::install(deps, dir, &version, setup.stamp)?;
+    }
 
-            Fail(format!(
-                "pnpm reported success, but no {PACKAGE_NAME}@{target} is under {} (looked in {}). Check 'pnpm root -g' and 'pnpm ls -g'",
-                global_root.display(),
-                looked.join(", ")
-            ))
-        })
+    Ok(Installed {
+        package: dir.join("share/overbridge"),
+        cli: dir.join("ob"),
+        downgrade: semver_order(&version, setup.version) == Ordering::Less,
+        version,
+    })
 }
 
-fn closing_checks(deps: &Deps<'_>, setup: &Setup<'_>) -> bool {
+fn upgrade_homebrew(deps: &Deps<'_>, requested: Option<&str>) -> Res<Installed> {
+    if requested.is_some() {
+        return Err(Fail::new(
+            "Homebrew installs only the latest release. Run 'overbridge upgrade' with no version",
+        ));
+    }
+    deps.say(&stdout_of(deps, &["brew", "upgrade", "overbridge"])?);
+    let listed = stdout_of(deps, &["brew", "list", "--versions", "overbridge"])?;
+    let prefix = stdout_of(deps, &["brew", "--prefix", "overbridge"])?;
+    let prefix = PathBuf::from(last_line(&prefix));
+
+    Ok(Installed {
+        package: prefix.join("libexec/share/overbridge"),
+        cli: prefix.join("bin/overbridge"),
+        downgrade: false,
+        version: listed
+            .split_whitespace()
+            .last()
+            .unwrap_or_default()
+            .to_owned(),
+    })
+}
+
+fn update_install(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str>) -> Res<Installed> {
+    let asked = requested_version(requested)?;
+    let exe = setup.exe.display();
+
+    match kind(setup.exe) {
+        Kind::Archive(dir) => upgrade_archive(deps, setup, dir, asked),
+        Kind::Homebrew => upgrade_homebrew(deps, requested),
+        Kind::Nix => Err(Fail(format!(
+            "Nix manages this overbridge ({exe}). Update your flake input ('nix flake update') and rebuild, or run 'nix profile upgrade'. Then run 'overbridge migrate'"
+        ))),
+        Kind::Npm => Err(Fail(format!(
+            "overbridge is no longer published to npm ({exe}). Remove that package, then install with Homebrew or a release archive: {}#readme",
+            env!("CARGO_PKG_REPOSITORY")
+        ))),
+        Kind::Source => Err(Fail(format!(
+            "{exe} was not installed from a release. Update it the way you built it, then run 'overbridge migrate'"
+        ))),
+    }
+}
+
+/// Runs the CLI at `cli` and prints what it says.
+fn new_cli(deps: &Deps<'_>, setup: &Setup<'_>, cli: &Path, args: &[&str]) -> bool {
+    let program = cli.to_string_lossy();
+    let cmd: Vec<&str> = std::iter::once(program.as_ref())
+        .chain(args.iter().copied())
+        .collect();
+    let run = deps.run(&cmd, Some(setup.root));
+    let shown: Vec<&str> = std::iter::once("overbridge")
+        .chain(args.iter().copied())
+        .collect();
+
+    deps.say(&if run.ok {
+        run.combined()
+    } else {
+        command_failure(&shown, &run)
+    });
+
+    run.ok
+}
+
+/// The new binary's `migrate`, never this process's: only it knows the new migrations.
+fn migrate(deps: &Deps<'_>, setup: &Setup<'_>, installed: &Installed) -> bool {
+    if installed.downgrade {
+        deps.say("downgrade: migrations are not undone");
+
+        return true;
+    }
+    if setup.agent.is_none() {
+        return new_cli(deps, setup, &installed.cli, &["migrate"]);
+    }
+    deps.say(
+        "migrations not applied under an agent. Run 'overbridge migrate' in a terminal. Pending:",
+    );
+
+    new_cli(deps, setup, &installed.cli, &["migrate", "--dry-run"])
+}
+
+fn closing_checks(deps: &Deps<'_>, setup: &Setup<'_>, cli: &Path) -> bool {
     let root_config = setup.root_config.to_string_lossy();
-    let checks: [Vec<&str>; 2] = [
-        vec!["mods", "ls"],
-        vec!["config", "check", root_config.as_ref()],
-    ];
+    let mods = new_cli(deps, setup, cli, &["mods", "ls"]);
+    let config = new_cli(deps, setup, cli, &["config", "check", root_config.as_ref()]);
 
-    checks
-        .iter()
-        .map(|args| {
-            let cmd: Vec<&str> = setup
-                .cli
-                .iter()
-                .map(String::as_str)
-                .chain(args.iter().copied())
-                .collect();
-            let run = deps.run(&cmd, Some(setup.root));
-            let shown: Vec<&str> = std::iter::once("overbridge")
-                .chain(args.iter().copied())
-                .collect();
-
-            deps.say(&if run.ok {
-                run.combined()
-            } else {
-                command_failure(&shown, &run)
-            });
-
-            run.ok
-        })
-        .collect::<Vec<bool>>()
-        .iter()
-        .all(|passed| *passed)
+    mods && config
 }
 
 /// Returns the exit code.
 pub(crate) fn upgrade(deps: &Deps<'_>, setup: &Setup<'_>, requested: Option<&str>) -> Res<i32> {
-    let root_text = stdout_of(deps, &["pnpm", "root", "-g"])?;
-    let global_root = PathBuf::from(last_line(&root_text));
-    let previous = find_installs(&global_root);
-    let target = target_version(deps, requested)?;
-
-    install_release(deps, &target, &previous)?;
-    let installs = find_installs(&global_root);
-    let installed = chosen_install(&installs, &previous, &target, &global_root)?;
-
-    for other in installs.iter().filter(|found| found.real != installed.real) {
-        deps.say(&format!(
-            "warning: another {PACKAGE_NAME}@{} is installed at {}. Using {}",
-            other.version,
-            other.link.display(),
-            installed.link.display()
-        ));
-    }
-    let pkg = installed.real.as_path();
+    let installed = update_install(deps, setup, requested)?;
+    let pkg = installed.package.as_path();
 
     repoint_plugins(deps, pkg)?;
     clear_shadowing(deps, setup, pkg)?;
-    let passed = closing_checks(deps, setup);
+    let migrated = migrate(deps, setup, &installed);
+    let checked = closing_checks(deps, setup, &installed.cli);
 
-    if let Some(running) = setup.running.filter(|dir| *dir != pkg) {
-        deps.say(&format!(
-            "warning: this overbridge runs from {}, not the pnpm install at {}. Put the pnpm one first on PATH, or update the other install its own way",
-            running.display(),
-            pkg.display()
-        ));
-    }
     deps.say(&format!(
-        "overbridge {} -> {target}. Restart running Claude sessions. They still load plugins from the previous folder.",
-        previous.first().map_or("none", |found| found.version.as_str())
+        "overbridge {} -> {}. Restart running Claude sessions to load it.",
+        setup.version, installed.version
     ));
 
-    Ok(i32::from(!passed))
+    Ok(i32::from(!(migrated && checked)))
 }

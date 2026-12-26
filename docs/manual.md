@@ -647,6 +647,24 @@ Each [release](https://github.com/DavidDudson/overbridge/releases) attaches `ove
 
 Verify an archive's build provenance attestation: `gh attestation verify <archive> --repo DavidDudson/overbridge`.
 
+### Upgrade and migrate
+
+```sh
+overbridge upgrade [<version>]   # update this install, then run the new binary's migrate
+overbridge migrate [--dry-run]   # apply what is pending; --dry-run lists it
+```
+
+`upgrade` updates the install it runs from:
+
+- **Release archive:** it downloads the release, checks its `.sha256` and swaps `ob`, `obd`, `ob-hook` and `share/overbridge` in the archive's folder. It needs `curl` and `tar`.
+- **Homebrew:** it runs `brew upgrade overbridge`. Homebrew installs only the latest release.
+- **Nix:** it changes nothing and prints what to run. Run `overbridge migrate` after the rebuild.
+- **A source build:** it changes nothing. Update it the way you built it, then run `overbridge migrate`.
+
+It then points Claude's plugin marketplace at the new plugins, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions.
+
+`migrate` applies, in order, each change to your config and state that a newer release needs, and records it in `<root>/.overbridge/migrations.json`, so it runs once. A migration that fails changes nothing and names its guide. A step you must do by hand is printed with its guide. Under Claude only `--dry-run` runs. A downgrade undoes no migration.
+
 ### Upgrading
 
 Unpack the new archive over the old, `share/overbridge` included, and restart running Claude sessions.
