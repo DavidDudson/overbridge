@@ -141,7 +141,7 @@ const INSTRUCTION = [
   'Before each tool call, or each batch of calls made together, write one short line saying why you are making it (the goal it serves, not the command). The row under it shows what.',
   'Polling (Poll, sleep, re-reading an output file, any wait loop) always gets that line too: name what you are waiting for and why it is worth waiting on, never a bare "Checking again".',
   'Results of commands and scripts you start arrive on their own when they end; end the turn or call Poll once instead of a loop, and put what you need from a result in the script\'s return value so the REPL row shows it.',
-  'A wait a skill step requires needs no ask: Poll while your subagents (the review panel) run, and call propose_review straight away, since the user decides in the pane it opens.',
+  'A wait a skill step requires needs no ask: Poll while your subagents and the CodeRabbit review run, and call propose_review straight away, since the user decides in the pane it opens.',
   'Before any other polling or waiting that may last more than 1 minute in total, ask the user for permission with AskUserQuestion, saying what you would wait for, why, and for how long; poll only after they agree. The mod refuses such polling past 1 minute since the last prompt until such a question has been answered.',
 ].join(' ')
 
@@ -489,13 +489,13 @@ export const register = (on, options) => {
     }
     const isGated = isMain && limitsPolling
     const plan = pollPlanOf(e.tool, input)
-    const denial = isGated ? pollGate.denialFor(plan) : undefined
+    const denial = isGated ? pollGate.denialFor(plan, Date.now()) : undefined
     if (denial !== undefined) {
       return { deny: denial }
     }
     // Read before the call runs: the wait it was for may be over by the time it returns.
-    const isFree = pollGate.isFree(plan)
     const startedMs = Date.now()
+    const isFree = pollGate.isFree(plan, startedMs)
     if (isMain && callId !== undefined) {
       pollGate.callStarted(e.tool, callId)
     }
@@ -504,7 +504,7 @@ export const register = (on, options) => {
       ran = await next(e)
     } finally {
       if (isMain && callId !== undefined) {
-        pollGate.callEnded(callId, ran?.result)
+        pollGate.callEnded(callId, ran?.result, Date.now())
       }
     }
     const isFailed = ran.deny !== undefined || ran.isError === true

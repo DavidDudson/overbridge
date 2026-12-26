@@ -15,8 +15,11 @@ export const PollCost = {
   Poll: 'poll',
 }
 
-/** Calls a skill step waits on: the review panel's subagents, and the user deciding in the diff pane. */
-const REQUIRED_WAIT_TOOLS = new Set(['Agent', 'mcp__overbridge__propose_review'])
+/** Calls whose wait needs no ask: any subagent, the CodeRabbit review, and the user deciding in the diff pane. */
+const REQUIRED_WAIT_TOOLS = new Set([ToolName.Agent, 'mcp__overbridge__review_coderabbit', 'mcp__overbridge__propose_review'])
+
+/** How long a launched background agent frees Polls when its end is never seen. */
+export const AGENT_WAIT_MS = 30 * 60_000
 
 /** What a call's input says about polling before it runs. */
 
@@ -107,27 +110,28 @@ export const createPollGate = () => {
   const state = { waitedMs: 0, coveredUntilMs: 0, isGranted: false, isRefused: false }
 
   /** Ids of required-wait calls in flight and of the background agents they launched. A user prompt leaves them: they still run. */
-  const pending = new Set()
-  const isFree = (plan) => plan.cost === PollCost.None || (plan.cost === PollCost.Poll && pending.size > 0)
+  const pending = new Map()
+  const isWaiting = (nowMs) => [...pending.values()].some(untilMs => nowMs < untilMs)
+  const isFree = (plan, nowMs) => plan.cost === PollCost.None || (plan.cost === PollCost.Poll && isWaiting(nowMs))
 
   return {
     isFree,
     callStarted(tool, callId) {
       if (REQUIRED_WAIT_TOOLS.has(tool)) {
-        pending.add(callId)
+        pending.set(callId, Infinity)
       }
     },
-    callEnded(callId, result) {
+    callEnded(callId, result, nowMs) {
       pending.delete(callId)
       if (result?.status === 'async_launched' && typeof result.agentId === 'string') {
-        pending.add(result.agentId)
+        pending.set(result.agentId, nowMs + AGENT_WAIT_MS)
       }
     },
     agentEnded(agentId) {
       pending.delete(agentId)
     },
-    denialFor(plan) {
-      if (isFree(plan) || state.isGranted || state.waitedMs + plan.plannedMs <= POLL_BUDGET_MS) {
+    denialFor(plan, nowMs) {
+      if (isFree(plan, nowMs) || state.isGranted || state.waitedMs + plan.plannedMs <= POLL_BUDGET_MS) {
         return undefined
       }
       state.isRefused = true

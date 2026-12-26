@@ -1,5 +1,5 @@
 import { describe, expect, test } from "./expect.mjs";
-import { createPollGate, POLL_BUDGET_MS, PollCost, pollPlanOf } from "../hooks/poll-gate.mjs";
+import { AGENT_WAIT_MS, createPollGate, POLL_BUDGET_MS, PollCost, pollPlanOf } from "../hooks/poll-gate.mjs";
 
 const bash = (command) => pollPlanOf("Bash", { command });
 const repl = (code) => pollPlanOf("REPL", { code });
@@ -89,23 +89,31 @@ describe("createPollGate", () => {
     return gate;
   };
 
-  test.each(["Agent", "mcp__overbridge__propose_review"])("a Poll is free while a %p call is in flight", (tool) => {
+  test.each(["Agent", "mcp__overbridge__review_coderabbit", "mcp__overbridge__propose_review"])("a Poll is free while a %p call is in flight", (tool) => {
     const gate = spent();
     gate.callStarted(tool, "c1");
-    expect(gate.denialFor(POLL)).toBeUndefined();
-    gate.callEnded("c1", {});
-    expect(gate.denialFor(POLL)).toBeDefined();
+    expect(gate.denialFor(POLL, 0)).toBeUndefined();
+    gate.callEnded("c1", {}, 0);
+    expect(gate.denialFor(POLL, 0)).toBeDefined();
   });
 
   test("a Poll is free until a launched background agent ends", () => {
     const gate = spent();
     gate.callStarted("Agent", "c1");
-    gate.callEnded("c1", { status: "async_launched", agentId: "a1" });
+    gate.callEnded("c1", { status: "async_launched", agentId: "a1" }, 0);
     gate.reset();
     gate.ran(POLL, 0, 2 * POLL_BUDGET_MS);
-    expect(gate.denialFor(POLL)).toBeUndefined();
+    expect(gate.denialFor(POLL, 0)).toBeUndefined();
     gate.agentEnded("a1");
-    expect(gate.denialFor(POLL)).toBeDefined();
+    expect(gate.denialFor(POLL, 0)).toBeDefined();
+  });
+
+  test("a background agent whose end is never seen stops freeing Polls", () => {
+    const gate = spent();
+    gate.callStarted("Agent", "c1");
+    gate.callEnded("c1", { status: "async_launched", agentId: "a1" }, 1_000);
+    expect(gate.denialFor(POLL, 1_000 + AGENT_WAIT_MS - 1)).toBeUndefined();
+    expect(gate.denialFor(POLL, 1_000 + AGENT_WAIT_MS)).toBeDefined();
   });
 
   test("a pending agent leaves sleeps and poll loops gated", () => {
