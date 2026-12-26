@@ -8,7 +8,7 @@ use ob_cli::Env;
 use ob_git::{Git, GitRead as _};
 use serde_json::Value;
 
-use crate::rm_cache::{Record, claimed_cache, held_top, held_value, top_record};
+use crate::rm_cache::{Record, claimed_cache, held_top, top_record};
 use crate::rm_types::{Claim, RemoveError, failed, tree};
 
 /// What the check reads: whose work, in which worktrees.
