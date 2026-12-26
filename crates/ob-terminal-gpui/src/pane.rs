@@ -519,7 +519,7 @@ mod tests {
     use super::*;
 
     #[gpui::test]
-    fn a_selection_reaches_the_clipboard_and_the_primary_selection(cx: &mut gpui::TestAppContext) {
+    fn a_selection_reaches_the_clipboard_and_the_primary_selection(cx: &gpui::TestAppContext) {
         cx.update(|app| copy_selection("hello".to_owned(), app));
 
         let text = |item: Option<ClipboardItem>| item.and_then(|item| item.text());

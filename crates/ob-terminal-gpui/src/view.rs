@@ -149,6 +149,8 @@ pub struct TerminalView {
     pressed_shift: bool,
     /// A left press here has not been released yet.
     pressed: bool,
+    /// The key a chord took, whose release the program must not see either.
+    chord_key: Option<String>,
     hint: Hint,
     sink: Sink,
 }
@@ -185,6 +187,7 @@ impl TerminalView {
             last_drag: None,
             pressed_shift: false,
             pressed: false,
+            chord_key: None,
             hint: Hint::default(),
             sink: Box::new(sink),
         }
@@ -270,10 +273,17 @@ impl TerminalView {
 
     /// False when the terminal has no use for the key.
     fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind, cx: &App) -> bool {
-        if let Some(chord) = shortcut(keystroke) {
-            if kind != KeyKind::Release {
-                self.chord(chord, cx);
-            }
+        // by key alone: control or shift may be let go first
+        let taken = self.chord_key.as_ref() == Some(&keystroke.key);
+        if kind == KeyKind::Release && taken {
+            self.chord_key = None;
+            return true;
+        }
+        if kind != KeyKind::Release
+            && let Some(chord) = shortcut(keystroke)
+        {
+            self.chord_key = Some(keystroke.key.clone());
+            self.chord(chord, cx);
             return true;
         }
         key_event(keystroke, kind).is_some_and(|event| {
@@ -303,6 +313,19 @@ impl TerminalView {
         let Some(button) = terminal_button(button) else {
             return;
         };
+        // the shift of the left gesture, which another button must not change
+        let mut shift = modifiers.shift;
+        if button == TermButton::Left {
+            if phase == PointerPhase::Down {
+                self.pressed = true;
+                self.pressed_shift = shift;
+            } else if !self.pressed {
+                // pressed elsewhere: not a selection of ours
+                return;
+            }
+            shift = self.pressed_shift;
+            self.pressed = phase != PointerPhase::Up;
+        }
         let (cell, side) = self.cell_at(position);
         if phase == PointerPhase::Drag {
             if self.last_drag == Some((cell, side)) {
@@ -312,16 +335,7 @@ impl TerminalView {
         } else {
             self.last_drag = None;
         }
-        if phase == PointerPhase::Down {
-            self.pressed_shift = modifiers.shift;
-        }
-        if button == TermButton::Left {
-            self.pressed = phase != PointerPhase::Up;
-        }
-        let modifiers = gpui::Modifiers {
-            shift: self.pressed_shift,
-            ..modifiers
-        };
+        let modifiers = gpui::Modifiers { shift, ..modifiers };
         self.emit(TerminalEvent::Pointer {
             phase,
             button,
@@ -359,18 +373,6 @@ impl TerminalView {
             event.modifiers,
             event.click_count,
         );
-    }
-
-    /// Ends a drag that left the terminal before the button came up.
-    fn mouse_up_out(
-        &mut self,
-        event: &MouseUpEvent,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.pressed {
-            self.mouse_up(event, window, cx);
-        }
     }
 
     fn mouse_move(
@@ -696,7 +698,7 @@ impl Render for TerminalView {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up(MouseButton::Middle, cx.listener(Self::mouse_up))
             .on_mouse_up(MouseButton::Right, cx.listener(Self::mouse_up))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up_out))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_scroll(cx.listener(Self::scroll))
             .child(
@@ -894,11 +896,14 @@ mod tests {
     fn gestures(seen: &Seen) -> Vec<(PointerPhase, bool)> {
         seen.borrow()
             .iter()
-            .filter_map(|event| match event {
-                TerminalEvent::Pointer {
+            .filter_map(|event| {
+                let TerminalEvent::Pointer {
                     phase, modifiers, ..
-                } => Some((*phase, modifiers.contains(Modifiers::SHIFT))),
-                _ => None,
+                } = event
+                else {
+                    return None;
+                };
+                Some((*phase, modifiers.contains(Modifiers::SHIFT)))
             })
             .collect()
     }
@@ -915,14 +920,17 @@ mod tests {
             MouseButton::Left,
             gpui::Modifiers::none(),
         );
+        cx.simulate_mouse_down(inside, MouseButton::Right, gpui::Modifiers::none());
         cx.simulate_mouse_up(outside, MouseButton::Left, gpui::Modifiers::none());
-        cx.simulate_mouse_up(outside, MouseButton::Left, gpui::Modifiers::none());
+        // a release with no press here is someone else's gesture
+        cx.simulate_mouse_up(inside, MouseButton::Left, gpui::Modifiers::none());
 
         assert_eq!(
             gestures(&seen),
             [
                 (PointerPhase::Down, true),
                 (PointerPhase::Drag, true),
+                (PointerPhase::Down, false),
                 (PointerPhase::Up, true)
             ]
         );
@@ -939,6 +947,14 @@ mod tests {
         seen.borrow_mut().clear();
 
         cx.simulate_keystrokes("ctrl-shift-c ctrl-shift-v");
+        // shift let go before the key
+        cx.simulate_event(KeyUpEvent {
+            keystroke: gpui::Keystroke {
+                modifiers: gpui::Modifiers::control(),
+                key: "v".to_owned(),
+                key_char: None,
+            },
+        });
 
         assert_eq!(
             *seen.borrow(),
