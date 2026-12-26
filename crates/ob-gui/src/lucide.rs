@@ -39,7 +39,6 @@ lucide! {
     ChevronsUp => "chevrons-up",
     CircleQuestionMark => "circle-question-mark",
     CircleX => "circle-x",
-    Clock => "clock",
     Copy => "copy",
     Ellipsis => "ellipsis",
     Equal => "equal",
