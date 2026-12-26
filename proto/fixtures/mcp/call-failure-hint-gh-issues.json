@@ -29,7 +29,7 @@
         "content": [
           {
             "type": "text",
-            "text": "unknown field comments (fields: number)\nFields are listed above. Comments are not a field: item_brief returns an item's newest comments.\n Example: mcp__overbridge__gh_issues {\"numbers\":[12,34],\"repo\":\"acme/app\",\"fields\":[\"number\",\"title\",\"state\"]}"
+            "text": "unknown field comments (fields: number)\nFields are listed above.\n Example: mcp__overbridge__gh_issues {\"numbers\":[12,34],\"repo\":\"acme/app\",\"fields\":[\"number\",\"title\",\"state\"]}"
           }
         ],
         "isError": true

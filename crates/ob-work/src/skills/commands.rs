@@ -35,7 +35,13 @@ const CLI_ONLY: &[(&str, &[&str])] = &[
     ("claude", &["role"]),
     ("config set", &["repo"]),
     ("explore", &[]),
-    ("gh issues", &["body", "json"]),
+    ("gh issues", &["body", "comments", "json"]),
+    (
+        "gh list",
+        &[
+            "state", "label", "assignee", "repo", "limit", "json", "fresh",
+        ],
+    ),
     ("gh linked", &["repo", "json"]),
     ("gh pr-state", &["repo", "json", "fresh"]),
     (

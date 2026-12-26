@@ -13,11 +13,11 @@ pub(crate) const ITEMS_PER_QUERY: usize = 40;
 /// Cap on a cached body: the compact outputs never show it and a hit must stay cheap.
 const BODY_MAX: usize = 20_000;
 /// Cap on each kept comment's text.
-const COMMENT_MAX_CHARS: usize = 2000;
+const COMMENT_MAX_CHARS: usize = 8000;
 
 fn issue_fields() -> String {
     format!(
-        "number title state url closedAt updatedAt body author{{login}} repository{{nameWithOwner}} {LABELS} closedByPullRequestsReferences(first:10){{nodes{{number state}}}} comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
+        "number title state url closedAt updatedAt body author{{login}} repository{{nameWithOwner}} {LABELS} assignees(first:10){{nodes{{login}}}} milestone{{title}} closedByPullRequestsReferences(first:10){{nodes{{number state}}}} comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
     )
 }
 
@@ -229,6 +229,14 @@ fn fill_issue(item: &mut GhItem, node: &Value) {
             })
             .collect(),
     );
+    let assignees: Vec<String> = nodes_of(node.get("assignees"))
+        .iter()
+        .filter_map(|who| str_of(who, "login").map(str::to_owned))
+        .collect();
+    item.assignees = (!assignees.is_empty()).then_some(assignees);
+    item.milestone = obj_of(node, "milestone")
+        .and_then(|milestone| str_of(milestone, "title"))
+        .map(str::to_owned);
     if let Some(comments) = obj_of(node, "comments") {
         item.comment_count = Some(
             comments
@@ -295,6 +303,8 @@ pub fn map_item(node: &Value, repo: &str) -> Option<GhItem> {
         closed_by: None,
         comments: None,
         comment_count: None,
+        assignees: None,
+        milestone: None,
         complete: true,
     };
     if pr {
