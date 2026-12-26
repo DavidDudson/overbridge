@@ -98,6 +98,9 @@
       "silenced": false
     }
   ],
+  "viewers": [
+    "sam"
+  ],
   "notes": [
     "lib: not readable"
   ]

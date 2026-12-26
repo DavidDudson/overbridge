@@ -292,6 +292,7 @@ mod tests {
         Worklist {
             at: 0,
             columns: Vec::new(),
+            viewers: Vec::new(),
             rows,
             notes: Vec::new(),
         }

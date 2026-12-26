@@ -983,6 +983,8 @@ pub struct Worklist {
     pub rows: Vec<WorkRow>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub viewers: Vec<String>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
 }
