@@ -145,6 +145,8 @@ impl Actions {
                 | Action::ReviewToggle
                 | Action::ReviewSend
                 | Action::ReviewDismiss
+                | Action::ThreadReply
+                | Action::ThreadResolve
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)

@@ -75,6 +75,7 @@ pub enum ViewKey {
     Held(String),
     /// Diff of the workspace's repo folders.
     Diff(String),
+    DiffPanel(String),
     Procs,
     Thread,
 }
@@ -137,6 +138,7 @@ impl ViewKey {
             ("turns", Some(ws)) => workspace(ws).map(Self::Turns),
             ("held", Some(ws)) => workspace(ws).map(Self::Held),
             ("diff", Some(ws)) => workspace(ws).map(Self::Diff),
+            ("diff-panel", Some(ws)) => workspace(ws).map(Self::DiffPanel),
             _unknown => None,
         }
     }
@@ -161,6 +163,7 @@ impl ViewKey {
             Self::Review => "/view/review".to_owned(),
             Self::Held(ws) => format!("/view/held/{ws}"),
             Self::Diff(ws) => format!("/view/diff/{ws}"),
+            Self::DiffPanel(ws) => format!("/view/diff-panel/{ws}"),
             Self::Procs => "/view/procs".to_owned(),
             Self::Thread => "/view/thread".to_owned(),
         }
@@ -184,6 +187,7 @@ mod tests {
     #[case::agent("agent:w1", Some(ViewKey::Agent("w1".to_owned())))]
     #[case::held("held:w1", Some(ViewKey::Held("w1".to_owned())))]
     #[case::diff("diff:w1", Some(ViewKey::Diff("w1".to_owned())))]
+    #[case::diff_panel("diff-panel:w1", Some(ViewKey::DiffPanel("w1".to_owned())))]
     #[case::diff_ws_with_path("diff:../x", None)]
     #[case::prs_new("prs:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]
     #[case::prs_old("prlist:reviews", Some(ViewKey::Prs(PrKind::Reviews)))]

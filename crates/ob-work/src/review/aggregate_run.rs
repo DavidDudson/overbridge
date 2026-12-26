@@ -17,7 +17,7 @@ use super::writers::{
     Full, PanelMeta, RecordMeta, append_findings, append_history, findings_to_fix, panel_records,
     review_record,
 };
-use super::{facts, fail, infer_run, outcome, print, usage};
+use super::{NOTES, facts, fail, infer_run, outcome, print, usage};
 use crate::{Exit, Io};
 
 struct Ask<'a> {
@@ -84,7 +84,10 @@ fn outputs(dir: &Path) -> Option<Vec<Output>> {
         .collect::<Option<_>>()?;
 
     names.retain(|name| {
-        name.strip_suffix(".json").is_some() && name != "plan.json" && name != "aggregate.json"
+        name.strip_suffix(".json").is_some()
+            && name != "plan.json"
+            && name != "aggregate.json"
+            && name != NOTES
     });
     names.sort_by_key(|name| name.encode_utf16().collect::<Vec<u16>>());
 

@@ -280,6 +280,7 @@ mod tests {
                 Row::Gap { lines, .. } => format!("G{lines}"),
                 Row::Pair { .. } => "P".to_owned(),
                 Row::Note { .. } | Row::Loose { .. } => "N".to_owned(),
+                Row::Thread { .. } => "T".to_owned(),
                 Row::Why { file } => format!("Y{file}"),
                 Row::Risk { .. } => "R".to_owned(),
                 Row::Hidden { file } => {

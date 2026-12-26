@@ -59,7 +59,6 @@ serde_json.workspace = true
 [dev-dependencies]
 ob-config = { path = "../ob-config" }
 ob-guard = { path = "../ob-guard" }
-ob-proto = { path = "../ob-proto" }
 assert_cmd.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true

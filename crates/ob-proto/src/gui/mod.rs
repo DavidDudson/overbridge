@@ -1040,6 +1040,10 @@ pub struct PrReviewEnv {
     pub kept: u64,
     /// All findings held.
     pub held: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReviewProgress>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1555,7 +1559,26 @@ pub struct HeldFindings {
     /// ISO time they were held.
     pub at: String,
     pub summary: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub does: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checked: Vec<HeldCheck>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub skim: String,
     pub findings: Vec<HeldFinding>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldCheck {
+    pub check: String,
+    pub result: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewProgress {
+    pub done: u64,
+    pub total: u64,
 }
 
 /// `GET /view/held/<ws>`: a review workspace's PR and what is held for it.
@@ -1576,9 +1599,40 @@ pub struct HeldReview {
     /// Absent until the panel has held its findings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<HeldFindings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReviewProgress>,
     /// Whether the PR moved past the held head; absent when that is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_commits: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrThreadComment {
+    pub author: String,
+    pub bot: bool,
+    pub at: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrThread {
+    pub id: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    pub old: bool,
+    pub resolved: bool,
+    pub outdated: bool,
+    pub comments: Vec<PrThreadComment>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrThreads {
+    pub threads: Vec<PrThread>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// One repo's part of a workspace diff.
@@ -1604,6 +1658,18 @@ pub struct RepoDiff {
 pub struct Diff {
     /// Each repo of the workspace, in name order.
     pub repos: Vec<RepoDiff>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiffPanel {
+    pub seq: u64,
+    pub open: bool,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub repos: Vec<RepoDiff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A commit no remote branch holds.

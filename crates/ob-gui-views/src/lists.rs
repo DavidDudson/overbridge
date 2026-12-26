@@ -9,6 +9,7 @@ use ob_worklist::{SortState, age_since};
 
 use crate::bound::Bound;
 use crate::call::{ActionCall, silence_toggle_call};
+use crate::epic_graph;
 use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
@@ -73,6 +74,13 @@ fn joined(row: ViewLine) -> ViewLine {
 /// Ranked by the server.
 const HIDDEN: &str = "That ticket is hidden by a filter or a fold";
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Level {
+    #[default]
+    Tasks,
+    Epics,
+}
+
 #[derive(Debug)]
 pub struct WorklistPane {
     slot: Slot<Worklist>,
@@ -94,6 +102,8 @@ pub struct WorklistPane {
     starts: Starts,
     shape: Shape,
     graph_view: GraphView,
+    level: Level,
+    initiative: Option<String>,
 }
 
 impl Default for WorklistPane {
@@ -118,6 +128,8 @@ impl Default for WorklistPane {
             starts: Starts::default(),
             shape: Shape::default(),
             graph_view: GraphView::default(),
+            level: Level::Tasks,
+            initiative: None,
         }
     }
 }
@@ -234,17 +246,6 @@ impl WorklistPane {
         }
     }
 
-    pub fn pick_node(&mut self, index: usize) {
-        let listed = self
-            .slot
-            .model()
-            .is_some_and(|list| index < self.shown(list).len());
-
-        if listed {
-            self.select(index);
-        }
-    }
-
     #[must_use]
     pub fn detail(&self) -> Option<WorkDetail> {
         let list = self.slot.model()?;
@@ -296,7 +297,13 @@ impl WorklistPane {
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
         let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
-        let rows = work_table::sorted(list, &rows, self.sort);
+        let mut rows = work_table::sorted(list, &rows, self.sort);
+        if self.graph_on() && self.epic_level() {
+            let drawn = epic_graph::keys(list, &rows, self.initiative());
+            rows.retain(|row| {
+                epic_graph::epic_of(row.work).is_some_and(|key| drawn.contains(&key))
+            });
+        }
         if !self.by_epic || self.graph_on() {
             return (rows, Vec::new());
         }
@@ -341,7 +348,104 @@ impl WorklistPane {
     pub fn graph(&self) -> Option<WorkGraph> {
         let list = self.slot.model()?;
 
-        Some(work_graph::graph(list, &self.shown(list), self.cursor))
+        let shown = self.shown(list);
+        if !self.epic_level() {
+            return Some(work_graph::graph(list, &shown, self.cursor));
+        }
+
+        Some(epic_graph::graph(
+            list,
+            &shown,
+            &epic_graph::View {
+                selected: shown.get(self.cursor).map(|row| row.work),
+                needs_you: &self.needs_you,
+                initiative: self.initiative(),
+                now_ms: self.now_ms,
+            },
+        ))
+    }
+
+    #[must_use]
+    pub fn epic_level(&self) -> bool {
+        self.level == Level::Epics
+    }
+
+    pub fn set_epic_level(&mut self, epic_level: bool) {
+        let kept = self.selected_key();
+        self.level = if epic_level {
+            Level::Epics
+        } else {
+            Level::Tasks
+        };
+        self.reselect(kept.as_deref());
+        self.graph_view.ask_fit();
+    }
+
+    #[must_use]
+    pub fn initiatives(&self) -> Vec<(String, String)> {
+        self.slot
+            .model()
+            .map_or_else(Vec::new, epic_graph::initiatives)
+    }
+
+    #[must_use]
+    pub fn initiative(&self) -> Option<&str> {
+        let wanted = self.initiative.as_deref()?;
+        self.initiatives()
+            .iter()
+            .any(|(key, _)| key == wanted)
+            .then_some(wanted)
+    }
+
+    pub fn set_initiative(&mut self, initiative: Option<String>) {
+        let kept = self.selected_key();
+        self.initiative = initiative;
+        self.reselect(kept.as_deref());
+        self.graph_view.ask_fit();
+    }
+
+    fn next_initiative(&mut self) {
+        let all = self.initiatives();
+        let after = self.initiative().map_or(0, |now| {
+            all.iter()
+                .position(|(key, _)| key == now)
+                .map_or(0, |at| at.saturating_add(1))
+        });
+        self.set_initiative(all.get(after).map(|(key, _)| key.clone()));
+    }
+
+    pub fn pick_node(&mut self, index: usize) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        let shown = self.shown(list);
+        if !self.epic_level() {
+            if index < shown.len() {
+                self.select(index);
+            }
+            return;
+        }
+        let Some(key) = epic_graph::keys(list, &shown, self.initiative())
+            .into_iter()
+            .nth(index)
+        else {
+            return;
+        };
+        let inside = |row: &Row<'_>| epic_graph::epic_of(row.work).as_ref() == Some(&key);
+        let waiting = |row: &Row<'_>| {
+            self.needs_you.contains(&row.work.url) || self.needs_you.contains(&row.work.id)
+        };
+        let found = shown
+            .iter()
+            .position(|row| inside(row) && waiting(row))
+            .or_else(|| shown.iter().position(inside));
+        if let Some(key) = found
+            .and_then(|at| shown.get(at))
+            .map(|row| row_key(row.work).to_owned())
+        {
+            self.set_epic_level(false);
+            self.select_key(&key);
+        }
     }
 
     #[must_use]
@@ -359,6 +463,12 @@ impl WorklistPane {
             "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
             "-" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP.recip()),
             "0" if self.graph_on() => self.graph_view.ask_fit(),
+            "t" if self.graph_on() && !self.bound.takes(name) => {
+                self.set_epic_level(!self.epic_level());
+            }
+            "g" if self.graph_on() && self.epic_level() && !self.bound.takes(name) => {
+                self.next_initiative();
+            }
             "e" | "z" | "Z" if self.graph_on() => {}
             _other => return false,
         }
@@ -919,6 +1029,7 @@ mod tests {
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+    use serde_json::json;
 
     use crate::fetch::FetchError;
     use crate::lines::Mark;
@@ -943,6 +1054,41 @@ mod tests {
 
     fn served(body: &str) -> Served {
         Served(Ok(body.to_owned()))
+    }
+
+    #[test]
+    fn the_epic_graph_narrows_by_initiative_and_a_picked_epic_opens_its_tickets() {
+        let row = |id: &str, epic: &str, initiative: &str| {
+            json!({
+                "repo": "app", "id": id, "title": id, "url": "", "status": "todo",
+                "labels": [], "blockedBy": [], "updatedAt": "",
+                "epic": epic, "initiative": initiative,
+            })
+        };
+        let rows = [row("1", "app#7", "12"), row("2", "app#8", "15")];
+        let body = json!({"at": 0, "rows": rows, "notes": []}).to_string();
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&body));
+        let shown = |pane: &WorklistPane| pane.graph().map(|graph| graph.nodes.len());
+
+        press(&mut pane, &["v", "t"]);
+        let all = shown(&pane);
+        pane.select(1);
+        press(&mut pane, &["g"]);
+        let first = (shown(&pane), pane.initiative().map(str::to_owned));
+        let held = pane
+            .detail()
+            .map(|detail| detail.lines[0].span.text.clone());
+        press(&mut pane, &["g", "g"]);
+
+        let round = (shown(&pane), pane.initiative().map(str::to_owned));
+        pane.pick_node(1);
+
+        assert_eq!(all, Some(2));
+        assert_eq!(first, (Some(1), Some("12".to_owned())));
+        assert_eq!(held.as_deref(), Some("app#1"));
+        assert_eq!(round, (Some(2), None));
+        assert_eq!((pane.epic_level(), pane.cursor()), (false, 1));
     }
 
     #[test]
@@ -1091,8 +1237,11 @@ mod tests {
         pane.graph_view_mut().move_by(-5000.0, -5000.0);
 
         pane.set_filter("");
-        pane.graph_view_mut()
-            .settle((800.0, 600.0), (900.0, 700.0), Some((28.0, 28.0)));
+        pane.graph_view_mut().settle(
+            (800.0, 600.0),
+            (900.0, 700.0),
+            Some(((28.0, 28.0), (244.0, 138.0))),
+        );
 
         assert!(pane.graph_view().pan().1 > -700.0);
     }

@@ -13,11 +13,13 @@ use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
     Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Side,
-    Trail, Typed, head_parts, list_rows, repo_of, type_into,
+    Threads, Trail, Typed, head_parts, list_rows, repo_of, type_into,
 };
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
-use crate::rows::{Cell, RowView, Tone, hidden_view, risk_view, row_view, why_view};
+use crate::rows::{
+    Cell, HiddenFile, RowView, Tone, hidden_view, risk_view, row_view, thread_view, why_view,
+};
 use crate::syntax::Syntax;
 
 const TAB_COLUMNS: usize = 4;
@@ -128,12 +130,21 @@ fn display(text: &str) -> String {
         .replace(' ', "\u{a0}")
 }
 
+#[derive(Debug)]
+struct Reply {
+    thread: String,
+    about: String,
+    body: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
     List,
     Row(usize),
     File(usize),
     Hidden(usize),
+    Thread(usize),
+    Threads,
     Comment(usize, Side),
     Send,
 }
@@ -214,6 +225,8 @@ pub struct DiffPane {
     turn: Option<TurnSpan>,
     note: Option<String>,
     draft: Option<Comment>,
+    reply: Option<Reply>,
+    unposted: Option<(String, String)>,
     sending: Vec<Comment>,
 }
 
@@ -241,6 +254,8 @@ impl DiffPane {
             turn: None,
             note: None,
             draft: None,
+            reply: None,
+            unposted: None,
             sending: Vec::new(),
         }
     }
@@ -303,6 +318,10 @@ impl DiffPane {
         self.state.set_findings(findings, self.rows)
     }
 
+    pub fn set_threads(&mut self, threads: Threads) -> bool {
+        self.state.set_threads(threads, self.rows)
+    }
+
     pub fn set_risks(&mut self, risks: Risks) -> bool {
         self.state.set_risks(risks, self.rows)
     }
@@ -331,10 +350,14 @@ impl DiffPane {
 
     #[must_use]
     pub const fn writing(&self) -> bool {
-        self.draft.is_some()
+        self.draft.is_some() || self.reply.is_some()
     }
 
     pub fn write(&mut self, name: &str, typed: Option<&str>) {
+        if self.reply.is_some() {
+            self.write_reply(name, typed);
+            return;
+        }
         let Some(draft) = self.draft.as_mut() else {
             return;
         };
@@ -350,6 +373,62 @@ impl DiffPane {
         self.keep_in_view();
     }
 
+    fn write_reply(&mut self, name: &str, typed: Option<&str>) {
+        let Some(reply) = self.reply.as_mut() else {
+            return;
+        };
+        match type_into(&mut reply.body, name, typed) {
+            Typed::Writing => {}
+            Typed::Save => {
+                if let Some(reply) = self.reply.take()
+                    && !reply.body.trim().is_empty()
+                {
+                    self.unposted = Some((reply.thread.clone(), reply.body.clone()));
+                    self.effects.push(Effect::ThreadReply {
+                        thread: reply.thread,
+                        about: reply.about,
+                        body: reply.body,
+                    });
+                }
+            }
+            Typed::Cancel => self.reply = None,
+        }
+        self.keep_in_view();
+    }
+
+    fn ask_thread(&mut self, command: Command) {
+        let Some(at) = self.state.thread_at_cursor() else {
+            return;
+        };
+        let thread = at.thread.id.clone();
+        let about = format!("{} {}", at.repo, at.thread.path).replace(char::is_control, " ");
+        if command == Command::Reply {
+            let body = self
+                .unposted
+                .as_ref()
+                .filter(|(kept, _)| *kept == thread)
+                .map_or_else(String::new, |(_, body)| body.clone());
+            self.reply = Some(Reply {
+                thread,
+                about,
+                body,
+            });
+        } else if !at.thread.resolved {
+            self.effects.push(Effect::ThreadResolve { thread, about });
+        }
+        self.keep_in_view();
+    }
+
+    pub fn replied(&mut self, thread: &str) {
+        if self
+            .unposted
+            .as_ref()
+            .is_some_and(|(kept, _)| kept == thread)
+        {
+            self.unposted = None;
+        }
+    }
+
     pub fn sent(&mut self, accepted: bool) {
         let sent = std::mem::take(&mut self.sending);
         if accepted {
@@ -359,7 +438,7 @@ impl DiffPane {
     }
 
     fn draft_key(&mut self, key: &Key) -> KeyOutcome {
-        if command(key) == Some(Command::Send) {
+        if command(key) == Some(Command::Send) && self.reply.is_none() {
             self.send();
         } else {
             self.write(&key.name, None);
@@ -385,9 +464,54 @@ impl DiffPane {
         self.keep_in_view();
     }
 
+    fn asked_of_shell(&self, command: Command) -> Option<Effect> {
+        let turn = self.turn.as_ref().filter(|_| self.scope == Scope::Turn);
+        if command == Command::SwitchScope {
+            Some(Effect::Scope(next_scope(self.scope)))
+        } else if command == Command::OlderTurn {
+            turn.and_then(|turn| turn.older).map(Effect::Turn)
+        } else if command == Command::NewerTurn {
+            turn.and_then(|turn| turn.newer).map(Effect::Turn)
+        } else {
+            None
+        }
+    }
+
     fn keep_in_view(&mut self) {
         self.fit_rows();
         self.state.keep_cursor_in_view(self.rows);
+    }
+
+    fn cursor_comment_lines(&self) -> Vec<StripLine> {
+        let line = |token, text| StripLine {
+            token,
+            text,
+            pick: None,
+        };
+        let items = self.state.comments().items();
+        let here = self.state.comments_at_cursor();
+        let editable = [Side::New, Side::Old]
+            .into_iter()
+            .any(|side| self.state.draft_comment(side).is_some());
+        let hint = if editable {
+            "i: edit \u{b7} x: remove"
+        } else {
+            "x: remove"
+        };
+        let mut lines: Vec<StripLine> = here
+            .iter()
+            .take(COMMENT_LINES)
+            .filter_map(|index| {
+                let body = &items.get(*index)?.body;
+                let text = format!("{COMMENT_GLYPH} {body}   {hint}");
+                Some(line(Token::InkBright, text))
+            })
+            .collect();
+        let more = here.len().saturating_sub(COMMENT_LINES);
+        if more > 0 {
+            lines.push(line(Token::InkMuted, format!("+{more} more here")));
+        }
+        lines
     }
 
     fn strip(&self) -> Vec<StripLine> {
@@ -401,7 +525,21 @@ impl DiffPane {
         };
         let items = self.state.comments().items();
         let mut lines = Vec::new();
-        if let Some(draft) = &self.draft {
+        if let Some(reply) = &self.reply {
+            lines.push(line(Token::InkMuted, format!("Reply on {}", reply.about)));
+            lines.push(line(
+                Token::InkBright,
+                format!(
+                    "> {}_   enter: review and send \u{b7} esc: cancel",
+                    tail(&reply.body)
+                ),
+            ));
+        } else if self.state.on_thread() {
+            lines.push(line(
+                Token::InkMuted,
+                "r: reply \u{b7} S: resolve".to_owned(),
+            ));
+        } else if let Some(draft) = &self.draft {
             let removed = match draft.side {
                 Side::Old => "removed ",
                 Side::New => "",
@@ -415,24 +553,7 @@ impl DiffPane {
                 format!("> {}_   enter: save \u{b7} esc: cancel", tail(&draft.body)),
             ));
         } else {
-            let here = self.state.comments_at_cursor();
-            let editable = [Side::New, Side::Old]
-                .into_iter()
-                .any(|side| self.state.draft_comment(side).is_some());
-            let hint = if editable {
-                "i: edit \u{b7} x: remove"
-            } else {
-                "x: remove"
-            };
-            lines.extend(here.iter().take(COMMENT_LINES).filter_map(|index| {
-                let body = &items.get(*index)?.body;
-                let text = format!("{COMMENT_GLYPH} {body}   {hint}");
-                Some(line(Token::InkBright, text))
-            }));
-            let more = here.len().saturating_sub(COMMENT_LINES);
-            if more > 0 {
-                lines.push(line(Token::InkMuted, format!("+{more} more here")));
-            }
+            lines.extend(self.cursor_comment_lines());
         }
         if !items.is_empty() {
             let outdated = self.state.outdated_comments();
@@ -482,6 +603,11 @@ impl DiffPane {
                 self.state.pick_row(row, self.rows);
                 self.state.toggle_hidden(self.rows);
             }
+            Pick::Thread(row) => {
+                self.state.pick_row(row, self.rows);
+                self.state.toggle_thread(self.rows);
+            }
+            Pick::Threads => self.state.toggle_threads(self.rows),
         }
     }
 
@@ -856,6 +982,19 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(flag.token()))
                 .child(display(text)),
+            RowView::Thread {
+                head,
+                resolved,
+                text,
+            } => self.thread_row(
+                wide,
+                match (resolved, head) {
+                    (true, _) => Token::InkMuted,
+                    (false, true) => Token::StatusAttention,
+                    (false, false) => Token::InkBright,
+                },
+                text,
+            ),
             RowView::Hunk { header, folded } => wide
                 .bg(self.colour(Token::Deck))
                 .text_color(self.colour(Token::InkMuted))
@@ -884,21 +1023,7 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkBright))
                 .child(display(&format!("Hidden ({})", self.state.hidden_count()))),
-            RowView::Hidden { file: Some(file) } => {
-                let part =
-                    |token, text: &str| div().text_color(self.colour(token)).child(display(text));
-                wide.whitespace_nowrap()
-                    .gap(px(f32::from(space::S8)))
-                    .pl(px(f32::from(space::S8)))
-                    .child(part(Token::InkMuted, if file.open { "-" } else { "+" }))
-                    .child(part(Token::Ink, &file.path))
-                    .child(part(Token::InkMuted, &file.why))
-                    .child(part(Token::StatusDone, &format!("+{}", file.added)))
-                    .child(part(
-                        Token::StatusFailed,
-                        &format!("\u{2212}{}", file.removed),
-                    ))
-            }
+            RowView::Hidden { file: Some(file) } => self.hidden_row(wide, file),
             RowView::Line { cell, .. } => wide
                 .child(self.number(cell, marked, Side::New, gutter))
                 .child(self.text(cell)),
@@ -906,6 +1031,28 @@ impl DiffPane {
                 .child(self.half(left.as_ref(), marked, (Side::Old, gutter)))
                 .child(self.half(right.as_ref(), marked, (Side::New, gutter))),
         }
+    }
+
+    fn thread_row(&self, wide: Div, token: Token, text: &str) -> Div {
+        wide.whitespace_nowrap()
+            .pl(px(f32::from(space::S8)))
+            .text_color(self.colour(token))
+            .child(display(text))
+    }
+
+    fn hidden_row(&self, wide: Div, file: &HiddenFile) -> Div {
+        let part = |token, text: &str| div().text_color(self.colour(token)).child(display(text));
+        wide.whitespace_nowrap()
+            .gap(px(f32::from(space::S8)))
+            .pl(px(f32::from(space::S8)))
+            .child(part(Token::InkMuted, if file.open { "-" } else { "+" }))
+            .child(part(Token::Ink, &file.path))
+            .child(part(Token::InkMuted, &file.why))
+            .child(part(Token::StatusDone, &format!("+{}", file.added)))
+            .child(part(
+                Token::StatusFailed,
+                &format!("\u{2212}{}", file.removed),
+            ))
     }
 
     fn mark_colour(&self, mark: Mark) -> gpui::Rgba {
@@ -967,6 +1114,7 @@ impl DiffPane {
     fn clickable(row: Div, pick: Pick, on_pick: Option<&OnPick>) -> Div {
         match on_pick.cloned() {
             Some(on_pick) => row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
                 on_pick(pick, window, cx);
             }),
             None => row,
@@ -1003,7 +1151,15 @@ impl DiffPane {
             .line()
             .child(self.part(Token::InkBright, &place))
             .children(failure.map(|failure| self.part(Token::StatusFailed, &failure)))
-            .child(self.part(Token::InkMuted, "l: files"));
+            .child(self.part(Token::InkMuted, "l: files"))
+            .children((!self.state.threads().is_empty()).then(|| {
+                let text = if self.state.threads_hidden() {
+                    "h: show threads"
+                } else {
+                    "h: hide threads"
+                };
+                Self::clickable(self.part(Token::InkMuted, text), Pick::Threads, on_pick)
+            }));
         Some(Self::clickable(row, Pick::List, on_pick))
     }
 
@@ -1124,6 +1280,7 @@ impl DiffPane {
                     Row::Hidden { file } => hidden_view(&self.state, file),
                     Row::Why { file } => why_view(&self.state, file),
                     Row::Risk { risk, .. } => risk_view(&self.state, risk),
+                    Row::Thread { thread, part, .. } => thread_view(&self.state, thread, part),
                     Row::File { .. }
                     | Row::Note { .. }
                     | Row::Loose { .. }
@@ -1165,6 +1322,8 @@ impl DiffPane {
                 let row = self.row(view, *mark, gutter);
                 if matches!(view, RowView::Hidden { .. }) {
                     Self::clickable(row, Pick::Hidden(index), on_pick)
+                } else if matches!(view, RowView::Thread { head: true, .. }) {
+                    Self::clickable(row, Pick::Thread(index), on_pick)
                 } else {
                     row
                 }
@@ -1258,23 +1417,22 @@ impl Pane<AnyElement> for DiffPane {
             self.open_list();
             return KeyOutcome::Consumed;
         }
-        if command == Command::OpenHidden && !self.state.on_hidden_file() {
+        if matches!(command, Command::Reply | Command::ResolveThread) {
+            if !self.state.on_thread() {
+                return KeyOutcome::Ignored;
+            }
+            self.ask_thread(command);
+            return KeyOutcome::Consumed;
+        }
+        if command == Command::OpenHidden && !self.state.on_hidden_file() && !self.state.on_thread()
+        {
             return KeyOutcome::Ignored;
         }
         self.refused = self.refusal(command);
         if self.refused.is_some() {
             return KeyOutcome::Consumed;
         }
-        let turn = self.turn.as_ref().filter(|_| self.scope == Scope::Turn);
-        let asked = if command == Command::SwitchScope {
-            Some(Effect::Scope(next_scope(self.scope)))
-        } else if command == Command::OlderTurn {
-            turn.and_then(|turn| turn.older).map(Effect::Turn)
-        } else if command == Command::NewerTurn {
-            turn.and_then(|turn| turn.newer).map(Effect::Turn)
-        } else {
-            None
-        };
+        let asked = self.asked_of_shell(command);
         if let Some(effect) = asked {
             self.effects.push(effect);
             return KeyOutcome::Consumed;
@@ -1328,6 +1486,89 @@ mod tests {
             modifiers,
         });
         pane.take_effects()
+    }
+
+    fn threaded() -> DiffPane {
+        let text = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
+        let mut pane = DiffPane::new(
+            ob_diff::parse_diff(text).expect("diff"),
+            Theme::darcula(),
+            DiffConfig::default(),
+        )
+        .read_only();
+        let thread = ob_proto::gui::PrThread {
+            id: "T1".to_owned(),
+            path: "a.rs".to_owned(),
+            line: Some(1),
+            old: false,
+            resolved: false,
+            outdated: false,
+            comments: Vec::new(),
+        };
+        let item = ob_gui_diff::Thread {
+            repo: "acme/api#1".to_owned(),
+            thread,
+        };
+        pane.set_threads(Threads::new(vec![item], vec!["acme/api#1".to_owned()]));
+        pane
+    }
+
+    #[test]
+    fn a_thread_takes_a_reply_and_a_resolve_that_only_ask() {
+        use ob_gui_api::Modifiers;
+
+        let mut pane = threaded();
+        let press = |pane: &mut DiffPane, name: &str, modifiers| {
+            pane.key(&Key {
+                name: name.to_owned(),
+                modifiers,
+            })
+        };
+        while !pane.state().on_thread() {
+            press(&mut pane, "j", Modifiers::NONE);
+        }
+
+        press(&mut pane, "r", Modifiers::NONE);
+        typed(&mut pane, "ok");
+        press(&mut pane, "enter", Modifiers::NONE);
+        press(&mut pane, "s", Modifiers::SHIFT);
+
+        assert_eq!(
+            pane.take_effects(),
+            [
+                Effect::ThreadReply {
+                    thread: "T1".to_owned(),
+                    about: "acme/api#1 a.rs".to_owned(),
+                    body: "ok".to_owned(),
+                },
+                Effect::ThreadResolve {
+                    thread: "T1".to_owned(),
+                    about: "acme/api#1 a.rs".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_reply_is_kept_until_it_is_posted() {
+        let mut pane = threaded();
+        let none = ob_gui_api::Modifiers::NONE;
+        while !pane.state().on_thread() {
+            press(&mut pane, "j", none);
+        }
+        press(&mut pane, "r", none);
+        typed(&mut pane, "ok");
+        pane.write("enter", None);
+        pane.take_effects();
+
+        press(&mut pane, "r", none);
+        pane.write("enter", None);
+        let kept = pane.take_effects().len();
+        pane.replied("T1");
+        press(&mut pane, "r", none);
+        pane.write("enter", None);
+
+        assert_eq!((kept, pane.take_effects().len()), (1, 0));
     }
 
     #[test]

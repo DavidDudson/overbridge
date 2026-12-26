@@ -380,7 +380,7 @@ fn serve(views: &Views) -> Table {
         set(
             first,
             "review",
-            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2}),
+            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2, "look": 1}),
         );
     }
     put("/view/prs/reviews".to_owned(), &reviews);
@@ -389,6 +389,7 @@ fn serve(views: &Views) -> Table {
         "/view/pr-diff".to_owned(),
         &json!({"repos": [{"repo": "app", "diff": DIFF_PATCH}]}),
     );
+    put("/view/pr-threads".to_owned(), &review_threads());
     put("/view/stats".to_owned(), &views.stats);
     for window in PERF_WINDOWS {
         let mut perf = load(PERF);
@@ -437,6 +438,19 @@ fn serve(views: &Views) -> Table {
     table
 }
 
+fn review_threads() -> Value {
+    let said = |author: &str, body: &str| json!({"author": author, "bot": false, "at": "2026-12-01T10:00:00Z", "body": body});
+    json!({"cut": false, "threads": [
+        {"id": "PRRT_open", "path": "src/planner/retry.rs", "line": 20, "old": false,
+         "resolved": false, "outdated": false, "comments": [
+            said("priya", "Cap this before jitter is added, or the wait can pass MAX_WAIT."),
+            said("sam", "Moving the cap."),
+        ]},
+        {"id": "PRRT_done", "path": "src/planner/retry.rs", "line": 19, "old": false,
+         "resolved": true, "outdated": false, "comments": [said("lee", "Name this reply.")]},
+    ]})
+}
+
 /// Every view answers `status` with `message`.
 fn failing(status: u16, message: &str) -> Table {
     let mut table = Table::new();
@@ -450,6 +464,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/prs/prs",
         "/view/prs/reviews",
         "/view/pr-diff",
+        "/view/pr-threads",
         "/view/stats",
         "/view/perf/1h",
         "/view/perf/24h",
@@ -575,6 +590,7 @@ mod tests {
                 "/view/perf/all",
                 "/view/perf/checks",
                 "/view/pr-diff",
+                "/view/pr-threads",
                 "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
@@ -643,8 +659,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 24]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 24]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 25]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 25]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

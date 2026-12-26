@@ -20,6 +20,25 @@
       ],
       "type": "string"
     },
+    "HeldCheck": {
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "result": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "check",
+        "result",
+        "ok"
+      ],
+      "type": "object"
+    },
     "HeldFinding": {
       "description": "One finding held for the user to post.",
       "properties": {
@@ -77,6 +96,15 @@
           "description": "ISO time they were held.",
           "type": "string"
         },
+        "checked": {
+          "items": {
+            "$ref": "#/$defs/HeldCheck"
+          },
+          "type": "array"
+        },
+        "does": {
+          "type": "string"
+        },
         "findings": {
           "items": {
             "$ref": "#/$defs/HeldFinding"
@@ -85,6 +113,9 @@
         },
         "head": {
           "description": "The commit the findings were prepared for.",
+          "type": "string"
+        },
+        "skim": {
           "type": "string"
         },
         "summary": {
@@ -96,6 +127,25 @@
         "at",
         "summary",
         "findings"
+      ],
+      "type": "object"
+    },
+    "ReviewProgress": {
+      "properties": {
+        "done": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
       ],
       "type": "object"
     }
@@ -139,6 +189,16 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "progress": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReviewProgress"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "slug": {
       "description": "The GitHub `owner/name` of the PR.",

@@ -1,6 +1,6 @@
 //! The GUI PR lists, with the silences and review environments the TUI table shows.
 
-use ob_proto::gui::{PrReviewEnv, PrRow, Prs};
+use ob_proto::gui::{PrReviewEnv, PrRow, Prs, ReviewProgress};
 use serde::Deserialize;
 
 use crate::{Silence, change};
@@ -44,6 +44,8 @@ pub struct Env {
     pub head: Option<String>,
     #[serde(default)]
     pub held: Option<Held>,
+    #[serde(default)]
+    pub progress: Option<ReviewProgress>,
 }
 
 /// `<meta>/review-held/<ws>.json`.
@@ -84,6 +86,15 @@ fn review_of(env: &Env) -> PrReviewEnv {
         at: held.and_then(|held| held.at.clone()),
         kept: count(findings().filter(|found| found.keep).count()),
         held: count(findings().count()),
+        look: Some(count(
+            findings()
+                .filter(|found| found.severity == "change-requested")
+                .count(),
+        ))
+        .filter(|look| *look > 0),
+        progress: env
+            .progress
+            .filter(|_| !matches!(env.status.as_str(), "approved" | "posted")),
     }
 }
 

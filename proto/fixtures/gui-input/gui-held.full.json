@@ -12,6 +12,20 @@
     "head": "aaa111",
     "at": "2026-01-04T00:00:00.000Z",
     "summary": "one blocker",
+    "does": "Retries a rate limited fetch after the server's delay",
+    "checked": [
+      {
+        "check": "Ran the tests",
+        "result": "41 passed",
+        "ok": true
+      },
+      {
+        "check": "Covered a failed commit",
+        "result": "no test does",
+        "ok": false
+      }
+    ],
+    "skim": "Six test updates and a lockfile",
     "findings": [
       {
         "id": 0,

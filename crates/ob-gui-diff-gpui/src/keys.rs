@@ -35,6 +35,9 @@ pub enum Command {
     NewerEdit,
     Files,
     OpenHidden,
+    Threads,
+    Reply,
+    ResolveThread,
     FullDiff,
     Comment(Side),
     RemoveComment,
@@ -79,6 +82,15 @@ pub enum Effect {
     /// The shell starts or stops reloading the diff.
     Follow,
     FullDiff,
+    ThreadReply {
+        thread: String,
+        about: String,
+        body: String,
+    },
+    ThreadResolve {
+        thread: String,
+        about: String,
+    },
     Edit {
         file: usize,
         /// None on a file header.
@@ -143,6 +155,9 @@ pub fn command(key: &Key) -> Option<Command> {
         ("l", false, false) => Command::Files,
         ("d", false, true) => Command::FullDiff,
         ("enter", false, false) => Command::OpenHidden,
+        ("h", false, false) => Command::Threads,
+        ("r", false, false) => Command::Reply,
+        ("s", false, true) => Command::ResolveThread,
         ("enter", true, false) => Command::Send,
         ("i", false, false) => Command::Comment(Side::New),
         ("i", false, true) => Command::Comment(Side::Old),
@@ -190,8 +205,11 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::ToggleEverything => state.toggle_everything(height),
         Command::OpenHidden => {
-            state.toggle_hidden(height);
+            if !state.toggle_thread(height) {
+                state.toggle_hidden(height);
+            }
         }
+        Command::Threads => state.toggle_threads(height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, turn and file list, so it answers these itself
@@ -202,6 +220,8 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         | Command::NewerEdit
         | Command::Files
         | Command::Comment(_)
+        | Command::Reply
+        | Command::ResolveThread
         | Command::Send => {}
         Command::RemoveComment => {
             state.remove_comment();
@@ -273,7 +293,7 @@ mod tests {
             (press("d", Modifiers::CTRL), Some(Command::PageDown)),
             (press("u", none), Some(Command::Patch(PatchAction::Unstage))),
             (press("u", Modifiers::CTRL), Some(Command::PageUp)),
-            (press("r", none), None),
+            (press("r", none), Some(Command::Reply)),
             (
                 press("r", Modifiers::SHIFT),
                 Some(Command::Patch(PatchAction::Revert)),

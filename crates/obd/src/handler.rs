@@ -29,6 +29,7 @@ use crate::menu_run::menu_of;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::perf_view::UsageStore;
 use crate::pr_diff_run::{PATH as PR_DIFF, PrDiffHandle};
+use crate::pr_threads_run::PATH as PR_THREADS;
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::prlist_store::{self, PrListStore};
 use crate::session_route::{self, Call};
@@ -646,6 +647,7 @@ fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
 /// The views that read the worktrees: a diff or the local-only work.
 fn reads_worktrees(path: &str) -> bool {
     diff_of(path).is_some()
+        || crate::diff_panel_run::panel_of(path).is_some()
         || local_of(path).is_some()
         || menu_of(path).is_some()
         || path == crate::thread_run::PATH
@@ -653,7 +655,7 @@ fn reads_worktrees(path: &str) -> bool {
 
 fn reads_diff(core: &Core, path: &str) -> bool {
     (core.diffs().is_some() && reads_worktrees(path))
-        || (path == PR_DIFF && core.pr_diff().is_some())
+        || ((path == PR_DIFF || path == PR_THREADS) && core.pr_diff().is_some())
 }
 
 /// Pick the route.

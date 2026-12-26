@@ -79,11 +79,13 @@ use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
+use crate::overlays::dialog::Dialog as ConfirmDialog;
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
+use crate::panel::Panel;
 use crate::perf_view;
 use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
@@ -114,7 +116,7 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, view_switch, work_bar};
+use crate::work_bar::{group_switch, level_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_picks::{PickActions, work_picks};
@@ -149,6 +151,9 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+#[path = "panel_host.rs"]
+mod panel_host;
+
 const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
@@ -868,7 +873,7 @@ impl Shell {
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
-                Effect::None => {}
+                Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
             }
         }
         full
@@ -918,6 +923,14 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         if self.placement(workspace) == Placement::Hidden && self.full_diff() != Some(workspace) {
+            return;
+        }
+        if self.over.peek.state.open(workspace).is_some()
+            && self
+                .diffs
+                .get(workspace)
+                .is_some_and(|pane| pane.following())
+        {
             return;
         }
         let changed = match loaded {
@@ -1562,9 +1575,20 @@ impl Shell {
             .filter(|workspace| open && self.diffs.writing(workspace))
     }
 
+    fn writing_reply(&self) -> bool {
+        self.open_tab() == Some(Tab::Prs)
+            && self.cover == Cover::None
+            && self.controller.prompt().is_none()
+            && self.review_diff.writing()
+    }
+
     fn write_comment(&mut self, key: &Key, text: Option<&str>) -> bool {
         let chord =
             key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
+        if !chord && self.writing_reply() {
+            self.review_diff.write(&key.name, text);
+            return true;
+        }
         let Some(workspace) = self.comment_workspace().filter(|_| !chord) else {
             return false;
         };
@@ -1585,7 +1609,10 @@ impl Shell {
             (self.proposals.writing(), Field::Change),
             (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
-            (self.comment_workspace().is_some(), Field::Comment),
+            (
+                self.comment_workspace().is_some() || self.writing_reply(),
+                Field::Comment,
+            ),
         ]
         .into_iter()
         .filter_map(|(is_open, field)| is_open.then_some(field))
@@ -2153,6 +2180,7 @@ impl Shell {
             return true;
         }
         if tab == Tab::Prs && self.review_diff_key(key, cx) {
+            self.ask_thread_write(window, cx);
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
@@ -2335,6 +2363,15 @@ impl Shell {
         if let Event::Read(ViewKey::Agent(ws), body) = event {
             if let Ok(text) = body {
                 self.apply_agent(ws, text, cx);
+            }
+            return None;
+        }
+
+        if let Event::Read(ViewKey::DiffPanel(ws), body) = event {
+            if let Ok(text) = body
+                && panel_host::read_panel(self, &ws, &text, cx)
+            {
+                cx.notify();
             }
             return None;
         }
@@ -3146,6 +3183,12 @@ impl Shell {
             .into_any_element(),
         ];
         if graph {
+            let epic_level = self.tabs.work().epic_level();
+            let level = self.work_level(epic_level, cx);
+            switches.push(level.into_any_element());
+            if epic_level {
+                switches.extend(self.initiative_picker(cx));
+            }
             let view = *self.tabs.work().graph_view();
             let input = Self::graph_sender(cx);
             switches.push(controls(&self.theme, &view, &input).into_any_element());
@@ -3158,6 +3201,97 @@ impl Shell {
         }
 
         switches
+    }
+
+    fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
+        let shell = cx.entity().downgrade();
+
+        level_switch(epic_level, &self.theme, move |epic_level, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show_level(epic_level, cx));
+        })
+    }
+
+    fn show_level(&mut self, epic_level: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_epic_level(epic_level);
+        cx.notify();
+    }
+
+    fn show_initiative(&mut self, initiative: Option<String>, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_initiative(initiative);
+        cx.notify();
+    }
+
+    fn initiative_picker(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let all = self.tabs.work().initiatives();
+        if all.is_empty() {
+            return None;
+        }
+        let chosen = self.tabs.work().initiative().map(str::to_owned);
+        let label = all
+            .iter()
+            .find(|(key, _)| Some(key) == chosen.as_ref())
+            .map_or_else(
+                || format!("All initiatives {}", all.len()),
+                |(_, title)| title.clone(),
+            );
+        let shell = cx.entity().downgrade();
+        let button = Button::new("work-initiative", label, &self.theme)
+            .variant(Variant::Secondary)
+            .icon(Lucide::ChevronDown)
+            .hint("g")
+            .on_click(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.click_initiatives(window, cx));
+            });
+        let pressed = cx.weak_entity();
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .capture_any_mouse_down(move |_, _, cx| {
+                    let _gone = pressed.update(cx, |shell, _| {
+                        shell.tabs.initiative_menu.was_open =
+                            shell.tabs.initiative_menu.open.is_some();
+                    });
+                })
+                .child(button)
+                .children(
+                    self.tabs
+                        .initiative_menu
+                        .open
+                        .as_ref()
+                        .map(|menu| menu.hanging(&self.theme)),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn click_initiatives(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if std::mem::take(&mut self.tabs.initiative_menu.was_open) {
+            return;
+        }
+        let shell = cx.entity().downgrade();
+        let entry = |label: String, key: Option<String>| {
+            let shell = shell.clone();
+            Entry::Item(Item::new(label).on_click(move |_, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show_initiative(key.clone(), cx));
+            }))
+        };
+        let entries: Vec<Entry> = std::iter::once(entry("All initiatives".to_owned(), None))
+            .chain(
+                self.tabs
+                    .work()
+                    .initiatives()
+                    .into_iter()
+                    .map(|(key, title)| entry(title, Some(key))),
+            )
+            .collect();
+        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
+            shell.tabs.initiative_menu.open = None;
+            cx.notify();
+        });
+        self.tabs.initiative_menu.open = Some(menu);
+        cx.notify();
     }
 
     fn work_graph_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
@@ -3208,7 +3342,7 @@ impl Shell {
                     .nodes
                     .iter()
                     .find(|node| node.selected)
-                    .map(|node| (node.left, node.top));
+                    .map(|node| ((node.left, node.top), graph.node));
 
                 return work
                     .graph_view_mut()
@@ -3812,6 +3946,9 @@ impl Shell {
     }
 
     fn diff_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(panel) = panel_host::panel_area(self, workspace, cx) {
+            return Some(panel);
+        }
         if let Some((_, message)) = self.diff_error.as_ref().filter(|(ws, _)| ws == workspace) {
             return Some(
                 div()
@@ -3991,6 +4128,56 @@ impl Shell {
             dialog = dialog.other(lose.label, answer(lose.call));
         }
         dialog.open(&self.theme, window, cx);
+    }
+
+    fn ask_thread_write(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ask) = self.review_diff.take_ask() else {
+            return;
+        };
+        let shell = cx.entity().downgrade();
+        let call = ask.call;
+        let replying = ask.replying;
+        let said = SharedString::from(ask.said);
+        ConfirmDialog::new(ask.title, "Posted as you", ask.confirm)
+            .body(move || div().child(said.clone()).into_any_element())
+            .on_confirm(move |_, cx| {
+                let replying = replying.clone();
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.send_thread_write(&call, replying, cx);
+                });
+            })
+            .open(&self.theme, window, cx);
+    }
+
+    fn send_thread_write(
+        &mut self,
+        call: &ActionCall,
+        replying: Option<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                cx.notify();
+                return;
+            }
+        };
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                match sent {
+                    Ok(()) => shell.review_diff.wrote(replying.as_deref()),
+                    Err(message) => shell.notice = Some(message),
+                }
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
     }
 
     fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
@@ -4951,6 +5138,7 @@ impl Shell {
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
+            self.ask_thread_write(window, cx);
             cx.notify();
             return;
         }
@@ -4973,6 +5161,10 @@ impl Shell {
             return;
         }
         if self.root_prompted() && self.root_key(&key, keystroke.key_char.as_deref(), window, cx) {
+            cx.notify();
+            return;
+        }
+        if panel_host::panel_key(self, &key, cx) {
             cx.notify();
             return;
         }
@@ -5149,6 +5341,7 @@ impl Shell {
             }
         }
         self.close_finished_editor(window, cx);
+        panel_host::settle_panel_keyboard(self, window, cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -5611,8 +5804,8 @@ impl Shell {
 
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
-        let main = self
-            .full_diff_area(window, cx)
+        let main = panel_host::panel_over_body(self, cx)
+            .or_else(|| self.full_diff_area(window, cx))
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
         div()
             .size_full()
@@ -5692,6 +5885,7 @@ struct DiffOver {
     full: Option<String>,
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
+    peek: Panel,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -6102,6 +6296,91 @@ mod tests {
             since: None,
             background: false,
         }
+    }
+
+    #[gpui::test]
+    fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("obg-panel-{}", std::process::id()));
+        let (_, posted) =
+            crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, DIFF_REPLY);
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings {
+                    sock: Some(dir.join("obd.sock")),
+                },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-d shift-d f");
+        cx.run_until_parked();
+
+        let held = shell.update(cx, |shell, cx| {
+            panel_host::read_panel(shell, "work", r#"{"seq":1,"open":true,"title":"t"}"#, cx);
+            cx.notify();
+            shell.follow_loaded("work", Err("gone".to_owned()), cx);
+            (
+                shell.over.peek.state.open("work").is_some(),
+                shell.diff_error.is_some(),
+            )
+        });
+        cx.run_until_parked();
+        let body = cx.debug_bounds("diff-panel").expect("the panel is drawn");
+        cx.simulate_event(gpui::ScrollEvent {
+            position: body.center(),
+            delta: gpui::ScrollDelta::Lines(gpui::point(0.0, -3.0)),
+            ..gpui::ScrollEvent::default()
+        });
+        let scrolled = shell.update(cx, |shell, _| {
+            shell.over.peek.state.due_touch(Instant::now())
+        });
+        assert_eq!(scrolled, Some(("work".to_owned(), 1)));
+        shell.update(cx, |shell, _| {
+            if let Some(daemon) = &shell.daemon {
+                daemon.set_down(false);
+            }
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let after = shell.update(cx, |shell, cx| {
+            let open = shell.over.peek.state.open("work").is_some();
+            let full = shell.full_diff().is_some();
+            shell.follow_loaded("work", Err("gone".to_owned()), cx);
+            (open, full, shell.diff_error.is_some())
+        });
+        let closes = posted
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|body| body["action"] == "diff-panel-close")
+            .count();
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            (held, after, closes),
+            ((true, false), (false, true, true), 1)
+        );
     }
 
     #[gpui::test]

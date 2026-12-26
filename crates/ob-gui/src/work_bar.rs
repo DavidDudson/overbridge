@@ -36,6 +36,20 @@ pub(crate) fn view_switch(
         .on_select(move |index, window, cx| pick(index == 1, window, cx))
 }
 
+pub(crate) fn level_switch(
+    epic_level: bool,
+    theme: &Theme,
+    pick: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> SegmentedControl {
+    SegmentedControl::new(
+        "work-level",
+        ["Tasks", "Epics"],
+        usize::from(epic_level),
+        theme,
+    )
+    .on_select(move |index, window, cx| pick(index == 1, window, cx))
+}
+
 pub(crate) fn work_bar(
     chips: [ChipState; 8],
     filter: &Entity<InputState>,
