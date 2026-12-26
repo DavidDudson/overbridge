@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ob_proto::gui::TaskCounts;
 
 use crate::error::HistoryError;
+use crate::lean::{Interner, Lean};
 use crate::prices::Prices;
 use crate::record::Record;
 use crate::series::{self, Series};
@@ -28,8 +29,8 @@ const ENGINE_KEY: &str = "@engine";
 pub(crate) struct WsPart {
     /// The records a window with a start can hold, in file order.
     pub(crate) recent: Vec<Record>,
-    /// Every check, denial and reclaim, in file order, for the all-time views.
-    pub(crate) lean: Vec<Record>,
+    /// Every check, denial and reclaim, for the all-time views.
+    pub(crate) lean: Lean,
     pub(crate) summary: summary::Summary,
     pub(crate) timeline: stages::Timeline,
     pub(crate) calls: calls::Held,
@@ -55,23 +56,32 @@ fn last_turn_at(records: &[Record]) -> Option<f64> {
         .reduce(f64::max)
 }
 
+/// `rec` as far as a window reads it, none for a kind no window folds from the records.
+fn windowed(mut rec: Record) -> Option<Record> {
+    if let Record::Context(context) = &mut rec {
+        context.loads = Vec::new();
+        return Some(rec);
+    }
+    matches!(
+        rec,
+        Record::Claude(_)
+            | Record::Usage(_)
+            | Record::Subagent(_)
+            | Record::Check(_)
+            | Record::Denial(_)
+            | Record::Reclaim(_)
+    )
+    .then_some(rec)
+}
+
 impl WsPart {
     fn new(ws: &str, records: Vec<Record>, prices: Option<&Prices>, now: f64) -> Self {
         let dated: Vec<&Record> = records.iter().filter(|rec| rec.at() >= 0.0).collect();
         let summary = summary::fold(&dated, prices);
-        let calls = calls::Held::new(ws, &dated, now);
+        let mut strings = Interner::default();
+        let calls = calls::Held::new(ws, &dated, now, &mut strings);
         let prs = prs::facts(&dated, prices);
-        let lean = dated
-            .iter()
-            .copied()
-            .filter(|rec| {
-                matches!(
-                    rec,
-                    Record::Check(_) | Record::Denial(_) | Record::Reclaim(_)
-                )
-            })
-            .cloned()
-            .collect();
+        let lean = Lean::new(&dated, &mut strings);
         let timeline = stages::Timeline::new(&records, prices);
         let panels = reviews::panels(&records, prices);
         let tasks = records.iter().rev().find_map(|rec| {
@@ -86,6 +96,7 @@ impl WsPart {
         let mut recent: Vec<Record> = records
             .into_iter()
             .filter(|rec| rec.at() >= floor)
+            .filter_map(windowed)
             .collect();
         recent.shrink_to_fit();
         Self {
@@ -191,10 +202,7 @@ impl Parts {
                     .iter()
                     .map(|(key, part)| (key.as_str(), part.as_ref())),
             ),
-            errors: errors
-                .into_iter()
-                .next()
-                .map_or_default(|(_, part)| part),
+            errors: errors.into_iter().next().map_or_default(|(_, part)| part),
         })
     }
 }
@@ -253,7 +261,10 @@ impl Source<'_> {
 }
 
 /// `work` of each index below `count`, in index order, on at most `WIDTH` threads.
-#[expect(clippy::needless_collect, reason = "every thread starts before the first join")]
+#[expect(
+    clippy::needless_collect,
+    reason = "every thread starts before the first join"
+)]
 fn fan_out<Out: Send>(
     count: usize,
     work: impl Fn(usize) -> Out + Sync,

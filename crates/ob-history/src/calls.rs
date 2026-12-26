@@ -1,10 +1,12 @@
 //! `--by calls`: the tool calls of the history files, newest first.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
 use crate::filter::Criteria;
+use crate::lean::Interner;
 use crate::num::num;
 use crate::record::{Claude, ContextCall, Record};
 use crate::report::{added_text, clock, pad_end, pad_start};
@@ -273,24 +275,55 @@ fn retried_ids<'a>(
     retried
 }
 
-fn perf_row(ch: &Call, flags: [bool; 4]) -> Value {
+/// What the perf lists read of one call.
+#[derive(Debug, Clone, Copy)]
+struct Pick<'a> {
+    ws: &'a str,
+    id: &'a str,
+    tool: &'a str,
+    label: Option<&'a str>,
+    start: f64,
+    end: Option<f64>,
+    /// Output and error characters, none with no recorded output size.
+    chars: Option<f64>,
+    failed: bool,
+    large: bool,
+}
+
+impl<'a> Pick<'a> {
+    fn of(ch: &'a Call) -> Self {
+        Self {
+            ws: &ch.ws,
+            id: &ch.id,
+            tool: &ch.tool,
+            label: ch.label.as_deref(),
+            start: ch.start,
+            end: ch.end,
+            chars: ch.out.map(|out| out + ch.err.unwrap_or(0.0)),
+            failed: ch.failed && !call_gave_up(ch.label.as_deref(), ch.fail.as_deref()),
+            large: ch.out.unwrap_or(0.0) + ch.err.unwrap_or(0.0) > PERF_LARGE_CHARS,
+        }
+    }
+}
+
+fn perf_row(ch: Pick<'_>, flags: [bool; 4]) -> Value {
     let [failed, slow, retried, large] = flags;
     let mut row = Map::new();
     let mut put = |key: &str, value: Value| {
         row.insert(key.to_owned(), value);
     };
-    put("id", Value::String(ch.id.clone()));
-    put("ws", Value::String(ch.ws.clone()));
-    put("tool", Value::String(ch.tool.clone()));
-    if let Some(value) = &ch.label {
-        put("label", Value::String(value.clone()));
+    put("id", Value::String(ch.id.to_owned()));
+    put("ws", Value::String(ch.ws.to_owned()));
+    put("tool", Value::String(ch.tool.to_owned()));
+    if let Some(value) = ch.label {
+        put("label", Value::String(value.to_owned()));
     }
     put("at", num(ch.start));
     if let Some(end) = ch.end {
         put("ms", num(end - ch.start));
     }
-    if let Some(out) = ch.out {
-        put("chars", num(out + ch.err.unwrap_or(0.0)));
+    if let Some(chars) = ch.chars {
+        put("chars", num(chars));
     }
     put("failed", Value::Bool(failed));
     put("slow", Value::Bool(slow));
@@ -301,13 +334,12 @@ fn perf_row(ch: &Call, flags: [bool; 4]) -> Value {
 
 /// The first `PERF_CALLS` of each perf list among `calls` (newest first, each with whether it was retried), with its flags.
 fn picks<'a>(
-    calls: impl Iterator<Item = (&'a Call, bool)>,
-) -> impl Iterator<Item = (&'a Call, [bool; 4])> {
+    calls: impl Iterator<Item = (Pick<'a>, bool)>,
+) -> impl Iterator<Item = (Pick<'a>, [bool; 4])> {
     let mut seen = [0_usize; 5];
     calls.filter_map(move |(ch, retried)| {
         let slow = ch.end.is_some_and(|end| end - ch.start > PERF_SLOW_MS);
-        let large = ch.out.unwrap_or(0.0) + ch.err.unwrap_or(0.0) > PERF_LARGE_CHARS;
-        let failed = ch.failed && !call_gave_up(ch.label.as_deref(), ch.fail.as_deref());
+        let (failed, large) = (ch.failed, ch.large);
         let mut keep = false;
         for (count, matches) in seen.iter_mut().zip([true, slow, failed, retried, large]) {
             if matches && *count < PERF_CALLS {
@@ -322,11 +354,10 @@ fn picks<'a>(
 #[must_use]
 pub(crate) fn perf_rows(calls: &[Call]) -> Vec<Value> {
     let retried = retried_ids(calls);
-    picks(
-        calls
-            .iter()
-            .map(|ch| (ch, retried.contains(&(ch.ws.as_str(), ch.id.as_str())))),
-    )
+    picks(calls.iter().map(|ch| {
+        let again = retried.contains(&(ch.ws.as_str(), ch.id.as_str()));
+        (Pick::of(ch), again)
+    }))
     .map(|(ch, flags)| perf_row(ch, flags))
     .collect()
 }
@@ -334,22 +365,54 @@ pub(crate) fn perf_rows(calls: &[Call]) -> Vec<Value> {
 /// A call a perf list may show, with whether a later call of its turn repeated it.
 #[derive(Debug)]
 pub(crate) struct Kept {
-    call: Call,
+    id: Box<str>,
+    tool: Arc<str>,
+    label: Option<Arc<str>>,
+    start: f64,
+    end: Option<f64>,
+    chars: Option<f64>,
+    failed: bool,
+    large: bool,
     retried: bool,
 }
 
-fn kept(calls: &[&Call]) -> Vec<Kept> {
+impl Kept {
+    fn pick<'a>(&'a self, ws: &'a str) -> (Pick<'a>, bool) {
+        let pick = Pick {
+            ws,
+            id: &self.id,
+            tool: &self.tool,
+            label: self.label.as_deref(),
+            start: self.start,
+            end: self.end,
+            chars: self.chars,
+            failed: self.failed,
+            large: self.large,
+        };
+        (pick, self.retried)
+    }
+}
+
+fn kept(calls: &[&Call], strings: &mut Interner) -> Vec<Kept> {
     let retried = retried_ids(calls.iter().copied());
-    picks(
-        calls
-            .iter()
-            .map(|&ch| (ch, retried.contains(&(ch.ws.as_str(), ch.id.as_str())))),
-    )
+    let mut out: Vec<Kept> = picks(calls.iter().map(|&ch| {
+        let again = retried.contains(&(ch.ws.as_str(), ch.id.as_str()));
+        (Pick::of(ch), again)
+    }))
     .map(|(ch, [_, _, retried, _])| Kept {
-        call: ch.clone(),
+        id: ch.id.into(),
+        tool: strings.intern(ch.tool),
+        label: ch.label.map(|label| strings.intern(label)),
+        start: ch.start,
+        end: ch.end,
+        chars: ch.chars,
+        failed: ch.failed,
+        large: ch.large,
         retried,
     })
-    .collect()
+    .collect();
+    out.shrink_to_fit();
+    out
 }
 
 /// One workspace's all-time calls that the perf lists can show, as its open calls age out.
@@ -362,7 +425,7 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    pub(crate) fn new(ws: &str, records: &[&Record], now: f64) -> Self {
+    pub(crate) fn new(ws: &str, records: &[&Record], now: f64, strings: &mut Interner) -> Self {
         let calls = recent([(ws, records.iter().copied())], Tool::All, now);
         let mut starts: Vec<f64> = calls
             .iter()
@@ -371,18 +434,19 @@ impl Held {
             .collect();
         starts.sort_by(f64::total_cmp);
         starts.dedup();
-        let shown = |from: Option<f64>| {
+        let mut shown = |from: Option<f64>| {
             let alive: Vec<&Call> = calls
                 .iter()
                 .filter(|ch| ch.end.is_some() || from.is_some_and(|from| ch.start >= from))
                 .collect();
-            kept(&alive)
+            kept(&alive, strings)
         };
+        let open = starts
+            .into_iter()
+            .map(|from| (from, shown(Some(from))))
+            .collect();
         Self {
-            open: starts
-                .into_iter()
-                .map(|from| (from, shown(Some(from))))
-                .collect(),
+            open,
             ended: shown(None),
         }
     }
@@ -398,10 +462,12 @@ impl Held {
 
 /// The perf rows of every workspace's held calls, the lists in workspace order.
 #[must_use]
-pub(crate) fn held_rows<'a>(lists: impl Iterator<Item = &'a [Kept]>) -> Vec<Value> {
-    let mut calls: Vec<&Kept> = lists.flatten().collect();
-    calls.sort_by(|first, second| second.call.start.total_cmp(&first.call.start));
-    picks(calls.iter().map(|kept| (&kept.call, kept.retried)))
+pub(crate) fn held_rows<'a>(lists: impl Iterator<Item = (&'a str, &'a [Kept])>) -> Vec<Value> {
+    let mut calls: Vec<(Pick<'a>, bool)> = lists
+        .flat_map(|(ws, list)| list.iter().map(move |kept| kept.pick(ws)))
+        .collect();
+    calls.sort_by(|first, second| second.0.start.total_cmp(&first.0.start));
+    picks(calls.into_iter())
         .map(|(ch, flags)| perf_row(ch, flags))
         .collect()
 }

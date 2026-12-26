@@ -5,9 +5,9 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+use crate::lean::CheckRun;
 use crate::num::{last_index, num};
-use crate::record::{Check, Record};
-use crate::summary::{check_failed, check_gave_up};
+use crate::record::Record;
 
 /// One group's check runs; the key order is fixed.
 struct Group<'a> {
@@ -33,18 +33,18 @@ struct Repo<'a> {
     groups: Vec<Group<'a>>,
 }
 
-fn add_check<'a>(groups: &mut Vec<Group<'a>>, rec: &'a Check) {
-    let key = rec.group.as_deref().unwrap_or(&rec.command);
-    let full = rec.full.as_deref().unwrap_or(&rec.command);
-    let failed = if check_failed(rec) { 1.0 } else { 0.0 };
-    let gave_up = if check_gave_up(rec) { 1.0 } else { 0.0 };
+fn add_check<'a>(groups: &mut Vec<Group<'a>>, rec: CheckRun<'a>) {
+    let key = rec.group.unwrap_or(rec.command);
+    let full = rec.full.unwrap_or(rec.command);
+    let failed = if rec.failed { 1.0 } else { 0.0 };
+    let gave_up = if rec.gave_up { 1.0 } else { 0.0 };
     if let Some(grp) = groups.iter_mut().find(|grp| grp.key == key) {
         grp.count += 1.0;
         grp.ms += rec.run_ms;
         grp.failed += failed;
         grp.gave_up += gave_up;
         grp.queued_ms += rec.queued_ms;
-        grp.cls = &rec.cls;
+        grp.cls = rec.cls;
         grp.max_ms = grp.max_ms.max(rec.run_ms);
         grp.fulls.retain(|file| *file != full);
         grp.fulls.insert(0, full);
@@ -57,7 +57,7 @@ fn add_check<'a>(groups: &mut Vec<Group<'a>>, rec: &'a Check) {
             failed,
             gave_up,
             queued_ms: rec.queued_ms,
-            cls: &rec.cls,
+            cls: rec.cls,
             max_ms: 0.0_f64.max(rec.run_ms),
             fulls: vec![full],
         });
@@ -92,24 +92,31 @@ fn group_json(grp: &Group<'_>) -> Value {
 /// Group keys keep insertion order, array-index-like ones (`"12"`) included.
 #[must_use]
 pub(crate) fn summarize(records: &[&Record]) -> Value {
-    let mut checks: Vec<&Check> = records
-        .iter()
-        .filter_map(|rec| {
-            if let Record::Check(ch) = rec {
-                Some(ch)
-            } else {
-                None
-            }
-        })
-        .collect();
+    summarize_runs(
+        records
+            .iter()
+            .filter_map(|rec| {
+                if let Record::Check(ch) = rec {
+                    Some(CheckRun::of(ch))
+                } else {
+                    None
+                }
+            })
+            .collect(),
+    )
+}
+
+/// [`summarize`] over runs already read, in workspace order.
+#[must_use]
+pub(crate) fn summarize_runs(mut checks: Vec<CheckRun<'_>>) -> Value {
     checks.sort_by(|first, second| first.at.total_cmp(&second.at));
 
     let mut repos: Vec<Repo<'_>> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
     for rec in checks {
-        let slot = index.get(rec.repo.as_str()).copied().unwrap_or_else(|| {
+        let slot = index.get(rec.repo).copied().unwrap_or_else(|| {
             repos.push(Repo {
-                name: &rec.repo,
+                name: rec.repo,
                 count: 0.0,
                 ms: 0.0,
                 queued_ms: 0.0,
@@ -118,7 +125,7 @@ pub(crate) fn summarize(records: &[&Record]) -> Value {
                 groups: Vec::new(),
             });
             let last = last_index(&repos);
-            index.insert(&rec.repo, last);
+            index.insert(rec.repo, last);
             last
         });
         let Some(item) = repos.get_mut(slot) else {
@@ -127,10 +134,10 @@ pub(crate) fn summarize(records: &[&Record]) -> Value {
         item.count += 1.0;
         item.ms += rec.run_ms;
         item.queued_ms += rec.queued_ms;
-        if check_failed(rec) {
+        if rec.failed {
             item.failed += 1.0;
         }
-        if check_gave_up(rec) {
+        if rec.gave_up {
             item.gave_up += 1.0;
         }
         add_check(&mut item.groups, rec);

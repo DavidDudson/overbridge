@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::deps::Deps;
 use crate::error::HistoryError;
+use crate::lean::LeanCheck;
 use crate::num::num;
 pub use crate::parts::Parts;
 use crate::parts::{Loaded, WsPart};
@@ -136,7 +137,7 @@ fn records_within(all: &Workspaces, bounds: Bounds) -> Vec<WsRecords<'_>> {
         .map(|(ws, part)| WsRecords {
             ws,
             records: if bounds.all_time {
-                part.lean.iter().collect()
+                Vec::new()
             } else {
                 part.recent
                     .iter()
@@ -149,7 +150,10 @@ fn records_within(all: &Workspaces, bounds: Bounds) -> Vec<WsRecords<'_>> {
 
 fn call_rows(all: &Workspaces, within: &[WsRecords<'_>], bounds: Bounds) -> Vec<Value> {
     if bounds.all_time {
-        return calls::held_rows(all.iter().map(|(_, part)| part.calls.at(bounds.now)));
+        return calls::held_rows(
+            all.iter()
+                .map(|(ws, part)| (ws.as_str(), part.calls.at(bounds.now))),
+        );
     }
     let recent = calls::recent(
         within
@@ -177,6 +181,54 @@ fn pr_rows(all: &Workspaces, within: &[WsRecords<'_>], deps: &Deps, bounds: Boun
             .flatten()
             .collect(),
     )
+}
+
+/// The repo view; all of history from what the parts keep.
+fn repo_view(all: &Workspaces, within: &[WsRecords<'_>], bounds: Bounds) -> Value {
+    if bounds.all_time {
+        let runs = all
+            .iter()
+            .flat_map(|(_, part)| part.lean.checks.iter().map(LeanCheck::run));
+        return repos::summarize_runs(runs.collect());
+    }
+    let every: Vec<&Record> = within
+        .iter()
+        .flat_map(|weight| weight.records.iter().copied())
+        .collect();
+    repos::summarize(&every)
+}
+
+fn pressure_view(all: &Workspaces, within: &[WsRecords<'_>], deps: &Deps, bounds: Bounds) -> Value {
+    if bounds.all_time {
+        let spans: Vec<pressure::Span<'_>> = all
+            .iter()
+            .flat_map(|(_, part)| part.lean.checks.iter().map(LeanCheck::span))
+            .collect();
+        return pressure::of_spans(&spans, deps.max_parallel, deps.utc_offset_minutes);
+    }
+    pressure::compute(within, deps.max_parallel, deps.utc_offset_minutes)
+}
+
+fn reclaim_view(all: &Workspaces, within: &[WsRecords<'_>], bounds: Bounds) -> Value {
+    if bounds.all_time {
+        return reclaims::reclaim_rows(
+            all.iter()
+                .map(|(ws, part)| (ws.as_str(), part.lean.reclaims.iter().collect())),
+        );
+    }
+    reclaims::reclaims(within)
+}
+
+fn denial_view(all: &Workspaces, within: &[WsRecords<'_>], bounds: Bounds) -> Value {
+    if bounds.all_time {
+        return reclaims::denial_rows(all.iter().flat_map(|(ws, part)| {
+            part.lean
+                .denials
+                .iter()
+                .map(move |denial| (ws.as_str(), denial))
+        }));
+    }
+    reclaims::denials(within)
 }
 
 /// The usage, machine and limits views of the window.
@@ -243,14 +295,9 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
         .collect();
     let dashboard = summary::merge(&summaries.iter().map(Cow::as_ref).collect::<Vec<_>>());
     let dashboard_json = dashboard.to_json();
-    let every: Vec<&Record> = within
-        .iter()
-        .flat_map(|weight| weight.records.iter().copied())
-        .collect();
-
     let mut view = Map::new();
     put(&mut view, "workspaces", Value::Array(workspaces));
-    put(&mut view, "repos", repos::summarize(&every));
+    put(&mut view, "repos", repo_view(all, &within, bounds));
     put(&mut view, "dashboard", dashboard_json.clone());
     put(&mut view, "commands", repos::command_rows(&dashboard_json));
     put(
@@ -267,16 +314,20 @@ fn window(loaded: &Loaded, deps: &Deps, bounds: Bounds) -> Value {
     put(
         &mut view,
         "pressure",
-        pressure::compute(&within, deps.max_parallel, deps.utc_offset_minutes),
+        pressure_view(all, &within, deps, bounds),
     );
     put(
         &mut view,
         "stages",
         stages::to_json(&stages::merged(&tallies)),
     );
-    put(&mut view, "reclaims", reclaims::reclaims(&within));
-    put(&mut view, "denials", reclaims::denials(&within));
-    put(&mut view, "errors", reclaims::errors(&loaded.errors.0, since));
+    put(&mut view, "reclaims", reclaim_view(all, &within, bounds));
+    put(&mut view, "denials", denial_view(all, &within, bounds));
+    put(
+        &mut view,
+        "errors",
+        reclaims::errors(&loaded.errors.0, since),
+    );
     put(
         &mut view,
         "reviews",

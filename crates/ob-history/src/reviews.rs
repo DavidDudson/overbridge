@@ -499,7 +499,7 @@ pub(crate) struct Panel {
     key: Option<String>,
     /// When it was recorded and at which place in the history, ascending.
     seen: Vec<(f64, usize)>,
-    record: Value,
+    record: Box<str>,
 }
 
 struct Slot<'a> {
@@ -595,7 +595,9 @@ pub(crate) fn panels(records: &[Record], prices: Option<&Prices>) -> Vec<Panel> 
     slots
         .into_iter()
         .map(|slot| Panel {
-            record: record_json(slot.newest, &ctx, true),
+            record: record_json(slot.newest, &ctx, true)
+                .to_string()
+                .into_boxed_str(),
             key: slot.key,
             seen: slot.seen,
         })
@@ -617,7 +619,7 @@ struct Shown<'a> {
     first: Place,
     newest: Place,
     ws: &'a str,
-    record: &'a Value,
+    record: &'a str,
 }
 
 impl<'a> Shown<'a> {
@@ -679,7 +681,8 @@ pub(crate) fn latest<'a>(all: impl Iterator<Item = (&'a str, &'a [Panel])>, sinc
             .map(|panel| {
                 let mut meta = Map::new();
                 put(&mut meta, "ws", text(panel.ws));
-                put(&mut meta, "record", panel.record.clone());
+                let record = serde_json::from_str(panel.record).unwrap_or(Value::Null);
+                put(&mut meta, "record", record);
                 Value::Object(meta)
             })
             .collect(),
