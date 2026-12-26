@@ -142,6 +142,7 @@ fn go(
             host,
             workspaces: &world.names,
             ws: "ws1",
+            starter: Starter::Agent,
             no_wait,
             available: &|_| Ok(true),
         },
@@ -174,7 +175,7 @@ fn start_takes_the_first_free_port_and_writes_the_record() {
     assert_eq!(
         std::fs::read_to_string(record_path(&world.env.root, "ws1", "app", "web"))
             .unwrap_or_default(),
-        "{\"pid\":1,\"startedAtMs\":1000,\"port\":3001}\n"
+        "{\"pid\":1,\"startedAtMs\":1000,\"port\":3001,\"by\":\"agent\",\"preferred\":3000}\n"
     );
     assert_eq!(
         said,
@@ -183,6 +184,35 @@ fn start_takes_the_first_free_port_and_writes_the_record() {
             log_path(&world.env.root, "ws1", "app", "web").display()
         )
     );
+}
+
+#[rstest]
+#[case::agent_shell(None, true, Starter::Agent)]
+#[case::user_shell(None, false, Starter::User)]
+#[case::action_run_by_a_server_an_agent_started(Some("1"), true, Starter::User)]
+#[case::empty_marker(Some(""), true, Starter::Agent)]
+fn a_start_is_the_users_unless_an_agent_ran_the_command(
+    #[case] local_action: Option<&str>,
+    #[case] under_agent: bool,
+    #[case] wanted: Starter,
+) {
+    assert_eq!(starter_of(local_action, || under_agent), wanted);
+}
+
+#[test]
+fn a_record_reads_back_who_started_it_and_the_preferred_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let record = Record {
+        pid: 9,
+        port: Some(3001),
+        started_at_ms: 5,
+        by: Some(Starter::User),
+        preferred: Some(3000),
+    };
+
+    std::fs::create_dir_all(apps_dir(dir.path(), "ws1", "app")).unwrap();
+    assert!(write_record(dir.path(), "ws1", "app", "web", &record));
+    assert_eq!(read_record(dir.path(), "ws1", "app", "web"), Some(record));
 }
 
 #[test]
@@ -204,6 +234,8 @@ fn a_port_a_workspace_holds_is_skipped_and_an_empty_pool_names_who_holds_it() {
             pid: 77,
             port: Some(3000),
             started_at_ms: 1,
+            by: None,
+            preferred: None,
         },
     ));
     let (rec, _) = go(&world, &host, false, start);
@@ -234,6 +266,8 @@ fn an_app_running_in_the_explore_tab_holds_its_port_too() {
             pid: 77,
             port: Some(3000),
             started_at_ms: 1,
+            by: None,
+            preferred: None,
         },
     ));
 
@@ -354,6 +388,8 @@ fn stop_runs_the_stop_command_kills_the_group_and_drops_the_record() {
             pid: 5,
             port: Some(3000),
             started_at_ms: 1,
+            by: None,
+            preferred: None,
         },
     ));
     let (rec, said) = go(&world, &host, false, stop);
@@ -382,6 +418,8 @@ fn status_words() {
             pid: 9,
             port: Some(3000),
             started_at_ms: 1,
+            by: None,
+            preferred: None,
         },
     ));
     assert_eq!(phrase(&host), "app/web: exited :3000");
@@ -458,6 +496,7 @@ fn outcome(env: &Env, args: &[&str]) -> (Exit, String, String) {
     let code = run(
         env,
         &Fake::default(),
+        Starter::User,
         args,
         &mut Io {
             now_ms: 0,
@@ -511,6 +550,7 @@ fn the_app_of_a_gone_workspace_is_stopped_from_its_record_alone() {
     let code = run(
         &env,
         &host,
+        Starter::User,
         &stop,
         &mut Io {
             now_ms: 0,

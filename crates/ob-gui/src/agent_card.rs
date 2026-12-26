@@ -125,7 +125,7 @@ impl RenderOnce for AgentCard {
             .w_full()
             .min_w_0()
             .gap(px(f32::from(space::S8)))
-            .p(px(f32::from(space::S12)))
+            .p(px(f32::from(space::S16)))
             .bg(colour(ground))
             .border_1()
             .border_color(colour(border))

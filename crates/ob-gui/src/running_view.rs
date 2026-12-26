@@ -11,7 +11,7 @@ use crate::controls::button::Button;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
-use crate::running::{Entry, Intent, Running};
+use crate::running::{Entry, Intent, Running, starter_name};
 use crate::running_panel_view::{self, Panel};
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
@@ -25,11 +25,12 @@ fn line() -> Div {
         .py(px(f32::from(space::S6)))
 }
 
-fn cells([app, port, owner, status, problem, actions]: [Div; 6]) -> Div {
+fn cells([app, port, owner, started, status, problem, actions]: [Div; 7]) -> Div {
     line()
         .child(app.flex_1().min_w(px(running::APP_MIN)).truncate())
         .child(port.w(px(running::PORT)))
         .child(owner.w(px(running::OWNER)).min_w_0().truncate())
+        .child(started.w(px(running::STARTED)).flex_none().truncate())
         .child(status.w(px(running::STATUS)).min_w_0().truncate())
         .child(problem.w(px(running::PROBLEM)).min_w_0().truncate())
         .child(
@@ -40,6 +41,20 @@ fn cells([app, port, owner, status, problem, actions]: [Div; 6]) -> Div {
                 .justify_end()
                 .gap(px(f32::from(space::S6))),
         )
+}
+
+fn headings(theme: &Theme) -> Div {
+    let head = |label: &str| ink(Token::InkMuted, label, theme);
+
+    cells([
+        head("App"),
+        head("Port"),
+        head("Owner"),
+        head("Started by"),
+        head("Status"),
+        head("Problem"),
+        div(),
+    ])
 }
 
 fn ink(token: Token, value: impl Into<String>, theme: &Theme) -> Div {
@@ -58,6 +73,7 @@ fn button(
     let on_intent = Rc::clone(on_intent);
 
     Button::new(id, label, theme)
+        .in_bar()
         .on_click(move |_, window, cx| on_intent(intent.clone(), window, cx))
 }
 
@@ -120,6 +136,11 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
             theme,
         ),
         ink(Token::Ink, entry.owner.clone(), theme),
+        ink(
+            Token::InkMuted,
+            starter_name(entry.started_by).unwrap_or_default(),
+            theme,
+        ),
         ink(state, app.state, theme),
         ink(
             Token::StatusFailed,
@@ -227,7 +248,6 @@ pub(crate) fn screen(
         1 => "1 app running".to_owned(),
         many => format!("{many} apps running"),
     });
-    let head = |label: &str| ink(Token::InkMuted, label, theme);
     let entries = running.entries();
     let look = Look {
         cursor,
@@ -277,14 +297,7 @@ pub(crate) fn screen(
                 .max_h(px(running::SAID_MAX))
                 .overflow_y_scroll()
         }))
-        .child(cells([
-            head("App"),
-            head("Port"),
-            head("Owner"),
-            head("Status"),
-            head("Problem"),
-            div(),
-        ]))
+        .child(headings(theme))
         .child(
             div()
                 .id("running-rows")

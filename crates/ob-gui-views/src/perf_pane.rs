@@ -8,6 +8,7 @@ use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_sessions::SessionsBy;
+use crate::perf_usage::{self, LimitRow};
 use crate::slot::Slot;
 use crate::stats::{StatLine, Which, idle, meter, reasons, table};
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
@@ -83,7 +84,7 @@ impl PerfView {
     pub const fn windowed(self) -> bool {
         !matches!(
             self,
-            Self::Usage | Self::Machine | Self::Procs | Self::Checks | Self::Findings
+            Self::Machine | Self::Procs | Self::Checks | Self::Findings
         )
     }
 
@@ -235,6 +236,9 @@ impl PerfPane {
         if self.view == PerfView::Sessions {
             return self.by.columns();
         }
+        if self.view == PerfView::Usage {
+            return &perf_usage::COLUMNS;
+        }
         &COLUMNS
     }
 
@@ -247,6 +251,12 @@ impl PerfPane {
             return Some(Sheet {
                 columns: self.by.columns(),
                 rows: self.by.rows(self.perf.model()?),
+            });
+        }
+        if self.view == PerfView::Usage {
+            return Some(Sheet {
+                columns: &perf_usage::COLUMNS,
+                rows: perf_usage::rows(self.perf.model()?),
             });
         }
         if self.view != PerfView::Findings {
@@ -291,21 +301,36 @@ impl PerfPane {
             .filter(|_| self.view != PerfView::Findings)
             .and_then(|perf| perf.problem.as_deref());
         let mut out: Vec<ViewLine> = error.into_iter().chain(problem).map(error_line).collect();
-        let tabled = matches!(self.view, PerfView::Findings | PerfView::Sessions);
-        let empty = if !tabled {
-            Some("not in the window yet: see ob perf")
-        } else if waiting {
-            out.is_empty().then_some("no stats yet")
-        } else if self.view == PerfView::Sessions {
-            self.sheet()
-                .is_some_and(|sheet| sheet.rows.is_empty())
-                .then(|| self.by.empty())
-        } else {
-            None
-        };
+        let empty = self.empty_note(waiting, &out);
         out.extend(empty.map(|text| ViewLine::plain(text, Token::InkMuted)));
 
         out
+    }
+
+    fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
+        if self.view == PerfView::Usage {
+            let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
+            return none
+                .then_some("no samples yet. The server records every perf.usage-interval-seconds");
+        }
+        if !matches!(self.view, PerfView::Findings | PerfView::Sessions) {
+            return Some("not in the window yet: see ob perf");
+        }
+        if waiting {
+            return errors.is_empty().then_some("no stats yet");
+        }
+        if self.view != PerfView::Sessions {
+            return None;
+        }
+        self.sheet()?.rows.is_empty().then(|| self.by.empty())
+    }
+
+    #[must_use]
+    pub fn limits(&self) -> Vec<LimitRow> {
+        self.perf
+            .model()
+            .filter(|_| self.view == PerfView::Usage)
+            .map_or_else(Vec::new, perf_usage::limits)
     }
 
     #[must_use]
@@ -452,6 +477,11 @@ impl Pane<Vec<ViewLine>> for PerfPane {
                 line
             }));
         }
+        out.extend(
+            self.limits()
+                .into_iter()
+                .map(|row| ViewLine::plain(format!("{}  {}", row.label, row.text), Token::Ink)),
+        );
         out.extend(self.footer());
 
         out
@@ -684,6 +714,76 @@ mod tests {
         let table = pane.table().expect("a table");
 
         assert_eq!(column(&table, "Slowest group"), ["z 55.6%", "-"]);
+    }
+
+    #[test]
+    fn the_usage_view_sorts_by_number_and_shows_the_limits() {
+        const PERF: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+        struct Read;
+        impl Fetch for Read {
+            fn get(&self, _: &str) -> Result<String, FetchError> {
+                Ok(PERF.to_owned())
+            }
+        }
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Usage);
+        pane.refresh(&Read, &ViewKey::Perf(pane.window()));
+        let order = |pane: &PerfPane| {
+            pane.table().map_or_else(Vec::new, |table| {
+                table.rows.iter().map(|row| row.id.clone()).collect()
+            })
+        };
+
+        let first = order(&pane);
+        press(&mut pane, "w");
+        let windowed = pane.view_keys()[0].path();
+        assert_eq!(windowed, "/view/perf/7d");
+        pane.set_window(PerfWindow::default());
+        pane.refresh(&Read, &ViewKey::Perf(pane.window()));
+        pane.sort_by(1);
+        pane.sort_by(1);
+
+        assert_eq!(
+            (first, order(&pane), pane.limits().len(), pane.notes()),
+            (
+                vec!["heavy".to_owned(), "light".to_owned()],
+                vec!["light".to_owned(), "heavy".to_owned()],
+                2,
+                Vec::new()
+            )
+        );
+    }
+
+    #[test]
+    fn the_usage_view_claims_no_samples_only_after_a_read() {
+        let mut pane = PerfPane::default();
+
+        pane.show(PerfView::Usage);
+
+        assert_eq!(pane.notes(), []);
+    }
+
+    #[test]
+    fn the_usage_view_shows_a_read_problem_without_claiming_no_samples() {
+        struct Failed(String);
+        impl Fetch for Failed {
+            fn get(&self, _: &str) -> Result<String, FetchError> {
+                Ok(self.0.clone())
+            }
+        }
+        let mut perf: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-perf.full.json"
+        ))
+        .unwrap();
+        perf["usage"] = serde_json::json!([]);
+        perf["problem"] = serde_json::json!("usage.json is unreadable");
+        let mut pane = PerfPane::default();
+        pane.show(PerfView::Usage);
+
+        pane.refresh(&Failed(perf.to_string()), &ViewKey::Perf(pane.window()));
+
+        let notes: Vec<String> = pane.notes().iter().map(ViewLine::text).collect();
+        assert_eq!(notes, ["! usage.json is unreadable"]);
     }
 
     #[test]

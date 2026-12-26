@@ -71,7 +71,7 @@ pub(crate) struct Head<'a> {
     pub(crate) badges: Vec<Badge>,
 }
 
-const ROW_PAD_X: f32 = 10.0;
+const ROW_PAD_X: f32 = 12.0;
 
 fn ink(theme: &Theme, token: Token) -> gpui::Rgba {
     rgb(theme.color(token).hex())

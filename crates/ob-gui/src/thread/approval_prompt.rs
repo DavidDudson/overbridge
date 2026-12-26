@@ -187,8 +187,8 @@ impl RenderOnce for ApprovalPrompt {
             );
         let exact = div()
             .w_full()
-            .px(px(f32::from(size::BUTTON_PAD)))
-            .py(px(f32::from(space::S8)))
+            .px(px(f32::from(space::S16)))
+            .py(px(f32::from(space::S12)))
             .border_1()
             .border_color(colour(Token::Line))
             .typeset(text::CODE)
@@ -198,8 +198,8 @@ impl RenderOnce for ApprovalPrompt {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(f32::from(size::BUTTON_PAD)))
-            .p(px(f32::from(space::S12)))
+            .gap(px(f32::from(space::S8)))
+            .p(px(f32::from(space::S16)))
             .child(title)
             .child(exact)
             .children(self.reason.clone().map(|reason| {

@@ -38,7 +38,8 @@
       },
       "change": [
         { "repo": "acme/app", "number": 7, "url": "https://example.test/app/pull/7", "order": 1, "ci": "success", "listed": true },
-        { "repo": "acme/app", "number": 9, "url": "https://example.test/app/pull/9", "order": 2, "listed": true }
+        { "repo": "acme/app", "number": 9, "url": "https://example.test/app/pull/9", "order": 2, "listed": true },
+        { "repo": "acme/web", "number": 3, "url": "https://example.test/web/pull/3", "order": 3, "ci": "failure", "listed": false }
       ]
     },
     {
@@ -71,7 +72,8 @@
       },
       "change": [
         { "repo": "acme/app", "number": 7, "url": "https://example.test/app/pull/7", "order": 1, "ci": "success", "listed": true },
-        { "repo": "acme/app", "number": 9, "url": "https://example.test/app/pull/9", "order": 2, "listed": true }
+        { "repo": "acme/app", "number": 9, "url": "https://example.test/app/pull/9", "order": 2, "listed": true },
+        { "repo": "acme/web", "number": 3, "url": "https://example.test/web/pull/3", "order": 3, "ci": "failure", "listed": false }
       ]
     }
   ]

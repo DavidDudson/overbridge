@@ -60,7 +60,7 @@ Propose a solution only when it is decided or asked for.
 
 ## PR descriptions
 
-Follow `../ship-pr/TEMPLATE.md`. Write what changed for the reviewer and what proves it. The diff covers how.
+Follow `../ship-pr/TEMPLATE.md`. Write what changed for the reviewer. The diff covers how.
 
 ## Code comments
 
