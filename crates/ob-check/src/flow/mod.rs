@@ -899,6 +899,9 @@ fn finish(
     if let Some(code) = joined(site, &wake, &content, log) {
         return Ok(code);
     }
+    if let Some(why) = wake.refusal(plan) {
+        return Err(refused(log, &why));
+    }
     let ctx = Ctx {
         meta: &meta,
         plan,

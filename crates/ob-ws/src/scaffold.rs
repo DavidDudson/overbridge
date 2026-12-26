@@ -445,8 +445,13 @@ fn bash_timeout_ms(
     owner_of: &dyn Fn(&str) -> Option<String>,
 ) -> u64 {
     let Ok(loaded) = layers else {
-        return bash_call_ms(&Json::Null);
+        return bash_call_ms(&Json::Null, DEFAULT_AGENT_WAIT_SECONDS);
     };
+    let wait = loaded
+        .to_json()
+        .pointer("/checkWake/agentWaitSeconds")
+        .and_then(Json::as_u64)
+        .unwrap_or(DEFAULT_AGENT_WAIT_SECONDS);
     let resolved = |repo: Option<&str>| {
         let owner = repo.and_then(owner_of);
 
@@ -456,12 +461,14 @@ fn bash_timeout_ms(
     std::iter::once(None)
         .chain(repos.iter().map(|repo| Some(repo.as_str())))
         .filter_map(resolved)
-        .map(|config| bash_call_ms(&config))
+        .map(|config| bash_call_ms(&config, wait))
         .max()
-        .unwrap_or_else(|| bash_call_ms(&Json::Null))
+        .unwrap_or_else(|| bash_call_ms(&Json::Null, wait))
 }
 
-fn bash_call_ms(config: &Json) -> u64 {
+const DEFAULT_AGENT_WAIT_SECONDS: u64 = 30;
+
+fn bash_call_ms(config: &Json, wait_seconds: u64) -> u64 {
     const FLOOR_SECONDS: u64 = 600;
     const MARGIN_SECONDS: u64 = 30;
 
@@ -483,10 +490,9 @@ fn bash_call_ms(config: &Json) -> u64 {
     )
     .max()
     .unwrap_or(0);
-    let wait = number("/checkWake/agentWaitSeconds").unwrap_or(30);
 
     limit
-        .saturating_add(wait)
+        .saturating_add(wait_seconds)
         .saturating_add(MARGIN_SECONDS)
         .max(FLOOR_SECONDS)
         .saturating_mul(1_000)
@@ -552,7 +558,20 @@ fn prompt_seconds(json: &Json) -> Option<u64> {
 mod tests {
     use serde_json::json;
 
-    use super::repo_approvals;
+    use super::{bash_call_ms, repo_approvals};
+
+    #[rstest::rstest]
+    #[case::short_limits_keep_ten_minutes(serde_json::json!({ "checkQueue": { "timeoutSeconds": 120 } }), 30, 600_000)]
+    #[case::the_longest_limit_wins(serde_json::json!({ "checkQueue": { "timeoutSeconds": 1800, "maxTimeoutSeconds": 480 } }), 30, 1_860_000)]
+    #[case::a_rule_counts(serde_json::json!({ "checkQueue": { "timeoutRules": [{ "match": "e2e", "seconds": 900 }] } }), 30, 960_000)]
+    #[case::a_longer_queue_wait_counts(serde_json::json!({ "checkQueue": { "timeoutSeconds": 1800 } }), 300, 2_130_000)]
+    fn the_bash_call_outlasts_a_check(
+        #[case] config: serde_json::Value,
+        #[case] wait: u64,
+        #[case] expected: u64,
+    ) {
+        assert_eq!(bash_call_ms(&config, wait), expected);
+    }
 
     #[test]
     fn a_broken_repo_file_keeps_the_root_approvals() {
