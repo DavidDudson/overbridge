@@ -51,7 +51,7 @@ Print exactly one of:
 
 A `SPLIT` or a closed duplicate can leave nothing to run in this workspace (the slices are filed for other workspaces). Then, after filing, run `overbridge cleanup mark --reason "split into <ids>" --items <ids>`. A `CLARIFY` stays open: do not mark it.
 
-With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do. Never `PROCEED` expecting to follow up later.
+With `closeFully.on` (`overbridge ship prepare` prints it), no PR may close only part of an item. So an item that would leave work over is a `SPLIT` now: the parent becomes the epic and each slice a child. The parent closes only once its children do, and may close automatically then: file every slice now, and make any acceptance criterion of the parent itself a child, not a box on the parent. Never `PROCEED` expecting to follow up later.
 
 `SPLIT` and `CLARIFY` are stops: put them to the user and wait. Never carry on unsplit on their behalf.
 
@@ -62,5 +62,7 @@ overbridge item create --title "<slice title>" --body-file - --parent <id> <<'EO
 <slice body with its acceptance criteria>
 EOF
 ```
+
+Then edit the parent (`overbridge item edit <id> --body-file -`) so no box is left unticked: `- [x] <criterion> (moved to #<n>)`. Add the `keep-open` label to a parent that must stay open with no open child, creating the label if the repo lacks it.
 
 Add `--label` as the repo's convention asks. Write every body by the `writing` skill (`../writing/SKILL.md`).
