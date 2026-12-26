@@ -404,3 +404,38 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
         Exit::Fallback
     );
 }
+
+#[test]
+fn a_top_refresh_saves_nothing_when_the_held_data_cannot_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: Some("alpha".to_owned()),
+    };
+    let args = ["top".to_owned(), "refresh".to_owned()];
+    let mut logged = Vec::new();
+
+    let server = Server {
+        fetch: &|| None,
+        ready: &|| Ok(()),
+        hand: &|_| Ok(0),
+        list: &|_| Ok(None),
+        hand_list: &|_, _| Ok(0),
+        top: &|_| Err("the server answered HTTP 500".to_owned()),
+        hand_top: &|_, _| panic!("handed over an unread cache"),
+    };
+
+    assert_eq!(
+        (
+            run(&env, &GitCli, &args, &server, &mut |line| logged
+                .push(line.to_owned())),
+            logged
+        ),
+        (
+            Exit::Code(1),
+            vec!["top: not saved: the server answered HTTP 500".to_owned()]
+        )
+    );
+}
