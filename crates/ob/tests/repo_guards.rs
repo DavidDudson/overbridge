@@ -888,10 +888,13 @@ fn unknown_tool_calls(text: &str, table: &serde_json::Value) -> Vec<String> {
             let Some(spec) = spec else {
                 return Some(name.to_owned());
             };
-            let args = tail.strip_prefix(' ').filter(|args| args.starts_with('{'))?;
-            let Some(Ok(serde_json::Value::Object(args))) = serde_json::Deserializer::from_str(args)
-                .into_iter::<serde_json::Value>()
-                .next()
+            let args = tail
+                .strip_prefix(' ')
+                .filter(|args| args.starts_with('{'))?;
+            let Some(Ok(serde_json::Value::Object(args))) =
+                serde_json::Deserializer::from_str(args)
+                    .into_iter::<serde_json::Value>()
+                    .next()
             else {
                 return Some(format!("{name}: unreadable arguments"));
             };
@@ -993,7 +996,11 @@ fn skills_name_native_tools_instead_of_their_cli_form() -> Result<(), String> {
         }
         let text = read(&rel)?;
         let commands = fenced_commands(&text);
-        for command in commands.iter().map(AsRef::as_ref).chain(inline_commands(&text)) {
+        for command in commands
+            .iter()
+            .map(AsRef::as_ref)
+            .chain(inline_commands(&text))
+        {
             if native_refusal(command)?.is_some() {
                 refused.push(format!("{rel}: {command}"));
             }

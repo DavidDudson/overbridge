@@ -330,6 +330,10 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             hand_list: &worklist_cmd::hand_list,
             top: &worklist_cmd::old_top,
             hand_top: &worklist_cmd::hand_top,
+            shared: ob_cli::shared_read::Shared {
+                get: &worklist_cmd::shared_get,
+                post: &worklist_cmd::shared_post,
+            },
         };
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
             ob_cli::refresh::Exit::Code(code) => Some(code),
