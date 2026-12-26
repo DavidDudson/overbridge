@@ -1160,7 +1160,16 @@ impl Shell {
                 self.show_turn_diff(&ws, turn_at, None);
                 window.focus(&self.focus, cx);
             }
+            TurnsIntent::Follow { ws, turn_at, file } => {
+                let file = file
+                    .as_ref()
+                    .map(|(repo, path)| (repo.as_str(), path.as_str()));
+                self.follow_turn_diff(&ws, turn_at, file, cx);
+                cx.notify();
+            }
             TurnsIntent::Edit(target) => {
+                let file = (target.repo.as_str(), target.path.as_str());
+                self.follow_turn_diff(&target.ws, target.turn_at, Some(file), cx);
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
                 if self.terminals.has_file(&target.ws, &path) {
@@ -1193,8 +1202,60 @@ impl Shell {
         }
     }
 
+    /// Repoints a diff already on screen; a hidden one stays hidden. The read runs
+    /// off the UI thread, and a newer move drops it.
+    fn follow_turn_diff(
+        &mut self,
+        ws: &str,
+        turn_at: u64,
+        file: Option<(&str, &str)>,
+        cx: &Context<'_, Self>,
+    ) {
+        self.over.turn_follow = None;
+        if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
+            return;
+        }
+        self.diffs.ensure(ws);
+        let Some(loader) = self.diffs.turn_loader(ws, turn_at) else {
+            if let Some(file) = file
+                && let Err(message) = self.diffs.goto(ws, file)
+            {
+                self.switch_error = Some((ws.to_owned(), message));
+            }
+            return;
+        };
+        let ws = ws.to_owned();
+        let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+        self.over.turn_follow = Some(cx.spawn(async move |this, cx| {
+            let read = load_task(Some(loader), cx).await;
+            this.update(cx, |shell, cx| {
+                shell.turn_followed(ws, file.as_ref(), read, cx);
+            })
+            .unwrap_or_default();
+        }));
+    }
+
+    fn turn_followed(
+        &mut self,
+        ws: String,
+        file: Option<&(String, String)>,
+        read: Option<Result<Loaded, String>>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(read) = read else {
+            return;
+        };
+        let file = file.map(|(repo, path)| (repo.as_str(), path.as_str()));
+        self.switch_error = read
+            .and_then(|loaded| self.diffs.show_followed(&ws, loaded, file))
+            .err()
+            .map(|message| (ws, message));
+        cx.notify();
+    }
+
     /// Only when the focused tab is that workspace's.
     fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
+        self.over.turn_follow = None;
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
@@ -5974,6 +6035,8 @@ struct DiffOver {
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
     peek: Panel,
+    /// The diff read for the drawer's selection.
+    turn_follow: Option<Task<()>>,
 }
 
 #[derive(Debug, Clone, Copy)]
