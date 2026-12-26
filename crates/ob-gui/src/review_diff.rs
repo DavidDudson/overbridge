@@ -146,6 +146,13 @@ fn shortfall(threads: &Result<PrThreads, String>) -> Option<String> {
     }
 }
 
+fn both(diff: Option<String>, threads: Option<String>) -> Option<String> {
+    match (diff, threads) {
+        (Some(diff), Some(threads)) => Some(format!("{diff} \u{b7} {threads}")),
+        (diff, threads) => diff.or(threads),
+    }
+}
+
 fn head_of(target: &ReviewTarget) -> PrHead {
     PrHead {
         order: target.order,
@@ -244,7 +251,7 @@ impl ReviewDiff {
                         thread,
                     }),
             );
-            let parts = match found {
+            let mut parts: Vec<_> = match found {
                 Ok(view) => view
                     .repos
                     .into_iter()
@@ -252,6 +259,9 @@ impl ReviewDiff {
                     .collect(),
                 Err(error) => vec![(String::new(), None, Some(error))],
             };
+            if parts.is_empty() && short.is_some() {
+                parts.push((String::new(), None, None));
+            }
             for (diff, notes, error) in parts {
                 let (parsed, error) = match parse_diff(&diff) {
                     Ok(parsed) => (parsed, error),
@@ -261,7 +271,7 @@ impl ReviewDiff {
                 read.push((diff, error.clone()));
                 sections.push((target.repo.clone(), target.number, parsed.len()));
                 thread_repos.extend(std::iter::repeat_n(key.clone(), parsed.len()));
-                let error = error.or_else(|| short.take());
+                let error = both(error, short.take());
                 repos.push(RepoSection {
                     name: target.repo.clone(),
                     error,
@@ -336,6 +346,13 @@ impl ReviewDiff {
             return (true, None);
         }
         if !self.full {
+            if key.name == "h"
+                && key.modifiers == Modifiers::NONE
+                && let Some(pane) = &mut self.pane
+            {
+                pane.key(key);
+                return (true, None);
+            }
             self.full = toggles && self.pane.is_some();
             return (self.full, None);
         }
@@ -488,6 +505,36 @@ mod tests {
             headers(&mut diff),
             ["1 acme/api #1 CI passed", "3 acme/web #3 CI passed"]
         );
+    }
+
+    #[test]
+    fn a_failed_thread_read_is_said_beside_a_failed_diff_read() {
+        let mut diff = ReviewDiff::default();
+        let job = diff
+            .want(vec![target("acme/api", 1, 1)])
+            .expect("a selection");
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![(
+                    target("acme/api", 1, 1),
+                    Err("no diff".to_owned()),
+                    Err("no threads".to_owned()),
+                )],
+            },
+            Theme::darcula()
+        ));
+        let pane = diff.pane().expect("a heading");
+        let said: Vec<_> = pane
+            .state()
+            .listed()
+            .into_iter()
+            .filter_map(|row| match row {
+                ListRow::Repo { error, .. } => error,
+                ListRow::File { .. } => None,
+            })
+            .collect();
+        assert_eq!(said, ["no diff \u{b7} threads: no threads"]);
     }
 
     #[test]

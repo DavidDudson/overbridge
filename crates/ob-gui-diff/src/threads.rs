@@ -76,6 +76,10 @@ impl Threads {
             facts.push("outdated".to_owned());
         }
         facts.extend(thread.line.map(|line| format!("L{line}")));
+        let item = self.items.get(index);
+        if let Some(item) = item.filter(|item| self.repos.iter().any(|repo| *repo != item.repo)) {
+            facts.push(clean(&item.repo));
+        }
         facts.push(clean(&thread.path));
         let mark = if open { "\u{25be}" } else { "\u{25b8}" };
         let mut head = format!("{mark} {}", facts.join(" \u{b7} "));
@@ -134,5 +138,44 @@ impl Threads {
             }
         }
         placed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn thread(repo: &str) -> Thread {
+        let thread = PrThread {
+            id: repo.to_owned(),
+            path: "a.rs".to_owned(),
+            line: Some(3),
+            old: false,
+            resolved: false,
+            outdated: false,
+            comments: Vec::new(),
+        };
+        Thread {
+            repo: repo.to_owned(),
+            thread,
+        }
+    }
+
+    #[test]
+    fn a_head_names_its_pr_only_when_the_review_has_more_than_one() {
+        let head = |repos: &[&str]| {
+            let repos = repos.iter().map(|repo| (*repo).to_owned()).collect();
+            Threads::new(vec![thread("acme/api#2")], repos).lines(0, false)
+        };
+        assert_eq!(
+            head(&["acme/api#2"]),
+            ["\u{25b8} unresolved \u{b7} L3 \u{b7} a.rs"]
+        );
+        assert_eq!(
+            head(&["acme/web#1", "acme/api#2"]),
+            ["\u{25b8} unresolved \u{b7} L3 \u{b7} acme/api#2 \u{b7} a.rs"]
+        );
     }
 }

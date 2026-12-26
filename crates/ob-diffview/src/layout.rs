@@ -90,10 +90,6 @@ pub enum Row {
     },
 }
 
-/// `shown` and `notes` are by file index; a file `shown` does not reach is drawn whole.
-///
-/// Each entry of `notes` puts a [`Row::Note`] under its file's header, and those of `loose` a [`Row::Loose`] section
-/// above the first file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThreadSpot {
     pub thread: usize,
@@ -102,6 +98,10 @@ pub struct ThreadSpot {
     pub old: bool,
 }
 
+/// `shown` and `notes` are by file index; a file `shown` does not reach is drawn whole.
+///
+/// Each entry of `notes` puts a [`Row::Note`] under its file's header, and those of `loose` a [`Row::Loose`] section
+/// above the first file.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Extras<'a> {
     pub shown: &'a [Shown],
@@ -290,7 +290,12 @@ fn place_threads(
         .iter()
         .map(|spot| {
             let line = spot.line?;
-            body.iter().position(|row| holds(diff, row, line, spot.old))
+            body.iter()
+                .position(|row| holds(diff, row, line, spot.old))
+                .or_else(|| {
+                    body.iter()
+                        .position(|row| folded_over(diff, row, line, spot.old))
+                })
         })
         .collect();
     let under = |at: Option<usize>| {
@@ -304,6 +309,27 @@ fn place_threads(
     for (at, row) in body.into_iter().enumerate() {
         rows.push(row);
         rows.extend(under(Some(at)));
+    }
+}
+
+fn folded_over(file: &FileDiff, row: &Row, line: usize, old: bool) -> bool {
+    let Row::Hunk { id, folded: true } = *row else {
+        return false;
+    };
+    let Some(hunk) = file.hunks.get(id.hunk) else {
+        return false;
+    };
+    if old {
+        let start = old_start(&hunk.header);
+        let count = hunk
+            .lines
+            .iter()
+            .filter(|text| text.kind != LineKind::Added);
+        (start..start.saturating_add(count.count())).contains(&line)
+    } else {
+        hunk.lines
+            .iter()
+            .any(|text| text.kind != LineKind::Removed && text.no == line)
     }
 }
 
@@ -477,6 +503,26 @@ diff --git a/b.rs b/b.rs
         let folds = Folds::from([HunkId { file: 0, hunk: 0 }]);
         let layout = Layout::build(&files(), Mode::Split, &folds);
         assert_eq!(tags(&layout)[..4], ["F0", "H0.0!", "H0.1", "P0:1"]);
+    }
+
+    #[test]
+    fn a_folded_hunk_keeps_its_threads_under_its_header() {
+        let spot = |thread, line, old| ThreadSpot {
+            thread,
+            rows: 1,
+            line: Some(line),
+            old,
+        };
+        let layout = Layout::build_noted(
+            &files(),
+            Mode::Split,
+            &Folds::from([HunkId { file: 0, hunk: 1 }]),
+            Extras {
+                threads: &[vec![spot(0, 22, false), spot(1, 20, true)]],
+                ..Extras::default()
+            },
+        );
+        assert_eq!(tags(&layout)[7..11], ["H0.1!", "T0.0", "T1.0", "F1"]);
     }
 
     #[test]

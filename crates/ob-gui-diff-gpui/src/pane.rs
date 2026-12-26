@@ -1002,6 +1002,7 @@ impl DiffPane {
     fn clickable(row: Div, pick: Pick, on_pick: Option<&OnPick>) -> Div {
         match on_pick.cloned() {
             Some(on_pick) => row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
                 on_pick(pick, window, cx);
             }),
             None => row,
