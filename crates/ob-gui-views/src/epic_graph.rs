@@ -11,7 +11,7 @@ use crate::work_graph::{
     EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph, mark_chain, places,
 };
 use crate::work_people::{is_viewer, name_of, pr_state, review_word};
-use crate::worklist::{Ready, Row, epic_text};
+use crate::worklist::{Ready, Row, epic_text, ready_of};
 
 pub(crate) fn epic_of(work: &WorkRow) -> Option<String> {
     let key = match work.level {
@@ -23,18 +23,37 @@ pub(crate) fn epic_of(work: &WorkRow) -> Option<String> {
     (!key.is_empty()).then_some(key)
 }
 
+fn initiative_of<'model>(members: &[&'model WorkRow]) -> Option<&'model str> {
+    members
+        .iter()
+        .filter(|work| matches!(work.level, Some(WorkLevel::Epic)))
+        .chain(members)
+        .find_map(|work| work.initiative.as_deref())
+}
+
 pub(crate) fn initiatives(list: &Worklist) -> Vec<(String, String)> {
-    let mut found = BTreeMap::new();
-    for work in list.rows.iter().filter(|work| epic_of(work).is_some()) {
-        if let Some(key) = work.initiative.as_ref() {
-            let title = found.entry(key.clone()).or_insert_with(String::new);
-            if title.is_empty() {
-                title.clone_from(work.initiative_title.as_ref().unwrap_or(key));
-            }
+    let mut epics: BTreeMap<String, Vec<&WorkRow>> = BTreeMap::new();
+    for work in &list.rows {
+        if let Some(epic) = epic_of(work) {
+            epics.entry(epic).or_default().push(work);
         }
     }
 
-    found.into_iter().collect()
+    epics
+        .values()
+        .filter_map(|members| initiative_of(members))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|key| {
+            let title = list
+                .rows
+                .iter()
+                .filter(|work| work.initiative.as_deref() == Some(key))
+                .find_map(|work| work.initiative_title.as_deref());
+
+            (key.to_owned(), title.unwrap_or(key).to_owned())
+        })
+        .collect()
 }
 
 struct Epic<'model> {
@@ -42,25 +61,23 @@ struct Epic<'model> {
     members: Vec<&'model WorkRow>,
 }
 
-impl Epic<'_> {
-    fn head(&self) -> Option<&WorkRow> {
+impl<'model> Epic<'model> {
+    fn head(&self) -> Option<&'model WorkRow> {
         self.members
             .iter()
             .copied()
             .find(|work| matches!(work.level, Some(WorkLevel::Epic)))
     }
 
-    fn tasks(&self) -> impl Iterator<Item = &WorkRow> {
+    fn tasks(&self) -> impl Iterator<Item = &'model WorkRow> {
         self.members
             .iter()
             .copied()
             .filter(|work| !matches!(work.level, Some(WorkLevel::Epic)))
     }
 
-    fn initiative(&self) -> Option<&str> {
-        self.members
-            .iter()
-            .find_map(|work| work.initiative.as_deref())
+    fn initiative(&self) -> Option<&'model str> {
+        initiative_of(&self.members)
     }
 
     fn title(&self) -> String {
@@ -91,15 +108,19 @@ impl Epic<'_> {
     }
 }
 
-fn state(epic: &Epic<'_>, ready: &BTreeSet<String>, needs_you: &BTreeSet<String>) -> Span {
+fn waits_on_you(work: &WorkRow, needs_you: &BTreeSet<String>) -> bool {
+    needs_you.contains(&work.url) || needs_you.contains(&work.id)
+}
+
+fn state(epic: &Epic<'_>, needs_you: &BTreeSet<String>) -> Span {
     let need = epic
         .members
         .iter()
-        .filter(|work| needs_you.contains(&work.url) || needs_you.contains(&work.id))
+        .filter(|work| waits_on_you(work, needs_you))
         .count();
     let free = epic
         .tasks()
-        .filter(|work| ready.contains(&key_of(work)))
+        .filter(|work| matches!(ready_of(work), Ready::Yes))
         .count();
 
     if need > 0 {
@@ -232,23 +253,34 @@ fn review_summary(pulls: &[&WorkPr], viewers: &[String]) -> Span {
     Span::new(text, token)
 }
 
-fn finished(epic: &Epic<'_>) -> String {
-    let progress = epic
-        .members
-        .iter()
-        .find_map(|work| work.epic_progress)
-        .map_or_else(
-            || {
-                let done = epic
-                    .tasks()
-                    .filter(|work| matches!(work.status, WorkStatus::Done))
-                    .count();
-                (done.to_string(), epic.tasks().count().to_string())
-            },
-            |progress| (progress.done.to_string(), progress.total.to_string()),
-        );
+fn bar(epic: &Epic<'_>, needs_you: &BTreeSet<String>) -> Vec<Token> {
+    epic.tasks()
+        .map(|work| match work.status {
+            WorkStatus::Done => Token::StatusDone,
+            _other if waits_on_you(work, needs_you) => Token::StatusAttention,
+            WorkStatus::InProgress => Token::StatusRunning,
+            WorkStatus::Todo | WorkStatus::Blocked | WorkStatus::Unknown => Token::Line,
+        })
+        .collect()
+}
 
-    format!("{} of {}", progress.0, progress.1)
+fn finished(epic: &Epic<'_>) -> Span {
+    if let Some(progress) = epic.members.iter().find_map(|work| work.epic_progress) {
+        return Span::new(
+            format!("{} of {}", progress.done, progress.total),
+            Token::Ink,
+        );
+    }
+    let total = epic.tasks().count();
+    if total == 0 {
+        return Span::new("Not known", Token::InkMuted);
+    }
+    let done = epic
+        .tasks()
+        .filter(|work| matches!(work.status, WorkStatus::Done))
+        .count();
+
+    Span::new(format!("{done} of {total}"), Token::Ink)
 }
 
 fn updated(epic: &Epic<'_>, now_ms: i64) -> String {
@@ -426,11 +458,6 @@ pub(crate) fn graph(list: &Worklist, shown: &[Row<'_>], view: &View<'_>) -> Work
     if let Some(at) = at {
         mark_chain(&mut edges, epics.len(), at);
     }
-    let ready: BTreeSet<String> = shown
-        .iter()
-        .filter(|row| matches!(row.ready, Ready::Yes))
-        .map(|row| key_of(row.work))
-        .collect();
     let nodes: Vec<GraphNode> = epics
         .iter()
         .zip(spots)
@@ -440,19 +467,20 @@ pub(crate) fn graph(list: &Worklist, shown: &[Row<'_>], view: &View<'_>) -> Work
             GraphNode {
                 id: epic.id(),
                 title: epic.title(),
-                state: state(epic, &ready, view.needs_you),
+                state: state(epic, view.needs_you),
                 priority: None,
                 facts: vec![
                     ("Owners", owners(epic)),
                     ("PRs", pr_summary(&pulls)),
                     ("Reviews", review_summary(&pulls, &list.viewers)),
-                    ("Done", Span::new(finished(epic), Token::Ink)),
+                    ("Done", finished(epic)),
                     (
                         "Updated",
                         Span::new(updated(epic, view.now_ms), Token::InkMuted),
                     ),
                 ],
                 progress: None,
+                bar: bar(epic, view.needs_you),
                 faded: epic.done(),
                 selected: at == Some(index),
                 left,
@@ -486,7 +514,6 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::worklist::ready_of;
 
     fn task(id: &str, epic: &str, status: &str) -> Value {
         json!({
@@ -567,6 +594,24 @@ mod tests {
             ]
         );
         assert!(node.selected);
+        assert_eq!(node.bar, [Token::StatusDone, Token::StatusAttention]);
+    }
+
+    #[test]
+    fn an_epic_reads_its_head_row_and_admits_missing_tasks() {
+        let mut head = task("9", "9", "todo");
+        head["level"] = json!("epic");
+        head["initiative"] = json!("15");
+        let mut child = task("1", "9", "todo");
+        child["initiative"] = json!("12");
+        let mut alone = head.clone();
+        alone["id"] = json!("8");
+
+        let both = drawn(&[child, head], &[], Some("15"));
+        let bare = drawn(&[alone], &[], None);
+
+        assert_eq!(both.nodes.len(), 1);
+        assert_eq!(bare.nodes[0].facts[3].1.text, "Not known");
     }
 
     #[test]

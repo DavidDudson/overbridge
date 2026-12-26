@@ -297,7 +297,13 @@ impl WorklistPane {
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
         let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
-        let rows = work_table::sorted(list, &rows, self.sort);
+        let mut rows = work_table::sorted(list, &rows, self.sort);
+        if self.graph_on() && self.epic_level() {
+            let drawn = epic_graph::keys(list, &rows, self.initiative());
+            rows.retain(|row| {
+                epic_graph::epic_of(row.work).is_some_and(|key| drawn.contains(&key))
+            });
+        }
         if !self.by_epic || self.graph_on() {
             return (rows, Vec::new());
         }
@@ -364,14 +370,15 @@ impl WorklistPane {
         self.level == Level::Epics
     }
 
-    pub const fn set_epic_level(&mut self, epic_level: bool) {
-        if epic_level {
-            self.level = Level::Epics;
-            self.graph_view.ask_fit();
+    pub fn set_epic_level(&mut self, epic_level: bool) {
+        let kept = self.selected_key();
+        self.level = if epic_level {
+            Level::Epics
         } else {
-            self.level = Level::Tasks;
-            self.graph_view.ask_reveal();
-        }
+            Level::Tasks
+        };
+        self.reselect(kept.as_deref());
+        self.graph_view.ask_fit();
     }
 
     #[must_use]
@@ -384,16 +391,16 @@ impl WorklistPane {
     #[must_use]
     pub fn initiative(&self) -> Option<&str> {
         let wanted = self.initiative.as_deref()?;
-        self.slot
-            .model()?
-            .rows
+        self.initiatives()
             .iter()
-            .any(|work| work.initiative.as_deref() == Some(wanted))
+            .any(|(key, _)| key == wanted)
             .then_some(wanted)
     }
 
     pub fn set_initiative(&mut self, initiative: Option<String>) {
+        let kept = self.selected_key();
         self.initiative = initiative;
+        self.reselect(kept.as_deref());
         self.graph_view.ask_fit();
     }
 
@@ -430,9 +437,12 @@ impl WorklistPane {
             .iter()
             .position(|row| inside(row) && waiting(row))
             .or_else(|| shown.iter().position(inside));
-        if let Some(at) = found {
-            self.select(at);
+        if let Some(key) = found
+            .and_then(|at| shown.get(at))
+            .map(|row| row_key(row.work).to_owned())
+        {
             self.set_epic_level(false);
+            self.select_key(&key);
         }
     }
 
@@ -451,8 +461,12 @@ impl WorklistPane {
             "+" | "=" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP),
             "-" if self.graph_on() => self.graph_view.zoom_by(ZOOM_STEP.recip()),
             "0" if self.graph_on() => self.graph_view.ask_fit(),
-            "t" if self.graph_on() => self.set_epic_level(!self.epic_level()),
-            "g" if self.graph_on() && self.epic_level() => self.next_initiative(),
+            "t" if self.graph_on() && !self.bound.takes(name) => {
+                self.set_epic_level(!self.epic_level());
+            }
+            "g" if self.graph_on() && self.epic_level() && !self.bound.takes(name) => {
+                self.next_initiative();
+            }
             "e" | "z" | "Z" if self.graph_on() => {}
             _other => return false,
         }
@@ -1057,14 +1071,20 @@ mod tests {
 
         press(&mut pane, &["v", "t"]);
         let all = shown(&pane);
+        pane.select(1);
         press(&mut pane, &["g"]);
         let first = (shown(&pane), pane.initiative().map(str::to_owned));
+        let held = pane
+            .detail()
+            .map(|detail| detail.lines[0].span.text.clone());
         press(&mut pane, &["g", "g"]);
+
         let round = (shown(&pane), pane.initiative().map(str::to_owned));
         pane.pick_node(1);
 
         assert_eq!(all, Some(2));
         assert_eq!(first, (Some(1), Some("12".to_owned())));
+        assert_eq!(held.as_deref(), Some("app#1"));
         assert_eq!(round, (Some(2), None));
         assert_eq!((pane.epic_level(), pane.cursor()), (false, 1));
     }

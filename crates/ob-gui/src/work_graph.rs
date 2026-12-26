@@ -6,7 +6,9 @@ use gpui::{
     ParentElement as _, PathBuilder, Pixels, Point, ScrollEvent, StatefulInteractiveElement as _,
     Styled as _, Window, canvas, div, point, px, rgb,
 };
-use ob_gui_api::metrics::graph::{DASH, FADED, PAD, RADIUS, STROKE, WHEEL_LINE, ZOOM_STEP};
+use ob_gui_api::metrics::graph::{
+    BAR_H, BAR_W, DASH, FADED, PAD, RADIUS, STROKE, WHEEL_LINE, ZOOM_STEP,
+};
 use ob_gui_api::metrics::{TextStyle, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{
@@ -205,12 +207,27 @@ fn card(node: &GraphNode, size: (f32, f32), theme: &Theme, view: &GraphView) -> 
         .opacity(if node.faded { FADED } else { 1.0 })
         .child(head)
         .child(title)
+        .children((!node.bar.is_empty()).then(|| bar(&node.bar, theme, zoom)))
         .children(facts)
         .children(
             node.progress
                 .as_ref()
                 .map(|done| fact("Subtasks", done, Token::Ink, theme, zoom)),
         )
+}
+
+fn bar(tasks: &[Token], theme: &Theme, zoom: f32) -> Div {
+    div()
+        .flex()
+        .gap(px(zoom))
+        .h(px(BAR_H * zoom))
+        .children(tasks.iter().map(|&token| {
+            div()
+                .flex_1()
+                .max_w(px(BAR_W * zoom))
+                .h_full()
+                .bg(rgb(theme.color(token).hex()))
+        }))
 }
 
 fn cards(graph: &WorkGraph, theme: &Theme, view: &GraphView, input: &OnInput) -> Vec<AnyElement> {
