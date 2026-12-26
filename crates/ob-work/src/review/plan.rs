@@ -1,7 +1,7 @@
 //! `overbridge review plan [--base ref] [--out dir] [--trigger t]`: everything `mob-review` works out before it
 //! spawns a reviewer.
 //!
-//! Writes `files.txt`, `diff.patch`, `copilot.jsonl` and `plan.json` into the review folder and prints the plan
+//! Writes `files.txt`, `diff.patch`, `context.md`, `copilot.jsonl` and `plan.json` into the review folder and prints the plan
 //! as one JSON line.
 //!
 //! Anything unreadable is `overbridge: <message>` and exit 1, decided before the folder is touched where
@@ -14,15 +14,17 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
+use ob_gh::GhItem;
 use regress::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::context;
 use super::panel::{self, Config, Enabled, Entry, PersonaFile, Skipped, Source};
 use super::persona::{changed_files, frontmatter, whole};
 use super::{fail, print, progress, usage};
 use crate::git::{self, Out};
-use crate::{Exit, Io};
+use crate::{Exit, Io, Server};
 
 /// Marks a folder this tool made, so a later plan knows its `*.json` are its own to clear.
 const OUT_MARKER: &str = ".overbridge-review";
@@ -40,6 +42,8 @@ const HARNESS_SUBAGENT_CAP: u64 = 20;
 pub(super) struct Host<'run> {
     /// `gh <args>` in a directory.
     pub(super) gh: &'run dyn Fn(&Path, &[&str]) -> ob_gh::GhOut,
+    /// The issue with that number in a directory's repo, when it can be read.
+    pub(super) issue: &'run dyn Fn(&Path, u64) -> Option<GhItem>,
     /// The installed package: the folder holding `plugin-review/`.
     pub(super) package: Option<PathBuf>,
     pub(super) tmp: PathBuf,
@@ -60,6 +64,7 @@ impl Host<'static> {
 
         Self {
             gh: &|dir, args| ob_gh::gh_run(Some(dir), args),
+            issue: &|_, _| None,
             package,
             tmp: named("TMPDIR").unwrap_or_else(|| PathBuf::from("/tmp")),
             home: named("HOME").unwrap_or_default(),
@@ -358,7 +363,7 @@ fn read_pr(host: &Host<'_>, dir: &Path) -> Option<Value> {
             "pr",
             "view",
             "--json",
-            "number,url,title,baseRefName,isDraft",
+            "number,url,title,baseRefName,isDraft,body",
         ],
     );
 
@@ -446,8 +451,13 @@ fn is_own(dir: &Path, base: &str) -> bool {
     !me.is_empty() && !authors.is_empty() && authors.iter().all(|author| *author == me)
 }
 
-pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    run_with(env, args, io, &Host::from_env())
+pub(super) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let issue = |dir: &Path, number: u64| crate::item::read_issue(env, server, dir, number);
+    let host = Host {
+        issue: &issue,
+        ..Host::from_env()
+    };
+    run_with(env, args, io, &host)
 }
 
 pub(super) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, host: &Host<'_>) -> Exit {
@@ -724,7 +734,8 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
             .ok()?;
     let review = settings(config.get("review")?)?;
     let branch = git_in(&top, &["rev-parse", "--abbrev-ref", "HEAD"]).stdout;
-    let pr = read_pr(host, &top);
+    let (pr, pr_body) = read_pr(host, &top).map(without_body).unzip();
+    let pr_body = pr_body.flatten();
     let item = item_of(&config, &branch, pr_text(pr.as_ref(), "title"));
     let pr_base = pr_text(pr.as_ref(), "baseRefName");
     let diff = diff_of(&top, base_of(env, ask, repo.as_deref(), &branch, pr_base)?)?;
@@ -766,6 +777,9 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     let own = diff.working_tree || is_own(&top, &diff.base);
 
     write_inputs(&io_dir, &diff, &names)?;
+    let number = item.as_deref().and_then(|id| id.parse().ok());
+    let issue = number.and_then(|number| (host.issue)(&top, number));
+    write_context(&io_dir, pr.as_ref(), pr_body.as_deref(), issue.as_ref())?;
     let copilot = copilot_file(host, &top, &io_dir, pr.as_ref(), diff.working_tree);
     let changed: usize = files.iter().map(|file| file.lines.len()).sum();
     let plan = Plan {
@@ -827,6 +841,32 @@ fn write_inputs(io_dir: &Path, diff: &Diff, names: &[&str]) -> Option<()> {
         && write_file(&io_dir.join("files.txt"), &lines_text(&names.join("\n")))
         && write_file(&io_dir.join("diff.patch"), &lines_text(&diff.patch)))
     .then_some(())
+}
+
+/// The PR without its description, and the description: that goes to `context.md` only, since the plan
+/// is printed into the calling thread.
+fn without_body(mut pr: Value) -> (Value, Option<String>) {
+    let body = pr
+        .as_object_mut()
+        .and_then(|held| held.shift_remove("body"))
+        .and_then(|body| body.as_str().map(str::to_owned));
+    (pr, body)
+}
+
+/// Write the panel's shared context, or drop an earlier round's when there is none.
+fn write_context(
+    io_dir: &Path,
+    pr: Option<&Value>,
+    body: Option<&str>,
+    issue: Option<&GhItem>,
+) -> Option<()> {
+    let text = context::text(pr, body, issue);
+    let path = io_dir.join("context.md");
+    if let Some(text) = text {
+        return write_file(&path, &text).then_some(());
+    }
+    drop(std::fs::remove_file(path));
+    Some(())
 }
 
 /// Write the PR's review comments in the folder and count them. None of them for a working tree or a branch with no PR.

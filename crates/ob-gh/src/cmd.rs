@@ -1,6 +1,7 @@
 //! `overbridge gh`: bulk, cached GitHub reads, each one server request answered from its shared cache or one
 //! GraphQL call. Pure over [`GhDeps`] (server, directory and stdio injected).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
@@ -17,7 +18,7 @@ use crate::query::search_text;
 pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
        overbridge gh pr-state [<n>...] [--repo r] [--json] [--fresh]                 checks, mergeability, review decision, unresolved threads (no number: this workspace's PR)
        overbridge gh linked <n>... [--repo r] [--json]                               PRs that close an issue / issues a PR closes
-       overbridge gh prs [--head <branch>... | --search <text>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
+       overbridge gh prs [--head <branch>... | --search <text>] [--base <branch>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
        overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
        overbridge gh list [--state open|closed|all] [--label l]... [--assignee u] [--repo r] [--limit n] [--json] [--fresh]   issues, newest update first
        --comments (issues): the newest 30 comments under each issue
@@ -219,6 +220,7 @@ fn text_block(node: u64, read: &ItemRead, state: bool, fields: &[String]) -> Str
         .as_ref()
         .filter(|_| asked("milestone"))
         .map(|title| format!("milestone: {title}"));
+    let links = link_lines(item, &asked);
     let body = item.body.clone().filter(|_| asked("body"));
     let comments = asked("comments")
         .then(|| comment_lines(item))
@@ -227,10 +229,42 @@ fn text_block(node: u64, read: &ItemRead, state: bool, fields: &[String]) -> Str
     std::iter::once(line)
         .chain(assignees)
         .chain(milestone)
+        .chain(links)
         .chain(body)
         .chain(comments)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// A line each for the asked parent, sub-issues and blockers; another repo's is `owner/name#n`.
+fn link_lines(item: &GhItem, asked: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let parent = item.parent.iter().map(|link| ("parent", "parent", link));
+    let subs = item
+        .sub_issues
+        .iter()
+        .flatten()
+        .map(|link| ("subIssues", "sub-issue", link));
+    let blockers = item
+        .blocked_by
+        .iter()
+        .flatten()
+        .map(|link| ("blockedBy", "blocked by", link));
+    parent
+        .chain(subs)
+        .chain(blockers)
+        .filter(|(field, ..)| asked(field))
+        .map(|(_, label, link)| {
+            let repo = if link.repo == item.repo {
+                ""
+            } else {
+                &link.repo
+            };
+            format!(
+                "{label}: {repo}#{} {} \"{}\"",
+                link.number, link.state, link.title
+            )
+        })
+        .collect()
 }
 
 fn comment_lines(item: &GhItem) -> Vec<String> {
@@ -259,6 +293,9 @@ fn comment_lines(item: &GhItem) -> Vec<String> {
 fn unreachable_item() -> &'static GhItem {
     static EMPTY: std::sync::OnceLock<GhItem> = std::sync::OnceLock::new();
     EMPTY.get_or_init(|| GhItem {
+        parent: None,
+        sub_issues: None,
+        blocked_by: None,
         number: 0,
         kind: ItemKind::Issue,
         repo: String::new(),
@@ -351,6 +388,7 @@ struct Flags {
     fresh: bool,
     head: Vec<String>,
     search: Option<String>,
+    base: Option<String>,
     state: Option<String>,
     kind: Option<String>,
     limit: Option<String>,
@@ -384,8 +422,8 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
                     _ => flags.fresh = true,
                 }
             }
-            "repo" | "fields" | "head" | "search" | "state" | "type" | "limit" | "label"
-            | "assignee" => {
+            "repo" | "fields" | "head" | "base" | "search" | "state" | "type" | "limit"
+            | "label" | "assignee" => {
                 let value = match inline {
                     Some(value) => value,
                     None => it.next().cloned().ok_or_else(|| {
@@ -396,6 +434,7 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
                     "repo" => flags.repo = Some(value),
                     "fields" => flags.fields = Some(value),
                     "head" => flags.head.push(value),
+                    "base" => flags.base = Some(value),
                     "search" => flags.search = Some(value),
                     "state" => flags.state = Some(value),
                     "type" => flags.kind = Some(value),
@@ -498,7 +537,12 @@ enum Show {
     /// `pr-state` for the workspace's claimed PR.
     Claimed { pr: u64, fields: Vec<String> },
     /// A list of items; `total` says whether the reply's match count is shown.
-    List { fields: Vec<String>, total: bool },
+    List {
+        fields: Vec<String>,
+        total: bool,
+        /// Keep only PRs on this base: a heads read cannot ask GitHub for it.
+        base: Option<String>,
+    },
 }
 
 /// What a subcommand does once its flags are checked.
@@ -573,7 +617,12 @@ fn plan_issues(positionals: &[String], flags: &Flags) -> Result<Plan, PlanError>
     if positionals.is_empty() {
         return Err(PlanError::Usage);
     }
-    let mut fields = fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, flags.print.body)?;
+    let defaults: Vec<&str> = DEFAULT_FIELDS
+        .iter()
+        .copied()
+        .chain(["parent", "subIssues", "blockedBy"])
+        .collect();
+    let mut fields = fields_of(flags.fields.as_deref(), &defaults, flags.print.body)?;
     if flags.print.comments {
         fields.extend(["comments", "commentCount"].map(str::to_owned));
     }
@@ -629,6 +678,7 @@ fn plan_list<Deps: GhDeps>(
     let show = Show::List {
         fields: fields_of(flags.fields.as_deref(), &defaults, false)?,
         total: true,
+        base: None,
     };
     Ok(Plan::One { request, show })
 }
@@ -723,17 +773,35 @@ fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, Pla
         let show = Show::List {
             fields,
             total: false,
+            base: flags.base.clone(),
         };
         return Ok(Plan::One { request, show });
     }
-    let Some(text) = &flags.search else {
-        return Err(PlanError::Usage);
-    };
+    let base = flags
+        .base
+        .as_deref()
+        .map(|base| qualifier("base", base))
+        .transpose()?;
+    if flags.search.is_none() {
+        if base.is_none() {
+            return Err(PlanError::Usage);
+        }
+        if run.repo.is_none() {
+            return Err(PlanError::NoRepo);
+        }
+    }
+    let text = flags
+        .search
+        .iter()
+        .chain(&base)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ");
     let query = search_text(
         run.repo.as_deref(),
         Some(ItemKind::Pr),
         Some(&state),
-        Some(text),
+        Some(&text),
     );
     let request = GhRequest::Search {
         query,
@@ -743,6 +811,7 @@ fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, Pla
     let show = Show::List {
         fields,
         total: true,
+        base: None,
     };
     Ok(Plan::One { request, show })
 }
@@ -773,6 +842,7 @@ fn plan_search(positionals: &[String], flags: &Flags, limit: usize) -> Result<Pl
     let show = Show::List {
         fields,
         total: true,
+        base: None,
     };
     Ok(Plan::One { request, show })
 }
@@ -822,9 +892,23 @@ fn print_one<Deps: GhDeps>(run: &Run<'_, Deps>, show: &Show, reply: &GhReply) ->
                     .is_none_or(|items| !items.contains_key(pr)),
             )
         }
-        Show::List { fields, total } => {
+        Show::List {
+            fields,
+            total,
+            base,
+        } => {
+            let all = reply.list.as_deref().unwrap_or(&[]);
+            let rows = base.as_ref().map_or_else(
+                || Cow::Borrowed(all),
+                |base| {
+                    all.iter()
+                        .filter(|item| item.base.as_ref() == Some(base))
+                        .cloned()
+                        .collect()
+                },
+            );
             let lines = list_lines(
-                reply.list.as_deref().unwrap_or(&[]),
+                &rows,
                 json,
                 fields,
                 &Run::<Deps>::age(reply),

@@ -2880,7 +2880,7 @@
         },
         {
           "name": "fields",
-          "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy, comments, commentCount, assignees, milestone",
+          "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy, comments, commentCount, assignees, milestone, parent, subIssues, blockedBy",
           "type": "list",
           "example": [
             "number",

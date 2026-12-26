@@ -297,3 +297,58 @@ async fn list_filters_by_state_label_and_assignee() {
         "[{\"number\":7,\"assignees\":[\"kim\"],\"milestone\":\"v2\",\"repo\":\"acme/app\"}]\n"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn issues_prints_parent_sub_issues_and_blockers() {
+    let node = issue(json!({
+        "parent": { "number": 1, "title": "epic", "state": "OPEN", "repository": { "nameWithOwner": "acme/app" } },
+        "subIssues": { "nodes": [
+            { "number": 8, "title": "slice", "state": "CLOSED", "repository": { "nameWithOwner": "acme/app" } },
+        ] },
+        "blockedBy": { "nodes": [
+            { "number": 3, "title": "schema", "state": "OPEN", "repository": { "nameWithOwner": "acme/lib" } },
+        ] },
+    }));
+    let reply = json!({ "data": { "repository": { "i7": node } } });
+
+    let (code, out, _) = ran(&["issues", "7"], reply).await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "#7 issue OPEN \"t\" u  (live)\nparent: #1 OPEN \"epic\"\nsub-issue: #8 CLOSED \"slice\"\nblocked by: acme/lib#3 OPEN \"schema\"\n"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn prs_base_narrows_a_search() {
+    let reply = json!({ "data": { "search": { "issueCount": 0, "nodes": [] } } });
+
+    let (code, _, sent) = ran(&["prs", "--base", "feat/a"], reply).await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        sent,
+        [json!({ "q": "repo:acme/app is:pr is:open base:\"feat/a\"" })]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn prs_base_drops_a_head_match_on_another_base() {
+    let pr = |number: u64, base: &str| {
+        json!({ "__typename": "PullRequest", "number": number, "title": "t", "state": "OPEN", "url": "u",
+            "headRefName": "x", "baseRefName": base })
+    };
+    let reply = json!({ "data": { "repository": { "h0": { "nodes": [pr(4, "main"), pr(5, "feat/a")] } } } });
+
+    let (code, out, _) = ran(
+        &[
+            "prs", "--head", "x", "--base", "feat/a", "--json", "--fields", "number",
+        ],
+        reply,
+    )
+    .await;
+
+    assert_eq!(code, 0);
+    assert_eq!(out, "[{\"number\":5,\"repo\":\"acme/app\"}]\n");
+}

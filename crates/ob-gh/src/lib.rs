@@ -69,7 +69,7 @@ pub use context_store::{
     ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, PrContextStore,
 };
 pub use gates::{MAX_FAILING, carry_seen_at, failing_checks, gate_rows};
-pub use item::{ClosedBy, GhItem, ItemComment, ItemKind, age_text};
+pub use item::{ClosedBy, GhItem, ItemComment, ItemKind, ItemRef, age_text};
 pub use listen_hint::strip_listen_hint;
 pub use mention::{
     is_github_item, mention_query, mentions_user, parse_mention_reply, scan_mentions,

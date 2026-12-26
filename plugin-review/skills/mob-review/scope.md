@@ -18,7 +18,7 @@ Compute the scope once, to disk:
 mcp__overbridge__review_plan {"trigger": "manual"}  # add "base": "<ref>" when the caller named a base; "trigger" is "ship-pr" when `ship-pr` called you, or "review-pr" after `checkout.md`
 ```
 
-It prints JSON and writes `diff.patch`, `files.txt`, `plan.json` and (with a PR) `copilot.jsonl` to `scope.dir`, which is keyed by branch and sha, so a re-review round never reads a stale patch. `<SCRATCH>` in the other stage files means `scope.dir`. The JSON fields:
+It prints JSON and writes `diff.patch`, `files.txt`, `plan.json`, `context.md` (the PR and work item text for the panel) and (with a PR) `copilot.jsonl` to `scope.dir`, which is keyed by branch and sha, so a re-review round never reads a stale patch. `<SCRATCH>` in the other stage files means `scope.dir`. The JSON fields:
 
 - `scope.base`: the ref every persona and `code-review` is told in place of `origin/main`: a named base, else the PR's base, else the branch below in the stack (the local branch, as it may not be pushed), else `origin/<default>`. The base branch's commits are its own PR's to review. `scope.mode` is `working-tree` for uncommitted work with no commits ahead.
 - `empty`: true means no changes. Report "no changes vs <base>" and stop.

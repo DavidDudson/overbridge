@@ -285,6 +285,31 @@ fn filed_note(id: &str) -> String {
     )
 }
 
+/// Issue `number` of the repo in `dir` with its body and comments, through the server's cache.
+pub(crate) fn read_issue(
+    env: &Env,
+    server: &dyn Server,
+    dir: &std::path::Path,
+    number: u64,
+) -> Option<ob_gh::GhItem> {
+    let request = ob_gh::GhRequest::Items {
+        repo: crate::gh::slug_of_dir(dir)?,
+        numbers: vec![number],
+        need: ob_gh::Need::Meta,
+        fresh: false,
+        body: true,
+        links: true,
+        heads: std::collections::BTreeMap::new(),
+    };
+    let world = brief_run::World { dir, env, server };
+
+    brief::Facts::ask(&world, &request)
+        .ok()?
+        .items?
+        .remove(&number)?
+        .item
+}
+
 /// Reads the text of a file, or of stdin for `-`.
 pub(crate) type Reader<'read> = dyn Fn(&str) -> Result<String, Refusal> + 'read;
 

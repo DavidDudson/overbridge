@@ -2,11 +2,13 @@
 
 use serde_json::{Map, Value};
 
-use crate::item::{COMMENTS_KEPT, ClosedBy, GhItem, ItemComment, ItemKind};
+use crate::item::{COMMENTS_KEPT, ClosedBy, GhItem, ItemComment, ItemKind, ItemRef};
 
 const LABELS: &str = "labels(first:20){nodes{name}}";
 const COST: &str = "rateLimit{cost remaining resetAt}";
 const ANY: &str = "__typename ...I ...P";
+/// What is read of a parent, sub-issue or blocker.
+const REF: &str = "number title state repository{nameWithOwner}";
 
 /// Items per query: every one asks for a few small connections, so a larger set is paged.
 pub(crate) const ITEMS_PER_QUERY: usize = 40;
@@ -17,7 +19,7 @@ const COMMENT_MAX_CHARS: usize = 8000;
 
 fn issue_fields() -> String {
     format!(
-        "number title state url closedAt updatedAt body author{{login}} repository{{nameWithOwner}} {LABELS} assignees(first:10){{nodes{{login}}}} milestone{{title}} closedByPullRequestsReferences(first:10){{nodes{{number state}}}} comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
+        "number title state url closedAt updatedAt body author{{login}} repository{{nameWithOwner}} {LABELS} assignees(first:10){{nodes{{login}}}} milestone{{title}} closedByPullRequestsReferences(first:10){{nodes{{number state}}}} parent{{{REF}}} subIssues(first:100){{nodes{{{REF}}}}} blockedBy(first:50){{nodes{{{REF}}}}} comments(last:{COMMENTS_KEPT}){{totalCount nodes{{createdAt body author{{login}}}}}}"
     )
 }
 
@@ -217,7 +219,33 @@ fn review_comments(node: &Value) -> Option<u64> {
         })
 }
 
+fn item_ref(node: &Value, repo: &str) -> Option<ItemRef> {
+    Some(ItemRef {
+        number: node.get("number").and_then(Value::as_u64)?,
+        repo: obj_of(node, "repository")
+            .and_then(|node| str_of(node, "nameWithOwner"))
+            .unwrap_or(repo)
+            .to_owned(),
+        state: str_of(node, "state").unwrap_or_default().to_owned(),
+        title: str_of(node, "title").unwrap_or_default().to_owned(),
+    })
+}
+
+/// The connection `key` as refs; none when the reply did not carry it.
+fn item_refs(node: &Value, key: &str, repo: &str) -> Option<Vec<ItemRef>> {
+    let held = obj_of(node, key)?;
+    Some(
+        nodes_of(Some(held))
+            .into_iter()
+            .filter_map(|node| item_ref(node, repo))
+            .collect(),
+    )
+}
+
 fn fill_issue(item: &mut GhItem, node: &Value) {
+    item.parent = obj_of(node, "parent").and_then(|node| item_ref(node, &item.repo));
+    item.sub_issues = item_refs(node, "subIssues", &item.repo);
+    item.blocked_by = item_refs(node, "blockedBy", &item.repo);
     item.closed_by = Some(
         nodes_of(node.get("closedByPullRequestsReferences"))
             .iter()
@@ -301,6 +329,9 @@ pub fn map_item(node: &Value, repo: &str) -> Option<GhItem> {
         review_comments: None,
         closes: None,
         closed_by: None,
+        parent: None,
+        sub_issues: None,
+        blocked_by: None,
         comments: None,
         comment_count: None,
         assignees: None,
