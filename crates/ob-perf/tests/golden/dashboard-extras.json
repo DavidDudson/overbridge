@@ -197,21 +197,24 @@
       "tokens": 120000,
       "output": 9000,
       "usd": 1.5,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      },
      "overbridge:ship-pr": {
       "turns": 5,
       "tokens": 800,
       "output": 100,
       "usd": 0,
-      "priced": 0
+      "priced": 0,
+      "cacheTokens": 720
      },
      "gh-stack": {
       "turns": 9,
       "tokens": 120000,
       "output": 1,
       "usd": 0.2,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      }
     }
    },
@@ -347,7 +350,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -363,7 +369,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -395,7 +404,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -411,7 +423,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ],
     "reclaims": [
@@ -540,12 +555,12 @@
     "\u001b[1mCost, compaction, subagents\u001b[0m",
     "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
     "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
-    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "  subagent 12 runs, 13m20s (side by side), 6000 real and 302.0k cache tokens over 10 measured, cost <$0.01",
     "",
-    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
-    "  gh-stack                        9 turns  120.0k tokens    $0.20",
-    "  humanizer                       9 turns  120.0k tokens    $1.50",
-    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "\u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns   12.0k real  108.0k cache    $0.20",
+    "  humanizer                       9 turns   12.0k real  108.0k cache    $1.50",
+    "  overbridge:ship-pr              5 turns      80 real     720 cache      n/a",
     "",
     "\u001b[1mTime in each tool · by time ▼\u001b[0m",
     "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
@@ -573,12 +588,12 @@
     "  a-very-long-skill-name-that-goes    1×",
     "",
     "\u001b[1mTime per stage · by wall ▼\u001b[0m",
-    "\u001b[2m  stage           in        ▼wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms",
+    "\u001b[2m  stage           in        ▼wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
     "",
     "\u001b[1mReclaimed (a workspace held most of the machine. Its builds were stopped) · by asleep ▼\u001b[0m",
     "  port6-perf-history             3 reclaims (2 cpu, 1 memory) · 2 asleep 7m, 1 reniced  last: kill nx",
@@ -860,21 +875,24 @@
       "tokens": 120000,
       "output": 9000,
       "usd": 1.5,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      },
      "overbridge:ship-pr": {
       "turns": 5,
       "tokens": 800,
       "output": 100,
       "usd": 0,
-      "priced": 0
+      "priced": 0,
+      "cacheTokens": 720
      },
      "gh-stack": {
       "turns": 9,
       "tokens": 120000,
       "output": 1,
       "usd": 0.2,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      }
     }
    },
@@ -1010,7 +1028,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -1026,7 +1047,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -1058,7 +1082,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -1074,7 +1101,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ],
     "reclaims": [
@@ -1203,12 +1233,12 @@
     "\u001b[1mCost, compaction, subagents\u001b[0m",
     "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
     "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
-    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "  subagent 12 runs, 13m20s (side by side), 6000 real and 302.0k cache tokens over 10 measured, cost <$0.01",
     "",
-    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
-    "  gh-stack                        9 turns  120.0k tokens    $0.20",
-    "  humanizer                       9 turns  120.0k tokens    $1.50",
-    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "\u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns   12.0k real  108.0k cache    $0.20",
+    "  humanizer                       9 turns   12.0k real  108.0k cache    $1.50",
+    "  overbridge:ship-pr              5 turns      80 real     720 cache      n/a",
     "",
     "\u001b[1mTime in each tool · by time ▼\u001b[0m",
     "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
@@ -1236,12 +1266,12 @@
     "  a-very-long-skill-name-that-goes    1×",
     "",
     "\u001b[1m▸ Time per stage · by wall ▼\u001b[0m",
-    "\u001b[2m  stage           in        ▼wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms",
+    "\u001b[2m  stage           in        ▼wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
     "",
     "\u001b[1mReclaimed (a workspace held most of the machine. Its builds were stopped) · by asleep ▼\u001b[0m",
     "  port6-perf-history             3 reclaims (2 cpu, 1 memory) · 2 asleep 7m, 1 reniced  last: kill nx",
@@ -1426,7 +1456,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -1442,7 +1475,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -1474,7 +1510,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -1490,7 +1529,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ]
    },
@@ -1513,12 +1555,12 @@
     "\u001b[2m  none yet\u001b[0m",
     "",
     "\u001b[1mTime per stage · by wall ▼\u001b[0m",
-    "\u001b[2m  stage           in        ▼wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms"
+    "\u001b[2m  stage           in        ▼wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms"
    ],
    "tables": [
     [
@@ -1627,7 +1669,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -1643,7 +1688,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -1675,7 +1723,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -1691,7 +1742,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ]
    },
@@ -1714,12 +1768,12 @@
     "\u001b[2m  none yet\u001b[0m",
     "",
     "\u001b[1m▸ Time per stage · by wall ▼\u001b[0m",
-    "\u001b[2m  stage           in        ▼wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms"
+    "\u001b[2m  stage           in        ▼wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms"
    ],
    "tables": [
     [
@@ -2239,21 +2293,24 @@
       "tokens": 120000,
       "output": 9000,
       "usd": 1.5,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      },
      "overbridge:ship-pr": {
       "turns": 5,
       "tokens": 800,
       "output": 100,
       "usd": 0,
-      "priced": 0
+      "priced": 0,
+      "cacheTokens": 720
      },
      "gh-stack": {
       "turns": 9,
       "tokens": 120000,
       "output": 1,
       "usd": 0.2,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      }
     }
    },
@@ -2367,7 +2424,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -2383,7 +2443,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -2415,7 +2478,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -2431,7 +2497,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ],
     "reclaims": [
@@ -2560,12 +2629,12 @@
     "\u001b[1mCost, compaction, subagents\u001b[0m",
     "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
     "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
-    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "  subagent 12 runs, 13m20s (side by side), 6000 real and 302.0k cache tokens over 10 measured, cost <$0.01",
     "",
-    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
-    "  gh-stack                        9 turns  120.0k tokens    $0.20",
-    "  humanizer                       9 turns  120.0k tokens    $1.50",
-    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "\u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns   12.0k real  108.0k cache    $0.20",
+    "  humanizer                       9 turns   12.0k real  108.0k cache    $1.50",
+    "  overbridge:ship-pr              5 turns      80 real     720 cache      n/a",
     "",
     "\u001b[1mTime in each tool · by time ▼\u001b[0m",
     "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
@@ -2593,12 +2662,12 @@
     "  a-very-long-skill-name-that-goes    1×",
     "",
     "\u001b[1mTime per stage · by wall ▼\u001b[0m",
-    "\u001b[2m  stage           in        ▼wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms",
+    "\u001b[2m  stage           in        ▼wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
     "",
     "\u001b[1mReclaimed (a workspace held most of the machine. Its builds were stopped) · by asleep ▼\u001b[0m",
     "  port6-perf-history             3 reclaims (2 cpu, 1 memory) · 2 asleep 7m, 1 reniced  last: kill nx",
@@ -2878,21 +2947,24 @@
       "tokens": 120000,
       "output": 9000,
       "usd": 1.5,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      },
      "overbridge:ship-pr": {
       "turns": 5,
       "tokens": 800,
       "output": 100,
       "usd": 0,
-      "priced": 0
+      "priced": 0,
+      "cacheTokens": 720
      },
      "gh-stack": {
       "turns": 9,
       "tokens": 120000,
       "output": 1,
       "usd": 0.2,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      }
     }
    },
@@ -3006,7 +3078,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -3022,7 +3097,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -3054,7 +3132,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -3070,7 +3151,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ],
     "reclaims": [
@@ -3199,12 +3283,12 @@
     "\u001b[1mCost, compaction, subagents\u001b[0m",
     "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
     "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
-    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "  subagent 12 runs, 13m20s (side by side), 6000 real and 302.0k cache tokens over 10 measured, cost <$0.01",
     "",
-    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
-    "  gh-stack                        9 turns  120.0k tokens    $0.20",
-    "  humanizer                       9 turns  120.0k tokens    $1.50",
-    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "\u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns   12.0k real  108.0k cache    $0.20",
+    "  humanizer                       9 turns   12.0k real  108.0k cache    $1.50",
+    "  overbridge:ship-pr              5 turns      80 real     720 cache      n/a",
     "",
     "\u001b[1mTime in each tool · by time ▼\u001b[0m",
     "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
@@ -3232,12 +3316,12 @@
     "  a-very-long-skill-name-that-goes    1×",
     "",
     "\u001b[1m▸ Time per stage · by wall ▼\u001b[0m",
-    "\u001b[2m  stage           in        ▼wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms",
+    "\u001b[2m  stage           in        ▼wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
     "",
     "\u001b[1mReclaimed (a workspace held most of the machine. Its builds were stopped) · by asleep ▼\u001b[0m",
     "  port6-perf-history             3 reclaims (2 cpu, 1 memory) · 2 asleep 7m, 1 reniced  last: kill nx",
@@ -3517,21 +3601,24 @@
       "tokens": 120000,
       "output": 9000,
       "usd": 1.5,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      },
      "overbridge:ship-pr": {
       "turns": 5,
       "tokens": 800,
       "output": 100,
       "usd": 0,
-      "priced": 0
+      "priced": 0,
+      "cacheTokens": 720
      },
      "gh-stack": {
       "turns": 9,
       "tokens": 120000,
       "output": 1,
       "usd": 0.2,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      }
     }
    },
@@ -3703,7 +3790,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -3719,7 +3809,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -3751,7 +3844,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -3767,7 +3863,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ],
     "reclaims": [
@@ -3896,12 +3995,12 @@
     "\u001b[1mCost, compaction, subagents\u001b[0m",
     "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
     "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
-    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "  subagent 12 runs, 13m20s (side by side), 6000 real and 302.0k cache tokens over 10 measured, cost <$0.01",
     "",
-    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
-    "  gh-stack                        9 turns  120.0k tokens    $0.20",
-    "  humanizer                       9 turns  120.0k tokens    $1.50",
-    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "\u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns   12.0k real  108.0k cache    $0.20",
+    "  humanizer                       9 turns   12.0k real  108.0k cache    $1.50",
+    "  overbridge:ship-pr              5 turns      80 real     720 cache      n/a",
     "",
     "\u001b[1mTime in each tool · by time ▼\u001b[0m",
     "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
@@ -3929,12 +4028,12 @@
     "  a-very-long-skill-name-that-goes    1×",
     "",
     "\u001b[1mTime per stage · by cost ▼\u001b[0m",
-    "\u001b[2m  stage           in         wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms",
+    "\u001b[2m  stage           in         wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
     "",
     "\u001b[1mReclaimed (a workspace held most of the machine. Its builds were stopped) · by workspace ▲\u001b[0m",
     "  a-very-long-workspace-name-p   1 reclaim  (1 cpu, 0 memory)  last: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -4216,21 +4315,24 @@
       "tokens": 120000,
       "output": 9000,
       "usd": 1.5,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      },
      "overbridge:ship-pr": {
       "turns": 5,
       "tokens": 800,
       "output": 100,
       "usd": 0,
-      "priced": 0
+      "priced": 0,
+      "cacheTokens": 720
      },
      "gh-stack": {
       "turns": 9,
       "tokens": 120000,
       "output": 1,
       "usd": 0.2,
-      "priced": 9
+      "priced": 9,
+      "cacheTokens": 108000
      }
     }
    },
@@ -4402,7 +4504,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "implement",
@@ -4418,7 +4523,10 @@
       "subagentCostUsd": 0.2,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 720000,
+      "cacheCreateTokens": 90000,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "ci",
@@ -4450,7 +4558,10 @@
       "subagentCostUsd": 0,
       "checks": 1,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      },
      {
       "stage": "custom-stage",
@@ -4466,7 +4577,10 @@
       "subagentCostUsd": 0,
       "checks": 0,
       "checkFailures": 0,
-      "externalWaitMs": 0
+      "externalWaitMs": 0,
+      "cacheReadTokens": 800,
+      "cacheCreateTokens": 100,
+      "subagentCacheTokens": 0
      }
     ],
     "reclaims": [
@@ -4595,12 +4709,12 @@
     "\u001b[1mCost, compaction, subagents\u001b[0m",
     "  cost     $41.24 (+2 unpriced) over 37 turns, $1.178 per priced turn",
     "  compact  3× (2 auto, 1 manual), context 300.0k → 50.0k mean, 10.0 turns between",
-    "  subagent 12 runs, 13m20s (side by side), 308.0k tokens over 10 measured, cost <$0.01",
+    "  subagent 12 runs, 13m20s (side by side), 6000 real and 302.0k cache tokens over 10 measured, cost <$0.01",
     "",
-    "\u001b[1mTop skills by tokens · by tokens ▼\u001b[0m",
-    "  gh-stack                        9 turns  120.0k tokens    $0.20",
-    "  humanizer                       9 turns  120.0k tokens    $1.50",
-    "  overbridge:ship-pr              5 turns     800 tokens      n/a",
+    "\u001b[1mTop skills by real tokens · by real tokens ▼\u001b[0m",
+    "  gh-stack                        9 turns   12.0k real  108.0k cache    $0.20",
+    "  humanizer                       9 turns   12.0k real  108.0k cache    $1.50",
+    "  overbridge:ship-pr              5 turns      80 real     720 cache      n/a",
     "",
     "\u001b[1mTime in each tool · by time ▼\u001b[0m",
     "\u001b[2m  tool                calls    ▼time  share     mean\u001b[0m",
@@ -4628,12 +4742,12 @@
     "  a-very-long-skill-name-that-goes    1×",
     "",
     "\u001b[1m▸ Time per stage · by cost ▼\u001b[0m",
-    "\u001b[2m  stage           in         wall share  turns, turn time, tokens, cost, checks, waiting on others\u001b[0m",
-    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  950.0k tok  $3.70  wait 0ms",
-    "  CI              1×       20m00s 24.5%     0 turns     0ms    3000 tok  <$0.01  4 checks (1 failed)  wait 15m00s",
-    "  plan            1×        1m40s  2.0%     5 turns   5m00s    3000 tok  wait 0ms",
-    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    3000 tok  1 check  wait 0ms",
-    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    3000 tok  wait 0ms",
+    "\u001b[2m  stage           in         wall share  turns, turn time, real and cache tokens, cost, checks, waiting on others\u001b[0m",
+    "  implement       2× (+1)  50m00s 61.2%    30 turns  33m20s  140.0k real 810.0k cache  $3.70  wait 0ms",
+    "  CI              1×       20m00s 24.5%     0 turns     0ms  unknown real unknown cache  <$0.01  4 checks (1 failed)  wait 15m00s",
+    "  plan            1×        1m40s  2.0%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
+    "  CI fixes        1×       10m00s 12.2%     5 turns   5m00s    2100 real    900 cache  1 check  wait 0ms",
+    "  custom-stage    1×         5.0s  0.1%     5 turns   5m00s    2100 real    900 cache  wait 0ms",
     "",
     "\u001b[1mReclaimed (a workspace held most of the machine. Its builds were stopped) · by workspace ▲\u001b[0m",
     "  a-very-long-workspace-name-p   1 reclaim  (1 cpu, 0 memory)  last: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",

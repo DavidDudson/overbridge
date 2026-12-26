@@ -92,6 +92,7 @@ stats! {
     check_run_ms => "checkRunMs",
     subagents => "subagents",
     subagent_tokens => "subagentTokens",
+    subagent_cache_tokens => "subagentCacheTokens",
     subagent_cost_usd => "subagentCostUsd",
     priced_subagents => "pricedSubagents",
     external_wait_ms => "externalWaitMs",
@@ -590,6 +591,7 @@ impl CheckFact {
 struct SubFact {
     start: f64,
     tokens: f64,
+    cache_tokens: f64,
     cost_usd: Option<f64>,
 }
 
@@ -603,6 +605,9 @@ impl SubFact {
                     + user.tokens.cache_read
                     + user.tokens.output
             }),
+            cache_tokens: text.usage.map_or(0.0, |user| {
+                user.tokens.cache_create + user.tokens.cache_read
+            }),
             cost_usd: text.cost_usd,
         }
     }
@@ -611,6 +616,7 @@ impl SubFact {
         Stats {
             subagents: 1.0,
             subagent_tokens: self.tokens,
+            subagent_cache_tokens: self.cache_tokens,
             subagent_cost_usd: self.cost_usd.unwrap_or(0.0),
             priced_subagents: if self.cost_usd.is_some() { 1.0 } else { 0.0 },
             ..Stats::default()
@@ -886,7 +892,7 @@ mod tests {
             r#"{"kind":"claude","at":1800021,"event":"Stop"}"#,
         ]);
         let item = per_workspace(&rec, 1_900_000.0, 0.0, None);
-        let want = r#"[{"stage":"unknown","entries":1,"reentries":0,"wallMs":1900000,"turns":2,"turnMs":20,"modelMs":20,"toolMs":0,"permissionMs":0,"questionMs":0,"idleMs":0,"awayMs":1800001,"toolCalls":0,"inputTokens":0,"outputTokens":0,"cacheReadTokens":0,"cacheCreateTokens":0,"costUsd":0,"pricedTurns":0,"unpricedTurns":0,"checks":0,"checkFailures":0,"checkQueueMs":0,"checkRunMs":0,"subagents":0,"subagentTokens":0,"subagentCostUsd":0,"pricedSubagents":0,"externalWaitMs":1899980}]"#;
+        let want = r#"[{"stage":"unknown","entries":1,"reentries":0,"wallMs":1900000,"turns":2,"turnMs":20,"modelMs":20,"toolMs":0,"permissionMs":0,"questionMs":0,"idleMs":0,"awayMs":1800001,"toolCalls":0,"inputTokens":0,"outputTokens":0,"cacheReadTokens":0,"cacheCreateTokens":0,"costUsd":0,"pricedTurns":0,"unpricedTurns":0,"checks":0,"checkFailures":0,"checkQueueMs":0,"checkRunMs":0,"subagents":0,"subagentTokens":0,"subagentCacheTokens":0,"subagentCostUsd":0,"pricedSubagents":0,"externalWaitMs":1899980}]"#;
         assert_eq!(json(&item), want);
     }
 

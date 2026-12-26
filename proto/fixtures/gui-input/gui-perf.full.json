@@ -113,6 +113,7 @@
             "a": {
               "turns": 1,
               "tokens": 10,
+              "cacheTokens": 8,
               "usd": 0,
               "priced": 0
             },
@@ -171,12 +172,23 @@
           {
             "stage": "plan",
             "entries": 1,
-            "wallMs": 5
+            "wallMs": 5,
+            "inputTokens": 1000,
+            "outputTokens": 10,
+            "cacheReadTokens": 900,
+            "cacheCreateTokens": 50,
+            "subagentTokens": 300,
+            "subagentCacheTokens": 280
           },
           {
             "stage": "implement",
             "entries": 1,
-            "wallMs": 9
+            "wallMs": 9,
+            "inputTokens": 500,
+            "outputTokens": 5,
+            "cacheReadTokens": 400,
+            "cacheCreateTokens": 80,
+            "subagentTokens": 70
           }
         ],
         "tasks": [

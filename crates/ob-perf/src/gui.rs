@@ -21,8 +21,8 @@ use crate::dash_rows::{
 use crate::dash_sections::by_worst_run;
 use crate::dashboard::{
     CHECK_COLUMNS, SKILL_COLUMNS, SKILL_TOKEN_COLUMNS, TALLY_COLUMNS, active_ms, by_group_ms,
-    by_ms, by_runs, by_tokens, check_total, compaction_means, hit_pct, mean_context, mean_of,
-    subagent_tokens, turns_between, usd_per_turn,
+    by_ms, by_runs, by_tokens, cache_tokens, check_total, compaction_means, hit_pct, mean_context,
+    mean_of, subagent_tokens, turns_between, usd_per_turn,
 };
 use crate::human::mean_chars;
 use crate::marks;
@@ -129,6 +129,7 @@ fn subagents(found: &Subagents) -> PerfSubagents {
         ms: Figure::from(found.ms),
         measured: Figure::from(found.measured),
         tokens: Figure::from(subagent_tokens(found)),
+        cache_tokens: Some(Figure::from(cache_tokens(&found.tokens))),
         cost: cost(&found.cost),
     }
 }
@@ -203,13 +204,14 @@ fn summary(found: &Summary) -> PerfSummary {
                 name: name.clone(),
                 turns: Figure::from(spent.turns),
                 tokens: Figure::from(spent.tokens),
+                cache_tokens: opt(spent.cache_tokens),
                 usd: (spent.priced > 0.0).then(|| Figure::from(spent.usd)),
             },
         ),
     }
 }
 
-fn stage(found: &StageTally) -> PerfStage {
+pub(crate) fn stage(found: &StageTally) -> PerfStage {
     PerfStage {
         stage: found.stage.clone(),
         entries: Figure::from(found.entries),
@@ -219,7 +221,10 @@ fn stage(found: &StageTally) -> PerfStage {
         turn_ms: Figure::from(found.turn_ms),
         input_tokens: Figure::from(found.input_tokens),
         output_tokens: Figure::from(found.output_tokens),
+        cache_read_tokens: opt(found.cache_read_tokens),
+        cache_create_tokens: opt(found.cache_create_tokens),
         subagent_tokens: Figure::from(found.subagent_tokens),
+        subagent_cache_tokens: opt(found.subagent_cache_tokens),
         cost_usd: Figure::from(found.cost_usd),
         subagent_cost_usd: Figure::from(found.subagent_cost_usd),
         checks: Figure::from(found.checks),
