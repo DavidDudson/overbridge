@@ -193,6 +193,7 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     div()
         .flex()
         .flex_none()
+        .flex_wrap()
         .items_center()
         .gap(px(f32::from(space::S8)))
         .p(px(f32::from(space::S8)))
