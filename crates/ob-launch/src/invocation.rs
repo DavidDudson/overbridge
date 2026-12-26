@@ -351,9 +351,8 @@ fn settings_file(
         .map_err(|fault| Failure::say(fault.to_string()))
 }
 
-/// Writes the scaffold, trust and dev-shell record files before assembling the env.
 /// Claude Code writes OSC 8 links only to terminals it knows, and it sees the tmux or session host around it. Both show
-/// them or drop them harmlessly. An inherited value, `0` included, wins.
+/// them or keep the label. An inherited value, `0` included, wins.
 pub(crate) fn hyperlink_default(inherited: &Vars) -> (String, String) {
     const NAME: &str = "FORCE_HYPERLINK";
     let value = inherited.get(NAME).map_or("1", String::as_str);

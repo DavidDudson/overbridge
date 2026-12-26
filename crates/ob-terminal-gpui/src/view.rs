@@ -7,8 +7,9 @@ use gpui::{
     FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString,
-    StrikethroughStyle, Styled as _, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
-    Window, canvas, div, fill, prelude::FluentBuilder as _, px, rgb,
+    StatefulInteractiveElement as _, StrikethroughStyle, Styled as _, Task, TextAlign, TextRun,
+    UTF16Selection, UnderlineStyle, Window, canvas, div, fill, prelude::FluentBuilder as _, px,
+    rgb,
 };
 use ob_gui_api::metrics::{motion, radius, space, text};
 use ob_terminal::{
@@ -374,11 +375,13 @@ impl TerminalView {
         cx: &App,
     ) -> bool {
         let (cell, _) = self.cell_at(position);
+        // `cell_at` clamps, so a position off the grid would name the edge cell
+        let inside = self.bounds.contains(&position);
         match phase {
             PointerPhase::Down => {
                 self.link_press = self
                     .link_at(cell)
-                    .filter(|_| clicks == 1 && opens_links(modifiers))
+                    .filter(|_| inside && clicks == 1 && opens_links(modifiers))
                     .map(|url| LinkPress {
                         cell,
                         url: Arc::clone(url),
@@ -399,7 +402,7 @@ impl TerminalView {
                 taken
             }
             PointerPhase::Up => self.link_press.take().is_some_and(|press| {
-                if press.cell == cell {
+                if inside && press.cell == cell {
                     cx.open_url(&press.url);
                 }
                 press.taken
@@ -869,6 +872,13 @@ impl Render for TerminalView {
             .px(px(f32::from(space::S12)))
             .py(px(f32::from(space::S8)))
             .bg(rgb(self.config.palette.background))
+            .id("terminal")
+            // moves stop arriving off the pane, so the underline is cleared here
+            .on_hover(cx.listener(|this, hovered: &bool, _window, cx| {
+                if !hovered {
+                    this.point(None, cx);
+                }
+            }))
             .track_focus(&self.focus)
             .key_context("Terminal")
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
@@ -1163,6 +1173,29 @@ mod tests {
             gestures(&seen),
             [(PointerPhase::Down, true), (PointerPhase::Up, true)]
         );
+    }
+
+    #[gpui::test]
+    fn a_release_off_the_pane_opens_nothing(cx: &mut TestAppContext) {
+        let (view, _seen, cx) = window(cx);
+        cx.update(|_window, app| {
+            view.update(app, |view, cx| {
+                let mut snapshot = view.snapshot.clone();
+                snapshot.links = vec![Link {
+                    row: 0,
+                    start_column: 0,
+                    end_column: 20,
+                    url: "https://example.com/c".into(),
+                }];
+                view.set_snapshot(snapshot, cx);
+            });
+        });
+        let shift = gpui::Modifiers::shift();
+
+        cx.simulate_mouse_down(point(px(40.0), px(12.0)), MouseButton::Left, shift);
+        cx.simulate_mouse_up(point(px(40.0), px(-20.0)), MouseButton::Left, shift);
+
+        assert_eq!(cx.opened_url(), None);
     }
 
     /// Each pointer event's phase and whether it carries Shift.

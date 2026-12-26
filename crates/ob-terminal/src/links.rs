@@ -139,6 +139,9 @@ fn line_links(glyphs: &[Glyph], hyper: &[Option<Arc<str>>], links: &mut Vec<Link
     }
 }
 
+/// How far past the viewport a wrapped line is followed, so a huge one is not rescanned every frame.
+const MAX_WRAPPED_ROWS: usize = 100;
+
 /// Every link a viewport of `rows` shows when scrolled back `offset` lines.
 pub(crate) fn visible(grid: &Grid<Cell>, offset: usize, rows: usize) -> Vec<Link> {
     let offset = i32::try_from(offset).unwrap_or(0);
@@ -147,15 +150,20 @@ pub(crate) fn visible(grid: &Grid<Cell>, offset: usize, rows: usize) -> Vec<Link
     let bottom = Line(top.0.saturating_add(height).saturating_sub(1)).min(grid.bottommost_line());
     // a URL that began above the viewport is read from where it began
     let mut first = top;
-    while first > grid.topmost_line() && wraps(grid, Line(first.0.saturating_sub(1))) {
+    for _ in 0..MAX_WRAPPED_ROWS {
+        if first <= grid.topmost_line() || !wraps(grid, Line(first.0.saturating_sub(1))) {
+            break;
+        }
         first.0 = first.0.saturating_sub(1);
     }
+    let reach = i32::try_from(MAX_WRAPPED_ROWS).unwrap_or(0);
+    let last = Line(bottom.0.saturating_add(reach)).min(grid.bottommost_line());
 
     let mut links = Vec::new();
     let mut glyphs = Vec::new();
     let mut hyper = Vec::new();
     let mut line = first;
-    while line <= bottom || (line <= grid.bottommost_line() && !glyphs.is_empty()) {
+    while line <= bottom || (line <= last && !glyphs.is_empty()) {
         let row = usize::try_from(line.0.saturating_add(offset))
             .ok()
             .filter(|row| *row < rows);
@@ -184,7 +192,7 @@ pub(crate) fn visible(grid: &Grid<Cell>, offset: usize, rows: usize) -> Vec<Link
                     .map(|link| Arc::from(link.uri())),
             );
         }
-        if !wraps(grid, line) || line >= grid.bottommost_line() {
+        if !wraps(grid, line) || line >= last {
             line_links(&glyphs, &hyper, &mut links);
             glyphs.clear();
             hyper.clear();

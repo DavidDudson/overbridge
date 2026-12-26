@@ -94,6 +94,13 @@ pub fn launch_of(
     {
         env.insert(CODE_MODE_ENV.to_owned(), mode.to_owned());
     }
+    if let Some(value) = layers
+        .to_json()
+        .pointer("/agentLaunch/claude/env/FORCE_HYPERLINK")
+        .and_then(Value::as_str)
+    {
+        env.insert("FORCE_HYPERLINK".to_owned(), value.to_owned());
+    }
     env.insert("OVERBRIDGE_NAME".to_owned(), String::new());
     env.insert(ORCHESTRATION_ENV.to_owned(), tab.to_owned());
     env.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());

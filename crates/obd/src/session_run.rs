@@ -468,6 +468,10 @@ async fn refresh(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervi
                     let (name, value) = ob_ws::code_mode_default(None);
                     body.env.insert(name, value);
                 }
+                // the launch env that set it is gone, so the default is back
+                if name == "FORCE_HYPERLINK" {
+                    body.env.insert(name.clone(), "1".to_owned());
+                }
             }
             sup.launch_env = now.env.keys().cloned().collect();
             body.env.extend(now.env);
