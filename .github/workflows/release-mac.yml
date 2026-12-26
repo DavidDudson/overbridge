@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      # The provenance attestation is signed with this job's OIDC identity.
       id-token: write
       attestations: write
     env:
@@ -71,6 +72,7 @@ jobs:
           VERSION="${tag#v}"
           mkdir sums
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir sums
+          # Verify the archives' attestations before their checksums reach the formula.
           for target in x86_64-linux aarch64-linux aarch64-darwin; do
             archive="overbridge-v$VERSION-$target.tar.gz"
             gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir sums
