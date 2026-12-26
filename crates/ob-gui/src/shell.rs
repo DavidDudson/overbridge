@@ -1161,7 +1161,9 @@ impl Shell {
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Follow { ws, turn_at, file } => {
-                let file = file.as_ref().map(|(repo, path)| (repo.as_str(), path.as_str()));
+                let file = file
+                    .as_ref()
+                    .map(|(repo, path)| (repo.as_str(), path.as_str()));
                 self.follow_turn_diff(&ws, turn_at, file);
                 cx.notify();
             }

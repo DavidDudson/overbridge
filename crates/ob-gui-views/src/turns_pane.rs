@@ -38,7 +38,10 @@ impl From<OpenDiff<'_>> for DiffTarget {
 pub enum TurnsIntent {
     Diff(DiffTarget),
     Edit(DiffTarget),
-    Turn { ws: String, turn_at: u64 },
+    Turn {
+        ws: String,
+        turn_at: u64,
+    },
     /// The selection moved: repoint a diff that is on screen, taking nothing else.
     Follow {
         ws: String,
@@ -448,12 +451,7 @@ fn detail_line(turn: &Turn, window: Option<u64>) -> ViewLine {
     if let Some(after) = turn.context_after {
         words.push(window.map_or_else(
             || format!("Context was {} after this turn.", compact(after)),
-            |window| {
-                format!(
-                    "Context in use after this turn: {}.",
-                    share(after, window)
-                )
-            },
+            |window| format!("Context in use after this turn: {}.", share(after, window)),
         ));
     }
     words.push(turn.checks.map_or_else(

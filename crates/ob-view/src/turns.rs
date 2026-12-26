@@ -61,7 +61,11 @@ fn window_of(reading: ContextReading, turns: &[Turn]) -> Option<u64> {
         let after = turns
             .iter()
             .rev()
-            .filter(|turn| Value::from(turn.at).as_f64().is_some_and(|at| at <= reading.at))
+            .filter(|turn| {
+                Value::from(turn.at)
+                    .as_f64()
+                    .is_some_and(|at| at <= reading.at)
+            })
             .find_map(|turn| turn.context_after)?;
         let estimate = Value::from(after).as_f64()? * 100.0 / pct;
 
