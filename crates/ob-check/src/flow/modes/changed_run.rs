@@ -80,7 +80,7 @@ impl Deps for Runner<'_> {
             ..self.at.clone()
         };
         let mut held: Vec<String> = Vec::new();
-        let wake = (kind == StepKind::Target).then(|| WakeRun {
+        let wake = (kind != StepKind::List).then(|| WakeRun {
             batch: self.batch.clone(),
             detach_now: self.detached.get(),
             queued: Cell::new(false),
@@ -92,6 +92,7 @@ impl Deps for Runner<'_> {
                 worklist: self.worklist,
                 stdout_file: Some(&file),
                 wake: wake.as_ref(),
+                full_reach: kind == StepKind::FullTarget,
             };
 
             run_with(self.env, &parsed, io, &mut sink)

@@ -333,12 +333,10 @@ pub(crate) fn build_summary(input: &SummaryInput<'_>) -> Summary {
     if rows.iter().any(|row| row.outcome.failed()) && !input.rerun.is_empty() {
         out.push(String::new());
         out.push("rerun only what failed:".to_owned());
-        out.extend(
-            input
-                .rerun
-                .iter()
-                .map(|command| format!("  overbridge check {} -- {command}", input.repo)),
-        );
+        out.extend(input.rerun.iter().map(|command| match command.as_str() {
+            RERUN_CHANGED => format!("  overbridge check {} {RERUN_CHANGED}", input.repo),
+            _ => format!("  overbridge check {} -- {command}", input.repo),
+        }));
     }
 
     Summary {
@@ -585,6 +583,9 @@ pub(crate) fn failures_by_file(run: &NxRun) -> Vec<Failure> {
         .map(|(file, lines)| Failure { file, lines })
         .collect()
 }
+
+/// The rerun entry for a step only `--changed` itself may run.
+pub(crate) const RERUN_CHANGED: &str = "--changed";
 
 /// `nx run-many` argument lists that rerun only the failed targets: one command per target, over its failed projects.
 pub(crate) fn nx_rerun(rows: &[Row]) -> Vec<String> {

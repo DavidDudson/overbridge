@@ -18,7 +18,7 @@ use ob_checkq::estimate::{
     peak_for, read_estimates, read_peaks, record_peak, record_run_time, recorded_for,
 };
 use ob_checkq::gate::{self, skips_queue};
-use ob_checkq::hold::Stamped;
+use ob_checkq::hold::{HOLD_ENV, Stamped};
 use ob_checkq::pass::{
     Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,
     read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
@@ -408,10 +408,15 @@ fn plan(
     env: &Env,
     parsed: &Parsed,
     located: &Located,
-    sources: Sources<'_>,
+    io: Io<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<Plan, Exit> {
-    let Sources { vars, worklist } = sources;
+    let Io {
+        vars,
+        worklist,
+        full_reach,
+        ..
+    } = io;
     let argv = parsed.command.clone();
     let target = args::load(env, located).map_err(|string| stopped(log, string))?;
     let dir = target.dir.to_string_lossy().into_owned();
@@ -445,7 +450,12 @@ fn plan(
         .collect::<Vec<_>>()
         .join(" ");
 
-    scope_check(&target.config, &argv, &command, vars, log)?;
+    // a detached holder reruns a command whose check already passed the scope rule
+    let held = ob_checkq::hold::parse(vars(HOLD_ENV).as_deref()).is_some();
+
+    if !full_reach && !held {
+        scope_check(&target.config, &argv, &command, vars, log)?;
+    }
 
     let heavy = is_heavy(&argv);
     let meta = env.meta();
@@ -533,7 +543,8 @@ fn scope_check(
         .map(|val| ("NX_SKIP_NX_CACHE".to_owned(), val))
         .into_iter()
         .collect();
-    let Some(refusal) = find_refusal(argv, max, &inherited) else {
+    let full_suite = strings(config.pointer("/checkScope/fullSuiteRecipes"));
+    let Some(refusal) = find_refusal(argv, max, &full_suite, &inherited) else {
         return Ok(());
     };
 
@@ -750,6 +761,8 @@ pub(crate) struct Io<'a> {
     pub(crate) stdout_file: Option<&'a Path>,
     /// Set for a step of a `--changed` run.
     pub(crate) wake: Option<&'a WakeRun>,
+    /// Set for a `--changed` step that runs everything because the change reaches it all.
+    pub(crate) full_reach: bool,
     pub(crate) worklist: Worklist,
 }
 
@@ -809,6 +822,7 @@ fn run_plain(
             vars: sources.vars,
             stdout_file,
             wake: None,
+            full_reach: false,
             worklist: sources.worklist,
         },
         log,
@@ -816,7 +830,7 @@ fn run_plain(
 }
 
 pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnMut(&str)) -> Exit {
-    let Io { vars, worklist, .. } = io;
+    let Io { vars, .. } = io;
     let located = match args::locate(env, parsed) {
         Ok(lhs_line) => lhs_line,
         Err(stop) => return stopped(log, stop),
@@ -828,7 +842,7 @@ pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnM
     if let Some(chained) = chain_refusal(&parsed.command, &located.repo) {
         return refused(log, &chained);
     }
-    let plan = match plan(env, parsed, &located, Sources { vars, worklist }, log) {
+    let plan = match plan(env, parsed, &located, io, log) {
         Ok(pred) => pred,
         Err(exit) => return exit,
     };

@@ -22,8 +22,8 @@ use std::collections::BTreeMap;
 use ob_shellview::split_command;
 
 use summary::{
-    Failure, NxRun, Outcome, Row, Summary, SummaryInput, build_summary, failures_by_file, js_trim,
-    nx_rerun, outcome_of_exit, parse_nx_run,
+    Failure, NxRun, Outcome, RERUN_CHANGED, Row, Summary, SummaryInput, build_summary,
+    failures_by_file, js_trim, nx_rerun, outcome_of_exit, parse_nx_run,
 };
 
 /// The targets a run covers when `--targets` is not given.
@@ -71,6 +71,8 @@ pub(crate) struct StepResult {
 pub(crate) enum StepKind {
     List,
     Target,
+    /// A target run over everything because the change reaches it all, which the scope rule lets through.
+    FullTarget,
 }
 
 pub(crate) trait Deps {
@@ -448,7 +450,10 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
 }
 
 /// The command of each target that has one, and whether a target was skipped because nothing changed.
-fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String)>, bool) {
+fn planned_commands(
+    plan: &ChangedPlan,
+    deps: &dyn Deps,
+) -> (Vec<(String, String, StepKind)>, bool) {
     let scoped = plan
         .targets
         .iter()
@@ -461,7 +466,9 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
         let configured = plan.commands.get(target).filter(|text| !text.is_empty());
         let Some((template, reach)) = plan.cargo.get(target).zip(reach.as_ref()) else {
             match configured {
-                Some(command) => planned.push((target.clone(), command.clone())),
+                Some(command) => {
+                    planned.push((target.clone(), command.clone(), StepKind::Target));
+                }
                 None => say(
                     deps,
                     &format!("{} has no `commands.{target}`. Skipped it", plan.repo),
@@ -471,7 +478,12 @@ fn planned_commands(plan: &ChangedPlan, deps: &dyn Deps) -> (Vec<(String, String
         };
 
         if let Some(command) = cargo::command(template, reach, configured.map(String::as_str)) {
-            planned.push((target.clone(), command));
+            let kind = match reach {
+                cargo::Reach::All(_) => StepKind::FullTarget,
+                cargo::Reach::Nothing | cargo::Reach::Packages(_) => StepKind::Target,
+            };
+
+            planned.push((target.clone(), command, kind));
         } else {
             skipped_unchanged = true;
             say(
@@ -491,7 +503,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     let mut rerun: Vec<String> = Vec::new();
     let mut total = 0_i64;
 
-    for (target, command) in &planned {
+    for (target, command, kind) in &planned {
         let words = match split_command(command) {
             Ok(mut segments) if segments.len() == 1 => segments.pop(),
             Ok(_) | Err(_) => None,
@@ -504,13 +516,17 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
             });
             continue;
         };
-        let result = deps.step(&words, StepKind::Target);
+        let result = deps.step(&words, *kind);
         let outcome = outcome_of(&result);
 
         total = total.saturating_add(result.wall_ms);
         rows.push(timed_row(&plan.repo, target, outcome, &result));
         if !matches!(outcome, Outcome::Pass | Outcome::Queued) {
-            rerun.push(command.clone());
+            // a full run is only let through from `--changed` itself
+            rerun.push(match kind {
+                StepKind::FullTarget => RERUN_CHANGED.to_owned(),
+                StepKind::List | StepKind::Target => command.clone(),
+            });
             failures.extend(step_failures(&plan.repo, target, outcome, &result.output));
         }
     }
