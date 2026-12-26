@@ -33,6 +33,15 @@
       ],
       "type": "object"
     },
+    "LimitRisk": {
+      "examples": [
+        "low",
+        "medium",
+        "high",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "LimitWindow": {
       "description": "One usage-limit window.",
       "properties": {
@@ -42,11 +51,31 @@
           "minimum": 0,
           "type": "integer"
         },
+        "projected": {
+          "description": "The share projected at reset, which may pass 100; absent early in the window.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "resetsAt": {
           "description": "Epoch ms the window resets.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitRisk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How likely the window is to run out before it resets."
         }
       },
       "required": [
