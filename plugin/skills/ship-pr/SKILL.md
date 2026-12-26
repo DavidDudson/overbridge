@@ -18,9 +18,15 @@ Before the first step, run `overbridge skill begin ship-pr --phase commit,screen
 
 ## Run to completion
 
-Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the one stop is an unmet item in the pre-push report (step 3). Don't ask whether to push, submit or write the descriptions. Don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
+Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the only stops are an unmet item in the pre-push report (step 3) and the local review before the push (below). Don't ask whether to push, submit or write the descriptions. Don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
 
-`own` in `overbridge ship prepare` (step 1, read once) is true when the viewer is `ADMIN` (an owner or org admin). When it is true, run without asking, public or private. Otherwise it is someone else's repo, where a push and a PR are visible to its owners. Before pushing, ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary. Every "ask" below goes through `AskUserQuestion`. It applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
+`localReview` and `own` come from `overbridge ship prepare` (step 1, read once). `own` is true when the viewer is `ADMIN` (an owner or org admin).
+
+- `localReview` false: run without asking, public or private. Never stop for a review.
+- `localReview` true, `pr` null, and the user neither asked you to ship (or invoked this skill) nor approved the local review: run steps 1 to 5c and step 4a's commit of approved proposals, so the work is committed and the panel has seen it, then push nothing. Call `local_review_ready` and end the turn. A `loop-item` run without `--pr`, or your own decision to ship, is not the user asking. With `pr` set, carry on: the push updates it.
+- `localReview` true, the user asked or approved, and `own` false: the PR is visible to the repo's owners. Before pushing, ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary.
+
+Every "ask" below goes through `AskUserQuestion`. It applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
 
 ## Arguments
 
@@ -37,7 +43,7 @@ One JSON blob for steps 1 and 2:
 - `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`.
 - `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`.
 - `baseBranch`: present when the branch was cut from another branch. Use `origin/<baseBranch>` wherever a step names the default branch as the base (commits ahead, checks, review, the changed-checks gate), and open and keep the PR against it (`gh pr create --base <baseBranch>`).
-- `permission` and `own`.
+- `permission`, `own` and `localReview`.
 - `item` (`{id,title,url}` or null).
 - `ahead`: the commits since the base (the stack base for a layer, else `origin/<default>`).
 - `dirty`.
@@ -82,7 +88,7 @@ If there are uncommitted changes:
 
 - Stage explicit file names, not `git add -A`; leave out secrets, build output and captured receipts.
 - Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default). Keep the subject ≤ 50 chars (the guard refuses over 72). In the body, explain why, and add `Refs <id>` when there is an item. End it with the session's attribution lines, if any.
-- Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
+- Commit without asking (when `localReview` is true, `own` is false and the user asked to ship or approved the local review, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
 All changes already committed: skip.
 
@@ -166,7 +172,7 @@ Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` 
 
 ## Rules
 
-The steps above own the rest (panel before push, drafts, template, the pre-push report in chat only, no waiting on CI, no `/ship`, no ask on a repo you own, stack and split checks). Also:
+The steps above own the rest (panel before push, drafts, template, the pre-push report in chat only, no waiting on CI, no `/ship`, no ask where `localReview` is false or the repo is yours, stack and split checks). Also:
 
 - Approvals (`approvals` in step 1, or the "Approvals" section in the workspace's `CLAUDE.md`):
     - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.

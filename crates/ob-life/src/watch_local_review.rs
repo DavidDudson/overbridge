@@ -30,6 +30,12 @@ pub(crate) fn agent_at(ctx: &Ctx<'_>, ws: &str) -> Option<u64> {
     })
 }
 
+fn needs_review(ctx: &Ctx<'_>, record: &Record) -> bool {
+    let repos = record.get("repos").and_then(Value::as_object);
+
+    ob_config::needs_local_review(&ctx.env.root, repos.into_iter().flat_map(Map::keys))
+}
+
 /// Whether `record` has idled past `idle_minutes` while it waits on the review and nobody looks at it.
 fn due(ctx: &Ctx<'_>, ws: &str, record: &Record, focused: Option<&str>, idle_minutes: u64) -> bool {
     let present = |key: &str| record.get(key).is_some_and(|value| !value.is_null());
@@ -42,6 +48,7 @@ fn due(ctx: &Ctx<'_>, ws: &str, record: &Record, focused: Option<&str>, idle_min
         || present("iceboxed")
         || is_removing(record, ctx.now_ms)
         || !awaits_local_review(ctx, ws, record)
+        || !needs_review(ctx, record)
     {
         return false;
     }
@@ -66,13 +73,6 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
     let settings = layers.to_json();
     let watch = settings.get("watch").unwrap_or(&Value::Null);
 
-    if !watch
-        .get("localReview")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-    {
-        return Ok(Vec::new());
-    }
     let idle = watch
         .get("localReviewIdleMinutes")
         .and_then(Value::as_u64)

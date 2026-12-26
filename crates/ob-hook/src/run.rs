@@ -38,8 +38,8 @@ use crate::state::{
     set_action, subagent_ids, waiting_tool,
 };
 use crate::stop::{
-    ASK_TOOL_REASON, COMPACT_RESTART_REASON, asked_in_text, take_compact_restart,
-    transcript_records,
+    ASK_TOOL_REASON, ASK_TOOL_SHIP_REASON, COMPACT_RESTART_REASON, asked_in_text,
+    take_compact_restart, transcript_records,
 };
 use crate::timing::{self, Timer};
 use crate::util::str_field;
@@ -742,7 +742,16 @@ fn stop_block(call: &Hook<'_>, ports: &Ports<'_>) -> Option<Reply> {
         && str_field(input, "transcript_path")
             .is_some_and(|path| !path.is_empty() && asked_in_text(path))
     {
-        ASK_TOOL_REASON.to_owned()
+        let review = env
+            .name
+            .as_deref()
+            .is_none_or(|name| ob_guard::ship_ask::needs_review(&env.root, meta, name));
+
+        if review {
+            ASK_TOOL_REASON.to_owned()
+        } else {
+            ASK_TOOL_SHIP_REASON.to_owned()
+        }
     } else {
         env.name.as_ref()?;
         hold::take(&hold::Stop {

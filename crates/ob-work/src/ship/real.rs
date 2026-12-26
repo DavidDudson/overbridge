@@ -213,6 +213,18 @@ impl Run for Real<'_> {
 }
 
 impl Lookup for Real<'_> {
+    fn local_review(&self, repo: Option<&str>, permission: Option<&str>) -> bool {
+        if let Some(name) = repo {
+            ob_ws::record_repo_role(&self.env.root, name, permission);
+        }
+        let repos = self
+            .workspace()
+            .and_then(|ws| ws.get("repos"))
+            .and_then(Value::as_object);
+
+        ob_config::needs_local_review(&self.env.root, repos.into_iter().flat_map(|map| map.keys()))
+    }
+
     fn claimed_branch(&self, repo: &str) -> Option<String> {
         self.workspace()?
             .get("repos")?

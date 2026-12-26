@@ -5785,6 +5785,7 @@ dependencies = [
 name = "ob-localreview"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-config",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -6544,6 +6545,7 @@ name = "ob-ws"
 version = "0.1.0-dev"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-gh",
  "ob-git",
  "ob-mux",

@@ -164,7 +164,7 @@ Before moving on, read `overbridge task status`: resolve what the work and the r
 In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
 Set no further phase. Go to the report and end the turn: say the branch is committed and reviewed, and name `ship-pr` as the next step. The user or a later `/loop-item <id> --pr` opens the PR with `ship-pr`.
 
-Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. With `closeFully.on` (`overbridge ship prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
+Run `ship-pr`. When `overbridge ship prepare` prints `localReview` `false`, it opens the PR without asking. When `true`, `pr` is null and the user has neither asked you to ship nor approved the local review, `ship-pr` commits, runs the panel and stops at `local_review_ready` before the push: report as in stop-before-PR mode. With `closeFully.on` (`overbridge ship prepare`), follow `ship-pr` "Close fully" for what is left and for the closing line (`Closes <id>`, except in an unattended run with unfiled drafts). Otherwise put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Write the PR body by the `writing` skill (`../writing/SKILL.md`).
 
 ## 9. Leave CI to the watch

@@ -24,6 +24,9 @@ pub(crate) const CONFIG_VERSION: i64 = 1;
 const ROOT_ONLY: &str =
     "only allowed in the root config.yml, so a checked-out branch can't run commands";
 
+const LOCAL_REVIEW_ROOT_ONLY: &str =
+    "only allowed in the root config.yml, so a checked-out branch can't turn the review off";
+
 const TOP_KEYS: &[&str] = &[
     "version",
     "project-management",
@@ -79,7 +82,7 @@ const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
 const CHECK_CHANGED_KEYS: &[&str] = &["split", "test-args", "cargo"];
 const DIFF_KEYS: &[&str] = &["generated", "context", "relaxed-context"];
-const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully"];
+const AGENT_SETTING_KEYS: &[&str] = &["approvals", "close-fully", "local-review"];
 const REVIEW_KEYS: &[&str] = &[
     "personas",
     "exclude",
@@ -718,6 +721,14 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         match close.as_bool() {
             Some(right) => put_in(config, &["agent", "closeFully"], right.into()),
             None => pred.add("agent.close-fully", "expected true or false"),
+        }
+    }
+
+    if let Some(review) = def(settings, "local-review") {
+        match review.as_bool() {
+            _ if !root => pred.add("agent.local-review", LOCAL_REVIEW_ROOT_ONLY),
+            Some(on) => put_in(config, &["agent", "localReview"], on.into()),
+            None => pred.add("agent.local-review", "expected true or false"),
         }
     }
 }

@@ -1,0 +1,26 @@
+{
+  "name": "ask-ship-refused-without-local-review",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Should I ship it?",
+          "options": []
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "shipAsk": "direct"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Do not ask whether to ship, push or open the PR. This workspace needs no local review: commit and ship it with the `ship-pr` skill. Use AskUserQuestion only for something else."
+  }
+}
