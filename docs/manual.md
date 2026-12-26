@@ -2493,9 +2493,9 @@ While paused, held items are served with the reason on stderr and nothing is cal
 is over). Each query asks for `rateLimit { cost remaining resetAt }`; below `low-remaining` points (default 300) only items not held are read
 and held ones are served until the reset. `overbridge server status` shows the calls, points, hits, stale serves and points left under `ghBulk`.
 
-**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view` or `gh pr checks` in one command (also inside `bash -c`) is refused with the exact `overbridge gh` command. A second `gh issue view`, `pr view`, `pr list`, `issue list` or `pr checks` of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
+**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view`, `gh pr checks`, `gh pr diff`, `gh run view` or `gh api` issue and PR reads in one command (also inside `bash -c`) is refused with the command to run instead. A second read of those kinds, `pr list`, `issue list` or `run list`, of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
 
-`gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded. State is `<meta>/gh-nudge/<ws>.json`. A `gh run view` has no bulk equivalent and is not nudged: run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`), the bulk reads stay on items and PRs.
+`gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded. State is `<meta>/gh-nudge/<ws>.json`. Run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`); `gh api` reads of other endpoints are not nudged.
 
 The root `config.yml` `gh-bulk` block (root-only; `false` turns the cache and the nudge off) holds the policy, in seconds:
 

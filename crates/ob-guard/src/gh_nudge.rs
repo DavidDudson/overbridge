@@ -55,16 +55,34 @@ static API_ITEM: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 static SLUG: LazyLock<Regex> = LazyLock::new(|| re(r"^[\w.-]+/[\w.-]+$", ""));
+/// A `do` or `done` in command position.
+static DO: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[;&|\n])\s*do\b", "g"));
+static DONE: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[;&|\n])\s*done\b", "g"));
+/// The call is a `while` condition, or `xargs` or `parallel` runs it per item.
+static FED: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?:(?:^|[;&|(\n])\s*(?:while|until)\s+[^;\n]*|\b(?:xargs|parallel)\b[^;&|\n]*)$",
+        "",
+    )
+});
+static MEDIA: LazyLock<Regex> = LazyLock::new(|| re(r"vnd\.github[\w.+-]*\.(?:diff|patch)", ""));
+/// Flags of `gh run` whose value is no run id.
+const RUN_VALUE_FLAGS: [&str; 10] = [
+    "-j",
+    "--job",
+    "-a",
+    "--attempt",
+    "-q",
+    "--jq",
+    "-t",
+    "--template",
+    "--json",
+    "-L",
+];
 static SEARCH: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r#"(?:^|[\s;&|(\x60]|(?<=sh\s+-\w*c\s+['"]))gh\s+search\s+(issues|prs)\b([^;&|\n]*)"#,
         "g",
-    )
-});
-static LOOP: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"(?:^|[;&|(\s])(?:for\s+\w+\s+in\b|while\b|until\b)|\bxargs\b|\bparallel\b",
-        "",
     )
 });
 static SKIP_FLAGS: LazyLock<Regex> =
@@ -225,6 +243,10 @@ fn named_option<'a>(ticket: &'a str, next: Option<&'a str>) -> Option<(&'static 
         }
     }
 
+    if let Some(value) = ticket.strip_prefix("-R") {
+        return Some(("repo", value.trim_start_matches('=')));
+    }
+
     None
 }
 
@@ -283,6 +305,18 @@ fn parse_read_args(args: &str, raw: &str, list: bool) -> ReadArgs {
     parsed
 }
 
+fn without_values(args: &str) -> String {
+    words(args)
+        .scan(false, |value, word| {
+            let skip = std::mem::replace(value, RUN_VALUE_FLAGS.contains(&word));
+
+            Some((!skip && !*value).then_some(word))
+        })
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// `None` for a call that only opens a browser, comments or watches, or that `gh` has no such read for.
 fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
     let part = |index| group(msg, view, index).unwrap_or_default();
@@ -305,7 +339,12 @@ fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Opt
     }
 
     let list = part(4) == "list";
-    let parsed = parse_read_args(&format!("{args} {} {}", part(1), part(3)), raw, list);
+    let kept = if part(2) == "run" {
+        without_values(args)
+    } else {
+        args.to_owned()
+    };
+    let parsed = parse_read_args(&format!("{kept} {} {}", part(1), part(3)), raw, list);
     let numbers = match loop_nums {
         Some(nums) if parsed.numbers.is_empty() && !list => nums.to_vec(),
         _ => parsed.numbers,
@@ -330,7 +369,7 @@ fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Opt
 fn api_read(msg: &Match, view: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
     let args = group(msg, view, 1)?;
 
-    if gh_write(&format!("gh api {args}")).is_some() {
+    if is_match(&MEDIA, args) || gh_write(&format!("gh api {args}")).is_some() {
         return None;
     }
 
@@ -374,24 +413,36 @@ fn search_read(msg: &Match, view: &str, looped: bool) -> GhRead {
     }
 }
 
+/// The call runs once per item: inside a loop body, as its condition, or fed by `xargs`.
+fn looped(view: &str, msg: &Match) -> bool {
+    // the match starts on the separator before `gh`, which the patterns need to see
+    let at = view
+        .get(msg.start()..)
+        .and_then(|rest| rest.find("gh"))
+        .map_or_else(|| msg.start(), |found| msg.start().saturating_add(found));
+    let before = view.get(..at).unwrap_or_default();
+
+    DO.find_iter(before).count() > DONE.find_iter(before).count() || is_match(&FED, before)
+}
+
 /// `view` is the command with its data dropped; `raw` is as typed, for quoted search text.
 #[must_use]
 pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
-    let looped = is_match(&LOOP, view);
-    let loop_nums = looped.then(|| loop_numbers(view));
+    let nums = loop_numbers(view);
+    let fed = |msg: &Match| looped(view, msg).then_some(nums.as_slice());
     let mut out: Vec<GhRead> = READ
         .find_iter(view)
-        .filter_map(|msg| read_of(&msg, view, raw, loop_nums.as_deref()))
+        .filter_map(|msg| read_of(&msg, view, raw, fed(&msg)))
         .collect();
 
     out.extend(
         API.find_iter(view)
-            .filter_map(|msg| api_read(&msg, view, loop_nums.as_deref())),
+            .filter_map(|msg| api_read(&msg, view, fed(&msg))),
     );
     out.extend(
         SEARCH
             .find_iter(view)
-            .map(|msg| search_read(&msg, view, looped)),
+            .map(|msg| search_read(&msg, view, looped(view, &msg))),
     );
     out
 }
@@ -464,18 +515,34 @@ fn checks_command(first: &GhRead) -> String {
         )
 }
 
-/// Heads fetched once are diffed locally.
+/// Heads fetched once are diffed locally, each repo from its own remote.
 fn fetch_command(reads: &[GhRead]) -> String {
-    let heads: Vec<String> = distinct(reads.iter().flat_map(|result| &result.numbers))
+    distinct(reads.iter().map(|result| result.repo.as_deref()))
         .into_iter()
-        .map(|number| format!("pull/{number}/head"))
-        .collect();
+        .map(|repo| {
+            let heads: Vec<String> = distinct(
+                reads
+                    .iter()
+                    .filter(|result| result.repo.as_deref() == repo)
+                    .flat_map(|result| &result.numbers),
+            )
+            .into_iter()
+            .map(|number| format!("pull/{number}/head"))
+            .collect();
+            let remote = repo.map_or_else(
+                || "origin".to_owned(),
+                |slug| format!("https://github.com/{slug}"),
+            );
+            let heads = if heads.is_empty() {
+                "pull/<n>/head".to_owned()
+            } else {
+                heads.join(" ")
+            };
 
-    if heads.is_empty() {
-        return "git fetch origin pull/<n>/head".to_owned();
-    }
-
-    format!("git fetch origin {}", heads.join(" "))
+            format!("git fetch {remote} {heads}")
+        })
+        .collect::<Vec<_>>()
+        .join(" && ")
 }
 
 fn why(kind: &str) -> &'static str {
@@ -788,6 +855,18 @@ mod tests {
                 "gh run view 9 --log-failed",
                 "overbridge ci logs <repo> --run 9",
             ),
+            (
+                "gh run view --attempt 2 9",
+                "overbridge ci logs <repo> --run 9",
+            ),
+            (
+                "gh run view --job 456",
+                "overbridge ci logs <repo> --run <id>",
+            ),
+            (
+                "gh pr diff -R o/lib 1; gh pr diff -Ro/lib 2",
+                "git fetch https://github.com/o/lib pull/1/head pull/2/head",
+            ),
             ("gh run list -L 5", "overbridge pr checks"),
             (
                 "gh pr list --head x; gh pr list --head y",
@@ -833,8 +912,19 @@ mod tests {
     #[case::graphql("gh api graphql -f query='query { x }'")]
     #[case::run_watch("gh run watch 1")]
     #[case::no_such_read("gh issue diff 1")]
+    #[case::diff_media("gh api repos/o/r/pulls/1 -H 'Accept: application/vnd.github.diff'")]
     fn these_are_not_item_reads(#[case] cmd: &str) {
         assert_eq!(read(cmd), Vec::<GhRead>::new());
+    }
+
+    #[rstest]
+    #[case::body("for n in 1 2; do gh pr diff $n; done", true)]
+    #[case::condition("while gh pr checks 1; do sleep 1; done", true)]
+    #[case::xargs("cat ids | xargs -I{} gh pr view {}", true)]
+    #[case::output_fed_to_xargs("gh pr diff 5 --name-only | xargs rg foo", false)]
+    #[case::loop_after("gh run view 9; for f in a b; do cat $f; done", false)]
+    fn only_a_call_the_loop_repeats_is_looped(#[case] cmd: &str, #[case] want: bool) {
+        assert_eq!(read(cmd)[0].looped, want);
     }
 
     #[test]

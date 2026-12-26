@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use ob_guard::gh_write::gh_write;
+use ob_guard::gh_write::{Write, gh_write};
 use ob_shellview::js;
 use obd_client::encode_component;
 use regress::Regex;
@@ -15,13 +15,32 @@ static PUSH: LazyLock<Regex> = LazyLock::new(|| {
         "",
     )
 });
-/// The PR or issue numbers a Bash `command` wrote to, `Some(vec![])` for a write that names none, `None` for a read.
-pub(crate) fn gh_writes(command: &str) -> Option<Vec<u64>> {
-    gh_write(command).or_else(|| test(&PUSH, command).then(Vec::new))
+/// What a Bash `command` wrote to GitHub, `None` for a read. A push may change any PR.
+pub(crate) fn gh_writes(command: &str) -> Option<Write> {
+    let pushed = test(&PUSH, command);
+
+    match gh_write(command) {
+        Some(write) => Some(Write {
+            wide: write.wide || pushed,
+            ..write
+        }),
+        None => pushed.then(|| Write {
+            numbers: Vec::new(),
+            wide: true,
+        }),
+    }
+}
+
+/// One path for the named items, and one for the whole repo when something else may have changed.
+pub(crate) fn invalidate_paths(ws: &str, write: &Write) -> Vec<String> {
+    let named = (!write.numbers.is_empty()).then(|| invalidate_path(ws, &write.numbers));
+    let wide = (write.wide || named.is_none()).then(|| invalidate_path(ws, &[]));
+
+    named.into_iter().chain(wide).collect()
 }
 
 /// The server path that drops what the cache holds for `ws`.
-pub(crate) fn invalidate_path(ws: &str, numbers: &[u64]) -> String {
+fn invalidate_path(ws: &str, numbers: &[u64]) -> String {
     let list: Vec<String> = numbers.iter().map(u64::to_string).collect();
     let numbers = if list.is_empty() {
         String::new()
@@ -40,11 +59,14 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case("gh pr merge 12 --squash", Some(vec![12]))]
-    #[case("git push origin main", Some(vec![]))]
-    #[case("gh pr view 12", None)]
-    fn writes(#[case] command: &str, #[case] want: Option<Vec<u64>>) {
-        assert_eq!(gh_writes(command), want);
+    #[case("gh pr merge 12 --squash", &["/gh/invalidate?ws=w&numbers=12"])]
+    #[case("git push origin main", &["/gh/invalidate?ws=w"])]
+    #[case("git push && gh pr comment 5 -b x", &["/gh/invalidate?ws=w&numbers=5", "/gh/invalidate?ws=w"])]
+    #[case("gh pr view 12", &[])]
+    fn writes(#[case] command: &str, #[case] want: &[&str]) {
+        let paths = gh_writes(command).map_or_else(Vec::new, |write| invalidate_paths("w", &write));
+
+        assert_eq!(paths, want);
     }
 
     #[test]

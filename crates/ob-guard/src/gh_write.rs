@@ -30,9 +30,37 @@ const ITEM_VERBS: [&str; 16] = [
     "update-branch",
 ];
 
-/// The PR and issue numbers `command` writes to through `gh`: `Some(vec![])` for a write that names none, `None` for no write.
+/// What a command wrote through `gh`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Write {
+    /// The PR and issue numbers it named.
+    pub numbers: Vec<u64>,
+    /// Some call named none, so anything in the repo may have changed.
+    pub wide: bool,
+}
+
+impl Write {
+    fn one(number: Option<u64>) -> Self {
+        Self {
+            numbers: number.into_iter().collect(),
+            wide: number.is_none(),
+        }
+    }
+
+    fn and(mut self, other: Self) -> Self {
+        for number in other.numbers {
+            if !self.numbers.contains(&number) {
+                self.numbers.push(number);
+            }
+        }
+        self.wide |= other.wide;
+        self
+    }
+}
+
+/// What `command` writes through `gh`, `None` for no write.
 #[must_use]
-pub fn gh_write(command: &str) -> Option<Vec<u64>> {
+pub fn gh_write(command: &str) -> Option<Write> {
     if !command.contains("gh") {
         return None;
     }
@@ -40,50 +68,51 @@ pub fn gh_write(command: &str) -> Option<Vec<u64>> {
     command_invocations(command)
         .iter()
         .filter_map(call_write)
-        .fold(None, |all: Option<Vec<u64>>, numbers| {
-            let mut all = all.unwrap_or_default();
-
-            for number in numbers {
-                if !all.contains(&number) {
-                    all.push(number);
-                }
-            }
-
-            Some(all)
-        })
+        .reduce(Write::and)
 }
 
-fn call_write(call: &Invocation) -> Option<Vec<u64>> {
+fn call_write(call: &Invocation) -> Option<Write> {
     match call.program.as_str() {
         "gh" => gh_call(&call.args),
         "eval" => gh_write(&call.args.join(" ")),
+        // wrappers that run their words as a command: from a `gh` word on, or one quoted script
+        "find" | "flock" | "watch" => call.args.iter().position(|word| word == "gh").map_or_else(
+            || {
+                call.args
+                    .iter()
+                    .filter_map(|word| gh_write(word))
+                    .reduce(Write::and)
+            },
+            |at| gh_call(call.args.get(at.saturating_add(1)..).unwrap_or_default()),
+        ),
         _ => None,
     }
 }
 
-/// `args` without `-R owner/repo`, which may sit before or after any subcommand.
+/// `args` without `-R owner/repo` in any spelling, which may sit before or after any subcommand.
 fn without_repo(args: &[String]) -> impl Iterator<Item = &str> {
     args.iter()
         .scan(false, |value, word| {
             let skip = std::mem::replace(value, word == "-R" || word == "--repo");
 
-            Some((!skip && !*value && !word.starts_with("--repo=")).then_some(word.as_str()))
+            let attached = word.starts_with("-R") || word.starts_with("--repo=");
+
+            Some((!skip && !*value && !attached).then_some(word.as_str()))
         })
         .flatten()
 }
 
-fn gh_call(args: &[String]) -> Option<Vec<u64>> {
+fn gh_call(args: &[String]) -> Option<Write> {
     let words: Vec<&str> = without_repo(args).collect();
 
     match words.as_slice() {
         ["api", rest @ ..] => api_write(rest),
-        ["issue" | "pr", verb, rest @ ..] if ITEM_VERBS.contains(verb) => Some(
-            item_number(rest)
-                .filter(|_| *verb != "create")
-                .into_iter()
-                .collect(),
-        ),
-        ["run", "rerun" | "cancel" | "delete", ..] | ["workflow", "run", ..] => Some(Vec::new()),
+        ["issue" | "pr", verb, rest @ ..] if ITEM_VERBS.contains(verb) => {
+            Some(Write::one(item_number(rest).filter(|_| *verb != "create")))
+        }
+        ["run", "rerun" | "cancel" | "delete", ..] | ["workflow", "run", ..] => {
+            Some(Write::one(None))
+        }
         _ => None,
     }
 }
@@ -129,7 +158,7 @@ fn unseen_query(word: &str) -> bool {
             .is_some_and(|(_, value)| value.starts_with(['@', '$']))
 }
 
-fn api_write(words: &[&str]) -> Option<Vec<u64>> {
+fn api_write(words: &[&str]) -> Option<Write> {
     let graphql = words
         .iter()
         .any(|word| word.trim_start_matches('/') == "graphql");
@@ -144,12 +173,14 @@ fn api_write(words: &[&str]) -> Option<Vec<u64>> {
         )
     };
 
+    // only the endpoint names the item: a field value may quote another one's URL
     writes.then(|| {
-        words
-            .iter()
-            .find_map(|word| captured(&PATH_NUMBER, word))
-            .into_iter()
-            .collect()
+        Write::one(
+            words
+                .iter()
+                .find(|word| word.trim_start_matches('/').starts_with("repos/"))
+                .and_then(|word| captured(&PATH_NUMBER, word)),
+        )
     })
 }
 
@@ -161,30 +192,38 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case::merge("gh pr merge 12 --squash", Some(vec![12]))]
-    #[case::repo_first("gh -R o/r pr merge 12", Some(vec![12]))]
-    #[case::repo_between("gh pr --repo o/r merge 12", Some(vec![12]))]
-    #[case::two("gh issue comment '#7' --body x && gh pr edit 8 --title y", Some(vec![7, 8]))]
-    #[case::url("gh pr close https://github.com/o/r/pull/9", Some(vec![9]))]
-    #[case::create("gh pr create --fill", Some(vec![]))]
-    #[case::update_branch("gh pr update-branch 4", Some(vec![4]))]
-    #[case::rerun("gh run rerun 99 --failed", Some(vec![]))]
-    #[case::wrapped("bash -c 'gh pr ready 3'", Some(vec![3]))]
-    #[case::eval("eval 'gh pr ready 3'", Some(vec![3]))]
-    #[case::method("gh api -X POST repos/o/r/issues", Some(vec![]))]
-    #[case::method_joined("gh api --method=patch repos/o/r/pulls/5", Some(vec![5]))]
-    #[case::field("gh api repos/o/r/issues/6/comments -f body=hi", Some(vec![6]))]
-    #[case::input("gh api repos/o/r/issues --input body.json", Some(vec![]))]
-    #[case::mutation("gh api graphql -f query='\nmutation { x }'", Some(vec![]))]
-    #[case::query_file("gh api graphql -F query=@q.graphql", Some(vec![]))]
+    #[case::merge("gh pr merge 12 --squash", Some((vec![12], false)))]
+    #[case::repo_first("gh -R o/r pr merge 12", Some((vec![12], false)))]
+    #[case::repo_between("gh pr --repo o/r merge 12", Some((vec![12], false)))]
+    #[case::two("gh issue comment '#7' --body x && gh pr edit 8 --title y", Some((vec![7, 8], false)))]
+    #[case::url("gh pr close https://github.com/o/r/pull/9", Some((vec![9], false)))]
+    #[case::create("gh pr create --fill", Some((vec![], true)))]
+    #[case::update_branch("gh pr update-branch 4", Some((vec![4], false)))]
+    #[case::rerun("gh run rerun 99 --failed", Some((vec![], true)))]
+    #[case::wrapped("bash -c 'gh pr ready 3'", Some((vec![3], false)))]
+    #[case::eval("eval 'gh pr ready 3'", Some((vec![3], false)))]
+    #[case::method("gh api -X POST repos/o/r/issues", Some((vec![], true)))]
+    #[case::method_joined("gh api --method=patch repos/o/r/pulls/5", Some((vec![5], false)))]
+    #[case::field("gh api repos/o/r/issues/6/comments -f body=hi", Some((vec![6], false)))]
+    #[case::input("gh api repos/o/r/issues --input body.json", Some((vec![], true)))]
+    #[case::mutation("gh api graphql -f query='\nmutation { x }'", Some((vec![], true)))]
+    #[case::query_file("gh api graphql -F query=@q.graphql", Some((vec![], true)))]
     #[case::query("gh api graphql -f query='query { x }'", None)]
     #[case::get_with_fields("gh api -X GET repos/o/r/pulls -f state=open", None)]
     #[case::api_read("gh api repos/o/r/pulls/5", None)]
     #[case::view("gh pr view 12", None)]
     #[case::run_view("gh run view 9", None)]
     #[case::quoted("git commit -m 'gh pr merge 1'", None)]
+    #[case::repo_attached("gh -Ro/r pr merge 12", Some((vec![12], false)))]
+    #[case::flock("flock /tmp/l gh pr merge 12", Some((vec![12], false)))]
+    #[case::watch("watch -n5 'gh run rerun 9'", Some((vec![], true)))]
+    #[case::find("find . -exec gh pr ready 3 ;", Some((vec![3], false)))]
+    #[case::item_and_wide("gh run rerun 9 && gh pr comment 5 -b x", Some((vec![5], true)))]
+    #[case::url_in_field("gh api -f body=https://github.com/o/r/pull/9 repos/o/r/issues/6", Some((vec![6], false)))]
     #[case::other("ls", None)]
-    fn writes(#[case] command: &str, #[case] want: Option<Vec<u64>>) {
+    fn writes(#[case] command: &str, #[case] want: Option<(Vec<u64>, bool)>) {
+        let want = want.map(|(numbers, wide)| Write { numbers, wide });
+
         assert_eq!(gh_write(command), want);
     }
 }
