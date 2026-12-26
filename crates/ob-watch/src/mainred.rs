@@ -5,15 +5,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
+use ob_prlist::is_rabbit_check;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::facts::{CheckContext, MainBreak, failing_checks, rabbit_failed};
+use crate::facts::{
+    CheckContext, FAILED_CONCLUSIONS, FAILED_STATES, MainBreak, failing_checks, rabbit_failed,
+};
 
 const BEFORE_OWNER: &str = r#":repository(owner:""#;
 const BEFORE_NAME: &str = r#"",name:""#;
-const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}"#;
+const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid url statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}"#;
 
 /// Why a reply could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -119,18 +122,32 @@ pub struct MainRead {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     pub checks: Vec<MainCheck>,
+    /// Checks past the first page, which were not read.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unread: u64,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+const fn is_zero(count: &u64) -> bool {
+    *count == 0
 }
 
 fn result_of(node: &Value) -> CheckResult {
     let status = text(node, "status");
-    let ended = text(node, "conclusion").or_else(|| text(node, "state"));
+    let (ended, failed) = match status {
+        Some(_) => (text(node, "conclusion"), FAILED_CONCLUSIONS.as_slice()),
+        None => (text(node, "state"), FAILED_STATES.as_slice()),
+    };
 
     match (status.as_deref(), ended.as_deref()) {
         (Some(status), _) if status != "COMPLETED" => CheckResult::Running,
         (_, Some("PENDING" | "EXPECTED")) => CheckResult::Running,
         (_, Some("SUCCESS")) => CheckResult::Passed,
-        (_, Some("SKIPPED" | "NEUTRAL")) => CheckResult::Skipped,
-        _ => CheckResult::Failed,
+        (_, Some(ended)) if failed.contains(&ended) => CheckResult::Failed,
+        _ => CheckResult::Skipped,
     }
 }
 
@@ -154,6 +171,8 @@ struct Rollup {
     slug: String,
     branch: String,
     head: Option<String>,
+    url: Option<String>,
+    unread: u64,
     state: Option<String>,
     failing: Vec<String>,
     muted: bool,
@@ -201,7 +220,19 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
                 slug: slug.clone(),
                 branch,
                 head: text(target, "oid"),
-                checks: nodes.iter().filter_map(|node| check_of(node)).collect(),
+                url: text(target, "url"),
+                unread: rollup
+                    .get("contexts")
+                    .and_then(|ctx| ctx.get("totalCount"))
+                    .and_then(Value::as_u64)
+                    .map_or(0, |total| {
+                        total.saturating_sub(u64::try_from(nodes.len()).unwrap_or(u64::MAX))
+                    }),
+                checks: nodes
+                    .iter()
+                    .filter_map(|node| check_of(node))
+                    .filter(|check| !is_rabbit_check(&check.name))
+                    .collect(),
                 state: text(rollup, "state"),
                 failing: failing_checks(&contexts),
                 muted: rabbit_failed(&contexts),
@@ -269,16 +300,13 @@ pub fn read_main_status(
                     _ => MainStatus::Passing,
                 };
 
-                let url = found
-                    .head
-                    .as_ref()
-                    .map(|head| format!("https://github.com/{}/commit/{head}", found.slug));
                 let read = MainRead {
                     state: status,
                     branch: found.branch,
                     head: found.head,
-                    url,
+                    url: found.url,
                     checks: found.checks,
+                    unread: found.unread,
                 };
 
                 (found.slug, read)
@@ -324,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_default_branch_reads_with_each_check_and_its_times() {
-        let reply = json!({"data": {"r0": {"defaultBranchRef": {"name": "main", "target": {"oid": "abc123", "statusCheckRollup": {
+        let reply = json!({"data": {"r0": {"defaultBranchRef": {"name": "main", "target": {"oid": "abc123", "url": "https://github.com/o/a/commit/abc123", "statusCheckRollup": {
             "state": "PENDING",
             "contexts": {"nodes": [
                 {"name": "test", "status": "COMPLETED", "conclusion": "FAILURE",
@@ -332,7 +360,8 @@ mod tests {
                  "detailsUrl": "https://ci/1", "checkSuite": {"workflowRun": {"workflow": {"name": "ci"}}}},
                 {"name": "gui", "status": "IN_PROGRESS", "conclusion": null, "checkSuite": {"workflowRun": null}},
                 {"context": "ext", "state": "SUCCESS", "createdAt": "1970-01-01T00:00:02Z", "targetUrl": "https://ci/2"},
-                {"name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED"},
+                {"name": "docs", "status": "COMPLETED", "conclusion": "CANCELLED"},
+                {"name": "CodeRabbit", "status": "COMPLETED", "conclusion": "FAILURE"},
             ]},
         }}}}}});
 
@@ -351,6 +380,7 @@ mod tests {
             branch: "main".to_owned(),
             head: Some("abc123".to_owned()),
             url: Some("https://github.com/o/a/commit/abc123".to_owned()),
+            unread: 0,
             checks: vec![
                 MainCheck {
                     workflow: Some("ci".to_owned()),
@@ -381,7 +411,7 @@ mod tests {
         let got = main_red_query(&slugs(&["o/a", "not a slug", "o2/b.c"]));
         let repo = |alias: &str, owner: &str, name: &str| {
             format!(
-                "{alias}:repository(owner:\"{owner}\",name:\"{name}\"){{defaultBranchRef{{name target{{...on Commit{{oid statusCheckRollup{{state contexts(first:100){{nodes{{__typename ...on CheckRun{{name status conclusion startedAt completedAt detailsUrl checkSuite{{workflowRun{{workflow{{name}}}}}}}} ...on StatusContext{{context state createdAt targetUrl}}}}}}}}}}}}}}}}"
+                "{alias}:repository(owner:\"{owner}\",name:\"{name}\"){{defaultBranchRef{{name target{{...on Commit{{oid url statusCheckRollup{{state contexts(first:100){{totalCount nodes{{__typename ...on CheckRun{{name status conclusion startedAt completedAt detailsUrl checkSuite{{workflowRun{{workflow{{name}}}}}}}} ...on StatusContext{{context state createdAt targetUrl}}}}}}}}}}}}}}}}"
             )
         };
         assert_eq!(

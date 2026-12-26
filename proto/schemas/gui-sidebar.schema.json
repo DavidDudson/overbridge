@@ -175,6 +175,15 @@
         "state": {
           "$ref": "#/$defs/MainCiState"
         },
+        "unread": {
+          "description": "Checks past the first page, which were not read.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "url": {
           "description": "The head commit's page.",
           "type": [

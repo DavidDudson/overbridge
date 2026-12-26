@@ -212,6 +212,8 @@ pub struct MainCi {
     /// Epoch ms the checks were read.
     pub at: Option<u64>,
     pub checks: Vec<MainCheck>,
+    /// Checks the server did not read.
+    pub unread: u64,
 }
 
 /// Each part is absent when the server does not know it.

@@ -686,6 +686,9 @@ pub struct MainCi {
     pub at: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<MainCheck>,
+    /// Checks past the first page, which were not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<u64>,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.

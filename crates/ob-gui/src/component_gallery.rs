@@ -616,6 +616,7 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
             url: None,
             at: None,
             checks: Vec::new(),
+            unread: 0,
         })
         .into(),
         apps,

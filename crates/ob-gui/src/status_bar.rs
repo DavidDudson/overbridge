@@ -162,41 +162,39 @@ fn check_line(check: &MainCheck, now: u64) -> String {
 }
 
 /// Checks by workflow, the worst first; commit statuses and other loose checks go under `Other`.
-fn check_lines(checks: &[MainCheck], now: u64) -> Vec<String> {
+fn check_lines(checks: &[MainCheck], unread: u64, now: u64) -> Vec<String> {
+    let mut shown: Vec<&MainCheck> = checks.iter().collect();
+    shown.sort_by_key(|check| (check.result, check.name.as_str()));
+    shown.truncate(TIP_CHECKS);
+
     let mut groups: BTreeMap<&str, Vec<&MainCheck>> = BTreeMap::new();
-    for check in checks {
+    for check in shown {
         let workflow = check.workflow.as_deref().unwrap_or("Other");
         groups.entry(workflow).or_default().push(check);
     }
-    let mut groups: Vec<_> = groups
-        .into_iter()
-        .map(|(workflow, mut checks)| {
-            checks.sort_by_key(|check| (check.result, check.name.as_str()));
-            (workflow, checks)
-        })
-        .collect();
+    let mut groups: Vec<_> = groups.into_iter().collect();
     groups.sort_by_key(|(_, checks)| checks.first().map(|check| check.result));
 
-    let mut left = TIP_CHECKS;
-    let mut lines = Vec::new();
-    for (workflow, checks) in groups {
-        if left == 0 {
-            break;
-        }
-        lines.push(workflow.to_owned());
-        lines.extend(checks.iter().take(left).map(|check| check_line(check, now)));
-        left = left.saturating_sub(checks.len());
-    }
-    let hidden = checks.len().saturating_sub(TIP_CHECKS);
-    if hidden > 0 {
-        lines.push(format!("+ {hidden} more"));
-    }
-    lines
+    let cut = checks.len().saturating_sub(TIP_CHECKS);
+    let hidden = unread.saturating_add(u64::try_from(cut).unwrap_or(u64::MAX));
+    groups
+        .into_iter()
+        .flat_map(|(workflow, checks)| {
+            std::iter::once(workflow.to_owned())
+                .chain(checks.into_iter().map(move |check| check_line(check, now)))
+        })
+        .chain((hidden > 0).then(|| format!("+ {hidden} more")))
+        .collect()
 }
 
 /// The run that needs a look: the first failed, else one running, else the newest, else the commit.
 fn main_url(main: &MainCi) -> Option<&str> {
-    let linked = || main.checks.iter().filter(|check| check.url.is_some());
+    let web = |url: &str| url.starts_with("https://") || url.starts_with("http://");
+    let linked = || {
+        main.checks
+            .iter()
+            .filter(move |check| check.url.as_deref().is_some_and(web))
+    };
     let of = |result| linked().find(move |check| check.result == result);
 
     of(CheckResult::Failed)
@@ -216,7 +214,7 @@ fn main_tip(main: &MainCi, now: u64) -> String {
     let checks = if main.checks.is_empty() {
         vec!["No checks listed".to_owned()]
     } else {
-        check_lines(&main.checks, now)
+        check_lines(&main.checks, main.unread, now)
     };
 
     [Some(format!("{} \u{b7} {branch}{head}", main.repo)), read]
@@ -505,6 +503,7 @@ mod tests {
             url: Some("https://commit".to_owned()),
             at: Some(600_000),
             checks,
+            unread: 0,
         }
     }
 
@@ -528,10 +527,30 @@ mod tests {
             .map(|index| check(&format!("c{index:02}"), Some("ci"), CheckResult::Passed))
             .collect::<Vec<_>>();
 
-        let lines = check_lines(&checks, 0);
+        let lines = check_lines(&checks, 0, 0);
 
         assert_eq!(lines.len(), 32);
         assert_eq!(lines.last().map(String::as_str), Some("+ 2 more"));
+    }
+
+    #[test]
+    fn a_failure_in_a_later_workflow_is_never_cut() {
+        let mut checks = (0..31)
+            .map(|index| check(&format!("c{index:02}"), Some("a"), CheckResult::Passed))
+            .collect::<Vec<_>>();
+        checks.push(check("deploy", Some("z"), CheckResult::Failed));
+
+        let lines = check_lines(&checks, 0, 0);
+
+        assert_eq!(lines.first().map(String::as_str), Some("z"));
+    }
+
+    #[test]
+    fn a_link_that_is_not_a_web_page_is_skipped() {
+        let mut odd = check("a", None, CheckResult::Failed);
+        odd.url = Some("file:///etc/passwd".to_owned());
+
+        assert_eq!(main_url(&main_of(vec![odd])), Some("https://commit"));
     }
 
     #[test]

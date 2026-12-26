@@ -76,6 +76,7 @@ fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
         url: read.url.clone(),
         at: read.at,
         checks: read.checks.iter().filter_map(main_check).collect(),
+        unread: read.unread.unwrap_or_default(),
     })
 }
 
