@@ -57,6 +57,9 @@ const WORK: &[Row] = &[
     row(&["o"], "Open in browser"),
     row(&["n"], "Loop on the ticket"),
     row(&["e"], "Group by epic"),
+    row(&["v"], "Switch between list and graph"),
+    row(&["+", "=", "-"], "Zoom the graph"),
+    row(&["0"], "Fit the graph"),
     row(&["z"], "Fold or reopen the epic"),
     row(&["Z"], "Fold or unfold all epics"),
     row(&["/"], "Filter"),
@@ -528,7 +531,12 @@ mod tests {
         let cases = [
             (
                 Place::Work,
-                taken(true, consumes(|| Box::new(WorklistPane::new()))),
+                taken(true, |key| {
+                    let mut graph = WorklistPane::new();
+                    graph.set_graph(true);
+                    WorklistPane::new().key(key) == KeyOutcome::Consumed
+                        || graph.key(key) == KeyOutcome::Consumed
+                }),
             ),
             (
                 Place::Reviews,

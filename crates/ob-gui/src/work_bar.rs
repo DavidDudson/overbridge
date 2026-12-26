@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px,
+};
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::{size, space};
@@ -25,11 +27,20 @@ pub(crate) fn group_switch(
     .on_select(move |index, window, cx| group(index == 1, window, cx))
 }
 
+pub(crate) fn view_switch(
+    graph: bool,
+    theme: &Theme,
+    pick: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> SegmentedControl {
+    SegmentedControl::new("work-view", ["List", "Graph"], usize::from(graph), theme)
+        .on_select(move |index, window, cx| pick(index == 1, window, cx))
+}
+
 pub(crate) fn work_bar(
     chips: [ChipState; 8],
     filter: &Entity<InputState>,
     theme: &Theme,
-    switch: SegmentedControl,
+    switches: Vec<AnyElement>,
     toggle: impl Fn(Chip, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let toggle = Rc::new(toggle);
@@ -57,7 +68,7 @@ pub(crate) fn work_bar(
         .items_center()
         .gap(px(f32::from(space::S6)))
         .p(px(f32::from(space::S6)))
-        .child(switch)
+        .children(switches)
         .children(buttons)
         .child(div().flex_1())
         .child(
