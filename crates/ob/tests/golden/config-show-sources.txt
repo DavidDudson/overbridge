@@ -56,6 +56,7 @@ gui-views.reconnect-delay: 1s  # default
 gui-views.reconnect-max: 30s  # default
 gui-views.config-timeout: 10s  # default
 gui-views.agent-attach: false  # default
+gui-views.cursor-blink: true  # default
 gui-views.list-width: 360  # default
 gui-views.top-height: 300  # default
 gui-chat.enabled: false  # default

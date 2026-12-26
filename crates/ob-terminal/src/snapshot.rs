@@ -73,6 +73,8 @@ pub struct Cursor {
     pub row: usize,
     pub column: usize,
     pub shape: CursorShape,
+    /// A beam always blinks; another shape only if the program asked for it.
+    pub blinking: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -11,7 +11,7 @@ use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{ClipboardType, Config, RenderableCursor, Term};
 use alacritty_terminal::vte::ansi::{
-    Color, CursorShape as EmulatorShape, NamedColor, Processor, Rgb,
+    Color, CursorShape as EmulatorShape, CursorStyle, NamedColor, Processor, Rgb,
 };
 
 use crate::modes::InputModes;
@@ -167,6 +167,10 @@ impl Screen {
         let emulator = Config {
             scrolling_history: config.scrollback_lines,
             kitty_keyboard: true,
+            default_cursor_style: CursorStyle {
+                shape: EmulatorShape::Beam,
+                blinking: true,
+            },
             ..Config::default()
         };
         Self {
@@ -320,6 +324,9 @@ impl Screen {
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let content = self.term.renderable_content();
+        let style = self.term.cursor_style();
+        // terminfo's cnorm sends ?12l, which would otherwise stop the default beam's blink for good
+        let blinking = style.blinking || style.shape == EmulatorShape::Beam;
         let mut rows: Vec<Vec<Run>> = vec![Vec::new(); self.rows];
         for cell in content.display_iter {
             if cell
@@ -342,7 +349,7 @@ impl Screen {
             columns: self.columns,
             rows: self.rows,
             lines: rows,
-            cursor: cursor_of(&content.cursor, content.display_offset, self.rows),
+            cursor: cursor_of(&content.cursor, blinking, content.display_offset, self.rows),
             selection: self.selection_highlights(content.display_offset),
             scrollback: self.scrollback(),
         }
@@ -392,7 +399,12 @@ fn viewport_row(line: i32, display_offset: usize) -> Option<usize> {
     usize::try_from(line.checked_add(offset)?).ok()
 }
 
-fn cursor_of(cursor: &RenderableCursor, display_offset: usize, rows: usize) -> Option<Cursor> {
+fn cursor_of(
+    cursor: &RenderableCursor,
+    blinking: bool,
+    display_offset: usize,
+    rows: usize,
+) -> Option<Cursor> {
     let shape = match cursor.shape {
         EmulatorShape::Block => CursorShape::Block,
         EmulatorShape::Underline => CursorShape::Underline,
@@ -405,6 +417,7 @@ fn cursor_of(cursor: &RenderableCursor, display_offset: usize, rows: usize) -> O
         row,
         column: cursor.point.column.0,
         shape,
+        blinking,
     })
 }
 

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use gpui::{AnyElement, App, FocusHandle};
 use ob_gui_api::metrics::text;
 use ob_gui_api::{Pane as _, Theme};
+use ob_gui_views::{GuiViewsSection, std_duration};
 use ob_terminal::{
     ClientConfig, EditorSetup, PtydClient, SpawnRequest, editor_argv, editor_request,
 };
@@ -118,6 +119,8 @@ pub(crate) struct Terminals {
     resumes: BTreeMap<String, String>,
     /// For panes opened from now on.
     theme: Theme,
+    /// Likewise.
+    cursor_blink: bool,
 }
 
 impl Terminals {
@@ -126,6 +129,7 @@ impl Terminals {
             client: PtydClient::new(socket(&root), ClientConfig::default()),
             root,
             slots: BTreeMap::new(),
+            cursor_blink: true,
             agents: None,
             resumes: BTreeMap::new(),
             theme,
@@ -135,6 +139,20 @@ impl Terminals {
     /// Open panes keep their colours.
     pub(crate) fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
+    }
+
+    pub(crate) fn configure(&mut self, section: &GuiViewsSection, sock: Option<&Path>) {
+        self.cursor_blink = section.cursor_blink;
+        if let Some(sock) = sock {
+            let daemon = || Daemon::new(sock.to_path_buf(), std_duration(section.config_timeout));
+            self.attach_agents(section.agent_attach.then(daemon));
+        }
+    }
+
+    fn pane_config(&self, kind: PaneKind) -> PaneConfig {
+        let mut config = pane_config(kind, &self.theme);
+        config.view.cursor_blink = self.cursor_blink;
+        config
     }
 
     /// With a `daemon`, agent panes attach to the session the server owns; with none, they start their own `claude`.
@@ -189,7 +207,7 @@ impl Terminals {
             self.client.clone(),
             (id, PaneKind::Claude),
             (COLUMNS, ROWS),
-            pane_config(PaneKind::Claude, &self.theme),
+            self.pane_config(PaneKind::Claude),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),
@@ -208,7 +226,7 @@ impl Terminals {
                 self.client.clone(),
                 (&agent.id, PaneKind::Claude),
                 (COLUMNS, ROWS),
-                pane_config(PaneKind::Claude, &self.theme),
+                self.pane_config(PaneKind::Claude),
                 cx,
             )
             .map_err(|error| error.to_string())?;
@@ -258,7 +276,7 @@ impl Terminals {
             self.client.clone(),
             (&id, kind),
             request,
-            pane_config(kind, &self.theme),
+            self.pane_config(kind),
             cx,
         ) {
             Ok(pane) => Slot::Live(Box::new(pane)),

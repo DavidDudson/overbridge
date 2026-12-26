@@ -6,8 +6,8 @@ use gpui::{
     FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString, StrikethroughStyle,
-    Styled as _, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, px,
-    rgb,
+    Styled as _, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div,
+    fill, px, rgb,
 };
 use ob_gui_api::metrics::{motion, radius, space, text};
 use ob_terminal::{
@@ -16,6 +16,7 @@ use ob_terminal::{
 };
 
 use crate::boxdraw;
+use crate::cursor::{self, Phase};
 use crate::grid::{Metrics, advance_cells};
 use crate::hint::Hint;
 use crate::keys::{Shortcut, key_event, shortcut};
@@ -32,6 +33,8 @@ pub struct TerminalConfig {
     pub line_height: f32,
     /// Only for a pane that runs an editor.
     pub ligatures: bool,
+    /// Whether a focused cursor may blink.
+    pub cursor_blink: bool,
     pub palette: Palette,
 }
 
@@ -50,6 +53,7 @@ impl Default for TerminalConfig {
             font_size: 13.0,
             line_height: 20.0,
             ligatures: false,
+            cursor_blink: true,
             palette: Palette::default(),
         }
     }
@@ -145,6 +149,8 @@ pub struct TerminalView {
     preedit: String,
     /// So a move inside the same half cell is not reported again.
     last_drag: Option<(CellPoint, CellSide)>,
+    /// Some only while a focused cursor blinks; dropping it stops the timer.
+    blink: Option<Blink>,
     /// Shift as held at the press, for the whole gesture: letting go early still ends a selection.
     pressed_shift: bool,
     /// A left press here has not been released yet.
@@ -153,6 +159,11 @@ pub struct TerminalView {
     chord_key: Option<String>,
     hint: Hint,
     sink: Sink,
+}
+
+struct Blink {
+    phase: Phase,
+    _timer: Task<()>,
 }
 
 impl TerminalView {
@@ -185,6 +196,7 @@ impl TerminalView {
             grid: (0, 0),
             preedit: String::new(),
             last_drag: None,
+            blink: None,
             pressed_shift: false,
             pressed: false,
             chord_key: None,
@@ -206,6 +218,41 @@ impl TerminalView {
     pub fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<'_, Self>) {
         self.snapshot = snapshot;
         cx.notify();
+    }
+
+    /// The cursor to draw this frame, starting or stopping the blink to match.
+    fn cursor_now(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<Cursor> {
+        let cursor = self.snapshot.cursor?;
+        let focused = self.focus.is_focused(window) && window.is_window_active();
+        if focused && cursor.blinking && self.config.cursor_blink {
+            match &mut self.blink {
+                Some(blink) => blink.phase = blink.phase.painted(),
+                None => {
+                    self.blink = Some(Blink {
+                        phase: Phase::START,
+                        _timer: blink_timer(cx),
+                    });
+                }
+            }
+        } else {
+            self.blink = None;
+        }
+        let phase = self.blink.as_ref().map(|blink| blink.phase);
+
+        cursor::drawn(cursor.shape, focused, phase).map(|shape| Cursor { shape, ..cursor })
+    }
+
+    /// False once the blink is over.
+    fn blink_tick(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        let next = self
+            .blink
+            .take()
+            .and_then(|blink| blink.phase.ticked().map(|phase| Blink { phase, ..blink }));
+        self.blink = next;
+        if self.blink.is_some() {
+            cx.notify();
+        }
+        self.blink.is_some()
     }
 
     /// Shows the "Copied" hint for a moment.
@@ -417,6 +464,18 @@ const fn terminal_button(button: MouseButton) -> Option<TermButton> {
         MouseButton::Right => Some(TermButton::Right),
         MouseButton::Navigate(_) => None,
     }
+}
+
+fn blink_timer(cx: &Context<'_, TerminalView>) -> Task<()> {
+    cx.spawn(async move |view, cx| {
+        loop {
+            cx.background_executor().timer(cursor::HALF_PERIOD).await;
+            let on = view.update(cx, TerminalView::blink_tick);
+            if !on.unwrap_or(false) {
+                break;
+            }
+        }
+    })
 }
 
 fn color(palette: &Palette, paint: Paint) -> Hsla {
@@ -644,12 +703,13 @@ fn paint_preedit(
 }
 
 fn paint(
-    view: &TerminalView,
+    view: &mut TerminalView,
     frame: Frame,
     bounds: Bounds<Pixels>,
     window: &mut Window,
-    cx: &mut App,
+    cx: &mut Context<'_, TerminalView>,
 ) {
+    let drawn = view.cursor_now(window, cx);
     window.paint_quad(fill(bounds, rgb(view.config.palette.background)));
     paint_backgrounds(view, frame, window);
     for (row, runs) in view.snapshot.lines.iter().enumerate() {
@@ -664,8 +724,10 @@ fn paint(
             paint_run(view, place, drawn.as_ref().unwrap_or(run), window, cx);
         }
     }
-    if let Some(cursor) = view.snapshot.cursor {
+    if let Some(cursor) = drawn {
         paint_cursor(view, frame, cursor, window);
+    }
+    if let Some(cursor) = view.snapshot.cursor {
         paint_preedit(view, frame, cursor, window, cx);
     }
 }
@@ -689,6 +751,9 @@ impl Render for TerminalView {
                     KeyKind::Press
                 };
                 if this.key(&event.keystroke, kind, cx) {
+                    // the next paint starts a new blink, lit
+                    this.blink = None;
+                    cx.notify();
                     cx.stop_propagation();
                 }
             }))
@@ -796,6 +861,7 @@ impl EntityInputHandler for TerminalView {
         cx: &mut Context<'_, Self>,
     ) {
         self.preedit.clear();
+        self.blink = None;
         if !text.is_empty() {
             self.emit(TerminalEvent::Text(text.to_owned()));
         }
