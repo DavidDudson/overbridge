@@ -39,6 +39,7 @@ mod review_report;
 mod reviews;
 pub mod runout;
 pub mod series;
+mod spend;
 mod stages;
 pub mod store;
 mod summary;

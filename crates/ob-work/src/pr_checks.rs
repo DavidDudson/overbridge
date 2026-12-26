@@ -228,6 +228,8 @@ fn gh_checks(dir: &Path, pr: u64, err: &mut dyn Write) -> i32 {
 
         return 1;
     };
+    // its streams are this process's, so a failure's text is not seen here
+    ob_meter::gh::ran(&["pr", "checks"], None);
 
     status.code().unwrap_or(1)
 }

@@ -195,6 +195,8 @@ fn run_command(cmd: &[String], dir: Option<&Path>, limit: Duration) -> Option<Do
         }
     }
     let code = child.wait().ok().and_then(|text_s| text_s.code());
+    let said = String::from_utf8_lossy(&stderr);
+    ob_meter::gh::spawned(program, args, code == Some(0), &said);
 
     Some(Done {
         ok: code == Some(0),

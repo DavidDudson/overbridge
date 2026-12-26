@@ -35,6 +35,7 @@ ob-job = { path = "../ob-job" }
 ob-gui-chat = { path = "../ob-gui-chat" }
 ob-gui-views = { path = "../ob-gui-views" }
 ob-life = { path = "../ob-life" }
+ob-meter = { path = "../ob-meter" }
 ob-lsp = { path = "../ob-lsp" }
 ob-mux = { path = "../ob-mux" }
 ob-stack = { path = "../ob-stack" }

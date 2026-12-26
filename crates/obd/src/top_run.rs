@@ -8,7 +8,7 @@
 //! `async=1`, 400 for a name that does not decode, 404 for no such workspace and 502 `{error}` when
 //! the refresh failed and there is nothing to serve. The child reads GitHub itself (no prefetched
 //! PR batch). While the gate is paused and the refresh is not forced, no child runs and the failure
-//! serves the last cache. A rate limit the child meets does not feed the gate.
+//! serves the last cache. A rate limit the child meets reaches the gate through the marker it writes (`ob_meter::gh`).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

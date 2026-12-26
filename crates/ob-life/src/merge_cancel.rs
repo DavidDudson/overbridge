@@ -160,6 +160,7 @@ fn gh(ctx: &Ctx<'_>, args: &[&str]) -> Result<String, String> {
         command.env("PATH", path);
     }
     let done = ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
+        .inspect(|done| ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str())))
         .map_err(|fault| fault.to_string())?;
 
     if done.success {

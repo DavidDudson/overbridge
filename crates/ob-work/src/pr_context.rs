@@ -433,7 +433,8 @@ fn read_here(env: &Env, slug: &str, pr: u64, fresh: bool) -> Answer {
     };
 
     runtime.block_on(async {
-        let gate = Arc::new(RateGate::new(system_clock()));
+        let marker = env.meta().join(ob_meter::gh::LIMIT_FILE);
+        let gate = Arc::new(RateGate::new(system_clock()).with_marker(marker));
         let client = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
             Ok(connected) => connected,
             Err(error) => return missing(error.to_string()),

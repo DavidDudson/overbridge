@@ -152,7 +152,9 @@ fn asked(
     if let Some(path) = var("PATH") {
         gh.env("PATH", path);
     }
-    let done = ob_spawn::capture(&mut gh, GH_LIMIT).map_err(|failed| failed.to_string())?;
+    let done = ob_spawn::capture(&mut gh, GH_LIMIT)
+        .inspect(|done| ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str())))
+        .map_err(|failed| failed.to_string())?;
 
     if done.success {
         return Ok(done.stdout);
@@ -418,6 +420,10 @@ fn gh_body(var: &dyn Fn(&str) -> Option<String>, tree: &Path, args: &[&str]) -> 
     }
 
     ob_spawn::capture(&mut gh, GH_LIMIT)
+        .inspect(|done| {
+            let words: Vec<&str> = std::iter::once("api").chain(args.iter().copied()).collect();
+            ob_meter::gh::ran(&words, (!done.success).then_some(done.stderr.as_str()));
+        })
         .ok()
         .filter(|done| done.success)
         .map(|done| done.stdout)

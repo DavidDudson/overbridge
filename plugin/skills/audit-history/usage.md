@@ -22,7 +22,7 @@ Pull the rest only when a signal points there:
 - `--by blocked`, `--by retries`.
 - `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
 
-Also `--by jobs` (background jobs: cpu, children, gh calls), `--by scripts`, `--by patterns`, `--by output`, `--by denials`, `--by repo`, `--by prs`. Bash history keeps a program and, for task runners, the task; check runs keep the whole line in `fulls`. The Turns pane (`t`) shows turn categories live. State the window. No history: say so and stop.
+Also `--by jobs` (background jobs: cpu, children, gh calls), `--by gh` (GitHub requests and points per caller and resource), `--by scripts`, `--by patterns`, `--by output`, `--by denials`, `--by repo`, `--by prs`. Bash history keeps a program and, for task runners, the task; check runs keep the whole line in `fulls`. The Turns pane (`t`) shows turn categories live. State the window. No history: say so and stop.
 
 ## 2. Where the time went
 

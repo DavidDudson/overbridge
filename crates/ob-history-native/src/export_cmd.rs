@@ -88,11 +88,10 @@ fn run_gh(args: &[&str]) -> Option<String> {
         return None;
     };
 
-    child
-        .wait()
-        .ok()?
-        .success()
-        .then(|| String::from_utf8_lossy(&bytes).into_owned())
+    let ok = child.wait().ok()?.success();
+    ob_meter::gh::ran(args, None);
+
+    ok.then(|| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// By rename so a reader never sees half a file; 0600 in a 0700 folder.
