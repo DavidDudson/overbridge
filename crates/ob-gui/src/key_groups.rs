@@ -77,6 +77,10 @@ const REVIEWS: &[Row] = &[
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
+    row(&["f"], "Move to or from the findings"),
+    row(&[" "], "Turn a finding on or off"),
+    row(&["a"], "Turn every finding on or off"),
+    row(&["escape"], "Leave the findings"),
     row(&["enter"], "Open the review workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
@@ -444,7 +448,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
+        Fetch, FetchError, HeldPane, PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane,
+        TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -497,6 +502,23 @@ mod tests {
             .collect()
     }
 
+    fn held_takes(key: &Key) -> bool {
+        struct Served;
+        impl Fetch for Served {
+            fn get(&self, _path: &str) -> Result<String, FetchError> {
+                Ok(include_str!("../../../proto/fixtures/gui/gui-held.full.json").to_owned())
+            }
+        }
+        let mut held = HeldPane::default();
+        held.want(Some("w"));
+        held.apply("w", &Served);
+        held.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::NONE,
+        });
+        held.key(key) == KeyOutcome::Consumed
+    }
+
     fn consumes<V>(pane: fn() -> Box<dyn Pane<V>>) -> impl Fn(&Key) -> bool {
         move |key| pane().key(key) == KeyOutcome::Consumed
     }
@@ -512,6 +534,7 @@ mod tests {
                 Place::Reviews,
                 taken(true, |key| {
                     PrsPane::default().key(key) == KeyOutcome::Consumed
+                        || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
                 }),
             ),

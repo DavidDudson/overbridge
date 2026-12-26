@@ -9,6 +9,7 @@ const SEND: &str = "send";
 const SHIP_REQUEST: &str = "ship-request";
 const PROPOSAL_DECIDE: &str = "proposal-decide";
 const REVIEW_APPROVE: &str = "review-approve";
+const REVIEW_TOGGLE: &str = "review-toggle";
 
 const ICEBOX: &str = "icebox";
 const THAW: &str = "thaw";
@@ -108,6 +109,19 @@ pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
     ActionCall::new(
         REVIEW_APPROVE,
         [("workspace", workspace.into()), ("since", since.into())],
+    )
+}
+
+#[must_use]
+pub fn review_toggle_call(workspace: &str, id: &str, keep: bool, at: &str) -> ActionCall {
+    ActionCall::new(
+        REVIEW_TOGGLE,
+        [
+            ("workspace", workspace.into()),
+            ("id", id.into()),
+            ("keep", keep.into()),
+            ("at", at.into()),
+        ],
     )
 }
 

@@ -139,6 +139,7 @@ impl Actions {
                 | Action::PrMerge
                 | Action::PrAuto
                 | Action::BindingRun
+                | Action::ReviewToggle
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)

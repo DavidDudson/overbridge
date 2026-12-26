@@ -670,6 +670,14 @@ impl PrsPane {
     }
 
     #[must_use]
+    pub fn review_workspace(&self) -> Option<&str> {
+        if self.yours {
+            return None;
+        }
+        Some(self.selected()?.review.as_ref()?.ws.as_str())
+    }
+
+    #[must_use]
     pub fn review_targets(&self) -> Vec<ReviewTarget> {
         if self.yours {
             return Vec::new();

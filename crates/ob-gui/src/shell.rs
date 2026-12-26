@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Div, Entity,
     FocusHandle, FontFeatures, IntoElement, KeyDownEvent, Render, ScrollHandle, SharedString,
-    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, rgb,
+    Stateful, Subscription, Task, WeakEntity, Window, deferred, div, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -282,6 +282,7 @@ pub(crate) struct Shell {
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
     reviews_scroll: ScrollHandle,
+    held_scroll: ScrollHandle,
     review_diff: ReviewDiff,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
@@ -403,7 +404,6 @@ impl Shell {
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
         let review = ReviewHost::new(root.clone(), daemon.clone());
-        let chat = chat_section(launch.settings.sock.as_deref());
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -431,6 +431,7 @@ impl Shell {
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
             reviews_scroll: ScrollHandle::new(),
+            held_scroll: ScrollHandle::new(),
             review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
@@ -447,7 +448,7 @@ impl Shell {
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
             thread: OrchestratorThread::default(),
-            chat,
+            chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
             diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
             actions: Actions::new(root.clone(), daemon.clone()),
@@ -1469,6 +1470,7 @@ impl Shell {
     ) {
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.review_diff.stale();
+            self.tabs.held().stale();
         }
         let suggested = match (key, &body) {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
@@ -2021,6 +2023,10 @@ impl Shell {
     }
 
     fn reveal_review(&mut self) {
+        let held = self.tabs.held().view();
+        if let Some(at) = held.iter().position(|row| row.selected) {
+            self.held_scroll.scroll_to_item(at);
+        }
         let rows = self.tabs.lines(Tab::Prs);
         let Some(first) = rows.iter().position(|row| row.selected) else {
             return;
@@ -2283,6 +2289,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
+            Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2886,14 +2893,32 @@ impl Shell {
         if let Some(job) = self.review_diff.want(self.tabs.review_targets()) {
             self.load_review_diff(job, cx);
         }
+        if let Some(view) = self.tabs.want_held() {
+            self.read_view(view, cx);
+        }
+        self.review_diff.mark(self.tabs.held().model());
+        let held = self.tabs.held().view();
         let width = f32::from(window.viewport_size().width);
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
         let beside = review_list(width);
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close (D)", cx);
         }
+        let findings = (!held.is_empty()).then(|| {
+            lines_view::listed_wrapping(&held, &self.theme)
+                .id("review-held")
+                .max_h(relative(0.4))
+                .overflow_y_scroll()
+                .track_scroll(&self.held_scroll)
+        });
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
         let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
-            return lines().into_any_element();
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_1().min_h_0().child(lines()))
+                .children(findings)
+                .into_any_element();
         };
         let lines = div()
             .id("review-list")
@@ -2909,6 +2934,7 @@ impl Shell {
             .h_full()
             .flex()
             .flex_col()
+            .children(findings)
             .child(self.review_diff_area(window, "Full diff (D)", cx));
         div()
             .size_full()
