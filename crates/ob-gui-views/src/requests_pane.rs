@@ -4,7 +4,9 @@
 //! agent runs this process and what time it is, so the pane reads no clock.
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{RequestRow, RequestShown, RequestStatus, Requests};
+use ob_proto::gui::{
+    DecidedRow, RequestOutcome, RequestRow, RequestScript, RequestShown, RequestStatus, Requests,
+};
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
@@ -17,6 +19,7 @@ use ob_units::{Millis, ShortAge};
 const DENY_NOTE_MAX_CHARS: usize = 1000;
 const DENY_NOTE_ROW_CHARS: usize = 60;
 const FACT_LABEL: usize = 11;
+const EFFECT_LABEL: usize = 18;
 
 fn note_rows(text: &str) -> Vec<ViewLine> {
     let typed: Vec<char> = text.chars().chain(['█']).collect();
@@ -49,7 +52,34 @@ pub struct RequestSections {
     pub card: Vec<ViewLine>,
     pub buttons: Vec<RequestButton>,
     pub prompt: Vec<ViewLine>,
+    pub script: Vec<ViewLine>,
     pub queue: Vec<ViewLine>,
+    pub decided: Vec<ViewLine>,
+}
+
+fn age_clock(at_ms: u64, now_ms: u64) -> String {
+    format!(
+        "{} ago",
+        ShortAge::from(Millis::from(now_ms.saturating_sub(at_ms)))
+    )
+}
+
+fn decided_line(row: &DecidedRow, when: &str) -> ViewLine {
+    let (mark, token, word) = match row.outcome {
+        RequestOutcome::Approved => ("✓", Token::StatusDone, "Approved"),
+        RequestOutcome::Denied => ("✕", Token::StatusFailed, "Denied"),
+        RequestOutcome::Refused => ("✕", Token::StatusFailed, "Refused"),
+        RequestOutcome::Unknown => ("·", Token::InkMuted, "Decided"),
+    };
+
+    ViewLine {
+        spans: vec![
+            Span::new(mark.to_owned(), token),
+            Span::new(row.program.clone(), Token::Ink),
+            Span::new(format!("{word} {when}"), Token::InkMuted),
+        ],
+        selected: false,
+    }
 }
 
 const fn button(label: &'static str, key: &'static str) -> RequestButton {
@@ -103,9 +133,7 @@ fn status_text(row: &RequestRow, now_ms: u64) -> String {
         format!("pending, expires in {}", ShortAge::from(left))
     };
 
-    if is_permission(row) {
-        text.push_str(". If unanswered, it is declined and the agent continues with other work");
-    } else if let Some(timeout) = row.timeout_ms {
+    if let Some(timeout) = row.timeout_ms.filter(|_| !is_permission(row)) {
         let seconds = timeout.saturating_add(500) / 1000;
         text = format!("{text}, timeout {seconds}s");
     }
@@ -114,11 +142,12 @@ fn status_text(row: &RequestRow, now_ms: u64) -> String {
 }
 
 fn fact(label: &str, text: String, token: Token) -> ViewLine {
+    padded(format!("{label:<FACT_LABEL$}"), text, token)
+}
+
+fn padded(label: String, text: String, token: Token) -> ViewLine {
     ViewLine {
-        spans: vec![
-            Span::new(format!("{label:<FACT_LABEL$}"), Token::InkMuted),
-            Span::new(text, token),
-        ],
+        spans: vec![Span::new(label, Token::InkMuted), Span::new(text, token)],
         selected: false,
     }
 }
@@ -137,6 +166,22 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
             Token::InkMuted,
         ));
         out.push(ViewLine::plain(why.clone(), Token::Ink));
+    }
+    let effects = [
+        ("reaches", &shown.reaches),
+        ("can be undone", &shown.undo),
+        ("while you decide", &shown.waiting),
+    ];
+    out.extend(effects.into_iter().filter_map(|(label, text)| {
+        text.as_ref()
+            .map(|text| padded(format!("{label:<EFFECT_LABEL$}"), text.clone(), Token::Ink))
+    }));
+    if let Some(script) = &shown.script {
+        out.push(fact("script", script.path.clone(), Token::Ink));
+        out.push(ViewLine::plain(
+            script.warning.clone(),
+            Token::StatusAttention,
+        ));
     }
     out.push(fact("folder", shown.cwd.clone(), Token::Ink));
     out.push(fact("workspace", shown.ws.clone(), Token::Ink));
@@ -162,6 +207,31 @@ fn card(row: &RequestRow, shown: &RequestShown, now_ms: u64) -> Vec<ViewLine> {
     out
 }
 
+fn script_rows(script: &RequestScript) -> Vec<ViewLine> {
+    let width = script.lines.len().to_string().len();
+    let mut out = vec![ViewLine::plain("Script contents", Token::InkBright)];
+    out.extend(script.lines.iter().enumerate().map(|(at, line)| {
+        let (mark, token) = if line.outside {
+            ('!', Token::StatusAttention)
+        } else {
+            (' ', Token::Ink)
+        };
+
+        ViewLine {
+            spans: vec![
+                Span::new(
+                    format!("{:>width$} {mark}", at.saturating_add(1)),
+                    Token::InkMuted,
+                ),
+                Span::new(line.text.clone(), token),
+            ],
+            selected: false,
+        }
+    }));
+
+    out
+}
+
 #[derive(Debug)]
 pub struct RequestsPane {
     slot: Slot<Requests>,
@@ -174,6 +244,8 @@ pub struct RequestsPane {
     call: Option<ActionCall>,
     note: Option<&'static str>,
     wanted: Option<String>,
+    ws: Option<String>,
+    clock: fn(u64, u64) -> String,
 }
 
 const fn refusal_text(refusal: Refusal) -> &'static str {
@@ -207,6 +279,8 @@ impl RequestsPane {
             call: None,
             note: None,
             wanted: None,
+            ws: None,
+            clock: age_clock,
         }
     }
 
@@ -237,6 +311,7 @@ impl RequestsPane {
 
     pub fn select_workspace(&mut self, ws: &str) {
         self.wanted = Some(ws.to_owned());
+        self.ws = Some(ws.to_owned());
         self.land();
     }
 
@@ -287,6 +362,28 @@ impl RequestsPane {
     /// Milliseconds since the epoch, for request expiry.
     pub const fn set_now(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
+    }
+
+    pub const fn set_clock(&mut self, clock: fn(u64, u64) -> String) {
+        self.clock = clock;
+    }
+
+    fn decided(&self, model: &Requests) -> Vec<ViewLine> {
+        let mut lines: Vec<ViewLine> = model
+            .decided
+            .iter()
+            .filter(|row| self.ws.as_deref() == Some(row.ws.as_str()))
+            .map(|row| decided_line(row, &(self.clock)(row.at, self.now_ms)))
+            .collect();
+
+        if !lines.is_empty() {
+            lines.insert(
+                0,
+                ViewLine::plain("Decided in this workspace", Token::InkBright),
+            );
+        }
+
+        lines
     }
 
     pub const fn set_whole(&mut self, whole: bool) {
@@ -394,6 +491,7 @@ impl RequestsPane {
             }
             return out;
         };
+        out.decided = self.decided(model);
         let Some(row) = self.picked() else {
             out.card
                 .push(ViewLine::plain("nothing waits on you", Token::InkMuted));
@@ -401,6 +499,7 @@ impl RequestsPane {
         };
         if let Some(shown) = &row.shown {
             out.card.extend(card(row, shown, self.now_ms));
+            out.script = shown.script.as_ref().map_or_else(Vec::new, script_rows);
         } else {
             out.card.push(ViewLine::plain(
                 refusal_text(Refusal::NoText),
@@ -448,11 +547,13 @@ impl RequestsPane {
         let RequestSections {
             card,
             prompt,
+            script,
             queue,
+            decided,
             ..
         } = self.sections();
 
-        [card, prompt, queue].concat()
+        [card, prompt, script, queue, decided].concat()
     }
 }
 
@@ -508,6 +609,8 @@ mod tests {
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
 
+    use ob_proto::gui::ScriptLine;
+
     use super::*;
     use crate::call::{request_approve_call, request_deny_call};
     use crate::fetch::FetchError;
@@ -543,13 +646,21 @@ mod tests {
                 ws: "ws1".to_owned(),
                 origin: vec!["clean turn".to_owned()],
                 why: Some("clean".to_owned()),
+                reaches: None,
+                undo: None,
+                waiting: None,
+                script: None,
             }),
         }
     }
 
     fn pane_with(rows: Vec<RequestRow>, under_agent: bool) -> RequestsPane {
         let mut pane = RequestsPane::new(under_agent);
-        let body = serde_json::to_string(&Requests { rows }).unwrap_or_default();
+        let body = serde_json::to_string(&Requests {
+            rows,
+            decided: Vec::new(),
+        })
+        .unwrap_or_default();
         pane.refresh(&Served(body));
         pane.set_whole(true);
         pane
@@ -591,7 +702,11 @@ mod tests {
         let mut pane = RequestsPane::new(false);
         pane.select_workspace("ws1");
         pane.refresh(&Served(
-            serde_json::to_string(&Requests { rows }).unwrap_or_default(),
+            serde_json::to_string(&Requests {
+                rows,
+                decided: Vec::new(),
+            })
+            .unwrap_or_default(),
         ));
 
         assert_eq!(pane.cursor(), 1);
@@ -610,6 +725,39 @@ mod tests {
 
         assert_eq!(pane.cursor(), 0);
         assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn the_selected_workspace_lists_its_own_decisions_even_with_nothing_waiting() {
+        let decided = |ws: &str, program: &str, outcome| DecidedRow {
+            ws: ws.to_owned(),
+            program: program.to_owned(),
+            outcome,
+            at: 60_000,
+        };
+        let model = Requests {
+            rows: Vec::new(),
+            decided: vec![
+                decided("ws1", "vault", RequestOutcome::Approved),
+                decided("ws2", "rm", RequestOutcome::Approved),
+                decided("ws1", "curl", RequestOutcome::Denied),
+            ],
+        };
+        let mut pane = RequestsPane::new(false);
+        pane.select_workspace("ws1");
+        pane.set_now(180_000);
+
+        pane.refresh(&Served(serde_json::to_string(&model).unwrap_or_default()));
+
+        assert_eq!(
+            texts(&pane),
+            [
+                "nothing waits on you",
+                "Decided in this workspace",
+                "✓vaultApproved 2m ago",
+                "✕curlDenied 2m ago",
+            ]
+        );
     }
 
     #[test]
@@ -636,6 +784,45 @@ mod tests {
         expected.args.insert("note".to_owned(), "use rg".into());
         assert_eq!(pane.take_call(), Some(expected));
         assert!(!pane.writing());
+    }
+
+    #[test]
+    fn a_script_is_warned_of_on_the_card_and_its_outside_lines_are_marked() {
+        let mut next = row("a", "d1");
+        if let Some(shown) = &mut next.shown {
+            shown.script = Some(RequestScript {
+                path: "/opt/x".to_owned(),
+                warning: "can change".to_owned(),
+                lines: vec![
+                    ScriptLine {
+                        text: "ls".to_owned(),
+                        outside: false,
+                    },
+                    ScriptLine {
+                        text: "rm /etc/x".to_owned(),
+                        outside: true,
+                    },
+                ],
+            });
+        }
+
+        let sections = pane_with(vec![next], false).sections();
+        let script: Vec<(String, Token)> = sections
+            .script
+            .iter()
+            .filter_map(|line| line.spans.last())
+            .map(|span| (span.text.clone(), span.token))
+            .collect();
+
+        assert!(sections.card.iter().any(|line| line.text() == "can change"));
+        assert_eq!(
+            script,
+            [
+                ("Script contents".to_owned(), Token::InkBright),
+                ("ls".to_owned(), Token::Ink),
+                ("rm /etc/x".to_owned(), Token::StatusAttention),
+            ]
+        );
     }
 
     #[test]
@@ -687,6 +874,7 @@ mod tests {
         press(&mut pane, &["a"]);
         let body = serde_json::to_string(&Requests {
             rows: vec![row("abc", "d2")],
+            decided: Vec::new(),
         })
         .unwrap_or_default();
         pane.refresh(&Served(body));
@@ -709,6 +897,7 @@ mod tests {
         press(&mut pane, &["j", "a"]);
         let gone = serde_json::to_string(&Requests {
             rows: vec![row("aaaa", "d1"), row("bbbb", "d2")],
+            decided: Vec::new(),
         })
         .unwrap_or_default();
         pane.refresh(&Served(gone));
@@ -722,6 +911,7 @@ mod tests {
         press(&mut pane, &["a"]);
         let removed = serde_json::to_string(&Requests {
             rows: vec![row("bbbb", "d2")],
+            decided: Vec::new(),
         })
         .unwrap_or_default();
         pane.refresh(&Served(removed));
@@ -738,6 +928,11 @@ mod tests {
         }
         let mut picked = row("abcd", "d1");
         picked.timeout_ms = Some(60_000);
+        if let Some(shown) = &mut picked.shown {
+            shown.reaches = Some("agent, unverified: \"staging\"".to_owned());
+            shown.undo = Some("not stated".to_owned());
+            shown.waiting = Some("nothing runs until you decide".to_owned());
+        }
         let mut pane = pane_with(vec![picked, next], false);
         press(&mut pane, &["a"]);
 
@@ -749,6 +944,9 @@ mod tests {
                 "[1] x",
                 "reason (written by the agent, not verified):",
                 "clean",
+                "reaches           agent, unverified: \"staging\"",
+                "can be undone     not stated",
+                "while you decide  nothing runs until you decide",
                 "folder     /work",
                 "workspace  ws1",
                 "origin     clean turn",

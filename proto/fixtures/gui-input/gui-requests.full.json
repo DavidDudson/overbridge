@@ -33,7 +33,10 @@
           "TAINTED: approve once only",
           "- \"web\""
         ],
-        "why": "\"needs root\""
+        "why": "\"needs root\"",
+        "reaches": "agent, unverified: \"this machine only\"",
+        "undo": "not stated",
+        "waiting": "nothing runs here. The agent may work on"
       }
     },
     {
@@ -66,8 +69,19 @@
         "ws": "\"ws1\"",
         "origin": [
           "no outside text seen this turn. Still read the command"
-        ]
+        ],
+        "waiting": "the agent waits on this tool call. Unanswered, it is declined and the agent continues"
       }
+    }
+  ],
+  "history": [
+    {
+      "ws": "ws1",
+      "events": [
+        { "at": 1759999000000, "event": "denied", "program": "curl" },
+        { "at": 1759999500000, "event": "approved", "program": "vault", "decision": "once" },
+        { "at": 1759999501000, "event": "ran", "program": "vault", "decision": "once" }
+      ]
     }
   ]
 }

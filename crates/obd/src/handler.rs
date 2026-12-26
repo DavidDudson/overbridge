@@ -12,6 +12,7 @@ use tokio::sync::Notify;
 
 use crate::action_run::ActionHandle;
 use crate::analytics_run::{AnalyticsHandle, ROUTE as ANALYTICS};
+use crate::apps_usage::UsageLease;
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
 use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
@@ -26,6 +27,7 @@ use crate::lsp_run::LspHandle;
 use crate::menu_run::menu_of;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::perf_view::UsageStore;
+use crate::pr_diff_run::{PATH as PR_DIFF, PrDiffHandle};
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::prlist_store::{self, PrListStore};
 use crate::session_route::{self, Call};
@@ -65,12 +67,14 @@ pub struct Core {
     diffs: OnceLock<DiffHandle>,
     gh: OnceLock<GhHandle>,
     context: OnceLock<ContextHandle>,
+    pr_diff: OnceLock<PrDiffHandle>,
     batch: OnceLock<BatchHandle>,
     ci: OnceLock<CiHandle>,
     worklist: OnceLock<WorklistHandle>,
     top: OnceLock<TopHandle>,
     perf: OnceLock<PerfHandle>,
     usage: UsageStore,
+    apps_usage: UsageLease,
     worklist_store: WorklistStore,
     prlists: PrListStore,
     machine: Arc<MachineStore>,
@@ -121,12 +125,14 @@ impl Core {
             diffs: OnceLock::new(),
             gh: OnceLock::new(),
             context: OnceLock::new(),
+            pr_diff: OnceLock::new(),
             batch: OnceLock::new(),
             ci: OnceLock::new(),
             worklist: OnceLock::new(),
             top: OnceLock::new(),
             perf: OnceLock::new(),
             usage: UsageStore::default(),
+            apps_usage: UsageLease::default(),
             worklist_store: WorklistStore::default(),
             prlists: PrListStore::default(),
             machine: Arc::default(),
@@ -183,6 +189,14 @@ impl Core {
     /// Answer `GET /pr-context` in obd; the first handle set stays.
     pub fn set_context(&self, handle: ContextHandle) {
         let _first = self.context.set(handle).is_ok();
+    }
+
+    pub(crate) fn set_pr_diff(&self, handle: PrDiffHandle) {
+        let _first = self.pr_diff.set(handle).is_ok();
+    }
+
+    pub(crate) fn pr_diff(&self) -> Option<&PrDiffHandle> {
+        self.pr_diff.get()
     }
 
     /// Answer `GET /pr-checks` in obd; the first handle set stays.
@@ -277,6 +291,11 @@ impl Core {
     #[must_use]
     pub(crate) fn top(&self) -> Option<&TopHandle> {
         self.top.get()
+    }
+
+    #[must_use]
+    pub(crate) const fn apps_usage(&self) -> &UsageLease {
+        &self.apps_usage
     }
 
     #[must_use]
@@ -583,15 +602,21 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, item) if prlist_store::result_kind(item).is_some() => {
             Some(Route::PrListResult)
         }
+        _ => report_route(core, method, path),
+    }
+}
+
+fn report_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    match (method, path) {
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
-        (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
         _ => pane_route(core, method, path),
     }
 }
 
 fn pane_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     match (method, path) {
+        (&Method::GET, ANALYTICS) if core.analytics().is_some() => Some(Route::Analytics),
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
@@ -621,6 +646,11 @@ fn reads_worktrees(path: &str) -> bool {
         || local_of(path).is_some()
         || menu_of(path).is_some()
         || path == crate::thread_run::PATH
+}
+
+fn reads_diff(core: &Core, path: &str) -> bool {
+    (core.diffs().is_some() && reads_worktrees(path))
+        || (path == PR_DIFF && core.pr_diff().is_some())
 }
 
 /// Pick the route.
@@ -654,7 +684,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         (&Method::POST, ob_action::ROUTE) if core.actions().is_some() => Route::Action,
-        (&Method::GET, item) if core.diffs().is_some() && reads_worktrees(item) => Route::DiffView,
+        (&Method::GET, item) if reads_diff(core, item) => Route::DiffView,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

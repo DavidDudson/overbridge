@@ -45,6 +45,16 @@ mod cases {
     }
 
     #[test]
+    fn a_pending_reply_counts_as_waiting() {
+        let batch = serde_json::json!({"v": 1, "nextId": 2, "proposals": [{
+            "id": 1, "dir": "app", "file": "PRRT_1", "kind": "reply", "why": "w", "diff": "d",
+            "status": "pending", "rev": 0,
+        }]});
+
+        assert_eq!(pending_proposals(&batch), 1);
+    }
+
+    #[test]
     fn pending_proposals_match() {
         for case in golden()["batches"].as_array().expect("batches") {
             assert_eq!(

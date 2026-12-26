@@ -77,6 +77,22 @@ fn on_path(name: &str, path: &str) -> bool {
     std::env::split_paths(path).any(|folder| folder.join(name).is_file())
 }
 
+fn editor_setup() -> EditorSetup {
+    let path = std::env::var("PATH").unwrap_or_default();
+
+    EditorSetup::helix(
+        on_path("hx", &path),
+        std::env::var("VISUAL").ok(),
+        std::env::var("EDITOR").ok(),
+    )
+}
+
+pub(crate) fn editor_ready() -> Result<(), String> {
+    editor_argv(&editor_setup(), Path::new("."), None)
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
 /// `cwd` is the workspace folder.
 fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
     SpawnRequest {
@@ -219,13 +235,7 @@ impl Terminals {
         if self.slots.contains_key(&id) {
             return id;
         }
-        let path = std::env::var("PATH").unwrap_or_default();
-        let setup = EditorSetup::helix(
-            on_path("hx", &path),
-            std::env::var("VISUAL").ok(),
-            std::env::var("EDITOR").ok(),
-        );
-        match editor_argv(&setup, file, line) {
+        match editor_argv(&editor_setup(), file, line) {
             Ok(argv) => {
                 let request = editor_request(argv, self.root.join(workspace), COLUMNS, ROWS);
                 self.start(id.clone(), PaneKind::Editor, &request, cx);
@@ -301,6 +311,16 @@ impl Terminals {
         .ok_or_else(|| "no session recorded yet".to_owned())?;
         pane.paste(&line);
         Ok(())
+    }
+
+    pub(crate) fn type_into(&self, id: &str, keys: &str) -> bool {
+        match self.slots.get(id) {
+            Some(Slot::Live(pane)) if !pane.has_exited() && pane.status().is_none() => {
+                pane.type_keys(keys);
+                true
+            }
+            Some(Slot::Live(_) | Slot::Failed(_)) | None => false,
+        }
     }
 
     pub(crate) fn focus_handle(&self, id: &str, cx: &App) -> Option<FocusHandle> {

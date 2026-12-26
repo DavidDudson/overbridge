@@ -323,12 +323,26 @@ pub struct PerfIdle {
     pub last_turn_at: Option<Figure>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTask {
+    pub ws: String,
+    pub left: Figure,
+    pub blocked: Figure,
+    pub acs_met: Figure,
+    pub acs_skipped: Figure,
+    pub acs_open: Figure,
+    pub removed: bool,
+}
+
 /// What the dashboard shows beyond the rows of the other views.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfDashboard {
     pub summary: PerfSummary,
     pub stages: Vec<PerfStage>,
+    #[serde(default)]
+    pub tasks: Vec<PerfTask>,
     pub reclaims: Vec<PerfReclaim>,
     pub prs: Vec<PerfPr>,
     pub cycles: Vec<PerfCycle>,
@@ -519,6 +533,8 @@ pub struct PerfProc {
     pub label: String,
     pub cpu_pct: Figure,
     pub rss_kb: Figure,
+    #[serde(default)]
+    pub elapsed_seconds: Figure,
     pub children: Vec<Self>,
 }
 

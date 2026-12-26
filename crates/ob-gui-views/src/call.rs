@@ -43,8 +43,10 @@ impl ActionCall {
 pub enum Verdict {
     Approve,
     Deny,
+    Edit,
     /// The note says which change.
     Change(String),
+    Rewrite(String),
 }
 
 #[must_use]
@@ -115,7 +117,9 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
     let (word, note) = match verdict {
         Verdict::Approve => ("approve", None),
         Verdict::Deny => ("deny", None),
+        Verdict::Edit => ("edit", None),
         Verdict::Change(note) => ("change", Some(note.as_str())),
+        Verdict::Rewrite(body) => ("rewrite", Some(body.as_str())),
     };
     let mut call = ActionCall::new(
         PROPOSAL_DECIDE,

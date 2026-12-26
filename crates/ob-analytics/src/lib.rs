@@ -1,4 +1,4 @@
-//! Rollups of history, job and call logs, kept by obd in `<meta>/analytics.db`.
+//! Ingests job and call logs into `analytics.db` and reads summaries from it.
 #[expect(
     clippy::result_large_err,
     reason = "rusqlite's row closures return its error"

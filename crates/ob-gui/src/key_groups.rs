@@ -55,6 +55,7 @@ const WORK: &[Row] = &[
     row(&["r"], "Read the boards again"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open in browser"),
+    row(&["n"], "Loop on the ticket"),
     row(&["e"], "Group by epic"),
     row(&["z"], "Fold or reopen the epic"),
     row(&["Z"], "Fold or unfold all epics"),
@@ -62,6 +63,11 @@ const WORK: &[Row] = &[
     row(&["1"], "High and up"),
     row(&["2"], "Can start"),
     row(&["3"], "Blocked"),
+    row(&["4"], "Needs you"),
+    row(&["5"], "Mine"),
+    row(&["6"], "Re-approve"),
+    row(&["7"], "Unresolved"),
+    row(&["8"], "No owner"),
     CLOSE,
 ];
 const REVIEWS: &[Row] = &[
@@ -70,6 +76,7 @@ const REVIEWS: &[Row] = &[
     row(&["s"], "Sort"),
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
+    row(&["D"], "Full diff of the review"),
     row(&["enter"], "Open the review workspace"),
     row(&["tab"], "Yours or asked of you"),
     CLOSE,
@@ -81,8 +88,12 @@ const PERF: &[Row] = &[
     row(&["G"], "Last row"),
     row(&["<", ">"], "Sort column"),
     row(&["S"], "Reverse the sort"),
+    row(&["enter"], "Open the section's view"),
     row(&["v"], "Next view"),
     row(&["w"], "Next window"),
+    row(&[" "], "Open or close a process group"),
+    row(&["t"], "Open or close all process groups"),
+    row(&["b"], "By workspace or repo"),
     row(&["r"], "Reload"),
     row(&["tab"], "Next findings table"),
     CLOSE,
@@ -117,7 +128,10 @@ const PROPOSALS: &[Row] = &[
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
+    row(&["e"], "Edit the reply, or apply and open the editor"),
     row(&["c"], "Ask for a change"),
+    row(&["n"], "Note on the selected line"),
+    row(&["x"], "Discard the line's note"),
     row(&["y"], "Confirm"),
     row(&["escape"], "Back"),
     CLOSE,
@@ -216,6 +230,7 @@ const CHUNKS: &[Row] = &[
     row(&["r"], "Reload"),
     row(&["q", "escape"], "Back to the list"),
 ];
+pub(crate) const ANSWER: &str = "1";
 const COMPOSER: &[Row] = &[
     row(&["enter"], "Send"),
     row(&["shift-enter", "alt-enter"], "New line"),
@@ -305,6 +320,11 @@ fn window(leader: Option<&str>) -> Group {
         "Command palette",
     ));
     rows.push(binding("?", "?".to_owned(), "Keyboard shortcuts"));
+    rows.push(binding(
+        ANSWER,
+        "1-9".to_owned(),
+        "Answer the orchestrator's question",
+    ));
     if let Some(leader) = leader {
         rows.push(binding(
             leader,
@@ -487,7 +507,10 @@ mod tests {
             ),
             (
                 Place::Reviews,
-                taken(true, consumes(|| Box::new(PrsPane::default()))),
+                taken(true, |key| {
+                    PrsPane::default().key(key) == KeyOutcome::Consumed
+                        || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+                }),
             ),
             (
                 Place::Requests,

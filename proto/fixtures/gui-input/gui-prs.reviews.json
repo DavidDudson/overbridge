@@ -52,7 +52,17 @@
       "updatedAt": "2026-01-04T00:00:00Z",
       "group": "direct",
       "items": ["acme/app#1"],
-      "after": ["acme/app#7"]
+      "after": ["acme/app#7"],
+      "linked": [
+        {
+          "repo": "acme/web",
+          "number": 3,
+          "url": "https://example.test/web/pull/3",
+          "ci": "failure",
+          "items": ["acme/app#1"],
+          "after": ["acme/app#9"]
+        }
+      ]
     }
   ],
   "silence": {

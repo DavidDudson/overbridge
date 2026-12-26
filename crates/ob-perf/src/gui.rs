@@ -6,13 +6,15 @@ use ob_proto::gui::perf::{
     PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit, PerfLimits,
     PerfMachine, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim, PerfRepo,
     PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent, PerfSubagents, PerfSummary,
-    PerfTally, PerfTokens, PerfUsage, PerfWaits, PerfWorkspace, ProcKind, Procs,
+    PerfTally, PerfTask, PerfTokens, PerfUsage, PerfWaits, PerfWorkspace, ProcKind, Procs,
 };
 use serde::Deserialize;
 
 use crate::commands::{COMMAND_COLUMNS, mean_ctx};
 use crate::dash_builder::default_order;
-use crate::dash_rows::{CYCLE_COLUMNS, IDLE_COLUMNS, PR_COLUMNS, RECLAIM_COLUMNS, STAGE_COLUMNS};
+use crate::dash_rows::{
+    CYCLE_COLUMNS, IDLE_COLUMNS, PR_COLUMNS, RECLAIM_COLUMNS, STAGE_COLUMNS, TASK_COLUMNS,
+};
 use crate::dash_sections::by_worst_run;
 use crate::dashboard::{
     CHECK_COLUMNS, SKILL_COLUMNS, SKILL_TOKEN_COLUMNS, TALLY_COLUMNS, active_ms, by_group_ms,
@@ -26,8 +28,8 @@ use crate::{
     CheckPressure, CommandRow, CommandSource, Compaction, Cost, CycleRow, DenialRow, ErrorRow,
     GroupKind, HumanStats, IdleWorkspace, LimitStats, LimitsView, MachineView, PROC_DEFAULT, PrRow,
     ProcNode, REPO_DEFAULT, ReclaimRow, RepoSummary, StageTally, Stat, Subagents, Summary, Tally,
-    Tokens, UsageGroup, UsageRow, UsageSnapshot, Views, WORKSPACE_DEFAULT, WaitsMs, Window,
-    WorkspaceSummary, list_commands, list_denials, list_errors, list_repos, list_sessions,
+    TaskRow, Tokens, UsageGroup, UsageRow, UsageSnapshot, Views, WORKSPACE_DEFAULT, WaitsMs,
+    Window, WorkspaceSummary, list_commands, list_denials, list_errors, list_repos, list_sessions,
     list_usage,
 };
 
@@ -333,6 +335,7 @@ fn dashboard(views: &Views, data: &Window) -> PerfDashboard {
     PerfDashboard {
         summary: summary(&data.dashboard),
         stages: stages(&data.stages),
+        tasks: all(&default_order("tasks", &TASK_COLUMNS, &data.tasks), task),
         reclaims: all(
             &default_order("reclaims", &RECLAIM_COLUMNS, &data.reclaims),
             reclaim,
@@ -349,6 +352,18 @@ fn dashboard(views: &Views, data: &Window) -> PerfDashboard {
             &default_order("commands", &COMMAND_COLUMNS, &slowest),
             command,
         ),
+    }
+}
+
+fn task(found: &TaskRow) -> PerfTask {
+    PerfTask {
+        ws: found.ws.clone(),
+        left: Figure::from(found.left),
+        blocked: Figure::from(found.blocked),
+        acs_met: Figure::from(found.acs_met),
+        acs_skipped: Figure::from(found.acs_skipped),
+        acs_open: Figure::from(found.acs_open),
+        removed: found.removed,
     }
 }
 
@@ -530,6 +545,7 @@ fn process(found: &ProcNode) -> PerfProc {
         label: found.label.clone(),
         cpu_pct: Figure::from(found.cpu_percent),
         rss_kb: Figure::from(found.rss_kb),
+        elapsed_seconds: Figure::from(found.elapsed_seconds),
         children: by_cpu(&found.children).into_iter().map(process).collect(),
     }
 }

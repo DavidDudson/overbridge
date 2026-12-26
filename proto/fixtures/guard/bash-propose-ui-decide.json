@@ -1,0 +1,20 @@
+{
+  "name": "bash-propose-ui-decide",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "env X=1 ob propose-ui decide 1 0 approve --ws ws1"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "deciding a proposal is the user's: submit it and call `propose_review`"
+  }
+}

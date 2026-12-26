@@ -188,12 +188,19 @@ mod tests {
                 ws: "ws1".to_owned(),
                 origin: Vec::new(),
                 why: None,
+                reaches: None,
+                undo: None,
+                waiting: None,
+                script: None,
             }),
         }
     }
 
     fn model(rows: Vec<RequestRow>) -> Requests {
-        Requests { rows }
+        Requests {
+            rows,
+            decided: Vec::new(),
+        }
     }
 
     #[test]

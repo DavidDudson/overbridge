@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use ob_propose::{
-    ApplyMode, Batch, ChangeProposal, Decision, ModelError, Status, decide, parse_patch,
-    read_batch, update_batch,
+    ApplyMode, Batch, ChangeProposal, Decision, ModelError, ReplyTarget, Status, decide,
+    parse_patch, read_batch, rewrite_reply, update_batch,
 };
 
 use crate::ui::Action;
@@ -17,6 +17,7 @@ pub struct ActDeps<'deps> {
     pub alive: &'deps dyn Fn(u32) -> bool,
     /// False when it could not.
     pub type_text: &'deps dyn Fn(&str) -> bool,
+    pub send: &'deps dyn Fn(&ReplyTarget) -> Option<String>,
 }
 
 impl std::fmt::Debug for ActDeps<'_> {
@@ -27,9 +28,22 @@ impl std::fmt::Debug for ActDeps<'_> {
     }
 }
 
-fn revise_message(id: u64, file: &str, note: &str) -> String {
+fn revise_message(id: u64, file: &str, note: &str, is_reply: bool) -> String {
+    if is_reply {
+        return format!(
+            "The user wants reply proposal {id} ({file}) changed: {note}. Withdraw it with propose_withdraw, submit a new one with propose_reply, then call propose_review again."
+        );
+    }
+
     format!(
         "The user wants proposal {id} ({file}) changed: {note}. Revise it with the propose_update tool, then call propose_review again."
+    )
+}
+
+fn noted_message(status: Status, id: u64, file: &str, note: &str) -> String {
+    format!(
+        "The user {} proposal {id} ({file}) with notes: {note}.",
+        status.word()
     )
 }
 
@@ -106,14 +120,52 @@ fn apply_once(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Result<Option<Ap
     run(ApplyMode::Apply).map_or(Ok(Some(ApplyMode::Revert)), Err)
 }
 
-fn approve(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
+fn post(deps: &ActDeps<'_>, proposal: &ChangeProposal, reply: &ReplyTarget, note: Option<&str>) -> Option<Batch> {
+    let decision = (deps.send)(reply).map_or_else(
+        || Decision {
+            note: note.map(str::to_owned),
+            ..settled(Status::Approved, false)
+        },
+        |why| pending(why, None),
+    );
+
+    set(deps, proposal, &decision, None)
+}
+
+fn rewrite(deps: &ActDeps<'_>, proposal: &ChangeProposal, body: &str) -> Option<Batch> {
+    let body = body.replace('\r', "");
+    let body = body.trim();
+
+    if body.is_empty() {
+        return None;
+    }
+
+    update_batch::<ModelError>(deps.meta, deps.ws, |batch| {
+        Ok(current(&batch, proposal.id, proposal.rev)
+            .and_then(|_| rewrite_reply(&batch, proposal.id, body))
+            .unwrap_or(batch))
+    })
+    .ok()
+}
+
+fn approve(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: Option<&str>) -> Option<Batch> {
+    if let Some(reply) = &proposal.reply {
+        return post(deps, proposal, reply, note);
+    }
+
     match apply_once(deps, proposal) {
-        Ok(undo) => set(deps, proposal, &settled(Status::Approved, true), undo),
+        Ok(undo) => {
+            let decision = Decision {
+                note: note.map(str::to_owned),
+                ..settled(Status::Approved, true)
+            };
+            set(deps, proposal, &decision, undo)
+        }
         Err(why) => set(deps, proposal, &pending(why, None), None),
     }
 }
 
-fn deny(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
+fn deny(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: Option<&str>) -> Option<Batch> {
     let error = if proposal.applied {
         (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Revert)
     } else {
@@ -122,7 +174,13 @@ fn deny(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
     let undo = (proposal.applied && error.is_none()).then_some(ApplyMode::Apply);
 
     error.map_or_else(
-        || set(deps, proposal, &settled(Status::Denied, false), undo),
+        || {
+            let decision = Decision {
+                note: note.map(str::to_owned),
+                ..settled(Status::Denied, false)
+            };
+            set(deps, proposal, &decision, undo)
+        },
         |text| set(deps, proposal, &pending(text, None), None),
     )
 }
@@ -149,11 +207,10 @@ fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
 }
 
 fn change(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: &str) -> Option<Batch> {
-    let waiting = read_batch(deps.meta, deps.ws)
-        .waiter
-        .is_some_and(|pid| (deps.alive)(pid));
+    let waiting = waiting(deps);
     // a waiting review call returns the note itself; otherwise it is delivered only once sent to the agent
-    let sent = !waiting && (deps.type_text)(&revise_message(proposal.id, &proposal.file, note));
+    let message = revise_message(proposal.id, &proposal.file, note, proposal.reply.is_some());
+    let sent = !waiting && (deps.type_text)(&message);
     let decision = Decision {
         status: Status::Changed,
         note: Some(note.to_owned()),
@@ -165,16 +222,60 @@ fn change(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: &str) -> Option<B
     set(deps, proposal, &decision, None)
 }
 
+fn tell(
+    deps: &ActDeps<'_>,
+    batch: Option<Batch>,
+    shown: &ChangeProposal,
+    note: Option<&str>,
+) -> Option<Batch> {
+    let decided = batch.as_ref().and_then(|batch| {
+        batch.proposals.iter().find(|proposal| {
+            proposal.id == shown.id
+                && proposal.rev == shown.rev
+                && proposal.status != Status::Pending
+        })
+    });
+    if let (Some(proposal), Some(note)) = (decided, note) {
+        (deps.type_text)(&noted_message(
+            proposal.status,
+            shown.id,
+            &proposal.file,
+            note,
+        ));
+    }
+
+    batch
+}
+
 /// A proposal revised past `rev` is left alone.
 #[must_use]
 pub fn act(deps: &ActDeps<'_>, id: u64, rev: u64, action: &Action) -> Option<Batch> {
+    act_noted(deps, id, rev, action, None)
+}
+
+fn waiting(deps: &ActDeps<'_>) -> bool {
+    read_batch(deps.meta, deps.ws)
+        .waiter
+        .is_some_and(|pid| (deps.alive)(pid))
+}
+
+pub(crate) fn act_noted(
+    deps: &ActDeps<'_>,
+    id: u64,
+    rev: u64,
+    action: &Action,
+    note: Option<&str>,
+) -> Option<Batch> {
+    let unheard = note.filter(|_| !waiting(deps));
     let batch = read_batch(deps.meta, deps.ws);
     let proposal = current(&batch, id, rev)?;
 
     match action {
-        Action::Approve => approve(deps, proposal),
-        Action::Deny => deny(deps, proposal),
+        Action::Approve => tell(deps, approve(deps, proposal, note), proposal, unheard),
+        Action::Deny => tell(deps, deny(deps, proposal, note), proposal, unheard),
+        Action::Edit if proposal.reply.is_some() => None,
         Action::Edit => edit(deps, proposal),
+        Action::Rewrite(body) => rewrite(deps, proposal, body),
         Action::Change(note) => change(deps, proposal, note),
         Action::None | Action::Quit => None,
     }

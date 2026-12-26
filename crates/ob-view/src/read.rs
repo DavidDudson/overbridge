@@ -3,21 +3,25 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, SidebarDecorator};
-use ob_request::{Kind, Status, Store, shown};
+use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, RequestScript, SidebarDecorator};
+use ob_request::{Kind, Record, Status, Store, shown};
 use ob_state::{Registry, StateSection};
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, facts, find, held, progress, proposals, prs, requests, state as card, tasks, top,
-    turns, worklist,
+    caches, facts, find, held, progress, proposals, prs, requests, script, state as card, tasks,
+    top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
+
+const SCRIPT_MAX_BYTES: u64 = 64 * 1024;
 
 /// A subagent marker older than this is a leak.
 const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
@@ -409,6 +413,57 @@ fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
     counts
 }
 
+fn held(record: &Record) -> shown::Held {
+    if record.kind == Some(Kind::Permission) {
+        shown::Held::Permission
+    } else if record.status == Status::Manual {
+        shown::Held::Sudo
+    } else {
+        shown::Held::Command
+    }
+}
+
+fn script_text(path: &Path) -> Option<script::Text> {
+    let found = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(SCRIPT_MAX_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+
+    (bytes.starts_with(b"#!") || !bytes.contains(&0)).then(|| script::Text {
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+        cut: found.len() > SCRIPT_MAX_BYTES,
+    })
+}
+
+fn request_script(meta: &Path, record: &Record) -> Option<RequestScript> {
+    let root = meta.parent();
+    let path: Vec<PathBuf> = std::env::var_os("PATH")
+        .iter()
+        .flat_map(std::env::split_paths)
+        .filter(|dir| dir.is_absolute() && root.is_none_or(|root| !dir.starts_with(root)))
+        .collect();
+
+    script::script(
+        &script::Call {
+            argv: &record.argv,
+            permission: record.kind == Some(Kind::Permission),
+            cwd: &record.cwd,
+        },
+        &script::Files {
+            read: &script_text,
+            runs: &|path| {
+                fs::metadata(path)
+                    .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+            },
+            exists: &|path| path.exists(),
+            path: &path,
+        },
+    )
+}
+
 fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     let mut waiting: Vec<_> = Store::new(meta)
         .list()
@@ -422,10 +477,19 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         .collect();
 
     waiting.sort_by_key(|record| record.created_at);
+    let state = state(meta).ok();
+    let open_tasks = |ws: &str| {
+        state
+            .as_ref()
+            .and_then(|all| all.get("workspaces")?.get(ws)?.get("tasks"))
+            .and_then(|tasks| Vec::<ob_proto::state::Task>::deserialize(tasks).ok())
+            .map_or(0, |tasks| ob_task::status(ws, &tasks).left.len())
+    };
 
     let rows = waiting
         .iter()
         .map(|record| {
+            let script = request_script(meta, record);
             let mut row = json!({
                 "id": record.id, "ws": record.ws, "argv": record.argv, "cwd": record.cwd, "why": record.why,
                 "tainted": record.tainted, "taint": record.taint, "createdAt": record.created_at,
@@ -439,6 +503,10 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                     "ws": shown::escape_arg(&record.ws),
                     "origin": shown::origin_lines(record.tainted, &record.taint),
                     "why": (record.kind != Some(Kind::Permission)).then(|| shown::reason(&record.why)),
+                    "reaches": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.reaches.as_deref())),
+                    "undo": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.undo.as_deref())),
+                    "waiting": shown::waiting(held(record), open_tasks(&record.ws)),
+                    "script": script,
                 },
             });
 
@@ -450,7 +518,36 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    model(&requests::requests(requests::Input { rows }))
+    let history = workspace_names(meta)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|ws| requests::History {
+            events: request_events(meta, &ws),
+            ws,
+        })
+        .collect();
+
+    model(&requests::requests(requests::Input { rows, history }))
+}
+
+fn workspace_names(meta: &Path) -> Result<Vec<String>, ViewError> {
+    Ok(state(meta)?
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .map_or_else(Vec::new, |all| all.keys().cloned().collect()))
+}
+
+fn request_events(meta: &Path, ws: &str) -> Vec<requests::Event> {
+    let Ok(text) = fs::read_to_string(ob_turn::timeline::history_file(meta, ws)) else {
+        return Vec::new();
+    };
+
+    text.lines()
+        .filter(|line| line.contains(r#""request""#))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|record| record.get("kind").and_then(Value::as_str) == Some("request"))
+        .filter_map(|record| serde_json::from_value(record).ok())
+        .collect()
 }
 
 /// `<meta>/propose`; non-version-1 batches and unreadable rows are left out.

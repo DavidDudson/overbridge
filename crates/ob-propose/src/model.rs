@@ -57,6 +57,94 @@ pub struct ChangeProposal {
     pub reported: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<ReplyTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReplyTarget {
+    pub thread: String,
+    pub body: String,
+    pub seen: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewReply {
+    pub thread: String,
+    pub place: String,
+    pub comments: Vec<(String, String)>,
+    pub body: String,
+    pub why: String,
+}
+
+fn added_lines(body: &str) -> impl Iterator<Item = String> + '_ {
+    body.split('\n').map(|line| format!("+{line}"))
+}
+
+fn reply_diff(new: &NewReply) -> String {
+    let quoted = new.comments.iter().flat_map(|(author, text)| {
+        std::iter::once(format!(" {author} wrote:")).chain(
+            text.split('\n')
+                .map(|line| format!("   {}", line.trim_end_matches('\r'))),
+        )
+    });
+
+    std::iter::once(format!("@@ {} @@", new.place))
+        .chain(quoted)
+        .chain(added_lines(&new.body))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[must_use]
+pub fn add_reply(batch: &Batch, new: NewReply) -> (Batch, u64) {
+    let item = NewProposal {
+        dir: String::new(),
+        file: new.place.clone(),
+        kind: Kind::Reply,
+        why: new.why.clone(),
+        diff: reply_diff(&new),
+        applied: false,
+    };
+    let (mut next, ids) = add(batch, vec![item]);
+    let id = ids.first().copied().unwrap_or_default();
+
+    if let Some(added) = next.proposals.iter_mut().find(|proposal| proposal.id == id) {
+        added.reply = Some(ReplyTarget {
+            thread: new.thread,
+            body: new.body,
+            seen: new.comments,
+        });
+    }
+
+    (next, id)
+}
+
+#[must_use]
+pub fn rewrite_reply(batch: &Batch, id: u64, body: &str) -> Option<Batch> {
+    let target = batch.proposals.iter().position(|proposal| {
+        proposal.id == id && proposal.status == Status::Pending && proposal.reply.is_some()
+    })?;
+    let mut next = batch.clone();
+
+    if let Some(proposal) = next.proposals.get_mut(target) {
+        proposal.diff = proposal
+            .diff
+            .split('\n')
+            .filter(|line| !line.starts_with('+'))
+            .map(str::to_owned)
+            .chain(added_lines(body))
+            .collect::<Vec<_>>()
+            .join("\n");
+        proposal.rev = proposal.rev.saturating_add(1);
+        proposal.error = None;
+
+        if let Some(reply) = proposal.reply.as_mut() {
+            body.clone_into(&mut reply.body);
+        }
+    }
+
+    Some(next)
 }
 
 impl ChangeProposal {
@@ -187,6 +275,7 @@ pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
             note: None,
             reported: None,
             error: None,
+            reply: None,
         });
     }
 
@@ -197,6 +286,8 @@ pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
 pub enum ModelError {
     #[error("no proposal {id} (have {have})")]
     NoProposal { id: u64, have: String },
+    #[error("proposal {id} is a reply: withdraw it and submit a new one with propose reply")]
+    ReplyNotRevisable { id: u64 },
     #[error("proposal {id} is {status}. Only a pending or changed proposal can be revised")]
     NotRevisable { id: u64, status: &'static str },
 }
@@ -248,6 +339,10 @@ fn map_one(
 /// No such proposal, or one already decided.
 pub fn revise(batch: &Batch, id: u64, diff: &str, why: Option<&str>) -> Result<Batch, ModelError> {
     map_one(batch, id, |proposal| {
+        if proposal.reply.is_some() {
+            return Err(ModelError::ReplyNotRevisable { id });
+        }
+
         if !matches!(proposal.status, Status::Changed | Status::Pending) {
             return Err(ModelError::NotRevisable {
                 id,
@@ -335,6 +430,8 @@ pub struct Outcome {
     pub approved: Vec<u64>,
     pub denied: Vec<u64>,
     pub changed: Vec<ChangedNote>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<ChangedNote>,
     pub edited: Vec<u64>,
     pub pending: Vec<u64>,
     pub commit: Vec<CommitDir>,
@@ -347,20 +444,27 @@ pub fn result_of(batch: &Batch) -> Outcome {
     let denied = batch.ids(Status::Denied);
     let edited = batch.ids(Status::Edited);
     let pending = batch.ids(Status::Pending);
-    let changed: Vec<ChangedNote> = batch
-        .proposals
-        .iter()
-        .filter(|proposal| proposal.status == Status::Changed)
-        .map(|proposal| ChangedNote {
-            id: proposal.id,
-            file: proposal.file.clone(),
-            note: proposal.note.clone().unwrap_or_default(),
-        })
-        .collect();
+    let with_note = |wanted: &[Status]| -> Vec<ChangedNote> {
+        batch
+            .proposals
+            .iter()
+            .filter(|proposal| wanted.contains(&proposal.status))
+            .filter_map(|proposal| {
+                Some(ChangedNote {
+                    id: proposal.id,
+                    file: proposal.file.clone(),
+                    note: proposal.note.clone()?,
+                })
+            })
+            .collect()
+    };
+    let changed = with_note(&[Status::Changed]);
+    let notes = with_note(&[Status::Approved, Status::Denied]);
     let kept: Vec<&ChangeProposal> = batch
         .proposals
         .iter()
         .filter(|proposal| matches!(proposal.status, Status::Approved | Status::Edited))
+        .filter(|proposal| proposal.reply.is_none())
         .collect();
     let mut commit: Vec<CommitDir> = Vec::new();
 
@@ -400,6 +504,7 @@ pub fn result_of(batch: &Batch) -> Outcome {
         approved,
         denied,
         changed,
+        notes,
         edited,
         pending,
         commit,

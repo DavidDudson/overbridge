@@ -8,9 +8,11 @@ paths:
 ---
 
 - Keep the hard deny list in `crates/ob-request-policy`; `tests/golden.json` replays the recorded verdicts. Entries in `request.allow` must pass `programVerdict` at config parse.
+- Keep `reaches` and `undo` agent-written: never derive them from policy, always label them unverified, and leave them out of the digest.
 - Take a denial note only from the person deciding (`request-deny`'s `note`), keep it on the record as one capped line, leave it out of audit and history, and give it to the agent with the denial (request reply and permission prompt).
 - Treat sudo as `manual`: show it, never run it.
 - Keep the `request` config block root-only.
+- No digest covers the script a request runs. Read it in `ob-view` (`script.rs`), and keep the warning that it can change next to it (`ob_request::shown::script_warning`). Add an interpreter as a row of `INTERPRETERS` and a wrapper to `WRAPPERS`.
 - Run an approved argv with no shell, a scrubbed env and git hardening via `GIT_CONFIG_*`. Re-judge policy at run time. Bind approval to the digest the user saw.
 - Show the user only text built by `ob-request-cmd`'s view or sent in the server's `shown`, never model-drawn text. Phrase and escape it only in `ob_request::shown`, which both use.
 - Store requests in `<meta>/requests/<id>.json` (0600, atomic, one mkdir lock, digest-verified on read). Only `ob-request` writes them.
@@ -22,6 +24,7 @@ paths:
 - The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm_allow.rs`).
 
 - Show each proposal's target folder (`dir`) in the review header, so the user sees where an approval applies.
+- Send a proposal's line notes in `proposal-decide`'s `note` as one string that names each file line. Approve and deny take it too, and the review result lists theirs under `notes`.
 - Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.
 - `guard apply` and `reject` refuse under an agent (exit 77), in an admin workspace and off a TTY. Show the diff, confirm, then re-check the file is unchanged before the rename.
 - When the root `config.yml` or its folder is not writable, `guard apply` refuses, and no reply or guard hint names it: they give the change to make in the generating source.
@@ -29,3 +32,4 @@ paths:
 - `propose` is MCP-only plus the user-typed `propose open`.
 - Take the proposal store lock with `ob_fs::StateLock` (`store.rs`), the one lock scheme the shared state files use.
 - Change goldens in `tests/golden` by hand in the same PR as the behaviour change.
+- Post a proposed review reply only from `propose-ui decide` on the user's approval, never under an agent. A failed post leaves it pending.

@@ -450,6 +450,12 @@ impl TerminalPane {
         self.writer.send(bytes).unwrap_or_default();
     }
 
+    pub fn type_keys(&self, keys: &str) {
+        self.writer
+            .send(keys.as_bytes().to_vec())
+            .unwrap_or_default();
+    }
+
     #[must_use]
     pub fn selected_text(&self) -> Option<String> {
         let (reply, answer) = mpsc::channel();

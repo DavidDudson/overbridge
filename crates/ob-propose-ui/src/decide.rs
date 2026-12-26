@@ -8,31 +8,38 @@
 
 use ob_propose::{Status, lock_decisions};
 
-use crate::act::{ActDeps, act};
+use crate::act::{ActDeps, act_noted};
 use crate::ui::Action;
 
-const USAGE: &str = "usage: propose-ui decide <id> <rev> <approve|deny|change|edit> [--note text]";
+const USAGE: &str =
+    "usage: propose-ui decide <id> <rev> <approve|deny|change|edit|rewrite> [--note text]";
+
+type Parsed = (u64, u64, Action, Option<String>);
 
 fn number(word: &str) -> Result<u64, String> {
     word.parse()
         .map_err(|_unreadable| format!("{word} is not a number. {USAGE}"))
 }
 
-fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
+fn parse(words: &[String]) -> Result<Parsed, String> {
     let [id, rev, verdict, rest @ ..] = words else {
         return Err(USAGE.to_owned());
     };
-    let action = match (verdict.as_str(), rest) {
-        ("approve", []) => Action::Approve,
-        ("deny", []) => Action::Deny,
-        ("edit", []) => Action::Edit,
-        ("change", [flag, note]) if flag == "--note" && !note.trim().is_empty() => {
-            Action::Change(note.clone())
-        }
+    let note = match rest {
+        [] => None,
+        [flag, note] if flag == "--note" && !note.trim().is_empty() => Some(note.clone()),
+        _ => return Err(USAGE.to_owned()),
+    };
+    let (action, note) = match (verdict.as_str(), note) {
+        ("approve", note) => (Action::Approve, note),
+        ("deny", note) => (Action::Deny, note),
+        ("edit", None) => (Action::Edit, None),
+        ("change", Some(note)) => (Action::Change(note), None),
+        ("rewrite", Some(body)) => (Action::Rewrite(body), None),
         _ => return Err(USAGE.to_owned()),
     };
 
-    Ok((number(id)?, number(rev)?, action))
+    Ok((number(id)?, number(rev)?, action, note))
 }
 
 /// Returns the word for what the proposal became.
@@ -40,9 +47,9 @@ fn parse(words: &[String]) -> Result<(u64, u64, Action), String> {
 /// # Errors
 /// Not a decision, the proposal changed or was decided, or the apply failed.
 pub fn decide(deps: &ActDeps<'_>, words: &[String]) -> Result<String, String> {
-    let (id, rev, action) = parse(words)?;
+    let (id, rev, action, note) = parse(words)?;
     let _one_at_a_time = lock_decisions(deps.meta, deps.ws)?;
-    let batch = act(deps, id, rev, &action)
+    let batch = act_noted(deps, id, rev, &action, note.as_deref())
         .ok_or_else(|| format!("proposal {id} changed or was already decided"))?;
     let proposal = batch
         .proposals
@@ -61,7 +68,10 @@ mod tests {
     use std::cell::RefCell;
     use std::path::Path;
 
-    use ob_propose::{ApplyMode, Kind, ModelError, NewProposal, add, read_batch, update_batch};
+    use ob_propose::{
+        ApplyMode, Kind, ModelError, NewProposal, NewReply, ReplyTarget, add, add_reply,
+        read_batch, update_batch,
+    };
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -89,6 +99,8 @@ mod tests {
         applies: RefCell<Vec<ApplyMode>>,
         typed: RefCell<Vec<String>>,
         fail_apply: bool,
+        sent: RefCell<Vec<(String, String)>>,
+        refuse_send: bool,
     }
 
     fn run(world: &World, meta: &Path, text: &str) -> Result<String, String> {
@@ -100,6 +112,13 @@ mod tests {
             world.typed.borrow_mut().push(text.to_owned());
             true
         };
+        let send = |reply: &ReplyTarget| {
+            world
+                .sent
+                .borrow_mut()
+                .push((reply.thread.clone(), reply.body.clone()));
+            world.refuse_send.then(|| "offline".to_owned())
+        };
         let deps = ActDeps {
             meta,
             ws: WS,
@@ -107,6 +126,7 @@ mod tests {
             edit: &|_file, _line| None,
             alive: &|_pid| false,
             type_text: &type_text,
+            send: &send,
         };
 
         decide(&deps, &words(text))
@@ -117,7 +137,62 @@ mod tests {
             applies: RefCell::new(vec![]),
             typed: RefCell::new(vec![]),
             fail_apply,
+            sent: RefCell::new(vec![]),
+            refuse_send: false,
         }
+    }
+
+    fn seeded_reply(meta: &Path) {
+        let new = NewReply {
+            thread: "PRRT_1".to_owned(),
+            place: "o/r#7 a.rs:4".to_owned(),
+            comments: vec![("ann".to_owned(), "why?".to_owned())],
+            body: "because".to_owned(),
+            why: "answers it".to_owned(),
+        };
+
+        update_batch::<ModelError>(meta, WS, |batch| Ok(add_reply(&batch, new).0)).expect("seed");
+    }
+
+    #[test]
+    fn a_reply_is_sent_only_on_approval_and_as_last_rewritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let item = world(false);
+
+        seeded_reply(dir.path());
+        let rewritten = run(&item, dir.path(), "1 0 rewrite --note fixed");
+        let unsent = item.sent.borrow().len();
+        let stale = run(&item, dir.path(), "1 0 approve");
+        let approved = run(&item, dir.path(), "1 1 approve");
+
+        assert_eq!(
+            (rewritten, unsent, stale.is_err(), approved),
+            (Ok("pending".to_owned()), 0, true, Ok("approved".to_owned()))
+        );
+        assert_eq!(
+            *item.sent.borrow(),
+            vec![("PRRT_1".to_owned(), "fixed".to_owned())]
+        );
+        assert_eq!(
+            read_batch(dir.path(), WS).proposals[0].diff,
+            "@@ o/r#7 a.rs:4 @@\n ann wrote:\n   why?\n+fixed"
+        );
+    }
+
+    #[test]
+    fn a_denied_reply_is_never_sent_and_a_failed_send_stays_pending() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut item = world(false);
+
+        item.refuse_send = true;
+        seeded_reply(dir.path());
+        let failed = run(&item, dir.path(), "1 0 approve");
+        let denied = run(&item, dir.path(), "1 0 deny");
+
+        assert_eq!(
+            (failed, denied, item.sent.borrow().len()),
+            (Err("offline".to_owned()), Ok("denied".to_owned()), 1)
+        );
     }
 
     #[test]
@@ -187,6 +262,52 @@ mod tests {
     }
 
     #[test]
+    fn a_noted_decision_keeps_the_note_and_tells_an_agent_that_is_not_waiting() {
+        for (verdict, word) in [("approve", "approved"), ("deny", "denied")] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let item = world(false);
+
+            seeded(dir.path());
+            let words = [
+                "1".to_owned(),
+                "0".to_owned(),
+                verdict.to_owned(),
+                "--note".to_owned(),
+                "line 1: why".to_owned(),
+            ];
+            let apply = |_: &Path, _: &str, _: ApplyMode| None;
+            let type_text = |text: &str| {
+                item.typed.borrow_mut().push(text.to_owned());
+                true
+            };
+            let got = decide(
+                &ActDeps {
+                    meta: dir.path(),
+                    ws: WS,
+                    apply: &apply,
+                    edit: &|_, _| None,
+                    alive: &|_| false,
+                    type_text: &type_text,
+                    send: &|_| None,
+                },
+                &words,
+            );
+
+            assert_eq!(got, Ok(word.to_owned()));
+            assert_eq!(
+                read_batch(dir.path(), WS).proposals[0].note.as_deref(),
+                Some("line 1: why")
+            );
+            assert_eq!(
+                *item.typed.borrow(),
+                [format!(
+                    "The user {word} proposal 1 (a.md) with notes: line 1: why."
+                )]
+            );
+        }
+    }
+
+    #[test]
     fn words_that_are_not_a_decision_are_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
         let item = world(false);
@@ -226,6 +347,7 @@ mod tests {
             edit: &|_, _| None,
             alive: &|_| false,
             type_text: &|_| true,
+            send: &|_| None,
         };
 
         seeded(meta);
