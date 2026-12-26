@@ -1,0 +1,21 @@
+{
+  "name": "bash-check-long-timeout-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge check app -- nx lint",
+      "timeout": 1860000
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "checkCallMs": 1860000
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

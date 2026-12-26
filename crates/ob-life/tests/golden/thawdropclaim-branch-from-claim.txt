@@ -46,6 +46,8 @@ comments
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/w3",
     "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w3",
+    "BASH_DEFAULT_TIMEOUT_MS": "600000",
+    "BASH_MAX_TIMEOUT_MS": "600000",
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
     "CLAUDE_CODE_ACCESSIBILITY": "1"
   },
@@ -306,6 +308,8 @@ comments
     "OVERBRIDGE_ROOT": "@ROOT@",
     "TMPDIR": "@ROOT@/.overbridge/tmp/w3",
     "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w3",
+    "BASH_DEFAULT_TIMEOUT_MS": "600000",
+    "BASH_MAX_TIMEOUT_MS": "600000",
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
     "CLAUDE_CODE_ACCESSIBILITY": "1"
   },

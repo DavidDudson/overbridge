@@ -15,7 +15,7 @@ use regress::Regex;
 
 use crate::deny;
 use crate::refusals::{
-    CI_WAIT_REASON, check_wait_refusal, runner_refusal, title_refusal, wrapper_refusal,
+    CI_WAIT_REASON, check_wait_refusal, runner_refusal, runs_check, title_refusal, wrapper_refusal,
 };
 use crate::rules::{BASH_RULES, GH_WRITES, REVIEW_BLOCK};
 use crate::shared_git;
@@ -73,6 +73,16 @@ pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
 
     if let Some(reason) = shell_reason(&with_home, scope, &cwd, &mut advice) {
         return reason;
+    }
+
+    if let Some(floor) = ctx.check_call_ms
+        && let Some(timeout) = ti.get("timeout").and_then(serde_json::Value::as_u64)
+        && timeout < floor
+        && runs_check(&shell_view(command))
+    {
+        return Verdict::Block(format!(
+            "a check's Bash call is the outermost timeout: leave `timeout` unset or set it to at least {floor} ms"
+        ));
     }
 
     if !ctx.check_wake {

@@ -71,6 +71,7 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
         deny,
         require_check: strings(extra.and_then(|err| err.get("requireCheck"))),
         require_check_scripts: strings(extra.and_then(|err| err.get("requireCheckScripts"))),
+        check_call_ms: ctx_json.get("checkCallMs").and_then(Value::as_u64),
         check_wake: ctx_json
             .get("checkWake")
             .and_then(Value::as_bool)
