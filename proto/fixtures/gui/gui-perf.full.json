@@ -579,7 +579,7 @@
       ],
       "firstAt": 100,
       "lastAt": 200,
-      "marks": {"problem":"Tried again after a refusal","chips":["guard"]}
+      "marks": {"problem":"Refused more than once","chips":["guard"]}
     },
     {
       "source": "guard",

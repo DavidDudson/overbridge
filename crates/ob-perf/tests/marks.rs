@@ -22,6 +22,7 @@ fn marks(problem: Option<&str>, chips: &[PerfChip]) -> PerfMarks {
 
 #[rstest::rstest]
 #[case::fails_often(20, 4, 100, 200, marks(Some("Fails 1 in 5"), &[PerfChip::Failing, PerfChip::Test]))]
+#[case::fails_mostly(4, 3, 100, 200, marks(Some("Fails 3 of 4"), &[PerfChip::Failing, PerfChip::Test]))]
 #[case::fails_rarely(20, 2, 100, 200, marks(None, &[PerfChip::Test]))]
 #[case::spiky(2, 0, 100_000, 400_000, marks(Some("Worst is 8\u{d7} the mean"), &[PerfChip::Spiky, PerfChip::Test]))]
 #[case::slow_but_steady(2, 0, 200_000, 150_000, marks(None, &[PerfChip::Test]))]
@@ -42,7 +43,9 @@ fn a_command_says_why_it_stands_out(
 
 #[rstest::rstest]
 #[case::once("guard", 1, marks(None, &[PerfChip::Guard]))]
-#[case::again("permission", 2, marks(Some("Tried again after a refusal"), &[PerfChip::PermissionCheck]))]
+#[case::again("permission", 2, marks(Some("Refused more than once"), &[PerfChip::PermissionCheck]))]
+#[case::classifier("classifier", 1, marks(None, &[PerfChip::PermissionCheck]))]
+#[case::rejected_by_the_user("user", 1, marks(None, &[]))]
 fn a_denial_says_who_refused_it(#[case] source: &str, #[case] count: i64, #[case] want: PerfMarks) {
     let found = built(json!({"denials": [{
         "source": source, "rule": "r", "reason": "why", "count": count,

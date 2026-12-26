@@ -14,6 +14,8 @@ pub(crate) const PROBLEM: Column = Column {
     kind: Kind::Text,
 };
 
+pub(crate) const NO_MATCH: &str = "No rows match these filters";
+
 /// The chips a view offers. A row matching any picked chip is shown.
 pub(crate) const fn chips_of(view: PerfView, by: SessionsBy) -> &'static [PerfChip] {
     use PerfChip as Chip;
@@ -55,16 +57,13 @@ pub(crate) const fn has_problems(view: PerfView, by: SessionsBy) -> bool {
     match view {
         PerfView::Sessions => matches!(by, SessionsBy::Workspace),
         PerfView::Usage
+        | PerfView::Checks
         | PerfView::Procs
         | PerfView::Commands
         | PerfView::Calls
         | PerfView::Denials
         | PerfView::Errors => true,
-        PerfView::Dashboard
-        | PerfView::Machine
-        | PerfView::Checks
-        | PerfView::CheckRuns
-        | PerfView::Findings => false,
+        PerfView::Dashboard | PerfView::Machine | PerfView::CheckRuns | PerfView::Findings => false,
     }
 }
 

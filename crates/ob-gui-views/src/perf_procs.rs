@@ -147,6 +147,9 @@ impl ProcTree {
     }
 
     pub(crate) fn toggle_all(&mut self) {
+        if !self.narrow.query.is_empty() {
+            return;
+        }
         if self.all_open() {
             let selected = self.selected_group();
             self.open.clear();
@@ -163,6 +166,9 @@ impl ProcTree {
     }
 
     fn toggle(&mut self, name: &str) {
+        if !self.narrow.query.is_empty() {
+            return;
+        }
         if !self.open.remove(name) {
             self.open.insert(name.to_owned());
         }

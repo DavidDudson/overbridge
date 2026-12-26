@@ -13,7 +13,9 @@ use crate::perf_checks::PerfChecks;
 use crate::perf_dashboard::{Dashboard, dashboard};
 use crate::perf_history::History;
 use crate::perf_machine::{self, Hovered, MachinePanel};
-use crate::perf_narrow::{Narrow, PROBLEM, Toolbar, chips_of, has_problems, has_text_filter};
+use crate::perf_narrow::{
+    NO_MATCH, Narrow, PROBLEM, Toolbar, chips_of, has_problems, has_text_filter,
+};
 use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
@@ -335,6 +337,13 @@ impl PerfPane {
     /// The rows of a view in the Failures and latency group that stand out.
     #[must_use]
     pub fn problem_count(&self, view: PerfView) -> usize {
+        if view == PerfView::Checks {
+            let rows = self.checks.rows();
+            return rows
+                .iter()
+                .filter(|(_, marks)| marks.problem.is_some())
+                .count();
+        }
         let Some(perf) = self.perf.model() else {
             return 0;
         };
@@ -563,7 +572,12 @@ impl PerfPane {
     #[must_use]
     pub fn notes(&self) -> Vec<ViewLine> {
         if self.view == PerfView::Procs {
-            return self.procs.notes();
+            let mut out = self.procs.notes();
+            let (_, shown, held) = self.procs.counts();
+            out.extend(
+                (shown == 0 && held > 0).then(|| ViewLine::plain(NO_MATCH, Token::InkMuted)),
+            );
+            return out;
         }
         if self.view == PerfView::Checks {
             return self.checks.notes();
@@ -616,11 +630,7 @@ impl PerfPane {
 
     fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
         if self.narrow.is_on() && self.sheet().is_some_and(|sheet| !sheet.rows.is_empty()) {
-            return self
-                .table()?
-                .rows
-                .is_empty()
-                .then_some("No rows match these filters");
+            return self.table()?.rows.is_empty().then_some(NO_MATCH);
         }
         if let Some(list) = History::of(self.view) {
             return self.table()?.rows.is_empty().then(|| list.empty());
@@ -1441,5 +1451,42 @@ mod tests {
 
         let notes: Vec<String> = pane.notes().iter().map(ViewLine::text).collect();
         assert_eq!(notes, ["No rows match these filters"]);
+    }
+
+    fn queued(running: bool, elapsed: u64) -> PerfPane {
+        let queue = serde_json::json!({"checks": [{
+            "id": "a", "running": running, "check": "just test", "repo": "r",
+            "ws": "w", "elapsedMs": elapsed, "estimateMs": 60,
+        }]});
+        let mut pane = PerfPane::default();
+        pane.refresh(&Canned(queue.to_string()), &ViewKey::Checks);
+        pane.show(PerfView::Checks);
+
+        pane
+    }
+
+    #[rstest::rstest]
+    #[case::running_past_it(true, 90, 1)]
+    #[case::running_within_it(true, 30, 0)]
+    #[case::still_waiting(false, 90, 0)]
+    fn a_check_past_its_estimate_is_a_problem(
+        #[case] running: bool,
+        #[case] elapsed: u64,
+        #[case] problems: usize,
+    ) {
+        let pane = queued(running, elapsed);
+
+        assert_eq!(pane.problem_count(PerfView::Checks), problems);
+    }
+
+    #[test]
+    fn no_key_acts_on_a_check_the_filter_hides() {
+        let mut pane = queued(false, 10);
+        pane.select("a");
+
+        pane.toggle_chip(PerfChip::Running);
+        press(&mut pane, "d");
+
+        assert_eq!((pane.checks().picked(), pane.notes().len()), (None, 2));
     }
 }

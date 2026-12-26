@@ -467,7 +467,7 @@ fn stat(found: Stat) -> PerfStat {
     }
 }
 
-fn usage(found: &UsageRow) -> PerfUsage {
+fn usage(found: &UsageRow, now: i64) -> PerfUsage {
     let row = PerfUsage {
         ws: found.ws.clone(),
         samples: found.samples,
@@ -483,7 +483,7 @@ fn usage(found: &UsageRow) -> PerfUsage {
     };
 
     PerfUsage {
-        marks: marks::usage(&row),
+        marks: marks::usage(&row, now),
         ..row
     }
 }
@@ -605,7 +605,7 @@ pub fn perf_of(
             command,
         ),
         denials: capped(&list_denials(&data.denials, None), denial),
-        usage: capped(&list_usage(&data.usage, None), usage),
+        usage: capped(&list_usage(&data.usage, None), |found| usage(found, now)),
         limits: data.limits.map(limits),
         machine: data.machine.as_ref().map(|found| PerfMachine {
             thresholds: thresholds.to_vec(),

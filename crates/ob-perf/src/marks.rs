@@ -17,6 +17,8 @@ const OVER_MEMORY_KB: f64 = 5.0 * 1024.0 * 1024.0;
 const BUSY_CPU_PCT: f64 = 10.0;
 const HOUR_MS: i64 = 3_600_000;
 const RECURRING: i64 = 10;
+/// A sample older than this says nothing about now.
+const LIVE_MS: i64 = 900_000;
 
 /// The first matching reason names the problem.
 fn marks<const N: usize>(
@@ -43,9 +45,16 @@ pub(crate) fn command(row: &PerfCommand) -> PerfMarks {
         row.failed > 0 && row.failed.saturating_mul(100) >= row.count.saturating_mul(FAILING_PCT);
     let mean = row.mean_ms.unwrap_or(0);
     let spiky = row.max_ms > SPIKY_FLOOR_MS && row.max_ms > mean.saturating_mul(SPIKY_TIMES);
+    let mostly = row.failed.saturating_mul(2) > row.count;
     let failing_why = times(row.count, row.failed)
         .filter(|_| failing)
-        .map(|every| format!("Fails 1 in {every}"));
+        .map(|every| {
+            if mostly {
+                format!("Fails {} of {}", row.failed, row.count)
+            } else {
+                format!("Fails 1 in {every}")
+            }
+        });
     let spiky_why = times(row.max_ms, mean)
         .filter(|_| spiky)
         .map(|worst| format!("Worst is {worst}\u{d7} the mean"));
@@ -115,8 +124,9 @@ pub(crate) fn workspace(row: &PerfWorkspace) -> PerfMarks {
     )
 }
 
-pub(crate) fn usage(row: &PerfUsage) -> PerfMarks {
-    let over = |figure: Figure, limit: f64| figure.get() > limit;
+pub(crate) fn usage(row: &PerfUsage, now: i64) -> PerfMarks {
+    let live = now.saturating_sub(row.last_at) < LIVE_MS;
+    let over = |figure: Figure, limit: f64| live && figure.get() > limit;
     let heavy = over(row.last_mem_kb, OVER_MEMORY_KB);
 
     marks(
@@ -129,16 +139,13 @@ pub(crate) fn usage(row: &PerfUsage) -> PerfMarks {
 }
 
 pub(crate) fn denial(row: &PerfDenial) -> PerfMarks {
-    let chip = if row.source == "permission" {
-        PerfChip::PermissionCheck
-    } else {
-        PerfChip::Guard
+    let chip = match row.source.as_str() {
+        "guard" => Some(PerfChip::Guard),
+        "permission" | "classifier" => Some(PerfChip::PermissionCheck),
+        _ => None,
     };
 
-    marks(
-        [why(row.count > 1, "Tried again after a refusal")],
-        [Some(chip)],
-    )
+    marks([why(row.count > 1, "Refused more than once")], [chip])
 }
 
 /// `now` is when the views were computed.
