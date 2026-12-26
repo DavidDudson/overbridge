@@ -412,3 +412,58 @@ pub(crate) async fn answer_read(handle: &GhHandle, body: &[u8]) -> Reply {
 pub(crate) async fn answer_invalidate(handle: &GhHandle, query: Option<&str>) -> Reply {
     (handle.invalidate)(query.map(str::to_owned)).await
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use ob_gh::{GhError, RateGate};
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    struct Scripted(Arc<AtomicUsize>, Option<Value>);
+
+    impl GraphQl for Scripted {
+        fn query(
+            &self,
+            _: &str,
+            _: &Value,
+            _: bool,
+        ) -> impl Future<Output = Result<Value, GhError>> + Send {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(
+                self.1
+                    .clone()
+                    .ok_or_else(|| GhError::Transport("down".into())),
+            )
+        }
+    }
+
+    #[rstest]
+    #[case::read(Some(json!({"data": {"r0": null}})), r#"{"data":{"r0":null}}"#, 1)]
+    #[case::failed(None, "", 2)]
+    #[tokio::test]
+    async fn the_daemons_own_query_is_answered_whole_and_a_good_one_kept(
+        #[case] reply: Option<Value>,
+        #[case] want: &str,
+        #[case] queries: usize,
+    ) {
+        let count = Arc::new(AtomicUsize::new(0));
+        let clock: ob_gh::Clock = Arc::new(|| 0);
+        let bulk = GhBulk::new(
+            Scripted(Arc::clone(&count), reply),
+            Arc::new(RateGate::new(Arc::clone(&clock))),
+            clock,
+            GhBulkPolicy::default(),
+            BULK_WINDOW,
+        );
+
+        let first = raw_reply(bulk.clone(), "query{}".into(), false).await;
+        let second = raw_reply(bulk, "query{}".into(), false).await;
+
+        assert_eq!((first.as_str(), second.as_str()), (want, want));
+        assert_eq!(count.load(Ordering::SeqCst), queries);
+    }
+}
