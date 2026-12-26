@@ -99,7 +99,7 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
     "base.files",
     "merge-main",
 ])]
-#[case("ship-pr/feedback.md", &["Never ask again after a later push"])]
+#[case("ship-pr/feedback.md", &["asks Copilot once per head", "Never POST `requested_reviewers` by hand"])]
 #[case("loop-item/SKILL.md", &[
     "## 5. Plan mode (STOP: the user approves)",
     "in every mode",

@@ -11,6 +11,7 @@ pub mod native;
 pub mod orchestrator;
 pub mod paths;
 mod refusals;
+pub mod review_posts;
 pub mod rm_allow;
 mod rules;
 pub mod scope;

@@ -61,36 +61,46 @@ impl Write {
 /// What `command` writes through `gh`, `None` for no write.
 #[must_use]
 pub fn gh_write(command: &str) -> Option<Write> {
+    gh_calls(command)
+        .iter()
+        .filter_map(|args| gh_call(args))
+        .reduce(Write::and)
+}
+
+/// The arguments of each `gh` call `command` runs.
+pub(crate) fn gh_calls(command: &str) -> Vec<Vec<String>> {
     if !command.contains("gh") {
-        return None;
+        return Vec::new();
     }
 
     command_invocations(command)
         .iter()
-        .filter_map(call_write)
-        .reduce(Write::and)
+        .flat_map(args_of)
+        .collect()
 }
 
-fn call_write(call: &Invocation) -> Option<Write> {
+fn args_of(call: &Invocation) -> Vec<Vec<String>> {
     match call.program.as_str() {
-        "gh" => gh_call(&call.args),
-        "eval" => gh_write(&call.args.join(" ")),
+        "gh" => vec![call.args.clone()],
+        "eval" => gh_calls(&call.args.join(" ")),
         // wrappers that run their words as a command: from a `gh` word on, or one quoted script
         "find" | "flock" | "watch" => call.args.iter().position(|word| word == "gh").map_or_else(
-            || {
-                call.args
-                    .iter()
-                    .filter_map(|word| gh_write(word))
-                    .reduce(Write::and)
+            || call.args.iter().flat_map(|word| gh_calls(word)).collect(),
+            |at| {
+                vec![
+                    call.args
+                        .get(at.saturating_add(1)..)
+                        .unwrap_or_default()
+                        .to_vec(),
+                ]
             },
-            |at| gh_call(call.args.get(at.saturating_add(1)..).unwrap_or_default()),
         ),
-        _ => None,
+        _ => Vec::new(),
     }
 }
 
 /// `args` without `-R owner/repo` in any spelling, which may sit before or after any subcommand.
-fn without_repo(args: &[String]) -> impl Iterator<Item = &str> {
+pub(crate) fn without_repo(args: &[String]) -> impl Iterator<Item = &str> {
     args.iter()
         .scan(false, |value, word| {
             let skip = std::mem::replace(value, word == "-R" || word == "--repo");
@@ -132,7 +142,7 @@ fn item_number(words: &[&str]) -> Option<u64> {
 }
 
 /// The value of `-X` or `--method`, in any spelling.
-fn method_of<'a>(words: &[&'a str]) -> Option<&'a str> {
+pub(crate) fn method_of<'a>(words: &[&'a str]) -> Option<&'a str> {
     words.iter().enumerate().find_map(|(at, word)| match *word {
         "-X" | "--method" => words.get(at.saturating_add(1)).copied(),
         _ => word.strip_prefix("--method=").or_else(|| {
@@ -142,7 +152,7 @@ fn method_of<'a>(words: &[&'a str]) -> Option<&'a str> {
     })
 }
 
-fn sends_fields(word: &str) -> bool {
+pub(crate) fn sends_fields(word: &str) -> bool {
     word.starts_with("-f")
         || word.starts_with("-F")
         || ["--field", "--raw-field", "--input"]

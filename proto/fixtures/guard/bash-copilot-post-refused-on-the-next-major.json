@@ -1,0 +1,25 @@
+{
+  "name": "bash-copilot-post-refused-on-the-next-major",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh api -X POST repos/{owner}/{repo}/pulls/7/requested_reviewers -f 'reviewers[]=copilot-pull-request-reviewer[bot]'"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "windowMs": 120000,
+      "now": 1000
+    },
+    "nextMajor": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "do not POST `requested_reviewers` by hand. Run `overbridge pr request-reviews app --pr 7` (the `pr_request_reviews` tool): it asks Copilot once per head and says why when it does not ask"
+  }
+}

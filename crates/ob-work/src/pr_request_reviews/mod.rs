@@ -80,7 +80,8 @@ fn by(node: &Value, who: &str) -> bool {
         .contains(who)
 }
 
-fn copilot_events(gh: &dyn Gh, target: &Target) -> Result<bool, String> {
+/// When each review was asked of Copilot; `None` for a time that does not parse.
+fn copilot_requests(gh: &dyn Gh, target: &Target) -> Result<Vec<Option<Timestamp>>, String> {
     let path = format!("repos/{}/issues/{}/timeline", target.slug, target.pr);
     let reply = call(
         gh,
@@ -89,7 +90,7 @@ fn copilot_events(gh: &dyn Gh, target: &Target) -> Result<bool, String> {
             "--paginate",
             &path,
             "--jq",
-            ".[] | select(.event == \"review_requested\") | .requested_reviewer.login",
+            ".[] | select(.event == \"review_requested\") | \"\\(.requested_reviewer.login) \\(.created_at)\"",
         ],
     );
 
@@ -97,11 +98,43 @@ fn copilot_events(gh: &dyn Gh, target: &Target) -> Result<bool, String> {
         return Err(why_failed(&reply));
     }
 
-    Ok(reply.stdout.to_ascii_lowercase().contains("copilot"))
+    Ok(reply
+        .stdout
+        .lines()
+        .filter(|line| line.to_ascii_lowercase().contains("copilot"))
+        .map(|line| {
+            line.split_whitespace()
+                .last()
+                .and_then(|at| at.parse().ok())
+        })
+        .collect())
 }
 
+fn head_time(gh: &dyn Gh, target: &Target, head: &str) -> Result<Timestamp, String> {
+    let path = format!("repos/{}/commits/{head}", target.slug);
+    let reply = call(gh, &["api", &path, "--jq", ".commit.committer.date"]);
+
+    if reply.code != 0 {
+        return Err(why_failed(&reply));
+    }
+
+    reply
+        .stdout
+        .trim()
+        .parse()
+        .map_err(|fault| format!("{fault}"))
+}
+
+/// A review or a request that cannot be placed against the head counts as made for it.
 fn copilot_seen(view: &Value) -> Option<&'static str> {
-    if list(view, "reviews").iter().any(|node| by(node, "copilot")) {
+    let head = text(view, "/headRefOid");
+    let reviewed = list(view, "reviews")
+        .iter()
+        .filter(|node| by(node, "copilot"))
+        .map(|node| text(node, "/commit/oid"))
+        .any(|oid| oid.is_empty() || head.is_empty() || oid == head);
+
+    if reviewed {
         return Some("already reviewed");
     }
     let waiting = list(view, "reviewRequests").iter().any(|node| {
@@ -123,7 +156,7 @@ fn refused_copilot(reply: &Reply) -> Verdict {
     skipped(format!("request failed: {}", why_failed(reply)))
 }
 
-fn post_copilot(gh: &dyn Gh, target: &Target) -> Verdict {
+fn post_copilot(gh: &dyn Gh, target: &Target, before: usize) -> Verdict {
     let path = format!(
         "repos/{}/pulls/{}/requested_reviewers",
         target.slug, target.pr
@@ -134,20 +167,43 @@ fn post_copilot(gh: &dyn Gh, target: &Target) -> Verdict {
     if reply.code != 0 {
         return refused_copilot(&reply);
     }
-    match copilot_events(gh, target) {
-        Ok(false) => asked("requested, but the timeline shows no request: the quota may be spent"),
+    match copilot_requests(gh, target) {
+        Ok(after) if after.len() <= before => {
+            asked("requested, but the timeline shows no request: the quota may be spent")
+        }
         _ => asked("requested"),
     }
+}
+
+fn asked_for_head(
+    gh: &dyn Gh,
+    target: &Target,
+    view: &Value,
+    requests: &[Option<Timestamp>],
+) -> Result<bool, String> {
+    let head = text(view, "/headRefOid");
+
+    if requests.is_empty() || head.is_empty() {
+        return Ok(!requests.is_empty());
+    }
+    let pushed = head_time(gh, target, head)?;
+
+    Ok(requests.iter().any(|at| at.is_none_or(|at| at >= pushed)))
 }
 
 fn copilot(gh: &dyn Gh, target: &Target, view: &Value) -> Verdict {
     if let Some(why) = copilot_seen(view) {
         return skipped(why);
     }
-    match copilot_events(gh, target) {
+    let requests = match copilot_requests(gh, target) {
+        Ok(requests) => requests,
+        Err(why) => return skipped(format!("timeline not read, so not requested: {why}")),
+    };
+
+    match asked_for_head(gh, target, view, &requests) {
         Ok(true) => skipped("already requested"),
-        Ok(false) => post_copilot(gh, target),
-        Err(why) => skipped(format!("timeline not read, so not requested: {why}")),
+        Ok(false) => post_copilot(gh, target, requests.len()),
+        Err(why) => skipped(format!("head commit not read, so not requested: {why}")),
     }
 }
 
@@ -324,7 +380,7 @@ fn report(gh: &dyn Gh, target: &Target, repo: Repo, now: Timestamp) -> Result<Re
             "-R",
             &target.slug,
             "--json",
-            "isDraft,comments,reviews,reviewRequests",
+            "isDraft,headRefOid,comments,reviews,reviewRequests",
         ],
     );
 
