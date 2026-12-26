@@ -5099,7 +5099,6 @@ dependencies = [
 name = "ob-analytics"
 version = "0.1.0-dev"
 dependencies = [
- "ob-fs",
  "ob-proto",
  "pretty_assertions",
  "rusqlite",
@@ -6665,6 +6664,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
+ "tikv-jemallocator",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
@@ -9250,6 +9250,26 @@ dependencies = [
  "quick-error 2.0.1",
  "weezl",
  "zune-jpeg",
+]
+
+[[package]]
+name = "tikv-jemalloc-sys"
+version = "0.8.0+5.4.0-1-g27ab18cd0c6e61b78bd38b900d106509f257fd72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0252802f9e9ec5523cf1d5c0c961757c30782f53f96f5828c874690ec93f1a05"
+dependencies = [
+ "cc",
+ "libc",
+]
+
+[[package]]
+name = "tikv-jemallocator"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "380809168633d1a59f03cb1f0a11bffc0223cfb5ae827cb8f0e8379a62238bb0"
+dependencies = [
+ "libc",
+ "tikv-jemalloc-sys",
 ]
 
 [[package]]

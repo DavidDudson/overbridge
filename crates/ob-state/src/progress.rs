@@ -284,7 +284,7 @@ pub struct CheckOutcome {
     pub fail_at: Option<u64>,
 }
 
-/// The last mob-review panel: when it ran, how many findings, and how many were fixed.
+/// The last mob-review panel: when it ran, how many findings, and how many were fixed or skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewFacts {
@@ -292,6 +292,8 @@ pub struct ReviewFacts {
     pub findings: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped: Option<u32>,
 }
 
 /// What the workspace's own tools recorded. Check keys are the repo and the command split by a tab.
@@ -459,15 +461,30 @@ impl Grid {
     }
 }
 
-/// Group keys whose last failure is newer than their last pass, sorted.
+/// The repo and check family of a key, which is the repo and the command split by a tab.
+fn covering_key(key: &str) -> (&str, String) {
+    let (repo, command) = key.split_once('\t').unwrap_or(("", key));
+    (repo, check_family(command))
+}
+
+/// Group keys whose last failure no pass of the same repo and family has followed, sorted.
 fn failing_groups(local: &LocalFacts) -> Vec<&str> {
+    let passed: BTreeMap<(&str, String), u64> = local
+        .checks
+        .iter()
+        .filter_map(|(key, outcome)| Some((covering_key(key), outcome.ok_at?)))
+        .fold(BTreeMap::new(), |mut latest, (family, at)| {
+            let slot = latest.entry(family).or_insert(at);
+            *slot = at.max(*slot);
+            latest
+        });
     local
         .checks
         .iter()
-        .filter(|(_, outcome)| {
+        .filter(|(key, outcome)| {
             outcome
                 .fail_at
-                .is_some_and(|fail| outcome.ok_at.is_none_or(|ok| fail > ok))
+                .is_some_and(|fail| passed.get(&covering_key(key)).is_none_or(|ok| fail > *ok))
         })
         .map(|(key, _)| key.as_str())
         .collect()
@@ -516,7 +533,13 @@ fn review_fix_cell(local: &LocalFacts, review_current: bool) -> Cell {
     };
     if review.findings == 0 {
         Cell::Clean
-    } else if local.marked_at.is_some_and(|marked| marked >= review.at) {
+    } else if local.marked_at.is_some_and(|marked| marked >= review.at)
+        || review
+            .fixed
+            .unwrap_or(0)
+            .saturating_add(review.skipped.unwrap_or(0))
+            >= review.findings
+    {
         Cell::Done
     } else {
         Cell::Failed
@@ -1039,7 +1062,7 @@ fn command_label(command: &str) -> String {
 const TASK_RUNNERS: [&str; 6] = ["just", "make", "task", "nx", "turbo", "mise"];
 const PACKAGE_MANAGERS: [&str; 4] = ["bun", "npm", "pnpm", "yarn"];
 const EXEC_WORDS: [&str; 4] = ["run", "x", "exec", "dlx"];
-const VALUE_FLAGS: [&str; 16] = [
+const VALUE_FLAGS: [&str; 20] = [
     "-C",
     "-f",
     "-d",
@@ -1054,6 +1077,10 @@ const VALUE_FLAGS: [&str; 16] = [
     "--filter",
     "--cwd",
     "--prefix",
+    "--manifest-path",
+    "--config",
+    "--color",
+    "-Z",
     "--workspace",
     "--set",
 ];
@@ -1072,6 +1099,107 @@ fn runner_args<'word>(words: &[&'word str]) -> Vec<&'word str> {
         }
     }
     out
+}
+
+/// Task runners and check tools, and whether the word after one names what it runs.
+const CHECK_TOOLS: [(&str, bool); 15] = [
+    ("just", true),
+    ("make", true),
+    ("task", true),
+    ("nx", true),
+    ("turbo", true),
+    ("mise", true),
+    ("cargo", true),
+    ("go", true),
+    ("vitest", false),
+    ("jest", false),
+    ("tsc", false),
+    ("eslint", false),
+    ("ruff", true),
+    ("pytest", false),
+    ("mypy", false),
+];
+
+/// What a check runs, whatever its arguments: `cargo test`, `just check`, `nx lint`, `vitest`. A later pass of the same
+/// family covers a failure. A command with no known tool is its own family, so only its own pass covers it. So is one whose
+/// target is not clear: several targets, or a wrapper.
+fn check_family(command: &str) -> String {
+    let words: Vec<&str> = command
+        .split_whitespace()
+        .filter(|word| !is_env_assignment(word) && !word.starts_with('+'))
+        .collect();
+    let tool = |word: &str| {
+        CHECK_TOOLS
+            .iter()
+            .copied()
+            .find(|(name, _)| word.rsplit('/').next() == Some(name))
+    };
+    let found = words
+        .iter()
+        .enumerate()
+        .find_map(|(at, word)| Some((at, tool(word)?)))
+        .or_else(|| {
+            words
+                .iter()
+                .position(|word| PACKAGE_MANAGERS.contains(word))
+                .and_then(|at| Some((at, (*words.get(at)?, true))))
+        });
+    let Some((at, (name, takes_verb))) = found else {
+        return words.join(" ");
+    };
+    if !takes_verb {
+        return name.to_owned();
+    }
+    let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
+    let args = runner_args(rest);
+    if MULTI_TARGET.contains(&name) {
+        let targets: Vec<&str> = args
+            .iter()
+            .copied()
+            .skip_while(|word| EXEC_WORDS.contains(word))
+            .collect();
+        return format!("{name} {}", targets.join(" "));
+    }
+    if name == "mise" && rest.contains(&":::") {
+        return words.join(" ");
+    }
+    let mut verbs = args
+        .iter()
+        .copied()
+        .skip_while(|word| EXEC_WORDS.contains(word));
+    let verb = match verbs.next() {
+        // `nx affected -t lint` and `nx run app:lint` both run the target
+        Some("affected" | "run-many") => target_of(rest),
+        Some("workspace" | "xtask") => None,
+        Some(first) if name == "mise" && !rest.contains(&"run") => {
+            (!rest.iter().any(|word| EXEC_WORDS.contains(word))).then_some(first)
+        }
+        // `app:lint[:config]` is an nx target; elsewhere a colon is part of the script's name
+        Some(first) if name == "nx" => Some(first.split(':').nth(1).unwrap_or(first)),
+        first => first,
+    };
+    verb.map_or_else(|| words.join(" "), |verb| format!("{name} {verb}"))
+}
+
+/// Runners that take several targets in one command, so every argument names what they run.
+const MULTI_TARGET: [&str; 4] = ["just", "make", "task", "turbo"];
+
+/// The value of nx's target flag, when it names one target.
+fn target_of<'a>(words: &[&'a str]) -> Option<&'a str> {
+    words
+        .iter()
+        .enumerate()
+        .find_map(|(at, word)| match word.split_once('=') {
+            Some(("-t" | "--target" | "--targets", value)) => Some(value),
+            None if ["-t", "--target", "--targets"].contains(word)
+                && words
+                    .get(at.saturating_add(2))
+                    .is_none_or(|next| next.starts_with('-')) =>
+            {
+                words.get(at.saturating_add(1)).copied()
+            }
+            _ => None,
+        })
 }
 
 /// The group a check command belongs to, for display: the task it runs, so `nix develop --command just check` and `just check` are

@@ -80,7 +80,7 @@ Continue. Outstanding in <ws>:
 
 Carry on from your handoff if you have one (`read-handoff` after a clear), otherwise from where you are.
 Don't stop to confirm reversible steps. Stop and say so only when something needs the user: plan approval
-(`loop-item` always asks), a human review thread to answer, a decision the handoff left open, or a failure that is not from this branch.
+(`loop-item` always asks), a human review thread to answer, a decision the handoff left open, or a failure that is neither from this branch nor red on the default branch (the `pickup` skill's `ci.md`, "Red on the default branch", needs no one).
 ```
 
 Never tell a session to undraft, mark ready, merge, publish, release, force-push or close anything. The auto-mode classifier in the workspace denies those, so the session stalls. The session and the user, not the whip, decide which of those steps a PR takes next. Don't restate the handoff or guess at the fix.

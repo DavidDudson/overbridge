@@ -11,7 +11,7 @@ Only the user or the orchestrator manages armadas. Inside a workspace, say that 
 
 ## 1. Gather the items
 
-- An epic: read its sub-issues and their blocked-by links from the tracker. On GitHub, ask `gh api graphql` for the issue's `subIssues` and each one's `blockedBy`; for Jira, use the Jira tools.
+- An epic: read its sub-issues and their blocked-by links from the tracker. On GitHub, run `gh issue view <n> -R <owner>/<repo> --json subIssues`, then `--json blockedBy` for each (the guard refuses `gh api graphql` to the orchestrator); for Jira, use the Jira tools.
 - A list or goal: take the items the user names. File missing tickets only when the user asks.
 
 Note each item's repo, id, title and blockers.
@@ -37,8 +37,8 @@ Show the items, the dependencies (marking the ones you proposed) and the mode. A
 ]}
 ```
 
-Write it in your scratch folder, then call `mcp__overbridge__armada_create {"name": "<name>", "mode": "<mode>", "file": "<path>"}` and pass on any warning it prints.
+Write it to `<root>/.overbridge/orchestration/plans/<name>.json`, the one folder the orchestrator may write (`<root>` is `$OVERBRIDGE_ROOT`). Then call `mcp__overbridge__armada_create {"name": "<name>", "mode": "<mode>", "file": "<path>"}` with that absolute path and pass on any warning it prints.
 
 ## 5. Afterwards
 
-`mcp__overbridge__armada_status {"name": "<name>"}` shows where each item is. `armada add|drop|dep` change the list, `armada retry` restarts a stalled item, `armada pause` holds new starts and `armada resume` releases them. The watch drives it; `mcp__overbridge__armada_tick {"name": "<name>"}` runs one pass now.
+Use the `armada_*` tools. `mcp__overbridge__armada_status {"name": "<name>"}` shows where each item is. `armada_add`, `armada_drop` and `armada_dep` change the list, `armada_retry` restarts a stalled item, `armada_pause` holds new starts and `armada_resume` releases them. The watch drives it; `mcp__overbridge__armada_tick {"name": "<name>"}` runs one pass now.

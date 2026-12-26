@@ -113,7 +113,7 @@ Only when `preCommit` is set (step 1). After the panel's fixes and step 4a's com
 
 ## 5b. Changed-checks gate
 
-If the repo defines `lint`, `typecheck` or `test` (an Nx repo, or `commands` in `overbridge.yml`), run `overbridge check <repo> --changed --base <the PR's base ref>`. Run it after 5a's commits, right before the push. It runs each changed project and target as its own small check, so none hits the time limit; it never runs CI-only jobs. Fix every failure, commit, rerun only what failed (the summary prints the command). Exit 124 or 137 means a step was stopped, not that it passed: rerun that step alone or split it further. Skip it only when the user says so.
+If the repo defines `lint`, `typecheck` or `test` (an Nx repo, or `commands` in `overbridge.yml`), run `overbridge check <repo> --changed --base <the PR's base ref>`. Run it after 5a's commits, right before the push. It runs each changed project and target as its own small check, so none hits the time limit; it never runs CI-only jobs. Fix every failure (one the default branch shows too is handled as `check.md` says), commit, rerun only what failed (the summary prints the command). Exit 124 or 137 means a step was stopped, not that it passed: rerun that step alone or split it further. Skip it only when the user says so.
 
 ## 5c. Receipts
 

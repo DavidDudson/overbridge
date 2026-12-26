@@ -128,7 +128,7 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 #[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"ac\"", "finish rule"])]
 #[case("ship-pr/check.md", &["acs.open"])]
 #[case("pickup/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"conflict\"", "one task per unresolved thread", "finish rule"])]
-#[case("pickup/ci.md", &["\"kind\": \"ci\""])]
+#[case("pickup/ci.md", &["\"kind\": \"ci\"", "never ask the user what to do", "`mainFix`"])]
 fn skill_keeps_its_rules(#[case] path: &str, #[case] wanted: &[&str]) -> Result<(), String> {
     let text = skill(path)?;
     let missing: Vec<&&str> = wanted
