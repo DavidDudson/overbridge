@@ -140,9 +140,8 @@ const PERF_REFRESH: &str = "/refresh/perf?force=1&async=1";
 const RECENTS: usize = 5;
 pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
-/// Clear of the composer.
-const NOTICES_RIGHT: f32 = 12.0;
-const NOTICES_BOTTOM: f32 = 68.0;
+/// From the right edge and from the status bar.
+const NOTICES_GAP: u16 = space::S12;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
 
 const fn header_height(placement: Placement) -> u16 {
@@ -2861,8 +2860,8 @@ impl Shell {
     fn notices_layer(&self) -> Div {
         div()
             .absolute()
-            .right(px(NOTICES_RIGHT))
-            .bottom(px(NOTICES_BOTTOM + f32::from(size::STATUS_BAR)))
+            .right(px(f32::from(NOTICES_GAP)))
+            .bottom(px(f32::from(NOTICES_GAP) + f32::from(size::STATUS_BAR)))
             .child(self.notices.clone())
     }
 
