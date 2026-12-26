@@ -94,8 +94,8 @@ fn own_build() -> BuildId {
     let env = |name: &str| std::env::var(name).ok();
 
     resolve_id(
-        env("OVERBRIDGE_VERSION").as_deref(),
-        env("OVERBRIDGE_BUILD_TIME").as_deref(),
+        env("OB_GUI_BUILD_VERSION").as_deref(),
+        env("OB_GUI_BUILD_TIME").as_deref(),
     )
 }
 

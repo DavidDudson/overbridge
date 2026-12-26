@@ -69,7 +69,7 @@
               done
               # /run/opengl-driver/lib holds the host GPU driver (NVIDIA's libGLX_nvidia, the Vulkan ICD's library) on NixOS; a store binary finds it only from here.
               # obd sends the window rkyv only when this build stamp matches its own; without it every diff read is JSON.
-              wrapProgram $out/bin/ob-gui --set OVERBRIDGE_VERSION v${version} --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share
+              wrapProgram $out/bin/ob-gui ${pkgs.lib.optionalString (self ? rev) "--set OB_GUI_BUILD_VERSION v${version} --set OB_GUI_BUILD_TIME ${toString self.lastModified}"} --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath guiNative} --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib --suffix XDG_DATA_DIRS : /run/opengl-driver/share
             '';
             meta.mainProgram = "ob-gui";
           });
