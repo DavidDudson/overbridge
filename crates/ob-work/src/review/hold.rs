@@ -83,17 +83,21 @@ fn aggregated(dir: &Path) -> Option<Vec<Finding>> {
         .collect()
 }
 
-fn noted(dir: &Path) -> Option<(Vec<Check>, String)> {
+fn noted(dir: &Path) -> Option<(String, Vec<Check>, String)> {
     let raw = match std::fs::read_to_string(dir.join(NOTES)) {
         Ok(raw) => raw,
-        Err(why) if why.kind() == ErrorKind::NotFound => return Some((Vec::new(), String::new())),
+        Err(why) if why.kind() == ErrorKind::NotFound => {
+            return Some((String::new(), Vec::new(), String::new()));
+        }
         Err(_) => return None,
     };
     let notes: Value = serde_json::from_str(&raw).ok()?;
     let notes = notes.as_object()?;
     let skim = text_of(notes, "skim").unwrap_or_default().to_owned();
 
-    Some((checks_of(notes), skim))
+    let does = text_of(notes, "does").unwrap_or_default().to_owned();
+
+    Some((does, checks_of(notes), skim))
 }
 
 /// Set the review environment's `status` to ready and its `head` to the commit held for, under the state lock.
@@ -156,7 +160,7 @@ pub(super) fn run(
             ),
         );
     };
-    let Some((checked, skim)) = noted(Path::new(dir)) else {
+    let Some((does, checked, skim)) = noted(Path::new(dir)) else {
         return fail(io, &format!("{dir}/{NOTES} is not a JSON object"));
     };
     let Some(head) = head_of(&env.cwd) else {
@@ -170,6 +174,7 @@ pub(super) fn run(
         head: head.clone(),
         at: ob_gh::iso_text(io.now_ms),
         summary: summary.to_owned(),
+        does,
         checked,
         skim,
         findings,

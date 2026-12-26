@@ -32,6 +32,8 @@ pub struct File {
     pub at: String,
     pub summary: String,
     #[serde(default)]
+    pub does: String,
+    #[serde(default)]
     pub checked: Vec<Value>,
     #[serde(default)]
     pub skim: String,
@@ -144,6 +146,7 @@ pub fn held(input: Input) -> HeldReview {
             head: file.head,
             at: file.at,
             summary: file.summary,
+            does: file.does,
             checked: file
                 .checked
                 .into_iter()
@@ -172,7 +175,8 @@ pub fn held(input: Input) -> HeldReview {
         base: listed.and_then(|row| row.base),
         current_head,
         held,
-        progress,
+        progress: progress
+            .filter(|_| !matches!(env.status, EnvStatus::Approved | EnvStatus::Posted)),
         new_commits,
     }
 }
@@ -187,6 +191,33 @@ mod tests {
     // 2026-01-04T00:00:00.000Z is 1_767_484_800_000.
     const BEFORE: u64 = 1_767_484_799_000;
     const AFTER: u64 = 1_767_484_801_000;
+
+    #[rstest]
+    #[case::queued(EnvStatus::Queued, true)]
+    #[case::preparing(EnvStatus::Preparing, true)]
+    #[case::ready(EnvStatus::Ready, true)]
+    #[case::approved(EnvStatus::Approved, false)]
+    #[case::posted(EnvStatus::Posted, false)]
+    fn reading_progress_ends_once_the_review_is_sent(
+        #[case] status: EnvStatus,
+        #[case] shown: bool,
+    ) {
+        let view = held(Input {
+            ws: "rv".to_owned(),
+            env: Env {
+                slug: "o/r".to_owned(),
+                pr: 1,
+                head: None,
+                base: None,
+                status,
+            },
+            held: None,
+            listed: None,
+            progress: Some(ReviewProgress { done: 1, total: 2 }),
+        });
+
+        assert_eq!(view.progress.is_some(), shown);
+    }
 
     #[rstest]
     #[case::list_agrees("aaa", Some(("aaa", BEFORE)), Some("aaa"), Some(false))]
@@ -212,6 +243,7 @@ mod tests {
             head: "aaa".to_owned(),
             at: "2026-01-04T00:00:00.000Z".to_owned(),
             summary: String::new(),
+            does: String::new(),
             checked: Vec::new(),
             skim: String::new(),
             findings: Vec::new(),

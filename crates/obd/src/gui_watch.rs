@@ -123,13 +123,12 @@ fn keys_in(meta: &Path, dir: &str, name: &str) -> Vec<String> {
         keys.extend(agent_views(meta));
     }
     if dir == "agent"
-        && let Some(ws) = agent_workspace(name)
-        && meta
-            .join("review-progress")
-            .join(format!("{ws}.json"))
-            .is_file()
+        && let Some(stem) = name.strip_suffix(".json")
+        && let ws = stem.strip_suffix(".turn").unwrap_or(stem)
+        && let file = format!("{ws}.json")
+        && meta.join("review-progress").join(&file).is_file()
     {
-        keys.extend(keys_for_change("review-held", name));
+        keys.extend(keys_for_change("review-held", &file));
     }
 
     keys
@@ -496,6 +495,11 @@ mod tests {
         assert_eq!(
             keys_in(dir.path(), "agent", "ws1.json"),
             ["agent:ws1", "sidebar", "prs:reviews", "held:ws1"]
+        );
+        std::fs::write(dir.path().join("review-progress/review-a.b-1.json"), "{}").expect("write");
+        assert_eq!(
+            keys_in(dir.path(), "agent", "review-a.b-1.turn.json"),
+            ["prs:reviews", "held:review-a.b-1"]
         );
         assert_eq!(
             keys_in(dir.path(), "agent", "ws2.json"),

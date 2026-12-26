@@ -1540,6 +1540,8 @@ pub struct HeldFindings {
     /// ISO time they were held.
     pub at: String,
     pub summary: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub does: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checked: Vec<HeldCheck>,
     #[serde(default, skip_serializing_if = "String::is_empty")]

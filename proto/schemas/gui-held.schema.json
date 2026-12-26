@@ -102,6 +102,9 @@
           },
           "type": "array"
         },
+        "does": {
+          "type": "string"
+        },
         "findings": {
           "items": {
             "$ref": "#/$defs/HeldFinding"

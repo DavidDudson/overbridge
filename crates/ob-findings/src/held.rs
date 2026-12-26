@@ -73,6 +73,7 @@ pub struct Held {
     pub head: String,
     pub at: String,
     pub summary: String,
+    pub does: String,
     pub checked: Vec<Check>,
     pub skim: String,
     pub findings: Vec<Finding>,
@@ -170,6 +171,7 @@ pub fn parse_held(raw: &str) -> Read {
         head: text(object, "head"),
         at: text(object, "at"),
         summary: text(object, "summary"),
+        does: text(object, "does"),
         checked: checks_of(object),
         skim: text(object, "skim"),
         findings,
@@ -223,6 +225,9 @@ pub fn held_text(held: &Held) -> Option<String> {
     file.insert("head".to_owned(), json!(held.head));
     file.insert("at".to_owned(), json!(held.at));
     file.insert("summary".to_owned(), json!(held.summary));
+    if !held.does.is_empty() {
+        file.insert("does".to_owned(), json!(held.does));
+    }
     if !held.checked.is_empty() {
         let checked: Vec<Value> = held
             .checked

@@ -92,7 +92,9 @@ fn review_of(env: &Env) -> PrReviewEnv {
                 .count(),
         ))
         .filter(|look| *look > 0),
-        progress: env.progress,
+        progress: env
+            .progress
+            .filter(|_| !matches!(env.status.as_str(), "approved" | "posted")),
     }
 }
 

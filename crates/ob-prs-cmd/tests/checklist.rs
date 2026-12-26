@@ -35,6 +35,7 @@ fn held(count: usize, summary: &str) -> Held {
         at: "2026-12-01T00:00:00Z".to_owned(),
         summary: summary.to_owned(),
         findings,
+        extra: Box::default(),
     }
 }
 
@@ -123,4 +124,15 @@ fn steps_and_draws_as_the_typescript_does() {
             );
         }
     }
+}
+
+#[test]
+fn a_saved_review_keeps_the_fields_the_checklist_does_not_read() {
+    let file = json!({
+        "slug": "o/r", "pr": 1, "head": "a", "at": "b", "summary": "c", "findings": [],
+        "does": "d", "checked": [{"check": "e", "result": "f", "ok": true}], "skim": "g"
+    });
+    let read: Held = serde_json::from_value(file.clone()).expect("held");
+
+    assert_eq!(serde_json::to_value(read).expect("json"), file);
 }

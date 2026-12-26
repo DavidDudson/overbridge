@@ -182,8 +182,12 @@ impl HeldPane {
         if let Some(when) = read_at(&held.at) {
             lines.push(ViewLine::plain(format!("Read {when}"), Token::InkMuted));
         }
-        if !held.summary.is_empty() {
+        if !held.does.is_empty() {
             lines.push(ViewLine::plain("What it does", Token::InkBright));
+            lines.push(ViewLine::plain(clean(&held.does), Token::Ink));
+        }
+        if !held.summary.is_empty() {
+            lines.push(ViewLine::plain("The panel's take", Token::InkBright));
             lines.push(ViewLine::plain(clean(&held.summary), Token::Ink));
         }
         if !held.checked.is_empty() {
@@ -330,6 +334,8 @@ mod tests {
     #[case::reading(|body: &mut Value| { body["status"] = json!("ready"); body.as_object_mut().expect("object").remove("held"); }, "The agent is still reading this PR")]
     #[case::not_held(|body: &mut Value| { body["status"] = json!("posted"); body.as_object_mut().expect("object").remove("held"); }, "Nothing is held yet")]
     #[case::clean(|body: &mut Value| body["held"]["findings"] = json!([]), "Nothing found")]
+    #[case::does(|_: &mut Value| {}, "Retries a rate limited fetch after the server's delay")]
+    #[case::take(|_: &mut Value| {}, "one blocker")]
     #[case::read_when(|_: &mut Value| {}, "Read 2026-01-04 00:00 UTC")]
     #[case::checked(|_: &mut Value| {}, "\u{2713} Ran the tests: 41 passed")]
     #[case::failed_check(|_: &mut Value| {}, "! Covered a failed commit: no test does")]

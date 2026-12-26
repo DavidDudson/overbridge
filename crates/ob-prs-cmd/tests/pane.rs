@@ -207,6 +207,7 @@ fn fake() -> Fake {
             at: "2026-12-01T00:00:00Z".to_owned(),
             summary: String::new(),
             findings: vec![finding()],
+            extra: Box::default(),
         }),
         ..Fake::default()
     }
