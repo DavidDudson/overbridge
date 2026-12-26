@@ -130,7 +130,6 @@ pub struct StepRecord {
     pub proposed_at: Option<u64>,
 }
 
-/// The key of the record in the progress facts.
 impl ReceiptFacts {
     /// Every repo's manifest as one: owed counts add up, and a side is done only when every repo's is.
     fn together(each: &[&Self]) -> Option<Self> {
@@ -237,6 +236,7 @@ impl Stored {
     }
 }
 
+/// The key of the record in the progress facts.
 const RECORD_KEY: &str = "steps";
 /// The version of the progress facts the record sits in.
 const FACTS_VERSION: u64 = 2;

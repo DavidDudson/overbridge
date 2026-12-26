@@ -164,7 +164,6 @@ fn notes(view: &TopView, note: Option<&str>, theme: &Theme) -> impl IntoElement 
     div().flex().flex_col().px(px(PAD)).children(rows)
 }
 
-/// `scroll` keeps the cursor's row in view.
 /// What the pane draws besides its own view.
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
@@ -172,6 +171,7 @@ pub(crate) struct Around<'a> {
     pub(crate) note: Option<&'a str>,
 }
 
+/// `scroll` keeps the cursor's row in view.
 pub(crate) fn top(
     view: &TopView,
     around: Around<'_>,

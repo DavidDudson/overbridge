@@ -189,7 +189,8 @@ fn agent_views(meta: &Path) -> Vec<String> {
     entries
         .flatten()
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter_map(|name| agent_workspace(&name).map(|ws| format!("agent:{ws}")))
+        .filter_map(|name| agent_workspace(&name).map(str::to_owned))
+        .flat_map(|ws| [format!("agent:{ws}"), format!("top:{ws}")])
         .collect()
 }
 
@@ -592,6 +593,10 @@ mod tests {
             keys_in(dir.path(), "agent", "ws2.json"),
             ["agent:ws2", "sidebar"]
         );
+        std::fs::create_dir_all(dir.path().join("agent")).expect("agent dir");
+        std::fs::write(dir.path().join("agent/ws1.json"), "{}").expect("write");
+        let state = keys_in(dir.path(), "", "state.json");
+        assert!(state.contains(&"top:ws1".to_owned()), "{state:?}");
     }
 
     #[test]
@@ -631,7 +636,8 @@ mod tests {
                 "prs:reviews",
                 "requests",
                 "review",
-                "sidebar"
+                "sidebar",
+                "top:ws0"
             ],
             "a file that went, and the state file that came"
         );
@@ -644,7 +650,8 @@ mod tests {
                 "prs:reviews",
                 "requests",
                 "review",
-                "sidebar"
+                "sidebar",
+                "top:ws0"
             ],
             "a settings change reaches each agent view"
         );
