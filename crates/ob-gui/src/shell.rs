@@ -795,7 +795,7 @@ impl Shell {
     }
 
     fn load_column(&mut self, cx: &Context<'_, Self>) {
-        self.reopen_evicted_diff();
+        self.reopen_evicted_diff(cx);
         let Some(workspace) = self
             .diff_on_screen()
             .filter(|ws| self.placement(ws) == Placement::Column)
@@ -811,19 +811,15 @@ impl Shell {
         self.reload_diff(workspace, cx);
     }
 
-    /// A full pane left open on a workspace whose diff the cap dropped. A failed load is not tried again.
-    fn reopen_evicted_diff(&mut self) {
+    /// A full pane left open on a workspace whose diff the cap dropped.
+    fn reopen_evicted_diff(&mut self, cx: &Context<'_, Self>) {
         let Some(workspace) = self.diff_on_screen().filter(|workspace| {
-            self.placement(workspace) == Placement::Full
-                && !self.diffs.has(workspace)
-                && self
-                    .diff_error
-                    .as_ref()
-                    .is_none_or(|(failed, _)| failed != workspace)
+            self.placement(workspace) == Placement::Full && !self.diffs.has(workspace)
         }) else {
             return;
         };
-        self.open_diff(&workspace);
+        self.diffs.ensure(&workspace);
+        self.reload_diff(workspace, cx);
     }
 
     fn reload_diff(&mut self, workspace: String, cx: &Context<'_, Self>) {
@@ -2727,6 +2723,7 @@ impl Shell {
     }
 
     fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
+        let before = self.controller.workspaces().focused().map(str::to_owned);
         let (changed, notices) = self
             .controller
             .apply_sidebar(body)
@@ -2734,10 +2731,19 @@ impl Shell {
         self.tell(notices, cx);
         if changed {
             self.forget_unlisted();
+            self.attach_moved_focus(before.as_deref(), cx);
             cx.notify();
         }
 
         Ok(())
+    }
+
+    /// The tab focus moves to may have had its terminal dropped by the cap.
+    fn attach_moved_focus(&mut self, before: Option<&str>, cx: &mut Context<'_, Self>) {
+        let focused = self.controller.workspaces().focused();
+        if let Some(workspace) = focused.filter(|ws| Some(*ws) != before).map(str::to_owned) {
+            self.session_of(&workspace, cx);
+        }
     }
 
     /// Drops what is held for a workspace the list no longer names.
@@ -7015,6 +7021,29 @@ mod tests {
         });
 
         assert_eq!(held, ([(true, true), (false, false)], true));
+    }
+
+    #[gpui::test]
+    fn the_tab_that_takes_over_from_a_removed_workspace_has_a_terminal(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+        without["workspaces"]
+            .as_array_mut()
+            .expect("rows")
+            .retain(|row| row["ws"] != "ws2");
+        let (shell, cx) = bare_shell(cx);
+
+        let started = shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.controller.open_workspace("ws2");
+            shell.take_sidebar(&without.to_string(), cx).expect("reads");
+            let id = session_id("ws1", shell.kind_of("ws1"));
+
+            !matches!(shell.terminals.view(&id), Err(message) if message == "Not started")
+        });
+
+        assert!(started);
     }
 
     #[gpui::test]
