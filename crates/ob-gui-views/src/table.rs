@@ -4,6 +4,8 @@ use ob_gui_api::{Key, KeyOutcome, Modifiers, Token, key_name};
 pub enum Kind {
     Text,
     Number,
+    /// A check's command, drawn after its icon; the cell's token is the icon's colour.
+    Check,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

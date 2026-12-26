@@ -18,7 +18,7 @@ pub(crate) const COLUMNS: [Column; 7] = [
     },
     Column {
         title: "Check",
-        kind: Kind::Text,
+        kind: Kind::Check,
     },
     Column {
         title: "Workspace",
@@ -98,7 +98,7 @@ fn row(run: &ChecksRow) -> Row {
         id: run.key.clone(),
         cells: vec![
             cell(0, Token::InkMuted),
-            cell(7, Token::Ink),
+            cell(7, token(run.tone)),
             cell(1, Token::Ink),
             cell(3, token(run.tone)),
             cell(5, Token::InkMuted),

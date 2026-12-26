@@ -1,0 +1,266 @@
+//! What a local check's icon says: the kind of the command and how much of the repo it covers.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckKind {
+    Test,
+    Lint,
+    Typecheck,
+    Format,
+    Build,
+    Other,
+    Changed,
+    GraphBuild,
+    PreCommit,
+    Assertions,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckScope {
+    Full,
+    Partial,
+    Single,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckIcon {
+    pub kind: CheckKind,
+    pub scope: CheckScope,
+}
+
+/// A word of the command and the kind it names. A new tool is a row here.
+const WORDS: &[(&str, CheckKind)] = &[
+    ("fmt", CheckKind::Format),
+    ("format", CheckKind::Format),
+    ("rustfmt", CheckKind::Format),
+    ("prettier", CheckKind::Format),
+    ("oxfmt", CheckKind::Format),
+    ("tsc", CheckKind::Typecheck),
+    ("typecheck", CheckKind::Typecheck),
+    ("mypy", CheckKind::Typecheck),
+    ("pyright", CheckKind::Typecheck),
+    ("lint", CheckKind::Lint),
+    ("clippy", CheckKind::Lint),
+    ("eslint", CheckKind::Lint),
+    ("oxlint", CheckKind::Lint),
+    ("knip", CheckKind::Lint),
+    ("ruff", CheckKind::Lint),
+    ("biome", CheckKind::Lint),
+    ("test", CheckKind::Test),
+    ("tests", CheckKind::Test),
+    ("vitest", CheckKind::Test),
+    ("jest", CheckKind::Test),
+    ("pytest", CheckKind::Test),
+    ("nextest", CheckKind::Test),
+    ("build", CheckKind::Build),
+    ("compile", CheckKind::Build),
+    ("bundle", CheckKind::Build),
+];
+
+/// The modes of the `check` command, which take no command of their own.
+const MODES: &[(&str, CheckKind)] = &[
+    ("--changed", CheckKind::Changed),
+    ("--graph-build", CheckKind::GraphBuild),
+    ("--pre-commit", CheckKind::PreCommit),
+    ("--assertions", CheckKind::Assertions),
+];
+
+/// Flags whose next word names one package or project.
+const NAMES_ONE: &[&str] = &["-p", "--package", "--project"];
+
+/// Words that keep a run to what changed.
+const NARROWS: &[&str] = &["--changed", "--related", "--since", "affected"];
+
+/// Flags that widen a run to everything.
+const WIDENS: &[&str] = &["--workspace", "--all", "run-many"];
+
+/// Programs that run the whole repo when nothing narrows them.
+const WHOLE_BY_DEFAULT: &[&str] = &["cargo", "tsc", "vitest", "jest", "pytest", "oxlint", "knip"];
+
+fn flag(word: &str) -> &str {
+    word.split_once('=').map_or(word, |(name, _)| name)
+}
+
+fn is_file(word: &str) -> bool {
+    word.rsplit_once('.').is_some_and(|(stem, ext)| {
+        !stem.is_empty()
+            && matches!(
+                ext,
+                "rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "nix"
+            )
+    })
+}
+
+/// The command's words, past any leading `NAME=value`.
+fn words(command: &str) -> Vec<&str> {
+    command
+        .split_whitespace()
+        .map(|word| word.trim_matches(['\'', '"']))
+        .skip_while(|word| !word.starts_with('-') && word.contains('='))
+        .collect()
+}
+
+/// The words that can name the kind: not a flag, not the package a flag names, not a path.
+fn verbs<'a>(words: &[&'a str]) -> impl Iterator<Item = &'a str> {
+    words
+        .iter()
+        .scan(false, |named, &word| {
+            let skip = std::mem::replace(named, NAMES_ONE.contains(&word));
+            let verb = !skip && !word.starts_with('-') && !word.contains(['/', '.']);
+
+            Some(verb.then_some(word))
+        })
+        .flatten()
+}
+
+fn named(word: &str) -> Option<CheckKind> {
+    WORDS
+        .iter()
+        .find(|(known, _)| *known == word)
+        .map(|(_, kind)| *kind)
+}
+
+fn kind_of(words: &[&str]) -> Option<CheckKind> {
+    // Where the first naming word would mislead.
+    match words {
+        ["cargo", "check", ..] => return Some(CheckKind::Typecheck),
+        ["cargo", "xtask", ..] => return Some(CheckKind::Other),
+        ["biome", "format", ..] => return Some(CheckKind::Format),
+        _ => {}
+    }
+
+    verbs(words)
+        .find_map(|word| named(word).or_else(|| word.split([':', '-', '_']).find_map(named)))
+}
+
+fn scope_of(words: &[&str]) -> CheckScope {
+    let is_mode = |word: &&str| MODES.iter().any(|(mode, _)| mode == word);
+    if words
+        .iter()
+        .any(|word| NARROWS.contains(&flag(word)) || is_mode(word))
+    {
+        return CheckScope::Partial;
+    }
+    if words.iter().any(|word| WIDENS.contains(word)) {
+        return CheckScope::Full;
+    }
+    let packages = words
+        .iter()
+        .filter(|word| NAMES_ONE.contains(&flag(word)))
+        .count();
+    let files = words.iter().filter(|word| is_file(word)).count();
+    match (packages, files) {
+        (1, _) | (0, 1) => return CheckScope::Single,
+        (0, 0) => {}
+        _ => return CheckScope::Partial,
+    }
+    match words {
+        ["nx", "run", ..] | ["nx", _, _, ..] => CheckScope::Single,
+        ["just", "test" | "rs-test", ..] => CheckScope::Full,
+        [program, ..] if WHOLE_BY_DEFAULT.contains(program) => CheckScope::Full,
+        _ => CheckScope::Unknown,
+    }
+}
+
+impl CheckIcon {
+    #[must_use]
+    pub fn of(command: &str) -> Self {
+        let words = words(command);
+        // A command takes the icon of what it runs; a mode names it only when it runs nothing.
+        let mode = || {
+            MODES
+                .iter()
+                .find(|(mode, _)| words.contains(mode))
+                .map(|(_, kind)| *kind)
+        };
+
+        Self {
+            kind: kind_of(&words).or_else(mode).unwrap_or(CheckKind::Other),
+            scope: scope_of(&words),
+        }
+    }
+
+    /// For the tooltip.
+    #[must_use]
+    pub fn words(self) -> String {
+        let kind = match self.kind {
+            CheckKind::Test => "Test",
+            CheckKind::Lint => "Lint",
+            CheckKind::Typecheck => "Typecheck",
+            CheckKind::Format => "Format",
+            CheckKind::Build => "Build",
+            CheckKind::Other => "Other check",
+            CheckKind::Changed => "Changed",
+            CheckKind::GraphBuild => "Graph build",
+            CheckKind::PreCommit => "Pre-commit",
+            CheckKind::Assertions => "Assertions",
+        };
+        let scope = match self.scope {
+            CheckScope::Full => "full: the whole repo",
+            CheckScope::Partial => "partial: what changed, and what depends on it",
+            CheckScope::Single => "single: one package or file you named",
+            CheckScope::Unknown => "scope not known: the command doesn't say",
+        };
+
+        format!("{kind}, {scope}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_command_is_read_as_its_kind_and_scope() {
+        use CheckKind::{
+            Assertions, Build, Changed, Format, GraphBuild, Lint, Other, PreCommit, Test, Typecheck,
+        };
+        use CheckScope::{Full, Partial, Single, Unknown};
+
+        let cases = [
+            ("cargo test", Test, Full),
+            ("cargo test -p webhooks", Test, Single),
+            ("cargo test -p ob-format -p ob-lint", Test, Partial),
+            ("cargo test --workspace", Test, Full),
+            ("vitest run --changed origin/main", Test, Partial),
+            ("vitest run src/retry.spec.ts", Test, Single),
+            ("nx affected -t test --base=origin/main", Test, Partial),
+            ("nx test web", Test, Single),
+            ("nx run web:lint", Lint, Single),
+            ("just rs-test", Test, Full),
+            ("just gui-test", Test, Unknown),
+            (
+                "cargo clippy -p ob --all-targets -- -D warnings",
+                Lint,
+                Single,
+            ),
+            ("just lint", Lint, Unknown),
+            ("cargo check", Typecheck, Full),
+            ("tsc --noEmit", Typecheck, Full),
+            ("cargo fmt --check", Format, Full),
+            ("rustfmt retry.rs", Format, Single),
+            ("RUSTFLAGS=-Dwarnings cargo build", Build, Full),
+            ("cargo xtask arch", Other, Full),
+            ("just rust-budget", Other, Unknown),
+            ("./scripts/anything.sh", Other, Unknown),
+            ("overbridge check app --changed", Changed, Partial),
+            (
+                "overbridge check app --graph-build web",
+                GraphBuild,
+                Partial,
+            ),
+            ("overbridge check app --pre-commit", PreCommit, Partial),
+            ("overbridge check app --assertions", Assertions, Partial),
+        ];
+
+        for (command, kind, scope) in cases {
+            assert_eq!(
+                CheckIcon::of(command),
+                CheckIcon { kind, scope },
+                "{command}"
+            );
+        }
+    }
+}

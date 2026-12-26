@@ -25,7 +25,7 @@ const COLUMNS: [Column; 6] = [
     },
     Column {
         title: "Check",
-        kind: Kind::Text,
+        kind: Kind::Check,
     },
     Column {
         title: "Workspace",
@@ -101,7 +101,7 @@ fn row(order: u64, check: &QueuedCheck) -> Row {
                 token: Token::InkMuted,
             },
             text(state, token),
-            text(&check.check, Token::Ink),
+            text(&check.check, token),
             text(&check.ws, Token::Ink),
             time(Some(check.elapsed_ms)),
             time(check.estimate_ms),

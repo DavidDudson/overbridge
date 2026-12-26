@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use crate::check_icon::check_icon;
 use crate::controls::clickable::Clickable as _;
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
@@ -26,7 +27,7 @@ fn heading(column: Column, at: usize, table: &Table) -> String {
 fn cell(kind: Kind) -> gpui::Div {
     let base = div().px(px(f32::from(space::S8))).overflow_hidden();
     match kind {
-        Kind::Text => base.flex_1().min_w(px(f32::from(size::TABLE_TEXT))),
+        Kind::Text | Kind::Check => base.flex_1().min_w(px(f32::from(size::TABLE_TEXT))),
         Kind::Number => base.w(px(f32::from(size::TABLE_NUMBER))).flex_none(),
     }
 }
@@ -40,7 +41,7 @@ pub(crate) struct Scrolls {
 
 fn width(column: &Column) -> f32 {
     f32::from(match column.kind {
-        Kind::Text => size::TABLE_TEXT,
+        Kind::Text | Kind::Check => size::TABLE_TEXT,
         Kind::Number => size::TABLE_NUMBER,
     })
 }
@@ -121,10 +122,20 @@ pub(crate) fn table(
                     .clickable_unless(selected, &theme)
                     .on_click(move |_, window, cx| on_row(&id, window, cx))
                     .children(row.cells.iter().zip(&columns).map(|(value, column)| {
-                        cell(column.kind)
-                            .whitespace_nowrap()
-                            .text_color(rgb(theme.color(value.token).hex()))
-                            .child(value.text.clone())
+                        let base = cell(column.kind).whitespace_nowrap();
+                        let paint = |token: Token| rgb(theme.color(token).hex());
+                        match column.kind {
+                            Kind::Check => base
+                                .flex()
+                                .items_center()
+                                .gap(px(f32::from(space::S6)))
+                                .text_color(paint(Token::Ink))
+                                .child(check_icon(&value.text, value.token, &theme))
+                                .child(value.text.clone()),
+                            Kind::Text | Kind::Number => base
+                                .text_color(paint(value.token))
+                                .child(value.text.clone()),
+                        }
                     }))
             })
             .collect()
