@@ -79,6 +79,7 @@ use crate::orchestrator;
 use crate::orchestrator_thread::{Answering, OrchestratorThread};
 use crate::overlays::command_palette::{self, CommandPalette};
 use crate::overlays::context_menu::{Dropped, Entry, Item};
+use crate::overlays::dialog::Dialog as ConfirmDialog;
 use crate::overlays::notification::{Chosen, NoticeStack};
 use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
@@ -115,7 +116,7 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, view_switch, work_bar};
+use crate::work_bar::{group_switch, level_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_picks::{PickActions, work_picks};
@@ -872,7 +873,7 @@ impl Shell {
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
-                Effect::None => {}
+                Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
             }
         }
         full
@@ -1574,9 +1575,20 @@ impl Shell {
             .filter(|workspace| open && self.diffs.writing(workspace))
     }
 
+    fn writing_reply(&self) -> bool {
+        self.open_tab() == Some(Tab::Prs)
+            && self.cover == Cover::None
+            && self.controller.prompt().is_none()
+            && self.review_diff.writing()
+    }
+
     fn write_comment(&mut self, key: &Key, text: Option<&str>) -> bool {
         let chord =
             key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
+        if !chord && self.writing_reply() {
+            self.review_diff.write(&key.name, text);
+            return true;
+        }
         let Some(workspace) = self.comment_workspace().filter(|_| !chord) else {
             return false;
         };
@@ -1597,7 +1609,10 @@ impl Shell {
             (self.proposals.writing(), Field::Change),
             (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
-            (self.comment_workspace().is_some(), Field::Comment),
+            (
+                self.comment_workspace().is_some() || self.writing_reply(),
+                Field::Comment,
+            ),
         ]
         .into_iter()
         .filter_map(|(is_open, field)| is_open.then_some(field))
@@ -2165,6 +2180,7 @@ impl Shell {
             return true;
         }
         if tab == Tab::Prs && self.review_diff_key(key, cx) {
+            self.ask_thread_write(window, cx);
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
@@ -3167,6 +3183,12 @@ impl Shell {
             .into_any_element(),
         ];
         if graph {
+            let epic_level = self.tabs.work().epic_level();
+            let level = self.work_level(epic_level, cx);
+            switches.push(level.into_any_element());
+            if epic_level {
+                switches.extend(self.initiative_picker(cx));
+            }
             let view = *self.tabs.work().graph_view();
             let input = Self::graph_sender(cx);
             switches.push(controls(&self.theme, &view, &input).into_any_element());
@@ -3179,6 +3201,97 @@ impl Shell {
         }
 
         switches
+    }
+
+    fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
+        let shell = cx.entity().downgrade();
+
+        level_switch(epic_level, &self.theme, move |epic_level, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show_level(epic_level, cx));
+        })
+    }
+
+    fn show_level(&mut self, epic_level: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_epic_level(epic_level);
+        cx.notify();
+    }
+
+    fn show_initiative(&mut self, initiative: Option<String>, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_initiative(initiative);
+        cx.notify();
+    }
+
+    fn initiative_picker(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let all = self.tabs.work().initiatives();
+        if all.is_empty() {
+            return None;
+        }
+        let chosen = self.tabs.work().initiative().map(str::to_owned);
+        let label = all
+            .iter()
+            .find(|(key, _)| Some(key) == chosen.as_ref())
+            .map_or_else(
+                || format!("All initiatives {}", all.len()),
+                |(_, title)| title.clone(),
+            );
+        let shell = cx.entity().downgrade();
+        let button = Button::new("work-initiative", label, &self.theme)
+            .variant(Variant::Secondary)
+            .icon(Lucide::ChevronDown)
+            .hint("g")
+            .on_click(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.click_initiatives(window, cx));
+            });
+        let pressed = cx.weak_entity();
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .capture_any_mouse_down(move |_, _, cx| {
+                    let _gone = pressed.update(cx, |shell, _| {
+                        shell.tabs.initiative_menu.was_open =
+                            shell.tabs.initiative_menu.open.is_some();
+                    });
+                })
+                .child(button)
+                .children(
+                    self.tabs
+                        .initiative_menu
+                        .open
+                        .as_ref()
+                        .map(|menu| menu.hanging(&self.theme)),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn click_initiatives(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if std::mem::take(&mut self.tabs.initiative_menu.was_open) {
+            return;
+        }
+        let shell = cx.entity().downgrade();
+        let entry = |label: String, key: Option<String>| {
+            let shell = shell.clone();
+            Entry::Item(Item::new(label).on_click(move |_, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show_initiative(key.clone(), cx));
+            }))
+        };
+        let entries: Vec<Entry> = std::iter::once(entry("All initiatives".to_owned(), None))
+            .chain(
+                self.tabs
+                    .work()
+                    .initiatives()
+                    .into_iter()
+                    .map(|(key, title)| entry(title, Some(key))),
+            )
+            .collect();
+        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
+            shell.tabs.initiative_menu.open = None;
+            cx.notify();
+        });
+        self.tabs.initiative_menu.open = Some(menu);
+        cx.notify();
     }
 
     fn work_graph_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
@@ -3229,7 +3342,7 @@ impl Shell {
                     .nodes
                     .iter()
                     .find(|node| node.selected)
-                    .map(|node| (node.left, node.top));
+                    .map(|node| ((node.left, node.top), graph.node));
 
                 return work
                     .graph_view_mut()
@@ -4008,6 +4121,56 @@ impl Shell {
             dialog = dialog.other(lose.label, answer(lose.call));
         }
         dialog.open(&self.theme, window, cx);
+    }
+
+    fn ask_thread_write(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ask) = self.review_diff.take_ask() else {
+            return;
+        };
+        let shell = cx.entity().downgrade();
+        let call = ask.call;
+        let replying = ask.replying;
+        let said = SharedString::from(ask.said);
+        ConfirmDialog::new(ask.title, "It is posted as you.", ask.confirm)
+            .body(move || div().child(said.clone()).into_any_element())
+            .on_confirm(move |_, cx| {
+                let replying = replying.clone();
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.send_thread_write(&call, replying, cx);
+                });
+            })
+            .open(&self.theme, window, cx);
+    }
+
+    fn send_thread_write(
+        &mut self,
+        call: &ActionCall,
+        replying: Option<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let pending = match self.actions.prepare(call) {
+            Ok(pending) => pending.within(REMOVAL_LIMIT),
+            Err(message) => {
+                self.notice = Some(message);
+                cx.notify();
+                return;
+            }
+        };
+        cx.spawn(async move |this, cx| {
+            let sent = cx
+                .background_executor()
+                .spawn(async move { pending.send() })
+                .await;
+            this.update(cx, |shell, cx| {
+                match sent {
+                    Ok(()) => shell.review_diff.wrote(replying.as_deref()),
+                    Err(message) => shell.notice = Some(message),
+                }
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
     }
 
     fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
@@ -4968,6 +5131,7 @@ impl Shell {
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
+            self.ask_thread_write(window, cx);
             cx.notify();
             return;
         }

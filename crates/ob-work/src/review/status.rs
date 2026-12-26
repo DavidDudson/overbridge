@@ -18,7 +18,7 @@ fn truthy(value: Option<&Value>) -> bool {
 }
 
 /// The reviewer outputs a plan expects, in panel order. None for a plan whose personas are not a list of objects with a string name.
-fn expected(plan: &serde_json::Map<String, Value>) -> Option<Vec<String>> {
+pub(super) fn expected(plan: &serde_json::Map<String, Value>) -> Option<Vec<String>> {
     let mut names = Vec::new();
 
     match plan.get("personas") {

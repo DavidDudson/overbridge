@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use super::panel::{self, Config, Enabled, Entry, PersonaFile, Skipped, Source};
 use super::persona::{changed_files, frontmatter, whole};
-use super::{fail, print, usage};
+use super::{fail, print, progress, usage};
 use crate::git::{self, Out};
 use crate::{Exit, Io};
 
@@ -811,7 +811,14 @@ fn plan(env: &Env, ask: &Ask<'_>, io: &Io<'_>, host: &Host<'_>) -> Option<String
     };
     let text = serde_json::to_string(&plan).ok()?;
 
-    write_file(&io_dir.join("plan.json"), &format!("{text}\n")).then_some(text)
+    write_plan(env, &io_dir, text)
+}
+
+fn write_plan(env: &Env, io_dir: &Path, text: String) -> Option<String> {
+    write_file(&io_dir.join("plan.json"), &format!("{text}\n")).then_some(())?;
+    progress::start(env, io_dir, &text);
+
+    Some(text)
 }
 
 /// Prepare the review folder and write the changed file names and the patch in it.

@@ -17,8 +17,8 @@ use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, facts, find, held, progress, proposals, prs, requests, script, state as card, tasks,
-    top, turns, worklist,
+    caches, facts, find, held, progress, proposals, prs, reading, requests, script, state as card,
+    tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -600,8 +600,10 @@ fn held_view(meta: &Path, ws: String, reviews: Option<&Value>) -> Result<Value, 
     let file = json_file(&meta.join("review-held").join(format!("{ws}.json")))
         .and_then(|raw| serde_json::from_value(raw).ok());
     let listed = listed_review(reviews, &env);
+    let progress = reading::progress(meta, &ws);
 
     model(&held::held(held::Input {
+        progress,
         ws,
         env,
         held: file,

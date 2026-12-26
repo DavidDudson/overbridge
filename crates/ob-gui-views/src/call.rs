@@ -31,6 +31,19 @@ pub struct ActionCall {
 }
 
 impl ActionCall {
+    #[must_use]
+    pub fn thread_reply(thread: &str, body: &str) -> Self {
+        Self::new(
+            "thread-reply",
+            [("thread", Value::from(thread)), ("body", Value::from(body))],
+        )
+    }
+
+    #[must_use]
+    pub fn thread_resolve(thread: &str) -> Self {
+        Self::new("thread-resolve", [("thread", Value::from(thread))])
+    }
+
     fn new(action: &'static str, args: impl IntoIterator<Item = (&'static str, Value)>) -> Self {
         Self {
             action,

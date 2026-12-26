@@ -41,6 +41,8 @@ pub struct Held {
     /// The panel's overall take, posted as the review's top-level comment.
     pub summary: String,
     pub findings: Vec<HeldFinding>,
+    #[serde(flatten)]
+    pub extra: Box<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl Held {
@@ -118,7 +120,7 @@ pub struct Checklist {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
-    Save(Held),
+    Save(Box<Held>),
     Send {
         event: ReviewEvent,
         with_comments: bool,
@@ -206,7 +208,7 @@ fn toggle_step(list: Checklist, held: Held) -> Step {
         ..list
     };
 
-    Step::with(state, Effect::Save(held))
+    Step::with(state, Effect::Save(Box::new(held)))
 }
 
 /// Toggling saves the held file; `y` at the confirm step sends.

@@ -129,3 +129,47 @@ fn a_repository_with_no_readable_head_leaves_hold_to_typescript() {
 
     assert_eq!(exit, Exit::Code(1));
 }
+
+#[test]
+fn a_hold_takes_the_notes_and_ends_the_reading_progress() {
+    let golden = golden();
+    let head = golden["head"].as_str().expect("head");
+    let case = &golden["cases"][0];
+    let ws = case["ws"].as_str().expect("ws");
+    let (_exit, _printed, dir, env) = hold(case, head);
+    let aggregate = dir.path().join("agg");
+    let progress = env.meta().join("review-progress");
+    std::fs::create_dir_all(&progress).expect("folder");
+    std::fs::write(progress.join(format!("{ws}.json")), "{}").expect("progress");
+    std::fs::write(
+        aggregate.join("notes.json"),
+        r#"{"checked":[{"check":"Ran the tests","result":"41 passed","ok":true},{"result":"unnamed"}],"skim":"the lockfile"}"#,
+    )
+    .expect("notes");
+    let words = [aggregate.to_string_lossy().into_owned()];
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    let exit = run(
+        &env,
+        &[words[0].as_str()],
+        &mut Io {
+            now_ms: NOW_MS,
+            out: &mut out,
+            err: &mut err,
+        },
+        &|_: &Path| Some(head.to_owned()),
+    );
+
+    let written: Value = serde_json::from_str(
+        &std::fs::read_to_string(env.meta().join("review-held").join(format!("{ws}.json")))
+            .expect("held file"),
+    )
+    .expect("json");
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(
+        written["checked"],
+        serde_json::json!([{"check": "Ran the tests", "result": "41 passed", "ok": true}])
+    );
+    assert_eq!(written["skim"], "the lockfile");
+    assert!(!progress.join(format!("{ws}.json")).exists());
+}

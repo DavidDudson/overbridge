@@ -842,6 +842,11 @@ async fn diff_view(core: &Arc<Core>, path: &str, query: Option<&str>) -> Respons
 async fn other_view(core: &Core, path: &str, query: Option<&str>) -> Reply {
     if let Some(handle) = core.pr_diff().filter(|_| path == crate::pr_diff_run::PATH) {
         crate::pr_diff_run::answer(handle, query).await
+    } else if let Some(handle) = core
+        .pr_diff()
+        .filter(|_| path == crate::pr_threads_run::PATH)
+    {
+        crate::pr_threads_run::answer(handle, query).await
     } else if let Some(handle) = core.diffs().filter(|_| path == crate::thread_run::PATH) {
         crate::thread_run::answer(handle.root().to_path_buf()).await
     } else {

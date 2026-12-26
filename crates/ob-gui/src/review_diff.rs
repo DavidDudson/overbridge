@@ -1,15 +1,30 @@
 use ob_action::{DiffView, HeldMark, Tier};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
-use ob_gui_diff::{Findings, PrHead, RepoSection};
+use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
 use ob_gui_views::{Fetch as _, ReviewTarget};
-use ob_proto::gui::{FindingSeverity, HeldReview};
+use ob_proto::gui::{FindingSeverity, HeldReview, PrThreads};
+use serde::de::DeserializeOwned;
+
+use ob_gui_views::ActionCall;
 
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
 
-type Read = (ReviewTarget, Result<DiffView, String>);
+pub(crate) struct Ask {
+    pub(crate) title: &'static str,
+    pub(crate) confirm: &'static str,
+    pub(crate) said: String,
+    pub(crate) call: ActionCall,
+    pub(crate) replying: Option<String>,
+}
+
+type Read = (
+    ReviewTarget,
+    Result<DiffView, String>,
+    Result<PrThreads, String>,
+);
 
 pub(crate) struct DiffJob {
     ticket: u64,
@@ -40,11 +55,16 @@ fn path_of(target: &ReviewTarget, span: Span) -> String {
     }
 }
 
-fn read(daemon: Option<&Daemon>, target: &ReviewTarget, span: Span) -> Result<DiffView, String> {
+fn threads_path(target: &ReviewTarget) -> String {
+    format!(
+        "/view/pr-threads?repo={}&number={}",
+        target.repo, target.number
+    )
+}
+
+fn read<View: DeserializeOwned>(daemon: Option<&Daemon>, path: &str) -> Result<View, String> {
     let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
-    let body = daemon
-        .get(&path_of(target, span))
-        .map_err(|error| error.to_string())?;
+    let body = daemon.get(path).map_err(|error| error.to_string())?;
     serde_json::from_str(&body).map_err(|error| error.to_string())
 }
 
@@ -56,8 +76,9 @@ impl DiffJob {
                 .targets
                 .into_iter()
                 .map(|target| {
-                    let found = read(daemon, &target, self.span);
-                    (target, found)
+                    let found = read(daemon, &path_of(&target, self.span));
+                    let threads = read(daemon, &threads_path(&target));
+                    (target, found, threads)
                 })
                 .collect(),
         }
@@ -66,6 +87,7 @@ impl DiffJob {
 
 #[derive(Default)]
 pub(crate) struct ReviewDiff {
+    ask: Option<Ask>,
     targets: Vec<ReviewTarget>,
     ticket: u64,
     pane: Option<DiffPane>,
@@ -118,6 +140,28 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
         .collect();
 
     Findings::new(marks).in_repos(files)
+}
+
+fn threads_key(target: &ReviewTarget) -> String {
+    format!("{}#{}", target.repo, target.number)
+}
+
+fn shortfall(threads: &Result<PrThreads, String>) -> Option<String> {
+    match threads {
+        Ok(found) => found
+            .error
+            .as_ref()
+            .map(|error| format!("threads: {error}"))
+            .or_else(|| found.cut.then(|| "threads: not all were read".to_owned())),
+        Err(error) => Some(format!("threads: {error}")),
+    }
+}
+
+fn both(diff: Option<String>, threads: Option<String>) -> Option<String> {
+    match (diff, threads) {
+        (Some(diff), Some(threads)) => Some(format!("{diff} \u{b7} {threads}")),
+        (diff, threads) => diff.or(threads),
+    }
 }
 
 fn head_of(target: &ReviewTarget) -> PrHead {
@@ -205,8 +249,20 @@ impl ReviewDiff {
         let mut repos = Vec::new();
         let mut read = Vec::new();
         let mut sections = Vec::new();
-        for (target, found) in loaded.reads {
-            let parts = match found {
+        let mut threads = Vec::new();
+        let mut thread_repos = Vec::new();
+        for (target, found, said) in loaded.reads {
+            let key = threads_key(&target);
+            let mut short = shortfall(&said);
+            threads.extend(
+                said.into_iter()
+                    .flat_map(|said| said.threads)
+                    .map(|thread| Thread {
+                        repo: key.clone(),
+                        thread,
+                    }),
+            );
+            let mut parts: Vec<_> = match found {
                 Ok(view) => view
                     .repos
                     .into_iter()
@@ -214,6 +270,9 @@ impl ReviewDiff {
                     .collect(),
                 Err(error) => vec![(String::new(), None, Some(error))],
             };
+            if parts.is_empty() && short.is_some() {
+                parts.push((String::new(), None, None));
+            }
             for (diff, notes, error) in parts {
                 let (parsed, error) = match parse_diff(&diff) {
                     Ok(parsed) => (parsed, error),
@@ -222,6 +281,8 @@ impl ReviewDiff {
                 focus.extend(focus_of(&parsed, notes));
                 read.push((diff, error.clone()));
                 sections.push((target.repo.clone(), target.number, parsed.len()));
+                thread_repos.extend(std::iter::repeat_n(key.clone(), parsed.len()));
+                let error = both(error, short.take());
                 repos.push(RepoSection {
                     name: target.repo.clone(),
                     error,
@@ -246,6 +307,7 @@ impl ReviewDiff {
             pane.set_files(files, focus);
         }
         pane.set_repos(repos);
+        pane.set_threads(Threads::new(threads, thread_repos));
         self.read = read;
         self.sections = sections;
         true
@@ -285,6 +347,12 @@ impl ReviewDiff {
     pub(crate) fn key(&mut self, key: &Key) -> (bool, Option<String>) {
         let plain =
             !key.modifiers.contains(Modifiers::CTRL) && !key.modifiers.contains(Modifiers::ALT);
+        if self.writing()
+            && let Some(pane) = &mut self.pane
+        {
+            pane.key(key);
+            return (true, self.take_copy());
+        }
         let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
         if key.modifiers == Modifiers::NONE && key.name == "b" && self.scope().is_some() {
             self.span = match self.span {
@@ -295,6 +363,13 @@ impl ReviewDiff {
             return (true, None);
         }
         if !self.full {
+            if key.name == "h"
+                && key.modifiers == Modifiers::NONE
+                && let Some(pane) = &mut self.pane
+            {
+                pane.key(key);
+                return (true, None);
+            }
             self.full = toggles && self.pane.is_some();
             return (self.full, None);
         }
@@ -311,6 +386,28 @@ impl ReviewDiff {
         }
         let copied = self.take_copy();
         (used || plain, copied)
+    }
+
+    pub(crate) fn writing(&self) -> bool {
+        self.full && self.pane.as_ref().is_some_and(DiffPane::writing)
+    }
+
+    pub(crate) fn write(&mut self, name: &str, typed: Option<&str>) {
+        if let Some(pane) = &mut self.pane {
+            pane.write(name, typed);
+        }
+        self.take_copy();
+    }
+
+    pub(crate) fn wrote(&mut self, replied: Option<&str>) {
+        if let (Some(thread), Some(pane)) = (replied, &mut self.pane) {
+            pane.replied(thread);
+        }
+        self.stale();
+    }
+
+    pub(crate) const fn take_ask(&mut self) -> Option<Ask> {
+        self.ask.take()
     }
 
     pub(crate) fn pick(&mut self, pick: Pick) -> Option<String> {
@@ -337,6 +434,30 @@ impl ReviewDiff {
                 | Effect::Turn(_)
                 | Effect::Follow
                 | Effect::Edit { .. } => copied,
+                Effect::ThreadReply {
+                    thread,
+                    about,
+                    body,
+                } => {
+                    self.ask = Some(Ask {
+                        title: "Post this reply to GitHub?",
+                        confirm: "Post reply",
+                        call: ActionCall::thread_reply(&thread, &body),
+                        said: format!("{about}: {body}"),
+                        replying: Some(thread),
+                    });
+                    copied
+                }
+                Effect::ThreadResolve { thread, about } => {
+                    self.ask = Some(Ask {
+                        title: "Resolve this thread on GitHub?",
+                        confirm: "Resolve",
+                        call: ActionCall::thread_resolve(&thread),
+                        said: about,
+                        replying: None,
+                    });
+                    copied
+                }
             })
     }
 }
@@ -429,6 +550,12 @@ mod tests {
                 view(r#"{"repos":[]}"#),
                 Err("down".to_owned()),
             ])
+            .zip([
+                Ok(PrThreads::default()),
+                Ok(PrThreads::default()),
+                Ok(PrThreads::default()),
+            ])
+            .map(|((target, found), threads)| (target, found, threads))
             .collect();
 
         let loaded = ReadDiffs {
@@ -444,6 +571,36 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_thread_read_is_said_beside_a_failed_diff_read() {
+        let mut diff = ReviewDiff::default();
+        let job = diff
+            .want(vec![target("acme/api", 1, 1)])
+            .expect("a selection");
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![(
+                    target("acme/api", 1, 1),
+                    Err("no diff".to_owned()),
+                    Err("no threads".to_owned()),
+                )],
+            },
+            Theme::darcula()
+        ));
+        let pane = diff.pane().expect("a heading");
+        let said: Vec<_> = pane
+            .state()
+            .listed()
+            .into_iter()
+            .filter_map(|row| match row {
+                ListRow::Repo { error, .. } => error,
+                ListRow::File { .. } => None,
+            })
+            .collect();
+        assert_eq!(said, ["no diff \u{b7} threads: no threads"]);
+    }
+
+    #[test]
     fn a_read_of_a_left_selection_is_dropped_and_an_unchanged_one_is_not_reread() {
         let mut diff = ReviewDiff::default();
         let left = diff
@@ -454,7 +611,11 @@ mod tests {
 
         let late = ReadDiffs {
             ticket: left.ticket,
-            reads: vec![(target("acme/api", 1, 1), open("acme/api"))],
+            reads: vec![(
+                target("acme/api", 1, 1),
+                open("acme/api"),
+                Ok(PrThreads::default()),
+            )],
         };
 
         assert_eq!(
@@ -469,7 +630,7 @@ mod tests {
             .into_iter()
             .map(|target| {
                 let found = open(&target.repo);
-                (target, found)
+                (target, found, Ok(PrThreads::default()))
             })
             .collect();
         let loaded = ReadDiffs {
@@ -492,6 +653,39 @@ mod tests {
         diff.stale();
         assert!(diff.want(vec![failed]).is_some());
         assert!(diff.pane().is_some());
+    }
+
+    #[test]
+    fn threads_sit_on_their_own_pr_and_h_hides_them() {
+        let mut diff = ReviewDiff::default();
+        let targets = vec![target("acme/api", 1, 1), target("acme/web", 3, 2)];
+        let job = diff.want(targets.clone()).expect("a read is due");
+        let said: PrThreads = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-pr-threads.full.json"
+        ))
+        .expect("fixture");
+        let reads = targets
+            .into_iter()
+            .zip([Ok(PrThreads::default()), Ok(said)])
+            .map(|(target, threads)| {
+                let found = open(&target.repo);
+                (target, found, threads)
+            })
+            .collect();
+
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads,
+            },
+            Theme::darcula()
+        ));
+        let pane = diff.pane().expect("a read diff");
+        let shown = pane.state().layout().len();
+        pane.pick(Pick::Threads);
+        let hidden = pane.state().layout().len();
+
+        assert_eq!((shown - hidden, pane.state().threads_hidden()), (6, true));
     }
 
     #[test]

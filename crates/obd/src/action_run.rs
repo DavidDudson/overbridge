@@ -178,6 +178,36 @@ pub fn with_ship_requests(meta: PathBuf, inner: Runner) -> Runner {
     })
 }
 
+pub type ThreadWriter = Arc<dyn Fn(ThreadWrite<'_>) -> Result<(), String> + Send + Sync>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreadWrite<'a> {
+    Reply { thread: &'a str, body: &'a str },
+    Resolve { thread: &'a str },
+}
+
+#[must_use]
+pub fn with_thread_writes(writer: ThreadWriter, inner: Runner) -> Runner {
+    Arc::new(move |words, scene| {
+        let write = match words {
+            [name, thread, body] if name == ob_action::Action::ThreadReply.name() => {
+                ThreadWrite::Reply { thread, body }
+            }
+            [name, thread] if name == ob_action::Action::ThreadResolve.name() => {
+                ThreadWrite::Resolve { thread }
+            }
+            _ => return inner(words, scene),
+        };
+        let error = writer(write).err().unwrap_or_default();
+
+        Ran {
+            ok: error.is_empty(),
+            output: String::new(),
+            error,
+        }
+    })
+}
+
 #[must_use]
 pub fn with_binding_runs(root: PathBuf, own: Vec<String>, inner: Runner) -> Runner {
     Arc::new(move |words, scene| {
@@ -459,6 +489,34 @@ mod tests {
 
     fn parsed(reply: &Reply) -> Value {
         serde_json::from_str(&reply.body).unwrap()
+    }
+
+    #[test]
+    fn a_thread_write_reaches_the_writer_and_never_a_command() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&seen);
+        let writer: ThreadWriter = Arc::new(move |write| {
+            kept.lock().expect("lock").push(format!("{write:?}"));
+            Err("GitHub said no".to_owned())
+        });
+        let never: Runner = Arc::new(|words, _| panic!("ran a command: {words:?}"));
+        let runner = with_thread_writes(writer, never);
+        let words = ["thread-reply", "T1", "done"].map(str::to_owned);
+
+        let ran = runner(&words, &Scene::default());
+
+        assert_eq!(
+            (
+                ran.ok,
+                ran.error.as_str(),
+                seen.lock().expect("lock").clone()
+            ),
+            (
+                false,
+                "GitHub said no",
+                vec![r#"Reply { thread: "T1", body: "done" }"#.to_owned()]
+            )
+        );
     }
 
     #[test]

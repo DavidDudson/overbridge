@@ -6,6 +6,7 @@
 mod bound;
 mod call;
 mod config;
+mod epic_graph;
 mod epics;
 mod fetch;
 mod finish;
@@ -85,7 +86,7 @@ pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use work_detail::{DetailLine, WorkDetail};
-pub use work_graph::{EdgeKind, GraphEdge, GraphNode, WorkGraph};
+pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_picks::{Pick, Picks};
 pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};
