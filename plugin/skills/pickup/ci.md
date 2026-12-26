@@ -20,7 +20,11 @@ For each failing check, by class (`overbridge pr status` gives it):
 - **`fail`** (the log tail shows a merge conflict, type error or test failure from your change): fix it. For a conflict with its base or a fix it needs from there, use the `merge-main` skill on a normal PR. On a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Read the failing step from `overbridge pr context` (`--fresh` when its `head` is not your `git rev-parse HEAD`). For more, run `overbridge ci logs <repo> --pr <pr>` (trimmed, cached; `--tail <n>` for more lines, `--run <id>` for one run). Never run `gh run view --log-failed`.
 - **`infra`** (a timeout, a 5xx downloading a tool, a lost runner): rerun it with `overbridge ci rerun <repo> --pr <pr> --check <name>`. The budget is 2 reruns per check per commit, and the command refuses after that: then treat it as real and surface it.
 - **`cancel`** (a person or a newer push stopped the run): check the head SHA is current, then rerun it once with `overbridge ci rerun`. If it stays cancelled, surface it.
-- **Unrelated** (breakage already on the base, an outage affecting every PR): surface it to the user and don't chase it.
+- **Red on the base** (the check also fails on the base branch: the watch's task says so, or `gh run list -R <owner>/<repo> --branch <base> -L 5` shows it): never ask the user what to do, and never `overbridge start` a workspace for it. One workspace owns the fix, the one the watch routed, which `overbridge pr status` names as `mainFix`.
+  - `mainFix` is this workspace (the folder name): open a PR against the base with only the fix, and say so in your report.
+  - Otherwise, `mainFix` absent included: leave this PR alone for that check, resolve its task `skipped` naming the owner or "no owner yet", and say so in your report. Run `merge-main` once the base is green.
+  - Checks that fail for this branch's own reasons are still yours to fix.
+- **Unrelated** (an outage affecting every PR): surface it to the user and don't chase it.
 - A `fail` you judge a flake (it passes on a rerun): `overbridge ci rerun`, within the same budget.
 
 Then commit, push, and stop. Never declare the build green unless a read shows every non-gate check passed. When you stop after a push, say CI is left to the watch. Never rerun an approval gate hoping it turns green.
