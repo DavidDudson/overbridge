@@ -316,11 +316,54 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_automation::{AutomationSection, Outcome, Query};
+    use ob_sweep::ReviewFailure;
 
     #[test]
     fn a_dropped_approval_nobody_asked_about_opens_no_review() {
         assert!(!asked_of_me(&json!({ "reviewRequested": false })));
         assert!(asked_of_me(&json!({ "number": 1 })));
+    }
+
+    #[test]
+    fn a_review_tick_records_what_it_opened_and_what_failed() -> std::io::Result<()> {
+        let meta = tempfile::tempdir()?;
+        let log = Log::new(meta.path(), AutomationSection::default());
+        let report = ReviewReport {
+            opened: vec!["rv1".to_owned()],
+            failed: vec![ReviewFailure {
+                ws: "rv2".to_owned(),
+                error: "no tab".to_owned(),
+            }],
+            ..ReviewReport::default()
+        };
+
+        record(&log, &report);
+
+        let mut noted: Vec<_> = log
+            .page(&Query::default())
+            .entries
+            .into_iter()
+            .map(|entry| (entry.action, entry.outcome, entry.reason))
+            .collect();
+        noted.sort_by(|left, right| left.0.cmp(&right.0));
+        assert_eq!(
+            noted,
+            [
+                (
+                    "open".to_owned(),
+                    Outcome::Done,
+                    "a review was asked of you".to_owned()
+                ),
+                (
+                    "scan".to_owned(),
+                    Outcome::NoOp,
+                    "failed: no tab".to_owned()
+                ),
+            ]
+        );
+
+        Ok(())
     }
 
     #[test]
