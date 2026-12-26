@@ -196,19 +196,24 @@ fn cargo_jobs(cores: u64, heavy_max_parallel: u64) -> Option<u64> {
 }
 
 /// The jobs a run shares with the other checks: only for a heavy cargo run whose caller brings no
-/// jobserver of its own.
+/// jobserver and no job count of its own, as cargo drops its own count for an inherited jobserver.
 fn shared_jobs(
     budget: u64,
     cargo: bool,
+    argv: &[String],
     meta: &Path,
     vars: &dyn Fn(&str) -> Option<String>,
 ) -> Option<Jobs> {
     let inherited = ["CARGO_MAKEFLAGS", "MAKEFLAGS"]
         .iter()
         .any(|key| vars(key).is_some_and(|flags| flags.contains("--jobserver")));
+    let counted = set(vars, "CARGO_BUILD_JOBS")
+        || argv
+            .iter()
+            .any(|arg| arg.starts_with("-j") || arg.starts_with("--jobs"));
     let budget = usize::try_from(budget).ok().filter(|count| *count > 0)?;
 
-    (cargo && !inherited).then(|| Jobs {
+    (cargo && !inherited && !counted).then(|| Jobs {
         dir: meta.join("jobserver"),
         budget,
     })

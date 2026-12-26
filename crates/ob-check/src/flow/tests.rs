@@ -61,18 +61,22 @@ fn knows_cargo_commands(#[case] command: &str, #[case] cargo: bool) {
 }
 
 #[rstest]
-#[case::a_cargo_run_shares(28, true, &[], Some(28))]
-#[case::another_tool_does_not(28, false, &[], None)]
-#[case::zero_turns_it_off(0, true, &[], None)]
-#[case::a_callers_jobserver_stays(28, true, &[("MAKEFLAGS", "-j --jobserver-auth=3,4")], None)]
-#[case::plain_make_flags_do_not_count(28, true, &[("MAKEFLAGS", "-s")], Some(28))]
+#[case::a_cargo_run_shares(28, true, "cargo build", &[], Some(28))]
+#[case::another_tool_does_not(28, false, "nx build", &[], None)]
+#[case::zero_turns_it_off(0, true, "cargo build", &[], None)]
+#[case::a_callers_jobserver_stays(28, true, "cargo build", &[("MAKEFLAGS", "-j --jobserver-auth=3,4")], None)]
+#[case::plain_make_flags_do_not_count(28, true, "cargo build", &[("MAKEFLAGS", "-s")], Some(28))]
+#[case::a_callers_job_count_stays(28, true, "cargo build", &[("CARGO_BUILD_JOBS", "2")], None)]
+#[case::a_jobs_flag_stays(28, true, "cargo build -j2", &[], None)]
+#[case::a_long_jobs_flag_stays(28, true, "cargo build --jobs=2", &[], None)]
 fn shares_jobs_with_cargo_runs(
     #[case] budget: u64,
     #[case] cargo: bool,
+    #[case] command: &str,
     #[case] env: &[(&str, &str)],
     #[case] want: Option<usize>,
 ) {
-    let jobs = shared_jobs(budget, cargo, Path::new("/m"), &vars(env));
+    let jobs = shared_jobs(budget, cargo, &words(command), Path::new("/m"), &vars(env));
 
     assert_eq!(jobs.map(|jobs| jobs.budget), want);
 }
