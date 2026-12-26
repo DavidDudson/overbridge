@@ -10,6 +10,104 @@ struct Change<'diff> {
     ends_file: bool,
 }
 
+#[derive(Default)]
+struct Around<'diff> {
+    before: Vec<&'diff str>,
+    after: Vec<&'diff str>,
+}
+
+impl Around<'_> {
+    fn same_place(&self, other: &Self) -> bool {
+        let same = |mine: &[&str], theirs: &[&str]| {
+            mine.is_empty() == theirs.is_empty()
+                && mine.iter().zip(theirs).all(|(left, right)| left == right)
+        };
+        same(&self.before, &other.before) || same(&self.after, &other.after)
+    }
+}
+
+fn context<'diff>(lines: impl Iterator<Item = &'diff str>) -> Vec<&'diff str> {
+    lines.map_while(|line| line.strip_prefix(' ')).collect()
+}
+
+fn is_change(line: &str) -> bool {
+    line.starts_with(['+', '-'])
+}
+
+fn around_at<'diff>(lines: &[&'diff str], at: usize) -> Around<'diff> {
+    let (head, tail) = lines.split_at(at);
+    Around {
+        before: context(
+            head.iter()
+                .rev()
+                .copied()
+                .skip_while(|line| is_change(line)),
+        ),
+        after: context(tail.iter().copied().skip_while(|line| is_change(line))),
+    }
+}
+
+fn around(hunk: &str) -> Vec<Around<'_>> {
+    let lines: Vec<&str> = hunk
+        .lines()
+        .skip(1)
+        .filter(|line| !line.starts_with('\\'))
+        .collect();
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| is_change(line))
+        .map(|(at, _)| around_at(&lines, at))
+        .collect()
+}
+
+#[derive(Default)]
+struct Base<'diff> {
+    lines: BTreeMap<&'diff str, BTreeMap<&'diff str, usize>>,
+    renames: BTreeMap<&'diff str, &'diff str>,
+}
+
+impl<'diff> Base<'diff> {
+    fn read(moved: &'diff str) -> Self {
+        files(moved)
+            .into_iter()
+            .fold(Self::default(), |mut base, (path, file)| {
+                if let Some(from) = file.renamed_from() {
+                    base.renames.insert(from, path);
+                }
+                let lines = file.changes().into_iter().fold(
+                    BTreeMap::new(),
+                    |mut counts: BTreeMap<_, usize>, change| {
+                        let count = counts.entry(change.line).or_default();
+                        *count = count.saturating_add(1);
+                        counts
+                    },
+                );
+                base.lines.insert(path, lines);
+                base
+            })
+    }
+
+    fn absorbed(
+        &self,
+        path: &str,
+        changes: &[Change<'_>],
+        matched: &BTreeSet<usize>,
+    ) -> BTreeSet<usize> {
+        let mut left = self.lines.get(path).cloned().unwrap_or_default();
+        changes
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| !matched.contains(at))
+            .filter_map(|(at, change)| {
+                let count = left.get_mut(change.line)?;
+                *count = count.checked_sub(1)?;
+                Some(at)
+            })
+            .collect()
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Fate {
     Keep,
@@ -39,10 +137,28 @@ impl<'diff> FileDiff<'diff> {
             .collect()
     }
 
+    fn around(&self) -> Vec<Around<'diff>> {
+        self.hunks.iter().flat_map(|hunk| around(hunk)).collect()
+    }
+
+    fn renamed_from(&self) -> Option<&'diff str> {
+        self.header
+            .lines()
+            .find_map(|line| line.strip_prefix("rename from "))
+    }
+
     fn status(&self) -> impl Iterator<Item = &'diff str> {
         self.header
             .lines()
             .filter(|line| !line.starts_with("index "))
+    }
+
+    fn modes(&self) -> impl Iterator<Item = &'diff str> {
+        self.status().filter(|line| {
+            !["diff --git ", "--- ", "+++ "]
+                .iter()
+                .any(|path| line.starts_with(path))
+        })
     }
 
     fn blob(&self) -> Option<&'diff str> {
@@ -159,39 +275,64 @@ fn rewrite<'diff>(
         .collect()
 }
 
-fn between(path_header: &str, approved: &FileDiff<'_>, now: &FileDiff<'_>) -> Option<String> {
+struct Pairing {
+    matched: BTreeSet<usize>,
+    seen: BTreeSet<usize>,
+    replaced: BTreeMap<usize, Vec<usize>>,
+}
+
+fn pair(approved: &FileDiff<'_>, now: &FileDiff<'_>) -> Pairing {
     let (old, new) = (approved.changes(), now.changes());
-    let mut seen = BTreeSet::new();
-    let mut gone = BTreeSet::new();
-    let mut matched = BTreeSet::new();
-    let mut replaced = BTreeMap::new();
-    for op in capture_diff_slices(Algorithm::Myers, &old, &new) {
-        match op {
-            DiffOp::Equal {
-                old_index,
-                new_index,
-                len,
-            } => {
-                matched.extend(old_index..old_index.saturating_add(len));
-                seen.extend(new_index..new_index.saturating_add(len));
-            }
-            DiffOp::Delete {
-                old_index, old_len, ..
-            } => gone.extend(old_index..old_index.saturating_add(old_len)),
-            DiffOp::Replace {
-                old_index,
-                old_len,
-                new_index,
-                ..
-            } => {
-                let lines = old.iter().skip(old_index).take(old_len).copied();
-                replaced.insert(new_index, lines.collect::<Vec<_>>());
-            }
-            DiffOp::Insert { .. } => {}
-        }
+    let (old_around, new_around) = (approved.around(), now.around());
+    let ops = capture_diff_slices(Algorithm::Myers, &old, &new);
+    let (matched, seen) = ops
+        .iter()
+        .filter(|op| matches!(op, DiffOp::Equal { .. }))
+        .flat_map(|op| op.old_range().zip(op.new_range()))
+        .filter(|&(was, is)| {
+            old_around
+                .get(was)
+                .zip(new_around.get(is))
+                .is_some_and(|(was, is)| was.same_place(is))
+        })
+        .unzip();
+    let replaced = ops
+        .iter()
+        .filter(|op| matches!(op, DiffOp::Replace { .. }))
+        .map(|op| (op.new_range().start, op.old_range().collect()))
+        .collect();
+    Pairing {
+        matched,
+        seen,
+        replaced,
     }
+}
+
+fn between(
+    path: &str,
+    approved: &FileDiff<'_>,
+    now: &FileDiff<'_>,
+    base: &Base<'_>,
+) -> Option<String> {
+    let (old, new) = (approved.changes(), now.changes());
+    let Pairing {
+        matched,
+        seen,
+        mut replaced,
+    } = pair(approved, now);
+    let absorbed = base.absorbed(path, &old, &matched);
+    let inline: BTreeSet<usize> = replaced.values().flatten().copied().collect();
+    let gone: BTreeSet<usize> = (0..old.len())
+        .filter(|at| !matched.contains(at) && !absorbed.contains(at) && !inline.contains(at))
+        .collect();
     let now_edits = (0..new.len()).map(|at| Edit {
-        before: replaced.remove(&at).unwrap_or_default(),
+        before: replaced
+            .remove(&at)
+            .into_iter()
+            .flatten()
+            .filter(|was| !matched.contains(was) && !absorbed.contains(was))
+            .filter_map(|was| old.get(was).copied())
+            .collect(),
         fate: if seen.contains(&at) {
             Fate::Context
         } else {
@@ -202,7 +343,7 @@ fn between(path_header: &str, approved: &FileDiff<'_>, now: &FileDiff<'_>) -> Op
         before: Vec::new(),
         fate: if gone.contains(&at) {
             Fate::Invert
-        } else if matched.contains(&at) {
+        } else if matched.contains(&at) || absorbed.contains(&at) {
             Fate::Context
         } else {
             Fate::Hide
@@ -214,12 +355,12 @@ fn between(path_header: &str, approved: &FileDiff<'_>, now: &FileDiff<'_>) -> Op
     }
     hunks.sort_by_key(|(start, _)| *start);
 
-    let same_status = approved.status().eq(now.status());
+    let same_status = approved.modes().eq(now.modes());
     let hunkless = approved.hunks.is_empty() && now.hunks.is_empty();
     let header = match (same_status, hunkless) {
         (true, true) if approved.blob() == now.blob() => return None,
         (true, false) if hunks.is_empty() => return None,
-        (true, false) => format!("{path_header}\n"),
+        (true, false) => format!("{}\n", now.header.lines().next()?),
         _ => now.header.to_owned(),
     };
     Some(
@@ -246,43 +387,68 @@ fn undone_status(line: &str) -> Option<String> {
     })
 }
 
-fn undone(approved: &FileDiff<'_>) -> String {
-    let edits = approved.changes().into_iter().map(|_| Edit {
+fn undone(path: &str, approved: &FileDiff<'_>, base: &Base<'_>) -> Option<String> {
+    let changes = approved.changes();
+    let absorbed = base.absorbed(path, &changes, &BTreeSet::new());
+    let edits = (0..changes.len()).map(|at| Edit {
         before: Vec::new(),
-        fate: Fate::Invert,
+        fate: if absorbed.contains(&at) {
+            Fate::Context
+        } else {
+            Fate::Invert
+        },
     });
-    approved
-        .status()
-        .filter_map(undone_status)
-        .chain(
-            rewrite(&approved.hunks, edits)
-                .into_iter()
-                .map(|(_, hunk)| hunk),
-        )
-        .collect()
+    let hunks = rewrite(&approved.hunks, edits);
+    if hunks.is_empty() && !changes.is_empty() {
+        return None;
+    }
+    Some(
+        approved
+            .status()
+            .filter_map(undone_status)
+            .chain(hunks.into_iter().map(|(_, hunk)| hunk))
+            .collect(),
+    )
 }
 
-pub(crate) fn interdiff(approved: &str, now: &str) -> String {
-    let approved = files(approved);
+pub(crate) fn interdiff(approved: &str, now: &str, moved_base: &str) -> String {
+    let base = Base::read(moved_base);
+    let approved: BTreeMap<&str, FileDiff<'_>> = files(approved)
+        .into_iter()
+        .map(|(path, file)| (base.renames.get(path).copied().unwrap_or(path), file))
+        .collect();
     let now = files(now);
-    let mut left: BTreeMap<&str, &FileDiff<'_>> =
-        approved.iter().map(|(path, file)| (*path, file)).collect();
-    let kept: String = now
+    let renamed: BTreeMap<&str, &str> = approved
         .iter()
-        .filter_map(|(path, file)| match left.remove(path) {
-            Some(before) => between(file.header.lines().next()?, before, file),
-            None => Some(
-                std::iter::once(file.header)
-                    .chain(file.hunks.iter().copied())
-                    .collect(),
-            ),
+        .filter_map(|(path, file)| Some((file.renamed_from()?, *path)))
+        .collect();
+    let paired: Vec<_> = now
+        .iter()
+        .map(|(path, file)| {
+            let was = [Some(*path), file.renamed_from(), renamed.get(path).copied()]
+                .into_iter()
+                .flatten()
+                .find(|was| approved.contains_key(was));
+            (*path, was, file)
         })
         .collect();
+    let used: BTreeSet<&str> = paired.iter().filter_map(|(_, was, _)| *was).collect();
+    let verbatim = |file: &FileDiff<'_>| -> String {
+        std::iter::once(file.header)
+            .chain(file.hunks.iter().copied())
+            .collect()
+    };
+    let kept = paired.iter().filter_map(|(path, was, file)| {
+        was.and_then(|was| approved.get(was)).map_or_else(
+            || Some(verbatim(file)),
+            |before| between(path, before, file, &base),
+        )
+    });
     let dropped = approved
         .iter()
-        .filter(|(path, _)| left.contains_key(path))
-        .map(|(_, file)| undone(file));
-    std::iter::once(kept).chain(dropped).collect()
+        .filter(|(path, _)| !used.contains(*path))
+        .filter_map(|(path, file)| undone(path, file, &base));
+    kept.chain(dropped).collect()
 }
 
 #[cfg(test)]
@@ -333,6 +499,40 @@ mod tests {
         #[case] now: &str,
         #[case] want: &str,
     ) {
-        assert_eq!(interdiff(approved, now), want);
+        assert_eq!(interdiff(approved, now, ""), want);
+    }
+
+    #[rstest]
+    #[case::a_line_moved_within_the_file(
+        "diff --git a/x b/x\n@@ -1,2 +1,3 @@\n fn f() {\n+check();\n }\n",
+        "diff --git a/x b/x\n@@ -5,2 +5,3 @@\n fn g() {\n+check();\n } // g\n",
+        "",
+        "diff --git a/x b/x\n@@ -1,3 +1,2 @@\n fn f() {\n-check();\n }\n@@ -5,2 +5,3 @@\n fn g() {\n+check();\n } // g\n"
+    )]
+    #[case::the_base_absorbed_an_approved_line(
+        "diff --git a/x b/x\n@@ -1 +1,3 @@\n keep\n+one\n+two\n",
+        "diff --git a/x b/x\n@@ -1,2 +1,3 @@\n keep\n one\n+two\n",
+        "diff --git a/x b/x\n@@ -1 +1,2 @@\n keep\n+one\n",
+        ""
+    )]
+    #[case::the_base_absorbed_a_whole_file(
+        "diff --git a/n b/n\nnew file mode 100644\n@@ -0,0 +1 @@\n+n\n",
+        "",
+        "diff --git a/n b/n\nnew file mode 100644\n@@ -0,0 +1 @@\n+n\n",
+        ""
+    )]
+    #[case::the_base_renamed_the_file(
+        "diff --git a/a b/a\n@@ -1 +1,2 @@\n keep\n+one\n",
+        "diff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1 +1,2 @@\n keep\n+one\n",
+        "diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n",
+        ""
+    )]
+    fn a_rewrite_is_judged_by_place_and_by_what_the_base_took(
+        #[case] approved: &str,
+        #[case] now: &str,
+        #[case] moved_base: &str,
+        #[case] want: &str,
+    ) {
+        assert_eq!(interdiff(approved, now, moved_base), want);
     }
 }

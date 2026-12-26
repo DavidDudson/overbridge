@@ -66,10 +66,29 @@ pub async fn open_pr_diff(
         .unwrap_or_default();
     let approved = compare(client, repo, base, since).await?;
     if is_rewritten(client, repo, since, head).await? {
-        return Ok(Some(interdiff(&approved, &whole)));
+        let moved = moved_base(client, repo, base, since).await?;
+        return Ok(Some(interdiff(&approved, &whole, &moved)));
     }
     let new = compare(client, repo, since, head).await?;
     Ok(Some(of_the_pr(&new, &whole, &approved)))
+}
+
+async fn moved_base(
+    client: &GhClient,
+    repo: &str,
+    base: &str,
+    since: &str,
+) -> Result<String, GhError> {
+    let path = format!("/repos/{repo}/compare/{base}...{since}");
+    let found = ok(client.rest_get(&path, &[], false).await?)?;
+    let found = serde_json::from_str::<Value>(&found).unwrap_or_default();
+    match found
+        .pointer("/merge_base_commit/sha")
+        .and_then(Value::as_str)
+    {
+        Some(fork) if fork != base && is_commit(fork) => compare(client, repo, fork, base).await,
+        _ => Ok(String::new()),
+    }
 }
 
 async fn is_rewritten(
@@ -209,6 +228,9 @@ mod tests {
                 "diff --git a/x b/x\n@@ -1 +1,3 @@\n+one\n+two\n\
                  diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n",
             ),
+            ("/repos/acme/app/compare/c3...a1", false) => {
+                Reply::json(200, r#"{"merge_base_commit":{"sha":"c3"}}"#)
+            }
             ("/repos/acme/app/compare/c3...a1", true) => Reply::json(
                 200,
                 "diff --git a/x b/x\n@@ -1 +1,2 @@\n+one\n\
@@ -304,7 +326,7 @@ mod tests {
                      diff --git a/gone b/gone\n@@ -1,1 +1,0 @@\n-fix\n"
                         .to_owned()
                 )),
-                4
+                5
             )
         );
     }
