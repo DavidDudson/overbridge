@@ -10,7 +10,7 @@ use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
 use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection, Risks, Trail};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
-use ob_gui_views::{ActionCall, Fetch as _, send_call};
+use ob_gui_views::{ActionCall, send_call};
 use ob_proto::gui::{DiffNotes, Risk};
 
 use crate::actions::{Actions, Pending};
@@ -101,14 +101,13 @@ impl Loader {
     pub(crate) fn load(&self) -> Result<Loaded, String> {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let turn = self.at.map_or_else(String::new, |at| format!("&at={at}"));
-        let body = daemon
-            .get(&format!(
+        let view: DiffView = daemon
+            .view(&format!(
                 "/view/diff/{}?scope={}{turn}",
                 self.ws,
                 self.scope.word()
             ))
             .map_err(|error| hinted(&error))?;
-        let view: DiffView = serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
         let mut focus = Vec::new();
         let mut repos = Vec::new();

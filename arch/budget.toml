@@ -11,7 +11,7 @@ time-mode = "report"
 # The cap leaves room for a few small crates, not a framework.
 # Measured: 263 (255 before ob-pty, ob-turn and guard) on 2026-12-15; 273 on 2026-12-22 (sha2 0.11, syn 3, toml 1).
 # 275: gix 0.90 (#1962) adds two crates and swaps maybe-async for gix-macros.
-max-unique-crates = 277
+max-unique-crates = 289
 
 # Clean `cargo check --workspace --all-targets`: median of the runs, in seconds (7.9 s on a local 16-thread machine,
 # 2026-12-15; a CI runner is slower).
@@ -20,11 +20,15 @@ tolerance-percent = 50
 
 # The only proc-macro crates allowed in the graph. A new one costs a `syn` build of its own.
 proc-macro-allow = [
+  "bytecheck_derive",
   "clap_derive",
   "displaydoc",
   "gix-macros",
   "multiversion_no_op",
+  "munge_macro",
+  "ptr_meta_derive",
   "ref-cast-impl",
+  "rkyv_derive",
   "rstest_macros",
   "rustversion",
   "schemars_derive",
@@ -54,17 +58,18 @@ crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
 # paste.
 # 545 (#1950). The cap includes gpui's test-support for ob-gui's window tests (dev-only: proptest, criterion and theirs;
 # one proc-macro, proptest-macro).
-max-unique-crates = 545
+max-unique-crates = 557
 proc-macro-allow = [
   "async-recursion",
   "async-trait",
+  "bytecheck_derive",
   "bytemuck_derive",
   "const-random-macro",
   "derive_more-impl",
   "displaydoc",
   "document-features",
-  "enumflags2_derive",
   "enum-iterator-derive",
+  "enumflags2_derive",
   "enumn",
   "futures-macro",
   "gpui-component-macros",
@@ -74,13 +79,16 @@ proc-macro-allow = [
   "macro_rules_attribute-proc_macro",
   "multiversion-macros",
   "multiversion_no_op",
+  "munge_macro",
   "paste",
   "pastey",
   "phf_macros",
   "pin-project-internal",
   "profiling-procmacros",
   "proptest-macro",
+  "ptr_meta_derive",
   "ref-cast-impl",
+  "rkyv_derive",
   "rust-i18n-macro",
   "rustversion",
   "schemars_derive",

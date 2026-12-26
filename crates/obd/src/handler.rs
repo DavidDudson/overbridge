@@ -38,7 +38,7 @@ use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
-use crate::version::{BuildId, PROTOCOL, parse_build_time, should_replace};
+use crate::version::{BuildId, PROTOCOL, should_replace};
 use crate::view_run::{ViewHandle, view_of};
 use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
@@ -112,6 +112,10 @@ impl Core {
     #[must_use]
     pub(crate) const fn upstream(&self) -> Option<&Upstream> {
         self.upstream.as_ref()
+    }
+
+    pub(crate) fn stamp(&self) -> Option<String> {
+        self.id.stamp()
     }
 
     #[must_use]
@@ -557,7 +561,7 @@ fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     {
         let client = BuildId {
             version: theirs.to_owned(),
-            build_time: parse_build_time(header(headers, BUILD_HEADER)),
+            build_time: BuildId::parse_time(header(headers, BUILD_HEADER)),
         };
         if should_replace(&client, &core.id) {
             core.drain();
