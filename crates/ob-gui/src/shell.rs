@@ -29,8 +29,8 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, DiffTarget, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent,
-    ViewLine, cleanup_call, start_call, std_duration,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent, ViewLine,
+    cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -1128,8 +1128,14 @@ impl Shell {
     ) {
         match intent {
             TurnsIntent::Diff(target) => {
+                let file = (target.repo.as_str(), target.path.as_str());
                 self.focus_turns(false);
-                self.show_turn_diff(&target);
+                self.show_turn_diff(&target.ws, target.turn_at, Some(file));
+                window.focus(&self.focus, cx);
+            }
+            TurnsIntent::Turn { ws, turn_at } => {
+                self.focus_turns(false);
+                self.show_turn_diff(&ws, turn_at, None);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Edit(target) => {
@@ -1166,22 +1172,21 @@ impl Shell {
     }
 
     /// Only when the focused tab is that workspace's.
-    fn show_turn_diff(&mut self, target: &DiffTarget) {
+    fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
         if self.diff_on_screen().is_none() {
             self.flip_diff();
         }
-        if self.diff_on_screen().as_deref() == Some(target.ws.as_str()) {
-            self.diff_column.focus(&target.ws);
-            self.diffs.ensure(&target.ws);
-            let file = (target.repo.as_str(), target.path.as_str());
+        if self.diff_on_screen().as_deref() == Some(ws) {
+            self.diff_column.focus(ws);
+            self.diffs.ensure(ws);
             self.switch_error = self
                 .diffs
-                .show_turn(&target.ws, target.turn_at, file)
+                .show_turn(ws, turn_at, file)
                 .err()
-                .map(|message| (target.ws.clone(), message));
+                .map(|message| (ws.to_owned(), message));
         }
     }
 
