@@ -1109,6 +1109,25 @@
     },
     {
       "positionals": [],
+      "flags": [
+        {
+          "name": "ws",
+          "description": "Workspace to check; default: this one",
+          "type": "string",
+          "example": "my-workspace"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "local_review_status",
+      "cli": [
+        "local-review",
+        "status"
+      ],
+      "description": "Say whether the user's Local review tab lists this workspace and, if not, why. Use it when a marked workspace is missing from the tab."
+    },
+    {
+      "positionals": [],
       "flags": [],
       "readOnly": false,
       "scope": "workspace",

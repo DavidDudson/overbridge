@@ -56,6 +56,7 @@ ob-history-native = { path = "../ob-history-native" }
 ob-task = { path = "../ob-task" }
 ob-analytics = { path = "../ob-analytics" }
 ob-job = { path = "../ob-job" }
+ob-localreview = { path = "../ob-localreview" }
 ob-launch = { path = "../ob-launch" }
 ob-lsp = { path = "../ob-lsp" }
 ob-meter = { path = "../ob-meter" }

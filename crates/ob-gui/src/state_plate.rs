@@ -22,14 +22,15 @@ pub(crate) enum PlateState {
     Conflict,
     Ready,
     BurningTokens,
-    Waiting,
+    WaitingOnChecks,
+    WaitingOnOthers,
     Idle,
     Done,
     Iceboxed,
 }
 
 impl PlateState {
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Comments,
         Self::Input,
         Self::Plan,
@@ -40,7 +41,8 @@ impl PlateState {
         Self::Conflict,
         Self::Ready,
         Self::BurningTokens,
-        Self::Waiting,
+        Self::WaitingOnChecks,
+        Self::WaitingOnOthers,
         Self::Idle,
         Self::Done,
         Self::Iceboxed,
@@ -58,7 +60,8 @@ impl PlateState {
             Group::Conflict => Self::Conflict,
             Group::ChangesRequested => Self::Changes,
             Group::BurningTokens => Self::BurningTokens,
-            Group::WaitingOnChecks | Group::WaitingOnOthers => Self::Waiting,
+            Group::WaitingOnChecks => Self::WaitingOnChecks,
+            Group::WaitingOnOthers => Self::WaitingOnOthers,
             Group::Idle => Self::Idle,
             Group::Done => Self::Done,
             Group::Iceboxed => Self::Iceboxed,
@@ -75,10 +78,12 @@ impl PlateState {
             Self::Stuck => Lucide::OctagonAlert,
             Self::CiFailing => Lucide::CircleX,
             Self::Conflict => Lucide::TriangleAlert,
-            Self::Ready | Self::Done => Lucide::Check,
+            Self::Ready => Lucide::Check,
             Self::BurningTokens => Lucide::Loader,
-            Self::Waiting => Lucide::Clock,
+            Self::WaitingOnChecks => Lucide::Hourglass,
+            Self::WaitingOnOthers => Lucide::Users,
             Self::Idle => Lucide::Minus,
+            Self::Done => Lucide::Archive,
             Self::Iceboxed => Lucide::Asterisk,
         }
     }
@@ -91,14 +96,18 @@ impl PlateState {
             Self::Stuck | Self::CiFailing | Self::Conflict => Token::StatusFailed,
             Self::Ready => Token::StageMergeable,
             Self::BurningTokens => Token::StatusRunning,
-            Self::Waiting | Self::Idle | Self::Done | Self::Iceboxed => Token::Edge,
+            Self::WaitingOnChecks
+            | Self::WaitingOnOthers
+            | Self::Idle
+            | Self::Done
+            | Self::Iceboxed => Token::Edge,
         }
     }
 
     /// Takes the outline's colour, except where the outline is the plain edge.
     pub(crate) const fn ink(self) -> Token {
         match self {
-            Self::Waiting => Token::InkBright,
+            Self::WaitingOnChecks | Self::WaitingOnOthers => Token::InkBright,
             Self::Idle | Self::Done | Self::Iceboxed => Token::InkMuted,
             Self::Comments
             | Self::Input
@@ -205,13 +214,25 @@ mod tests {
                 State::Conflict,
                 State::Changes,
                 State::BurningTokens,
-                State::Waiting,
-                State::Waiting,
+                State::WaitingOnChecks,
+                State::WaitingOnOthers,
                 State::Idle,
                 State::Done,
                 State::Iceboxed,
             ]
         );
+    }
+
+    #[test]
+    fn every_sidebar_group_has_its_own_icon() {
+        let icons = Group::ALL.map(|group| PlateState::of(group).icon());
+        let shared: Vec<_> = Group::ALL
+            .iter()
+            .zip(icons)
+            .filter(|(_, icon)| icons.iter().filter(|other| *other == icon).count() > 1)
+            .collect();
+
+        assert_eq!(shared, []);
     }
 
     #[test]
@@ -236,9 +257,10 @@ mod tests {
             (State::Conflict, Draw::TriangleAlert, BROKEN, false),
             (State::Ready, Draw::Check, READY, false),
             (State::BurningTokens, Draw::Loader, RUNNING, false),
-            (State::Waiting, Draw::Clock, WAITING, false),
+            (State::WaitingOnChecks, Draw::Hourglass, WAITING, false),
+            (State::WaitingOnOthers, Draw::Users, WAITING, false),
             (State::Idle, Draw::Minus, QUIET, false),
-            (State::Done, Draw::Check, QUIET, false),
+            (State::Done, Draw::Archive, QUIET, false),
             (State::Iceboxed, Draw::Asterisk, QUIET, true),
         ];
         let shown = PlateState::ALL.map(|state| {

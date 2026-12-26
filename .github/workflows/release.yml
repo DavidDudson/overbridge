@@ -64,52 +64,18 @@ jobs:
         include:
           - { target: x86_64-linux, os: ubuntu-latest }
           - { target: aarch64-linux, os: ubuntu-24.04-arm }
-          - { target: aarch64-darwin, os: macos-latest }
     permissions:
       contents: read
-      id-token: write # the provenance attestation is signed with this job's OIDC identity
+      # The provenance attestation is signed with this job's OIDC identity.
+      id-token: write
       attestations: write
     env:
       VERSION: v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: ./.github/actions/package
         with:
-          save-if: false # published binaries never come from a cache this job wrote
-      - name: Set the version
-        shell: bash
-        run: cargo run --locked -q -p xtask -- version-set "${VERSION#v}"
-      - name: Build
-        shell: bash
-        run: |
-          OVERBRIDGE_VERSION="$VERSION" OVERBRIDGE_BUILD_TIME="$(git show -s --format=%ct HEAD)" \
-            cargo build --release --locked -p ob -p obd -p ob-hook
-      - name: Check the binaries report the version
-        shell: bash
-        run: cargo run --locked -q -p xtask -- version-check target/release/ob target/release/obd
-      - name: Package
-        shell: bash
-        run: |
-          name="overbridge-$VERSION-${{ matrix.target }}"
-          mkdir "$name"
-          cp target/release/ob target/release/obd target/release/ob-hook "$name"/
-          # The plugins and bundled mods the binaries load, found at share/overbridge beside them.
-          mkdir -p "$name/share/overbridge"
-          cp -r .claude-plugin plugin plugin-review mods config.schema.json overbridge.schema.json "$name/share/overbridge/"
-          tar -czf "$name.tar.gz" "$name"
-          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
-      - name: Attest provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: overbridge-*.tar.gz
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.target }}
-          path: |
-            overbridge-*.tar.gz
-            overbridge-*.tar.gz.sha256
-          if-no-files-found: error
+          target: ${{ matrix.target }}
 
   publish:
     needs: [version, build]
@@ -146,7 +112,7 @@ jobs:
           sha=$(git rev-parse HEAD)
           git push -qf origin "HEAD:refs/heads/release-tmp/$tag"
           trap 'git push -q origin ":refs/heads/release-tmp/$tag"' EXIT
-          # A draft has no tag: it goes public, and the tag appears, only once every asset is attached.
+          # A draft has no tag: it goes public, and the tag appears, only once the Linux assets are attached.
           gh release create "$tag" "$ASSETS"/*.tar.gz "$ASSETS"/*.sha256 --repo "$GITHUB_REPOSITORY" \
             --target "$sha" --generate-notes --notes-start-tag "$LAST" "${flags[@]}" --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
@@ -166,44 +132,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
 
-  # Commits the release's formula to the Homebrew tap. Skipped until the tap exists and HOMEBREW_TAP_TOKEN
-  # (a fine-grained token with contents:write on the tap repo only) is set, so a release never fails without it.
-  tap:
+  mac:
     needs: [version, publish]
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
-      contents: read
-    env:
-      TAP: DavidDudson/homebrew-tap
-      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      actions: write
     steps:
-      - if: env.TAP_TOKEN == ''
-        run: echo "::notice::HOMEBREW_TAP_TOKEN is not set; the formula was not updated"
-      - if: env.TAP_TOKEN != ''
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: env.TAP_TOKEN != ''
-        name: Update the formula
+      - name: Build and attach the Mac assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          mkdir sums
-          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir sums
-          # Verify the archives' attestations before their checksums reach the formula.
-          for target in x86_64-linux aarch64-linux aarch64-darwin; do
-            archive="overbridge-v$VERSION-$target.tar.gz"
-            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$archive" --dir sums
-            gh attestation verify "sums/$archive" --repo "$GITHUB_REPOSITORY"
-            (cd sums && shasum -a 256 -c "$archive.sha256")
-          done
-          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/$TAP.git" tap
-          mkdir -p tap/Formula
-          .github/scripts/render-formula.sh "$VERSION" sums > tap/Formula/overbridge.rb
-          cd tap
-          git add Formula/overbridge.rb
-          if git diff --cached --quiet; then echo "formula already at v$VERSION"; exit 0; fi
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
-            commit -m "overbridge $VERSION"
-          git push
+        run: gh workflow run release-mac.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"

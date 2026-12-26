@@ -90,6 +90,9 @@ pub const PROPOSE_UI: &[Ported] = ob_propose_ui::ROUTES;
 /// Run with stdout, stderr and exit code: `mods` and `upgrade`.
 pub const MODS: &[Ported] = ob_mods::ROUTES;
 
+/// Run with stdout, stderr and exit code.
+pub const MIGRATE: &[Ported] = ob_migrate::ROUTES;
+
 /// The daemon-owned commands, run with stdout, stderr and exit code: `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
@@ -262,6 +265,14 @@ mod tests {
     #[case(&["upgraded"], Route::External)]
     fn mods_and_upgrade_are_served_by_ob_mods(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(MODS, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["migrate"], Route::Rust)]
+    #[case(&["migrate", "--dry-run"], Route::Rust)]
+    #[case(&["migrated"], Route::External)]
+    fn migrate_is_served_by_ob_migrate(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(MIGRATE, &args(words)), want);
     }
 
     #[rstest]
