@@ -225,7 +225,14 @@ fn change_line(entry: &PrChange, current: &str) -> ViewLine {
         format!("      {place} {}#{}", entry.repo, entry.number),
         Token::Ink,
     )];
-    if let Some(mut ci) = ci_span(entry.ci.as_deref()) {
+    let ci = entry.ci.as_deref();
+    let other = match ci {
+        Some("none") => Some("no CI"),
+        Some(done @ ("merged" | "closed")) => Some(done),
+        _ => None,
+    };
+    let other = other.map(|text| Span::new(text, Token::InkMuted));
+    if let Some(mut ci) = ci_span(ci).or(other) {
         ci.text.insert_str(0, "  ");
         spans.push(ci);
     }

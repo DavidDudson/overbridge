@@ -4,11 +4,9 @@
 
 Use **`TEMPLATE.md` in this skill's directory** in every repo, in place of the repo's own `PULL_REQUEST_TEMPLATE.md`, unless the repo's `CLAUDE.md` says otherwise. Read it and follow its filling rules:
 
-1. The core: why, change bullets, **Verified**, and **Risk** when it applies.
+1. The core: why, change bullets, and **Risk** when it applies.
 2. The type block, picked by the PR's type, then the `<!-- receipts -->` marker when step 5c wrote a manifest.
-3. The acceptance criteria link and the closing line.
-
-Build the acceptance criteria page from the criteria in `overbridge task status --json`, so it matches the list. Take only those of the item and layer this PR covers, and leave out any that `overbridge task ls --json` shows as `obsolete`.
+3. The closing line.
 
 Strip every `<…>` placeholder before publishing; the receipts marker is the one exception.
 

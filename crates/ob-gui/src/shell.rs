@@ -128,7 +128,7 @@ const SHEET_STEP: f32 = 60.0;
 /// Clear of the composer.
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
-const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
+const DIFF_HEADER: u16 = size::PANE_HEADER;
 
 const fn header_height(placement: Placement) -> u16 {
     match placement {
@@ -2980,6 +2980,7 @@ impl Shell {
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         Button::new("diff-context", label, &self.theme)
+            .in_bar()
             .variant(Variant::Ghost)
             .on_click(move |_, window, cx| {
                 shell
@@ -3024,6 +3025,7 @@ impl Shell {
         let column = pane.file_column(&on_pick);
         let shell = cx.weak_entity();
         let close = Button::new("diff-close", "Close (D)", &self.theme)
+            .in_bar()
             .variant(Variant::Ghost)
             .on_click(move |_, window, cx| {
                 shell
@@ -3099,20 +3101,21 @@ impl Shell {
         let body = pane.view_picking(&on_pick);
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
-        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme).on_select(
-            move |index, window, cx| {
+        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
+            .in_bar()
+            .on_select(move |index, window, cx| {
                 let Some(scope) = SCOPES.get(index) else {
                     return;
                 };
                 shell
                     .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
                     .unwrap_or_default();
-            },
-        );
+            });
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let view_switch =
             SegmentedControl::new("diff-view", views, usize::from(everything), &self.theme)
+                .in_bar()
                 .on_select(move |index, window, cx| {
                     shell
                         .update(cx, |shell, cx| {
@@ -3745,6 +3748,7 @@ impl Shell {
         let shown = agent_picker::picker(self.heading.settings(ws)?, None);
         let shell = cx.entity().downgrade();
         let button = Button::new("agent-model", shown.words(), &self.theme)
+            .in_bar()
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_click(move |_, window, cx| {

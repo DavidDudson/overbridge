@@ -1,11 +1,76 @@
 use std::collections::{HashMap, HashSet};
 
 use ob_proto::gui::PrChange;
+use serde::Deserialize;
 
 use crate::prs::Row;
 
-fn key(row: &Row) -> String {
-    format!("{}#{}", row.row.repo, row.row.number).to_lowercase()
+#[derive(Debug, Clone, Deserialize)]
+pub struct Linked {
+    repo: String,
+    number: u64,
+    url: String,
+    #[serde(default)]
+    ci: Option<String>,
+    #[serde(default)]
+    items: Vec<String>,
+    #[serde(default)]
+    after: Vec<String>,
+}
+
+struct Node<'a> {
+    change: PrChange,
+    items: &'a [String],
+    after: &'a [String],
+}
+
+fn key(repo: &str, number: u64) -> String {
+    format!("{repo}#{number}").to_lowercase()
+}
+
+fn key_of(node: &Node<'_>) -> String {
+    key(&node.change.repo, node.change.number)
+}
+
+fn listed(row: &Row) -> Node<'_> {
+    Node {
+        change: PrChange {
+            repo: row.row.repo.clone(),
+            number: row.row.number,
+            url: row.row.url.clone(),
+            order: None,
+            ci: row.row.ci.clone(),
+            listed: true,
+        },
+        items: &row.items,
+        after: &row.after,
+    }
+}
+
+fn linked(pr: &Linked) -> Node<'_> {
+    Node {
+        change: PrChange {
+            repo: pr.repo.clone(),
+            number: pr.number,
+            url: pr.url.clone(),
+            order: None,
+            ci: pr.ci.clone(),
+            listed: false,
+        },
+        items: &pr.items,
+        after: &pr.after,
+    }
+}
+
+fn nodes(rows: &[Row]) -> Vec<Node<'_>> {
+    let mut nodes: Vec<Node<'_>> = rows.iter().map(listed).collect();
+    let mut seen: HashSet<String> = nodes.iter().map(key_of).collect();
+    for pr in rows.iter().flat_map(|row| &row.linked) {
+        if seen.insert(key(&pr.repo, pr.number)) {
+            nodes.push(linked(pr));
+        }
+    }
+    nodes
 }
 
 fn root(parents: &[usize], mut at: usize) -> usize {
@@ -25,20 +90,20 @@ fn join(parents: &mut [usize], at: usize, other: usize) {
     }
 }
 
-fn groups(rows: &[Row]) -> Vec<usize> {
-    let mut parents: Vec<usize> = (0..rows.len()).collect();
+fn groups(nodes: &[Node<'_>]) -> Vec<usize> {
+    let mut parents: Vec<usize> = (0..nodes.len()).collect();
     let mut seen: HashMap<&str, usize> = HashMap::new();
-    let places: HashMap<String, usize> = rows.iter().map(key).zip(0..).collect();
-    for (at, row) in rows.iter().enumerate() {
-        for item in &row.items {
+    let places: HashMap<String, usize> = nodes.iter().map(key_of).zip(0..).collect();
+    for (at, node) in nodes.iter().enumerate() {
+        for item in node.items {
             let other = *seen.entry(item).or_insert(at);
             join(&mut parents, at, other);
         }
-        for &other in row.after.iter().filter_map(|first| places.get(first)) {
+        for &other in node.after.iter().filter_map(|first| places.get(first)) {
             join(&mut parents, at, other);
         }
     }
-    (0..rows.len()).map(|at| root(&parents, at)).collect()
+    (0..nodes.len()).map(|at| root(&parents, at)).collect()
 }
 
 fn levels(edges: &[(String, String)]) -> HashMap<&str, u32> {
@@ -76,26 +141,15 @@ fn unlisted(name: &str) -> Option<PrChange> {
     })
 }
 
-fn listed(row: &Row) -> PrChange {
-    PrChange {
-        repo: row.row.repo.clone(),
-        number: row.row.number,
-        url: row.row.url.clone(),
-        order: None,
-        ci: row.row.ci.clone(),
-        listed: true,
-    }
-}
-
 fn include(
     entries: &mut Vec<(String, PrChange)>,
     wanted: &str,
-    by_key: &HashMap<String, &Row>,
+    by_key: &HashMap<String, &Node<'_>>,
 ) -> bool {
     if entries.iter().any(|(name, _)| name == wanted) {
         return true;
     }
-    let found = by_key.get(wanted).map(|row| listed(row));
+    let found = by_key.get(wanted).map(|node| node.change.clone());
     let Some(entry) = found.or_else(|| unlisted(wanted)) else {
         return false;
     };
@@ -103,23 +157,25 @@ fn include(
     true
 }
 
-fn change_of(members: &[&Row], by_key: &HashMap<String, &Row>) -> Vec<PrChange> {
+fn change_of(members: &[&Node<'_>], by_key: &HashMap<String, &Node<'_>>) -> Vec<PrChange> {
     let items: HashSet<&str> = members
         .iter()
-        .flat_map(|row| &row.items)
+        .flat_map(|node| node.items)
         .map(String::as_str)
         .collect();
-    let mut entries: Vec<(String, PrChange)> =
-        members.iter().map(|row| (key(row), listed(row))).collect();
+    let mut entries: Vec<(String, PrChange)> = members
+        .iter()
+        .map(|node| (key_of(node), node.change.clone()))
+        .collect();
     let mut edges = Vec::new();
-    for row in members {
-        for first in row
+    for node in members {
+        for first in node
             .after
             .iter()
             .filter(|first| !items.contains(first.as_str()))
         {
             if include(&mut entries, first, by_key) {
-                edges.push((first.clone(), key(row)));
+                edges.push((first.clone(), key_of(node)));
             }
         }
     }
@@ -143,11 +199,13 @@ fn change_of(members: &[&Row], by_key: &HashMap<String, &Row>) -> Vec<PrChange> 
 }
 
 pub(crate) fn changes(rows: &[Row]) -> Vec<Vec<PrChange>> {
-    let by_key: HashMap<String, &Row> = rows.iter().map(|row| (key(row), row)).collect();
-    let groups = groups(rows);
-    let mut members: HashMap<usize, Vec<&Row>> = HashMap::new();
-    for (row, group) in rows.iter().zip(&groups) {
-        members.entry(*group).or_default().push(row);
+    let nodes = nodes(rows);
+    let by_key: HashMap<String, &Node<'_>> =
+        nodes.iter().map(|node| (key_of(node), node)).collect();
+    let groups = groups(&nodes);
+    let mut members: HashMap<usize, Vec<&Node<'_>>> = HashMap::new();
+    for (node, group) in nodes.iter().zip(&groups) {
+        members.entry(*group).or_default().push(node);
     }
     let built: HashMap<usize, Vec<PrChange>> = members
         .iter()
@@ -155,6 +213,7 @@ pub(crate) fn changes(rows: &[Row]) -> Vec<Vec<PrChange>> {
         .collect();
     groups
         .iter()
+        .take(rows.len())
         .map(|group| built.get(group).cloned().unwrap_or_default())
         .collect()
 }
@@ -188,6 +247,27 @@ mod tests {
             .iter()
             .map(|entry| (entry.repo.as_str(), entry.order, entry.listed))
             .collect()
+    }
+
+    #[test]
+    fn a_linked_pr_joins_its_change_with_its_ci() {
+        let mut given = rows(&[("o/web", "E-1", "o/api#2")]);
+        let linked = json!([{
+            "repo": "o/api", "number": 2, "url": "u", "ci": "failure", "items": ["E-1"]
+        }]);
+        for row in &mut given {
+            row.linked = serde_json::from_value(linked.clone()).unwrap_or_default();
+        }
+
+        let built = changes(&given);
+
+        let first = built.first().map_or_default(Vec::as_slice);
+        assert_eq!(
+            shown(first),
+            [("o/api", Some(1), false), ("o/web", Some(2), true)]
+        );
+        assert_eq!(first[0].ci.as_deref(), Some("failure"));
+        assert_eq!(built.len(), 1);
     }
 
     #[rstest]

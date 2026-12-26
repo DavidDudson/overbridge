@@ -489,6 +489,64 @@ fn ci_gates_pass_a_row_whose_pending_checks_are_all_gates() {
     assert_eq!(cache["rows"][0]["gated"], json!(true));
 }
 
+struct Linking(Script);
+
+impl Gh for Linking {
+    fn var(&self, key: &str) -> Option<String> {
+        self.0.var(key)
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+
+    fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
+        let line = cmd.join(" ");
+        let pr = json!({
+            "number": 3, "url": "w", "state": "OPEN", "body": "Refs acme/api#2",
+            "repository": { "nameWithOwner": "acme/web" },
+            "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE" } } }] }
+        });
+        let reply = if line.contains("review-requested:") {
+            json!({ "data": { "search": { "nodes": [{
+                "number": 1, "title": "t", "url": "a", "updatedAt": "2026-01-01T00:00:00Z",
+                "isDraft": false, "body": "Closes #2", "repository": { "nameWithOwner": "acme/api" }
+            }] } } })
+        } else if line.contains("timelineItems") {
+            json!({ "data": { "i0": { "issueOrPullRequest": {
+                "timelineItems": { "nodes": [{ "source": pr }] }
+            } } } })
+        } else if line.contains(" d0: ") {
+            json!({ "data": { "d0": { "issueOrPullRequest": pr } } })
+        } else {
+            return self.0.run(cmd, limit);
+        };
+
+        Some(Done {
+            ok: true,
+            code: Some(0),
+            stdout: reply.to_string(),
+            stderr: String::new(),
+        })
+    }
+}
+
+#[test]
+fn a_refreshed_review_row_carries_the_prs_of_its_item_with_their_ci() -> Fallible {
+    let (_dir, env) = root()?;
+    let gh = Linking(Script::new(""));
+
+    let (exit, _) = run(&env, &gh, &[("GH_TOKEN", "t")], Kind::Reviews, &[]);
+    let cache: Value = serde_json::from_str(&std::fs::read_to_string(
+        env.meta().join("prlist-reviews.json"),
+    )?)?;
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(cache["rows"][0]["linked"][0]["repo"], json!("acme/web"));
+    assert_eq!(cache["rows"][0]["linked"][0]["ci"], json!("failure"));
+    Ok(())
+}
+
 #[test]
 fn a_cli_review_row_carries_the_items_and_dependencies_its_body_names() -> Fallible {
     let reply = json!({ "data": { "search": { "nodes": [{

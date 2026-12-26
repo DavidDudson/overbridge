@@ -62,6 +62,7 @@ fn button(
     let on_intent = Rc::clone(on_intent);
 
     Button::new(id, label, theme)
+        .in_bar()
         .on_click(move |_, window, cx| on_intent(intent.clone(), window, cx))
 }
 

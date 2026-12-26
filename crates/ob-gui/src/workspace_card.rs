@@ -333,7 +333,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
         .w_full()
         .h(px(f32::from(height)))
         .gap(px(f32::from(size::CARD_GAP)))
-        .pl(px(f32::from(space::S8)))
+        .pl(px(f32::from(space::S12)))
         .pr(px(f32::from(size::CARD_GAP)))
         .map(|face| {
             if marks.selected {

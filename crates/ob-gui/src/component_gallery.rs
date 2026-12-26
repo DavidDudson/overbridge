@@ -149,6 +149,9 @@ fn buttons(theme: &Theme) -> Vec<AnyElement> {
         .chain([Button::new("gallery-leading", "With icon", theme)
             .icon(Lucide::Plus)
             .into_any_element()])
+        .chain([Button::new("gallery-bar", "In a bar", theme)
+            .in_bar()
+            .into_any_element()])
         .collect()
 }
 
@@ -219,6 +222,14 @@ fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
             theme,
         )
         .show_focus(true)
+        .into_any_element(),
+        SegmentedControl::new(
+            "gallery-segments-bar",
+            ["Unified", "Side by side"],
+            0,
+            theme,
+        )
+        .in_bar()
         .into_any_element(),
     ]
 }
