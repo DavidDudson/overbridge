@@ -1424,7 +1424,7 @@ impl Shell {
     }
 
     fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
-        if matches!(view, ViewKey::CheckViews(_)) && !self.tabs.checks_gate.begin() {
+        if !self.tabs.gates.begin(&view) {
             return;
         }
         let reader = Reader::new(view, self.daemon.clone());
@@ -1443,11 +1443,8 @@ impl Shell {
     }
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
-        if matches!(key, ViewKey::CheckViews(_))
-            && self.tabs.checks_gate.finish()
-            && self.open_tab() == Some(Tab::Checks)
-        {
-            self.read_tab(Tab::Checks, cx);
+        if self.tabs.gates.finish(key) && self.tabs.wants(key, self.open_tab()) {
+            self.read_view(key.clone(), cx);
         }
     }
 
@@ -2430,10 +2427,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_) | ViewKey::Checks), body) => {
-                if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
-                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
-                }
+            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks), body) => {
                 self.tab_read(&key, body, cx);
                 false
             }
@@ -2442,6 +2436,13 @@ impl Shell {
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
             Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
+            Event::Stale(ViewKey::Stats) => {
+                if self.open_tab() == Some(Tab::Perf) {
+                    self.read_view(ViewKey::Stats, cx);
+                    self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
+                false
+            }
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
