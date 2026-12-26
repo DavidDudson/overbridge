@@ -86,6 +86,11 @@ impl SessionHandle {
         }
     }
 
+    /// A supervisor holds this session, also between two starts of its agent.
+    pub(crate) fn watched(&self, id: &str) -> bool {
+        self.supervised.lock().is_ok_and(|held| held.contains(id))
+    }
+
     /// Build a relaunched agent's argv and launch env again with `rebuild`.
     #[must_use]
     pub fn with_rebuild(mut self, rebuild: Rebuild) -> Self {
@@ -627,13 +632,6 @@ fn taken(
         .filter(|_| !sup.on_request || ended_to_relaunch);
 
     (stopped, request)
-}
-
-impl SessionHandle {
-    /// A supervisor holds this session, also between two starts of its agent.
-    pub(crate) fn watched(&self, id: &str) -> bool {
-        self.supervised.lock().is_ok_and(|held| held.contains(id))
-    }
 }
 
 async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
