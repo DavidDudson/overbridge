@@ -96,3 +96,61 @@ fn outcomes_write_what_typescript_wrote() {
         }
     }
 }
+
+#[test]
+fn a_skipped_default_keeps_a_reason_and_replaces_a_backed_out_fix() {
+    let golden = golden();
+    let root = tempfile::tempdir().expect("root");
+    let (rev, findings) = (
+        root.path().join("rev"),
+        root.path().join(".overbridge/findings"),
+    );
+
+    for dir in [&rev, &findings] {
+        std::fs::create_dir_all(dir).expect("dir");
+    }
+    std::fs::write(rev.join("plan.json"), text(&golden, "plan")).expect("plan");
+    std::fs::write(rev.join("aggregate.json"), text(&golden, "aggregate")).expect("aggregate");
+    std::fs::write(
+        findings.join("alpha.jsonl"),
+        concat!(
+            r#"{"kind":"disposition","at":1,"ws":"alpha","id":"a","outcome":"actioned"}"#,
+            "\n",
+            r#"{"kind":"disposition","at":1,"ws":"alpha","id":"c","outcome":"not-actioned","reason":"duplicate"}"#,
+            "\n",
+        ),
+    )
+    .expect("findings");
+
+    let env = Env {
+        root: root.path().to_path_buf(),
+        cwd: root.path().to_path_buf(),
+        name: Some("alpha".to_owned()),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = run_as(
+        &env,
+        &["outcome", rev.to_str().expect("path"), "--skipped", "a,c"],
+        &mut Io {
+            now_ms: 2,
+            out: &mut out,
+            err: &mut err,
+        },
+        &|| false,
+    );
+    let written: Vec<Value> = read(root.path(), "findings/alpha.jsonl")
+        .expect("findings")
+        .lines()
+        .skip(2)
+        .map(|line| serde_json::from_str(line).expect("json"))
+        .collect();
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(
+        written,
+        [serde_json::json!({
+            "kind": "disposition", "at": 2, "ws": "alpha", "id": "a", "outcome": "not-actioned",
+            "reason": "left-unfixed", "note": "left unfixed in the mob-review apply step", "by": "review-outcome",
+        })]
+    );
+}
