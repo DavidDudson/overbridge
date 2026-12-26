@@ -28,5 +28,4 @@ paths:
 - Draw the requests panel as the picked request's card, its buttons, the queue, then the selected workspace's decisions, program name only (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view.
 - Add a PR header action as a `HeaderAction` in `pr_header.rs` and list it in `ALL`, which the palette, the leader chord and the shortcuts sheet read.
 - Follow an app log on the worker's `applogs` event, never a timer: re-read only the selected app's log and redraw only on a changed tail. Add a fact to the Running screen's app panel as a row of `Entry::facts`.
-- Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it. A list with buttons in its rows (Running) draws its own rows.
 - Read `apps-usage` only while the Running screen is open: the worker passes its change on as `Event::Stale`, and reading it is what keeps obd sampling.

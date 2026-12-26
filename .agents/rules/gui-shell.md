@@ -28,6 +28,9 @@ paths:
   - "crates/ob-gui-api/src/pane.rs"
   - "crates/ob-gui-api/src/workspaces.rs"
   - "crates/ob-gui-api/src/palette.rs"
+  - "crates/ob-gui/src/card_menu.rs"
+  - "crates/ob-gui/src/workspace_card.rs"
+  - "crates/ob-gui/src/rail.rs"
 ---
 
 - Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
@@ -35,7 +38,6 @@ paths:
 - Size the shell's columns in `layout.rs` from the window's size, never a fixed width in an element builder. What a narrow window drops stays reachable by key.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top pane and the turns drawer. Alt-M (and the palette entries `Tab: @<name>`) shows an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
 - Scope workspaces by screen through `Listing` (`ob-gui-api`), and draw or key a PR, ticket or turns panel only for `Controller::panel_workspace`. A new screen picks its listing in `listing_of`. The `Reviews` head is open at start, since only the Reviews screen lists it.
-- Give a new pane key a row in `key_groups.rs`, which the shortcuts sheet reads. A new pane is a `Place` and a case in its key test.
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.

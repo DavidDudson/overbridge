@@ -8,6 +8,9 @@ paths:
   - "crates/ob-proto/src/gui/perf.rs"
   - "crates/ob-proto/src/gui/check*.rs"
   - "crates/ob-proto/src/gui/figure.rs"
+  - "crates/ob-gui/src/table_view.rs"
+  - "crates/ob-checks/src/gui.rs"
+  - "crates/obd/src/checks_view.rs"
 ---
 
 - Build the `@checks` models (`ob_proto::gui::checks`) in `ob_checks::gui`; obd serves them on `GET /view/checks/<view>[/<window>]`. The pane sorts and filters; it moves and kills only through the `check-move` and `check-kill` actions. Re-read it on `checks:queue` or `checks:history`, only while the tab shows that source, with one read in flight and one trailing re-read per view.

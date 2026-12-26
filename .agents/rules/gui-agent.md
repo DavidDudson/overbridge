@@ -7,6 +7,8 @@ paths:
   - "crates/ob-gui/src/agent_picker*.rs"
   - "crates/ob-gui/src/agent_attach.rs"
   - "crates/ob-gui/src/thread/**"
+  - "crates/ob-gui/src/shell.rs"
+  - "crates/ob-gui/src/controller.rs"
 ---
 
 - Head the Orchestrator pane with the model, effort and context from `/view/agent/@root` (`Facts` in `orchestrator.rs`), shown only.

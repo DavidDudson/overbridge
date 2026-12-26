@@ -8,6 +8,9 @@ paths:
   - "crates/obd/src/perf_view.rs"
   - "crates/ob-work/src/view.rs"
   - "crates/ob-perf/src/gui.rs"
+  - "crates/obd/src/gui_watch.rs"
+  - "crates/ob-prlist/src/refs.rs"
+  - "crates/ob-prlist/src/linked.rs"
 ---
 
 - Extract a review row's work items and "Depends on" / "Blocked by" refs only in `ob-prlist` (`refs.rs`), and group and order a change only in `ob-view` (`change.rs`). The GUI draws `PrRow.change` and never parses a PR body. Show no position where no body declares one or the declarations loop.
