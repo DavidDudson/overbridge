@@ -717,15 +717,19 @@ fn wake_from_inbox(port: &Port<'_>, meta: &Path, enabled: bool) {
         ));
     }
     for ws in called {
-        if let Err(err) = port.effect(
+        let why = match port.effect(
             "inbox-wake",
             &json!({ "ws": ws, "restart": enabled }),
             DELIVER_MS,
         ) {
-            tracing::warn!("watch: waking {ws} for its inbox: {err}");
-            let why = format!("failed: {err}");
-            port.record(&Note::idle(("watch", "inbox-wake"), &why).ws(&ws));
-        }
+            Ok(Value::Bool(true)) => continue,
+            Ok(_declined) => "an inbox event waits, but it may not be woken yet".to_owned(),
+            Err(err) => {
+                tracing::warn!("watch: waking {ws} for its inbox: {err}");
+                format!("failed: {err}")
+            }
+        };
+        port.record(&Note::idle(("watch", "inbox-wake"), &why).ws(&ws));
     }
 }
 

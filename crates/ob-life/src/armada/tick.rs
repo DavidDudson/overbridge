@@ -620,6 +620,16 @@ fn moved(ctx: &Ctx<'_>, armada: &Armada, (item, to): (&Item, Base)) -> Result<St
     Ok(said)
 }
 
+fn key_of(action: &Action) -> &str {
+    match action {
+        Action::Start { key, .. }
+        | Action::Thaw { key, .. }
+        | Action::Link { key, .. }
+        | Action::Retarget { key, .. }
+        | Action::Moved { key, .. } => key,
+    }
+}
+
 fn act(ctx: &mut Ctx<'_>, armada: &Armada, action: Action) -> Result<String, Failure> {
     let item = |key: &str| {
         armada
@@ -681,10 +691,11 @@ fn pass(
         // a lock is stale by age, so a long pass keeps renewing its own
         std::fs::write(lock, b"")
             .map_err(|fault| Failure::say(format!("{}: {fault}", lock.display())))?;
+        let subject = format!("{name} {}", key_of(&action));
         match act(ctx, &armada, action) {
             Ok(line) => lines.push(line),
             Err(Failure::Message(why)) => {
-                journal(ctx).note(&Note::idle(("armada", "act"), &why).target(name));
+                journal(ctx).note(&Note::idle(("armada", "act"), &why).target(&subject));
                 lines.push(why);
             }
             Err(fault) => return Err(fault),

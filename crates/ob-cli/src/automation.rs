@@ -85,13 +85,13 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
     })
 }
 
-/// The defaults when the root config is missing or broken: other commands report the break.
 /// The log that a part of overbridge records its own actions in, bounded as the root `config.yml` says.
 #[must_use]
 pub fn automation_log(root: &Path, meta: &Path) -> Log {
     Log::new(meta, section(root))
 }
 
+/// The defaults when the root config is missing or broken: other commands report the break.
 fn section(root: &Path) -> AutomationSection {
     std::fs::read_to_string(root.join("config.yml"))
         .ok()

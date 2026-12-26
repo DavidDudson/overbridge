@@ -50,7 +50,6 @@ impl SilenceHandle {
     }
 }
 
-/// The URLs and `force` of a request body; none when it is not `{"urls": [string, ...]}`.
 async fn scan<Item: GraphQl + NotifSource>(
     service: PrListService<LiveDeps<Item>>,
     log: Arc<Log>,
@@ -62,7 +61,12 @@ async fn scan<Item: GraphQl + NotifSource>(
         |error| format!("failed: {error}"),
         |_found| "read the PRs for mentions".to_owned(),
     );
-    log.note(&Note::idle(("silence", "mention-scan"), &why));
+    let noted = tokio::task::spawn_blocking(move || {
+        log.note(&Note::idle(("silence", "mention-scan"), &why));
+    });
+    if let Err(err) = noted.await {
+        tracing::warn!(error = %err, "silence: could not record the mention scan");
+    }
 
     match found {
         Ok(found) => Reply::json(200, &json!({ "mentions": found })),
@@ -70,6 +74,7 @@ async fn scan<Item: GraphQl + NotifSource>(
     }
 }
 
+/// The URLs and `force` of a request body; none when it is not `{"urls": [string, ...]}`.
 #[must_use]
 pub fn parse_body(bytes: &[u8]) -> Option<(Vec<String>, bool)> {
     let body: Value = serde_json::from_slice(bytes).ok()?;

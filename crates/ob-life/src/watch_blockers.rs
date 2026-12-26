@@ -137,7 +137,6 @@ fn reads_of(
         .collect()
 }
 
-/// One pass over every workspace blocked on a PR.
 /// Tell `ws` what became of its blocker; what to record, when it was not told before.
 fn thaw(
     ctx: &Ctx<'_>,
@@ -155,6 +154,7 @@ fn thaw(
     Ok(tell_blocker(ctx, ws, merged, prompt)?.then_some(("thaw", why)))
 }
 
+/// One pass over every workspace blocked on a PR.
 pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     if !watch_enabled(ctx)? {
         return Ok(());

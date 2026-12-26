@@ -127,6 +127,13 @@ async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst(
     let lines: Vec<&str> = hints.lines().collect();
     assert_eq!(lines.len(), 2);
     let log = Log::new(meta.path(), AutomationSection::default());
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while log.page(&Query::default()).entries.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the delivery is recorded");
     let noted: Vec<(String, Option<String>, String)> = log
         .page(&Query::default())
         .entries
@@ -138,7 +145,7 @@ async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst(
         Some(&(
             "refresh".to_owned(),
             Some("o/r".to_owned()),
-            "pull_request delivery".to_owned()
+            "a delivery asked for a refresh".to_owned()
         ))
     );
     assert!(

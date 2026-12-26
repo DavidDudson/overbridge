@@ -3,7 +3,7 @@
 //! obd starts it when it runs the watch tick. A port it cannot bind is logged and the receiver stays
 //! off; the daemon runs on.
 
-use ob_automation::Note;
+use ob_automation::{Note, Outcome};
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::fmt::Write as _;
@@ -329,8 +329,6 @@ impl Wiring {
     }
 }
 
-type Kind<'a> = fn((&'static str, &'static str), &'a str) -> Note<'a>;
-
 struct Shared {
     cfg: WebhookConfig,
     wiring: Wiring,
@@ -359,7 +357,7 @@ impl Shared {
                 );
             }
             self.journal(
-                Note::idle,
+                Outcome::NoOp,
                 handle,
                 "ignored: no listed PR and not under github-orgs",
             );
@@ -368,20 +366,25 @@ impl Shared {
         // the hint first: a refresh that runs between the two steps then still reads in full
         append_hint(&ws.meta, handle).map_err(|err| {
             tracing::warn!(error = %err, "webhooks: could not write the hint");
-            self.journal(Note::failed, handle, "could not write the hint");
+            self.journal(Outcome::Failed, handle, "could not write the hint");
         })?;
         ws.effects.invalidate(&handle.repo, &handle.numbers);
         ws.effects.expire_list();
         self.poke();
-        let why = format!("{} delivery", handle.event);
-        self.journal(Note::done, handle, &why);
+        self.journal(Outcome::NoOp, handle, "a delivery asked for a refresh");
         Ok(())
     }
 
-    fn journal<'a>(&self, kind: Kind<'a>, handle: &'a webhook::Hint, why: &'a str) {
-        let meta = &self.wiring.meta;
-        let log = ob_cli::automation_log(meta.parent().unwrap_or(meta), meta);
-        log.note(&kind(("webhook", "refresh"), why).target(&handle.repo));
+    /// Written off the request's thread: the caller holds the delivery ring.
+    fn journal(&self, outcome: Outcome, handle: &webhook::Hint, why: &str) {
+        let meta = self.wiring.meta.clone();
+        let repo = handle.repo.clone();
+        let why = why.to_owned();
+
+        drop(tokio::task::spawn_blocking(move || {
+            let log = ob_cli::automation_log(meta.parent().unwrap_or(&meta), &meta);
+            log.note(&Note::new(("webhook", "refresh"), outcome, &why).target(&repo));
+        }));
     }
 
     fn poke(self: &Arc<Self>) {

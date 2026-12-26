@@ -376,7 +376,10 @@ fn identical_scans_that_find_nothing_make_one_no_op_entry() -> Res<()> {
 
     assert_eq!(
         noted(&file, "scan"),
-        [(Outcome::NoOp, "nothing to do".to_owned())]
+        [(
+            Outcome::NoOp,
+            "nothing to enroll, send or remove".to_owned()
+        )]
     );
     Ok(())
 }
