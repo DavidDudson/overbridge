@@ -5,7 +5,7 @@
     "cwd": "/w/ws1/app",
     "tool_name": "Bash",
     "tool_input": {
-      "command": "gh api repos/o/app/actions/jobs/7/logs"
+      "command": "gh api repos/{owner}/{repo}/actions/jobs/7/logs"
     }
   },
   "ctx": {

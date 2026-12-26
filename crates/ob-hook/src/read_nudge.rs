@@ -438,11 +438,14 @@ fn habit_advice(segment: &str) -> Option<String> {
     }
 
     if test(&GH_API, seg) {
-        let reads = ob_guard::log_reads::log_reads(seg);
+        let reads: Vec<_> = ob_guard::log_reads::log_reads(seg)
+            .into_iter()
+            .map(|read| ob_guard::log_reads::LogRead { repo: None, ..read })
+            .collect();
 
         if !reads.is_empty() {
             return Some(format!(
-                "`gh api .../logs` prints the whole log. `{}` returns the failing step's end. {ADVICE_ONLY}",
+                "`gh api .../logs` prints the whole log. `{}` returns the failing step's end of a repo this workspace holds. {ADVICE_ONLY}",
                 ob_guard::log_reads::logs_commands(&reads, "<repo>")
             ));
         }
