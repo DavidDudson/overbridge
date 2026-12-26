@@ -15,6 +15,7 @@ paths:
 - Draw every pane frame with `ob-termtext` boxes, so all panes share one frame.
 - Keep the caller supplying the local zone's offset to `limit_rows`.
 - Group workspaces only through `ob_state::group_of`/`rank_of`/`order` (`crates/ob-state/src/group.rs`). Add a state as a row in `Group::ALL`, its `key`, `label`, `look` and `block`, with a case in the table tests. Never add a second derivation in `ob-sidebar`, `ob-gui` or `ob life next`.
+- Add what a card does not say to the grouping as an `ob_state::Flags` field, set by both `ob-sidebar`'s `rank_of_entry` and `ob-view`'s sidebar. Judge a stopped workspace only with `ob_finish::GitFacts` and `ob_state::Finisher`, so the pane and obd (`view_marks.rs`) agree.
 - Fold a tmux group only through `fold_entries`: the first card and the selected one stay, and a group that gained a card opens again. Keep the tmux folds in `<meta>/sidebar-groups.json`, beside the layout choice.
 - Fold a GUI block only through `Workspaces::toggle_block` and `toggle_fold`: a folded block shows no card and stays folded when one arrives.
 - Colour a group only on its header (`group_tone`): red a failure, yellow other needs-you, blue Working, dim the rest. Write every card title in one colour, in the pane and in the GUI.

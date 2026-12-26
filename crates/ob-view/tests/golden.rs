@@ -3,12 +3,13 @@
 use ob_perf::gui as perf_views;
 use ob_proto::gui::perf::{Perf, Procs};
 use ob_proto::gui::{
-    Agent, Apps, AppsUsage, HeldReview, Proposals, Prs, Requests, Review, Sidebar, TaskStatus, Top,
-    Turns, Worklist,
+    Agent, Apps, AppsUsage, Components, HeldReview, Proposals, Prs, Requests, Review, Sidebar,
+    TaskStatus, Top, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use ob_view::apps::{self, apps};
 use ob_view::apps_usage::{self, apps_usage};
+use ob_view::components::components;
 use ob_view::held::{self, held};
 use ob_view::proposals::{self, proposals};
 use ob_view::prs::{self, prs};
@@ -71,6 +72,9 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             }),
             "gui-proposals" => build(&input, &file, |index: proposals::Input| -> Proposals {
                 proposals(index)
+            }),
+            "gui-components" => build(&input, &file, |index: Components| -> Components {
+                components(index.server, index.mcp, index.holders)
             }),
             "gui-apps" => build(&input, &file, |index: apps::Input| -> Apps { apps(index) }),
             "gui-apps-usage" => build(&input, &file, |index: apps_usage::Input| -> AppsUsage {

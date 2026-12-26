@@ -1,6 +1,8 @@
 //! For a list too long for a segmented control.
 
+use crate::controls::clickable::Clickable as _;
 use gpui::prelude::FluentBuilder as _;
+use gpui::transparent_black;
 use gpui::{
     App, AppContext as _, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     KeyDownEvent, Keystroke, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
@@ -139,13 +141,18 @@ impl RenderOnce for Select {
             .accessibility_label(self.label.clone())
             .h(px(f32::from(size::CONTROL)))
             .rounded(px(f32::from(radius::CONTROL)))
-            .bg(colour(Token::Deck))
+            .bg(transparent_black())
+            .when(!self.disabled, gpui::Styled::cursor_pointer)
             .border_color(colour(if focused { Token::Focus } else { Token::Edge }))
             .text_size(px(f32::from(text::LABEL.size)))
             .text_color(colour(ink));
         let trigger = div()
+            .id(("select-fill", self.state.entity_id()))
             .w_full()
             .h(px(f32::from(size::CONTROL)))
+            .rounded(px(f32::from(radius::CONTROL)))
+            .bg(colour(Token::Deck))
+            .when(!self.disabled, |fill| fill.clickable(&self.theme))
             .child(trigger);
         let (state, options) = (self.state, self.options);
         // Taken while the menu is closed: an open one hands its focus to the list, and Escape could not undo a commit.

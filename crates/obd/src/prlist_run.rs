@@ -405,7 +405,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     let perf = PerfHandle::new(&cfg.root).reading(analytics.clone());
     core.set_perf(perf.holding(core.tops().clone()));
     // the views read files and run `ob`, so they need neither an upstream nor gh: a GUI reads them with both absent
-    core.set_view(ViewHandle::new(&cfg.root));
+    core.set_view(ViewHandle::new(&cfg.root).reading(Arc::clone(core.machine())));
     // the sweep, the keepers and the wake run children of `ob` and need no gh token: a missing one must not stop them
     core.set_analytics(analytics);
     core.set_sweep(SweepHandle::live(&cfg.root));
@@ -413,7 +413,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_wake(WakeHandle::new(&cfg.root));
     // the TS server's socket, told about invalidations; with none, nothing is told
     let up = core.upstream().map(|unit| unit.sock().to_path_buf());
-    core.worklist_store().serve_from(meta_dir(&cfg.root));
+    core.worklist_stores().serve_from(&meta_dir(&cfg.root));
     let gate = Arc::new(RateGate::new(system_clock()));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,

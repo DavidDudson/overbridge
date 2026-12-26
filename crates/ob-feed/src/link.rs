@@ -3,8 +3,10 @@
 //! Blocking, no runtime: a frontend runs it on its own thread and reconnects after `Backoff::wait` when it returns.
 
 use std::io::{self, BufRead, BufReader, Read, Write as _};
+use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::feed::{Feed, Update};
@@ -37,6 +39,54 @@ impl Backoff {
 
     pub const fn reset(&mut self) {
         self.next = self.min;
+    }
+}
+
+#[derive(Debug, Default)]
+struct Held {
+    cut: bool,
+    stream: Option<UnixStream>,
+}
+
+/// Ends a [`follow`] from another thread, one blocked in a read too. It stays cut.
+#[derive(Debug, Clone, Default)]
+pub struct Cut(Arc<Mutex<Held>>);
+
+impl Cut {
+    pub fn cut(&self) {
+        let mut held = self.held();
+        held.cut = true;
+        if let Some(stream) = held.stream.take() {
+            stream.shutdown(Shutdown::Both).unwrap_or_default();
+        }
+    }
+
+    #[must_use]
+    pub fn is_cut(&self) -> bool {
+        self.held().cut
+    }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn hold(&self, stream: &UnixStream) -> io::Result<()> {
+        let clone = stream.try_clone()?;
+        let mut held = self.held();
+        let ended = if held.cut {
+            clone.shutdown(Shutdown::Both)
+        } else {
+            held.stream = Some(clone);
+            Ok(())
+        };
+        drop(held);
+
+        ended
+    }
+
+    /// The clone would keep a finished stream open.
+    fn release(&self) {
+        self.held().stream = None;
     }
 }
 
@@ -73,6 +123,8 @@ pub struct Settings<'a> {
     pub headers: &'a str,
     /// The daemon sends a heartbeat every 15 s, so a few times that; past it the stream is broken.
     pub idle: Duration,
+    /// Ends the stream early from another thread.
+    pub cut: Option<&'a Cut>,
 }
 
 /// `Ok` when the daemon closes it, `Err` when it cannot open or breaks. `opened` runs once the header is read, to reset the backoff.
@@ -86,7 +138,25 @@ pub fn follow(
     opened: &mut dyn FnMut(),
     on_update: &mut dyn FnMut(Update),
 ) -> io::Result<()> {
-    let mut stream = UnixStream::connect(sock)?;
+    let stream = UnixStream::connect(sock)?;
+    if let Some(cut) = link.cut {
+        cut.hold(&stream)?;
+    }
+    let ended = read_stream(stream, feed, link, opened, on_update);
+    if let Some(cut) = link.cut {
+        cut.release();
+    }
+
+    ended
+}
+
+fn read_stream(
+    mut stream: UnixStream,
+    feed: &mut Feed,
+    link: &Settings<'_>,
+    opened: &mut dyn FnMut(),
+    on_update: &mut dyn FnMut(Update),
+) -> io::Result<()> {
     stream.set_read_timeout(Some(link.idle))?;
     stream.write_all(request(feed, link.headers).as_bytes())?;
     let mut reader = BufReader::new(stream);

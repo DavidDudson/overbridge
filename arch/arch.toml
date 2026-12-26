@@ -45,6 +45,7 @@ ob-gh = 2
 ob-prlist = 1
 ob-recommend = 2
 ob-findings = 3
+ob-finish = 3
 ob-localreview = 3
 ob-git = 2
 ob-glob = 0

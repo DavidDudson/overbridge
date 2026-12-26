@@ -533,6 +533,9 @@ pub struct PerfError {
     pub op: Option<PerfErrorOp>,
 }
 
+/// The most rows one Perf list carries, so a reply stays under the window's size limit.
+pub const MAX_ROWS: usize = 500;
+
 /// `GET /view/perf/<window>`: one window of history. `at` is when the views were computed; `problem` says why they are not current. Rows are in the order the Perf pane shows them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

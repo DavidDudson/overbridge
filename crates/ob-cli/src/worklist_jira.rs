@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 use crate::worklist_board::{
-    Columns, Ctx, Fail, js_trim, opt_obj, opt_str, row_json, status_from_column, str_list,
+    Columns, Ctx, Fail, Scope, js_trim, opt_obj, opt_str, row_json, status_from_column, str_list,
 };
 use crate::worklist_waits::{MAX_OUTSIDE, Walk};
 
@@ -381,11 +381,22 @@ pub(crate) fn follow_blocked(ctx: &Ctx<'_>, walk: &mut Walk<String>) -> Result<(
     Ok(())
 }
 
-fn jql_of(project: &str, filter: Option<&str>) -> String {
-    let filter = js_trim(filter.unwrap_or(DEFAULT_JQL));
+pub(crate) fn jql_of(project: &str, filter: Option<&str>, scope: Scope) -> String {
+    let assignee = match scope {
+        Scope::Assigned => " AND assignee = currentUser()",
+        Scope::Unassigned => " AND assignee is EMPTY",
+        Scope::All => "",
+    };
+
+    // a chosen Unassigned or All list is not narrowed to the sprint unless the config says so
+    let fallback = match scope {
+        Scope::Assigned => DEFAULT_JQL,
+        Scope::Unassigned | Scope::All => "",
+    };
+    let filter = js_trim(filter.unwrap_or(fallback));
 
     format!(
-        "project = {project} AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic{}",
+        "project = {project}{assignee} AND statusCategory != Done AND issuetype != Epic{}",
         if filter.is_empty() {
             String::new()
         } else {
@@ -538,10 +549,10 @@ pub(crate) fn jira_rows(
     ctx: &Ctx<'_>,
     project: &str,
     repos: &[String],
-    filter: Option<&str>,
+    jql: &str,
     site: Option<&str>,
 ) -> Result<(Vec<Value>, Walk<String>), Fail> {
-    let issues = search(ctx, &jql_of(project, filter), project)?;
+    let issues = search(ctx, jql, project)?;
     let listed = issues.iter().map(info_of).collect::<Result<Vec<_>, _>>()?;
     let keys: HashSet<String> = listed.iter().map(|index| index.key.clone()).collect();
     let mut walk = Walk::default();
@@ -795,7 +806,7 @@ mod tests {
             &ctx,
             "ENG",
             &["app".to_owned()],
-            None,
+            &jql_of("ENG", None, Scope::Assigned),
             Some("https://j.example/"),
         )
         .unwrap()
@@ -879,7 +890,15 @@ mod tests {
             now: &now,
         };
 
-        let rows = jira_rows(&ctx, "ENG", &[], None, None).unwrap().0;
+        let rows = jira_rows(
+            &ctx,
+            "ENG",
+            &[],
+            &jql_of("ENG", None, Scope::Assigned),
+            None,
+        )
+        .unwrap()
+        .0;
         let read = ["level", "epic", "initiative", "initiativeTitle", "text"]
             .map(|key| rows[0].get(key).and_then(Value::as_str));
 
@@ -892,12 +911,29 @@ mod tests {
     #[test]
     fn the_default_filter_and_an_empty_one_shape_the_jql() {
         assert_eq!(
-            jql_of("ENG", Some("  ")),
+            jql_of("ENG", Some("  "), Scope::Assigned),
             "project = ENG AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic"
         );
         assert_eq!(
-            jql_of("ENG", None),
+            jql_of("ENG", None, Scope::Assigned),
             "project = ENG AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic AND ((sprint in openSprints() OR statusCategory = \"In Progress\"))"
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::unassigned(
+        Scope::Unassigned,
+        "project = ENG AND assignee is EMPTY AND statusCategory != Done AND issuetype != Epic"
+    )]
+    #[case::all(
+        Scope::All,
+        "project = ENG AND statusCategory != Done AND issuetype != Epic"
+    )]
+    fn a_chosen_scope_shapes_the_assignee_clause(#[case] scope: Scope, #[case] jql: &str) {
+        assert_eq!(jql_of("ENG", Some(""), scope), jql);
+        assert_eq!(
+            jql_of("ENG", None, scope).contains("openSprints"),
+            scope == Scope::Assigned
         );
     }
 
@@ -950,7 +986,14 @@ mod tests {
             vars: &|_| None,
             now: &|| 0,
         };
-        let (_, mut walk) = jira_rows(&ctx, "ENG", &[], None, None).unwrap();
+        let (_, mut walk) = jira_rows(
+            &ctx,
+            "ENG",
+            &[],
+            &jql_of("ENG", None, Scope::Assigned),
+            None,
+        )
+        .unwrap();
         follow_blocked(&ctx, &mut walk).unwrap();
 
         assert_eq!(

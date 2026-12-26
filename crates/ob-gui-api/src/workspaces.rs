@@ -103,12 +103,18 @@ pub struct Face {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts of one card"
+)]
 pub struct Card {
     pub ws: String,
     pub activity: Activity,
     pub claims: Vec<Claim>,
     pub iceboxed: bool,
     pub blocked: bool,
+    /// Reviews someone's PR.
+    pub review: bool,
     /// Sidebar group key, and when the wait began; none from a server that predates them.
     pub group: Option<String>,
     pub waiting_since: Option<u64>,
@@ -121,6 +127,29 @@ pub struct Card {
     pub since: Option<u64>,
     /// Working or waiting on others, so the focused view leaves it out.
     pub background: bool,
+}
+
+/// Which cards the list shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Listing {
+    #[default]
+    All,
+    /// All but the reviews.
+    Own,
+    Reviews,
+    Nothing,
+}
+
+impl Listing {
+    #[must_use]
+    pub const fn admits(self, card: &Card) -> bool {
+        match self {
+            Self::All => true,
+            Self::Own => !card.review,
+            Self::Reviews => card.review,
+            Self::Nothing => false,
+        }
+    }
 }
 
 /// Stops at either end.
@@ -180,10 +209,40 @@ pub enum MainState {
     Running,
 }
 
+/// Ordered worst first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CheckResult {
+    Failed,
+    Running,
+    Passed,
+    Skipped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainCheck {
+    pub name: String,
+    pub workflow: Option<String>,
+    pub result: CheckResult,
+    /// Epoch ms.
+    pub started_at: Option<u64>,
+    /// Epoch ms.
+    pub completed_at: Option<u64>,
+    pub url: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MainCi {
     pub repo: String,
     pub state: MainState,
+    pub branch: Option<String>,
+    pub head: Option<String>,
+    /// The head commit's page.
+    pub url: Option<String>,
+    /// Epoch ms the checks were read.
+    pub at: Option<u64>,
+    pub checks: Vec<MainCheck>,
+    /// Checks the server did not read.
+    pub unread: u64,
 }
 
 /// Each part is absent when the server does not know it.
@@ -210,6 +269,9 @@ pub struct Workspaces {
     server: ServerFacts,
     /// Lists only the focused card and those not `background`.
     focus_only: bool,
+    listing: Listing,
+    /// Every focused name, the latest last.
+    visited: Vec<String>,
 }
 
 impl Workspaces {
@@ -226,6 +288,8 @@ impl Workspaces {
             focus: None,
             server: ServerFacts::default(),
             focus_only: false,
+            listing: Listing::All,
+            visited: Vec::new(),
         };
         list.selected = list.stops().into_iter().next();
         list
@@ -267,7 +331,87 @@ impl Workspaces {
     }
 
     fn shows(&self, card: &Card) -> bool {
+        self.listing.admits(card) && self.in_view(card)
+    }
+
+    fn in_view(&self, card: &Card) -> bool {
         !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
+    }
+
+    #[must_use]
+    pub const fn listing(&self) -> Listing {
+        self.listing
+    }
+
+    pub fn set_listing(&mut self, listing: Listing) {
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.listing = listing;
+        if self.focus.is_none() && matches!(listing, Listing::Own | Listing::Reviews) {
+            self.focus = self.last_visited(listing);
+        }
+        // With nothing listed the selection waits for the list to come back.
+        if listing != Listing::Nothing {
+            self.settle(at);
+        }
+    }
+
+    /// Moves focus off a card `listing` leaves out, to the open tab of it focused last, else to none.
+    pub fn turn_to(&mut self, listing: Listing) {
+        let left_out = self
+            .focus
+            .as_deref()
+            .is_none_or(|ws| !self.card(ws).is_some_and(|card| listing.admits(card)));
+        if left_out {
+            self.focus = self.last_visited(listing);
+        }
+        self.set_listing(listing);
+        if let Some(name) = self.focus.clone() {
+            self.point_at(&name);
+        }
+    }
+
+    fn last_visited(&self, listing: Listing) -> Option<String> {
+        self.visited
+            .iter()
+            .rev()
+            .find(|ws| {
+                self.tabs.contains(ws) && self.card(ws).is_some_and(|card| listing.admits(card))
+            })
+            .cloned()
+    }
+
+    fn pass_focus(&mut self, at: usize, review: bool) {
+        self.focus = self.successor(at, review);
+        if let Some(name) = self.focus.clone() {
+            self.remember(&name);
+        }
+    }
+
+    /// The focused name, unless the list leaves it out.
+    #[must_use]
+    pub fn focused_listed(&self) -> Option<&str> {
+        self.focused()
+            .filter(|ws| self.card(ws).is_some_and(|card| self.listing.admits(card)))
+    }
+
+    #[must_use]
+    pub fn is_review_focused(&self) -> bool {
+        self.focused()
+            .and_then(|ws| self.card(ws))
+            .is_some_and(|card| card.review)
+    }
+
+    /// The tab to focus after the one at `at` went: the next of its kind, else the last of it.
+    fn successor(&self, at: usize, review: bool) -> Option<String> {
+        let kind = |ws: &&String| self.card(ws).is_some_and(|card| card.review == review);
+
+        self.tabs
+            .iter()
+            .skip(at)
+            .find(kind)
+            .or_else(|| self.tabs.iter().rfind(kind))
+            .cloned()
     }
 
     pub fn toggle_focus_only(&mut self) {
@@ -280,8 +424,12 @@ impl Workspaces {
     /// None while the focused view is off.
     #[must_use]
     pub fn hidden(&self) -> Option<usize> {
-        self.focus_only
-            .then(|| self.cards.iter().filter(|card| !self.shows(card)).count())
+        self.focus_only.then(|| {
+            self.cards
+                .iter()
+                .filter(|card| self.listing.admits(card) && !self.in_view(card))
+                .count()
+        })
     }
 
     #[must_use]
@@ -318,7 +466,7 @@ impl Workspaces {
     #[must_use]
     pub fn selected(&self) -> Option<&Card> {
         match &self.selected {
-            Some(Stop::Card(ws)) => self.card(ws),
+            Some(Stop::Card(ws)) => self.card(ws).filter(|card| self.listing.admits(card)),
             Some(Stop::Fold(_)) | None => None,
         }
     }
@@ -369,6 +517,7 @@ impl Workspaces {
     }
 
     fn swap(&mut self, at: usize, cards: Vec<Card>) {
+        let review = self.is_review_focused();
         self.cards = cards;
 
         let cards = &self.cards;
@@ -380,7 +529,7 @@ impl Workspaces {
             .as_ref()
             .is_some_and(|name| !self.tabs.contains(name))
         {
-            self.focus = self.tabs.last().cloned();
+            self.pass_focus(self.tabs.len(), review);
         }
         // the focused card shows in any view, so the selection settles after focus moves
         self.settle(at);
@@ -499,10 +648,11 @@ impl Workspaces {
             return;
         };
         let row = self.position(&self.stops()).unwrap_or(0);
+        let review = self.card(name).is_some_and(|card| card.review);
 
         self.tabs.remove(at);
         if self.focus.as_deref() == Some(name) {
-            self.focus = self.tabs.get(at).or_else(|| self.tabs.last()).cloned();
+            self.pass_focus(at, review);
             self.settle(row);
         }
     }
@@ -583,7 +733,13 @@ impl Workspaces {
         self.focus.as_deref()
     }
 
+    fn remember(&mut self, name: &str) {
+        self.visited.retain(|seen| seen != name);
+        self.visited.push(name.to_owned());
+    }
+
     fn visit(&mut self, name: String) {
+        self.remember(&name);
         if let Some(left) = self.focus.replace(name)
             && self.focus.as_ref() != Some(&left)
         {
@@ -600,6 +756,7 @@ impl Workspaces {
             return;
         };
         self.selected = self.card(&name).map(|card| self.stop_for(card));
+        self.remember(&name);
         self.focus = Some(name);
     }
 
@@ -658,7 +815,7 @@ impl Workspaces {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Activity, Card, Ci, Face, Row, Step, Workspaces};
+    use super::{Activity, Card, Ci, Face, Listing, Row, Step, Workspaces};
 
     fn card(ws: &str) -> Card {
         Card {
@@ -667,6 +824,7 @@ mod tests {
             claims: Vec::new(),
             iceboxed: false,
             blocked: false,
+            review: false,
             group: None,
             waiting_since: None,
             face: Face::default(),
@@ -1097,5 +1255,90 @@ mod tests {
         for (name, expect) in checks {
             assert_eq!(Ci::from_name(name), expect, "{name}");
         }
+    }
+
+    fn mixed() -> Workspaces {
+        let review = |ws| Card {
+            review: true,
+            ..card(ws)
+        };
+
+        Workspaces::new(vec![card("a"), review("r"), card("b")])
+    }
+
+    fn listed(list: &Workspaces) -> Vec<&str> {
+        list.shown().map(|card| card.ws.as_str()).collect()
+    }
+
+    #[test]
+    fn a_listing_shows_only_its_cards_and_panels() {
+        let cases: [(Listing, &[&str], Option<&str>); 4] = [
+            (Listing::All, &["a", "r", "b"], Some("r")),
+            (Listing::Own, &["a", "b"], None),
+            (Listing::Reviews, &["r"], Some("r")),
+            (Listing::Nothing, &[], None),
+        ];
+
+        for (listing, names, focused) in cases {
+            let mut list = mixed();
+            list.open("r");
+            list.set_listing(listing);
+
+            assert_eq!(listed(&list), names, "{listing:?}");
+            assert_eq!(list.focused_listed(), focused, "{listing:?}");
+        }
+    }
+
+    #[test]
+    fn turning_to_a_listing_focuses_the_tab_of_it_left_last() {
+        let mut list = mixed();
+        for name in ["b", "a", "r"] {
+            list.open(name);
+        }
+
+        list.turn_to(Listing::Own);
+        let own = list.focused().map(str::to_owned);
+        list.turn_to(Listing::Reviews);
+
+        assert_eq!((own.as_deref(), list.focused()), (Some("a"), Some("r")));
+    }
+
+    #[test]
+    fn closing_a_tab_keeps_focus_on_its_kind() {
+        let mut list = mixed();
+        for name in ["a", "b", "r"] {
+            list.open(name);
+        }
+        list.open("b");
+
+        list.close("b");
+
+        assert_eq!(list.focused(), Some("a"));
+    }
+
+    #[test]
+    fn returning_to_a_listing_restores_the_tab_left_last() {
+        let mut list = mixed();
+        list.open("a");
+
+        list.turn_to(Listing::Reviews);
+        list.set_listing(Listing::Own);
+
+        assert_eq!(list.focused(), Some("a"));
+    }
+
+    #[test]
+    fn a_tab_focus_passed_to_counts_as_left_last() {
+        let mut list = mixed();
+        for name in ["b", "a", "r"] {
+            list.open(name);
+        }
+        list.open("a");
+
+        list.close("a");
+        list.turn_to(Listing::Reviews);
+        list.turn_to(Listing::Own);
+
+        assert_eq!(list.focused(), Some("b"));
     }
 }

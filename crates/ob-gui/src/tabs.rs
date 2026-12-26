@@ -2,7 +2,8 @@
 //! [`Tabs::apply`], which keeps the model for [`Tabs::lines`]. The requests tab has its own host (`requests_host.rs`) because
 //! it posts decisions.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
@@ -122,12 +123,27 @@ pub(crate) struct InitiativeMenu {
 #[derive(Default)]
 pub(crate) struct Tabs {
     pub(crate) initiative_menu: InitiativeMenu,
+    pub(crate) project_menu: InitiativeMenu,
     work: WorklistPane,
     prs: PrsPane,
     held: HeldPane,
     perf: PerfPane,
     checks: ChecksPane,
-    pub(crate) checks_gate: ReadGate,
+    pub(crate) gates: ReadGates,
+}
+
+/// One [`ReadGate`] per view, so each has at most one read in flight and one behind it, and replies land in order.
+#[derive(Debug, Default)]
+pub(crate) struct ReadGates(RefCell<HashMap<ViewKey, ReadGate>>);
+
+impl ReadGates {
+    pub(crate) fn begin(&self, key: &ViewKey) -> bool {
+        self.0.borrow_mut().entry(key.clone()).or_default().begin()
+    }
+
+    pub(crate) fn finish(&self, key: &ViewKey) -> bool {
+        self.0.borrow().get(key).is_some_and(ReadGate::finish)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -169,11 +185,41 @@ impl Tabs {
         &self.perf
     }
 
+    /// Whether a view still needs the read queued behind one in flight: a tab's own views only while that tab is open.
+    pub(crate) fn wants(&self, key: &ViewKey, open: Option<Tab>) -> bool {
+        match key {
+            ViewKey::Stats => open == Some(Tab::Perf),
+            ViewKey::AppsUsage => open == Some(Tab::Running),
+            ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
+            ViewKey::CheckViews(_) => open == Some(Tab::Checks) && *key == self.checks.view_key(),
+            ViewKey::Sidebar
+            | ViewKey::Apps
+            | ViewKey::Components
+            | ViewKey::Agent(_)
+            | ViewKey::Top(_)
+            | ViewKey::Worklist
+            | ViewKey::WorklistScope(_)
+            | ViewKey::Bindings
+            | ViewKey::Prs(_)
+            | ViewKey::Checks
+            | ViewKey::Turns(_)
+            | ViewKey::Requests
+            | ViewKey::Proposals
+            | ViewKey::Review
+            | ViewKey::Held(_)
+            | ViewKey::Diff(_)
+            | ViewKey::DiffPanel(_)
+            | ViewKey::Procs
+            | ViewKey::Thread => true,
+        }
+    }
+
     pub(crate) fn views(&self, tab: Tab) -> Vec<ViewKey> {
         match tab {
             Tab::Perf => self.perf.view_keys().to_vec(),
             Tab::Checks => vec![self.checks.view_key()],
-            Tab::Work | Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
+            Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
+            Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -206,13 +252,16 @@ impl Tabs {
                 self.perf.refresh(&fetch, key)
             }
             ViewKey::CheckViews(_) => *key == self.checks.view_key() && self.checks.refresh(&fetch),
-            ViewKey::Worklist => self.work.refresh(&fetch),
+            ViewKey::Worklist | ViewKey::WorklistScope(_) => {
+                *key == self.work.view_key() && self.work.refresh(&fetch)
+            }
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
             ViewKey::Sidebar
             | ViewKey::Apps
             | ViewKey::AppsUsage
+            | ViewKey::Components
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Turns(_)
@@ -256,6 +305,10 @@ impl Tabs {
 
     pub(crate) const fn held(&mut self) -> &mut HeldPane {
         &mut self.held
+    }
+
+    pub(crate) const fn prs(&self) -> &PrsPane {
+        &self.prs
     }
 
     pub(crate) fn reviews_waiting(&self) -> usize {
@@ -305,6 +358,8 @@ impl Tabs {
 
 #[cfg(test)]
 mod tests {
+    use ob_gui_views::PerfWindow;
+
     use ob_gui_api::Modifiers;
     use ob_gui_views::PerfView;
     use pretty_assertions::assert_eq;
@@ -407,6 +462,42 @@ mod tests {
         assert_eq!(gate.finish(), true);
         assert_eq!(gate.begin(), true);
         assert_eq!(gate.finish(), false);
+    }
+
+    #[test]
+    fn each_view_is_gated_on_its_own() {
+        let gates = ReadGates::default();
+        let (stats, procs) = (ViewKey::Stats, ViewKey::Procs);
+
+        assert_eq!(
+            [
+                gates.begin(&stats),
+                gates.begin(&procs),
+                gates.begin(&stats)
+            ],
+            [true, true, false]
+        );
+        assert_eq!([gates.finish(&stats), gates.finish(&procs)], [true, false]);
+    }
+
+    #[test]
+    fn a_queued_read_runs_only_while_its_tab_shows_it() {
+        let tabs = Tabs::default();
+        let day = ViewKey::Perf(PerfWindow::Day);
+        let week = ViewKey::Perf(PerfWindow::Week);
+
+        assert_eq!(
+            [
+                tabs.wants(&ViewKey::Stats, Some(Tab::Perf)),
+                tabs.wants(&ViewKey::Stats, None),
+                tabs.wants(&day, Some(Tab::Perf)),
+                tabs.wants(&week, Some(Tab::Perf)),
+                tabs.wants(&ViewKey::Procs, None),
+                tabs.wants(&ViewKey::AppsUsage, Some(Tab::Running)),
+                tabs.wants(&ViewKey::AppsUsage, None),
+            ],
+            [true, false, true, false, true, true, false]
+        );
     }
 
     #[test]

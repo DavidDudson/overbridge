@@ -2,7 +2,7 @@
 //! worker thread (`worker.rs`), never the window's. Every call is bounded: socket read and write timeouts cap idle time, and
 //! a reply has a maximum size.
 
-use std::io::{Read as _, Write as _};
+use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -90,7 +90,7 @@ fn archive_headers(id: &BuildId) -> String {
     })
 }
 
-fn own_build() -> BuildId {
+pub(crate) fn own_build() -> BuildId {
     let env = |name: &str| std::env::var(name).ok();
 
     resolve_id(
@@ -203,7 +203,13 @@ impl Daemon {
         stream
             .take(MAX_REPLY.saturating_add(1))
             .read_to_end(&mut raw)
-            .map_err(unavailable)?;
+            .map_err(|error| {
+                if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
+                    FetchError::Slow(path.to_owned())
+                } else {
+                    unavailable(error)
+                }
+            })?;
         if u64::try_from(raw.len()).map_or(true, |size| size > MAX_REPLY) {
             return Err(unavailable("the reply is too large"));
         }
@@ -421,6 +427,20 @@ mod tests {
             assert!(head.contains("x-overbridge-rkyv-build: v1 7\r\n"), "{head}");
             assert!(!head.contains("x-overbridge-version"), "{head}");
         }
+        std::fs::remove_dir_all(&dir).expect("removes");
+    }
+
+    #[test]
+    fn a_reply_that_does_not_come_in_time_is_slow_not_unavailable() {
+        let dir = PathBuf::from("/tmp").join(format!("obgs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let _listening = UnixListener::bind(dir.join("s.sock")).expect("binds");
+        let daemon = daemon_in(&dir).within(Duration::from_millis(20));
+
+        assert_eq!(
+            daemon.get("/view/stats"),
+            Err(FetchError::Slow("/view/stats".to_owned()))
+        );
         std::fs::remove_dir_all(&dir).expect("removes");
     }
 

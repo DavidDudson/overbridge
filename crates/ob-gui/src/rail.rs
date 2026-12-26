@@ -4,11 +4,12 @@ use std::rc::Rc;
 use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString};
 use gpui::{StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::metrics::{size, space};
+use ob_gui_api::metrics::{radius, size, space};
 use ob_gui_api::{Card, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
 use ob_state::Group;
 
+use crate::controls::clickable::Clickable as _;
 use crate::count_badge::count_badge;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
@@ -56,6 +57,9 @@ fn plate(
     };
     let face = div()
         .id(SharedString::from(format!("rail-open-{}", card.ws)))
+        .p(px(f32::from(space::S4)))
+        .rounded(px(f32::from(radius::CONTROL)))
+        .clickable(theme)
         .on_click(move |_, window, cx| pick(&name, window, cx))
         .child(state.numbered(theme, number, standing.selected));
 
@@ -69,7 +73,6 @@ fn plate(
 
 fn count(block: &str, badge: &Badge, theme: &Theme, open: Option<&Open>) -> impl IntoElement {
     let state = PlateState::of(badge.group);
-    let hull = ink(theme, Token::Hull);
     let face = div()
         .id(SharedString::from(format!(
             "rail-count-{block}-{}",
@@ -81,7 +84,6 @@ fn count(block: &str, badge: &Badge, theme: &Theme, open: Option<&Open>) -> impl
         .gap(px(f32::from(space::S4)))
         .w(px(f32::from(size::RAIL) - 1.0))
         .h(px(f32::from(size::CONTROL)))
-        .hover(move |style| style.bg(hull))
         .child(
             Icon::new(state.icon())
                 .with_size(px(f32::from(size::ICON)))
@@ -92,7 +94,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, open: Option<&Open>) -> impl
         Some(open) => {
             let key = badge.group.key();
             face.debug_selector(move || format!("fleet-{key}"))
-                .cursor_pointer()
+                .clickable(theme)
                 .on_click(move |_, window, cx| open(window, cx))
         }
         None => face,
@@ -113,7 +115,7 @@ pub(crate) fn plates(
     pointer: &Pointer,
     restore: Option<&Restore>,
 ) -> impl IntoElement {
-    let shown = rail(workspaces.cards());
+    let shown = rail(workspaces.cards(), workspaces.listing());
     let line = ink(theme, Token::Line);
 
     div()

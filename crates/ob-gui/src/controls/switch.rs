@@ -1,7 +1,9 @@
 //! For a setting that applies at once; one that applies on confirm takes a [`super::checkbox::Checkbox`].
 
+use gpui::prelude::FluentBuilder as _;
 use std::rc::Rc;
 
+use crate::controls::clickable::Clickable as _;
 use gpui::{
     App, ElementId, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
     RenderOnce, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
@@ -74,7 +76,8 @@ impl RenderOnce for Switch {
             .checked(self.checked)
             .disabled(self.disabled)
             .focus_ring(false)
-            .accessibility_label(self.label.clone());
+            .accessibility_label(self.label.clone())
+            .when(!self.disabled, gpui::Styled::cursor_pointer);
         let track = match on_change.clone() {
             Some(handler) => track.on_change(move |next, window, cx| handler(next, window, cx)),
             None => track,
@@ -93,7 +96,9 @@ impl RenderOnce for Switch {
         let label = match on_change.filter(|_| !self.disabled) {
             Some(handler) => {
                 let next = !self.checked;
-                label.on_click(move |_, window, cx| handler(&next, window, cx))
+                label
+                    .clickable(&self.theme)
+                    .on_click(move |_, window, cx| handler(&next, window, cx))
             }
             None => label,
         };

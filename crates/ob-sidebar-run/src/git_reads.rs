@@ -30,29 +30,6 @@ pub fn stack_layers(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     layers_of(local_stacks(root, repo), branch)
 }
 
-/// The default branch `repos_toml` registers for `repo`.
-#[must_use]
-pub fn registered_branch(repos_toml: &str, repo: &str) -> Option<String> {
-    let table: toml::Table = repos_toml.parse().ok()?;
-
-    table
-        .get("repos")?
-        .get(repo)?
-        .get("default_branch")?
-        .as_str()
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned)
-}
-
-/// The registered default branch, else what `probe` finds in the bare clone.
-#[must_use]
-pub fn base_branch(
-    registered: Option<String>,
-    probe: impl FnOnce() -> Option<String>,
-) -> Option<String> {
-    registered.or_else(probe).filter(|name| !name.is_empty())
-}
-
 /// HEAD commit time in epoch ms, from git's answer.
 #[must_use]
 pub fn head_time(read: impl Fn(&Path) -> Option<i64>, tree: &Path) -> Option<f64> {

@@ -348,6 +348,12 @@ impl DiffPane {
         self.listing.map(|at| at.min(last))
     }
 
+    /// True while it holds a comment or reply that only this pane has.
+    #[must_use]
+    pub fn has_drafts(&self) -> bool {
+        self.writing() || !self.state.comments().items().is_empty()
+    }
+
     #[must_use]
     pub const fn writing(&self) -> bool {
         self.draft.is_some() || self.reply.is_some()
@@ -885,7 +891,8 @@ impl DiffPane {
             Some(token) => column.bg(self.colour(token)),
             None => column,
         };
-        Self::clickable(column, Pick::Comment(gutter.index, side), gutter.on_pick)
+        let on_pick = gutter.on_pick.filter(|_| !self.read_only);
+        self.clickable(column, Pick::Comment(gutter.index, side), on_pick)
     }
 
     fn text(&self, cell: &Cell) -> Div {
@@ -1111,14 +1118,20 @@ impl DiffPane {
             .children(buckets)
     }
 
-    fn clickable(row: Div, pick: Pick, on_pick: Option<&OnPick>) -> Div {
-        match on_pick.cloned() {
-            Some(on_pick) => row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+    /// A row already filled, as the cursor's is, keeps its fill under the pointer.
+    fn clickable(&self, mut row: Div, pick: Pick, on_pick: Option<&OnPick>) -> Div {
+        let Some(on_pick) = on_pick.cloned() else {
+            return row;
+        };
+        let selected = gpui::Fill::from(self.colour(Token::Selected));
+        let filled = row.style().background == Some(selected);
+        let hull = self.colour(Token::Hull);
+        row.cursor_pointer()
+            .hover(move |style| if filled { style } else { style.bg(hull) })
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 cx.stop_propagation();
                 on_pick(pick, window, cx);
-            }),
-            None => row,
-        }
+            })
     }
 
     fn line(&self) -> Div {
@@ -1158,9 +1171,9 @@ impl DiffPane {
                 } else {
                     "h: hide threads"
                 };
-                Self::clickable(self.part(Token::InkMuted, text), Pick::Threads, on_pick)
+                self.clickable(self.part(Token::InkMuted, text), Pick::Threads, on_pick)
             }));
-        Some(Self::clickable(row, Pick::List, on_pick))
+        Some(self.clickable(row, Pick::List, on_pick))
     }
 
     fn list_line(&self, row: &ListRow) -> Div {
@@ -1235,7 +1248,7 @@ impl DiffPane {
         } else {
             line
         };
-        Self::clickable(line, Pick::File(*file), Some(on_pick))
+        self.clickable(line, Pick::File(*file), Some(on_pick))
     }
 
     fn list_body(&self, at: usize, on_pick: Option<&OnPick>) -> Div {
@@ -1253,7 +1266,7 @@ impl DiffPane {
                 } else {
                     line
                 };
-                Self::clickable(line, Pick::Row(index), on_pick)
+                self.clickable(line, Pick::Row(index), on_pick)
             })
             .collect();
         div()
@@ -1321,9 +1334,9 @@ impl DiffPane {
                 };
                 let row = self.row(view, *mark, gutter);
                 if matches!(view, RowView::Hidden { .. }) {
-                    Self::clickable(row, Pick::Hidden(index), on_pick)
+                    self.clickable(row, Pick::Hidden(index), on_pick)
                 } else if matches!(view, RowView::Thread { head: true, .. }) {
-                    Self::clickable(row, Pick::Thread(index), on_pick)
+                    self.clickable(row, Pick::Thread(index), on_pick)
                 } else {
                     row
                 }
@@ -1367,7 +1380,7 @@ impl DiffPane {
             .map(|line| {
                 let row = self.line().child(self.part(line.token, &line.text));
                 match line.pick {
-                    Some(pick) => Self::clickable(row, pick, on_pick),
+                    Some(pick) => self.clickable(row, pick, on_pick),
                     None => row,
                 }
             })
@@ -1677,9 +1690,11 @@ mod tests {
         let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
         press(&mut pane, "n", none);
         press(&mut pane, "j", none);
+        let clean = pane.has_drafts();
         press(&mut pane, "i", none);
         typed(&mut pane, "why");
         press(&mut pane, "enter", none);
+        assert_eq!((clean, pane.has_drafts()), (false, true));
         press(&mut pane, "t", none);
         pane.show(Scope::Uncommitted, vec![file("b.rs", "two")], Vec::new());
         press(&mut pane, "X", ob_gui_api::Modifiers::SHIFT);

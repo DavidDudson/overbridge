@@ -2,6 +2,7 @@
 
 pub(crate) mod button;
 pub(crate) mod checkbox;
+pub(crate) mod clickable;
 pub(crate) mod icon_button;
 pub(crate) mod segmented_control;
 pub(crate) mod select;

@@ -93,18 +93,22 @@ pub(crate) fn of_key(keystroke: &Keystroke) -> Option<&'static Row> {
         .find(|row| row.key.starts_with('f') && row.key == keystroke.key)
 }
 
-/// `open` is the orchestration tab over the pane.
-pub(crate) fn active(open: Option<Tab>) -> usize {
-    SCREENS
-        .iter()
-        .position(|row| row.tab == open)
-        .or_else(|| SCREENS.iter().position(|row| row.screen == Screen::Fleet))
+/// `open` is the orchestration tab over the pane; with none, a `review` workspace's pane belongs to Reviews.
+pub(crate) fn active(open: Option<Tab>, review: bool) -> usize {
+    let main = if review {
+        Screen::Reviews
+    } else {
+        Screen::Fleet
+    };
+
+    open.and_then(|tab| SCREENS.iter().position(|row| row.tab == Some(tab)))
+        .or_else(|| SCREENS.iter().position(|row| row.screen == main))
         .unwrap_or_default()
 }
 
-pub(crate) fn shown(open: Option<Tab>) -> Screen {
+pub(crate) fn shown(open: Option<Tab>, review: bool) -> Screen {
     SCREENS
-        .get(active(open))
+        .get(active(open, review))
         .map_or(Screen::Fleet, |row| row.screen)
 }
 
@@ -162,18 +166,20 @@ mod tests {
     #[test]
     fn the_active_screen_follows_the_tab_over_the_pane() {
         let cases = [
-            (Some(Tab::Orchestrator), 0),
-            (None, 1),
-            (Some(Tab::Prs), 2),
-            (Some(Tab::Work), 3),
-            (Some(Tab::Running), 4),
-            (Some(Tab::Requests), 1),
-            (Some(Tab::Checks), 5),
-            (Some(Tab::Perf), 6),
+            (Some(Tab::Orchestrator), false, 0),
+            (None, false, 1),
+            (None, true, 2),
+            (Some(Tab::Prs), false, 2),
+            (Some(Tab::Work), true, 3),
+            (Some(Tab::Running), false, 4),
+            (Some(Tab::Requests), false, 1),
+            (Some(Tab::Requests), true, 2),
+            (Some(Tab::Checks), false, 5),
+            (Some(Tab::Perf), false, 6),
         ];
 
-        for (open, expect) in cases {
-            assert_eq!(active(open), expect, "{open:?}");
+        for (open, review, expect) in cases {
+            assert_eq!(active(open, review), expect, "{open:?} {review}");
         }
     }
 }

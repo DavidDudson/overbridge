@@ -48,6 +48,8 @@ pub struct Query {
     pub sort: Sort,
     /// Words that must all appear (any case) in a ticket's id, title, labels or epic.
     pub filter: String,
+    /// The repo the list is narrowed to.
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -258,7 +260,12 @@ pub fn ticket_rows<'model>(
     arranged(list, query.sort, |work| {
         let stream = work.ranking.as_ref().map(|ranking| ranking.stream);
 
-        chips.iter().all(|chip| chip.matches(work, who)) && matches_row(work, stream, &query.filter)
+        query
+            .project
+            .as_deref()
+            .is_none_or(|project| in_project(work, project))
+            && chips.iter().all(|chip| chip.matches(work, who))
+            && matches_row(work, stream, &query.filter)
     })
 }
 
@@ -285,6 +292,27 @@ fn arranged(list: &Worklist, sort: Sort, keep: impl Fn(&WorkRow) -> bool) -> Vec
     }
 
     kept
+}
+
+/// A Jira ticket is of every repo on its project.
+pub(crate) fn in_project(work: &WorkRow, project: &str) -> bool {
+    work.repos.as_ref().map_or_else(
+        || work.repo == project,
+        |repos| repos.iter().any(|repo| repo == project),
+    )
+}
+
+/// The repos the list's tickets are of.
+pub(crate) fn projects_of(list: &Worklist) -> BTreeSet<&str> {
+    list.rows
+        .iter()
+        .flat_map(|work| {
+            work.repos.as_ref().map_or_else(
+                || vec![work.repo.as_str()],
+                |repos| repos.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect()
 }
 
 /// Decides whether the epic sort is offered.
@@ -345,6 +373,7 @@ mod tests {
             at: 0,
             columns: Vec::new(),
             viewers: Vec::new(),
+            scope: None,
             rows,
             notes: Vec::new(),
         }
@@ -396,6 +425,7 @@ mod tests {
         let query = Query {
             sort: Sort::Item,
             filter: String::new(),
+            ..Query::default()
         };
 
         assert_eq!(
@@ -425,6 +455,7 @@ mod tests {
         let by = |sort| Query {
             sort,
             filter: String::new(),
+            ..Query::default()
         };
 
         assert_eq!(
@@ -450,6 +481,7 @@ mod tests {
         let query = Query {
             sort: Sort::Ranked,
             filter: filter.to_owned(),
+            ..Query::default()
         };
 
         assert_eq!(ids(&rows(&model, &query)), want);
@@ -479,6 +511,7 @@ mod tests {
         let query = Query {
             sort: Sort::Ranked,
             filter: filter.to_owned(),
+            ..Query::default()
         };
 
         assert_eq!(
@@ -588,6 +621,7 @@ mod tests {
             &Query {
                 sort: Sort::Item,
                 filter: String::new(),
+                project: None,
             },
         );
 

@@ -14,6 +14,7 @@ use ob_gui_views::{
 
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
 use crate::perf_machine;
@@ -66,7 +67,6 @@ pub(crate) type OnPick = Rc<dyn Fn(Pick, &mut Window, &mut App)>;
 
 fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let hull = paint(Token::Hull);
     let shown = pane.view_shown();
 
     div()
@@ -107,8 +107,7 @@ fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
                         .whitespace_nowrap()
                         .bg(paint(fill))
                         .text_color(paint(ink))
-                        .cursor_pointer()
-                        .hover(move |style| if on { style } else { style.bg(hull) })
+                        .clickable_unless(on, theme)
                         .on_click(move |_, window, cx| pick(Pick::View(view), window, cx))
                         .child(row.label)
                 }))

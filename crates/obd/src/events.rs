@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -70,9 +70,10 @@ struct Hub {
     subscribers: Vec<mpsc::Sender<Bytes>>,
 }
 
-#[derive(Debug)]
+/// Clones share one hub, so work that outlives a request can still publish.
+#[derive(Debug, Clone)]
 pub struct Events {
-    hub: Mutex<Hub>,
+    hub: Arc<Mutex<Hub>>,
 }
 
 impl Default for Events {
@@ -131,14 +132,14 @@ impl Events {
     /// A hub whose first change is `seq` + 1. The daemon starts it at the clock, so a client with a
     /// seq from a previous daemon is behind it and gets a `resync`.
     #[must_use]
-    pub const fn starting_at(seq: u64) -> Self {
+    pub fn starting_at(seq: u64) -> Self {
         Self {
-            hub: Mutex::new(Hub {
+            hub: Arc::new(Mutex::new(Hub {
                 seq,
                 ring: VecDeque::new(),
                 keys: BTreeMap::new(),
                 subscribers: Vec::new(),
-            }),
+            })),
         }
     }
 
@@ -154,6 +155,7 @@ impl Events {
 
     /// Add a subscriber: its stream starts with the hello and connected frames, then what `last`
     /// (the client's `Last-Event-ID`) needs to catch up, and carries a heartbeat every `heartbeat`.
+    #[must_use]
     pub fn subscribe(&self, heartbeat: Duration, last: Option<u64>) -> EventStream {
         let (tx, rx) = mpsc::channel(BACKLOG);
         if let Ok(mut hub) = self.hub.lock() {

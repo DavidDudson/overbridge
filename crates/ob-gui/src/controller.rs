@@ -5,14 +5,14 @@ use std::time::{Duration, Instant};
 
 use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
-    Action, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
+    Action, Card, Command, Key, Listing, Modifiers, Target, WORKSPACE_LIST, Workspaces, key_name,
+    resolve,
 };
 use ob_gui_views::{
     ActionCall, Query, Ready, icebox_call, kill_call, relaunch_call, rows, start_call, thaw_call,
 };
 use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
-use crate::changes::{Change, States};
 use crate::more_menu::{More, item_url};
 use crate::pr_header::HeaderAction;
 use crate::screens::Screen;
@@ -142,7 +142,6 @@ pub(crate) struct Controller {
     workspaces: Workspaces,
     latest: Vec<Card>,
     /// So a notice tells only a change.
-    states: States,
     /// The hovered card as it was on entry, so it keeps its place until the pointer leaves.
     held: Option<Card>,
     peek: Peek,
@@ -175,6 +174,21 @@ pub(crate) struct Controller {
     list_keyboard: bool,
 }
 
+const fn listing_of(screen: Screen) -> Listing {
+    match screen {
+        Screen::Fleet => Listing::Own,
+        Screen::Reviews => Listing::Reviews,
+        Screen::Orchestrator => Listing::All,
+        Screen::Work | Screen::Running | Screen::Checks | Screen::Perf => Listing::Nothing,
+    }
+}
+
+/// The list as the window opens, on Fleet.
+fn fleet(mut workspaces: Workspaces) -> Workspaces {
+    workspaces.set_listing(listing_of(Screen::Fleet));
+    workspaces
+}
+
 impl Controller {
     /// `window_available`: a compositor adapter can place the browser's window over the slot.
     pub(crate) fn new(
@@ -183,9 +197,12 @@ impl Controller {
         window_available: bool,
     ) -> Self {
         Self {
-            workspaces: workspaces.with_open(sidebar::first_open()),
+            workspaces: fleet(
+                sidebar::first_open()
+                    .chain([ob_state::REVIEWS])
+                    .fold(workspaces, Workspaces::with_open),
+            ),
             latest: Vec::new(),
-            states: States::default(),
             held: None,
             peek: Peek::Off,
             held_decor: None,
@@ -245,6 +262,7 @@ impl Controller {
             return;
         }
         self.screen = screen;
+        self.workspaces.set_listing(listing_of(screen));
         self.away = match screen {
             Screen::Fleet | Screen::Orchestrator => None,
             Screen::Reviews | Screen::Work | Screen::Running | Screen::Checks | Screen::Perf => {
@@ -253,6 +271,25 @@ impl Controller {
         };
         if self.collapsed() {
             self.leave_list();
+        }
+    }
+
+    /// The workspace whose PR, ticket and turns panels the screen draws.
+    pub(crate) fn panel_workspace(&self) -> Option<&str> {
+        match self.screen {
+            Screen::Fleet | Screen::Reviews => self.workspaces.focused_listed(),
+            Screen::Orchestrator
+            | Screen::Work
+            | Screen::Running
+            | Screen::Checks
+            | Screen::Perf => None,
+        }
+    }
+
+    /// Picking Fleet or Reviews leaves a focus that belongs to the other.
+    pub(crate) fn turn_to(&mut self, screen: Screen) {
+        if matches!(screen, Screen::Fleet | Screen::Reviews) {
+            self.workspaces.turn_to(listing_of(screen));
         }
     }
 
@@ -315,7 +352,7 @@ impl Controller {
         if name == "escape" {
             return Outcome::Idle;
         }
-        let Some(ws) = self.workspaces.focused().map(str::to_owned) else {
+        let Some(ws) = self.panel_workspace().map(str::to_owned) else {
             return Outcome::Notice(format!("Leader {name}: no workspace is open"));
         };
         if SHARED_LINK_KEYS.contains(&name.as_str()) {
@@ -465,8 +502,8 @@ impl Controller {
     }
 
     /// A body that is not a sidebar leaves the list as it was and says why. Tabs of gone workspaces close. Returns whether any
-    /// card or server fact changed, and the notices since the last body.
-    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(bool, Vec<Change>), String> {
+    /// card or server fact changed.
+    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<bool, String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
         let server = sidebar::server_facts(&sidebar);
         let moved = server != *self.workspaces.server();
@@ -487,7 +524,7 @@ impl Controller {
             .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
         self.arrange();
 
-        Ok((changed, self.states.take_in(&sidebar)))
+        Ok(changed)
     }
 
     pub(crate) const fn needs_you(&self) -> &BTreeSet<String> {
@@ -533,11 +570,6 @@ impl Controller {
         Some(Outcome::Act(start_call(&item.repo, &item.id)))
     }
 
-    /// For a server switch: the new server's first read posts nothing.
-    pub(crate) fn forget_states(&mut self) {
-        self.states = States::default();
-    }
-
     /// False when it is gone.
     pub(crate) fn open_workspace(&mut self, ws: &str) -> bool {
         self.workspaces.open(ws).is_some()
@@ -580,7 +612,9 @@ impl Controller {
 
     /// Window commands, then the focused workspace's top buttons.
     pub(crate) fn commands(&self) -> (&[Command], &[Command]) {
-        (&self.commands, &self.buttons)
+        let buttons = self.panel_workspace().map_or(&[][..], |_| &self.buttons);
+
+        (&self.commands, buttons)
     }
 
     pub(crate) fn prompt(&self) -> Option<&str> {
@@ -909,6 +943,10 @@ mod tests {
     }
 
     fn controller() -> Controller {
+        controller_of(false)
+    }
+
+    fn controller_of(review: bool) -> Controller {
         let cards = ["a", "b", "c"]
             .iter()
             .map(|ws| Card {
@@ -917,6 +955,7 @@ mod tests {
                 claims: Vec::new(),
                 iceboxed: false,
                 blocked: false,
+                review,
                 group: None,
                 waiting_since: None,
                 face: ob_gui_api::Face::default(),
@@ -1241,9 +1280,59 @@ mod tests {
     }
 
     #[test]
-    fn a_list_key_on_another_screen_expands_before_acting() {
-        let mut controller = controller();
+    fn only_fleet_and_reviews_draw_a_workspaces_panels() {
+        let cases = [
+            (Screen::Fleet, Some("a")),
+            (Screen::Reviews, None),
+            (Screen::Orchestrator, None),
+            (Screen::Work, None),
+            (Screen::Running, None),
+            (Screen::Checks, None),
+            (Screen::Perf, None),
+        ];
+
+        for (screen, expect) in cases {
+            let mut controller = controller();
+            controller.open_workspace("a");
+            controller.enter_screen(screen);
+
+            assert_eq!(controller.panel_workspace(), expect, "{screen:?}");
+        }
+    }
+
+    #[test]
+    fn a_hidden_panel_takes_no_leader_key() {
+        let mut controller = controller().with_leader(Leader::parse("ctrl-space"));
+        controller.open_workspace("a");
         controller.enter_screen(Screen::Work);
+
+        controller.leader_press(&key("space", Modifiers::CTRL));
+        let outcome = controller.leader_press(&key("p", Modifiers::NONE));
+
+        assert_eq!(
+            outcome,
+            Some(Outcome::Notice("Leader p: no workspace is open".to_owned()))
+        );
+    }
+
+    #[test]
+    fn top_buttons_are_offered_only_beside_their_panel() {
+        let mut controller = controller();
+        controller.open_workspace("a");
+        controller.apply_top(TOP).expect("reads");
+
+        let offered = [Screen::Work, Screen::Fleet].map(|screen| {
+            controller.enter_screen(screen);
+            !controller.commands().1.is_empty()
+        });
+
+        assert_eq!(offered, [false, true]);
+    }
+
+    #[test]
+    fn a_list_key_on_another_screen_expands_before_acting() {
+        let mut controller = controller_of(true);
+        controller.enter_screen(Screen::Reviews);
 
         press(&mut controller, "j", Modifiers::NONE, None);
         let first = (
@@ -1367,13 +1456,13 @@ mod tests {
     }
 
     #[test]
-    fn neither_the_first_read_nor_an_unchanged_one_after_a_bad_read_tells_anything() {
+    fn a_bad_read_leaves_the_next_unchanged_one_unchanged() {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         let waiting = read(&[("a", "waiting-for-input")]);
 
-        assert_eq!(controller.apply_sidebar(&waiting), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&waiting), Ok(true));
         assert_eq!(controller.apply_sidebar("not json").is_err(), true);
-        assert_eq!(controller.apply_sidebar(&waiting), Ok((false, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&waiting), Ok(false));
     }
 
     #[test]
@@ -1415,9 +1504,9 @@ mod tests {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         let one = read(&[("a", "burning-tokens")]);
 
-        assert_eq!(controller.apply_sidebar(&one), Ok((true, Vec::new())));
-        assert_eq!(controller.apply_sidebar(&one), Ok((false, Vec::new())));
-        assert_eq!(controller.apply_sidebar(&read(&[])), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&one), Ok(true));
+        assert_eq!(controller.apply_sidebar(&one), Ok(false));
+        assert_eq!(controller.apply_sidebar(&read(&[])), Ok(true));
     }
 
     #[test]
@@ -1498,7 +1587,7 @@ mod tests {
         controller.press(&group, None);
         assert_eq!(block(&controller).as_deref(), Some("web"));
         controller.press(&group, None);
-        assert_eq!(block(&controller).as_deref(), Some("quiet"));
+        assert_eq!(block(&controller).as_deref(), Some("Idle"));
 
         controller.press(&group, None);
         controller.hover("a", true);
@@ -1510,7 +1599,7 @@ mod tests {
         controller.hover("a", true);
         controller.apply_sidebar(&body(serde_json::json!({})))?;
         assert_eq!(controller.arrangement().grouping, None);
-        assert_eq!(block(&controller).as_deref(), Some("quiet"));
+        assert_eq!(block(&controller).as_deref(), Some("Idle"));
         Ok(())
     }
 
@@ -1537,6 +1626,7 @@ mod tests {
     fn z_on_a_frozen_workspace_thaws_it() {
         let mut controller = Controller::new(
             Workspaces::new(vec![Card {
+                review: false,
                 ws: "a".to_owned(),
                 activity: Activity::Idle,
                 claims: Vec::new(),
@@ -1615,7 +1705,7 @@ mod tests {
 
         let changed: Vec<_> = [at(0), at(0), at(1), SIDEBAR.to_owned()]
             .iter()
-            .map(|body| controller.apply_sidebar(body).unwrap().0)
+            .map(|body| controller.apply_sidebar(body).unwrap())
             .collect();
 
         assert_eq!(changed, [true, false, true, true]);
@@ -1628,7 +1718,7 @@ mod tests {
         press(&mut controller, "enter", Modifiers::NONE, None);
         assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
 
         let names: Vec<_> = controller
             .workspaces()
@@ -1644,7 +1734,7 @@ mod tests {
     fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
         let mut controller = controller();
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
 
         let server = controller.workspaces().server();
         assert_eq!(server.version.as_deref(), Some("1.2.3"));
@@ -1658,15 +1748,12 @@ mod tests {
     #[test]
     fn a_read_that_moves_only_the_usage_limits_still_redraws() {
         let mut controller = controller();
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((false, Vec::new())));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(false));
 
         let spent_more = SIDEBAR.replace("4000300000000", "4000300000001");
 
-        assert_eq!(
-            controller.apply_sidebar(&spent_more),
-            Ok((true, Vec::new()))
-        );
+        assert_eq!(controller.apply_sidebar(&spent_more), Ok(true));
     }
 
     #[test]
@@ -1681,6 +1768,7 @@ mod tests {
     #[test]
     fn a_top_read_adds_its_buttons_to_the_palette() {
         let mut controller = controller();
+        controller.open_workspace("a");
 
         assert_eq!(controller.apply_top(TOP), Ok(()));
 

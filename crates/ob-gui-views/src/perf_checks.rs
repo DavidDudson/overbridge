@@ -217,11 +217,9 @@ impl PerfChecks {
     }
 
     fn in_queue_order(&self) -> bool {
-        self.table().is_some_and(|table| {
-            table
-                .sort
-                .is_none_or(|sort| sort.column == 0 && !sort.descending)
-        })
+        self.table
+            .sort()
+            .is_none_or(|sort| sort.column == 0 && !sort.descending)
     }
 
     fn move_picked(&mut self, to: &str) {

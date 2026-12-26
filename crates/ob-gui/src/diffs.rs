@@ -10,11 +10,12 @@ use ob_gui_api::Theme;
 use ob_gui_api::metrics::text;
 use ob_gui_diff::{FileFocus, Findings, PatchAction, RepoSection, Risks, Trail};
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
-use ob_gui_views::{ActionCall, send_call};
+use ob_gui_views::{ActionCall, GuiViewsSection, send_call};
 use ob_proto::gui::{DiffNotes, Risk};
 
 use crate::actions::{Actions, Pending};
 use crate::daemon::Daemon;
+use crate::recent::Recent;
 
 #[derive(Debug)]
 pub(crate) struct Loaded {
@@ -161,6 +162,8 @@ pub(crate) struct Diffs {
     panes: HashMap<String, DiffPane>,
     /// In the pane's file order.
     folders: HashMap<String, Vec<PathBuf>>,
+    recent: Recent,
+    cap: usize,
     actions: Actions,
 }
 
@@ -173,6 +176,42 @@ impl Diffs {
             daemon,
             panes: HashMap::new(),
             folders: HashMap::new(),
+            recent: Recent::default(),
+            cap: usize::from(GuiViewsSection::default().pane_cap),
+        }
+    }
+
+    pub(crate) fn set_cap(&mut self, cap: u16) {
+        self.cap = usize::from(cap);
+    }
+
+    pub(crate) fn has(&self, workspace: &str) -> bool {
+        self.panes.contains_key(workspace)
+    }
+
+    /// Marks the pane as just used and drops those over the cap. A pane with an unsent comment stays.
+    fn keep(&mut self, workspace: &str) {
+        self.recent.touch(workspace);
+        let panes = &self.panes;
+        let drafting = |workspace: &str| panes.get(workspace).is_some_and(DiffPane::has_drafts);
+        for gone in self.recent.evict(self.cap, drafting) {
+            self.panes.remove(&gone);
+            self.folders.remove(&gone);
+        }
+    }
+
+    /// Drops the diffs of every workspace `listed` does not name.
+    pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
+        let gone: Vec<String> = self
+            .panes
+            .keys()
+            .filter(|workspace| !listed(workspace))
+            .cloned()
+            .collect();
+        for workspace in gone {
+            self.panes.remove(&workspace);
+            self.folders.remove(&workspace);
+            self.recent.forget(&workspace);
         }
     }
 
@@ -232,15 +271,14 @@ impl Diffs {
         self.panes
             .entry(workspace.to_owned())
             .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
+        self.keep(workspace);
     }
 
     /// Reloads its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
         let shown = self.read(workspace)?;
-        let pane = self
-            .panes
-            .entry(workspace.to_owned())
-            .or_insert_with(|| DiffPane::new(Vec::new(), self.theme.clone(), pane_config()));
+        self.ensure(workspace);
+        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.set_files(shown.files, shown.focus);
         pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
@@ -335,6 +373,9 @@ impl Diffs {
     /// Returns whether what it shows changed. A read for a scope or turn
     /// the pane has left is dropped.
     pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
+        if !self.has(workspace) {
+            return false;
+        }
         let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
         if (loaded.scope, loaded.at) != (self.scope(workspace), pinned) {
             return false;
@@ -447,6 +488,7 @@ pub(crate) fn pane_config() -> DiffConfig {
         font_family: crate::fonts::MONO.into(),
         font_size: f32::from(text::CODE.size),
         row_height: text::CODE.line_height,
+        number_width: 56.0,
         ligatures: true,
         ..DiffConfig::default()
     }
@@ -465,6 +507,22 @@ mod tests {
     use super::*;
 
     const DIFF: &str = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n";
+
+    #[test]
+    fn only_the_most_recently_used_diffs_up_to_the_cap_are_kept() {
+        let mut diffs = Diffs::new(PathBuf::from("/r"), Theme::darcula(), None);
+        diffs.set_cap(2);
+        for ws in ["a", "b", "c"] {
+            diffs.ensure(ws);
+        }
+        diffs.ensure("b");
+        diffs.ensure("d");
+
+        assert_eq!(
+            ["a", "b", "c", "d"].map(|ws| diffs.has(ws)),
+            [false, true, false, true]
+        );
+    }
 
     fn read_request(stream: &mut UnixStream) -> (String, String) {
         let mut raw = Vec::new();
@@ -711,9 +769,10 @@ mod tests {
                 config.font_family.as_ref(),
                 config.font_size,
                 config.row_height,
+                config.number_width,
                 config.ligatures
             ),
-            ("Fira Code", 13.0, 20, true)
+            ("Fira Code", 16.0, 24, 56.0, true)
         );
     }
 

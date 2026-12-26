@@ -187,7 +187,10 @@ fn row(
         .when(selected, |line| line.bg(colour(Token::Selected)))
         .text_color(colour(ink));
     let name = |name: &SharedString| div().flex_1().min_w_0().truncate().child(name.clone());
-    let item = ListItem::new(index).h(px(f32::from(size::ROW))).p_0();
+    let item = ListItem::new(index)
+        .h(px(f32::from(size::ROW)))
+        .p_0()
+        .cursor_pointer();
     match content {
         Some(Row::Project {
             name: title,
