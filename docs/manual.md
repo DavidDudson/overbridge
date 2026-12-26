@@ -433,6 +433,7 @@ An armada runs an epic or a set of tickets: a list of items and what each waits 
 - `overbridge armada create <name> --file <json> [--mode merge|pr]`, `ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick`. A workspace's agent reports a block with `armada blocked --on <item> --why <text>`: the workspace is iceboxed and thawed when it can go on.
 - `merge` mode: an item starts once its blockers merge, and every PR targets the default branch.
 - `pr` mode: an item starts once its blocker's PR is up, on top of that branch. `stack.style: gh-stack` also links the PRs with `gh stack link`; `branch` only bases them; `none` follows merge rules. A stack is linear and at most `stack.max-depth` deep.
+- An item is merged only once its change is on the default branch. A PR merged into its blocker's branch waits for that branch to land, and is stalled and reported when it never will.
 - The watch runs it (`watch.enabled`). Root `config.yml` holds `armada.mode` and `armada.max-parallel`.
 
 ## How many workspaces
@@ -2158,8 +2159,9 @@ Each runs `overbridge prs act <action> <owner/repo#n>` in a child, so the pane k
 
 On a PR in a stack:
 
-- `ready`, `auto`, `no-auto` and `merge` act on every layer, bottom first, and stop at the first layer that fails.
-- `merge` turns auto-merge on for each layer, so GitHub merges them in order, and the one result line names the failing layer.
+- `ready` and `no-auto` act on every layer, bottom first, and stop at the first layer that fails.
+- `merge` and `auto` act on the bottom layer only: a layer above merged early would land in its parent's branch and never reach the default one.
+- A PR whose base branch has already merged is not merged there. `merge` and `auto` move it to the default branch and say so.
 - Only the layer you pressed is pinned to the commit the row showed; the others use the head read when the stack was looked up.
 - A PR from a fork never joins a stack, and a lookup that fails or fills a page of 200 open PRs acts on nothing.
 

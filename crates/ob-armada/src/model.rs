@@ -113,6 +113,9 @@ pub struct Item {
     pub tip: Option<String>,
     pub base: Option<Base>,
     pub linked: Linked,
+    /// The branch its PR merged into, while its change is not on the default branch.
+    #[serde(skip_serializing_if = "is_default")]
+    pub merged_into: Option<String>,
     /// Why it is stalled, blocked or being retried.
     pub why: Option<String>,
     /// Starts that failed for a passing reason since the last one that worked.

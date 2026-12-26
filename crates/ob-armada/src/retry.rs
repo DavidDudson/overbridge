@@ -112,7 +112,8 @@ pub fn stuck(armada: &mut Armada) -> Vec<Stuck> {
             let key = item.key();
             let waiting = waiting_on(armada, &key);
 
-            if waiting.is_empty() {
+            // a change that never landed is told of even when nothing waits on it
+            if waiting.is_empty() && item.merged_into.is_none() {
                 return None;
             }
             let (name, count) = (&armada.name, waiting.len());

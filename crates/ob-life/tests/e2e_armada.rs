@@ -104,7 +104,7 @@ fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
 
     github(
         &world,
-        r#"{"h0":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+        r#"{"h0":{"nodes":[{"number":9,"state":"MERGED","baseRefName":"main","mergeCommit":{"oid":"m9"},"headRefOid":"abc","isCrossRepository":false}]}}"#,
     )?;
     let ran = run(&world, &server, &["tick", "epic"])?;
 
@@ -222,7 +222,7 @@ fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> 
 
     let both = |first: &str| {
         format!(
-            r#"{{"i9":{{"number":9,"state":"{first}","headRefOid":"abc"}},"h0":{}}}"#,
+            r#"{{"i9":{{"number":9,"state":"{first}","headRefOid":"abc","baseRefName":"main","mergeCommit":{{"oid":"m9"}}}},"h0":{}}}"#,
             pr(10, "OPEN")
         )
     };
@@ -368,6 +368,70 @@ fn only_the_orchestration_tab_manages_without_a_workspace_name() -> Res<()> {
 
     let orchestrator = create("")?;
     assert_eq!(orchestrator.code, 0, "{}", orchestrator.err);
+
+    Ok(())
+}
+
+/// Make `gh` answer a read of the branch `parent` with `carriers`, and any other with `child`.
+fn github_stacked(world: &World, child: &str, carriers: &str) -> Res<()> {
+    for (name, repository) in [("child.json", child), ("carriers.json", carriers)] {
+        std::fs::write(
+            world.root.join(name),
+            format!(r#"{{"data":{{"repository":{repository}}}}}"#),
+        )?;
+    }
+    let root = world.root.display();
+    exe::write(
+        &world.root.join("bin/gh"),
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *'headRefName:\"parent\"'*) exec cat '{root}/carriers.json';; esac\nexec cat '{root}/child.json'\n"
+        ),
+    )?;
+
+    Ok(())
+}
+
+/// The child's PR merged into its blocker's branch: it counts as merged only when that branch landed with it.
+#[test]
+fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<()> {
+    for (landed, want) in [(true, "merged"), (false, "stalled")] {
+        let server = Server::start("armada-stranded");
+        let world = fixture()?;
+        std::fs::write(
+            world.root.join("list.json"),
+            r#"{"repo":"app","items":[{"id":5}]}"#,
+        )?;
+        let list = world.root.join("list.json").to_string_lossy().into_owned();
+        run(&world, &server, &["create", "epic", "--file", &list])?;
+        run(&world, &server, &["tick", "epic"])?;
+        let head = Command::new("git")
+            .arg("-C")
+            .arg(world.root.join(".bare/app.git"))
+            .args(["rev-parse", "HEAD"])
+            .output()?;
+        let oid = String::from_utf8(head.stdout)?.trim().to_owned();
+        let child = format!(
+            r#"{{"h0":{{"nodes":[{{"number":9,"state":"MERGED","headRefOid":"abc","baseRefName":"parent","mergeCommit":{{"oid":"{oid}"}},"isCrossRepository":false}}]}}}}"#
+        );
+        let parent = format!(
+            r#"{{"h0":{{"nodes":[{{"number":8,"state":"MERGED","headRefOid":"{oid}","baseRefName":"main","mergeCommit":{{"oid":"m8"}},"isCrossRepository":false}}]}}}}"#
+        );
+        github_stacked(
+            &world,
+            &child,
+            if landed {
+                &parent
+            } else {
+                r#"{"h0":{"nodes":[]}}"#
+            },
+        )?;
+
+        let ran = run(&world, &server, &["tick", "epic"])?;
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        let status = run(&world, &server, &["status", "epic"])?;
+
+        assert!(status.out.contains(want), "{want}: {}", status.out);
+    }
 
     Ok(())
 }

@@ -60,6 +60,69 @@ fn pr_fact(found: &Value) -> Option<Fact> {
     })
 }
 
+/// The PRs of `repository`, by number or by branch.
+fn prs(repository: &Value) -> impl Iterator<Item = &Value> {
+    repository
+        .as_object()
+        .into_iter()
+        .flat_map(serde_json::Map::values)
+        .flat_map(|found| {
+            found
+                .get("nodes")
+                .and_then(Value::as_array)
+                .map_or_else(|| std::slice::from_ref(found), Vec::as_slice)
+        })
+}
+
+/// Where a merged PR went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Merge {
+    pub(crate) base: String,
+    /// The commit the merge left on `base`.
+    pub(crate) commit: String,
+}
+
+fn merge_of(pull: &Value) -> Option<Merge> {
+    Some(Merge {
+        base: pull.get("baseRefName")?.as_str()?.to_owned(),
+        commit: pull.get("mergeCommit")?.get("oid")?.as_str()?.to_owned(),
+    })
+}
+
+/// Where the merged PR `number` of `repository` went.
+pub(crate) fn merged(repository: &Value, number: u64) -> Option<Merge> {
+    prs(repository)
+        .find(|pull| pull.get("number").and_then(Value::as_u64) == Some(number))
+        .and_then(merge_of)
+}
+
+/// A merged PR of a branch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Carrier {
+    pub(crate) number: u64,
+    pub(crate) head: String,
+    pub(crate) merge: Merge,
+}
+
+/// Whether the branch asked first has an open PR, and its merged ones.
+pub(crate) fn carriers(repository: &Value) -> (bool, Vec<Carrier>) {
+    let ours =
+        || prs(repository).filter(|pull| pull.get("isCrossRepository") != Some(&Value::Bool(true)));
+    let open = ours().any(|pull| pull.get("state").and_then(Value::as_str) == Some("OPEN"));
+    let merged = ours()
+        .filter(|pull| pull.get("state").and_then(Value::as_str) == Some("MERGED"))
+        .filter_map(|pull| {
+            Some(Carrier {
+                number: pull.get("number")?.as_u64()?,
+                head: pull.get("headRefOid")?.as_str()?.to_owned(),
+                merge: merge_of(pull)?,
+            })
+        })
+        .collect();
+
+    (open, merged)
+}
+
 /// What the light read's `repository` says of each item.
 pub(crate) fn facts(wanted: &[Wanted], repository: &Value) -> Vec<(String, Fact)> {
     let branches = asked(wanted).branches;

@@ -19,7 +19,7 @@ use ob_stacks::worktree_path;
 use serde_json::Value;
 
 use super::read::{Asked, Wanted, asked, facts};
-use super::{mode_word, section, store};
+use super::{landing, mode_word, section, store};
 use crate::Ctx;
 use crate::add::get_repo;
 use crate::block::watch_enabled;
@@ -146,7 +146,9 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
     let repository = light_read::read(ctx, &slug, (&numbers, &branches), false)
         .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
 
-    Ok(facts(&wanted, &repository))
+    let found = facts(&wanted, &repository);
+
+    landing::check(ctx, (repo, &slug), &repository, found)
 }
 
 /// The PR and issue facts, then the workspaces that are gone.

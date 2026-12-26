@@ -18,6 +18,13 @@ pub enum Fact {
         state: PrState,
         head: String,
     },
+    /// Its PR merged into `base`, and the change is not on the default branch: `stranded` when it never will be.
+    Aside {
+        number: u64,
+        head: String,
+        base: String,
+        stranded: bool,
+    },
     /// No PR, and the issue is closed: as completed, or not.
     IssueClosed { completed: bool },
     /// No PR, and the workspace working on it is gone.
@@ -76,6 +83,31 @@ fn apply(item: &mut Item, fact: &Fact) {
                 PrState::Closed => stall(item, "its PR was closed without merging"),
             }
         }
+        Fact::Aside {
+            number,
+            head,
+            base,
+            stranded,
+        } => {
+            if item.given_up == Some(*number) {
+                return;
+            }
+            item.pr = Some(*number);
+            item.tip = Some(head.clone());
+            item.held = false;
+            item.base = None;
+            if *stranded {
+                stall(
+                    item,
+                    &format!(
+                        "its PR merged into `{base}`, which will not carry it to the default branch"
+                    ),
+                );
+            } else {
+                settle(item, Status::PrOpen);
+            }
+            item.merged_into = Some(base.clone());
+        }
         Fact::IssueClosed { completed: true } => settle(item, Status::Dropped),
         Fact::IssueClosed { completed: false } => {
             stall(item, "its issue was closed as not planned");
@@ -100,11 +132,13 @@ fn apply(item: &mut Item, fact: &Fact) {
 
 fn settle(item: &mut Item, status: Status) {
     item.status = status;
+    item.merged_into = None;
     item.why = None;
 }
 
 fn stall(item: &mut Item, why: &str) {
     item.status = Status::Stalled;
+    item.merged_into = None;
     item.why = Some(why.to_owned());
 }
 
@@ -152,6 +186,31 @@ mod tests {
         observe(&mut fleet, &[("app#1".to_owned(), fact)]);
 
         assert_eq!(fleet.item("app#1").map(|item| item.status), Some(want));
+    }
+
+    fn aside(stranded: bool) -> Fact {
+        Fact::Aside {
+            number: 7,
+            head: "abc".to_owned(),
+            base: "parent".to_owned(),
+            stranded,
+        }
+    }
+
+    #[rstest]
+    #[case::parent_still_open(false, Status::PrOpen)]
+    #[case::parent_already_landed(true, Status::Stalled)]
+    fn a_merge_into_another_branch_is_not_landed(#[case] stranded: bool, #[case] want: Status) {
+        let mut fleet = armada(Mode::Pr, &[("1", &[])]);
+        put(&mut fleet, "1", Status::PrOpen);
+
+        observe(&mut fleet, &[("app#1".to_owned(), aside(stranded))]);
+
+        let item = fleet.item("app#1").unwrap();
+        assert_eq!(
+            (item.status, item.merged_into.as_deref()),
+            (want, Some("parent"))
+        );
     }
 
     #[rstest]
