@@ -188,11 +188,11 @@ impl Tabs {
     pub(crate) fn wants(&self, key: &ViewKey, open: Option<Tab>) -> bool {
         match key {
             ViewKey::Stats => open == Some(Tab::Perf),
+            ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
             ViewKey::CheckViews(_) => open == Some(Tab::Checks) && *key == self.checks.view_key(),
             ViewKey::Sidebar
             | ViewKey::Apps
-            | ViewKey::AppsUsage
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Worklist
@@ -482,8 +482,10 @@ mod tests {
                 tabs.wants(&day, Some(Tab::Perf)),
                 tabs.wants(&week, Some(Tab::Perf)),
                 tabs.wants(&ViewKey::Procs, None),
+                tabs.wants(&ViewKey::AppsUsage, Some(Tab::Running)),
+                tabs.wants(&ViewKey::AppsUsage, None),
             ],
-            [true, false, true, false, true]
+            [true, false, true, false, true, true, false]
         );
     }
 

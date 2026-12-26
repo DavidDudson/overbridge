@@ -135,9 +135,12 @@ async fn stats_reply(handle: &PerfHandle, events: &Events) -> Option<Reply> {
 }
 
 /// Held locked while it builds, so requests that arrive together build it once. A failure and a reply with no views are not kept.
+/// While rebuilds fail no new one comes, so the kept body is built again.
 fn stats_of(handle: &PerfHandle, folded: &Folded) -> Reply {
     let mut kept = folded.stats.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(body) = kept.as_ref() {
+    if handle.last_error().is_none()
+        && let Some(body) = kept.as_ref()
+    {
         return Reply {
             status: 200,
             body: body.clone(),
@@ -363,10 +366,15 @@ mod tests {
         .expect("finding");
         let same_rebuild = total().await;
         kept_error(&handle);
+        let rebuilt = total().await;
+
+        std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
+        crate::perf_run::answer(&handle, &Events::default(), Some("force=1")).await;
+        std::fs::remove_file(findings.join("w.jsonl")).expect("finding");
 
         assert_eq!(
-            [before, same_rebuild, total().await],
-            [json!(0), json!(0), json!(1)]
+            [before, same_rebuild, rebuilt, total().await],
+            [json!(0), json!(0), json!(1), json!(0)]
         );
     }
 
