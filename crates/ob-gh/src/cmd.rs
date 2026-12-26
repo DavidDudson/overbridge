@@ -202,15 +202,35 @@ fn text_line(node: u64, read: &ItemRead, state: bool) -> String {
     )
 }
 
-/// The item's line, then its kept comments when `fields` asks for them.
+/// The item's line, then whatever `fields` asks for that the line leaves out.
 fn text_block(node: u64, read: &ItemRead, state: bool, fields: &[String]) -> String {
     let line = text_line(node, read, state);
-    match &read.item {
-        Some(item) if fields.iter().any(|field| field == "comments") => {
-            format!("{line}\n{}", comment_lines(item).join("\n"))
-        }
-        _ => line,
-    }
+    let Some(item) = &read.item else {
+        return line;
+    };
+    let asked = |name: &str| fields.iter().any(|field| field == name);
+    let assignees = item
+        .assignees
+        .as_ref()
+        .filter(|_| asked("assignees"))
+        .map(|logins| format!("assignees: {}", logins.join(", ")));
+    let milestone = item
+        .milestone
+        .as_ref()
+        .filter(|_| asked("milestone"))
+        .map(|title| format!("milestone: {title}"));
+    let body = item.body.clone().filter(|_| asked("body"));
+    let comments = asked("comments")
+        .then(|| comment_lines(item))
+        .into_iter()
+        .flatten();
+    std::iter::once(line)
+        .chain(assignees)
+        .chain(milestone)
+        .chain(body)
+        .chain(comments)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn comment_lines(item: &GhItem) -> Vec<String> {

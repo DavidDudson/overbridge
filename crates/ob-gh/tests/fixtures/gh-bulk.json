@@ -786,7 +786,7 @@
     }
    ],
    "out": [
-    "#1 issue OPEN \"issue 1\" [bug,p1] https://github.com/acme/app/issues/1  (live)\n"
+    "#1 issue OPEN \"issue 1\" [bug,p1] https://github.com/acme/app/issues/1  (live)\nBody of issue 1\n"
    ],
    "err": [],
    "exit": 0

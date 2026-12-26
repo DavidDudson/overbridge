@@ -239,6 +239,20 @@ async fn issues_with_comments_prints_them_under_the_item() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn issues_text_prints_the_asked_body_assignees_and_milestone() {
+    let node = issue(json!({ "body": "why" }));
+    let reply = json!({ "data": { "repository": { "i7": node } } });
+
+    let (code, out, _) = ran(&["issues", "7", "--fields", "body,assignees,milestone"], reply).await;
+
+    assert_eq!(code, 0);
+    assert_eq!(
+        out,
+        "#7 issue OPEN \"t\" u  (live)\nassignees: kim\nmilestone: v2\nwhy\n"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn list_filters_by_state_label_and_assignee() {
     let reply = json!({ "data": { "search": { "issueCount": 1, "nodes": [issue(json!({}))] } } });
 
