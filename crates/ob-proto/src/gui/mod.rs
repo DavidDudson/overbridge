@@ -1264,6 +1264,10 @@ pub struct StatsRow {
     pub actioned: u64,
     pub not_actioned: u64,
     pub pending: u64,
+    /// Findings left for the user.
+    pub left: u64,
+    /// Findings the aggregate dropped as duplicates of another reviewer's.
+    pub duplicates: u64,
     pub by_reason: BTreeMap<String, u64>,
     pub overlapping: u64,
     pub unique: u64,
