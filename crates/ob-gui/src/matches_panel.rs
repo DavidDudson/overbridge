@@ -56,7 +56,7 @@ pub(crate) fn matches_panel(
                 ))
                 .when(!guess.linkable(), |card| {
                     card.child(line(
-                        "No tracker can link these two.".to_owned(),
+                        "These two cannot be linked from here.".to_owned(),
                         Token::InkMuted,
                     ))
                 })
@@ -124,7 +124,7 @@ fn level_row(level: &LevelLine, ink: Rgba) -> impl IntoElement {
         .flex_none()
         .gap(px(f32::from(space::S6)))
         .text_color(ink)
-        .child(cell(level.graph, 0.2))
-        .child(cell(level.jira, 0.35))
-        .child(cell(level.github, 0.45))
+        .child(cell(level.graph, 0.26))
+        .child(cell(level.jira, 0.32))
+        .child(cell(level.github, 0.42))
 }
