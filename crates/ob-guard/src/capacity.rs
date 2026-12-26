@@ -1,9 +1,11 @@
 //! Starting a workspace past `max-workspaces` asks the user first.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use ob_fs::capacity::{Setting, active, limit};
 use ob_proto::hook;
+use ob_shellview::split_command;
 use serde_json::{Map, Value};
 
 const START_TOOL: &str = "mcp__overbridge__start";
@@ -58,9 +60,39 @@ fn of_tool(input: &Map<String, Value>) -> Option<Opening> {
     })
 }
 
+/// The `start` options that take the next word as their value.
+const VALUED: [&str; 8] = [
+    "--prompt",
+    "--task",
+    "--name",
+    "--agent",
+    "--jobs",
+    "--wait-seconds",
+    "--stagger-seconds",
+    "--base",
+];
+
+fn positionals(words: &[&str]) -> Vec<String> {
+    words
+        .iter()
+        .scan(false, |is_value, word| {
+            let skip = *is_value || word.starts_with("--");
+
+            *is_value = !*is_value && VALUED.contains(word);
+            Some((!skip).then(|| (*word).to_owned()))
+        })
+        .flatten()
+        .collect()
+}
+
 /// The leading `overbridge start` or `overbridge new` of a Bash command.
 fn of_command(command: &str) -> Option<Opening> {
-    let mut words = command.split_whitespace();
+    // a command the splitter refuses is still read word by word
+    let split = split_command(command)
+        .ok()
+        .and_then(|commands| commands.into_iter().next())
+        .unwrap_or_else(|| command.split_whitespace().map(str::to_owned).collect());
+    let mut words = split.iter().map(String::as_str);
 
     if !matches!(words.next(), Some("overbridge" | "ws")) {
         return None;
@@ -85,14 +117,7 @@ fn of_command(command: &str) -> Option<Opening> {
             if rest.contains(&"--here") {
                 return None;
             }
-            // what follows an option with a value may be its quoted words, so the items end there
-            let mut plain = rest
-                .iter()
-                .take_while(|word| {
-                    !word.starts_with("--") || matches!(**word, "--many" | "--stack" | "--unique")
-                })
-                .filter(|word| !word.starts_with("--"))
-                .map(|word| (*word).to_owned());
+            let mut plain = positionals(&rest).into_iter();
             let repos = plain.next().into_iter().collect();
             let items: Vec<String> = plain.collect();
             let one = rest.contains(&"--stack") || items.is_empty();
@@ -138,12 +163,14 @@ fn holds(branch: &str, item: &str) -> bool {
 }
 
 /// How many workspaces `opening` adds: none for an item a workspace holds, or for the one a `task/` workspace moves to.
-fn added(opening: &Opening, state: &Value, caller: Option<&str>) -> usize {
+fn added(opening: &Opening, state: &Value, caller: Option<&str>, busy: &BTreeSet<String>) -> usize {
     let repo = opening.repos.first().map_or_default(String::as_str);
     let fresh = opening
         .items
         .iter()
-        .filter(|item| !branches(state, repo).any(|(_, branch)| holds(branch, item)))
+        .filter(|item| {
+            !branches(state, repo).any(|(ws, branch)| busy.contains(ws) && holds(branch, item))
+        })
         .count();
     let rebinds = fresh == 1
         && opening.items.len() == 1
@@ -179,8 +206,9 @@ pub fn ask(input: &hook::Input, root: &Path, caller: Option<&str>, now_ms: u64) 
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
-    let adding = added(&opening, &state, caller);
-    let busy = active(root, &meta, now_ms).len();
+    let busy = active(root, &meta, now_ms);
+    let adding = added(&opening, &state, caller, &busy);
+    let busy = busy.len();
     let after = u64::try_from(busy.saturating_add(adding)).unwrap_or(u64::MAX);
 
     (adding > 0 && after > limit.max).then(|| {
@@ -235,6 +263,7 @@ mod tests {
             json!({ "workspaces": {
                 "busy": { "repos": { "app": { "branch": "task/spike" } } },
                 "held": { "repos": { "app": { "branch": "feat/7-x" } } },
+                "idle": { "repos": { "app": { "branch": "feat/11-x" } } },
             }})
             .to_string(),
         )
@@ -256,6 +285,8 @@ mod tests {
     #[case::off("off", "mcp__overbridge__start", json!({"repo": "app", "ids": [9]}), None, false)]
     #[case::here("1", "mcp__overbridge__start", json!({"repo": "app", "ids": [9], "here": true}), None, false)]
     #[case::an_item_already_held("1", "mcp__overbridge__start", json!({"repo": "app", "ids": [7]}), None, false)]
+    #[case::an_item_an_inactive_workspace_holds("2", "mcp__overbridge__start", json!({"repo": "app", "ids": [11]}), None, true)]
+    #[case::values_before_the_ids("3", "Bash", json!({"command": "overbridge start app --many --jobs 2 8 9"}), None, true)]
     #[case::a_task_workspace_rebinds("2", "mcp__overbridge__start", json!({"repo": "app", "ids": [9]}), Some("busy"), false)]
     #[case::bash_start("2", "Bash", json!({"command": "overbridge start app 9 --prompt 'do 7'"}), None, true)]
     #[case::bash_new("2", "Bash", json!({"command": "overbridge new scratch -r app"}), None, true)]

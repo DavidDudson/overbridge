@@ -218,7 +218,12 @@ fn slots(ctx: &Ctx<'_>, armada: &Armada) -> usize {
 
 /// The repos `armada`'s items are in.
 pub(super) fn repos_of(armada: &Armada) -> Vec<&str> {
-    armada.items.iter().map(|item| item.repo.as_str()).collect()
+    armada
+        .items
+        .iter()
+        .filter(|item| item.status == Status::Pending)
+        .map(|item| item.repo.as_str())
+        .collect()
 }
 
 /// Tell `ws` something once; a next-stack message also thaws a blocked workspace.

@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde_json::{Map, Value};
@@ -161,8 +161,38 @@ fn exited(meta: &Path, ws: &str) -> bool {
         .is_some_and(|record| record.get("state").and_then(Value::as_str) == Some("end"))
 }
 
+fn modified(path: &Path) -> Option<u64> {
+    fs::metadata(path)
+        .ok()
+        .and_then(|file| epoch_ms(file.modified()))
+}
+
+fn thaw_mark(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("thawed").join(ws)
+}
+
+/// Records that `ws` was brought back, so it counts before it runs a check.
+///
+/// # Errors
+/// The mark cannot be written.
+pub fn mark_thawed(meta: &Path, ws: &str) -> std::io::Result<()> {
+    fs::create_dir_all(meta.join("thawed"))?;
+    fs::write(thaw_mark(meta, ws), [])
+}
+
+/// Thawed since `cutoff`, with no session ended after that.
+fn revived(meta: &Path, ws: &str, cutoff: u64) -> bool {
+    modified(&thaw_mark(meta, ws)).is_some_and(|thawed| {
+        let ended = exited(meta, ws)
+            && modified(&meta.join("agent").join(format!("{ws}.json")))
+                .is_some_and(|ended| ended > thawed);
+
+        thawed >= cutoff && !ended
+    })
+}
+
 /// The workspaces doing work now: not exited, iceboxed, being removed, admin or review, and with a check queued or
-/// run, or created, in the last 30 minutes.
+/// run, or created or thawed, in the last 30 minutes.
 #[must_use]
 pub fn active(root: &Path, meta: &Path, now_ms: u64) -> BTreeSet<String> {
     let cutoff = now_ms.saturating_sub(RECENT_MS);
@@ -188,11 +218,14 @@ pub fn active(root: &Path, meta: &Path, now_ms: u64) -> BTreeSet<String> {
                     .is_some_and(|at| at >= cutoff)
             };
 
-            !skipped
-                && !exited(meta, ws)
-                && (queued.contains(*ws)
-                    || checked_since(&meta.join("history").join(format!("{ws}.jsonl")), cutoff)
-                    || created())
+            let working = || {
+                !exited(meta, ws)
+                    && (queued.contains(*ws)
+                        || checked_since(&meta.join("history").join(format!("{ws}.jsonl")), cutoff)
+                        || created())
+            };
+
+            !skipped && (revived(meta, ws, cutoff) || working())
         })
         .map(|(ws, _)| ws.clone())
         .collect()
@@ -208,7 +241,7 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use super::{Limit, Setting, active, limit};
+    use super::{Limit, Setting, active, limit, mark_thawed};
 
     fn put(root: &Path, file: &str, text: &str) {
         let path = root.join(file);
@@ -231,6 +264,7 @@ mod tests {
             &json!({ "workspaces": {
                 "ran": {}, "queued": {}, "quiet": {}, "gone": {}, "iced": { "iceboxed": true },
                 "admin": { "admin": true }, "review": { "review": {} },
+                "thawed": {}, "left": {},
             }})
             .to_string(),
         );
@@ -250,12 +284,31 @@ mod tests {
         }
         put(&meta, "check-queue/a.json", r#"{"pid":1,"ws":"queued"}"#);
         put(&meta, "agent/gone.json", r#"{"state":"end"}"#);
+        // one session ended before its thaw, the other after it
+        for ws in ["thawed", "left"] {
+            mark_thawed(&meta, ws).expect("mark");
+            put(&meta, &format!("agent/{ws}.json"), r#"{"state":"end"}"#);
+        }
+        for (path, at) in [
+            ("thawed/thawed", now - 1_000),
+            ("agent/thawed.json", now - 2_000),
+            ("thawed/left", now - 2_000),
+            ("agent/left.json", now - 1_000),
+        ] {
+            let file = fs::File::options()
+                .write(true)
+                .open(meta.join(path))
+                .expect("open");
+
+            file.set_modified(UNIX_EPOCH + Duration::from_millis(at))
+                .expect("mtime");
+        }
 
         assert_eq!(
             active(dir.path(), &meta, now)
                 .into_iter()
                 .collect::<Vec<_>>(),
-            ["queued", "ran"]
+            ["queued", "ran", "thawed"]
         );
     }
 

@@ -9,7 +9,7 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 
 use crate::num::{num, to_f64, to_i64};
-use crate::record::Record;
+use crate::record::{Check, Record};
 use crate::store;
 
 /// The snapshot's file name under the meta folder. `ob-guard` reads it.
@@ -80,7 +80,16 @@ fn pools(by_count: &BTreeMap<usize, Tally>) -> Vec<Pool> {
         full.push((count, below.plus(tally)));
     }
 
-    full
+    full.into_iter().fold(Vec::new(), steady)
+}
+
+/// A slow pool under a faster, busier one is noise, so the two count as one and the wait only ever rises with the count.
+fn steady(mut pools: Vec<Pool>, mut next: Pool) -> Vec<Pool> {
+    while let Some((_, below)) = pools.pop_if(|(_, below)| below.wait_ms() > next.1.wait_ms()) {
+        next.1 = below.plus(next.1);
+    }
+    pools.push(next);
+    pools
 }
 
 /// The last count before the wait reaches `bound_ms`. A bound never reached does not lower the limit below the cold start.
@@ -161,9 +170,45 @@ struct Window<'a> {
     repos: BTreeMap<&'a str, Tally>,
 }
 
+/// How far apart two records of one wait may say it started.
+const SAME_WAIT_MS: f64 = 5_000.0;
+
+const fn as_check(record: &Record) -> Option<&Check> {
+    if let Record::Check(check) = record {
+        Some(check)
+    } else {
+        None
+    }
+}
+
+/// The gave-up records whose wait a detached holder went on to record again, from the same start.
+fn resumed(all: &[(String, Vec<Record>)]) -> BTreeSet<*const Check> {
+    let since = |check: &Check| check.at - check.run_ms - check.queued_ms;
+    let gave_up = |check: &Check| (check.exit - GAVE_UP).abs() <= f64::EPSILON;
+
+    all.iter()
+        .flat_map(|(_, records)| {
+            let (left, ran): (Vec<&Check>, Vec<&Check>) = records
+                .iter()
+                .filter_map(as_check)
+                .partition(|check| gave_up(check));
+
+            left.into_iter().filter(move |first| {
+                ran.iter().any(|later| {
+                    later.command == first.command
+                        && later.at >= first.at
+                        && (since(later) - since(first)).abs() <= SAME_WAIT_MS
+                })
+            })
+        })
+        .map(std::ptr::from_ref)
+        .collect()
+}
+
 /// Every repo's limits over the last 7 days of `all`.
 #[must_use]
 pub fn compute(all: &[(String, Vec<Record>)], now: f64) -> Value {
+    let resumed = resumed(all);
     let checks = all.iter().flat_map(|(ws, records)| {
         records.iter().filter_map(move |record| match record {
             Record::Check(check) if check.at >= now - HISTORY_MS => Some((ws.as_str(), check)),
@@ -198,7 +243,9 @@ pub fn compute(all: &[(String, Vec<Record>)], now: f64) -> Value {
             let tally = window.repos.entry(check.repo.as_str()).or_default();
 
             window.workspaces.insert(ws);
-            tally.queued_ms += check.queued_ms;
+            if !resumed.contains(&std::ptr::from_ref(check)) {
+                tally.queued_ms += check.queued_ms;
+            }
             tally.done = tally
                 .done
                 .saturating_add(usize::from((check.exit - GAVE_UP).abs() > f64::EPSILON));
@@ -232,7 +279,7 @@ pub fn compute(all: &[(String, Vec<Record>)], now: f64) -> Value {
 /// How old a snapshot may be before a start reads the history again.
 const FRESH_MS: f64 = 3_600_000.0;
 
-/// Reads the history again when the snapshot is over an hour old. With no check in the history nothing is written.
+/// Reads the history again when the snapshot is over an hour old. A week with no check empties the snapshot.
 ///
 /// # Errors
 /// The meta folder cannot be written.
@@ -254,17 +301,8 @@ pub fn refresh(meta: &Path, now: f64) -> Result<(), ob_fs::FsError> {
             (ws, records)
         })
         .collect();
-    let report = compute(&all, now);
-    let measured = report
-        .get("repos")
-        .and_then(Value::as_object)
-        .is_some_and(|repos| !repos.is_empty());
 
-    if measured {
-        save(meta, &report)
-    } else {
-        Ok(())
-    }
+    save(meta, &compute(&all, now))
 }
 
 /// Writes the snapshot that starting a workspace reads.
@@ -353,6 +391,7 @@ mod tests {
     #[case::the_baseline_of_2751(&[(2, 0), (4, 0), (6, 1), (8, 5), (10, 7), (13, 20), (17, 71), (24, 98)], 10, 13)]
     #[case::never_slow_keeps_the_highest_count_seen(&[(9, 0), (15, 2)], 15, 15)]
     #[case::little_load_does_not_lower_the_cold_start(&[(1, 0), (3, 0)], 8, 8)]
+    #[case::a_slow_count_under_fast_busier_ones_is_noise(&[(1, 40), (8, 0)], 8, 8)]
     #[case::slow_from_the_first_count(&[(2, 45), (3, 60)], 1, 1)]
     fn limits_are_the_last_counts_under_the_wait_bounds(
         #[case] levels: &[(u32, u32)],
@@ -403,6 +442,17 @@ mod tests {
 
         assert_eq!(got["repos"]["app"]["rows"][0]["waitMs"], json!(16_000));
         assert_eq!(got["repos"].get("old"), None);
+    }
+
+    #[test]
+    fn a_wait_a_detached_holder_recorded_again_counts_once() {
+        let at = |back: u32| f64::from(back).mul_add(-1_800_000.0, NOW);
+        let mut records: Vec<Record> = (1..=3).map(|back| check(at(back), "app", 6, 0)).collect();
+
+        records.push(check(at(1) - 4_000.0, "app", 2, 75));
+        let got = compute(&[("a".to_owned(), records)], NOW);
+
+        assert_eq!(got["repos"]["app"]["rows"][0]["waitMs"], json!(6_000));
     }
 
     #[test]

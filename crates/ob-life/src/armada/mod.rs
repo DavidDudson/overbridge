@@ -233,7 +233,9 @@ fn status(ctx: &mut Ctx<'_>, name: Option<&str>, json: bool) -> Result<(), Failu
     for armada in &armadas {
         report(ctx, armada);
         if !armada.done()
-            && let Some((busy, limit)) = crate::capacity::load(ctx, &tick::repos_of(armada))
+            && let repos = tick::repos_of(armada)
+            && !repos.is_empty()
+            && let Some((busy, limit)) = crate::capacity::load(ctx, &repos)
             && busy >= limit.ideal
         {
             drop(writeln!(
