@@ -499,13 +499,12 @@ fn best_of<T>(items: impl Iterator<Item = T>, pr: impl Fn(&T) -> &Value) -> Opti
 }
 
 fn pr_of(pr: &Value) -> Option<WorkPr> {
-    let open = text(pr, "/state").as_deref() == Some("OPEN");
-    let state = if !open {
-        WorkPrState::Merged
-    } else if pr.get("isDraft") == Some(&Value::Bool(true)) {
-        WorkPrState::Draft
-    } else {
-        WorkPrState::Open
+    // a detail read can find a PR closed since the light one picked it
+    let state = match text(pr, "/state").as_deref() {
+        Some("MERGED") => WorkPrState::Merged,
+        Some("OPEN") if pr.get("isDraft") == Some(&Value::Bool(true)) => WorkPrState::Draft,
+        Some("OPEN") => WorkPrState::Open,
+        _ => return None,
     };
 
     Some(WorkPr {
@@ -513,7 +512,8 @@ fn pr_of(pr: &Value) -> Option<WorkPr> {
         url: text(pr, "/url")?,
         state,
         checks: checks_of(pr),
-        conflict: open && text(pr, "/mergeable").as_deref() == Some("CONFLICTING"),
+        conflict: state != WorkPrState::Merged
+            && text(pr, "/mergeable").as_deref() == Some("CONFLICTING"),
         reviewers: reviewers_of(pr),
         unresolved: unresolved_of(pr),
     })

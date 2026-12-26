@@ -22,7 +22,7 @@ const GIT_LIMIT: Duration = Duration::from_mins(1);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Landing {
     Landed,
-    /// A branch on the way still has its PR open.
+    /// A branch on the way may still carry it.
     Waiting,
     Stranded,
 }
@@ -60,38 +60,40 @@ fn holds(
     Ok(!listed.is_empty() && listed.lines().all(|line| line.starts_with('-')))
 }
 
+/// Follow every branch PR that holds the change: it landed if any route reaches the default branch.
 fn trace(
     ctx: &Ctx<'_>,
     (slug, bare, default): (&str, &Path, &str),
-    mut at: Merge,
+    from: Merge,
 ) -> Result<Landing, Failure> {
+    let mut routes = vec![from];
+    let mut waiting = false;
+
     for _ in 0..MAX_HOPS {
+        let Some(at) = routes.pop() else {
+            break;
+        };
+
         if at.base == default {
             return Ok(Landing::Landed);
         }
         let repository = light_read::read(ctx, slug, (&[], std::slice::from_ref(&at.base)), false)
             .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
-        let (open, found) = carriers(&repository);
+        let (unsure, found) = carriers(&repository);
 
-        if open {
-            return Ok(Landing::Waiting);
-        }
-        let mut next = None;
-
+        waiting |= unsure;
         for carrier in found {
             if holds(ctx, bare, (carrier.number, &carrier.head), &at.commit)? {
-                next = Some(carrier.merge);
-                break;
+                routes.push(carrier.merge);
             }
         }
-        let Some(next) = next else {
-            return Ok(Landing::Stranded);
-        };
-
-        at = next;
     }
 
-    Ok(Landing::Stranded)
+    Ok(if waiting || !routes.is_empty() {
+        Landing::Waiting
+    } else {
+        Landing::Stranded
+    })
 }
 
 /// Rewrite each merged fact of `repo` whose change is not on the default branch. One whose reply does not say

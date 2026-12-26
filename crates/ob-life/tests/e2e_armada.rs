@@ -453,9 +453,14 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
 
         let ran = run(&world, &server, &["tick", "epic"])?;
         assert_eq!(ran.code, 0, "{}", ran.err);
-        let status = run(&world, &server, &["status", "epic"])?;
+        let status = run(&world, &server, &["status", "epic", "--json"])?;
+        let armadas: serde_json::Value = serde_json::from_str(&status.out)?;
 
-        assert!(status.out.contains(want), "{want}: {}", status.out);
+        assert_eq!(
+            armadas[0]["items"][0]["status"], want,
+            "{carried}: {}",
+            status.out
+        );
     }
 
     Ok(())

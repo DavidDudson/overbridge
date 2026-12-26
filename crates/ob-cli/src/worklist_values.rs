@@ -122,11 +122,19 @@ impl Values {
     /// The stored value while under `ttl_ms` old.
     #[must_use]
     pub fn young(&self, key: &str, ttl_ms: i64, now: i64) -> Option<String> {
-        let entries = self.read();
-        let entry = entries.get(key).filter(|_| !self.forced)?;
+        self.young_all(ttl_ms, now)(key)
+    }
 
-        is_young(entry.get("at")?.as_f64()?, now, ttl_ms)
-            .then(|| entry.get("value")?.as_str().map(str::to_owned))?
+    /// `young` for many keys, from one read of the file.
+    pub(crate) fn young_all(&self, ttl_ms: i64, now: i64) -> impl Fn(&str) -> Option<String> {
+        let entries = if self.forced { Map::new() } else { self.read() };
+
+        move |key| {
+            let entry = entries.get(key)?;
+
+            is_young(entry.get("at")?.as_f64()?, now, ttl_ms)
+                .then(|| entry.get("value")?.as_str().map(str::to_owned))?
+        }
     }
 
     pub(crate) fn stored(&self, key: &str) -> Option<String> {

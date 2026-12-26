@@ -32,6 +32,7 @@ pub(crate) fn read<'a>(
 ) -> Result<(Details, Option<String>), String> {
     let store = ctx.values.beside("pr-detail.json");
     let now = (ctx.now)();
+    let young = store.young_all(TTL_MS, now);
     let mut details = Details::new();
     let mut wanted: BTreeMap<String, BTreeMap<u64, String>> = BTreeMap::new();
 
@@ -51,9 +52,7 @@ pub(crate) fn read<'a>(
             id.1,
             text(light, "/updatedAt").unwrap_or_default()
         );
-        let held = store
-            .young(&key, TTL_MS, now)
-            .and_then(|held| serde_json::from_str(&held).ok());
+        let held = young(&key).and_then(|held| serde_json::from_str(&held).ok());
 
         match held {
             Some(pr) => {

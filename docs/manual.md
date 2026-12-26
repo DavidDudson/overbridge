@@ -2161,7 +2161,7 @@ On a PR in a stack:
 
 - `ready` and `no-auto` act on every layer, bottom first, and stop at the first layer that fails.
 - `merge` and `auto` act on the bottom layer only: a layer above merged early would land in its parent's branch and never reach the default one.
-- A PR whose base branch has already merged is not merged there. `merge` and `auto` move it to the default branch and say so.
+- A PR whose base branch has already merged is not merged there. When that branch's one merged PR went to the default branch and the branch has not moved since, `merge` and `auto` move the PR to the default branch: refresh, then run the action again. Otherwise they change nothing and say why.
 - Only the layer you pressed is pinned to the commit the row showed; the others use the head read when the stack was looked up.
 - A PR from a fork never joins a stack, and a lookup that fails or fills a page of 200 open PRs acts on nothing.
 

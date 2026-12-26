@@ -104,8 +104,12 @@ pub(crate) struct Carrier {
     pub(crate) merge: Merge,
 }
 
-/// Whether the branch asked first has an open PR, and its merged ones.
+/// The most PRs the light read gives of one branch.
+const PER_BRANCH: usize = 5;
+
+/// Whether a branch may still carry a change (it has an open PR, or more PRs than were read), and its merged ones.
 pub(crate) fn carriers(repository: &Value) -> (bool, Vec<Carrier>) {
+    let cut = prs(repository).count() >= PER_BRANCH;
     let ours =
         || prs(repository).filter(|pull| pull.get("isCrossRepository") != Some(&Value::Bool(true)));
     let open = ours().any(|pull| pull.get("state").and_then(Value::as_str) == Some("OPEN"));
@@ -120,7 +124,7 @@ pub(crate) fn carriers(repository: &Value) -> (bool, Vec<Carrier>) {
         })
         .collect();
 
-    (open, merged)
+    (open || cut, merged)
 }
 
 /// What the light read's `repository` says of each item.

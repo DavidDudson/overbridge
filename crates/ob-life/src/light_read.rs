@@ -79,6 +79,10 @@ fn spawned(
     Ok(Value::Object(found))
 }
 
+/// The most one request to the server may ask for.
+const MAX_NUMBERS: usize = 200;
+const MAX_BRANCHES: usize = 50;
+
 /// The `repository` object holding `i<number>` for each of `numbers` and `h<index>` for each of `branches` of `slug`.
 pub(crate) fn read(
     ctx: &Ctx<'_>,
@@ -86,9 +90,47 @@ pub(crate) fn read(
     (numbers, branches): (&[u64], &[String]),
     fresh: bool,
 ) -> Result<Value, String> {
-    if numbers.is_empty() && branches.is_empty() {
-        return Ok(Value::Object(Map::new()));
+    let mut found = Map::new();
+    let mut numbers = numbers.chunks(MAX_NUMBERS);
+    let mut branches = branches.chunks(MAX_BRANCHES);
+    let mut offset = 0_usize;
+
+    loop {
+        let (asked, named) = (numbers.next(), branches.next());
+
+        if asked.is_none() && named.is_none() {
+            return Ok(Value::Object(found));
+        }
+        let named = named.unwrap_or_default();
+        let batch = request(ctx, slug, (asked.unwrap_or_default(), named), fresh)?;
+
+        if let Value::Object(batch) = batch {
+            found.extend(
+                batch
+                    .into_iter()
+                    .map(|(key, value)| (renumbered(&key, offset), value)),
+            );
+        }
+        offset = offset.saturating_add(named.len());
     }
+}
+
+/// `h<index>` counts from the first branch of all, not of its batch.
+fn renumbered(key: &str, offset: usize) -> String {
+    key.strip_prefix('h')
+        .and_then(|index| index.parse::<usize>().ok())
+        .map_or_else(
+            || key.to_owned(),
+            |index| format!("h{}", index.saturating_add(offset)),
+        )
+}
+
+fn request(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    (numbers, branches): (&[u64], &[String]),
+    fresh: bool,
+) -> Result<Value, String> {
     let body = GhRequest::Light {
         repo: slug.to_owned(),
         numbers: numbers.to_vec(),

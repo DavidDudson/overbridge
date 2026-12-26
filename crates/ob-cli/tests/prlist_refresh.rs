@@ -572,10 +572,18 @@ impl Gh for Moving {
             .filter_map(|arg| arg.strip_prefix("ids[]="))
             .collect();
 
+        let mut done = self.script.run(cmd, limit)?;
+
         if !ids.is_empty() {
             self.read.lock().ok()?.push(ids.join(","));
+            let mut reply: Value = serde_json::from_str(&done.stdout).ok()?;
+
+            reply
+                .pointer_mut("/data/nodes")?
+                .as_array_mut()?
+                .retain(|node| ids.contains(&format!("PR_{}", node["number"]).as_str()));
+            done.stdout = reply.to_string();
         }
-        let mut done = self.script.run(cmd, limit)?;
 
         if cmd.iter().any(|arg| arg.contains("review-requested:")) {
             done.stdout = done.stdout.replace("2026-01-04T00:00:00Z", self.moved);

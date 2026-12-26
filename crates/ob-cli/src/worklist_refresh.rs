@@ -1228,7 +1228,10 @@ pub fn run(
     if (server.ready)().is_ok() {
         match ask(server, "/refresh/worklist", forced) {
             Asked::Done => {
-                log(&held_summary((server.fetch)().as_ref()));
+                log(&(server.fetch)().map_or_else(
+                    || "worklist: refreshed, but the count could not be read".to_owned(),
+                    |held| held_summary(Some(&held)),
+                ));
 
                 return Exit::Code(0);
             }
