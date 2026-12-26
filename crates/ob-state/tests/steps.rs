@@ -1,14 +1,15 @@
 use ob_state::{
-    BenchmarkFacts, CheckOutcome, Decision, EndMark, KindWords, LocalFacts, ProgressFacts, ProgressPr,
-    PrStatus, ReceiptFacts, ShipFacts, StepFacts, StepKey, StepRecord, StepState, Steps, UserReview,
-    WorkKind, progress_of, steps_of,
+    BenchmarkFacts, CheckOutcome, Decision, EndMark, Evidence, KindWords, LocalFacts, PrStatus,
+    ProgressFacts, ProgressPr, ReceiptFacts, ShipFacts, StepFacts, StepKey, StepRecord, StepState,
+    Steps, UserReview, WorkKind, progress_of, steps_of,
 };
 use pretty_assertions::assert_eq;
+use serde_json::json;
 
 /// Each step as `key state`, not-needed ones left out.
 fn listed(steps: &Steps) -> Vec<String> {
     steps
-        .list
+        .list()
         .iter()
         .filter(|step| step.state != StepState::NotNeeded)
         .map(|step| {
@@ -25,7 +26,7 @@ fn listed(steps: &Steps) -> Vec<String> {
 
 fn reason(steps: &Steps, key: StepKey) -> Option<&str> {
     steps
-        .list
+        .list()
         .iter()
         .find(|step| step.key == key)
         .and_then(|step| step.reason.as_deref())
@@ -132,10 +133,7 @@ fn a_ticket_only_run_ends_at_its_outcome_and_follow_ups() {
     };
     let got = steps(&ProgressFacts::default(), &facts);
 
-    assert_eq!(
-        listed(&got),
-        ["outcome done", "follow-ups done"],
-    );
+    assert_eq!(listed(&got), ["outcome done", "follow-ups done"],);
     assert_eq!(
         reason(&got, StepKey::Implement),
         Some("ended with no PR: ticket filed")
@@ -235,7 +233,7 @@ fn a_benchmark_counts_only_when_the_baseline_came_first() {
     ] {
         let got = steps(&ProgressFacts::default(), &perf(bench));
         let state = |key| {
-            got.list
+            got.list()
                 .iter()
                 .find(|step| step.key == key)
                 .map(|step| step.state)
@@ -267,12 +265,15 @@ fn a_step_that_stops_applying_stays_listed_with_the_reason() {
     };
     let got = steps(&ProgressFacts::default(), &facts);
 
-    assert_eq!(got.list.len(), 17);
+    assert_eq!(got.list().len(), 17);
     for (key, want) in [
         (StepKey::Baseline, "no receipt owes a benchmark"),
         (StepKey::Captures, "no receipt owes one"),
         (StepKey::UserReview, "this repo asks for no local review"),
-        (StepKey::Proposals, "the diff touches nothing that needs approval"),
+        (
+            StepKey::Proposals,
+            "the diff touches nothing that needs approval",
+        ),
     ] {
         assert_eq!(reason(&got, key), Some(want), "{key:?}");
     }
@@ -324,8 +325,39 @@ fn a_merged_pr_skips_what_never_ran() {
     };
     let got = steps(&merged, &of(WorkKind::Performance));
 
-    assert_eq!(reason(&got, StepKey::Baseline), Some("merged without it"));
-    assert_eq!(got.current, None);
+    for key in [StepKey::Baseline, StepKey::Checks, StepKey::Review] {
+        assert_eq!(reason(&got, key), Some("merged without it"), "{key:?}");
+    }
+    assert_eq!(got.current(), None);
+}
+
+#[test]
+fn a_merged_pr_keeps_what_was_recorded_and_settles_the_rest() {
+    let merged = ProgressFacts {
+        merged: true,
+        ..ProgressFacts::default()
+    };
+    let facts = StepFacts {
+        record: StepRecord {
+            receipts: Some(ReceiptFacts {
+                entries: 2,
+                captures: 2,
+                captured: 1,
+                ..ReceiptFacts::default()
+            }),
+            ..StepRecord::default()
+        },
+        evidence: Evidence::in_facts(
+            &json!({"checks": {"a\tt": {"okAt": 1}}, "review": {"at": 2}}),
+        ),
+        ..StepFacts::default()
+    };
+    let got = steps(&merged, &facts);
+
+    assert_eq!(reason(&got, StepKey::Checks), None);
+    assert_eq!(reason(&got, StepKey::Review), None);
+    assert_eq!(reason(&got, StepKey::Captures), Some("merged without it"));
+    assert_eq!(got.done(), got.total());
 }
 
 #[test]
@@ -336,7 +368,24 @@ fn a_closed_pr_owes_no_merge() {
     }
     let got = steps(&closed, &of(WorkKind::Bug));
 
-    assert_eq!(reason(&got, StepKey::Merge), Some("the PR was closed"));
+    for key in [StepKey::Ci, StepKey::HumanReview, StepKey::Merge] {
+        assert_eq!(reason(&got, key), Some("the PR was closed"), "{key:?}");
+    }
+    assert!(listed(&got).contains(&"pr done".to_owned()));
+
+    let abandoned = StepFacts {
+        end: Some(EndMark {
+            reason: "duplicate".to_owned(),
+            follow_ups: 0,
+        }),
+        ..of(WorkKind::Bug)
+    };
+    let got = steps(&closed, &abandoned);
+
+    assert_eq!(
+        reason(&got, StepKey::Review),
+        Some("ended with no PR: duplicate")
+    );
 }
 
 #[test]
@@ -353,7 +402,11 @@ fn labels_and_the_title_type_name_the_kind() {
         (&["Bug"][..], "crash on start", WorkKind::Bug),
         (&["bug", "performance"][..], "slow", WorkKind::Performance),
         (&["speed"][..], "slow", WorkKind::Performance),
-        (&["enhancement"][..], "feat(x): a fix for perf", WorkKind::Feature),
+        (
+            &["enhancement"][..],
+            "feat(x): a fix for perf",
+            WorkKind::Feature,
+        ),
     ] {
         assert_eq!(WorkKind::of(labels, title, &more), want, "{title}");
     }

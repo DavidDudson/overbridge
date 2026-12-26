@@ -145,6 +145,29 @@ pub enum UserReview {
     Approved,
 }
 
+/// The local gates with a recorded run, which a merged PR's bar no longer tells apart.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Evidence {
+    pub checked: bool,
+    pub reviewed: bool,
+}
+
+impl Evidence {
+    /// What a workspace's local facts file records.
+    #[must_use]
+    pub fn in_facts(facts: &serde_json::Value) -> Self {
+        let checked = facts
+            .get("checks")
+            .and_then(serde_json::Value::as_object)
+            .is_some_and(|runs| runs.values().any(|run| run.get("okAt").is_some()));
+
+        Self {
+            checked,
+            reviewed: facts.get("review").is_some_and(|mark| !mark.is_null()),
+        }
+    }
+}
+
 /// Everything [`steps_of`] reads beside the progress bar.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StepFacts {
@@ -154,6 +177,7 @@ pub struct StepFacts {
     pub user_review: UserReview,
     /// A proposal batch waits on the user.
     pub proposal_pending: bool,
+    pub evidence: Evidence,
 }
 
 /// One step, in the order the work takes them.
@@ -241,7 +265,7 @@ impl StepState {
     }
 }
 
-/// A step's state, with the reason when it is skipped, not needed or failed for one the state does not say.
+/// A step's state, and why when the state alone does not explain it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Step {
     pub key: StepKey,
@@ -253,14 +277,37 @@ pub struct Step {
 /// The step list and how far along it is. Every step that applies weighs the same.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Steps {
-    pub list: Vec<Step>,
-    pub done: usize,
-    pub total: usize,
-    /// The first step running or failed, else the first pending one.
-    pub current: Option<StepKey>,
+    list: Vec<Step>,
+    done: usize,
+    total: usize,
+    current: Option<StepKey>,
 }
 
 impl Steps {
+    /// Every step in order, those not needed included.
+    #[must_use]
+    pub fn list(&self) -> &[Step] {
+        &self.list
+    }
+
+    /// Steps done or skipped.
+    #[must_use]
+    pub const fn done(&self) -> usize {
+        self.done
+    }
+
+    /// Steps that apply.
+    #[must_use]
+    pub const fn total(&self) -> usize {
+        self.total
+    }
+
+    /// The first step running or failed, else the first pending one.
+    #[must_use]
+    pub const fn current(&self) -> Option<StepKey> {
+        self.current
+    }
+
     /// Such as `6 of 11 · checks`.
     #[must_use]
     pub fn headline(&self) -> String {
@@ -323,6 +370,32 @@ impl Derivation<'_> {
         )
     }
 
+    /// A PR was opened, whether or not it is still open.
+    fn opened(&self) -> bool {
+        self.progress.closed || self.has_pr()
+    }
+
+    /// Whether a merged PR's step has nothing on record to show it ran.
+    fn unrecorded(&self, key: StepKey) -> bool {
+        let evidence = self.facts.evidence;
+
+        (key == StepKey::Checks && !evidence.checked)
+            || (key == StepKey::Review && !evidence.reviewed)
+    }
+
+    /// A closed PR was opened, and waits on nothing more.
+    fn closed(&self, key: StepKey) -> Option<Told> {
+        if !self.progress.closed {
+            return None;
+        }
+        if key == StepKey::Pr {
+            return Some(plain(StepState::Done));
+        }
+
+        matches!(key, StepKey::Ci | StepKey::AiReview | StepKey::HumanReview)
+            .then(|| unneeded("the PR was closed"))
+    }
+
     /// Why the work has no code to ship, when it has none.
     fn no_code(&self) -> Option<String> {
         if self.has_pr() {
@@ -361,10 +434,9 @@ impl Derivation<'_> {
                 after: false,
                 ..
             } => plain(StepState::Done),
-            BenchmarkFacts { after: true, .. } => because(
-                StepState::Failed,
-                "not recorded before the after benchmark",
-            ),
+            BenchmarkFacts { after: true, .. } => {
+                because(StepState::Failed, "not recorded before the after benchmark")
+            }
             BenchmarkFacts { started: true, .. } => plain(StepState::Running),
             BenchmarkFacts { .. } => plain(StepState::Pending),
         }
@@ -420,12 +492,17 @@ impl Derivation<'_> {
     }
 
     fn user_review(&self) -> Told {
-        let asked = self.facts.record.ship.as_ref().map(|ship| ship.local_review);
+        let asked = self
+            .facts
+            .record
+            .ship
+            .as_ref()
+            .map(|ship| ship.local_review);
 
         match (self.facts.user_review, asked) {
             (UserReview::Approved, _) => plain(StepState::Done),
             (_, Some(false)) => unneeded("this repo asks for no local review"),
-            _ if self.has_pr() => because(StepState::Skipped, "the PR opened without it"),
+            _ if self.opened() => because(StepState::Skipped, "the PR opened without it"),
             (UserReview::Waiting, _) => plain(StepState::Running),
             (UserReview::NotAsked, _) => plain(StepState::Pending),
         }
@@ -452,7 +529,7 @@ impl Derivation<'_> {
             }
         }
 
-        if self.has_pr() {
+        if self.opened() {
             unneeded("nothing was proposed")
         } else {
             plain(StepState::Pending)
@@ -535,12 +612,21 @@ impl Derivation<'_> {
             | StepKey::HumanReview
             | StepKey::Merge => true,
         };
-        let told = self.told(key);
+        let told = self.closed(key).unwrap_or_else(|| self.told(key));
+        let without = || because(StepState::Skipped, "merged without it");
         let (state, reason) = match (told.0, no_code) {
+            (StepState::Done, _) if merged && self.unrecorded(key) => without(),
             (StepState::Done, _) => told,
             (_, Some(why)) if own => unneeded(why),
-            (StepState::Pending, _) if merged => because(StepState::Skipped, "merged without it"),
-            _ => told,
+            (StepState::Pending | StepState::Running | StepState::Failed, _) if merged => without(),
+            (
+                StepState::Pending
+                | StepState::Running
+                | StepState::Failed
+                | StepState::Skipped
+                | StepState::NotNeeded,
+                _,
+            ) => told,
         };
 
         Step { key, state, reason }
