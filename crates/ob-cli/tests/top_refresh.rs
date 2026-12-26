@@ -260,7 +260,7 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
         hand: &|_| Ok(0),
         list: &|_| Ok(None),
         hand_list: &|_, _| Ok(0),
-        top: &|name| previous(&env, name),
+        top: &|name| Ok(previous(&env, name)),
         hand_top: &|_, cache| {
             *handed.borrow_mut() = serde_json::to_string_pretty(cache).unwrap() + "\n";
             Ok(())
@@ -363,7 +363,7 @@ fn a_list_refresh_saves_nothing_when_the_held_list_cannot_be_read() {
         hand: &|_| Ok(0),
         list: &|_| Err("no server".to_owned()),
         hand_list: &|_, _| Ok(0),
-        top: &|_| None,
+        top: &|_| Ok(None),
         hand_top: &|_, _| Ok(()),
     };
 
@@ -395,7 +395,7 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
         hand: &|_| Ok(0),
         list: &|_| Ok(None),
         hand_list: &|_, _| Ok(0),
-        top: &|_| None,
+        top: &|_| Ok(None),
         hand_top: &|_, _| Ok(()),
     };
 

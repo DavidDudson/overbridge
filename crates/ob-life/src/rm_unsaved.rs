@@ -1,6 +1,7 @@
 //! The check before a removal: does the workspace hold work that would be lost.
 
 use crate::hosted::SessionApi;
+use std::cell::Cell;
 use std::io::Write;
 
 use ob_cli::Env;
@@ -85,11 +86,18 @@ pub(crate) fn work_list(obd: Option<&dyn SessionApi>) -> Option<Value> {
 /// Re-read the PRs, since a stale cache hides a squash merge. An unreadable PR keeps the old cache and notes it on
 /// `err`.
 pub(crate) fn read_again(env: &Env, ws: &str, obd: Option<&dyn SessionApi>) -> Option<Record> {
+    let unread = Cell::new(false);
     let found = ob_cli::top_refresh::read_live(env, &["--ws", ws], &|| work_list(obd), &|held| {
+        let answer = obd.and_then(|api| api.call("GET", &format!("/view/top-data/{held}"), None));
+
+        unread.set(!answer.is_some_and(|reply| matches!(reply.status, 200 | 404)));
+
         held_value(obd, held)
     })?;
 
-    if let (Some(api), Ok(body)) = (obd, serde_json::to_vec(&found.cache)) {
+    if !unread.get()
+        && let (Some(api), Ok(body)) = (obd, serde_json::to_vec(&found.cache))
+    {
         let path = format!("/refresh/top/{ws}/result");
 
         let _handed = api.call("POST", &path, Some(&body));

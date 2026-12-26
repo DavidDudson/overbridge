@@ -42,7 +42,11 @@ pub(crate) fn list(kind: &str) -> Option<Value> {
 }
 
 pub(crate) fn old_list(kind: &str) -> Result<Option<Value>, String> {
-    match call("GET", &format!("/view/prlist/{kind}"), None, READ) {
+    old(&format!("/view/prlist/{kind}"))
+}
+
+fn old(path: &str) -> Result<Option<Value>, String> {
+    match call("GET", path, None, READ) {
         Some((404, _)) => Ok(None),
         answer => answered(answer, "no server")
             .and_then(|body| serde_json::from_str(&body).map_err(|err| err.to_string()))
@@ -70,6 +74,10 @@ pub(crate) fn hand_list(kind: &str, body: &Value) -> Result<usize, String> {
 
 pub(crate) fn top(ws: &str) -> Option<Value> {
     held(call("GET", &format!("/view/top-data/{ws}"), None, READ))
+}
+
+pub(crate) fn old_top(ws: &str) -> Result<Option<Value>, String> {
+    old(&format!("/view/top-data/{ws}"))
 }
 
 pub(crate) fn hand_top(ws: &str, cache: &Value) -> Result<(), String> {

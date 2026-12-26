@@ -44,18 +44,21 @@ pub fn run(
     server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    if workspace(env, args).is_none() {
+    let Some(ws) = workspace(env, args) else {
         return Exit::Fallback;
-    }
-    if let Err(why) = (server.ready)() {
-        log(&format!("top: not saved: {why}"));
+    };
+    let old = match (server.ready)().and_then(|()| (server.top)(&ws)) {
+        Ok(old) => old,
+        Err(why) => {
+            log(&format!("top: not saved: {why}"));
 
-        return Exit::Code(1);
-    }
+            return Exit::Code(1);
+        }
+    };
     let ports = Ports {
         gh: &CommandGh,
         worklist: server.fetch,
-        held: server.top,
+        held: &|_| old.clone(),
     };
     let Some(found) = read(env, args, &ports) else {
         return Exit::Fallback;

@@ -9,6 +9,7 @@ use crate::hosted::SessionApi;
 use crate::layout::own_command;
 use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::rm_cache::held_value;
+use crate::rm_unsaved::read_again;
 use crate::{Ctx, Session};
 
 const USAGE: &str = "usage: overbridge rm <name> --begin [--cause cleanup|kill|watching]";
@@ -41,7 +42,12 @@ pub(crate) fn run(ctx: &Ctx<'_>, session: &dyn Session, words: &[&str]) -> Resul
             now_ms: ctx.now_ms,
             mux: session,
             spawn: &spawn,
-            top: &|held| held_value(ctx.obd.map(|api| -> &dyn SessionApi { api }), held),
+            top: &|held| {
+                let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });
+
+                held_value(obd, held)
+                    .or_else(|| read_again(ctx.env, held, obd).map(serde_json::Value::Object))
+            },
         },
     )
     .map_err(|fault| Failure::say(fault.to_string()))

@@ -13,7 +13,7 @@ pub struct Server<'a> {
     pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
     pub list: &'a dyn Fn(&str) -> Result<Option<Value>, String>,
     pub hand_list: &'a dyn Fn(&str, &Value) -> Result<usize, String>,
-    pub top: &'a dyn Fn(&str) -> Option<Value>,
+    pub top: &'a dyn Fn(&str) -> Result<Option<Value>, String>,
     pub hand_top: &'a dyn Fn(&str, &Value) -> Result<(), String>,
 }
 

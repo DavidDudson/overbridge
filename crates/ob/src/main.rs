@@ -287,7 +287,7 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             hand: &worklist_cmd::hand,
             list: &worklist_cmd::old_list,
             hand_list: &worklist_cmd::hand_list,
-            top: &worklist_cmd::top,
+            top: &worklist_cmd::old_top,
             hand_top: &worklist_cmd::hand_top,
         };
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &server, &mut log) {
