@@ -73,6 +73,8 @@ pub struct Cursor {
     pub row: usize,
     pub column: usize,
     pub shape: CursorShape,
+    /// What the program asked for; blinking unless it did.
+    pub blinking: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -39,9 +39,24 @@ fn text_lands_in_one_plain_run_and_trailing_blanks_are_dropped() {
         Some(Cursor {
             row: 0,
             column: 5,
-            shape: CursorShape::Block
+            shape: CursorShape::Beam,
+            blinking: true,
         })
     );
+}
+
+#[test]
+fn a_program_can_ask_for_a_steady_shape_and_hand_it_back() {
+    let mut term = screen(10, 1);
+    let mut cursor_after = |bytes: &[u8]| {
+        term.feed(bytes);
+        term.snapshot()
+            .cursor
+            .map(|cursor| (cursor.shape, cursor.blinking))
+    };
+
+    assert_eq!(cursor_after(b"\x1b[2 q"), Some((CursorShape::Block, false)));
+    assert_eq!(cursor_after(b"\x1b[0 q"), Some((CursorShape::Beam, true)));
 }
 
 #[test]

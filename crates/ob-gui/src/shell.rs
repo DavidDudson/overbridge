@@ -406,13 +406,7 @@ impl Shell {
             .sock
             .as_ref()
             .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
-        if let Some(sock) = launch.settings.sock.as_ref() {
-            terminals.attach_agents(
-                section
-                    .agent_attach
-                    .then(|| Daemon::new(sock.clone(), std_duration(section.config_timeout))),
-            );
-        }
+        terminals.configure(&section, launch.settings.sock.as_deref());
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());

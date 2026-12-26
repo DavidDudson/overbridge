@@ -2,6 +2,7 @@
 //! workspace like `ob-gui`.
 
 mod boxdraw;
+mod cursor;
 mod grid;
 mod keys;
 mod palette;
