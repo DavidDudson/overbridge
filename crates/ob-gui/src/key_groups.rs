@@ -23,6 +23,7 @@ pub(crate) enum Place {
     Finish,
     Requests,
     Running,
+    Repos,
     Perf,
     Checks,
     Finished,
@@ -313,14 +314,16 @@ const COMPOSER: &[Row] = &[
 ];
 
 const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
+const REPOS: &[Row] = &[CLOSE];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 15] = [
+const PANES: [(Place, &str, &[Row]); 16] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
     (Place::Requests, "Requests", REQUESTS),
     (Place::Running, "Running", RUNNING),
+    (Place::Repos, "Repos", REPOS),
     (Place::Perf, "Perf", PERF),
     (Place::Checks, "Checks", CHECKS),
     (Place::Finished, "Finished", FINISHED),
@@ -654,6 +657,7 @@ mod tests {
                     Running::default().key(key).0 == KeyOutcome::Consumed
                 }),
             ),
+            (Place::Repos, taken(true, |_| false)),
             (Place::Perf, perf_taken()),
             (
                 Place::Checks,
@@ -720,9 +724,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 18);
+        assert_eq!(from_window.len(), 19);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 18);
+        assert_eq!(from_diff.len(), 19);
     }
 
     #[test]

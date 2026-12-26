@@ -98,6 +98,7 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
 use crate::removal;
 use crate::removal_view;
+use crate::repos_view;
 use crate::requests_host::{Job, RequestsHost};
 use crate::requests_view;
 use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
@@ -1940,6 +1941,7 @@ impl Shell {
             Overlay::Tab(Tab::Perf) => Place::Perf,
             Overlay::Tab(Tab::Checks) => Place::Checks,
             Overlay::Tab(Tab::Running) => Place::Running,
+            Overlay::Tab(Tab::Repos) => Place::Repos,
             Overlay::Tab(Tab::Finished) => Place::Finished,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
@@ -2002,7 +2004,7 @@ impl Shell {
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
-            Screen::Orchestrator | Screen::Perf | Screen::Finished => 0,
+            Screen::Orchestrator | Screen::Repos | Screen::Perf | Screen::Finished => 0,
         }
     }
 
@@ -3668,6 +3670,10 @@ impl Shell {
             Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
+            Overlay::Tab(Tab::Repos) => {
+                let mains = &self.controller.workspaces().server().mains;
+                return Some(repos_view::screen(mains, &self.theme).into_any_element());
+            }
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
                 return None;
@@ -8163,6 +8169,25 @@ mod tests {
 
         let open = shell.update(cx, |shell, _| shell.open_tab());
         assert_eq!(open, Some(Tab::Running));
+    }
+
+    #[gpui::test]
+    fn main_ci_in_the_status_bar_opens_the_repos_screen(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            let one = r#"{"workspaces":[],"mains":[{"repo":"app","state":"failing"}]}"#;
+            shell.controller.apply_sidebar(one).expect("reads");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let main = cx.debug_bounds("status-main-app").expect("main CI");
+
+        cx.simulate_click(main.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let open = shell.update(cx, |shell, _| shell.open_tab());
+        let listed = cx.debug_bounds("repos-app").is_some();
+        assert_eq!((open, listed), (Some(Tab::Repos), true));
     }
 
     #[gpui::test]

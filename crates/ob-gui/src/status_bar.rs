@@ -158,7 +158,7 @@ const fn result_words(result: CheckResult) -> (&'static str, &'static str) {
     }
 }
 
-fn since(at: u64, now: u64) -> String {
+pub(crate) fn since(at: u64, now: u64) -> String {
     match Duration::from_millis(now.saturating_sub(at)) {
         age if age.as_secs() == 0 => "just now".to_owned(),
         age => format!("{} ago", spelled(age)),
@@ -207,7 +207,7 @@ fn check_lines(checks: &[MainCheck], unread: u64, now: u64) -> Vec<String> {
 }
 
 /// The run that needs a look: the first failed, else one running, else the newest, else the commit.
-fn main_url(main: &MainCi) -> Option<&str> {
+pub(crate) fn main_url(main: &MainCi) -> Option<&str> {
     let web = |url: &str| url.starts_with("https://") || url.starts_with("http://");
     let linked = || {
         main.checks
@@ -312,16 +312,6 @@ impl Draw {
             })
     }
 
-    /// Makes `item` open `url` on a click, when there is one.
-    fn linked(&self, item: Stateful<Div>, url: Option<String>) -> Stateful<Div> {
-        let hover = paint(&self.theme, Some(Token::Hull));
-        item.when_some(url, |item, url| {
-            item.cursor_pointer()
-                .hover(move |style| style.bg(hover))
-                .on_click(move |_, _, cx| cx.open_url(&url))
-        })
-    }
-
     /// The tooltip text is made when the pointer asks for it.
     fn tipped(&self, item: Stateful<Div>, text: impl Fn() -> String + 'static) -> Stateful<Div> {
         let theme = self.theme.clone();
@@ -333,18 +323,11 @@ impl Draw {
     }
 
     fn mark(&self, state: MainState) -> Div {
-        let (shape, token) = mark(state);
-        self.shape(shape, token)
+        main_mark(state, &self.theme)
     }
 
     fn shape(&self, shape: Mark, token: Token) -> Div {
-        let colour = self.colour(token);
-        let base = div().flex_none().size(px(f32::from(size::STATUS_MARK)));
-        match shape {
-            Mark::Dot => base.rounded_full().bg(colour),
-            Mark::Square => base.bg(colour),
-            Mark::Ring => base.rounded_full().border_2().border_color(colour),
-        }
+        shaped(shape, token, &self.theme)
     }
 
     fn ring(&self, percent: u8, risk: Option<LimitRisk>) -> impl IntoElement + use<> {
@@ -365,6 +348,22 @@ impl Draw {
         .flex_none()
         .size(px(f32::from(size::USAGE_RING)))
     }
+}
+
+fn shaped(shape: Mark, token: Token, theme: &Theme) -> Div {
+    let colour = paint(theme, Some(token));
+    let base = div().flex_none().size(px(f32::from(size::STATUS_MARK)));
+    match shape {
+        Mark::Dot => base.rounded_full().bg(colour),
+        Mark::Square => base.bg(colour),
+        Mark::Ring => base.rounded_full().border_2().border_color(colour),
+    }
+}
+
+/// Main CI's state as a shape and a colour.
+pub(crate) fn main_mark(state: MainState, theme: &Theme) -> Div {
+    let (shape, token) = mark(state);
+    shaped(shape, token, theme)
 }
 
 /// None when nothing runs, which leaves the item out.
@@ -421,10 +420,9 @@ impl RenderOnce for StatusBar {
                 .children(facts.mains.into_iter().map(|main| {
                     let id = SharedString::from(format!("status-main-{}", main.repo));
                     let item = draw
-                        .item(id, None)
+                        .item(id, Some(Screen::Repos))
                         .child(draw.mark(main.state))
                         .child(SharedString::from(main.repo.clone()));
-                    let item = draw.linked(item, main_url(&main).map(str::to_owned));
                     draw.tipped(item, move || main_tip(&main, epoch_ms()))
                 }))
         });

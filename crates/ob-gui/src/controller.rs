@@ -179,9 +179,12 @@ const fn listing_of(screen: Screen) -> Listing {
         Screen::Fleet => Listing::Own,
         Screen::Reviews => Listing::Reviews,
         Screen::Orchestrator => Listing::All,
-        Screen::Work | Screen::Running | Screen::Checks | Screen::Finished | Screen::Perf => {
-            Listing::Nothing
-        }
+        Screen::Work
+        | Screen::Repos
+        | Screen::Running
+        | Screen::Checks
+        | Screen::Finished
+        | Screen::Perf => Listing::Nothing,
     }
 }
 
@@ -269,6 +272,7 @@ impl Controller {
             Screen::Fleet | Screen::Orchestrator => None,
             Screen::Reviews
             | Screen::Work
+            | Screen::Repos
             | Screen::Running
             | Screen::Checks
             | Screen::Finished
@@ -285,6 +289,7 @@ impl Controller {
             Screen::Fleet | Screen::Reviews => self.workspaces.focused_listed(),
             Screen::Orchestrator
             | Screen::Work
+            | Screen::Repos
             | Screen::Running
             | Screen::Checks
             | Screen::Finished
@@ -1295,6 +1300,7 @@ mod tests {
             (Screen::Running, None),
             (Screen::Checks, None),
             (Screen::Finished, None),
+            (Screen::Repos, None),
             (Screen::Perf, None),
         ];
 
