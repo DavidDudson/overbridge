@@ -470,6 +470,8 @@ Skills read the repo's `overbridge.yml` (`project-management`, `commands`) and u
 
 `overbridge item close <id> --done|--partial [--gap text|--gap-file -]` closes (`--done`) or comments and leaves open (`--partial`) the item, and files the gap as a new item under the same parent. It prints one JSON object with both URLs. Steps already done are skipped (a finished item, a gap item carrying the `[overbridge-gap-of: <id>]` line, an identical comment), so a rerun is safe. A failure prints `{ok:false,step,done,next}` with the rerun command and exits 1. Jira closes by moving the ticket to `Done`; a workflow that names it otherwise fails with jira's message.
 
+`overbridge item edit <id>` takes `--title`, `--body` or `--body-file`, `--add-label`, `--remove-label`, `--add-assignee` and `--remove-assignee` (comma-separated, at least one). `overbridge item comment <id> --body|--body-file` adds a comment, and `overbridge item reopen <id>` reopens a closed item (`--status` names the Jira state, `To Do` by default). On GitHub every item write drops the server's cached reads of the issues it named and the held issue lists.
+
 `audit-vulns` reads Dependabot alerts, so it needs a GitHub repo.
 
 You don't install the plugins: every workspace and orchestration Claude starts with both plugins enabled from the installed overbridge (`extraKnownMarketplaces` and `enabledPlugins`, written to `.claude/settings.json` and passed with `--settings`), so skills match the running version. `overbridge start` stops with a fix if the install has no plugins, and warns if Claude has another `overbridge` marketplace (such as one added by hand). Remove it with `claude plugin marketplace remove overbridge`.

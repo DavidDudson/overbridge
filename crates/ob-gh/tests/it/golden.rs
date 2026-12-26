@@ -297,3 +297,33 @@ async fn list_filters_by_state_label_and_assignee() {
         "[{\"number\":7,\"assignees\":[\"kim\"],\"milestone\":\"v2\",\"repo\":\"acme/app\"}]\n"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_named_write_drops_the_held_issue_lists() {
+    let reply = json!({ "data": { "search": { "issueCount": 0, "nodes": [] } } });
+    let rig = rig_with(
+        move |_, _| {
+            serde_json::from_value(reply.clone()).map_err(|err| GhError::Transport(err.to_string()))
+        },
+        GhBulkPolicy::default(),
+    );
+    let deps = Deps {
+        rig,
+        repo: Some("acme/app".to_owned()),
+        claimed: None,
+        out: Mutex::default(),
+        err: Mutex::default(),
+    };
+    let args = ["list".to_owned()];
+
+    gh_command(&args, &deps).await.unwrap_or(-1);
+    gh_command(&args, &deps).await.unwrap_or(-1);
+    let held = locked(&deps.rig.fake.calls).len();
+    let touched = deps.rig.bulk.invalidate("acme/app", &[7]);
+    gh_command(&args, &deps).await.unwrap_or(-1);
+
+    assert_eq!(
+        (held, touched, locked(&deps.rig.fake.calls).len()),
+        (1, 1, 2)
+    );
+}

@@ -721,8 +721,10 @@ fn every_route_has_a_golden_case() {
             "handoff",
             "page",
             // `item view|from-branch|branch|assigned|brief` replay tests/golden/item in src/item/tests.rs;
-            // `item create|edit|close` are pinned command by command in src/item/write_tests.rs
+            // `item create|edit|close|comment|reopen` are pinned command by command in src/item/write_tests.rs
             "item",
+            "comment",
+            "reopen",
             "close",
             "view",
             "from-branch",
