@@ -197,11 +197,12 @@ impl KeyBatch {
 
     /// The keys to publish now: all of them once `BATCH` has passed since the first, else none.
     fn take_due(&mut self, now: Instant) -> Vec<String> {
-        let mut keys = Vec::new();
-        if self.due.is_some_and(|due| now >= due) {
+        let mut keys = if self.due.is_some_and(|due| now >= due) {
             self.due = None;
-            keys = std::mem::take(&mut self.held);
-        }
+            std::mem::take(&mut self.held)
+        } else {
+            Vec::new()
+        };
         if self.history_due.is_some_and(|due| now >= due) {
             self.history_due = None;
             self.history_sent = Some(now);
