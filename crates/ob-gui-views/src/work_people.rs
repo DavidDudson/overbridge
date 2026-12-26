@@ -28,7 +28,7 @@ impl Who<'_> {
     }
 }
 
-fn is_viewer(viewers: &[String], name: &str) -> bool {
+pub(crate) fn is_viewer(viewers: &[String], name: &str) -> bool {
     viewers.iter().any(|viewer| viewer == name)
 }
 

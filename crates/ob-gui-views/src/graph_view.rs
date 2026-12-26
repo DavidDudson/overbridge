@@ -1,6 +1,4 @@
-use ob_gui_api::metrics::graph::{
-    DRAG_SLOP, MARGIN, NODE_H, NODE_W, WHEEL_LINE, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP,
-};
+use ob_gui_api::metrics::graph::{DRAG_SLOP, MARGIN, WHEEL_LINE, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GraphView {
@@ -110,7 +108,7 @@ impl GraphView {
         &mut self,
         viewport: (f32, f32),
         graph: (f32, f32),
-        selected: Option<(f32, f32)>,
+        selected: Option<((f32, f32), (f32, f32))>,
     ) -> bool {
         let before = *self;
         self.viewport = viewport;
@@ -124,11 +122,11 @@ impl GraphView {
             self.pan = (graph.0.mul_add(-self.zoom, viewport.0).max(0.0) / 2.0, 0.0);
         }
         if std::mem::take(&mut self.reveal)
-            && let Some(node) = selected
+            && let Some((at, size)) = selected
         {
             self.pan = (
-                self.shown(self.pan.0, node.0, NODE_W, viewport.0),
-                self.shown(self.pan.1, node.1, NODE_H, viewport.1),
+                self.shown(self.pan.0, at.0, size.0, viewport.0),
+                self.shown(self.pan.1, at.1, size.1, viewport.1),
             );
         }
 
@@ -222,11 +220,11 @@ mod tests {
         view.move_by(-900.0, 0.0);
         let moved = view.pan();
 
-        view.settle((1000.0, 500.0), graph, Some((28.0, 28.0)));
+        view.settle((1000.0, 500.0), graph, Some(((28.0, 28.0), (244.0, 138.0))));
         assert_eq!(view.pan(), moved);
 
         view.ask_reveal();
-        view.settle((1000.0, 500.0), graph, Some((28.0, 28.0)));
+        view.settle((1000.0, 500.0), graph, Some(((28.0, 28.0), (244.0, 138.0))));
         assert_eq!(view.pan(), (0.0, 0.0));
     }
 }

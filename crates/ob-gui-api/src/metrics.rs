@@ -176,6 +176,11 @@ values! {
 pub mod graph {
     pub const NODE_W: f32 = 244.0;
     pub const NODE_H: f32 = 138.0;
+    pub const EPIC_NODE_W: f32 = 330.0;
+    pub const EPIC_NODE_H: f32 = 176.0;
+    pub const BAR_W: f32 = 8.0;
+    pub const BAR_H: f32 = 5.0;
+    pub const FRAME_HEAD: f32 = 36.0;
     pub const GAP_X: f32 = 72.0;
     pub const GAP_Y: f32 = 26.0;
     pub const MARGIN: f32 = 28.0;

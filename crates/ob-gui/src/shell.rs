@@ -115,7 +115,7 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, view_switch, work_bar};
+use crate::work_bar::{group_switch, level_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_picks::{PickActions, work_picks};
@@ -3167,6 +3167,12 @@ impl Shell {
             .into_any_element(),
         ];
         if graph {
+            let epic_level = self.tabs.work().epic_level();
+            let level = self.work_level(epic_level, cx);
+            switches.push(level.into_any_element());
+            if epic_level {
+                switches.extend(self.initiative_picker(cx));
+            }
             let view = *self.tabs.work().graph_view();
             let input = Self::graph_sender(cx);
             switches.push(controls(&self.theme, &view, &input).into_any_element());
@@ -3179,6 +3185,97 @@ impl Shell {
         }
 
         switches
+    }
+
+    fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
+        let shell = cx.entity().downgrade();
+
+        level_switch(epic_level, &self.theme, move |epic_level, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.show_level(epic_level, cx));
+        })
+    }
+
+    fn show_level(&mut self, epic_level: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_epic_level(epic_level);
+        cx.notify();
+    }
+
+    fn show_initiative(&mut self, initiative: Option<String>, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_initiative(initiative);
+        cx.notify();
+    }
+
+    fn initiative_picker(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let all = self.tabs.work().initiatives();
+        if all.is_empty() {
+            return None;
+        }
+        let chosen = self.tabs.work().initiative().map(str::to_owned);
+        let label = all
+            .iter()
+            .find(|(key, _)| Some(key) == chosen.as_ref())
+            .map_or_else(
+                || format!("All initiatives {}", all.len()),
+                |(_, title)| title.clone(),
+            );
+        let shell = cx.entity().downgrade();
+        let button = Button::new("work-initiative", label, &self.theme)
+            .variant(Variant::Secondary)
+            .icon(Lucide::ChevronDown)
+            .hint("g")
+            .on_click(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.click_initiatives(window, cx));
+            });
+        let pressed = cx.weak_entity();
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .capture_any_mouse_down(move |_, _, cx| {
+                    let _gone = pressed.update(cx, |shell, _| {
+                        shell.tabs.initiative_menu.was_open =
+                            shell.tabs.initiative_menu.open.is_some();
+                    });
+                })
+                .child(button)
+                .children(
+                    self.tabs
+                        .initiative_menu
+                        .open
+                        .as_ref()
+                        .map(|menu| menu.hanging(&self.theme)),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn click_initiatives(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if std::mem::take(&mut self.tabs.initiative_menu.was_open) {
+            return;
+        }
+        let shell = cx.entity().downgrade();
+        let entry = |label: String, key: Option<String>| {
+            let shell = shell.clone();
+            Entry::Item(Item::new(label).on_click(move |_, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show_initiative(key.clone(), cx));
+            }))
+        };
+        let entries: Vec<Entry> = std::iter::once(entry("All initiatives".to_owned(), None))
+            .chain(
+                self.tabs
+                    .work()
+                    .initiatives()
+                    .into_iter()
+                    .map(|(key, title)| entry(title, Some(key))),
+            )
+            .collect();
+        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
+            shell.tabs.initiative_menu.open = None;
+            cx.notify();
+        });
+        self.tabs.initiative_menu.open = Some(menu);
+        cx.notify();
     }
 
     fn work_graph_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
@@ -3229,7 +3326,7 @@ impl Shell {
                     .nodes
                     .iter()
                     .find(|node| node.selected)
-                    .map(|node| (node.left, node.top));
+                    .map(|node| ((node.left, node.top), graph.node));
 
                 return work
                     .graph_view_mut()

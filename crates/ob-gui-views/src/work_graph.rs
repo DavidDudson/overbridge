@@ -48,16 +48,28 @@ pub struct GraphNode {
     pub priority: Option<Span>,
     pub facts: Vec<(&'static str, Span)>,
     pub progress: Option<String>,
+    pub bar: Vec<Token>,
     pub faded: bool,
     pub selected: bool,
     pub left: f32,
     pub top: f32,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct GraphFrame {
+    pub title: String,
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct WorkGraph {
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
+    pub frames: Vec<GraphFrame>,
+    pub node: (f32, f32),
     pub width: f32,
     pub height: f32,
 }
@@ -189,7 +201,7 @@ fn mean_y(places: &[(f32, f32)], blockers: &[usize]) -> f32 {
     if count > 0.0 { sum / count } else { f32::MAX }
 }
 
-fn places(edges: &[GraphEdge], count: usize) -> Vec<(f32, f32)> {
+pub(crate) fn places(edges: &[GraphEdge], count: usize, size: (f32, f32)) -> Vec<(f32, f32)> {
     let before = neighbours(edges, count, false);
     let depth = depths(&before);
     let linked: BTreeSet<usize> = edges.iter().flat_map(|edge| [edge.from, edge.to]).collect();
@@ -208,7 +220,7 @@ fn places(edges: &[GraphEdge], count: usize) -> Vec<(f32, f32)> {
         });
         for (slot, &node) in members.iter().enumerate() {
             if let Some(place) = places.get_mut(node) {
-                *place = (offset(column, NODE_W, GAP_X), offset(slot, NODE_H, GAP_Y));
+                *place = (offset(column, size.0, GAP_X), offset(slot, size.1, GAP_Y));
             }
         }
         tallest = tallest.max(members.len());
@@ -224,8 +236,8 @@ fn places(edges: &[GraphEdge], count: usize) -> Vec<(f32, f32)> {
         let row = slot.checked_div(across).unwrap_or_default();
         if let Some(place) = places.get_mut(node) {
             *place = (
-                offset(column, NODE_W, GAP_X),
-                offset(tallest.saturating_add(row), NODE_H, GAP_Y),
+                offset(column, size.0, GAP_X),
+                offset(tallest.saturating_add(row), size.1, GAP_Y),
             );
         }
     }
@@ -247,7 +259,7 @@ fn reach(near: &[Vec<usize>], from: usize) -> BTreeSet<usize> {
     reached
 }
 
-fn mark_chain(edges: &mut [GraphEdge], count: usize, selected: usize) {
+pub(crate) fn mark_chain(edges: &mut [GraphEdge], count: usize, selected: usize) {
     let below = reach(&neighbours(edges, count, true), selected);
     let above = reach(&neighbours(edges, count, false), selected);
     for edge in edges {
@@ -287,6 +299,7 @@ fn node(list: &Worklist, row: &Row<'_>, place: (f32, f32), selected: bool) -> Gr
         progress: work
             .subtask_progress
             .map(|progress| format!("{}/{}", progress.done, progress.total)),
+        bar: Vec::new(),
         faded: matches!(work.status, WorkStatus::Done),
         selected,
         left: place.0,
@@ -307,6 +320,7 @@ fn finished_node(blocker: &FinishedBlocker, place: (f32, f32)) -> GraphNode {
         priority: None,
         facts: Vec::new(),
         progress: None,
+        bar: Vec::new(),
         faded: true,
         selected: false,
         left: place.0,
@@ -318,7 +332,7 @@ pub(crate) fn graph(list: &Worklist, rows: &[Row<'_>], selected: usize) -> WorkG
     let finished = unlisted_finished(rows);
     let count = rows.len().saturating_add(finished.len());
     let mut edges = links(rows, &finished);
-    let places = places(&edges, count);
+    let places = places(&edges, count, (NODE_W, NODE_H));
     mark_chain(&mut edges, count, selected);
     let listed = rows
         .iter()
@@ -340,6 +354,8 @@ pub(crate) fn graph(list: &Worklist, rows: &[Row<'_>], selected: usize) -> WorkG
     WorkGraph {
         nodes,
         edges,
+        frames: Vec::new(),
+        node: (NODE_W, NODE_H),
         width,
         height,
     }
