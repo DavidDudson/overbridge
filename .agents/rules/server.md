@@ -74,3 +74,4 @@ paths:
 - Keep a supervised session's spawn body in `<meta>/holders/<id>.body` while it is supervised, so an adopted agent is supervised again; remove it when the supervisor finishes.
 - Use `POST /session/agent-<ws>/input` only to forward the user's own keyboard. Put every message overbridge has for an agent in the workspace's inbox.
 - The tmux pane is a thin client of `agent-<ws>` whenever the server is on (`OVERBRIDGE_NO_SERVER` unset); there is no opt-in variable.
+- Before an orchestration tab starts a session of its own, attach it to a running or held `ob_pty::orchestration_id(tab)`.

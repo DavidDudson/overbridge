@@ -348,6 +348,23 @@ pub fn run_hosted(
     Ok(Some(attach_loop(api, &id, term, wait)))
 }
 
+/// Shows session `id` in `term` when the host or a holder already runs it.
+///
+/// Returns its exit code once it ends for good, or `None` when nothing runs it.
+pub(crate) fn join_running(
+    api: &dyn SessionApi,
+    id: &str,
+    term: &mut dyn Terminal,
+    wait: &dyn Fn(),
+) -> Option<i32> {
+    if session_running(api, id) != Some(true) && !api.held(id) {
+        return None;
+    }
+    term.attached();
+
+    Some(attach_loop(api, id, term, wait))
+}
+
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
 pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
     input_session(api, &ob_pty::agent_id(ws), bytes)
@@ -846,6 +863,34 @@ mod tests {
 
         assert_eq!(run(&fake, true).0, None);
         assert!(fake.calls.borrow().is_empty());
+    }
+
+    #[rstest]
+    #[case::running(
+        r#"{"sessions":[{"id":"orchestration-root","running":true}]}"#,
+        Some(0),
+        "hi"
+    )]
+    #[case::ended(
+        r#"{"sessions":[{"id":"orchestration-root","running":false}]}"#,
+        None,
+        ""
+    )]
+    #[case::absent(r#"{"sessions":[]}"#, None, "")]
+    fn only_a_running_session_is_joined(
+        #[case] list: &str,
+        #[case] code: Option<i32>,
+        #[case] shown: &str,
+    ) {
+        let output = [frame(0, "hi"), frame(1, r#"{"code":0,"signal":null}"#)].concat();
+        let fake = Fake::default()
+            .reply(200, list)
+            .reply(200, r#"{"sessions":[]}"#)
+            .stream(output);
+        let mut screen = Screen::default();
+        let joined = join_running(&fake, "orchestration-root", &mut screen, &|| {});
+
+        assert_eq!((joined, screen.out), (code, shown.as_bytes().to_vec()));
     }
 
     #[test]
