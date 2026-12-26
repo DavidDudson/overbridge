@@ -951,8 +951,8 @@ fn native_refusal(command: &str) -> Result<Option<String>, String> {
         },
     );
     Ok(match verdict {
-        Verdict::Block(why) if why.starts_with("call the native tool") => Some(why),
-        _ => None,
+        Verdict::Block(why) => Some(why).filter(|why| why.starts_with("call the native tool")),
+        Verdict::Allow | Verdict::Advice(_) | Verdict::Deferred(_) => None,
     })
 }
 
