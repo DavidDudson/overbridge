@@ -13,11 +13,13 @@ use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
     Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Side,
-    Trail, Typed, head_parts, list_rows, repo_of, type_into,
+    Threads, Trail, Typed, head_parts, list_rows, repo_of, type_into,
 };
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
-use crate::rows::{Cell, RowView, Tone, hidden_view, risk_view, row_view, why_view};
+use crate::rows::{
+    Cell, HiddenFile, RowView, Tone, hidden_view, risk_view, row_view, thread_view, why_view,
+};
 use crate::syntax::Syntax;
 
 const TAB_COLUMNS: usize = 4;
@@ -134,6 +136,8 @@ pub enum Pick {
     Row(usize),
     File(usize),
     Hidden(usize),
+    Thread(usize),
+    Threads,
     Comment(usize, Side),
     Send,
 }
@@ -301,6 +305,10 @@ impl DiffPane {
     /// Kept over later reloads. True when they differ from those shown.
     pub fn set_findings(&mut self, findings: Findings) -> bool {
         self.state.set_findings(findings, self.rows)
+    }
+
+    pub fn set_threads(&mut self, threads: Threads) -> bool {
+        self.state.set_threads(threads, self.rows)
     }
 
     pub fn set_risks(&mut self, risks: Risks) -> bool {
@@ -482,6 +490,11 @@ impl DiffPane {
                 self.state.pick_row(row, self.rows);
                 self.state.toggle_hidden(self.rows);
             }
+            Pick::Thread(row) => {
+                self.state.pick_row(row, self.rows);
+                self.state.toggle_thread(self.rows);
+            }
+            Pick::Threads => self.state.toggle_threads(self.rows),
         }
     }
 
@@ -856,6 +869,19 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(flag.token()))
                 .child(display(text)),
+            RowView::Thread {
+                head,
+                resolved,
+                text,
+            } => self.thread_row(
+                wide,
+                match (resolved, head) {
+                    (true, _) => Token::InkMuted,
+                    (false, true) => Token::StatusAttention,
+                    (false, false) => Token::InkBright,
+                },
+                text,
+            ),
             RowView::Hunk { header, folded } => wide
                 .bg(self.colour(Token::Deck))
                 .text_color(self.colour(Token::InkMuted))
@@ -884,21 +910,7 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkBright))
                 .child(display(&format!("Hidden ({})", self.state.hidden_count()))),
-            RowView::Hidden { file: Some(file) } => {
-                let part =
-                    |token, text: &str| div().text_color(self.colour(token)).child(display(text));
-                wide.whitespace_nowrap()
-                    .gap(px(f32::from(space::S8)))
-                    .pl(px(f32::from(space::S8)))
-                    .child(part(Token::InkMuted, if file.open { "-" } else { "+" }))
-                    .child(part(Token::Ink, &file.path))
-                    .child(part(Token::InkMuted, &file.why))
-                    .child(part(Token::StatusDone, &format!("+{}", file.added)))
-                    .child(part(
-                        Token::StatusFailed,
-                        &format!("\u{2212}{}", file.removed),
-                    ))
-            }
+            RowView::Hidden { file: Some(file) } => self.hidden_row(wide, file),
             RowView::Line { cell, .. } => wide
                 .child(self.number(cell, marked, Side::New, gutter))
                 .child(self.text(cell)),
@@ -906,6 +918,29 @@ impl DiffPane {
                 .child(self.half(left.as_ref(), marked, (Side::Old, gutter)))
                 .child(self.half(right.as_ref(), marked, (Side::New, gutter))),
         }
+    }
+
+    fn thread_row(&self, wide: Div, token: Token, text: &str) -> Div {
+        wide.whitespace_nowrap()
+            .pl(px(f32::from(space::S8)))
+            .bg(self.colour(Token::Deck))
+            .text_color(self.colour(token))
+            .child(display(text))
+    }
+
+    fn hidden_row(&self, wide: Div, file: &HiddenFile) -> Div {
+        let part = |token, text: &str| div().text_color(self.colour(token)).child(display(text));
+        wide.whitespace_nowrap()
+            .gap(px(f32::from(space::S8)))
+            .pl(px(f32::from(space::S8)))
+            .child(part(Token::InkMuted, if file.open { "-" } else { "+" }))
+            .child(part(Token::Ink, &file.path))
+            .child(part(Token::InkMuted, &file.why))
+            .child(part(Token::StatusDone, &format!("+{}", file.added)))
+            .child(part(
+                Token::StatusFailed,
+                &format!("\u{2212}{}", file.removed),
+            ))
     }
 
     fn mark_colour(&self, mark: Mark) -> gpui::Rgba {
@@ -967,6 +1002,7 @@ impl DiffPane {
     fn clickable(row: Div, pick: Pick, on_pick: Option<&OnPick>) -> Div {
         match on_pick.cloned() {
             Some(on_pick) => row.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
                 on_pick(pick, window, cx);
             }),
             None => row,
@@ -1003,7 +1039,15 @@ impl DiffPane {
             .line()
             .child(self.part(Token::InkBright, &place))
             .children(failure.map(|failure| self.part(Token::StatusFailed, &failure)))
-            .child(self.part(Token::InkMuted, "l: files"));
+            .child(self.part(Token::InkMuted, "l: files"))
+            .children((!self.state.threads().is_empty()).then(|| {
+                let text = if self.state.threads_hidden() {
+                    "h: show threads"
+                } else {
+                    "h: hide threads"
+                };
+                Self::clickable(self.part(Token::InkMuted, text), Pick::Threads, on_pick)
+            }));
         Some(Self::clickable(row, Pick::List, on_pick))
     }
 
@@ -1124,6 +1168,7 @@ impl DiffPane {
                     Row::Hidden { file } => hidden_view(&self.state, file),
                     Row::Why { file } => why_view(&self.state, file),
                     Row::Risk { risk, .. } => risk_view(&self.state, risk),
+                    Row::Thread { thread, part, .. } => thread_view(&self.state, thread, part),
                     Row::File { .. }
                     | Row::Note { .. }
                     | Row::Loose { .. }
@@ -1165,6 +1210,8 @@ impl DiffPane {
                 let row = self.row(view, *mark, gutter);
                 if matches!(view, RowView::Hidden { .. }) {
                     Self::clickable(row, Pick::Hidden(index), on_pick)
+                } else if matches!(view, RowView::Thread { head: true, .. }) {
+                    Self::clickable(row, Pick::Thread(index), on_pick)
                 } else {
                     row
                 }
@@ -1258,7 +1305,8 @@ impl Pane<AnyElement> for DiffPane {
             self.open_list();
             return KeyOutcome::Consumed;
         }
-        if command == Command::OpenHidden && !self.state.on_hidden_file() {
+        if command == Command::OpenHidden && !self.state.on_hidden_file() && !self.state.on_thread()
+        {
             return KeyOutcome::Ignored;
         }
         self.refused = self.refusal(command);

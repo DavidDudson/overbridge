@@ -1,6 +1,6 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use ob_diff::FileDiff;
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
@@ -14,6 +14,7 @@ use crate::list::{ListRow, RepoSection, list_rows};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::hunk_patch;
 use crate::risks::Risks;
+use crate::threads::{Placed, Threads};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
@@ -40,6 +41,9 @@ pub struct DiffState {
     comments: Comments,
     repos: Vec<RepoSection>,
     findings: Findings,
+    threads: Threads,
+    toggled_threads: HashSet<String>,
+    threads_hidden: bool,
     risks: Risks,
 }
 
@@ -64,6 +68,9 @@ impl DiffState {
             comments: Comments::default(),
             repos: Vec::new(),
             findings: Findings::default(),
+            threads: Threads::default(),
+            toggled_threads: HashSet::new(),
+            threads_hidden: false,
             risks: Risks::default(),
         }
     }
@@ -77,6 +84,8 @@ impl DiffState {
         next.opened.clone_from(&self.opened);
         next.comments.clone_from(&self.comments);
         next.repos.clone_from(&self.repos);
+        next.threads_hidden = self.threads_hidden;
+        next.toggled_threads.clone_from(&self.toggled_threads);
         next.set_findings(self.findings.clone(), 1);
         next.set_risks(self.risks.clone(), 1);
         next.set_focus(focus, 1);
@@ -306,6 +315,55 @@ impl DiffState {
     }
 
     #[must_use]
+    pub const fn threads(&self) -> &Threads {
+        &self.threads
+    }
+
+    pub fn set_threads(&mut self, threads: Threads, height: usize) -> bool {
+        if threads == self.threads {
+            return false;
+        }
+        self.threads = threads;
+        self.relayout(height);
+        true
+    }
+
+    #[must_use]
+    pub const fn threads_hidden(&self) -> bool {
+        self.threads_hidden
+    }
+
+    pub fn toggle_threads(&mut self, height: usize) {
+        self.threads_hidden = !self.threads_hidden;
+        self.relayout(height);
+    }
+
+    #[must_use]
+    pub fn thread_open(&self, index: usize) -> bool {
+        self.threads.is_open(index, &self.toggled_threads)
+    }
+
+    #[must_use]
+    pub fn on_thread(&self) -> bool {
+        matches!(self.layout.row(self.cursor), Some(Row::Thread { .. }))
+    }
+
+    pub fn toggle_thread(&mut self, height: usize) -> bool {
+        let Some(Row::Thread { thread, part, .. }) = self.layout.row(self.cursor).copied() else {
+            return false;
+        };
+        let Some(id) = self.threads.get(thread).map(|found| found.id.clone()) else {
+            return false;
+        };
+        if !self.toggled_threads.remove(&id) {
+            self.toggled_threads.insert(id);
+        }
+        self.cursor = self.cursor.saturating_sub(part);
+        self.relayout(height);
+        true
+    }
+
+    #[must_use]
     pub const fn layout(&self) -> &Layout {
         &self.layout
     }
@@ -384,7 +442,7 @@ impl DiffState {
             | Row::Note { file, .. }
             | Row::Why { file }
             | Row::Risk { file, .. } => Some(*file),
-            Row::Hidden { file } => *file,
+            Row::Hidden { file } | Row::Thread { file, .. } => *file,
             Row::Hunk { id, .. }
             | Row::Context { id, .. }
             | Row::Removed { id, .. }
@@ -591,6 +649,10 @@ impl DiffState {
         let row = self.layout.row(self.cursor)?;
         match anchor_of(row) {
             Anchor::Loose(_) | Anchor::Hidden(_) | Anchor::Why(_) => None,
+            Anchor::Thread(file, thread, _) => {
+                let line = self.threads.get(thread).and_then(|found| found.line);
+                Some((file?, line.and_then(|line| usize::try_from(line).ok())))
+            }
             Anchor::File(file) => Some((file, None)),
             Anchor::Risk(file, risk) => {
                 let lines = self.risks.get(risk).and_then(|risk| risk.lines);
@@ -636,6 +698,16 @@ impl DiffState {
                 *file = Shown::All;
             }
         }
+        let threads = if self.threads_hidden {
+            Placed::default()
+        } else {
+            self.threads.placed(&self.files, &self.toggled_threads)
+        };
+        for (file, spots) in mask.iter_mut().zip(&threads.files) {
+            if !spots.is_empty() {
+                *file = Shown::All;
+            }
+        }
         let listed = self.hidden_files(&mask);
         for (file, shown) in mask.iter_mut().enumerate() {
             if self.is_open(file) {
@@ -655,6 +727,8 @@ impl DiffState {
             hidden: listed,
             why: &self.group_heads(listed),
             risks: &risks,
+            threads: &threads.files,
+            loose_threads: &threads.loose,
         };
         self.layout = Layout::build_noted(&self.files, self.mode, &self.folds, extras);
         self.mark = None;

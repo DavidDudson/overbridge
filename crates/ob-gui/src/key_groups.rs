@@ -83,6 +83,7 @@ const REVIEWS: &[Row] = &[
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
     row(&["b"], "Since your review or the whole diff"),
+    row(&["h"], "Show or hide the PR's review threads"),
     row(&["f"], "Move to or from the findings"),
     row(
         &["F"],
@@ -202,6 +203,7 @@ const DIFF: &[Row] = &[
     row(&["["], "Previous file"),
     row(&["l"], "File list; enter jumps, esc closes"),
     row(&["D"], "Full diff; D, q or esc closes it"),
+    row(&["h"], "Show or hide the PR's review threads"),
     row(&["z"], "Fold"),
     row(&["Z"], "Fold all"),
     row(&["e"], "Expand all"),
@@ -560,6 +562,7 @@ mod tests {
                         || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
                         || (key.name == "b" && key.modifiers == Modifiers::NONE)
+                        || (key.name == "h" && key.modifiers == Modifiers::NONE)
                 }),
             ),
             (
