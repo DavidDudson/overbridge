@@ -10,6 +10,8 @@ use ob_shellview::js::{group, is_match, re, replace_with, trim, words};
 use regress::{Match, Regex};
 use serde_json::{Map, Value, json};
 
+use crate::gh_write::gh_write;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Nudge {
     /// The `gh-nudge` folder of the meta dir.
@@ -18,22 +20,69 @@ pub struct Nudge {
     pub now_ms: u64,
 }
 
+/// `-R owner/repo` flags, which `gh` takes before or after a subcommand.
+macro_rules! repo_flags {
+    () => {
+        r"((?:(?:-R|--repo)(?:\s+|=)?[^\s;&|]+\s+)*)"
+    };
+}
+
+/// `gh` in command position, or first in a `sh -c` script.
+macro_rules! gh {
+    () => {
+        r#"(?:^|[\s;&|(\x60]|(?<=sh\s+-\w*c\s+['"]))gh\s+"#
+    };
+}
+
 static READ: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r#"(?:^|[\s;&|(\x60]|(?<=sh\s+-\w*c\s+['"]))gh\s+(issue|pr)\s+(view|list|checks)\b([^;&|\n]*)"#,
+        concat!(
+            gh!(),
+            repo_flags!(),
+            r"(issue|pr|run)\s+",
+            repo_flags!(),
+            r"(view|list|checks|diff)\b([^;&|\n]*)"
+        ),
         "g",
     )
 });
+static API: LazyLock<Regex> = LazyLock::new(|| re(concat!(gh!(), r"api\s+([^;&|\n]*)"), "g"));
+/// One issue or pull request over REST; a sub-resource has no bulk command.
+static API_ITEM: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"^["']?/?repos/(.+?)/(issues|pulls)/(\d+|\$\{?\w+\}?)(?:\?[^\s"']*)?["']?$"#,
+        "",
+    )
+});
+static SLUG: LazyLock<Regex> = LazyLock::new(|| re(r"^[\w.-]+/[\w.-]+$", ""));
+/// A `do` or `done` in command position.
+static DO: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[;&|\n])\s*do\b", "g"));
+static DONE: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|[;&|\n])\s*done\b", "g"));
+/// The call is a `while` condition, or `xargs` or `parallel` runs it per item.
+static FED: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"(?:(?:^|[;&|(\n])\s*(?:while|until)\s+[^;\n]*|\b(?:xargs|parallel)\b[^;&|\n]*)$",
+        "",
+    )
+});
+static MEDIA: LazyLock<Regex> = LazyLock::new(|| re(r"vnd\.github[\w.+-]*\.(?:diff|patch)", ""));
+/// Flags of `gh run` whose value is no run id.
+const RUN_VALUE_FLAGS: [&str; 10] = [
+    "-j",
+    "--job",
+    "-a",
+    "--attempt",
+    "-q",
+    "--jq",
+    "-t",
+    "--template",
+    "--json",
+    "-L",
+];
 static SEARCH: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r#"(?:^|[\s;&|(\x60]|(?<=sh\s+-\w*c\s+['"]))gh\s+search\s+(issues|prs)\b([^;&|\n]*)"#,
         "g",
-    )
-});
-static LOOP: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"(?:^|[;&|(\s])(?:for\s+\w+\s+in\b|while\b|until\b)|\bxargs\b|\bparallel\b",
-        "",
     )
 });
 static SKIP_FLAGS: LazyLock<Regex> =
@@ -194,6 +243,10 @@ fn named_option<'a>(ticket: &'a str, next: Option<&'a str>) -> Option<(&'static 
         }
     }
 
+    if let Some(value) = ticket.strip_prefix("-R") {
+        return Some(("repo", value.trim_start_matches('=')));
+    }
+
     None
 }
 
@@ -252,23 +305,48 @@ fn parse_read_args(args: &str, raw: &str, list: bool) -> ReadArgs {
     parsed
 }
 
-/// `None` for a `gh issue|pr` call that only opens a browser, comments or watches.
-fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
-    let kind = format!(
-        "{} {}",
-        group(msg, view, 1).unwrap_or_default(),
-        group(msg, view, 2).unwrap_or_default()
-    );
-    let args = group(msg, view, 3).unwrap_or_default();
+fn without_values(args: &str) -> String {
+    words(args)
+        .scan(false, |value, word| {
+            let skip = std::mem::replace(value, RUN_VALUE_FLAGS.contains(&word));
 
-    if is_match(&SKIP_FLAGS, &format!(" {args} ")) {
+            Some((!skip && !*value).then_some(word))
+        })
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `None` for a call that only opens a browser, comments or watches, or that `gh` has no such read for.
+fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
+    let part = |index| group(msg, view, index).unwrap_or_default();
+    let kind = format!("{} {}", part(2), part(4));
+    let args = part(5);
+
+    if !matches!(
+        kind.as_str(),
+        "issue view"
+            | "issue list"
+            | "pr view"
+            | "pr list"
+            | "pr checks"
+            | "pr diff"
+            | "run view"
+            | "run list"
+    ) || is_match(&SKIP_FLAGS, &format!(" {args} "))
+    {
         return None;
     }
 
-    let list = kind == "pr list" || kind == "issue list";
-    let parsed = parse_read_args(args, raw, list);
+    let list = part(4) == "list";
+    let kept = if part(2) == "run" {
+        without_values(args)
+    } else {
+        args.to_owned()
+    };
+    let parsed = parse_read_args(&format!("{kept} {} {}", part(1), part(3)), raw, list);
     let numbers = match loop_nums {
-        Some(nums) if parsed.numbers.is_empty() => nums.to_vec(),
+        Some(nums) if parsed.numbers.is_empty() && !list => nums.to_vec(),
         _ => parsed.numbers,
     };
 
@@ -287,6 +365,39 @@ fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Opt
     })
 }
 
+/// A `gh api` GET of one issue or pull request reads what `gh issue view` or `gh pr view` would.
+fn api_read(msg: &Match, view: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
+    let args = group(msg, view, 1)?;
+
+    if is_match(&MEDIA, args) || gh_write(&format!("gh api {args}")).is_some() {
+        return None;
+    }
+
+    words(args).find_map(|word| {
+        let found = API_ITEM.find(word)?;
+        let part = |index| group(&found, word, index).unwrap_or_default();
+        let numbers = digits(part(3)).map_or_else(
+            || loop_nums.map_or_default(<[u64]>::to_vec),
+            |number| vec![number],
+        );
+
+        Some(GhRead {
+            kind: if part(2) == "pulls" {
+                "pr view"
+            } else {
+                "issue view"
+            }
+            .to_owned(),
+            numbers,
+            repo: Some(part(1).to_owned()).filter(|slug| is_match(&SLUG, slug)),
+            heads: vec![],
+            search: None,
+            state: is_match(&STATE_FIELDS, args),
+            looped: loop_nums.is_some(),
+        })
+    })
+}
+
 fn search_read(msg: &Match, view: &str, looped: bool) -> GhRead {
     let rest = group(msg, view, 2).unwrap_or_default();
     let stripped = replace_with(&SEARCH_FLAGS, rest, true, |_| String::new());
@@ -302,20 +413,36 @@ fn search_read(msg: &Match, view: &str, looped: bool) -> GhRead {
     }
 }
 
+/// The call runs once per item: inside a loop body, as its condition, or fed by `xargs`.
+fn looped(view: &str, msg: &Match) -> bool {
+    // the match starts on the separator before `gh`, which the patterns need to see
+    let at = view
+        .get(msg.start()..)
+        .and_then(|rest| rest.find("gh"))
+        .map_or_else(|| msg.start(), |found| msg.start().saturating_add(found));
+    let before = view.get(..at).unwrap_or_default();
+
+    DO.find_iter(before).count() > DONE.find_iter(before).count() || is_match(&FED, before)
+}
+
 /// `view` is the command with its data dropped; `raw` is as typed, for quoted search text.
 #[must_use]
 pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
-    let looped = is_match(&LOOP, view);
-    let loop_nums = looped.then(|| loop_numbers(view));
+    let nums = loop_numbers(view);
+    let fed = |msg: &Match| looped(view, msg).then_some(nums.as_slice());
     let mut out: Vec<GhRead> = READ
         .find_iter(view)
-        .filter_map(|msg| read_of(&msg, view, raw, loop_nums.as_deref()))
+        .filter_map(|msg| read_of(&msg, view, raw, fed(&msg)))
         .collect();
 
     out.extend(
+        API.find_iter(view)
+            .filter_map(|msg| api_read(&msg, view, fed(&msg))),
+    );
+    out.extend(
         SEARCH
             .find_iter(view)
-            .map(|msg| search_read(&msg, view, looped)),
+            .map(|msg| search_read(&msg, view, looped(view, &msg))),
     );
     out
 }
@@ -388,6 +515,62 @@ fn checks_command(first: &GhRead) -> String {
         )
 }
 
+/// `ci logs` reads one run a call.
+fn logs_command(reads: &[GhRead]) -> String {
+    let runs: Vec<String> = distinct(reads.iter().flat_map(|result| &result.numbers))
+        .into_iter()
+        .map(|run| format!("overbridge ci logs <repo> --run {run}"))
+        .collect();
+
+    if runs.is_empty() {
+        "overbridge ci logs <repo> --run <id>".to_owned()
+    } else {
+        runs.join(" && ")
+    }
+}
+
+/// Heads fetched once are diffed locally, each repo from its own remote.
+fn fetch_command(reads: &[GhRead]) -> String {
+    distinct(reads.iter().map(|result| result.repo.as_deref()))
+        .into_iter()
+        .map(|repo| {
+            let heads: Vec<String> = distinct(
+                reads
+                    .iter()
+                    .filter(|result| result.repo.as_deref() == repo)
+                    .flat_map(|result| &result.numbers),
+            )
+            .into_iter()
+            .map(|number| format!("pull/{number}/head"))
+            .collect();
+            let remote = repo.map_or_else(
+                || "origin".to_owned(),
+                |slug| format!("https://github.com/{slug}"),
+            );
+            let heads = if heads.is_empty() {
+                "pull/<n>/head".to_owned()
+            } else {
+                heads.join(" ")
+            };
+
+            format!("git fetch {remote} {heads}")
+        })
+        .collect::<Vec<_>>()
+        .join(" && ")
+}
+
+fn why(kind: &str) -> &'static str {
+    match kind {
+        "pr diff" => {
+            "then `git diff origin/<base>...<head>` reads them locally, at no rate-limit points"
+        }
+        "run view" | "run list" => {
+            "it reads the server's shared cache; each `gh run` read costs a round trip and rate-limit points"
+        }
+        _ => WHY,
+    }
+}
+
 /// `reads` are all one kind.
 #[must_use]
 pub fn bulk_command(reads: &[GhRead]) -> String {
@@ -412,7 +595,13 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
             format!("overbridge gh pr-state {}{repo}", refs.join(" "))
         }
         "issue view" | "pr view" => format!("overbridge gh issues {nums}{repo}"),
+        "pr checks" if refs.len() > 1 => {
+            format!("overbridge gh pr-state {}{repo}", refs.join(" "))
+        }
         "pr checks" => checks_command(first),
+        "pr diff" => fetch_command(reads),
+        "run view" => logs_command(reads),
+        "run list" => "overbridge pr checks".to_owned(),
         "pr list" => pr_list_command(reads, &repo),
         "issue list" => format!(
             "overbridge gh search --type issues {}{repo}",
@@ -444,7 +633,10 @@ pub fn loop_refusal(reads: &[GhRead]) -> Option<String> {
             .cloned()
             .collect();
         let looped = rs.iter().any(|result| result.looped);
-        let per_item = matches!(kind, "issue view" | "pr view" | "pr checks");
+        let per_item = matches!(
+            kind,
+            "issue view" | "pr view" | "pr checks" | "pr diff" | "run view"
+        );
 
         // only per-item kinds repeat: two lists ask for different things
         if (looped && kind != "search") || (rs.len() >= 2 && per_item) {
@@ -455,8 +647,9 @@ pub fn loop_refusal(reads: &[GhRead]) -> Option<String> {
             };
 
             return Some(format!(
-                "gh {kind} {how} is one round trip per item. Read them together: `{}` ({WHY})",
-                bulk_command(&rs)
+                "gh {kind} {how} is one round trip per item. Read them together: `{}` ({})",
+                bulk_command(&rs),
+                why(kind)
             ));
         }
     }
@@ -539,10 +732,11 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String>
 
             all.push(read.clone());
             message = Some(format!(
-                "a second gh {} within {}s. Ask for them together. `{}` ({WHY}). If you need exactly that output, run the same gh call again. This is said once",
+                "a second gh {} within {}s. Ask for them together. `{}` ({}). If you need exactly that output, run the same gh call again. This is said once",
                 read.kind,
                 count.window_ms.saturating_add(500).div_euclid(1000),
-                bulk_command(&all)
+                bulk_command(&all),
+                why(&read.kind)
             ));
             nudged.insert(read.kind.clone(), json!(now));
         }
@@ -646,8 +840,46 @@ mod tests {
             ),
             (
                 "gh pr checks 5; gh pr checks 6",
-                "overbridge pr checks --pr 5",
+                "overbridge gh pr-state 5 6",
             ),
+            ("gh pr checks 5", "overbridge pr checks --pr 5"),
+            (
+                "gh -R o/r pr view 1; gh pr -R o/r view 2",
+                "overbridge gh issues 1 2 --repo o/r",
+            ),
+            (
+                "gh api repos/o/r/issues/1; gh api 'repos/o/r/issues/2' --jq .title",
+                "overbridge gh issues 1 2 --repo o/r",
+            ),
+            (
+                "for n in 3 4; do gh api \"repos/{owner}/{repo}/pulls/$n\"; done",
+                "overbridge gh issues 3 4",
+            ),
+            (
+                "gh pr diff 1; gh pr diff 2",
+                "git fetch origin pull/1/head pull/2/head",
+            ),
+            (
+                "gh run view 9 --log-failed",
+                "overbridge ci logs <repo> --run 9",
+            ),
+            (
+                "gh run view 9; gh run view 10",
+                "overbridge ci logs <repo> --run 9 && overbridge ci logs <repo> --run 10",
+            ),
+            (
+                "gh run view --attempt 2 9",
+                "overbridge ci logs <repo> --run 9",
+            ),
+            (
+                "gh run view --job 456",
+                "overbridge ci logs <repo> --run <id>",
+            ),
+            (
+                "gh pr diff -R o/lib 1; gh pr diff -Ro/lib 2",
+                "git fetch https://github.com/o/lib pull/1/head pull/2/head",
+            ),
+            ("gh run list -L 5", "overbridge pr checks"),
             (
                 "gh pr list --head x; gh pr list --head y",
                 "overbridge gh prs --head x --head y",
@@ -683,6 +915,28 @@ mod tests {
         assert!(chain.is_some_and(|ch| ch.starts_with("gh pr view called 2 times in one command")));
         assert_eq!(loop_refusal(&read("gh pr list; gh pr list")), None);
         assert_eq!(loop_refusal(&read("gh pr view 1")), None);
+    }
+
+    #[rstest]
+    #[case::sub_resource("gh api repos/o/r/pulls/1/files")]
+    #[case::other_endpoint("gh api repos/o/r/commits")]
+    #[case::write("gh api -X PATCH repos/o/r/issues/1 -f state=closed")]
+    #[case::graphql("gh api graphql -f query='query { x }'")]
+    #[case::run_watch("gh run watch 1")]
+    #[case::no_such_read("gh issue diff 1")]
+    #[case::diff_media("gh api repos/o/r/pulls/1 -H 'Accept: application/vnd.github.diff'")]
+    fn these_are_not_item_reads(#[case] cmd: &str) {
+        assert_eq!(read(cmd), Vec::<GhRead>::new());
+    }
+
+    #[rstest]
+    #[case::body("for n in 1 2; do gh pr diff $n; done", true)]
+    #[case::condition("while gh pr checks 1; do sleep 1; done", true)]
+    #[case::xargs("cat ids | xargs -I{} gh pr view {}", true)]
+    #[case::output_fed_to_xargs("gh pr diff 5 --name-only | xargs rg foo", false)]
+    #[case::loop_after("gh run view 9; for f in a b; do cat $f; done", false)]
+    fn only_a_call_the_loop_repeats_is_looped(#[case] cmd: &str, #[case] want: bool) {
+        assert_eq!(read(cmd)[0].looped, want);
     }
 
     #[test]

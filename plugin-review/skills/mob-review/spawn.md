@@ -4,6 +4,14 @@ Launch **one subagent per in-scope persona, all in a single message** (multiple 
 
 **Agent gate.** overbridge paces subagents across every workspace (root `agent-gate`): an `Agent` call waits while the machine runs its share of subagents or the CPU is busy, so some personas start minutes late. Don't cancel or re-send them. Never skip a persona: a call refused with `overbridge agent gate: waited …` did not run, so spawn it again once the first reports come back.
 
+**No result.** Every reviewer in the plan leaves a file. When one is not launched, or returns without writing its file (an error, a timeout, a refusal you do not retry), write `<SCRATCH>/<persona-name>.json` yourself:
+
+```json
+{ "persona": "<persona-name>", "inScope": false, "status": "skipped|failed|timed-out", "reason": "one short line", "findings": [] }
+```
+
+Give `reason` as your own words about what happened, never tool output or a command. The panel record keeps it.
+
 **Model per persona.** The plan gives each persona's `model`. `sonnet` means pass `model: "sonnet"` on its `Agent` call; `default` means pass the plan's `reviewerRole` (root `agent-roles.reviewer`): its `model` as `model` on the `Agent` call (the `Agent` tool takes aliases: pass `opus`, `sonnet`, `haiku` or `fable` by the family of a full id) and its `effort` as `effort`, each only when set; with no `reviewerRole`, pass none. `panel-model` in the persona's frontmatter sets this; the default-model personas are those whose misses are silent and expensive (security, production-protector, structure, database, skills, tests); a local persona is `sonnet` unless its frontmatter says otherwise.
 
 **Addenda.** A plan entry with `addenda` (paths of `extends` files from `persona-dirs` or `review.local-dir`) gets one more line after the contract below: "Also read `<addendum path>` (each one): its rules add to the persona's, and win where the two conflict." An addendum is never spawned on its own.

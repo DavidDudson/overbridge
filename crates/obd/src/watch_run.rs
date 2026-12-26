@@ -64,7 +64,9 @@ fn epoch_ms() -> u64 {
 fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, String> {
     let (program, rest) = argv.split_first().ok_or("no command")?;
     rt.block_on(async {
-        let mut child = tokio::process::Command::new(program)
+        let started = std::time::Instant::now();
+        let mut cmd = tokio::process::Command::new(program);
+        let mut child = crate::meter::ask(&mut cmd)
             .args(rest)
             .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(Stdio::piped())
@@ -82,11 +84,12 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
             }
             child.wait_with_output().await
         };
-        let out = tokio::time::timeout(Duration::from_millis(ms), run)
+        let mut out = tokio::time::timeout(Duration::from_millis(ms), run)
             .await
             .ok()
             .ok_or_else(|| format!("{program} took longer than {}s", ms / 1000))?
             .map_err(|err| err.to_string())?;
+        crate::meter::child(&child_name(rest), started, &mut out.stderr);
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -482,13 +485,25 @@ impl WatchActs for Port<'_> {
     }
 }
 
+/// The command words of a child, without its flags and values: `watch tick`.
+fn child_name(args: &[String]) -> String {
+    args.iter()
+        .take_while(|word| !word.starts_with('-'))
+        .take(3)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Like `exec`, but a non-zero exit still gives what was printed.
 fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
     let Some((program, rest)) = argv.split_first() else {
         return String::new();
     };
     rt.block_on(async {
-        let Ok(child) = tokio::process::Command::new(program)
+        let started = std::time::Instant::now();
+        let mut cmd = tokio::process::Command::new(program);
+        let Ok(child) = crate::meter::ask(&mut cmd)
             .args(rest)
             .env("OVERBRIDGE_CALLER", "daemon")
             .stdin(Stdio::null())
@@ -503,7 +518,8 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
             .await
             .ok()
             .and_then(Result::ok)
-            .map_or_else(String::new, |opts| {
+            .map_or_else(String::new, |mut opts| {
+                crate::meter::child(&child_name(rest), started, &mut opts.stderr);
                 if !opts.status.success() {
                     tracing::warn!(
                         "{program} exited with {}{}",
@@ -758,7 +774,8 @@ impl WatchTimer {
         tokio::task::spawn_blocking(move || {
             let _busy = busy;
             let first = !started.swap(true, Ordering::AcqRel);
-            if let Beat::Ran(report) = beat(&run, &rt, first) {
+            if let Beat::Ran(report) = crate::meter::tally("watch-tick", || beat(&run, &rt, first))
+            {
                 tracing::info!(
                     enrolled = report.enrolled.len(),
                     fired = report.fired.len(),

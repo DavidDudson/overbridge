@@ -256,6 +256,8 @@ struct Shared {
     modes: Rc<Cell<InputModes>>,
     status: Rc<RefCell<Option<String>>>,
     exited: Rc<Cell<bool>>,
+    /// None until the view is first painted.
+    grid: Rc<Cell<Option<(u16, u16)>>>,
 }
 
 fn handle_notice(notice: Notice, ui: &Ui, cx: &AsyncApp) {
@@ -331,6 +333,12 @@ fn on_update(update: Update, ui: &Ui, cx: &mut AsyncApp) -> bool {
             *ui.shared.status.borrow_mut() = Some(message);
             false
         }
+    }
+}
+
+fn note_grid(grid: &Cell<Option<(u16, u16)>>, event: &TerminalEvent) {
+    if let TerminalEvent::Resize { columns, rows } = event {
+        grid.set(Some((*columns, *rows)));
     }
 }
 
@@ -416,6 +424,7 @@ impl TerminalPane {
             modes: Rc::new(Cell::new(InputModes::DEFAULT)),
             status: Rc::new(RefCell::new(None)),
             exited: Rc::new(Cell::new(false)),
+            grid: Rc::new(Cell::new(None)),
         };
         let sink_shared = shared.clone();
         let sink_writer = writer.clone();
@@ -423,6 +432,7 @@ impl TerminalPane {
         let palette = config.view.palette;
         let view = cx.new(|cx| {
             TerminalView::new(cx, config.view, move |event: TerminalEvent| {
+                note_grid(&sink_shared.grid, &event);
                 dispatch(&event, sink_shared.modes.get(), &sink_writer, &sink_jobs);
             })
         });
@@ -460,6 +470,12 @@ impl TerminalPane {
     #[must_use]
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.view.read(cx).focus_handle().clone()
+    }
+
+    /// Columns and rows as last painted.
+    #[must_use]
+    pub fn grid(&self) -> Option<(u16, u16)> {
+        self.shared.grid.get()
     }
 
     /// A hidden pane draws nothing and does not wake the window.
@@ -537,6 +553,7 @@ mod tests {
                 modes: Rc::new(Cell::new(InputModes::DEFAULT)),
                 status: Rc::default(),
                 exited: Rc::default(),
+                grid: Rc::default(),
             },
             palette: Palette::default(),
             writer: mpsc::channel().0,

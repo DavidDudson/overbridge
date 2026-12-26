@@ -31,7 +31,7 @@ PR splitting is not a persona: `overbridge review plan` reports `size` (Step 1).
 
 `overbridge review plan` already resolved it: `review.personas` (unset means every built-in plus every local persona), repo-local personas from `review.local-dir` (`<name>/SKILL.md` or `<name>.md`; one with a built-in's name replaces it), `review.exclude`, then each persona's guard, which lives in its own frontmatter (`guard-*` keys, see `crates/ob-work/src/review/persona.rs`). Launch exactly `personas`. Each entry has the `path` of its skill, its `model`, whether it is `judge`, and any `addenda` (Step 3 hands them to its reviewer).
 
-A `judge` persona's guard asks for a judgement the command cannot make (the changed lines must "touch a failure path", say) or has none (a local persona with no guard keys). Check its hunks in `diff.patch` (grep, not a full read): when it plainly has no work, skip it and say `skipped (no <topic> in the hunks)`. In doubt, launch it; it self-guards.
+A `judge` persona's guard asks for a judgement the command cannot make (the changed lines must "touch a failure path", say) or has none (a local persona with no guard keys). Check its hunks in `diff.patch` (grep, not a full read): when it plainly has no work, skip it: write its result stub (Step 3, **No result**) with `status` `skipped` and `reason` `no <topic> in the hunks`, so the panel record does not count it as failed. In doubt, launch it; it self-guards.
 
 Add the extra personas an `ext: panel` extension names. `skipped` lists the rest, each with its reason, for the final table; `panel` says whether config or the guards alone chose the panel.
 

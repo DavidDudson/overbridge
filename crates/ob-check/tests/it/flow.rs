@@ -188,6 +188,7 @@ fn a_run_that_uses_no_cpu_is_killed_with_137() {
 #[case(&["app"], "usage: overbridge check")]
 #[case(&["--timeout-seconds", "x", "--", "true"], "--timeout-seconds expects a whole number")]
 #[case(&["--", "nx", "run-many", "-t", "lint"], "overbridge check refused")]
+#[case(&["--", "cargo", "test", "--workspace"], "cargo test --workspace runs every package")]
 #[case(&["--timeout-seconds", "999", "--", "true"], "--timeout-seconds 999 is over the 120s limit")]
 fn refusals_exit_1_before_anything_runs(#[case] args: &[&str], #[case] said: &str) {
     let file = Fixture::new("");
@@ -226,6 +227,25 @@ fn a_check_that_passed_on_this_tree_is_not_run_again() {
     assert_eq!(forced.exit, Exit::Code(0));
     assert_eq!(file.runs("reuse.sh.count"), 2);
     assert_eq!(recorded(&file), ["check", "check-reuse reused", "check"]);
+}
+
+#[test]
+fn a_reused_pass_is_recorded_on_the_progress_bar() {
+    let file = Fixture::new("");
+    let script = counted(&file, "bar.sh", "exit 0");
+    let facts = file.meta().join("progress").join("cq.json");
+
+    file.check(&["--", "sh", &script]);
+    std::fs::remove_file(&facts).unwrap();
+    file.check(&["--", "sh", &script]);
+
+    let recorded: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&facts).unwrap()).unwrap();
+    let checks: Vec<_> = recorded["checks"].as_object().unwrap().values().collect();
+
+    assert_eq!(file.runs("bar.sh.count"), 1);
+    assert_eq!(checks.len(), 1);
+    assert!(checks[0]["okAt"].is_u64());
 }
 
 #[test]
@@ -369,6 +389,29 @@ fn changed_runs_each_command_and_prints_one_summary() {
     assert!(res.said("app:lint  pass"), "{:?}", res.log);
     assert!(res.said("1/2 passed"), "{:?}", res.log);
     assert!(res.said("  overbridge check app -- false"), "{:?}", res.log);
+}
+
+#[test]
+fn changed_runs_every_package_when_the_change_reaches_them_all() {
+    // an empty workspace with no base to diff against, so the run covers everything
+    let file = Fixture::new("check-changed:\n  cargo:\n    test: cargo test {packages}\n");
+    std::fs::write(file.root().join("cq/app/Cargo.toml"), "[workspace]\n").unwrap();
+    let res = file.check(&["--changed", "--base", "origin/main", "--targets", "test"]);
+
+    assert!(!res.said("runs every package"), "{:?}", res.log);
+    assert!(
+        res.said("  overbridge check app --changed --base origin/main --targets test"),
+        "{:?}",
+        res.log
+    );
+}
+
+#[test]
+fn changed_runs_a_configured_workspace_command() {
+    let file = Fixture::new("commands:\n  test: cargo test --workspace\n");
+    let res = file.check(&["--changed", "--base", "origin/main", "--targets", "test"]);
+
+    assert!(!res.said("runs every package"), "{:?}", res.log);
 }
 
 #[test]

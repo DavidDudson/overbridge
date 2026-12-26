@@ -65,11 +65,44 @@ impl TickDeps for SystemDeps {
             .info
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        self.rt
-            .block_on(Procs::system().list_default_cached(&mut cache))
+        crate::meter::measure("pass", "procs", || {
+            self.rt
+                .block_on(Procs::system().list_default_cached(&mut cache))
+        })
     }
 
     fn run(
+        &mut self,
+        pass: pass::Name,
+        procs: Option<&Vec<ProcInfo>>,
+    ) -> Result<(), pass::Failure> {
+        crate::meter::measure("pass", pass.name(), || self.run_pass(pass, procs))
+    }
+
+    fn meter(&mut self) -> JobUse {
+        JobUse::now()
+    }
+
+    fn job(&mut self, pass: pass::Name, ms: u64, failure: Option<&str>, used: JobUse) {
+        if let Some(message) = failure {
+            tracing::warn!(pass = pass.name(), message, "pass failed");
+        }
+        tracing::debug!(pass = pass.name(), ms, cpu_ms = used.cpu_ms, "pass");
+        let record = job_record::record(pass, ms, failure.is_none(), epoch_ms(), used);
+        // a view like the usage series: a full disk never fails the pass
+        if let Err(err) = job_record::append(&self.meta, record, job_record::JOB_HISTORY_MAX_BYTES)
+        {
+            tracing::warn!(error = %err, pass = pass.name(), "could not record the job");
+        }
+    }
+
+    fn now_ms(&mut self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+impl SystemDeps {
+    fn run_pass(
         &mut self,
         pass: pass::Name,
         procs: Option<&Vec<ProcInfo>>,
@@ -138,27 +171,6 @@ impl TickDeps for SystemDeps {
             .map(|report| self.core.machine().keep_priority(report)),
             _ => Err(format!("the {} pass cannot run in the tick", pass.name()).into()),
         }
-    }
-
-    fn meter(&mut self) -> JobUse {
-        JobUse::now()
-    }
-
-    fn job(&mut self, pass: pass::Name, ms: u64, failure: Option<&str>, used: JobUse) {
-        if let Some(message) = failure {
-            tracing::warn!(pass = pass.name(), message, "pass failed");
-        }
-        tracing::debug!(pass = pass.name(), ms, cpu_ms = used.cpu_ms, "pass");
-        let record = job_record::record(pass, ms, failure.is_none(), epoch_ms(), used);
-        // a view like the usage series: a full disk never fails the pass
-        if let Err(err) = job_record::append(&self.meta, record, job_record::JOB_HISTORY_MAX_BYTES)
-        {
-            tracing::warn!(error = %err, pass = pass.name(), "could not record the job");
-        }
-    }
-
-    fn now_ms(&mut self) -> u64 {
-        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
     }
 }
 

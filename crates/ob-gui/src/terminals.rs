@@ -96,7 +96,7 @@ pub(crate) fn editor_ready() -> Result<(), String> {
 }
 
 /// `cwd` is the workspace folder.
-fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
+fn request(kind: PaneKind, cwd: PathBuf, (columns, rows): (u16, u16)) -> SpawnRequest {
     SpawnRequest {
         argv: argv(kind),
         env: [
@@ -105,8 +105,8 @@ fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
         ]
         .into(),
         cwd,
-        columns: COLUMNS,
-        rows: ROWS,
+        columns,
+        rows,
     }
 }
 
@@ -127,6 +127,8 @@ pub(crate) struct Terminals {
     /// The live slots.
     recent: Recent,
     cap: usize,
+    /// The grid last drawn, so a rebuilt pane reads its replay at the size it was written for.
+    size: (u16, u16),
 }
 
 impl Terminals {
@@ -142,6 +144,7 @@ impl Terminals {
             owners: BTreeMap::new(),
             recent: Recent::default(),
             cap: usize::from(GuiViewsSection::default().pane_cap),
+            size: (COLUMNS, ROWS),
         }
     }
 
@@ -224,7 +227,25 @@ impl Terminals {
             return;
         }
         let cwd = self.root.join(workspace);
-        self.start(id, kind, &request(kind, cwd), cx);
+        let size = self.pane_size();
+        self.start(id, kind, &request(kind, cwd, size), cx);
+    }
+
+    /// The size of the pane last used, else the one remembered.
+    fn pane_size(&mut self) -> (u16, u16) {
+        let drawn = self
+            .recent
+            .newest()
+            .and_then(|id| match self.slots.get(id)? {
+                Slot::Live(pane) => pane.grid(),
+                Slot::Failed(_) => None,
+            });
+        self.size = drawn.unwrap_or(self.size);
+        self.size
+    }
+
+    pub(crate) fn has(&self, id: &str) -> bool {
+        self.slots.contains_key(id)
     }
 
     pub(crate) fn orchestrator_id() -> String {
@@ -284,10 +305,11 @@ impl Terminals {
         if matches!(self.slots.get(id), Some(Slot::Live(_))) {
             return;
         }
+        let size = self.pane_size();
         let slot = match TerminalPane::attach(
             self.client.clone(),
             (id, PaneKind::Claude),
-            (COLUMNS, ROWS),
+            size,
             self.pane_config(PaneKind::Claude),
             cx,
         ) {
@@ -302,11 +324,12 @@ impl Terminals {
         if self.slots.contains_key(&slot) {
             return;
         }
+        let size = self.pane_size();
         let opened = agent_attach::ensure(daemon, workspace).and_then(|agent| {
             let pane = TerminalPane::attach(
                 self.client.clone(),
                 (&agent.id, PaneKind::Claude),
-                (COLUMNS, ROWS),
+                size,
                 self.pane_config(PaneKind::Claude),
                 cx,
             )
@@ -339,7 +362,8 @@ impl Terminals {
         }
         match editor_argv(&editor_setup(), file, line) {
             Ok(argv) => {
-                let request = editor_request(argv, self.root.join(workspace), COLUMNS, ROWS);
+                let (columns, rows) = self.pane_size();
+                let request = editor_request(argv, self.root.join(workspace), columns, rows);
                 self.start(id.clone(), PaneKind::Editor, &request, cx);
             }
             Err(error) => {
@@ -643,7 +667,7 @@ mod tests {
 
     #[test]
     fn a_claude_pane_starts_claude_in_the_workspace() {
-        let request = request(PaneKind::Claude, PathBuf::from("/r/w"));
+        let request = request(PaneKind::Claude, PathBuf::from("/r/w"), (80, 24));
         assert_eq!(
             (request.argv, request.cwd, request.columns, request.rows),
             (vec!["claude".to_owned()], PathBuf::from("/r/w"), 80, 24)

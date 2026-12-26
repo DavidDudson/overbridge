@@ -15,7 +15,7 @@
    "out": "recorded 3 outcome(s)",
    "history": "{\"kind\":\"review-outcome\",\"at\":1797000000000,\"run\":\"mx2k114w-abcdef0\",\"outcomes\":[{\"id\":\"a\",\"outcome\":\"fixed\"},{\"id\":\"b\",\"outcome\":\"fixed\"},{\"id\":\"c\",\"outcome\":\"skipped\"}]}\n",
    "findings": "{\"kind\":\"disposition\",\"at\":1797000000000,\"ws\":\"alpha\",\"id\":\"a\",\"outcome\":\"actioned\",\"note\":\"fixed in the mob-review apply step\",\"by\":\"review-outcome\"}\n{\"kind\":\"disposition\",\"at\":1797000000000,\"ws\":\"alpha\",\"id\":\"b\",\"outcome\":\"actioned\",\"note\":\"fixed in the mob-review apply step\",\"by\":\"review-outcome\"}\n{\"kind\":\"disposition\",\"at\":1797000000000,\"ws\":\"alpha\",\"id\":\"c\",\"outcome\":\"not-actioned\",\"reason\":\"left-unfixed\",\"note\":\"left unfixed in the mob-review apply step\",\"by\":\"review-outcome\"}\n",
-   "progress": "{\"review\":{\"at\":1,\"findings\":3,\"fixed\":2},\"v\":2}\n"
+   "progress": "{\"review\":{\"at\":1,\"findings\":3,\"fixed\":2,\"fixedIds\":[\"a\",\"b\"],\"skipped\":1,\"skippedIds\":[\"c\"]},\"v\":2}\n"
   },
   {
    "args": [
@@ -39,7 +39,7 @@
    "out": "recorded 3 outcome(s)",
    "history": "{\"kind\":\"review-outcome\",\"at\":1797000000000,\"run\":\"mx2k114w-abcdef0\",\"outcomes\":[{\"id\":\"a\",\"outcome\":\"fixed\"},{\"id\":\"a\",\"outcome\":\"fixed\"},{\"id\":\"b\",\"outcome\":\"confirmed\"}]}\n",
    "findings": "{\"kind\":\"disposition\",\"at\":1797000000000,\"ws\":\"alpha\",\"id\":\"a\",\"outcome\":\"actioned\",\"note\":\"fixed in the mob-review apply step\",\"by\":\"review-outcome\"}\n{\"kind\":\"disposition\",\"at\":1797000000000,\"ws\":\"alpha\",\"id\":\"a\",\"outcome\":\"actioned\",\"note\":\"fixed in the mob-review apply step\",\"by\":\"review-outcome\"}\n",
-   "progress": "{\"review\":{\"at\":1,\"findings\":3,\"fixed\":1},\"v\":2}\n"
+   "progress": "{\"review\":{\"at\":1,\"findings\":3,\"fixed\":1,\"fixedIds\":[\"a\"]},\"v\":2}\n"
   },
   {
    "args": [

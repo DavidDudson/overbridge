@@ -85,6 +85,7 @@ fn local_facts(meta: &Path, ws: &str) -> LocalFacts {
             at: number(each, "at")?,
             findings: small(each, "findings")?,
             fixed: small(each, "fixed"),
+            skipped: small(each, "skipped"),
         })
     });
 

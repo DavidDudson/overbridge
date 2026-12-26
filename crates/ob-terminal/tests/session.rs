@@ -263,6 +263,35 @@ fn attach_joins_a_running_session_and_never_starts_one() -> Outcome {
 }
 
 #[test]
+fn a_running_session_is_told_a_row_short_so_the_first_resize_redraws_it() -> Outcome {
+    let daemon = Daemon::start(
+        "nudge",
+        Script {
+            running: true,
+            frames: vec![output("one")],
+            refuse: None,
+        },
+    )?;
+
+    let mut session = Session::attach(
+        daemon.client(ClientConfig::default()),
+        "agent",
+        (80, 24),
+        ScreenConfig::default(),
+    )?;
+    session.resize(80, 24)?;
+
+    let sizes: Vec<_> = daemon
+        .requests_of("resize")?
+        .iter()
+        .map(|request| (request["cols"].clone(), request["rows"].clone()))
+        .collect();
+    assert_eq!(sizes, [(json!(80), json!(23)), (json!(80), json!(24))]);
+    assert_eq!(session.screen().snapshot().rows, 24);
+    Ok(())
+}
+
+#[test]
 fn a_query_in_the_replay_is_answered_only_for_a_session_just_started() -> Outcome {
     let query = || vec![output("\x1b[5n")];
     let fresh = Daemon::start(
@@ -457,7 +486,7 @@ fn a_resize_to_the_same_size_sends_nothing() -> Outcome {
     let daemon = Daemon::start(
         "resize",
         Script {
-            running: true,
+            running: false,
             frames: vec![],
             refuse: None,
         },

@@ -1,0 +1,21 @@
+{
+  "name": "bash-review-gh-api-graphql-multiline-mutation",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh api graphql -f query='\nmutation { x }'"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "review": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "this is a review environment. Do not post, push or change anything on GitHub. Hold the feedback with `overbridge review hold`. The user posts it"
+  }
+}

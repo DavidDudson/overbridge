@@ -18,7 +18,7 @@ use ob_checkq::estimate::{
     peak_for, read_estimates, read_peaks, record_peak, record_run_time, recorded_for,
 };
 use ob_checkq::gate::{self, skips_queue};
-use ob_checkq::hold::Stamped;
+use ob_checkq::hold::{HOLD_ENV, Stamped};
 use ob_checkq::pass::{
     Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,
     read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
@@ -47,6 +47,7 @@ mod settle;
 
 use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
+use crate::progress_facts::{self, check_key};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, workspace_class};
 use nested::run_nested;
@@ -408,10 +409,10 @@ fn plan(
     env: &Env,
     parsed: &Parsed,
     located: &Located,
-    sources: Sources<'_>,
+    io: Io<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<Plan, Exit> {
-    let Sources { vars, worklist } = sources;
+    let Io { worklist, .. } = io;
     let argv = parsed.command.clone();
     let target = args::load(env, located).map_err(|string| stopped(log, string))?;
     let dir = target.dir.to_string_lossy().into_owned();
@@ -445,7 +446,7 @@ fn plan(
         .collect::<Vec<_>>()
         .join(" ");
 
-    scope_check(&target.config, &argv, &command, vars, log)?;
+    scope_check(&target.config, &argv, &command, io, log)?;
 
     let heavy = is_heavy(&argv);
     let meta = env.meta();
@@ -513,9 +514,15 @@ fn scope_check(
     config: &Value,
     argv: &[String],
     command: &str,
-    vars: &dyn Fn(&str) -> Option<String>,
+    io: Io<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<(), Exit> {
+    let Io {
+        vars, from_changed, ..
+    } = io;
+    // a detached holder reruns a command its parent already let through
+    let full_allowed = from_changed || ob_checkq::hold::parse(vars(HOLD_ENV).as_deref()).is_some();
+
     let mode = config
         .pointer("/checkScope/mode")
         .and_then(Value::as_str)
@@ -533,7 +540,13 @@ fn scope_check(
         .map(|val| ("NX_SKIP_NX_CACHE".to_owned(), val))
         .into_iter()
         .collect();
-    let Some(refusal) = find_refusal(argv, max, &inherited) else {
+    let full_suite = strings(config.pointer("/checkScope/fullSuiteRecipes"));
+    let Some(refusal) = find_refusal(
+        argv,
+        max,
+        (!full_allowed).then_some(full_suite.as_slice()),
+        &inherited,
+    ) else {
         return Ok(());
     };
 
@@ -750,6 +763,8 @@ pub(crate) struct Io<'a> {
     pub(crate) stdout_file: Option<&'a Path>,
     /// Set for a step of a `--changed` run.
     pub(crate) wake: Option<&'a WakeRun>,
+    /// Set for a `--changed` step, whose command may run the full cargo or `just` suite.
+    pub(crate) from_changed: bool,
     pub(crate) worklist: Worklist,
 }
 
@@ -809,6 +824,7 @@ fn run_plain(
             vars: sources.vars,
             stdout_file,
             wake: None,
+            from_changed: false,
             worklist: sources.worklist,
         },
         log,
@@ -816,7 +832,7 @@ fn run_plain(
 }
 
 pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnMut(&str)) -> Exit {
-    let Io { vars, worklist, .. } = io;
+    let Io { vars, .. } = io;
     let located = match args::locate(env, parsed) {
         Ok(lhs_line) => lhs_line,
         Err(stop) => return stopped(log, stop),
@@ -828,7 +844,7 @@ pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnM
     if let Some(chained) = chain_refusal(&parsed.command, &located.repo) {
         return refused(log, &chained);
     }
-    let plan = match plan(env, parsed, &located, Sources { vars, worklist }, log) {
+    let plan = match plan(env, parsed, &located, io, log) {
         Ok(pred) => pred,
         Err(exit) => return exit,
     };
@@ -947,6 +963,16 @@ fn finish(
 
 fn record_reuse(meta: &Path, target: &Target, command: &str, outcome: ReuseOutcome) {
     let at = system_clock_ms();
+    // a reused pass covers an earlier failure on the progress bar as a run's pass does
+    if outcome == ReuseOutcome::Reused {
+        progress_facts::record_outcome(
+            meta,
+            &target.ws,
+            check_key(&target.repo, &redact_command(command)),
+            true,
+            u64::try_from(at).unwrap_or_default(),
+        );
+    }
     // best effort, as a run's record: the exit code never depends on the history
     drop(record::append_reuse(
         &meta.join("history"),
