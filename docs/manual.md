@@ -671,7 +671,7 @@ Versions are CalVer, `YYYY.M.PATCH`: PATCH counts up within a month and restarts
 
 A breaking change keeps its `!` and ships behind `next_major()`, so only nightly builds and `OVERBRIDGE_NEXT=1` see it. Removing the gate makes it stable.
 
-The release workflow writes the version into `Cargo.toml` and `Cargo.lock` on a commit that only the tag holds, so `main` stays at `0.1.0-dev`. A release attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
+The release workflow writes the version into `Cargo.toml` and `Cargo.lock` on a commit that only the tag holds, so `main` stays at `0.1.0-dev`. A release attaches `overbridge-vX.Y.Z-<target>.tar.gz` (`ob`, `obd`, `ob-hook` and `share/overbridge`; `x86_64-linux`, `aarch64-linux`, `aarch64-darwin`) with a `.sha256` file each. The release publishes with the Linux assets; the `release-mac` workflow, started at the tag, attaches the `aarch64-darwin` ones when a macOS runner has built them. If it fails, rerun it with `gh workflow run release-mac.yml --ref <tag>`. Its `tap` job then commits the formula to `DavidDudson/homebrew-tap` with the `HOMEBREW_TAP_TOKEN` secret (a fine-grained token with contents write on that repo only); without the secret it skips.
 
 ## Platforms
 
