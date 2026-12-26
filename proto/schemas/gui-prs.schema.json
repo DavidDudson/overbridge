@@ -92,6 +92,24 @@
           "minimum": 0,
           "type": "integer"
         },
+        "look": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "status": {
           "description": "`queued`, `preparing`, `ready`, `approved` or `posted`.",
           "type": "string"
@@ -282,6 +300,25 @@
         "author",
         "draft",
         "updatedAt"
+      ],
+      "type": "object"
+    },
+    "ReviewProgress": {
+      "properties": {
+        "done": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
       ],
       "type": "object"
     }

@@ -37,6 +37,7 @@ mod plan_tests;
 mod post;
 #[cfg(test)]
 mod post_tests;
+mod progress;
 mod stats;
 #[cfg(test)]
 mod stats_tests;
@@ -52,6 +53,8 @@ use serde_json::Value;
 
 use crate::{Exit, Io};
 use ob_findings::held::{Held, Read, Which, kept, read_held, toggled, write_held};
+
+const NOTES: &str = "notes.json";
 
 const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
        overbridge review aggregate <dir> [--own | --theirs]

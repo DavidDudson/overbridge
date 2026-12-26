@@ -60,18 +60,27 @@ pub struct Finding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Check {
+    pub check: String,
+    pub result: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     pub slug: String,
     pub pr: i64,
     pub head: String,
     pub at: String,
     pub summary: String,
+    pub checked: Vec<Check>,
+    pub skim: String,
     pub findings: Vec<Finding>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Read {
-    Held(Held),
+    Held(Box<Held>),
     /// Also a file that is not a held review.
     NotHeld,
     /// A shape that cannot be read the way JavaScript does (a non-whole number, JSON JavaScript parses and Rust does not).
@@ -155,14 +164,33 @@ pub fn parse_held(raw: &str) -> Read {
         findings.push(parsed);
     }
 
-    Read::Held(Held {
+    Read::Held(Box::new(Held {
         slug,
         pr,
         head: text(object, "head"),
         at: text(object, "at"),
         summary: text(object, "summary"),
+        checked: checks_of(object),
+        skim: text(object, "skim"),
         findings,
-    })
+    }))
+}
+
+#[must_use]
+pub fn checks_of(object: &Map<String, Value>) -> Vec<Check> {
+    object
+        .get("checked")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .map(|entry| Check {
+            check: text(entry, "check"),
+            result: text(entry, "result"),
+            ok: entry.get("ok") == Some(&Value::Bool(true)),
+        })
+        .filter(|found| !found.check.is_empty())
+        .collect()
 }
 
 /// A file that cannot be read is no feedback.
@@ -189,14 +217,24 @@ fn finding_json(found: &Finding) -> Value {
 #[must_use]
 pub fn held_text(held: &Held) -> Option<String> {
     let findings: Vec<Value> = held.findings.iter().map(finding_json).collect();
-    let file = json!({
-        "slug": held.slug,
-        "pr": held.pr,
-        "head": held.head,
-        "at": held.at,
-        "summary": held.summary,
-        "findings": findings,
-    });
+    let mut file = Map::new();
+    file.insert("slug".to_owned(), json!(held.slug));
+    file.insert("pr".to_owned(), json!(held.pr));
+    file.insert("head".to_owned(), json!(held.head));
+    file.insert("at".to_owned(), json!(held.at));
+    file.insert("summary".to_owned(), json!(held.summary));
+    if !held.checked.is_empty() {
+        let checked: Vec<Value> = held
+            .checked
+            .iter()
+            .map(|one| json!({ "check": one.check, "result": one.result, "ok": one.ok }))
+            .collect();
+        file.insert("checked".to_owned(), Value::Array(checked));
+    }
+    if !held.skim.is_empty() {
+        file.insert("skim".to_owned(), json!(held.skim));
+    }
+    file.insert("findings".to_owned(), Value::Array(findings));
 
     serde_json::to_string_pretty(&file)
         .ok()

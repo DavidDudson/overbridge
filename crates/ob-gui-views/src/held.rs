@@ -1,5 +1,5 @@
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
-use ob_proto::gui::{EnvStatus, FindingSeverity, HeldFinding, HeldFindings, HeldReview};
+use ob_proto::gui::{EnvStatus, FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview};
 
 use crate::call::{ActionCall, review_toggle_call};
 use crate::fetch::Fetch;
@@ -149,7 +149,15 @@ impl HeldPane {
     fn review_lines(&self, review: &HeldReview, lines: &mut Vec<ViewLine>) {
         let reading = matches!(review.status, EnvStatus::Queued | EnvStatus::Preparing)
             || (review.status == EnvStatus::Ready && review.held.is_none());
-        if reading {
+        if let Some(progress) = review.progress {
+            lines.push(ViewLine::plain(
+                format!(
+                    "The agent is still reading this PR: {} of {} reviewers done",
+                    progress.done, progress.total
+                ),
+                Token::InkBright,
+            ));
+        } else if reading {
             lines.push(ViewLine::plain(
                 "The agent is still reading this PR",
                 Token::InkBright,
@@ -171,8 +179,20 @@ impl HeldPane {
                 Token::StatusAttention,
             ));
         }
+        if let Some(when) = read_at(&held.at) {
+            lines.push(ViewLine::plain(format!("Read {when}"), Token::InkMuted));
+        }
         if !held.summary.is_empty() {
+            lines.push(ViewLine::plain("What it does", Token::InkBright));
             lines.push(ViewLine::plain(clean(&held.summary), Token::Ink));
+        }
+        if !held.checked.is_empty() {
+            lines.push(ViewLine::plain("What the agent checked", Token::InkBright));
+            lines.extend(held.checked.iter().map(check_line));
+        }
+        if !held.skim.is_empty() {
+            lines.push(ViewLine::plain("Safe to skim", Token::InkBright));
+            lines.push(ViewLine::plain(clean(&held.skim), Token::InkMuted));
         }
         if held.findings.is_empty() {
             lines.push(ViewLine::plain("Nothing found", Token::InkMuted));
@@ -203,6 +223,28 @@ impl HeldPane {
             Token::InkMuted,
         ));
     }
+}
+
+fn read_at(iso: &str) -> Option<String> {
+    let day = iso.get(..10)?;
+    let minute = iso.get(11..16)?;
+
+    Some(clean(&format!("{day} {minute} UTC")))
+}
+
+fn check_line(found: &HeldCheck) -> ViewLine {
+    let (mark, token) = if found.ok {
+        ("\u{2713}", Token::Ink)
+    } else {
+        ("!", Token::StatusAttention)
+    };
+    let result = if found.result.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", clean(&found.result))
+    };
+
+    ViewLine::plain(format!("{mark} {}{result}", clean(&found.check)), token)
 }
 
 fn clean(text: &str) -> String {
@@ -288,6 +330,11 @@ mod tests {
     #[case::reading(|body: &mut Value| { body["status"] = json!("ready"); body.as_object_mut().expect("object").remove("held"); }, "The agent is still reading this PR")]
     #[case::not_held(|body: &mut Value| { body["status"] = json!("posted"); body.as_object_mut().expect("object").remove("held"); }, "Nothing is held yet")]
     #[case::clean(|body: &mut Value| body["held"]["findings"] = json!([]), "Nothing found")]
+    #[case::read_when(|_: &mut Value| {}, "Read 2026-01-04 00:00 UTC")]
+    #[case::checked(|_: &mut Value| {}, "\u{2713} Ran the tests: 41 passed")]
+    #[case::failed_check(|_: &mut Value| {}, "! Covered a failed commit: no test does")]
+    #[case::skim(|_: &mut Value| {}, "Six test updates and a lockfile")]
+    #[case::progress(|body: &mut Value| body["progress"] = json!({"done": 3, "total": 8}), "The agent is still reading this PR: 3 of 8 reviewers done")]
     fn a_review_says_where_it_stands(#[case] edit: fn(&mut Value), #[case] want: &str) {
         let lines = text(&shown(&edited(edit)));
 

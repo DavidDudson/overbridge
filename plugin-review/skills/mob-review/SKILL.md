@@ -55,8 +55,9 @@ If every persona is clean, say so plainly.
 A review environment (a workspace named `review-<repo>-<n>`, started with a prompt saying "hold mode") reviews someone else's PR for the user to decide on. Run Steps 1 to 5, then:
 
 1. Skip Step 6 even though the branch is not yours to fix: edit, commit, push and post nothing.
-2. Run `overbridge review hold <SCRATCH> --summary "<two or three sentences: what the PR does and the panel's overall take>"`. It keeps the findings for the user, who toggles, approves or posts them from the sidebar and the reviews table of `@prs`.
-3. Stop. Never run `gh pr review`, `gh pr comment` or `gh api` writes: `overbridge review post` is the only way feedback leaves, and the user triggers it.
+2. Write `<SCRATCH>/notes.json`: `{"checked": [{"check": "<what you checked>", "result": "<what you found>", "ok": true}], "skim": "<which files or lines are safe to skim, and why>"}`. List only checks the panel or you did, with `ok: false` where one found a gap. Leave `skim` empty when nothing is safe to skim.
+3. Run `overbridge review hold <SCRATCH> --summary "<two or three sentences: what the PR does>"`. It keeps the findings for the user, who toggles, approves or posts them from the sidebar and the reviews table of `@prs`.
+4. Stop. Never run `gh pr review`, `gh pr comment` or `gh api` writes: `overbridge review post` is the only way feedback leaves, and the user triggers it.
 
 ## Notes
 

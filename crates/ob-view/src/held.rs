@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use ob_history::time::parse_iso;
-use ob_proto::gui::{FindingSeverity, HeldFinding, HeldFindings, HeldReview};
+use ob_proto::gui::{
+    FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewProgress,
+};
 use ob_proto::state::EnvStatus;
 use serde::Deserialize;
 use serde_json::Value;
@@ -29,6 +31,10 @@ pub struct File {
     pub head: String,
     pub at: String,
     pub summary: String,
+    #[serde(default)]
+    pub checked: Vec<Value>,
+    #[serde(default)]
+    pub skim: String,
     pub findings: Vec<Value>,
 }
 
@@ -51,6 +57,8 @@ pub struct Input {
     pub held: Option<File>,
     #[serde(default)]
     pub listed: Option<Listed>,
+    #[serde(default)]
+    pub progress: Option<ReviewProgress>,
 }
 
 #[derive(Deserialize)]
@@ -128,6 +136,7 @@ pub fn held(input: Input) -> HeldReview {
         env,
         held,
         listed,
+        progress,
     } = input;
     let held = held
         .filter(|file| file.pr == env.pr && file.slug.eq_ignore_ascii_case(&env.slug))
@@ -135,6 +144,12 @@ pub fn held(input: Input) -> HeldReview {
             head: file.head,
             at: file.at,
             summary: file.summary,
+            checked: file
+                .checked
+                .into_iter()
+                .filter_map(|row| serde_json::from_value::<HeldCheck>(row).ok())
+                .collect(),
+            skim: file.skim,
             findings: file.findings.into_iter().filter_map(finding).collect(),
         });
     let (current_head, new_commits) = held.as_ref().map_or_else(
@@ -157,6 +172,7 @@ pub fn held(input: Input) -> HeldReview {
         base: listed.and_then(|row| row.base),
         current_head,
         held,
+        progress,
         new_commits,
     }
 }
@@ -196,6 +212,8 @@ mod tests {
             head: "aaa".to_owned(),
             at: "2026-01-04T00:00:00.000Z".to_owned(),
             summary: String::new(),
+            checked: Vec::new(),
+            skim: String::new(),
             findings: Vec::new(),
         };
         let listed = listed.map(|(head, at)| Listed {

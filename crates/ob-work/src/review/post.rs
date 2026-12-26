@@ -238,7 +238,7 @@ fn line_comment_refused(reply: &str) -> bool {
 fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held), String> {
     let ws = target(env, opts.ws).ok_or("name a review environment with --ws <name>")?;
     let held = match read_held(&env.meta(), &ws) {
-        Read::Held(held) => held,
+        Read::Held(held) => *held,
         Read::NotHeld => {
             return Err(format!(
                 "nothing is held for {ws}. The review has not been prepared yet"

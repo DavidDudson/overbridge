@@ -203,6 +203,18 @@ fn details(pr: &PrRow) -> Vec<Span> {
     if threads > 0 {
         out.push(Span::new(counted(threads, "thread"), Token::InkMuted));
     }
+    if let Some(progress) = pr.review.as_ref().and_then(|env| env.progress) {
+        out.push(Span::new(
+            format!("read by {} of {} reviewers", progress.done, progress.total),
+            Token::InkMuted,
+        ));
+    }
+    if let Some(look) = pr.review.as_ref().and_then(|env| env.look) {
+        out.push(Span::new(
+            format!("{look} must look"),
+            Token::StatusAttention,
+        ));
+    }
     if let Some(env) = pr.review.as_ref().filter(|env| env.held > 0) {
         out.push(Span::new(
             format!("{} of {} findings kept", env.kept, env.held),
@@ -299,6 +311,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use ob_proto::gui::ReviewProgress;
 
     fn pr(number: u64) -> PrRow {
         serde_json::from_value(serde_json::json!({
@@ -316,7 +329,28 @@ mod tests {
             at: None,
             kept: 0,
             held: 0,
+            look: None,
+            progress: None,
         }
+    }
+
+    #[test]
+    fn a_review_row_counts_what_must_be_looked_at_and_how_far_the_read_is() {
+        let mut review = env("ready", "h1");
+        review.look = Some(2);
+        review.progress = Some(ReviewProgress { done: 3, total: 8 });
+        let row = PrRow {
+            review: Some(review),
+            ..pr(1)
+        };
+
+        let line: String = row_lines(&row, false)
+            .iter()
+            .flat_map(|line| line.spans.iter().map(|span| span.text.as_str()))
+            .collect();
+
+        assert!(line.contains("2 must look"), "{line}");
+        assert!(line.contains("read by 3 of 8 reviewers"), "{line}");
     }
 
     #[rstest]

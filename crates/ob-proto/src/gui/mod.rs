@@ -1029,6 +1029,10 @@ pub struct PrReviewEnv {
     pub kept: u64,
     /// All findings held.
     pub held: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReviewProgress>,
 }
 
 /// One PR of a triage list.
@@ -1536,7 +1540,24 @@ pub struct HeldFindings {
     /// ISO time they were held.
     pub at: String,
     pub summary: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checked: Vec<HeldCheck>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub skim: String,
     pub findings: Vec<HeldFinding>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldCheck {
+    pub check: String,
+    pub result: String,
+    pub ok: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewProgress {
+    pub done: u64,
+    pub total: u64,
 }
 
 /// `GET /view/held/<ws>`: a review workspace's PR and what is held for it.
@@ -1557,6 +1578,8 @@ pub struct HeldReview {
     /// Absent until the panel has held its findings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<HeldFindings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<ReviewProgress>,
     /// Whether the PR moved past the held head; absent when that is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_commits: Option<bool>,
