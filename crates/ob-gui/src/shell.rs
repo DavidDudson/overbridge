@@ -7318,6 +7318,37 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_agent_read_swaps_the_exited_pane_for_its_replacement(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        cx.executor().allow_parking();
+        let root = PathBuf::from("/tmp").join(format!("obg-swap-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).unwrap_or_default();
+        let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Exit]);
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.terminals.ensure("ws1", PaneKind::Claude, cx);
+        });
+        let begun = Instant::now();
+        while !shell.read_with(cx, |shell, _| shell.terminals.is_over("agent-ws1")) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no exit");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+
+        shell.update(cx, |shell, cx| {
+            let changed = Event::Read(ViewKey::Agent("ws1".to_owned()), Ok("busy".to_owned()));
+            shell.on_event(changed, cx);
+        });
+        cx.run_until_parked();
+
+        assert!(shell.read_with(cx, |shell, _| shell.terminals.type_into("agent-ws1", "")));
+        std::fs::remove_dir_all(&root).expect("removes");
+    }
+
+    #[gpui::test]
     fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAppContext) {
         let dir = PathBuf::from("/tmp").join(format!("obg-root-say-{}", std::process::id()));
         let (daemon, posted) =

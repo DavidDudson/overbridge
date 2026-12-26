@@ -475,10 +475,6 @@ pub(crate) fn pane_config(kind: PaneKind, theme: &Theme) -> PaneConfig {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::VecDeque;
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::os::unix::net::{UnixListener, UnixStream};
-    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use gpui::TestAppContext;
@@ -486,74 +482,7 @@ mod tests {
 
     use super::*;
     use crate::test_obd::fake_obd;
-
-    /// How the fake session host takes one attach.
-    enum Attach {
-        Refuse,
-        Exit,
-        Hold,
-    }
-
-    #[derive(Default)]
-    struct Host {
-        attaches: VecDeque<Attach>,
-        running: bool,
-    }
-
-    fn take(mut stream: UnixStream, host: &Mutex<Host>) {
-        let mut line = String::new();
-        BufReader::new(stream.try_clone().expect("clones"))
-            .read_line(&mut line)
-            .expect("reads");
-        if line.contains(r#""op":"list""#) {
-            let running = host.lock().expect("lock").running;
-            let reply = serde_json::json!({
-                "ok": true,
-                "sessions": [{"id": "agent-w1", "running": running}],
-            });
-            writeln!(stream, "{reply}").expect("writes");
-        } else if line.contains(r#""op":"attach""#) {
-            let next = host.lock().expect("lock").attaches.pop_front();
-            attach(stream, &next.unwrap_or(Attach::Hold));
-        } else {
-            writeln!(stream, r#"{{"ok":true}}"#).unwrap_or_default();
-        }
-    }
-
-    fn attach(mut stream: UnixStream, how: &Attach) {
-        if matches!(how, Attach::Refuse) {
-            writeln!(stream, r#"{{"error":"no session"}}"#).expect("writes");
-            return;
-        }
-        writeln!(stream, r#"{{"ok":true}}"#).expect("writes");
-        if matches!(how, Attach::Exit) {
-            // an exit frame: tag 1, the length, the JSON
-            stream
-                .write_all(b"\x01\x00\x00\x00\x0a{\"code\":0}")
-                .expect("writes");
-            return;
-        }
-        // open until the pane hangs up
-        std::thread::spawn(move || stream.read_to_end(&mut Vec::new()));
-    }
-
-    /// A session host for `agent-w1`; attaches past the script are held open.
-    fn fake_host(root: &Path, attaches: impl IntoIterator<Item = Attach>) -> Arc<Mutex<Host>> {
-        std::fs::create_dir_all(root.join(".overbridge")).expect("dir");
-        let listener = UnixListener::bind(socket(root)).expect("binds");
-        let host = Arc::new(Mutex::new(Host {
-            attaches: attaches.into_iter().collect(),
-            running: true,
-        }));
-        let shared = Arc::clone(&host);
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                take(stream, &shared);
-            }
-        });
-
-        host
-    }
+    use crate::test_ptyd::{Attach, fake_host};
 
     fn scratch(name: &str) -> PathBuf {
         let root = PathBuf::from("/tmp").join(format!("obg-{name}-{}", std::process::id()));
@@ -565,7 +494,7 @@ mod tests {
     fn terminals(root: &Path, attach: bool) -> Terminals {
         let mut terminals = Terminals::new(root.to_path_buf(), Theme::darcula());
         if attach {
-            let (daemon, _) = fake_obd(root, r#"{"id":"agent-w1"}"#, "{}");
+            let (daemon, _) = fake_obd(root, r#"{"id":"agent-ws1"}"#, "{}");
             terminals.attach_agents(Some(daemon));
         }
 
@@ -575,11 +504,11 @@ mod tests {
     /// The pane reads on its own thread, so this waits for the exit to arrive.
     fn until_ended(terminals: &Terminals, cx: &TestAppContext) {
         let begun = Instant::now();
-        while !terminals.is_over("agent-w1") {
+        while !terminals.is_over("agent-ws1") {
             assert!(
                 begun.elapsed() < Duration::from_secs(5),
                 "no exit: {:?}",
-                match terminals.slots.get("agent-w1") {
+                match terminals.slots.get("agent-ws1") {
                     Some(Slot::Live(pane)) => pane.status(),
                     Some(Slot::Failed(message)) => Some(format!("failed: {message}")),
                     None => None,
@@ -597,17 +526,17 @@ mod tests {
             let root = scratch(if attach { "revive-on" } else { "revive-off" });
             let host = fake_host(&root, [Attach::Exit]);
             let mut terminals = terminals(&root, attach);
-            cx.update(|cx| terminals.ensure("w1", PaneKind::Claude, cx));
+            cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
             until_ended(&terminals, cx);
 
             host.lock().expect("lock").running = false;
-            let quit = terminals.replacement_check("w1").map(|check| check());
+            let quit = terminals.replacement_check("ws1").map(|check| check());
             host.lock().expect("lock").running = true;
-            let back = terminals.replacement_check("w1").map(|check| check());
-            let replaced = cx.update(|cx| terminals.replace_agent("w1", cx));
+            let back = terminals.replacement_check("ws1").map(|check| check());
+            let replaced = cx.update(|cx| terminals.replace_agent("ws1", cx));
 
             assert_eq!(
-                (quit, back, replaced, terminals.type_into("agent-w1", "")),
+                (quit, back, replaced, terminals.type_into("agent-ws1", "")),
                 (Some(false), Some(true), true, true),
                 "attach {attach}"
             );
@@ -626,14 +555,14 @@ mod tests {
             let ends = matches!(first, Attach::Exit);
             fake_host(&root, [first]);
             let mut terminals = terminals(&root, true);
-            cx.update(|cx| terminals.ensure("w1", PaneKind::Claude, cx));
+            cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
             if ends {
                 until_ended(&terminals, cx);
             }
 
-            cx.update(|cx| terminals.ensure("w1", PaneKind::Claude, cx));
+            cx.update(|cx| terminals.ensure("ws1", PaneKind::Claude, cx));
 
-            assert!(terminals.type_into("agent-w1", ""), "{name}");
+            assert!(terminals.type_into("agent-ws1", ""), "{name}");
             std::fs::remove_dir_all(&root).expect("removes");
         }
     }
