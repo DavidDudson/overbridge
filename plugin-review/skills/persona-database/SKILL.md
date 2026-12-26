@@ -2,7 +2,7 @@
 name: persona-database
 description: Staff database reviewer for a diff's schema migrations, data fixes, audit tables, destructive-change sequencing, ORM entity mapping and native-query sort allowlists. Use when the user asks for a database, migration, data-fix or audit-table review, or invoke via mob-review.
 disable-model-invocation: true
-guard-paths: ["**/migrations/**", "**/db/changelog/**", "**/changelog/**/*.{sql,xml,yaml,yml}", "**/changesets/**", "**/alembic/versions/**", "**/flyway/**", "**/V*__*.sql", "**/schema.prisma", "**/*Repository.{kt,java}"]
+guard-paths: ["**/migrations/**", "**/db/changelog/**", "**/changelog/**/*.{sql,xml,yaml,yml}", "**/changesets/**", "**/alembic/versions/**", "**/flyway/**", "**/*.sql", "**/schema.prisma", "**/*Repository.{kt,java}"]
 guard-files: ["**/*.{kt,java,py,ts}"]
 guard-lines: "@Entity|@Table|@Column|@Enumerated|@Audited|@NotAudited|\\bColumn\\(|^model |@Query|nativeQuery|ORDER BY|SELECT |\\bDELETE\\b|\\bUPDATE\\b"
 guard-tests: "exclude"

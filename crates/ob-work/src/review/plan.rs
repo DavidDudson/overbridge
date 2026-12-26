@@ -510,7 +510,18 @@ pub(super) fn item_of(config: &Value, branch: &str, title: Option<&str>) -> Opti
 
     match provider {
         "github" => github_item(branch).or_else(|| title.and_then(titled_item)),
-        "jira" => jira_key(branch).or_else(|| title.and_then(jira_key)),
+        "jira" => {
+            let project = config
+                .get("projectManagement")
+                .and_then(|found| found.get("project"))
+                .and_then(Value::as_str)
+                .filter(|key| {
+                    !key.is_empty() && key.chars().all(|found| found.is_ascii_alphanumeric())
+                });
+            let key = |text: &str| jira_key(text, project);
+
+            key(branch).or_else(|| title.and_then(key))
+        }
         _ => None,
     }
 }
@@ -532,10 +543,16 @@ fn titled_item(title: &str) -> Option<String> {
     first_group(r"#(\d{1,7})\b", title)
 }
 
-fn jira_key(text: &str) -> Option<String> {
+fn jira_key(text: &str, project: Option<&str>) -> Option<String> {
+    let upper = project.map(str::to_ascii_uppercase);
+    let key = upper.as_deref().unwrap_or("[A-Z][A-Z0-9]+");
+    let subject = upper
+        .as_ref()
+        .map_or_else(|| text.to_owned(), |_| text.to_ascii_uppercase());
+
     first_group(
-        r"(?:^|[^A-Za-z0-9])([A-Z][A-Z0-9]+-\d+)(?![A-Za-z0-9])",
-        text,
+        &format!(r"(?:^|[^A-Za-z0-9])({key}-\d+)(?![A-Za-z0-9])"),
+        &subject,
     )
 }
 

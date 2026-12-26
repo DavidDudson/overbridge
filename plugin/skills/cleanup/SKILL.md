@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 The orchestrator: `$OVERBRIDGE_TAB` is set and `$OVERBRIDGE_NAME` is empty. Inside a workspace the guard blocks `overbridge rm`, so say so and stop.
 
-The orchestrator guard blocks shell loops, command substitution and `git worktree remove`. You need none of them: one `overbridge cleanup --json` call does the scan, and removals are `overbridge rm <name>` calls chained with `;`. Never try to work around the guard.
+The orchestrator guard blocks shell loops, command substitution and `git worktree remove`. You need none of them: one `overbridge cleanup --json` call does the scan, and removals are one `rm` tool call per workspace. Never try to work around the guard.
 
 ## Arguments
 

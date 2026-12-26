@@ -213,3 +213,16 @@ fn the_item_comes_from_the_branch_or_the_title(
 
     assert_eq!(item_of(&config, branch, title).as_deref(), item);
 }
+
+#[rstest::rstest]
+#[case::lower_case_branch("feat/eng-123-thing", None, Some("ENG-123"))]
+#[case::another_project_in_title("feat/thing", Some("UTF-8 names"), None)]
+fn a_jira_project_narrows_the_key(
+    #[case] branch: &str,
+    #[case] title: Option<&str>,
+    #[case] item: Option<&str>,
+) {
+    let config = serde_json::json!({ "projectManagement": { "name": "jira", "project": "ENG" } });
+
+    assert_eq!(item_of(&config, branch, title).as_deref(), item);
+}
