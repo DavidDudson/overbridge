@@ -3,7 +3,8 @@
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
 use ob_gui_api::Token;
-use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, reasons, safe_to_skip};
+use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, item_label, reasons, safe_to_skip};
+use ob_proto::gui::ItemStatus;
 
 use crate::syntax::{Colour, Syntax};
 
@@ -121,6 +122,38 @@ pub(crate) fn thread_view(state: &DiffState, thread: usize, part: usize) -> Opti
     })
 }
 
+pub(crate) fn item_view(state: &DiffState, file: usize, item: usize) -> Option<RowView> {
+    let item = state.item(file, item)?;
+    Some(RowView::Item {
+        status: item.status,
+        text: item_label(item),
+    })
+}
+
+/// A hunk header ends with the item the server named for it, in place of git's guess.
+pub(crate) fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowView {
+    let name = state
+        .focus()
+        .get(id.file)
+        .and_then(Option::as_ref)
+        .and_then(|focus| focus.note.hunks.get(id.hunk)?.item.as_deref());
+    let (Some(name), RowView::Hunk { header, folded }) = (name, &view) else {
+        return view;
+    };
+    let range = header
+        .match_indices("@@")
+        .nth(1)
+        .map_or(header.as_str(), |(at, mark)| {
+            header
+                .get(..at.saturating_add(mark.len()))
+                .unwrap_or(header)
+        });
+    RowView::Hunk {
+        header: format!("{range} {name}"),
+        folded: *folded,
+    }
+}
+
 pub(crate) fn risk_view(state: &DiffState, index: usize) -> Option<RowView> {
     let risk = state.risks().get(index)?;
     let lines = match risk.lines {
@@ -139,6 +172,11 @@ pub enum RowView {
         text: String,
     },
     Risk {
+        text: String,
+    },
+    /// What the file did to one function or type.
+    Item {
+        status: ItemStatus,
         text: String,
     },
     /// Lines the focused view left out.
@@ -381,6 +419,7 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
         | RowView::Hidden { .. }
         | RowView::Why { .. }
         | RowView::Risk { .. }
+        | RowView::Item { .. }
         | RowView::Outside => {}
     }
     view
@@ -426,7 +465,11 @@ pub fn row_view(
 ) -> Option<RowView> {
     let file = match *row {
         Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
-        Row::Hidden { .. } | Row::Why { .. } | Row::Risk { .. } | Row::Thread { .. } => {
+        Row::Hidden { .. }
+        | Row::Why { .. }
+        | Row::Risk { .. }
+        | Row::Item { .. }
+        | Row::Thread { .. } => {
             return None;
         }
         Row::Loose { note: None } => return Some(RowView::Outside),
@@ -450,6 +493,7 @@ pub fn row_view(
         | Row::Hidden { .. }
         | Row::Why { .. }
         | Row::Risk { .. }
+        | Row::Item { .. }
         | Row::Thread { .. } => return None,
         Row::File { file } => file_header(files.get(file)?),
         Row::Hunk { id, folded } => RowView::Hunk {
@@ -595,7 +639,8 @@ mod tests {
                 | RowView::Split { .. }
                 | RowView::Hidden { .. }
                 | RowView::Why { .. }
-                | RowView::Risk { .. } => None,
+                | RowView::Risk { .. }
+                | RowView::Item { .. } => None,
             })
             .collect();
         assert_eq!(
@@ -693,18 +738,11 @@ mod tests {
                 )
             })
             .collect();
-        let counts = rows.iter().find_map(|row| match row {
-            RowView::File { kept, off, .. } => Some((*kept, *off)),
-            RowView::Note { .. }
-            | RowView::Outside
-            | RowView::Thread { .. }
-            | RowView::Hunk { .. }
-            | RowView::Line { .. }
-            | RowView::Gap { .. }
-            | RowView::Split { .. }
-            | RowView::Hidden { .. }
-            | RowView::Why { .. }
-            | RowView::Risk { .. } => None,
+        let counts = rows.iter().find_map(|row| {
+            let RowView::File { kept, off, .. } = row else {
+                return None;
+            };
+            Some((*kept, *off))
         });
         let notes: Vec<&str> = rows
             .iter()
@@ -719,7 +757,8 @@ mod tests {
                 | RowView::Split { .. }
                 | RowView::Hidden { .. }
                 | RowView::Why { .. }
-                | RowView::Risk { .. } => None,
+                | RowView::Risk { .. }
+                | RowView::Item { .. } => None,
             })
             .collect();
         let marked: Vec<(usize, Flag, bool)> = rows
@@ -738,7 +777,8 @@ mod tests {
                 | RowView::Gap { .. }
                 | RowView::Hidden { .. }
                 | RowView::Why { .. }
-                | RowView::Risk { .. } => None,
+                | RowView::Risk { .. }
+                | RowView::Item { .. } => None,
             })
             .collect();
         let flag = |tier, keep| Flag { tier, keep };

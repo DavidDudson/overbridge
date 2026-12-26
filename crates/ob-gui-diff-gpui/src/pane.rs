@@ -15,10 +15,12 @@ use ob_gui_diff::{
     Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Side,
     Threads, Trail, Typed, head_parts, list_rows, repo_of, type_into,
 };
+use ob_proto::gui::ItemStatus;
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{
-    Cell, HiddenFile, RowView, Tone, hidden_view, risk_view, row_view, thread_view, why_view,
+    Cell, HiddenFile, RowView, Tone, hidden_view, item_view, named_hunk, risk_view, row_view,
+    thread_view, why_view,
 };
 use crate::syntax::Syntax;
 
@@ -143,6 +145,7 @@ pub enum Pick {
     Row(usize),
     File(usize),
     Hidden(usize),
+    Item(usize),
     Thread(usize),
     Threads,
     Comment(usize, Side),
@@ -587,6 +590,10 @@ impl DiffPane {
                 self.state.pick_row(row, self.rows);
                 self.state.toggle_hidden(self.rows);
             }
+            Pick::Item(row) => {
+                self.state.pick_row(row, self.rows);
+                self.state.goto_item(self.rows);
+            }
             Pick::Thread(row) => {
                 self.state.pick_row(row, self.rows);
                 self.state.toggle_thread(self.rows);
@@ -999,6 +1006,7 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkMuted))
                 .child(display(text)),
+            RowView::Item { status, text } => self.item_row(wide, *status, text),
             RowView::Risk { text } => wide
                 .whitespace_nowrap()
                 .pl(px(f32::from(space::S8)))
@@ -1023,6 +1031,17 @@ impl DiffPane {
             .pl(px(f32::from(space::S8)))
             .text_color(self.colour(token))
             .child(display(text))
+    }
+
+    fn item_row(&self, wide: Div, status: ItemStatus, text: &str) -> Div {
+        let token = match status {
+            ItemStatus::Added => Token::StatusDone,
+            ItemStatus::Removed => Token::StatusFailed,
+            ItemStatus::Changed | ItemStatus::Renamed | ItemStatus::Moved | ItemStatus::Unknown => {
+                Token::StatusAttention
+            }
+        };
+        self.thread_row(wide, token, text)
     }
 
     fn hidden_row(&self, wide: Div, file: &HiddenFile) -> Div {
@@ -1270,11 +1289,19 @@ impl DiffPane {
                     Row::Hidden { file } => hidden_view(&self.state, file),
                     Row::Why { file } => why_view(&self.state, file),
                     Row::Risk { risk, .. } => risk_view(&self.state, risk),
+                    Row::Item { file, item } => item_view(&self.state, file, item),
                     Row::Thread { thread, part, .. } => thread_view(&self.state, thread, part),
+                    Row::Hunk { id, .. } => row_view(
+                        self.state.files(),
+                        self.state.findings(),
+                        row,
+                        mode,
+                        (&mut self.cache, &mut self.syntax),
+                    )
+                    .map(|view| named_hunk(&self.state, id, view)),
                     Row::File { .. }
                     | Row::Note { .. }
                     | Row::Loose { .. }
-                    | Row::Hunk { .. }
                     | Row::Context { .. }
                     | Row::Removed { .. }
                     | Row::Added { .. }
@@ -1312,6 +1339,8 @@ impl DiffPane {
                 let row = self.row(view, *mark, gutter);
                 if matches!(view, RowView::Hidden { .. }) {
                     self.clickable(row, Pick::Hidden(index), on_pick)
+                } else if matches!(view, RowView::Item { .. }) {
+                    self.clickable(row, Pick::Item(index), on_pick)
                 } else if matches!(view, RowView::Thread { head: true, .. }) {
                     self.clickable(row, Pick::Thread(index), on_pick)
                 } else {
@@ -1414,7 +1443,10 @@ impl Pane<AnyElement> for DiffPane {
             self.ask_thread(command);
             return KeyOutcome::Consumed;
         }
-        if command == Command::OpenHidden && !self.state.on_hidden_file() && !self.state.on_thread()
+        if command == Command::OpenHidden
+            && !self.state.on_hidden_file()
+            && !self.state.on_thread()
+            && !self.state.on_item()
         {
             return KeyOutcome::Ignored;
         }
@@ -1732,8 +1764,10 @@ mod tests {
                 hidden: false,
                 reason: None,
                 same_as: None,
+                items: Vec::new(),
                 hunks: vec![HunkNote {
                     blocks: vec![block(Some(HideReason::Imports)), block(None)],
+                    item: None,
                 }],
             },
             context: 1,
@@ -1756,6 +1790,7 @@ mod tests {
                 hidden: true,
                 reason: Some(HideReason::Generated),
                 same_as: None,
+                items: Vec::new(),
                 hunks: Vec::new(),
             },
             context: 1,
@@ -1795,6 +1830,7 @@ mod tests {
                 hidden: true,
                 reason: Some(HideReason::Generated),
                 same_as: None,
+                items: Vec::new(),
                 hunks: Vec::new(),
             },
             context: 1,
@@ -1837,6 +1873,7 @@ mod tests {
                 hidden: true,
                 reason: Some(HideReason::Docs),
                 same_as: None,
+                items: Vec::new(),
                 hunks: Vec::new(),
             },
             context: 1,
@@ -1870,6 +1907,7 @@ mod tests {
                 hidden: true,
                 reason: Some(HideReason::Docs),
                 same_as: None,
+                items: Vec::new(),
                 hunks: Vec::new(),
             },
             context: 1,

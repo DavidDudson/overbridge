@@ -205,7 +205,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::ToggleEverything => state.toggle_everything(height),
         Command::OpenHidden => {
-            if !state.toggle_thread(height) {
+            if !state.toggle_thread(height) && !state.goto_item(height) {
                 state.toggle_hidden(height);
             }
         }

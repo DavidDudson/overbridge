@@ -5578,6 +5578,7 @@ dependencies = [
  "ob-gui-api",
  "ob-proto",
  "pretty_assertions",
+ "rstest",
  "tempfile",
 ]
 
@@ -6644,6 +6645,7 @@ dependencies = [
  "ob-history-native",
  "ob-ids",
  "ob-inbox",
+ "ob-items",
  "ob-job",
  "ob-launch",
  "ob-localreview",
@@ -6664,6 +6666,7 @@ dependencies = [
  "ob-sweep",
  "ob-task",
  "ob-turn",
+ "ob-units",
  "ob-view",
  "ob-watch",
  "ob-work",

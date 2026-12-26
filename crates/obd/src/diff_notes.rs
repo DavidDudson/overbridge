@@ -29,6 +29,7 @@ fn file_note(file: &AnalyzedFile) -> FileNote {
         reason: file.noise.map(reason_of),
         same_as: file.same_as.clone(),
         hunks: file.hunks.iter().map(hunk_note).collect(),
+        items: Vec::new(),
     }
 }
 
@@ -42,6 +43,7 @@ fn hunk_note(hunk: &AnalyzedHunk) -> HunkNote {
                 Part::Context(_) => None,
             })
             .collect(),
+        item: None,
     }
 }
 
@@ -144,11 +146,13 @@ mod tests {
             hidden,
             reason,
             same_as: None,
+            items: Vec::new(),
             hunks: if blocks.is_empty() {
                 Vec::new()
             } else {
                 vec![HunkNote {
                     blocks: blocks.to_vec(),
+                    item: None,
                 }]
             },
         }

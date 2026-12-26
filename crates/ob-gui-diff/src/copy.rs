@@ -34,6 +34,7 @@ pub(crate) fn rows_text(files: &[FileDiff], rows: &[Row]) -> String {
             | Row::Hidden { .. }
             | Row::Why { .. }
             | Row::Risk { .. }
+            | Row::Item { .. }
             | Row::Gap { .. } => {}
             Row::File { file } => {
                 if let Some(diff) = files.get(*file) {
