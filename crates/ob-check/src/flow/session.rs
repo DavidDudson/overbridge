@@ -127,10 +127,14 @@ fn queued_with(
 
 impl Session<'_, '_> {
     /// A run stopped by a signal, in the queue (`started` none) or running: kill its group, record it, leave the queue.
-    fn killed(&self, started: Option<i64>, exit: i32, run_pid: i64, usage: Option<Usage>) {
+    fn killed(&self, started: Option<i64>, exit: i32, run_pid: i64, finished: Option<&Finished>) {
         if run_pid > 0 {
             kill_group(run_pid, self.grace);
         }
+        if let Some(scope) = finished.and_then(|run| run.scope.as_ref()) {
+            scope.kill();
+        }
+        let usage = finished.and_then(|run| run.usage);
         let now = system_clock_ms();
         let mut writer = self.waits.borrow().clone();
         if let (None, Some(opt)) = (started, self.open.get()) {
@@ -347,7 +351,7 @@ impl Session<'_, '_> {
                 Some(started),
                 128_i32.saturating_add(self.watcher.signo()),
                 run_pid,
-                ran.ok().and_then(|finished| finished.usage),
+                ran.as_ref().ok(),
             );
 
             return Err(None);
