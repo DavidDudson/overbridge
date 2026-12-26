@@ -48,7 +48,8 @@ pub(crate) enum State {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Event<'a> {
     Toggle { target: &'a Target, now: i64 },
-    Close,
+    Touch { seq: Option<i64>, now: i64 },
+    Close { seq: Option<i64> },
 }
 
 pub(crate) const CLOSED: State = State::Closed { seq: 0 };
@@ -130,10 +131,21 @@ enum Stepped {
 /// The state after one event; none when a sequence would overflow.
 fn step(state: &State, event: Event<'_>) -> Option<Stepped> {
     match (state, event) {
-        (State::Closed { .. }, Event::Close) => Some(Stepped::Same),
-        (State::Open { seq, .. }, Event::Close) => Some(Stepped::To(State::Closed {
+        (State::Closed { .. }, Event::Close { .. } | Event::Touch { .. }) => Some(Stepped::Same),
+        (
+            State::Open { seq, .. },
+            Event::Close { seq: shown } | Event::Touch { seq: shown, .. },
+        ) if shown.is_some_and(|shown| shown != *seq) => Some(Stepped::Same),
+        (State::Open { seq, .. }, Event::Close { .. }) => Some(Stepped::To(State::Closed {
             seq: seq.checked_add(1)?,
         })),
+        (State::Open { target, seq, .. }, Event::Touch { now, .. }) => {
+            Some(Stepped::To(State::Open {
+                target: target.clone(),
+                seq: *seq,
+                last_input_at: now,
+            }))
+        }
         (State::Closed { seq } | State::Open { seq, .. }, Event::Toggle { target, now }) => {
             let seq = seq.checked_add(1)?;
             let shut = matches!(state, State::Open { target: open, .. } if same(open, target));
@@ -343,7 +355,7 @@ pub(crate) fn store(
     done
 }
 
-const USAGE: &str = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel close [--ws name]";
+const USAGE: &str = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel (close | touch) [--seq n] [--ws name]";
 
 /// `Number(text)` as far as a turn time goes: whole and non-negative; None for anything else.
 fn turn_time(text: &str) -> Option<i64> {
@@ -358,14 +370,25 @@ fn turn_time(text: &str) -> Option<i64> {
         .and_then(|_| text.trim_start_matches('+').parse::<i64>().ok())
 }
 
+enum Ask {
+    Toggle(Target),
+    Touch(Option<i64>),
+    Close(Option<i64>),
+}
+
 /// What the words ask: `(workspace flag, toggle, target)`, or the usage text.
-fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<Target>), Failure> {
+fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, Ask), Failure> {
     let found =
-        parse_words(args, &[], &["ws", "edit", "path", "turn-at"]).map_err(Failure::from)?;
+        parse_words(args, &[], &["ws", "edit", "path", "turn-at", "seq"]).map_err(Failure::from)?;
     let ws = found.value("ws").map(str::to_owned);
+    let seq = found
+        .value("seq")
+        .map(|text| text.parse::<i64>().map_err(|_invalid| Failure::from(USAGE)))
+        .transpose()?;
 
     match found.positionals.as_slice() {
-        [word] if word == "close" => Ok((ws, false, None)),
+        [word] if word == "close" => Ok((ws, Ask::Close(seq))),
+        [word] if word == "touch" => Ok((ws, Ask::Touch(seq))),
         [word] if word == "toggle" => {
             let turn_at = found
                 .value("turn-at")
@@ -378,7 +401,7 @@ fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<
             let target = target_of(found.value("edit").map(str::to_owned), path, turn_at)
                 .ok_or_else(|| Failure::from(USAGE))?;
 
-            Ok((ws, true, Some(target)))
+            Ok((ws, Ask::Toggle(target)))
         }
         _ => Err(USAGE.into()),
     }
@@ -423,7 +446,7 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
         overlay,
         wait,
     } = *wiring;
-    let (flag, toggle, target) = match parse_args(env, args) {
+    let (flag, ask) = match parse_args(env, args) {
         Ok(parsed) => parsed,
         Err(message) => return refuse(io, &message.0),
     };
@@ -433,16 +456,17 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
     };
     let meta = env.meta();
     let now = i64::try_from(io.now_ms).unwrap_or(i64::MAX);
-    let event = match &target {
-        Some(target) if toggle => Event::Toggle { target, now },
-        _ => Event::Close,
+    let event = match &ask {
+        Ask::Toggle(target) => Event::Toggle { target, now },
+        Ask::Touch(seq) => Event::Touch { seq: *seq, now },
+        Ask::Close(seq) => Event::Close { seq: *seq },
     };
     let state = match store(&meta, &ws, event, wait) {
         Ok(state) => state,
         Err(message) => return refuse(io, &message.0),
     };
 
-    if !matches!(state, State::Open { .. }) {
+    if !matches!((&ask, state), (Ask::Toggle(_), State::Open { .. })) {
         return Exit::Code(0);
     }
     let shown = match panes.plan(&meta, &ws) {
@@ -455,7 +479,7 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
     shown.map_or_else(
         |message| {
             // a panel that could not be shown must not stay open: the next press would close it unseen
-            drop(store(&meta, &ws, Event::Close, wait));
+            drop(store(&meta, &ws, Event::Close { seq: None }, wait));
 
             refuse(io, &message.0)
         },
@@ -541,10 +565,33 @@ mod tests {
         let open = toggled(&CLOSED, &edit(), 5);
 
         assert_eq!(
-            step(&open, Event::Close),
+            step(&open, Event::Close { seq: None }),
             Some(Stepped::To(State::Closed { seq: 2 }))
         );
-        assert_eq!(step(&CLOSED, Event::Close), Some(Stepped::Same));
+        assert_eq!(
+            step(&CLOSED, Event::Close { seq: None }),
+            Some(Stepped::Same)
+        );
+    }
+
+    #[test]
+    fn a_touch_restarts_the_shown_panel_and_a_stale_sequence_changes_nothing() {
+        let open = toggled(&CLOSED, &edit(), 5);
+        let touch = |seq| Event::Touch { seq, now: 9 };
+
+        assert_eq!(
+            step(&open, touch(Some(1))),
+            Some(Stepped::To(State::Open {
+                target: edit(),
+                seq: 1,
+                last_input_at: 9
+            }))
+        );
+        assert_eq!(step(&open, touch(Some(0))), Some(Stepped::Same));
+        assert_eq!(
+            step(&open, Event::Close { seq: Some(0) }),
+            Some(Stepped::Same)
+        );
     }
 
     #[rstest]
@@ -877,3 +924,4 @@ mod tests {
         );
     }
 }
+

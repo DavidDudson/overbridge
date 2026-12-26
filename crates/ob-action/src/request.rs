@@ -62,13 +62,16 @@ pub enum Action {
     /// Brings every tab's widths back to the layout.
     FitWidths,
     DiffPanelClose,
+    DiffPanelTouch,
     /// The sidebar's next-tab key: the next tab that needs the user.
     Next,
     SilenceToggle,
+    CheckMove,
+    CheckKill,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 39] = [
+const ALL: [Action; 42] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -106,8 +109,11 @@ const ALL: [Action; 39] = [
     Action::FitHeights,
     Action::FitWidths,
     Action::DiffPanelClose,
+    Action::DiffPanelTouch,
     Action::Next,
     Action::SilenceToggle,
+    Action::CheckMove,
+    Action::CheckKill,
 ];
 
 impl Action {
@@ -157,8 +163,11 @@ impl Action {
             Self::FitHeights => "fit-heights",
             Self::FitWidths => "fit-widths",
             Self::DiffPanelClose => "diff-panel-close",
+            Self::DiffPanelTouch => "diff-panel-touch",
             Self::Next => "next",
             Self::SilenceToggle => "silence-toggle",
+            Self::CheckMove => "check-move",
+            Self::CheckKill => "check-kill",
         }
     }
 
@@ -178,6 +187,8 @@ impl Action {
                 | Self::BindingRun
                 | Self::ProposalDecide
                 | Self::ReviewApprove
+                | Self::CheckMove
+                | Self::CheckKill
         )
     }
 }
@@ -409,28 +420,35 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     Ok(action)
 }
 
+fn app_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    only(args, &["workspace", "id", "repo"])?;
+    line.push(word(args, "id")?.to_owned());
+    let verb = if action == Action::AppStart {
+        "start"
+    } else if action == Action::AppStop {
+        "stop"
+    } else {
+        "restart"
+    };
+    line.push(verb.to_owned());
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    if args.contains_key("repo") {
+        line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
+    }
+    Ok(())
+}
+
 fn top_args(
     action: Action,
     args: &Map<String, Value>,
     line: &mut Vec<String>,
 ) -> Result<(), Refusal> {
     match action {
-        Action::AppStart | Action::AppStop | Action::AppRestart => {
-            only(args, &["workspace", "id", "repo"])?;
-            line.push(word(args, "id")?.to_owned());
-            let verb = if action == Action::AppStart {
-                "start"
-            } else if action == Action::AppStop {
-                "stop"
-            } else {
-                "restart"
-            };
-            line.push(verb.to_owned());
-            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
-            if args.contains_key("repo") {
-                line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
-            }
-        }
+        Action::AppStart | Action::AppStop | Action::AppRestart => app_args(action, args, line)?,
         Action::ButtonPress => {
             only(args, &["workspace", "key"])?;
             line.push(button_key(args, "key")?.to_owned());
@@ -509,8 +527,11 @@ fn top_args(
         | Action::FitHeights
         | Action::FitWidths
         | Action::DiffPanelClose
+        | Action::DiffPanelTouch
         | Action::Next
-        | Action::DiffPatch => {}
+        | Action::DiffPatch
+        | Action::CheckMove
+        | Action::CheckKill => {}
     }
     Ok(())
 }
@@ -714,7 +735,9 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
-        Action::DiffPanelClose => vec!["diff".to_owned(), "panel".to_owned(), "close".to_owned()],
+        Action::DiffPanelClose | Action::DiffPanelTouch => panel_command(action),
+        Action::CheckMove => vec!["check-queue".to_owned(), "move".to_owned()],
+        Action::CheckKill => vec!["check-queue".to_owned(), "kill".to_owned()],
         Action::Start
         | Action::Rm
         | Action::Icebox
@@ -743,6 +766,25 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
         Action::SilenceToggle => vec!["silence".to_owned(), "toggle".to_owned()],
     }
+}
+
+fn panel_command(action: Action) -> Vec<String> {
+    let verb = if action == Action::DiffPanelTouch {
+        "touch"
+    } else {
+        "close"
+    };
+    vec!["diff".to_owned(), "panel".to_owned(), verb.to_owned()]
+}
+
+fn panel_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "seq"])?;
+    line.push("--ws".to_owned());
+    line.push(word(args, "workspace")?.to_owned());
+    if args.contains_key("seq") {
+        line.extend(["--seq".to_owned(), word(args, "seq")?.to_owned()]);
+    }
+    Ok(())
 }
 
 /// The command line an action stands for, from the words of the command on.
@@ -774,6 +816,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "digest")?.to_owned());
         }
         Action::Next | Action::FitWidths => only(args, &[])?,
+        Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::Model => model_args(args, &mut line)?,
@@ -784,11 +827,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             only(args, &["workspace"])?;
             line.push(word(args, "workspace")?.to_owned());
         }
-        Action::DiffPanelClose => {
-            only(args, &["workspace"])?;
-            line.push("--ws".to_owned());
-            line.push(word(args, "workspace")?.to_owned());
-        }
+        Action::DiffPanelClose | Action::DiffPanelTouch => panel_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -850,6 +889,26 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
     }
     Ok(line)
+}
+
+fn check_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    if action == Action::CheckKill {
+        only(args, &["id"])?;
+        line.push(word(args, "id")?.to_owned());
+    } else {
+        only(args, &["id", "to"])?;
+        line.push(word(args, "id")?.to_owned());
+        let to = word(args, "to")?;
+        if !matches!(to, "up" | "down" | "top" | "bottom") {
+            return Err(refused(400, "args.to must be up, down, top or bottom"));
+        }
+        line.push(to.to_owned());
+    }
+    Ok(())
 }
 
 /// The inverse of [`argv`]: `None` for anything else (another flag, a missing word, a command that is not an action),
@@ -1014,12 +1073,30 @@ fn fit_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     let mut args = Map::new();
     let action = match line.as_slice() {
         ["widths"] => Action::FitWidths,
-        ["diff", "panel", "close", "--ws", workspace] => {
+        [
+            "diff",
+            "panel",
+            verb @ ("close" | "touch"),
+            "--ws",
+            workspace,
+            rest @ ..,
+        ] => {
             args.insert(
                 "workspace".to_owned(),
                 Value::String((*workspace).to_owned()),
             );
-            Action::DiffPanelClose
+            match rest {
+                [] => {}
+                ["--seq", seq] => {
+                    args.insert("seq".to_owned(), Value::String((*seq).to_owned()));
+                }
+                _ => return None,
+            }
+            if *verb == "close" {
+                Action::DiffPanelClose
+            } else {
+                Action::DiffPanelTouch
+            }
         }
         ["layout", "fit", pane, rows] => {
             args.insert("pane".to_owned(), Value::String((*pane).to_owned()));
@@ -1093,6 +1170,7 @@ mod tests {
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true}), &["layout", "pane", "w1", "diff", "--open"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true, "anchor": "%12"}), &["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"])]
     #[case("diff-panel-close", json!({"workspace": "w1"}), &["diff", "panel", "close", "--ws", "w1"])]
+    #[case("diff-panel-touch", json!({"workspace": "w1", "seq": "3"}), &["diff", "panel", "touch", "--ws", "w1", "--seq", "3"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("model", json!({"workspace": "w1", "model": "opus"}), &["model", "w1", "opus", "--when-idle"])]
     #[case("model", json!({"workspace": "w1", "effort": "default"}), &["model", "w1", "--effort", "default", "--when-idle"])]
@@ -1103,6 +1181,8 @@ mod tests {
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
+    #[case("check-move", json!({"id": "000000000000001-2.json", "to": "top"}), &["check-queue", "move", "000000000000001-2.json", "top"])]
+    #[case("check-kill", json!({"id": "000000000000001-2.json"}), &["check-queue", "kill", "000000000000001-2.json"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
     #[case("proposal-reject", json!({"id": "p1", "digest": "d1"}), &["guard", "reject-shown", "p1", "d1"])]
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]

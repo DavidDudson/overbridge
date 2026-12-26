@@ -15,7 +15,7 @@ use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::fonts::Typeset as _;
 use crate::table_view::Scrolls;
-use crate::{lines_view, table_view};
+use crate::{lines_view, perf_dashboard_view, table_view};
 
 const FOOTER_SHARE: f32 = 0.4;
 
@@ -245,6 +245,20 @@ pub(crate) fn screen(
         )
     });
 
+    let dashboard = pane
+        .dashboard()
+        .filter(|found| !found.tiles.is_empty())
+        .map(|found| {
+            let open = Rc::clone(&pick);
+            perf_dashboard_view::dashboard(
+                &found,
+                pane.section(),
+                theme,
+                &scrolls.rows,
+                move |view, window, cx| open(Pick::View(view), window, cx),
+            )
+        });
+
     div()
         .size_full()
         .flex()
@@ -259,6 +273,7 @@ pub(crate) fn screen(
                 .child(header(pane, theme, &pick))
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
+                .children(dashboard)
                 .children((!gauges.is_empty()).then(|| limits(&gauges, theme)))
                 .children((!footer.is_empty()).then(|| {
                     div()

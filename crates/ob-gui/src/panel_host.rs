@@ -1,11 +1,12 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use gpui::{AnyElement, Context, Div, Window, div, px, rgb};
+use gpui::{AnyElement, ClipboardItem, Context, Div, Window, div, px, rgb};
 use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _};
+use ob_action::Action;
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Token};
-use ob_gui_diff_gpui::OnPick;
+use ob_gui_diff_gpui::{DiffPane, Effect, OnPick};
 use ob_proto::gui::DiffPanel;
 
 use super::{Overlay, Shell};
@@ -39,7 +40,8 @@ pub(super) fn read_panel(shell: &mut Shell, ws: &str, body: &str, cx: &Context<'
 
 fn panel_gone(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
     shell.over.peek.clear();
-    shell.over.peek.keyboard = Some(Keyboard::Return);
+    let here = shell.controller.workspaces().focused() == Some(ws);
+    shell.over.peek.keyboard = (here && !keyboard_elsewhere(shell)).then_some(Keyboard::Return);
     if shell.diff_column.read.as_deref() == Some(ws) {
         shell.reload_diff(ws.to_owned(), cx);
     }
@@ -56,27 +58,55 @@ fn tick_panel(shell: &mut Shell, cx: &Context<'_, Shell>) {
     shell.over.peek.ticking = Some(task);
 }
 
+fn keyboard_elsewhere(shell: &Shell) -> bool {
+    shell.top_focused || shell.turns_focused()
+}
+
 fn on_tick(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
-    if shell.over.peek.state.expired(Instant::now()) {
-        close_panel(shell, cx);
+    let now = Instant::now();
+    if shell.over.peek.state.expired(now) {
+        if let Some(open) = shell.over.peek.state.dismiss() {
+            panel_gone(shell, &open.ws, cx);
+        }
+    } else if let Some((ws, seq)) = shell.over.peek.state.due_touch(now) {
+        send_panel(shell, Action::DiffPanelTouch, ws, seq, cx);
     }
     cx.notify();
 
     shell.over.peek.state.current().is_some()
 }
 
+fn send_panel(shell: &mut Shell, action: Action, ws: String, seq: u64, cx: &Context<'_, Shell>) {
+    let pending = match shell.diffs.prepare_panel(action, &ws, seq) {
+        Ok(pending) => pending,
+        Err(message) => return panel_failed(shell, ws, seq, message),
+    };
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        if let Err(message) = sent {
+            this.update(cx, |shell, cx| {
+                panel_failed(shell, ws, seq, message);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        }
+    })
+    .detach();
+}
+
+fn panel_failed(shell: &mut Shell, ws: String, seq: u64, message: String) {
+    shell.over.peek.state.restore(&ws, seq);
+    shell.diff_error = Some((ws, message));
+}
+
 pub(super) fn close_panel(shell: &mut Shell, cx: &Context<'_, Shell>) {
     let Some(open) = shell.over.peek.state.dismiss() else {
         return;
     };
-    match shell.diffs.prepare_panel_close(&open.ws) {
-        Ok(pending) => {
-            cx.background_executor()
-                .spawn(async move { pending.send() })
-                .detach();
-        }
-        Err(message) => shell.diff_error = Some((open.ws.clone(), message)),
-    }
+    send_panel(shell, Action::DiffPanelClose, open.ws.clone(), open.seq, cx);
     panel_gone(shell, &open.ws, cx);
 }
 
@@ -106,7 +136,10 @@ fn panel_in_column(shell: &Shell, ws: &str) -> bool {
 }
 
 pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -> bool {
-    if panel_on_screen(shell).is_none() || shell.overlay != Overlay::None {
+    if panel_on_screen(shell).is_none()
+        || shell.overlay != Overlay::None
+        || keyboard_elsewhere(shell)
+    {
         return false;
     }
     if matches!(key.name.as_str(), "escape" | "q") && key.modifiers == Modifiers::NONE {
@@ -117,7 +150,7 @@ pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -
         return false;
     };
     let used = pane.key(key) == KeyOutcome::Consumed;
-    pane.take_effects();
+    copy_from(pane, cx);
     if used {
         shell.over.peek.state.touch(Instant::now());
     }
@@ -127,7 +160,7 @@ pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -
 
 pub(super) fn panel_over_body(shell: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
     let ws = panel_on_screen(shell)?;
-    if panel_in_column(shell, &ws) {
+    if shell.overlay != Overlay::None || panel_in_column(shell, &ws) {
         return None;
     }
     panel_area(shell, &ws, cx)
@@ -155,7 +188,11 @@ pub(super) fn panel_area(
             .size_full()
             .flex()
             .flex_col()
+            .debug_selector(|| "diff-panel".to_owned())
             .capture_any_mouse_down(cx.listener(|shell, _, _, _| {
+                shell.over.peek.state.touch(Instant::now());
+            }))
+            .on_scroll(cx.listener(|shell, _, _, _| {
                 shell.over.peek.state.touch(Instant::now());
             }))
             .child(header)
@@ -165,6 +202,14 @@ pub(super) fn panel_area(
     )
 }
 
+fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) {
+    for effect in pane.take_effects() {
+        if let Effect::Copy(text) = effect {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+}
+
 fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
     let picker = cx.weak_entity();
     Rc::new(move |pick, _, cx| {
@@ -172,7 +217,7 @@ fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
             .update(cx, |shell, cx| {
                 if let Some(pane) = shell.over.peek.pane.as_mut() {
                     pane.pick(pick);
-                    pane.take_effects();
+                    copy_from(pane, cx);
                 }
                 shell.over.peek.state.touch(Instant::now());
                 cx.notify();

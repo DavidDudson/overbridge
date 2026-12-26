@@ -11,6 +11,7 @@ use crate::diffs::{focus_of, pane_config};
 
 pub(crate) const IDLE: Duration = Duration::from_secs(30);
 pub(crate) const TICK: Duration = Duration::from_millis(250);
+const TOUCH: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Open {
@@ -19,7 +20,7 @@ pub(crate) struct Open {
     pub(crate) note: Option<String>,
     pub(crate) added: usize,
     pub(crate) removed: usize,
-    seq: u64,
+    pub(crate) seq: u64,
     idle_from: Instant,
 }
 
@@ -35,6 +36,8 @@ pub(crate) enum Change {
 pub(crate) struct PanelState {
     open: Option<Open>,
     dismissed: HashMap<String, u64>,
+    unsent: bool,
+    sent_at: Option<Instant>,
 }
 
 fn changed_lines(repos: &[RepoDiff]) -> (usize, usize) {
@@ -84,6 +87,12 @@ impl PanelState {
             Some(open) if open.seq == panel.seq => Change::None,
             Some(_) => Change::Retargeted,
         };
+        let fresh = kept.is_none();
+        let idle_from = kept.map_or(now, |open| open.idle_from);
+        if fresh {
+            self.unsent = false;
+            self.sent_at = None;
+        }
         let (added, removed) = changed_lines(&panel.repos);
         self.open = Some(Open {
             ws: ws.to_owned(),
@@ -92,7 +101,7 @@ impl PanelState {
             added,
             removed,
             seq: panel.seq,
-            idle_from: kept.map_or(now, |open| open.idle_from),
+            idle_from,
         });
 
         change
@@ -108,6 +117,27 @@ impl PanelState {
     pub(crate) const fn touch(&mut self, now: Instant) {
         if let Some(open) = &mut self.open {
             open.idle_from = now;
+            self.unsent = true;
+        }
+    }
+
+    pub(crate) fn due_touch(&mut self, now: Instant) -> Option<(String, u64)> {
+        let waiting = self
+            .sent_at
+            .is_some_and(|at| now.saturating_duration_since(at) < TOUCH);
+        if !self.unsent || waiting {
+            return None;
+        }
+        let open = self.open.as_ref()?;
+        self.unsent = false;
+        self.sent_at = Some(now);
+
+        Some((open.ws.clone(), open.seq))
+    }
+
+    pub(crate) fn restore(&mut self, ws: &str, seq: u64) {
+        if self.dismissed.get(ws) == Some(&seq) {
+            self.dismissed.remove(ws);
         }
     }
 
@@ -245,6 +275,29 @@ mod tests {
         let next = state.apply("w", &panel(3, true), start);
 
         assert_eq!((again, next), (Change::None, Change::Opened));
+    }
+
+    #[test]
+    fn input_is_reported_once_per_interval_and_a_failed_close_can_reopen() {
+        let start = Instant::now();
+        let mut state = PanelState::default();
+        state.apply("w", &panel(1, true), start);
+
+        let quiet = state.due_touch(start);
+        state.touch(start);
+        let first = state.due_touch(start);
+        state.touch(after(start, 1));
+        let early = state.due_touch(after(start, 1));
+        let later = state.due_touch(after(start, 2));
+        state.dismiss();
+        state.restore("w", 1);
+
+        let sent = Some(("w".to_owned(), 1));
+        assert_eq!(
+            (quiet, first, early, later),
+            (None, sent.clone(), None, sent)
+        );
+        assert_eq!(state.apply("w", &panel(1, true), start), Change::Opened);
     }
 
     #[test]

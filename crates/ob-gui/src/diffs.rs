@@ -377,14 +377,21 @@ impl Diffs {
         self.actions.prepare(&send_call(workspace, text))
     }
 
-    pub(crate) fn prepare_panel_close(&mut self, workspace: &str) -> Result<Pending, String> {
-        let args = std::iter::once((
-            "workspace".to_owned(),
-            serde_json::Value::String(workspace.to_owned()),
-        ))
+    pub(crate) fn prepare_panel(
+        &mut self,
+        action: Action,
+        workspace: &str,
+        seq: u64,
+    ) -> Result<Pending, String> {
+        let args = [
+            ("workspace", workspace.to_owned()),
+            ("seq", seq.to_string()),
+        ]
+        .map(|(name, value)| (name.to_owned(), serde_json::Value::String(value)))
+        .into_iter()
         .collect();
         self.actions.prepare(&ActionCall {
-            action: Action::DiffPanelClose.name(),
+            action: action.name(),
             args,
         })
     }
