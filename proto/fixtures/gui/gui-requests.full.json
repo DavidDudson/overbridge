@@ -69,5 +69,19 @@
         "waiting": "the agent waits on this tool call. Unanswered, it is declined and the agent continues"
       }
     }
+  ],
+  "decided": [
+    {
+      "ws": "ws1",
+      "program": "vault",
+      "outcome": "approved",
+      "at": 1759999500000
+    },
+    {
+      "ws": "ws1",
+      "program": "curl",
+      "outcome": "denied",
+      "at": 1759999000000
+    }
   ]
 }

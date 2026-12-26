@@ -1,5 +1,39 @@
 {
   "$defs": {
+    "DecidedRow": {
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RequestOutcome"
+        },
+        "program": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "program",
+        "outcome",
+        "at"
+      ],
+      "type": "object"
+    },
+    "RequestOutcome": {
+      "examples": [
+        "approved",
+        "denied",
+        "refused",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "RequestRow": {
       "description": "One request waiting on the user. `why` is the agent's own text, never trusted.",
       "properties": {
@@ -214,6 +248,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /gui/requests`: what waits on the user, oldest first.",
   "properties": {
+    "decided": {
+      "items": {
+        "$ref": "#/$defs/DecidedRow"
+      },
+      "type": "array"
+    },
     "rows": {
       "items": {
         "$ref": "#/$defs/RequestRow"

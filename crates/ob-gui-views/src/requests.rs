@@ -197,7 +197,10 @@ mod tests {
     }
 
     fn model(rows: Vec<RequestRow>) -> Requests {
-        Requests { rows }
+        Requests {
+            rows,
+            decided: Vec::new(),
+        }
     }
 
     #[test]
