@@ -1167,6 +1167,8 @@ pub struct Ports<'a> {
     pub now: &'a dyn Fn() -> i64,
     pub ready: &'a dyn Fn() -> Result<(), String>,
     pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
+    /// The user asked for this run, so no held PR detail is served.
+    pub forced: bool,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -1185,12 +1187,13 @@ pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<St
         now,
         ready,
         hand,
+        forced,
     } = *ports;
 
     if let Err(why) = ready() {
         return unsaved(&why);
     }
-    let values = Values::new(&env.meta());
+    let values = Values::new(&env.meta()).forced(forced);
     let ctx = Ctx {
         runner,
         values: &values,
@@ -1220,8 +1223,10 @@ pub fn run(
     server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
+    let forced = args.contains(&"--force");
+
     if (server.ready)().is_ok() {
-        match ask(server, "/refresh/worklist", args.contains(&"--force")) {
+        match ask(server, "/refresh/worklist", forced) {
             Asked::Done => {
                 log(&held_summary((server.fetch)().as_ref()));
 
@@ -1241,6 +1246,7 @@ pub fn run(
         now: &now_ms,
         ready: server.ready,
         hand: server.hand,
+        forced,
     };
     let (exit, line) = run_with(env, git, &ports);
 

@@ -111,7 +111,7 @@ fn a_second_refresh_reads_no_pr_detail() -> Result<(), points::Failure> {
     let github = GitHub::default();
     let clock = Cell::new(1_000);
     let rows = RefCell::new(0);
-    let refresh = |at: i64| {
+    let refresh = |at: i64, forced: bool| {
         clock.set(at);
         let _ran = run_with(
             &env,
@@ -121,6 +121,7 @@ fn a_second_refresh_reads_no_pr_detail() -> Result<(), points::Failure> {
                 vars: &|_| None,
                 now: &|| clock.get(),
                 ready: &|| Ok(()),
+                forced,
                 hand: &|batch| {
                     let text = batch.to_string();
                     rows.replace(text.matches("\"pr\":{").count());
@@ -131,8 +132,9 @@ fn a_second_refresh_reads_no_pr_detail() -> Result<(), points::Failure> {
         (points_of(&github), *rows.borrow())
     };
 
-    let (first, linked) = refresh(1_000);
-    let (second, held) = refresh(62_000);
+    let (first, linked) = refresh(1_000, false);
+    let (second, held) = refresh(62_000, false);
+    let (forced, _) = refresh(63_000, true);
 
     assert_eq!((linked, held), (25, 25), "every row keeps its PR");
     // board, light batch, then detail only on the first; full PR fields in the batch cost [7, 34]
@@ -141,5 +143,6 @@ fn a_second_refresh_reads_no_pr_detail() -> Result<(), points::Failure> {
         (vec![7, 1, 7], vec![7, 1]),
         "points per query"
     );
+    assert_eq!(forced?, vec![7, 1, 7], "a forced refresh reads the detail");
     Ok(())
 }
