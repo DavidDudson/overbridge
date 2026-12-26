@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ob_gh::parse_utc;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
@@ -12,7 +13,7 @@ use crate::facts::{CheckContext, MainBreak, failing_checks, rabbit_failed};
 
 const BEFORE_OWNER: &str = r#":repository(owner:""#;
 const BEFORE_NAME: &str = r#"",name:""#;
-const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}"#;
+const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}"#;
 
 /// Why a reply could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -81,12 +82,82 @@ pub enum MainStatus {
     Running,
 }
 
+/// How one check on the default branch ended, or that it has not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CheckResult {
+    Passed,
+    Failed,
+    Running,
+    Skipped,
+}
+
+/// One check run or commit status; times are epoch ms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MainCheck {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    pub result: CheckResult,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// A default branch's head and its checks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MainRead {
+    pub state: MainStatus,
+    pub branch: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// The head commit's page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    pub checks: Vec<MainCheck>,
+}
+
+fn result_of(node: &Value) -> CheckResult {
+    let status = text(node, "status");
+    let ended = text(node, "conclusion").or_else(|| text(node, "state"));
+
+    match (status.as_deref(), ended.as_deref()) {
+        (Some(status), _) if status != "COMPLETED" => CheckResult::Running,
+        (_, Some("PENDING" | "EXPECTED")) => CheckResult::Running,
+        (_, Some("SUCCESS")) => CheckResult::Passed,
+        (_, Some("SKIPPED" | "NEUTRAL")) => CheckResult::Skipped,
+        _ => CheckResult::Failed,
+    }
+}
+
+fn check_of(node: &Value) -> Option<MainCheck> {
+    let time = |key: &str| text(node, key).and_then(|at| parse_utc(&at));
+    let workflow = node
+        .pointer("/checkSuite/workflowRun/workflow")
+        .and_then(|workflow| text(workflow, "name"));
+
+    Some(MainCheck {
+        name: text(node, "name").or_else(|| text(node, "context"))?,
+        workflow,
+        result: result_of(node),
+        started_at: time("startedAt").or_else(|| time("createdAt")),
+        completed_at: time("completedAt"),
+        url: text(node, "detailsUrl").or_else(|| text(node, "targetUrl")),
+    })
+}
+
 struct Rollup {
     slug: String,
     branch: String,
+    head: Option<String>,
     state: Option<String>,
     failing: Vec<String>,
     muted: bool,
+    checks: Vec<MainCheck>,
 }
 
 fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
@@ -104,17 +175,20 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
         .filter_map(|(index, slug)| {
             let reference = data.get(alias(index))?.get("defaultBranchRef")?;
             let branch = text(reference, "name").filter(|branch| !branch.is_empty())?;
-            let rollup = reference
-                .get("target")?
+            let target = reference.get("target")?;
+            let rollup = target
                 .get("statusCheckRollup")
                 .filter(|reference| reference.is_object())?;
-            let contexts: Vec<CheckContext> = rollup
+            let nodes: Vec<&Value> = rollup
                 .get("contexts")
                 .and_then(|ctx| ctx.get("nodes"))
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
                 .filter(|node| node.is_object())
+                .collect();
+            let contexts: Vec<CheckContext> = nodes
+                .iter()
                 .map(|node| CheckContext {
                     name: text(node, "name"),
                     context: text(node, "context"),
@@ -126,6 +200,8 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
             Some(Rollup {
                 slug: slug.clone(),
                 branch,
+                head: text(target, "oid"),
+                checks: nodes.iter().filter_map(|node| check_of(node)).collect(),
                 state: text(rollup, "state"),
                 failing: failing_checks(&contexts),
                 muted: rabbit_failed(&contexts),
@@ -174,7 +250,7 @@ pub fn read_main_red(
 pub fn read_main_status(
     slugs: &[String],
     run: impl FnOnce(&str) -> String,
-) -> Option<BTreeMap<String, MainStatus>> {
+) -> Option<BTreeMap<String, MainRead>> {
     let wanted: Vec<String> = wanted(slugs).into_iter().map(str::to_owned).collect();
     if wanted.is_empty() {
         return Some(BTreeMap::new());
@@ -193,7 +269,19 @@ pub fn read_main_status(
                     _ => MainStatus::Passing,
                 };
 
-                (found.slug, status)
+                let url = found
+                    .head
+                    .as_ref()
+                    .map(|head| format!("https://github.com/{}/commit/{head}", found.slug));
+                let read = MainRead {
+                    state: status,
+                    branch: found.branch,
+                    head: found.head,
+                    url,
+                    checks: found.checks,
+                };
+
+                (found.slug, read)
             })
             .collect(),
     )
@@ -230,6 +318,56 @@ mod tests {
 
         let got = read_main_status(&slugs(&["o/a"]), |_| reply.to_string());
 
+        let got = got.and_then(|read| read.get("o/a").map(|read| read.state));
+        assert_eq!(got, Some(want));
+    }
+
+    #[test]
+    fn a_default_branch_reads_with_each_check_and_its_times() {
+        let reply = json!({"data": {"r0": {"defaultBranchRef": {"name": "main", "target": {"oid": "abc123", "statusCheckRollup": {
+            "state": "PENDING",
+            "contexts": {"nodes": [
+                {"name": "test", "status": "COMPLETED", "conclusion": "FAILURE",
+                 "startedAt": "1970-01-01T00:00:01Z", "completedAt": "1970-01-01T00:00:05Z",
+                 "detailsUrl": "https://ci/1", "checkSuite": {"workflowRun": {"workflow": {"name": "ci"}}}},
+                {"name": "gui", "status": "IN_PROGRESS", "conclusion": null, "checkSuite": {"workflowRun": null}},
+                {"context": "ext", "state": "SUCCESS", "createdAt": "1970-01-01T00:00:02Z", "targetUrl": "https://ci/2"},
+                {"name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED"},
+            ]},
+        }}}}}});
+
+        let got = read_main_status(&slugs(&["o/a"]), |_| reply.to_string());
+
+        let check = |name: &str, result| MainCheck {
+            name: name.to_owned(),
+            workflow: None,
+            result,
+            started_at: None,
+            completed_at: None,
+            url: None,
+        };
+        let want = MainRead {
+            state: MainStatus::Failing,
+            branch: "main".to_owned(),
+            head: Some("abc123".to_owned()),
+            url: Some("https://github.com/o/a/commit/abc123".to_owned()),
+            checks: vec![
+                MainCheck {
+                    workflow: Some("ci".to_owned()),
+                    started_at: Some(1_000),
+                    completed_at: Some(5_000),
+                    url: Some("https://ci/1".to_owned()),
+                    ..check("test", CheckResult::Failed)
+                },
+                check("gui", CheckResult::Running),
+                MainCheck {
+                    started_at: Some(2_000),
+                    url: Some("https://ci/2".to_owned()),
+                    ..check("ext", CheckResult::Passed)
+                },
+                check("docs", CheckResult::Skipped),
+            ],
+        };
         assert_eq!(got, Some(BTreeMap::from([("o/a".to_owned(), want)])));
     }
 
@@ -243,7 +381,7 @@ mod tests {
         let got = main_red_query(&slugs(&["o/a", "not a slug", "o2/b.c"]));
         let repo = |alias: &str, owner: &str, name: &str| {
             format!(
-                "{alias}:repository(owner:\"{owner}\",name:\"{name}\"){{defaultBranchRef{{name target{{...on Commit{{oid statusCheckRollup{{state contexts(first:100){{nodes{{__typename ...on CheckRun{{name status conclusion}} ...on StatusContext{{context state}}}}}}}}}}}}}}}}"
+                "{alias}:repository(owner:\"{owner}\",name:\"{name}\"){{defaultBranchRef{{name target{{...on Commit{{oid statusCheckRollup{{state contexts(first:100){{nodes{{__typename ...on CheckRun{{name status conclusion startedAt completedAt detailsUrl checkSuite{{workflowRun{{workflow{{name}}}}}}}} ...on StatusContext{{context state createdAt targetUrl}}}}}}}}}}}}}}}}"
             )
         };
         assert_eq!(

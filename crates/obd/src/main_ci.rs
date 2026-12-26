@@ -52,7 +52,11 @@ pub(crate) fn refresh(
         |found| {
             let rows = repos
                 .iter()
-                .filter_map(|(repo, slug)| Some(json!({ "repo": repo, "state": found.get(slug)? })))
+                .filter_map(|(repo, slug)| {
+                    let mut row = serde_json::to_value(found.get(slug)?).ok()?;
+                    row.as_object_mut()?.insert("repo".to_owned(), json!(repo));
+                    Some(row)
+                })
                 .collect::<Vec<Value>>();
 
             (now, rows)

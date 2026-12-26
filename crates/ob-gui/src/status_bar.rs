@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -12,7 +13,7 @@ use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::status_bar::StatusBar as Bar;
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{MainState, ServerFacts, Theme, Token};
+use ob_gui_api::{CheckResult, MainCheck, MainCi, MainState, ServerFacts, Theme, Token};
 use ob_proto::gui::{Apps, RunStatus};
 use ob_units::{Duration as Span, Millis};
 
@@ -58,7 +59,7 @@ pub(crate) struct StatusFacts {
     pub(crate) server: Server,
     /// Read on hover, so a frame needs no redraw.
     pub(crate) heard: Rc<Cell<Option<Instant>>>,
-    pub(crate) mains: Vec<(SharedString, MainState)>,
+    pub(crate) mains: Vec<MainCi>,
     /// None while nothing counts the running apps, which leaves them out.
     pub(crate) apps: Option<u32>,
     pub(crate) limits: Vec<Limit>,
@@ -110,6 +111,106 @@ fn event_tip(age: Option<Duration>) -> String {
         Some(age) if age.as_secs() == 0 => "Last event just now".to_owned(),
         Some(age) => format!("Last event {} ago", spelled(age)),
     }
+}
+
+/// The most check lines a tooltip lists; the rest are counted.
+const TIP_CHECKS: usize = 30;
+
+const fn result_words(result: CheckResult) -> (&'static str, &'static str) {
+    match result {
+        CheckResult::Failed => ("\u{2717}", "failed"),
+        CheckResult::Running => ("\u{25cc}", "running"),
+        CheckResult::Passed => ("\u{2713}", "passed"),
+        CheckResult::Skipped => ("\u{2013}", "skipped"),
+    }
+}
+
+fn since(at: u64, now: u64) -> String {
+    match Duration::from_millis(now.saturating_sub(at)) {
+        age if age.as_secs() == 0 => "just now".to_owned(),
+        age => format!("{} ago", spelled(age)),
+    }
+}
+
+fn check_line(check: &MainCheck, now: u64) -> String {
+    let (mark, word) = result_words(check.result);
+    let started = check.started_at.map(|at| since(at, now));
+    let took = check
+        .started_at
+        .zip(check.completed_at)
+        .map(|(start, end)| spelled(Duration::from_millis(end.saturating_sub(start))));
+    let facts: Vec<String> = [Some(word.to_owned()), started, took]
+        .into_iter()
+        .flatten()
+        .collect();
+
+    format!("  {mark} {}: {}", check.name, facts.join(" \u{b7} "))
+}
+
+/// Checks by workflow, the worst first; commit statuses and other loose checks go under `Other`.
+fn check_lines(checks: &[MainCheck], now: u64) -> Vec<String> {
+    let mut groups: BTreeMap<&str, Vec<&MainCheck>> = BTreeMap::new();
+    for check in checks {
+        let workflow = check.workflow.as_deref().unwrap_or("Other");
+        groups.entry(workflow).or_default().push(check);
+    }
+    let mut groups: Vec<_> = groups
+        .into_iter()
+        .map(|(workflow, mut checks)| {
+            checks.sort_by_key(|check| (check.result, check.name.as_str()));
+            (workflow, checks)
+        })
+        .collect();
+    groups.sort_by_key(|(_, checks)| checks.first().map(|check| check.result));
+
+    let mut left = TIP_CHECKS;
+    let mut lines = Vec::new();
+    for (workflow, checks) in groups {
+        if left == 0 {
+            break;
+        }
+        lines.push(workflow.to_owned());
+        lines.extend(checks.iter().take(left).map(|check| check_line(check, now)));
+        left = left.saturating_sub(checks.len());
+    }
+    let hidden = checks.len().saturating_sub(TIP_CHECKS);
+    if hidden > 0 {
+        lines.push(format!("+ {hidden} more"));
+    }
+    lines
+}
+
+/// The run that needs a look: the first failed, else one running, else the newest, else the commit.
+fn main_url(main: &MainCi) -> Option<&str> {
+    let linked = || main.checks.iter().filter(|check| check.url.is_some());
+    let of = |result| linked().find(move |check| check.result == result);
+
+    of(CheckResult::Failed)
+        .or_else(|| of(CheckResult::Running))
+        .or_else(|| linked().max_by_key(|check| check.started_at))
+        .and_then(|check| check.url.as_deref())
+        .or(main.url.as_deref())
+}
+
+fn main_tip(main: &MainCi, now: u64) -> String {
+    let branch = main.branch.as_deref().unwrap_or("main");
+    let head = main
+        .head
+        .as_deref()
+        .map_or_default(|head| format!(" @ {}", head.chars().take(7).collect::<String>()));
+    let read = main.at.map(|at| format!("Read {}", since(at, now)));
+    let checks = if main.checks.is_empty() {
+        vec!["No checks listed".to_owned()]
+    } else {
+        check_lines(&main.checks, now)
+    };
+
+    [Some(format!("{} \u{b7} {branch}{head}", main.repo)), read]
+        .into_iter()
+        .flatten()
+        .chain(checks)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn limit_tip(name: &str, percent: u8, resets_at: u64, now: u64) -> String {
@@ -225,6 +326,14 @@ impl Draw {
     }
 }
 
+/// Makes `item` open `url` on a click, when there is one.
+fn opens(item: Stateful<Div>, url: Option<String>) -> Stateful<Div> {
+    item.when_some(url, |item, url| {
+        item.cursor_pointer()
+            .on_click(move |_, _, cx| cx.open_url(&url))
+    })
+}
+
 fn row(gap: u16) -> Div {
     div()
         .flex()
@@ -256,18 +365,15 @@ impl RenderOnce for StatusBar {
         let mains = (!facts.mains.is_empty()).then(|| {
             row(space::S8)
                 .child("main")
-                .children(
-                    facts
-                        .mains
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, (name, state))| {
-                            let id = SharedString::from(format!("status-main-{name}"));
-                            draw.item(id, StatusTarget::Main(index))
-                                .child(draw.mark(state))
-                                .child(name)
-                        }),
-                )
+                .children(facts.mains.into_iter().enumerate().map(|(index, main)| {
+                    let id = SharedString::from(format!("status-main-{}", main.repo));
+                    let item = draw
+                        .item(id, StatusTarget::Main(index))
+                        .child(draw.mark(main.state))
+                        .child(SharedString::from(main.repo.clone()));
+                    let item = opens(item, main_url(&main).map(str::to_owned));
+                    draw.tipped(item, move || main_tip(&main, epoch_ms()))
+                }))
         });
         let apps = facts.apps.map(|running| match running {
             0 => "No apps running".to_owned(),
@@ -348,6 +454,76 @@ mod tests {
         ];
         for (got, expected) in cases {
             assert_eq!(got, expected);
+        }
+    }
+
+    fn check(name: &str, workflow: Option<&str>, result: CheckResult) -> MainCheck {
+        MainCheck {
+            name: name.to_owned(),
+            workflow: workflow.map(str::to_owned),
+            result,
+            started_at: Some(60_000),
+            completed_at: (result != CheckResult::Running).then_some(310_000),
+            url: Some(format!("https://ci/{name}")),
+        }
+    }
+
+    fn main_of(checks: Vec<MainCheck>) -> MainCi {
+        MainCi {
+            repo: "app".to_owned(),
+            state: MainState::Failing,
+            branch: Some("main".to_owned()),
+            head: Some("4bc95f7afdeadbeef".to_owned()),
+            url: Some("https://commit".to_owned()),
+            at: Some(600_000),
+            checks,
+        }
+    }
+
+    #[test]
+    fn a_main_tooltip_groups_checks_by_workflow_with_the_worst_first() {
+        let main = main_of(vec![
+            check("lint", Some("ci"), CheckResult::Passed),
+            check("ext", None, CheckResult::Running),
+            check("test", Some("ci"), CheckResult::Failed),
+        ]);
+
+        assert_eq!(
+            main_tip(&main, 780_000),
+            "app \u{b7} main @ 4bc95f7\nRead 3m ago\nci\n  \u{2717} test: failed \u{b7} 12m ago \u{b7} 4m\n  \u{2713} lint: passed \u{b7} 12m ago \u{b7} 4m\nOther\n  \u{25cc} ext: running \u{b7} 12m ago"
+        );
+    }
+
+    #[test]
+    fn a_long_check_list_is_cut_and_counted() {
+        let checks = (0..32)
+            .map(|index| check(&format!("c{index:02}"), Some("ci"), CheckResult::Passed))
+            .collect::<Vec<_>>();
+
+        let lines = check_lines(&checks, 0);
+
+        assert_eq!(lines.len(), 32);
+        assert_eq!(lines.last().map(String::as_str), Some("+ 2 more"));
+    }
+
+    #[test]
+    fn a_click_opens_the_run_that_needs_a_look() {
+        use CheckResult::{Failed, Passed, Running};
+        let cases = [
+            (
+                vec![("a", Passed), ("b", Running), ("c", Failed)],
+                "https://ci/c",
+            ),
+            (vec![("a", Passed), ("b", Running)], "https://ci/b"),
+            (vec![("a", Passed)], "https://ci/a"),
+            (vec![], "https://commit"),
+        ];
+        for (checks, expected) in cases {
+            let checks = checks
+                .into_iter()
+                .map(|(name, result)| check(name, None, result))
+                .collect();
+            assert_eq!(main_url(&main_of(checks)), Some(expected));
         }
     }
 

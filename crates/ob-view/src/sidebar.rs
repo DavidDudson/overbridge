@@ -201,7 +201,16 @@ pub struct MainsIn {
 
 fn mains_of(raw: Option<&MainsIn>, now: u64) -> Vec<MainCi> {
     raw.filter(|read| now.saturating_sub(read.at) <= MAINS_FRESH_MS)
-        .map_or_default(|read| read.repos.clone())
+        .map_or_default(|read| {
+            read.repos
+                .iter()
+                .cloned()
+                .map(|main| MainCi {
+                    at: Some(read.at),
+                    ..main
+                })
+                .collect()
+        })
 }
 
 #[derive(Debug, Clone, Deserialize)]

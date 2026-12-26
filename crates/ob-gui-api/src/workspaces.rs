@@ -168,10 +168,38 @@ pub enum MainState {
     Running,
 }
 
+/// Ordered worst first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CheckResult {
+    Failed,
+    Running,
+    Passed,
+    Skipped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainCheck {
+    pub name: String,
+    pub workflow: Option<String>,
+    pub result: CheckResult,
+    /// Epoch ms.
+    pub started_at: Option<u64>,
+    /// Epoch ms.
+    pub completed_at: Option<u64>,
+    pub url: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MainCi {
     pub repo: String,
     pub state: MainState,
+    pub branch: Option<String>,
+    pub head: Option<String>,
+    /// The head commit's page.
+    pub url: Option<String>,
+    /// Epoch ms the checks were read.
+    pub at: Option<u64>,
+    pub checks: Vec<MainCheck>,
 }
 
 /// Each part is absent when the server does not know it.

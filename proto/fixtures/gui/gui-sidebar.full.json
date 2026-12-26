@@ -97,15 +97,37 @@
   "mains": [
     {
       "repo": "overbridge",
-      "state": "passing"
+      "state": "passing",
+      "at": 1759999000000
     },
     {
       "repo": "nix-home",
-      "state": "failing"
+      "state": "failing",
+      "branch": "main",
+      "head": "4bc95f7afd2c",
+      "url": "https://github.com/acme/nix-home/commit/4bc95f7afd2c",
+      "at": 1759999000000,
+      "checks": [
+        {
+          "name": "build",
+          "workflow": "ci",
+          "result": "failed",
+          "startedAt": 1759998000000,
+          "completedAt": 1759998250000,
+          "url": "https://github.com/acme/nix-home/actions/runs/1"
+        },
+        {
+          "name": "lint",
+          "workflow": "ci",
+          "result": "running",
+          "startedAt": 1759998900000
+        }
+      ]
     },
     {
       "repo": "docs",
-      "state": "running"
+      "state": "running",
+      "at": 1759999000000
     }
   ],
   "serverVersion": "1.2.3",

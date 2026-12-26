@@ -2573,14 +2573,7 @@ impl Shell {
             status_bar::epoch_ms(),
         );
 
-        let mains = self
-            .controller
-            .workspaces()
-            .server()
-            .mains
-            .iter()
-            .map(|main| (main.repo.clone().into(), main.state))
-            .collect();
+        let mains = self.controller.workspaces().server().mains.clone();
 
         StatusBar::new(
             StatusFacts {
