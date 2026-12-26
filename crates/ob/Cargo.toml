@@ -21,6 +21,7 @@ ob-inbox = { path = "../ob-inbox" }
 ob-ws = { path = "../ob-ws" }
 ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
+ob-checks = { path = "../ob-checks" }
 ob-cli = { path = "../ob-cli" }
 ob-fs = { path = "../ob-fs" }
 ob-guardprop = { path = "../ob-guardprop" }

@@ -91,6 +91,7 @@ const PERF: &[Row] = &[
     row(&["G"], "Last row"),
     row(&["<", ">"], "Sort column"),
     row(&["S"], "Reverse the sort"),
+    row(&["enter"], "Open the section's view"),
     row(&["v"], "Next view"),
     row(&["w"], "Next window"),
     row(&[" "], "Open or close a process group"),
@@ -120,6 +121,9 @@ const RUNNING: &[Row] = &[
     row(&["s"], "Start or stop"),
     row(&["g"], "Go to the workspace"),
     row(&["x"], "Stop the left over apps"),
+    row(&["1", "2", "3", "4", "5"], "Toggle a filter chip"),
+    row(&["<", ">"], "Sort column"),
+    row(&["S"], "Reverse the sort"),
     CLOSE,
 ];
 const PROPOSALS: &[Row] = &[
@@ -130,8 +134,8 @@ const PROPOSALS: &[Row] = &[
     row(&["a"], "Approve"),
     row(&["Y"], "Approve all of the workspace"),
     row(&["d"], "Deny"),
+    row(&["e"], "Edit the reply, or apply and open the editor"),
     row(&["c"], "Ask for a change"),
-    row(&["e"], "Edit a proposed reply"),
     row(&["n"], "Note on the selected line"),
     row(&["x"], "Discard the line's note"),
     row(&["y"], "Confirm"),

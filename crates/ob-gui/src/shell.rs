@@ -117,6 +117,7 @@ use crate::turns_host::TurnsHost;
 use crate::work_bar::{group_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
+use crate::work_picks::{PickActions, work_picks};
 use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
@@ -535,6 +536,7 @@ impl Shell {
                 file.display()
             )
             .unwrap_or_default();
+            self.notice = Some(format!("editor did not start: {message}"));
             return false;
         }
         let stack = self.editors.entry(workspace.to_owned()).or_default();
@@ -1134,7 +1136,7 @@ impl Shell {
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
                 if self.terminals.has_file(&target.ws, &path) {
-                    self.edit_path(&target.ws, &path, window, cx);
+                    self.edit_path(&target.ws, (&path, None), window, cx);
                 } else {
                     self.notice = Some(format!("{} is no longer there", path.display()));
                     cx.notify();
@@ -1440,6 +1442,14 @@ impl Shell {
             }
             running::Intent::Log(path) => cx.open_with_system(&path),
             running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::Filter(chip) => {
+                self.running.model.filter(chip);
+                self.running.follow();
+            }
+            running::Intent::Sort(column) => {
+                self.running.model.sort_by(column);
+                self.running.follow();
+            }
             running::Intent::AskStop => self.running.model.ask(),
             running::Intent::Cancel => self.running.model.cancel(),
             running::Intent::Confirm => {
@@ -1790,7 +1800,7 @@ impl Shell {
         if self.overlay == Overlay::Proposals {
             window.focus(&self.focus, cx);
             self.take_panel_keyboard();
-            Self::run_proposals_job(self.proposals.reader(), cx);
+            Self::run_proposals_job(self.proposals.reader(), window, cx);
         } else {
             self.focus_tab(window, cx);
         }
@@ -1811,19 +1821,40 @@ impl Shell {
         }
     }
 
-    fn run_proposals_job(job: proposals_host::Job, cx: &Context<'_, Self>) {
-        cx.spawn(async move |this, cx| {
+    fn run_proposals_job(job: proposals_host::Job, window: &Window, cx: &Context<'_, Self>) {
+        cx.spawn_in(window, async move |this, cx| {
             let done = cx
                 .background_executor()
                 .spawn(async move { job.run() })
                 .await;
-            this.update(cx, |shell, cx| {
-                shell.proposals.finish(done);
-                cx.notify();
+            this.update_in(cx, |shell, window, cx| {
+                shell.finish_proposals(done, window, cx);
             })
             .unwrap_or_default();
         })
         .detach();
+    }
+
+    fn workspaces_without_editor(&self) -> HashSet<String> {
+        self.controller
+            .workspaces()
+            .cards()
+            .iter()
+            .filter(|card| self.editors.get(&card.ws).is_none_or(Vec::is_empty))
+            .map(|card| card.ws.clone())
+            .collect()
+    }
+
+    fn finish_proposals(
+        &mut self,
+        done: proposals_host::Done,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(edit) = self.proposals.finish(done) {
+            self.edit_path(&edit.ws, (&edit.path, Some(edit.line)), window, cx);
+        }
+        cx.notify();
     }
 
     /// True when the pane used it.
@@ -1834,9 +1865,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.proposals
+            .set_editable(self.workspaces_without_editor());
         let (outcome, job) = self.proposals.key(key, text);
         if let Some(job) = job {
-            Self::run_proposals_job(job, cx);
+            Self::run_proposals_job(job, window, cx);
         }
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_proposals(window, cx);
@@ -1957,6 +1990,14 @@ impl Shell {
 
     fn start_ticket(&mut self, repo: &str, cx: &mut Context<'_, Self>) {
         self.tabs.work().start_in(repo);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_pick(&mut self, key: &str, repo: &str, cx: &mut Context<'_, Self>) {
+        self.tabs.work().start_pick(key, repo);
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
@@ -2166,6 +2207,14 @@ impl Shell {
             if let Some(sort) = table.sort.filter(|_| table.sort != sort_before) {
                 table_view::reveal_column(&self.perf_scroll.columns, &table.columns, sort.column);
             }
+        }
+        if self.tabs.perf_shown().dashboard().is_some() {
+            self.perf_scroll
+                .rows
+                .scroll_to_item(match self.tabs.perf_shown().section() {
+                    0 => 0,
+                    at => at.saturating_add(1),
+                });
         }
         if self.tabs.perf_shown().window() != window_before {
             self.read_tab(Tab::Perf, cx);
@@ -2980,6 +3029,7 @@ impl Shell {
         } else {
             self.work_rows(cx)
         };
+        let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
         let panel = detail_width.and_then(|width| self.work_panel(width, cx));
         let switches = self.work_switches(cx);
@@ -3010,11 +3060,14 @@ impl Shell {
                         .min_h_0()
                         .child(
                             div()
+                                .flex()
+                                .flex_col()
                                 .flex_1()
                                 .min_w_0()
                                 .h_full()
                                 .overflow_hidden()
-                                .child(table),
+                                .children(picks)
+                                .child(div().flex_1().min_h_0().child(table)),
                         )
                         .children(panel),
                 )
@@ -3133,6 +3186,33 @@ impl Shell {
         }
 
         true
+    }
+
+    fn work_picks_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let picks = self.tabs.work().picks()?;
+        let opener = cx.entity().downgrade();
+        let starter = opener.clone();
+
+        Some(work_picks(
+            picks,
+            &self.theme,
+            PickActions {
+                open: move |key: &str, _: &mut Window, cx: &mut App| {
+                    opener
+                        .update(cx, |shell, cx| {
+                            shell.tabs.work().select_key(key);
+                            shell
+                                .work_scroll
+                                .scroll_to_item(shell.tabs.work().scroll_row());
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                },
+                start: move |key: &str, repo: &str, _: &mut Window, cx: &mut App| {
+                    let _gone = starter.update(cx, |shell, cx| shell.start_pick(key, repo, cx));
+                },
+            },
+        ))
     }
 
     fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -5195,13 +5275,13 @@ impl Shell {
     }
 
     fn edit_workspace(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.edit_path(ws, Path::new("."), window, cx);
+        self.edit_path(ws, (Path::new("."), None), window, cx);
     }
 
     fn edit_path(
         &mut self,
         ws: &str,
-        path: &Path,
+        (path, line): (&Path, Option<u32>),
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -5217,7 +5297,7 @@ impl Shell {
         if full {
             self.diff_column.close_full(ws);
         }
-        let started = self.start_editor(ws, (path, None), window, cx);
+        let started = self.start_editor(ws, (path, line), window, cx);
         if full && started {
             let back = DiffReturn {
                 pane: true,
@@ -6733,6 +6813,64 @@ mod tests {
         let full = shell.update(cx, |shell, _| shell.review_diff.full());
 
         assert_eq!((read, full), (true, true));
+    }
+
+    #[gpui::test]
+    fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-picks-{}.sock", std::process::id()));
+        let _server =
+            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+                shell.toggle_tab(Tab::Work, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let noted = |shell: &mut Shell| {
+            shell
+                .tabs
+                .work()
+                .picks()
+                .map(|found| !found.picks[0].notes.is_empty())
+        };
+        let before = shell.update(cx, |shell, _| noted(shell));
+
+        let button = cx
+            .debug_bounds("work-pick-start-0")
+            .expect("a button")
+            .center();
+        cx.simulate_click(button, gpui::Modifiers::default());
+        cx.run_until_parked();
+        let after = shell.update(cx, |shell, _| noted(shell));
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!((before, after), (Some(false), Some(true)));
     }
 
     #[gpui::test]

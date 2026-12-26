@@ -136,6 +136,7 @@ values! {
     GAUGE_SEGMENT_HEIGHT = 8,
     FILTER_FIELD = 280,
     PERF_NAV = 200,
+    PERF_GRAPH = 140,
     TABLE_NUMBER = 96,
     TABLE_TEXT = 144,
 }
@@ -188,6 +189,11 @@ pub mod graph {
     pub const PAD: f32 = 8.0;
     pub const FADED: f32 = 0.5;
     pub const WHEEL_LINE: f32 = 20.0;
+}
+
+pub mod perf_graph {
+    pub const STROKE: f32 = 1.5;
+    pub const DOT: f32 = 4.0;
 }
 
 pub mod running {

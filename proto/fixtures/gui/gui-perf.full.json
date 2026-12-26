@@ -187,6 +187,17 @@
         "externalWaitMs": 0
       }
     ],
+    "tasks": [
+      {
+        "ws": "alpha",
+        "left": 2,
+        "blocked": 1,
+        "acsMet": 3,
+        "acsSkipped": 1,
+        "acsOpen": 2,
+        "removed": false
+      }
+    ],
     "reclaims": [
       {
         "ws": "beta",
@@ -658,6 +669,10 @@
     "memAvailMinKb": 100,
     "memTotalKb": 16000,
     "lastAt": 900,
+    "lastCpu": 1.5,
+    "lastLoad": 0.5,
+    "lastMemPct": 3,
+    "lastStall": 0,
     "cpu": [
       1.5,
       null

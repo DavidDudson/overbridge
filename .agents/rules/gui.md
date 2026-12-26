@@ -33,6 +33,7 @@ paths:
 - Add a work list column as one `TicketColumn` in `crates/ob-gui-views/src/work_table.rs`; the sort keys, the heads and the drawing in `work_table.rs` of `ob-gui` follow from it.
 - Lay out the work graph in `crates/ob-gui-views/src/work_graph.rs` (nodes, edges, placement) and hold pan and zoom in `graph_view.rs`; `ob-gui` only draws them. A new node fact is an entry in `facts`, a new edge kind an `EdgeKind` variant.
 - Add a field to the selected ticket's panel as a line in `crates/ob-gui-views/src/work_detail.rs`; `ob-gui` only draws the lines.
+- Choose the "Pick up next" suggestions and word their reasons only in `crates/ob-gui-views/src/work_picks.rs`; a new rank reason is a case of `clause`. `ob-gui` only draws them.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top pane and the turns drawer. Alt-M (and the palette entries `Tab: @<name>`) shows an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.
 - Show requests (Alt-R) and proposals (Alt-P) in the side panel beside the pane, never over it. The panel takes the diff column's place, lands on the selected workspace's rows; requests list every workspace's, proposals show one at a time with its position. It wraps its lines, so what is approved is never cut. A title bar button shows only while the selected workspace has one waiting.
 - Draw the requests panel as the picked request's card, its buttons, the queue, then the selected workspace's decisions, program name only (`requests_view.rs`). A button presses the pane's own key. Offer approval only while the whole card is in view.
@@ -54,7 +55,7 @@ paths:
 - Follow an app log on the worker's `applogs` event, never a timer: re-read only the selected app's log and redraw only on a changed tail. Add a fact to the Running screen's app panel as a row of `Entry::facts`.
 - Draw loading and an empty list in ink, never a status colour, which means a failure.
 - Send anything that needs the server through `Actions` or a `TopHost` command, so a down server refuses it. A new card-menu entry that needs it carries `actions::DOWN` as its reason. `server_link.rs` alone holds the connection state.
-- Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it.
+- Show a sortable list with `ob_gui_views::TableState` and draw it with `table_view.rs`. Never sort or track a selection in a renderer, and select by row id so a read keeps it. A list with buttons in its rows (Running) draws its own rows.
 - Add a Perf view's content in `perf_pane.rs` and its list entry in `GROUPS`. A view listing `Perf` rows is an arm of `History` in `perf_history.rs`.
 - Add a More menu entry as a `More` variant and a row in `more_menu.rs`, which the menu, the palette, the leader chord and the shortcuts sheet read. Take what the top pane offers (editor, buttons, cleanup eligibility, button keys) from `GET /view/menu/<ws>`; the GUI never decides it.
 - Resolve a leader key in the window: its own More, header and pane keys first, then the menu's `keys` (`top_keys.rs`); on `i` and `w` a menu link wins. Never post `button-press`; a key with no action posts a notice.

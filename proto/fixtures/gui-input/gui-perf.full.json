@@ -175,6 +175,17 @@
             "wallMs": 9
           }
         ],
+        "tasks": [
+          {
+            "ws": "alpha",
+            "left": 2,
+            "blocked": 1,
+            "acsMet": 3,
+            "acsSkipped": 1,
+            "acsOpen": 2,
+            "removed": false
+          }
+        ],
         "reclaims": [
           {
             "ws": "alpha",
@@ -482,6 +493,10 @@
             "memAvailMinKb": 100,
             "last": {
               "memTotalKb": 16000,
+              "cpu": 1.5,
+              "load1": 0.5,
+              "memUsedPercent": 3,
+              "psiMemory": 0,
               "at": 900
             }
           },

@@ -323,12 +323,26 @@ pub struct PerfIdle {
     pub last_turn_at: Option<Figure>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfTask {
+    pub ws: String,
+    pub left: Figure,
+    pub blocked: Figure,
+    pub acs_met: Figure,
+    pub acs_skipped: Figure,
+    pub acs_open: Figure,
+    pub removed: bool,
+}
+
 /// What the dashboard shows beyond the rows of the other views.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfDashboard {
     pub summary: PerfSummary,
     pub stages: Vec<PerfStage>,
+    #[serde(default)]
+    pub tasks: Vec<PerfTask>,
     pub reclaims: Vec<PerfReclaim>,
     pub prs: Vec<PerfPr>,
     pub cycles: Vec<PerfCycle>,
@@ -447,6 +461,14 @@ pub struct PerfMachine {
     pub mem_avail_min_kb: Figure,
     pub mem_total_kb: Figure,
     pub last_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_cpu: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_load: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_mem_pct: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_stall: Option<Figure>,
     pub cpu: Vec<Option<Figure>>,
     pub mem: Vec<Option<Figure>>,
     pub load: Vec<Option<Figure>>,

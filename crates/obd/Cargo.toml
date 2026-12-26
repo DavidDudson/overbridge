@@ -36,6 +36,7 @@ ob-action = { path = "../ob-action" }
 ob-apps = { path = "../ob-apps" }
 ob-cache = { path = "../ob-cache" }
 ob-checkq = { path = "../ob-checkq" }
+ob-checks = { path = "../ob-checks" }
 ob-cli = { path = "../ob-cli" }
 ob-bindings = { path = "../ob-bindings" }
 ob-bindings-run = { path = "../ob-bindings-run" }
