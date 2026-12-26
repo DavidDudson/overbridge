@@ -81,6 +81,20 @@ pub fn switch_to(wt: &Path, branch: &str, base: &str, limit: Duration) -> Result
     Ok(())
 }
 
+/// Leave `wt` on a detached HEAD, freeing its branch.
+///
+/// # Errors
+/// The `git switch` that failed.
+pub fn detach(wt: &Path, limit: Duration) -> Result<(), GitFailure> {
+    must(
+        None,
+        &["-C", &wt.to_string_lossy(), "switch", "--quiet", "--detach"],
+        limit,
+    )?;
+
+    Ok(())
+}
+
 /// # Errors
 /// The `git fetch` that failed.
 pub fn fetch_pull_head(

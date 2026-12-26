@@ -184,6 +184,7 @@ impl Session {
         let mut replay = inner.scrollback.snapshot();
         if inner.scrollback.dropped() > 0 {
             // wrapped ring: the sequences that set the modes may be gone, so restate them
+            replay.splice(0..0, inner.modes.enter(&replay).iter().copied());
             replay.extend(inner.modes.restore());
         }
 

@@ -21,11 +21,17 @@ fn joined(db: &Connection, sql: &str, params: impl Params) -> Result<Vec<u8>, An
     Ok(out)
 }
 
-pub(crate) fn lines(db: &Connection, dir: &str, ws: &str) -> Result<Vec<u8>, AnalyticsError> {
+pub(crate) fn lines(
+    db: &Connection,
+    dir: &str,
+    ws: &str,
+    since_ts: i64,
+) -> Result<Vec<u8>, AnalyticsError> {
+    // `+rowid` keeps the planner on the (dir, ws, ts) index instead of scanning in rowid order
     joined(
         db,
-        "SELECT line FROM record WHERE dir = ?1 AND ws = ?2 ORDER BY rowid",
-        [dir, ws],
+        "SELECT line FROM record WHERE dir = ?1 AND ws = ?2 AND ts >= ?3 ORDER BY +rowid",
+        rusqlite::params![dir, ws, since_ts],
     )
 }
 
@@ -67,11 +73,11 @@ pub(crate) fn skill_starts(
 }
 
 /// Each arm walks the `(dir, ws, ts)` index.
-pub(crate) fn lines_since(
+pub(crate) fn window(
     db: &Connection,
     dir: &str,
     ws: &str,
-    since: f64,
+    since_ms: i64,
 ) -> Result<Vec<u8>, AnalyticsError> {
     joined(
         db,
@@ -90,6 +96,6 @@ pub(crate) fn lines_since(
             last_before!("'SessionStart', 'SessionEnd'"),
             ") ORDER BY rowid"
         ),
-        rusqlite::params![dir, ws, since],
+        rusqlite::params![dir, ws, since_ms],
     )
 }

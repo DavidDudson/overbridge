@@ -124,7 +124,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
         keys.push(ViewKey::Review);
-        keys.extend([ViewKey::Worklist, ViewKey::Checks]);
+        keys.push(ViewKey::Worklist);
     }
 
     keys
@@ -212,7 +212,7 @@ impl Worker {
         views(self.ws.as_deref())
             .into_iter()
             .all(|key| self.read(key))
-            && (self.ws.is_some() || self.read(ViewKey::Checks))
+            && self.stale(ViewKey::Checks)
     }
 
     /// For the status bar; false once the window is gone.
@@ -247,7 +247,7 @@ impl Worker {
             Update::Changed(name)
                 if matches!(
                     ViewKey::from_changed(&name),
-                    Some(ViewKey::AppsUsage | ViewKey::Stats | ViewKey::Held(_))
+                    Some(ViewKey::AppsUsage | ViewKey::Stats | ViewKey::Checks | ViewKey::Held(_))
                 ) =>
             {
                 ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
@@ -518,8 +518,29 @@ mod tests {
     }
 
     #[test]
-    fn the_workspace_list_watches_the_check_queue() {
-        assert!(watched(None).contains(&ViewKey::Checks));
+    fn a_queue_change_and_a_reload_read_no_check_view() {
+        let (events, arrived) = async_channel::unbounded();
+        let (reads, queued) = mpsc::channel();
+        let sock = PathBuf::from("/nonexistent/s.sock");
+        let worker = Worker {
+            ws: None,
+            section: GuiViewsSection::default(),
+            daemon: Daemon::new(sock.clone(), Duration::from_secs(2)),
+            presser: Daemon::new(sock, Duration::from_secs(2)),
+            events,
+            reads,
+            cut: Cut::default(),
+        };
+
+        assert!(worker.reread(Update::Changed("checks".to_owned())));
+        assert_eq!(queued.try_iter().collect::<Vec<_>>(), []);
+        assert!(worker.reread(Update::Reload));
+
+        assert!(!queued.try_iter().any(|key| key == ViewKey::Checks));
+        let marked = std::iter::from_fn(|| arrived.try_recv().ok())
+            .filter(|event| matches!(event, Event::Stale(ViewKey::Checks)))
+            .count();
+        assert_eq!(marked, 2);
     }
 
     fn settings(pairs: &[(&str, &str)]) -> Settings {

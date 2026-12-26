@@ -54,11 +54,11 @@ impl Logs for Snapshot<'_> {
     }
 
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8> {
-        self.lines_since(dir, ws, 0.0)
+        self.lines_since(dir, ws, 0)
     }
 
-    fn lines_since(&self, dir: &str, ws: &str, since: f64) -> Vec<u8> {
-        self.read(|reader| reader.lines_since(dir, &safe_name(ws), since))
+    fn lines_since(&self, dir: &str, ws: &str, since_ms: i64) -> Vec<u8> {
+        self.read(|reader| reader.window(dir, &safe_name(ws), since_ms))
     }
 
     fn skill_starts(&self, dir: &str, ws: &str) -> Vec<u8> {
@@ -80,7 +80,11 @@ pub(crate) async fn shared(analytics: AnalyticsHandle, body: Vec<u8>, tops: TopS
         return Reply::json(503, &json!({ "error": "history is busy" }));
     }
 
-    let read = move || tokio::task::spawn_blocking(move || answer(&analytics, &body, &tops));
+    let read = move || {
+        tokio::task::spawn_blocking(move || {
+            crate::meter::measure("view", "history", || answer(&analytics, &body, &tops))
+        })
+    };
     let got = reads.get(&key, read, GetOptions::new(0, 0)).await;
     reads.forget(&key);
 

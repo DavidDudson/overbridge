@@ -77,7 +77,7 @@ const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
 const WORK_STATUSES: &[&str] = &["todo", "in-progress", "blocked", "done"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
 const HOOK_NAMES: &[&str] = &["post-add", "post-checkout", "post-pr", "pre-remove"];
-const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects"];
+const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects", "full-suite-recipes"];
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
 const GATE_MODES: &[&str] = &["fail", "warn", "off"];
@@ -517,6 +517,7 @@ fn check_scope(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     pred.unknown_keys(scope, CHECK_SCOPE_KEYS, "check-scope");
     let mode = mode_of(pred, scope, "check-scope", CHECK_SCOPE_MODES);
     let max_projects = pred.positive_int(scope, "max-projects", "check-scope", None);
+    let full_suite = pred.string_list(scope, "full-suite-recipes", "check-scope");
 
     if let Some(mode) = mode {
         put_in(config, &["checkScope", "mode"], mode.into());
@@ -524,6 +525,10 @@ fn check_scope(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
 
     if let Some(max) = max_projects {
         put_in(config, &["checkScope", "maxProjects"], max.into());
+    }
+
+    if let Some(recipes) = full_suite {
+        put_in(config, &["checkScope", "fullSuiteRecipes"], recipes.into());
     }
 }
 

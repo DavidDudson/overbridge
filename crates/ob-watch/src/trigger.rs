@@ -313,7 +313,7 @@ pub fn prompt_for(
         format!("/merge-main ({why}).{mv}{facts} {PUSH_AND_STOP}")
     } else {
         format!(
-            "{why}.{mv} Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them.{facts} {PUSH_AND_STOP}"
+            "{why}.{mv} Read the failing checks once with the `pr_checks` tool and fix them.{facts} {PUSH_AND_STOP}"
         )
     }
 }
@@ -619,7 +619,7 @@ mod tests {
         assert_eq!(
             prompt_for(&[trigger(TriggerKind::Ci, "CI failed")], URL, None, None),
             format!(
-                "overbridge watch: CI failed on {URL}. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Then push and stop."
+                "overbridge watch: CI failed on {URL}. Read the failing checks once with the `pr_checks` tool and fix them. Then push and stop."
             )
         );
     }

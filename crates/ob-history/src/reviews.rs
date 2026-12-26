@@ -6,7 +6,9 @@ use serde_json::{Map, Value};
 
 use crate::num::num;
 use crate::prices::{Prices, usage_cost};
-use crate::record::{Finding, Record, Review, ReviewOutcome, Reviewer, Severity, WsRecords};
+use crate::record::{
+    Finding, Record, Review, ReviewOutcome, Reviewer, Severity, WsRecords, measured_agents,
+};
 
 /// The panels kept in a window's cached view: the newest.
 const REVIEW_CACHE_PANELS: usize = 300;
@@ -35,6 +37,7 @@ struct Agent {
 
 /// One row per agent, from its `subagent` usage record and its start and stop hooks.
 fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
+    let measured = measured_agents(records);
     let mut relevant: Vec<&Record> = records
         .iter()
         .copied()
@@ -75,6 +78,9 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
                 continue;
             }
             let begun = started.remove(agent);
+            if ch.is_phantom_stop(begun.is_some(), &measured) {
+                continue;
+            }
             let slot = *index.entry(agent).or_insert_with(|| {
                 rows.push(Agent {
                     start: None,
@@ -381,6 +387,7 @@ fn reviewer(time: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
     put(&mut meta, "found", severity(&string.found));
     put(&mut meta, "kept", severity(&string.kept));
     put_text(&mut meta, "status", string.status.as_deref());
+    put_text(&mut meta, "reason", string.reason.as_deref());
     for (key, val) in [
         ("startedAt", string.started_at),
         ("endedAt", string.ended_at),
@@ -673,6 +680,17 @@ mod tests {
     }
 
     #[test]
+    fn a_phantom_stop_is_not_an_agent_to_pair_a_reviewer_with() {
+        let owned = records(&[
+            r#"{"kind":"claude","at":100,"event":"SubagentStop","agent":"real","atype":"general-purpose"}"#,
+            r#"{"kind":"claude","at":101,"event":"SubagentStop","agent":"phantom"}"#,
+        ]);
+        let refs: Vec<&Record> = owned.iter().collect();
+        let ends: Vec<f64> = fold_agents(&refs, None).iter().map(|row| row.end).collect();
+        assert_eq!(ends, [100.0]);
+    }
+
+    #[test]
     fn a_rerun_of_a_tree_replaces_the_earlier_panel_and_reused_panels_are_dropped() {
         let panel = |at: u32, status: &str| {
             format!(
@@ -688,6 +706,16 @@ mod tests {
             .map(|val| &val["record"]["at"])
             .collect();
         assert_eq!(ats, [&json!(2)]);
+    }
+
+    #[test]
+    fn a_reviewer_keeps_why_it_has_no_result() {
+        let panel = r#"{"kind":"review","at":10,"own":true,"reviewers":[{"name":"a","inScope":true,"found":{"changeRequested":0,"nit":0,"future":0},"kept":{"changeRequested":0,"nit":0,"future":0},"status":"failed","reason":"no result file"}],"skipped":[]}"#;
+        let got = run(&[panel], 0.0);
+        assert_eq!(
+            got[0]["record"]["reviewers"][0]["reason"],
+            json!("no result file")
+        );
     }
 
     #[test]

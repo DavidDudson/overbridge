@@ -87,6 +87,9 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+tikv-jemallocator.workspace = true
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 ob-gui-views = { path = "../ob-gui-views" }

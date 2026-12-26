@@ -7,7 +7,7 @@ description: 'Approval gate for the kinds of change agent.approvals marks (code 
 
 Some changes are the user's to approve, not yours to apply. You propose them; the user reviews each one; you commit only what they accepted.
 
-Inside a workspace, `agent.approvals` in the root `config.yml` decides which kinds need approval; `overbridge ship prepare` prints them as `approvals`. By default only code comments do. Edit a kind that needs none directly: `propose_add` refuses it. Outside a workspace every change needs approval.
+Inside a workspace, `agent.approvals` in the root `config.yml` decides which kinds need approval; `mcp__overbridge__ship_prepare` prints them as `approvals`. By default only code comments do. Edit a kind that needs none directly: `propose_add` refuses it. Outside a workspace every change needs approval.
 
 ## What goes through it
 
@@ -35,7 +35,7 @@ One proposal per file and topic; several small ones review faster than one large
 
 ## 2. Review
 
-Call `propose_review`. It opens the review in the workspace's diff pane, in place of the diff, and waits. The user sees one proposal at a time, with its place ("2 of 5") and your reason:
+Call `propose_review` without asking first: the review is where the user decides. It opens the review in the workspace's diff pane, in place of the diff, and waits. The user sees one proposal at a time, with its place ("2 of 5") and your reason:
 
 | Key | Does |
 | --- | ---- |

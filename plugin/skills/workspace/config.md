@@ -5,7 +5,7 @@ Each repo can carry an `overbridge.yml` (work-item provider, apps, check command
 - A repo with a `shell` key has a dev shell. Run its tools as `overbridge shell <repo> -- <cmd>` (without the key, the command runs as it is).
 - Run `commands.lint`, `typecheck`, `test` and `build` as `overbridge check <repo> -- <cmd>`. It queues them across workspaces and runs several at once while the CPU and load allow, in the same dev shell.
 - `overbridge app` lists the apps the repo declares. `overbridge app <id> start|stop|restart|status|log` runs them.
-- `overbridge item from-branch` names the work item of the current branch, or prints `null` (exit 0) when the branch names none.
+- `mcp__overbridge__item_from_branch` names the work item of the current branch, or prints `null` (exit 0) when the branch names none.
 - The top panel and sidebar show this state. Do not edit `.overbridge/` under the workspaces root by hand.
 
 ## Check commands

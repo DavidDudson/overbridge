@@ -139,7 +139,20 @@ impl Store {
     /// # Errors
     /// The database cannot be read.
     pub fn lines(&self, dir: &str, ws: &str) -> Result<Vec<u8>, AnalyticsError> {
-        read::lines(&self.db, dir, ws)
+        read::lines(&self.db, dir, ws, i64::MIN)
+    }
+
+    /// The lines stamped at or after `since_ts`, in epoch seconds.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub fn lines_since(
+        &self,
+        dir: &str,
+        ws: &str,
+        since_ts: i64,
+    ) -> Result<Vec<u8>, AnalyticsError> {
+        read::lines(&self.db, dir, ws, since_ts)
     }
 
     /// The lines that start a skill or a session, in the order they were stored.
@@ -155,8 +168,8 @@ impl Store {
     ///
     /// # Errors
     /// The database cannot be read.
-    pub fn lines_since(&self, dir: &str, ws: &str, since: f64) -> Result<Vec<u8>, AnalyticsError> {
-        read::lines_since(&self.db, dir, ws, since)
+    pub fn window(&self, dir: &str, ws: &str, since_ms: i64) -> Result<Vec<u8>, AnalyticsError> {
+        read::window(&self.db, dir, ws, since_ms)
     }
 
     /// # Errors

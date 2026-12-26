@@ -323,6 +323,8 @@ pub(crate) struct Shell {
     top: Option<TopState>,
     /// The panels of a screen that draws none, still fed by their reads.
     parked: Option<TopState>,
+    /// The workspace whose terminal the last frame attached.
+    attached: Option<String>,
     /// Why the workspace list cannot be filled: the server is away, replied badly or was never named.
     list_state: ListState,
     /// How the list's change stream stands, and when it last sent a frame.
@@ -334,6 +336,10 @@ pub(crate) struct Shell {
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
+    /// The focus of an agent pane just replaced, which the next frame hands on.
+    replaced: Option<FocusHandle>,
+    /// Some while a replacement check runs, true when another is owed.
+    reviving: Option<bool>,
     shells: HashSet<String>,
     /// Until the editor exits.
     editors: HashMap<String, Vec<String>>,
@@ -491,10 +497,13 @@ impl Shell {
             bench: None,
             top: None,
             parked: None,
+            attached: None,
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
             terminals,
+            replaced: None,
+            reviving: None,
         }
     }
 
@@ -541,12 +550,7 @@ impl Shell {
     ) -> bool {
         let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
-            writeln!(
-                std::io::stderr(),
-                "ob-gui: editor {}: {message}",
-                file.display()
-            )
-            .unwrap_or_default();
+            log::warn!("editor {}: {message}", file.display());
             self.notice = Some(format!("Editor did not start: {message}"));
             return false;
         }
@@ -638,6 +642,42 @@ impl Shell {
         }
     }
 
+    /// The server says something changed, maybe a new agent under a pane whose own has exited. One check is in flight,
+    /// and a change during it asks for one more.
+    fn revive_agent(&mut self, cx: &Context<'_, Self>) {
+        if let Some(again) = &mut self.reviving {
+            *again = true;
+            return;
+        }
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let Some(check) = self.terminals.replacement_check(&workspace) else {
+            return;
+        };
+        self.reviving = Some(false);
+        cx.spawn(async move |this, cx| {
+            let running = cx.background_executor().spawn(async move { check() }).await;
+            this.update(cx, |shell, cx| shell.finish_revive(&workspace, running, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    fn finish_revive(&mut self, workspace: &str, running: bool, cx: &mut Context<'_, Self>) {
+        let again = self.reviving.take() == Some(true);
+        if running {
+            let id = session_id(workspace, PaneKind::Claude);
+            let focus = self.terminals.focus_handle(&id, cx);
+            if self.terminals.replace_agent(workspace, cx) {
+                self.replaced = focus;
+                cx.notify();
+            }
+        } else if again {
+            self.revive_agent(cx);
+        }
+    }
+
     fn session_of(&mut self, workspace: &str, cx: &mut App) -> String {
         if let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last()) {
             return id.clone();
@@ -654,8 +694,7 @@ impl Shell {
         self.shells.insert(workspace.clone());
         self.focus_tab(window, cx);
         if let Err(message) = self.terminals.resume_in_shell(&workspace) {
-            writeln!(std::io::stderr(), "ob-gui: resume {workspace}: {message}")
-                .unwrap_or_default();
+            log::warn!("resume {workspace}: {message}");
         }
     }
 
@@ -808,6 +847,48 @@ impl Shell {
         self.diff_column.read = Some(workspace.clone());
         self.diffs.ensure(&workspace);
         self.reload_diff(workspace, cx);
+    }
+
+    /// The terminal about to be drawn may have been dropped by the cap. A slot that failed is left to the paths that
+    /// retry it, so a frame never does.
+    fn attach_visible_terminal(&mut self, cx: &mut Context<'_, Self>) {
+        match self.overlay {
+            Overlay::Tab(Tab::Orchestrator) => {
+                if !self.terminals.has(&Terminals::orchestrator_id()) {
+                    self.terminals.ensure_orchestrator(self.daemon.as_ref(), cx);
+                }
+                return;
+            }
+            Overlay::Composer
+                if self
+                    .controller
+                    .workspaces()
+                    .focused()
+                    .is_some_and(|ws| self.composers.contains_key(ws)) =>
+            {
+                return;
+            }
+            Overlay::Review | Overlay::Tab(_) => return,
+            Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {}
+        }
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if self.placement(&workspace) == Placement::Full
+            || self
+                .editors
+                .get(&workspace)
+                .is_some_and(|stack| !stack.is_empty())
+        {
+            return;
+        }
+        let kind = self.kind_of(&workspace);
+        // A move retries a failed attach; a frame on the same workspace does not.
+        let moved = self.attached.as_ref() != Some(&workspace);
+        if moved || !self.terminals.has(&session_id(&workspace, kind)) {
+            self.terminals.ensure(&workspace, kind, cx);
+        }
+        self.attached = Some(workspace);
     }
 
     /// A full pane left open on a workspace whose diff the cap dropped.
@@ -2507,6 +2588,12 @@ impl Shell {
                 }
                 false
             }
+            Event::Stale(ViewKey::Checks) => {
+                if self.open_tab() == Some(Tab::Perf) {
+                    self.read_view(ViewKey::Checks, cx);
+                }
+                false
+            }
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2563,6 +2650,7 @@ impl Shell {
         if self.heading.apply_agent(&view) {
             cx.notify();
         }
+        self.revive_agent(cx);
         self.reload_after_agent(ws, view, cx);
     }
 
@@ -2597,6 +2685,7 @@ impl Shell {
             };
             if failure.is_none() {
                 self.sync_top(cx);
+                self.revive_agent(cx);
             }
             self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
             self.suggest_when_empty(cx);
@@ -2860,26 +2949,16 @@ impl Shell {
     }
 
     fn take_sidebar(&mut self, body: &str, cx: &mut Context<'_, Self>) -> Result<(), String> {
-        let before = self.controller.workspaces().focused().map(str::to_owned);
         let changed = self
             .controller
             .apply_sidebar(body)
             .map_err(|error| format!("bad workspace list: {error}"))?;
         if changed {
             self.forget_unlisted();
-            self.attach_moved_focus(before.as_deref(), cx);
             cx.notify();
         }
 
         Ok(())
-    }
-
-    /// The tab focus moves to may have had its terminal dropped by the cap.
-    fn attach_moved_focus(&mut self, before: Option<&str>, cx: &mut Context<'_, Self>) {
-        let focused = self.controller.workspaces().focused();
-        if let Some(workspace) = focused.filter(|ws| Some(*ws) != before).map(str::to_owned) {
-            self.session_of(&workspace, cx);
-        }
     }
 
     /// Drops what is held for a workspace the list no longer names.
@@ -2908,7 +2987,7 @@ impl Shell {
             return;
         }
         if let ListState::Failed(text) = &state {
-            writeln!(std::io::stderr(), "ob-gui: {text}").unwrap_or_default();
+            log::warn!("{text}");
         }
         self.list_state = state;
         cx.notify();
@@ -5789,6 +5868,7 @@ impl Shell {
         panel_host::settle_panel_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_top(cx);
+        self.attach_visible_terminal(cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -6637,6 +6717,13 @@ impl Render for Shell {
             self.more.open = None;
             cx.defer_in(window, Self::open_more);
         }
+        if self
+            .replaced
+            .take()
+            .is_some_and(|old| old.is_focused(window))
+        {
+            cx.defer_in(window, Self::focus_tab);
+        }
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 
@@ -7226,6 +7313,7 @@ mod tests {
         let held = shell.update(cx, |shell, cx| {
             shell.take_sidebar(SIDEBAR, cx).expect("reads");
             let listed = shell.controller.workspaces().cards()[0].ws.clone();
+            shell.diffs.set_cap(2);
             for ws in [listed.as_str(), "gone"] {
                 shell.shells.insert(ws.to_owned());
                 shell.diffs.ensure(ws);
@@ -7253,17 +7341,107 @@ mod tests {
             .retain(|row| row["ws"] != "ws2");
         let (shell, cx) = bare_shell(cx);
 
-        let started = shell.update(cx, |shell, cx| {
+        shell.update(cx, |shell, cx| {
             shell.take_sidebar(SIDEBAR, cx).expect("reads");
             shell.controller.open_workspace("ws1");
             shell.controller.open_workspace("ws2");
             shell.take_sidebar(&without.to_string(), cx).expect("reads");
+        });
+        cx.run_until_parked();
+        let started = shell.update(cx, |shell, _| {
             let id = session_id("ws1", shell.kind_of("ws1"));
 
             !matches!(shell.terminals.view(&id), Err(message) if message == "Not started")
         });
 
         assert!(started);
+    }
+
+    #[gpui::test]
+    fn an_agent_read_swaps_the_exited_pane_for_its_replacement(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        cx.executor().allow_parking();
+        let root = PathBuf::from("/tmp").join(format!("obg-swap-{}", std::process::id()));
+        std::fs::remove_dir_all(&root).unwrap_or_default();
+        let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Exit]);
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+            shell.terminals.ensure("ws1", PaneKind::Claude, cx);
+        });
+        let begun = Instant::now();
+        while !shell.read_with(cx, |shell, _| shell.terminals.is_over("agent-ws1")) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no exit");
+            cx.run_until_parked();
+            std::thread::yield_now();
+        }
+
+        shell.update(cx, |shell, cx| {
+            let changed = Event::Read(ViewKey::Agent("ws1".to_owned()), Ok("busy".to_owned()));
+            shell.on_event(changed, cx);
+        });
+        cx.run_until_parked();
+
+        assert!(shell.read_with(cx, |shell, _| shell.terminals.type_into("agent-ws1", "")));
+        std::fs::remove_dir_all(&root).expect("removes");
+    }
+
+    #[gpui::test]
+    fn a_focus_move_on_the_orchestrator_screen_attaches_no_workspace_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+        without["workspaces"]
+            .as_array_mut()
+            .expect("rows")
+            .retain(|row| row["ws"] != "ws2");
+        let (shell, cx) = bare_shell(cx);
+
+        shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.controller.open_workspace("ws2");
+            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.take_sidebar(&without.to_string(), cx).expect("reads");
+        });
+        cx.run_until_parked();
+        let attached = shell.update(cx, |shell, _| {
+            let id = session_id("ws1", shell.kind_of("ws1"));
+            shell.terminals.has(&id)
+        });
+
+        assert!(!attached);
+    }
+
+    #[gpui::test]
+    fn a_composer_with_nothing_to_draw_for_the_new_focus_attaches_its_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+        without["workspaces"]
+            .as_array_mut()
+            .expect("rows")
+            .retain(|row| row["ws"] != "ws2");
+        let (shell, cx) = bare_shell(cx);
+
+        shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            shell.controller.open_workspace("ws2");
+            shell.overlay = Overlay::Composer;
+            shell.take_sidebar(&without.to_string(), cx).expect("reads");
+        });
+        cx.run_until_parked();
+        let attached = shell.update(cx, |shell, _| {
+            let id = session_id("ws1", shell.kind_of("ws1"));
+            shell.terminals.has(&id)
+        });
+
+        assert!(attached);
     }
 
     #[gpui::test]

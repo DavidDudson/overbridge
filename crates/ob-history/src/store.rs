@@ -1,5 +1,6 @@
 //! The jsonl stores: one file per workspace, one record per line, read as a stream.
 
+use crate::num;
 use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{BufRead as _, BufReader, ErrorKind};
@@ -120,10 +121,10 @@ pub trait Logs: Sync + std::fmt::Debug {
     fn workspaces(&self, dir: &str) -> Vec<String>;
     fn lines(&self, dir: &str, ws: &str) -> Vec<u8>;
 
-    /// The lines at or after `since` (epoch ms), in file order. It may hold older ones too, so filter what
-    /// must not count; it keeps every older `stage` record, the last older turn and session boundaries and
-    /// the oldest one.
-    fn lines_since(&self, dir: &str, ws: &str, _since: f64) -> Vec<u8> {
+    /// At least every line stamped at or after `since_ms`, in file order; older ones may come too, so
+    /// filter what must not count. An implementation that drops older lines keeps every `stage` record,
+    /// the last turn and session boundaries and the oldest line.
+    fn lines_since(&self, dir: &str, ws: &str, _since_ms: i64) -> Vec<u8> {
         self.lines(dir, ws)
     }
 
@@ -163,7 +164,7 @@ pub fn skill_records(logs: &dyn Logs, ws: &str) -> Vec<Record> {
 /// The records a view over the window from `since` folds, with what [`Logs::lines_since`] keeps before it.
 #[must_use]
 pub fn records_since(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
-    parsed(&logs.lines_since(dir, ws, since - LOOKBACK_MS))
+    parsed(&logs.lines_since(dir, ws, num::to_i64(since - LOOKBACK_MS)))
 }
 
 fn parsed(lines: &[u8]) -> Vec<Record> {
@@ -175,7 +176,7 @@ fn parsed(lines: &[u8]) -> Vec<Record> {
 
 #[must_use]
 pub fn read_records_in(logs: &dyn Logs, dir: &str, ws: &str, since: f64) -> Vec<Record> {
-    let mut records = parsed(&logs.lines_since(dir, ws, since));
+    let mut records = parsed(&logs.lines_since(dir, ws, num::to_i64(since)));
     records.retain(|record| record.at() >= since);
     records
 }
@@ -188,7 +189,7 @@ pub fn for_each_in(
     func: impl FnMut(&Line<'_>),
 ) {
     scan(
-        logs.lines_since(dir, ws, since).as_slice(),
+        logs.lines_since(dir, ws, num::to_i64(since)).as_slice(),
         since,
         needle,
         func,

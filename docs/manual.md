@@ -204,8 +204,9 @@ GitHub cannot reach a loopback port, so nothing arrives until you set up deliver
 
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
 branch's latest run. A PR whose only failures are red there is not nudged (nothing in it can fix them). Of the workspaces
-whose PRs share such a failure, one is routed to fix it (the one already routed, else the lowest PR number; `State.mainFix`),
-and the others are told who has it and to leave it alone.
+whose PRs share such a failure, one is routed to fix it (the one already routed, else the lowest PR number; `State.mainFix`,
+shown by `pr status` as `mainFix`), and the others are told who has it and to leave it alone. The routed one keeps the fix
+while the default branch stays red, also from its fix branch, unless it is gone or iceboxed out of a nudge's reach.
 
 The @prs tab marks watched PRs 👁 and paused ones 💤. Its bottom border shows the watched count and when a
 sidebar last ran the watch tick. On a selected PR, `W` (`overbridge watch wake <owner/repo#n>`) sends its workspace a task
@@ -834,6 +835,10 @@ deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.
 - a `test` or `test:unit` target (nx target or package script), or a vitest or jest run, with
 no `--changed`, `--related`, narrow `--include` glob or spec file path
 - `--skip-nx-cache` or `NX_SKIP_NX_CACHE`
+- `cargo test`, `cargo nextest` or `cargo clippy` with `--workspace` or `--all`; scope with `-p <package>`
+- a `just` recipe named in `full-suite-recipes`
+
+The commands `check --changed` runs itself are not held to these two, so a change that reaches every package still runs.
 
 The scope check reads through env
 prefixes, `sh -c`/`bash -c`, `npx`, `pnpm exec`, `pnpm dlx`, `pnpm nx`, `timeout` and `nice`. The guard and `overbridge check` refuse `npx`, `bunx`, `pnpx`, `pnpm dlx`, `yarn dlx`, `bun x` and `npm exec`: an agent that thinks it needs one must ask the user. The refusal names the
@@ -850,6 +855,7 @@ defaults:
   check-scope:
     mode: enforce      # enforce (default) refuses; warn prints the message and runs the command; off skips the check
     max-projects: 5    # nx run-many -p lists longer than this count as unscoped
+    full-suite-recipes: []    # just recipes that run everything, e.g. [test-all]; default none
 ```
 
 1. **Queue.** Each call writes a ticket in `.overbridge/check-queue/`. Tickets start by priority class (see
@@ -2203,7 +2209,7 @@ theme = "daylight"        # optional: darcula (default), daylight, contrast, or 
 leader = "ctrl-space"     # the window takes the same leader chord as tmux: then a top panel button key presses that button of the open tab; "off" binds none
 ```
 
-In the window, `z` iceboxes the selected workspace (thaws an iceboxed one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The cursor of the focused terminal pane blinks unless `cursor-blink` is `false`; other panes show a hollow one. The window keeps at most `pane-cap` terminal panes and as many diffs (8 by default), dropping the least recently used; the program in a dropped terminal keeps running and is replayed when you return. Editors and diffs with unsent comments stay. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added as a share of the context window, tool calls, checks and diff size; an expanded turn says how much of the window is in use after it. With no context reading for the workspace, both are token counts. Moving the selection to a turn or a file moves a diff that is on screen to it. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
+In the window, `z` iceboxes the selected workspace (thaws an iceboxed one) and `d` then `d` kills it; any other key between the two presses cancels the kill. The cursor of the focused terminal pane blinks unless `cursor-blink` is `false`; other panes show a hollow one. The window keeps at most `pane-cap` terminal panes and as many diffs (1 by default, so only what was last on screen), dropping the least recently used; the program in a dropped terminal keeps running and is replayed when you return. Editors and diffs with unsent comments stay. The widest the list and the tallest the top pane get are `list-width` and `top-height` (pixels) in the `gui-views` section of the root `config.yml`. A window 1100 pixels wide or less caps the expanded list at 272. A line above the agent terminal gives the turn count and the current turn; Alt-N, or a click on it, opens the turns drawer under it with the latest three turns (`a` shows all). Each row has the prompt, time, context added as a share of the context window, tool calls, checks and diff size; an expanded turn says how much of the window is in use after it. With no context reading for the workspace, both are token counts. Moving the selection to a turn or a file moves a diff that is on screen to it. `space` shows a turn's files by repo, `enter` shows the diff, `e` opens the editor, `t` lists category totals, `m` and `c` switch the diff between everything and focused and add context, and `escape` closes. The window does not go under 800x500.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
@@ -2493,9 +2499,9 @@ While paused, held items are served with the reason on stderr and nothing is cal
 is over). Each query asks for `rateLimit { cost remaining resetAt }`; below `low-remaining` points (default 300) only items not held are read
 and held ones are served until the reset. `overbridge server status` shows the calls, points, hits, stale serves and points left under `ghBulk`.
 
-**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view` or `gh pr checks` in one command (also inside `bash -c`) is refused with the exact `overbridge gh` command. A second `gh issue view`, `pr view`, `pr list`, `issue list` or `pr checks` of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
+**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view`, `gh pr checks`, `gh pr diff`, `gh run view` or `gh api` issue and PR reads in one command (also inside `bash -c`) is refused with the command to run instead. A second read of those kinds, `pr list`, `issue list` or `run list`, of the same kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate call is never blocked twice.
 
-`gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded. State is `<meta>/gh-nudge/<ws>.json`. A `gh run view` has no bulk equivalent and is not nudged: run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`), the bulk reads stay on items and PRs.
+`gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded. State is `<meta>/gh-nudge/<ws>.json`. Run and job logs are `overbridge ci logs`'s (`POST /ci/logs`, cached in `<meta>/ci-logs/`); `gh api` reads of other endpoints are not nudged.
 
 The root `config.yml` `gh-bulk` block (root-only; `false` turns the cache and the nudge off) holds the policy, in seconds:
 
@@ -2583,7 +2589,8 @@ show the data as unknown, and after a restart each workspace is unknown until it
 - `r` and the panel's PR actions force a refresh: it is always fetched after the request, behind any fetch already
   running. `OVERBRIDGE_NO_SERVER=1` keeps every caller on its own path and starts nothing.
 - `overbridge server status` shows uptime, the rate-limit state and, per key, hits, misses, whether a fetch is in flight and
-  the last error (`--json` prints the raw `GET /status`). `overbridge server stop` lets the server finish what runs and
+  the last error (`--json` prints the raw `GET /status`, which also has `rssBytes`, the server's resident memory, and
+  `inFlight`, the requests being answered with their age in ms). `overbridge server stop` lets the server finish what runs and
   exits (`--force` kills it); `overbridge server restart` stops it and starts a new one.
 - **One reachable server.** A server checks every 5 s that the pid file still names it and that `server.sock` is still
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
@@ -2615,7 +2622,7 @@ show the data as unknown, and after a restart each workspace is unknown until it
 
   Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/reclaim.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep.
 
-  Each kill or sleep is put in the owning agent's inbox with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
+  Each kill or sleep is put in the owning agent's inbox with the machine's numbers, the command and what to do next: for a check, lint, test, benchmark or build tool, do not rerun it locally: push and use CI (`overbridge pr checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, a stopped one needs nothing from the agent or the user, and a killed one is reported with its command and size in the next reply, with a question only when work cannot go on. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder holding a workspace, such as an nx daemon, a language server, or a dev server that outlived its
   workspace. A folder holds a workspace when it has a worktree, `.claude`, or `.agents`. A folder that such a process
@@ -2633,15 +2640,18 @@ show the data as unknown, and after a restart each workspace is unknown until it
 - **Events.** `GET /events` is a Server-Sent Events stream of changed keys. Panes redraw on it and a hidden pane stops
   polling while it is open; down, the polls and file watches run as before. Idle exit waits while a stream is open.
 - `curl --unix-socket <meta>/server.sock http://x/status` is the same data over HTTP.
+- **What reads.** `overbridge logs` shows a `work` line per pass, perf rebuild, view build and periodic child `overbridge` with
+  its time, bytes read (`read` any read, `disk` from storage) and resident memory, and once a minute an `io` line with
+  the whole process's bytes, the biggest sources and `unmetered`, the bytes no source accounts for, such as those `git` subprocesses read.
 
 ## Review findings
 
 Every review finding is kept with its source, reviewer, file and line, severity and the reviewer's **full recommendation text**, in `<meta>/findings/<ws>.jsonl` (0600). It is a store of its own, apart from `history`, because history never keeps a reviewer's text. Sources: `panel` (each persona and the built-in `code-review`), `coderabbit-cli` (CodeRabbit's CLI as a panel reviewer), `coderabbit` and `copilot` (their PR bots) and `other-bot`. Tables, the overlap matrix and `findings ls` name a panel finding by its persona and an `other-bot` finding by its login; `--source` takes the stored values.
 
 - **Capture.** `review aggregate` stores every finding of the panel, the ones its own filters dropped too (those get a `not-actioned` / `duplicate` or `nitpick-style` decision by `aggregate`). `findings ingest` stores a PR's bot-opened review threads; `pickup` runs it before it replies or resolves. The agent tool `findings_add` takes a finding the threads do not hold; `findings_dispose`, `findings_add`, `findings_link` and `findings_taxonomy` are MCP tools served by the Rust `ob-findings` crate and have no CLI form.
-- **Decisions.** `findings dispose --items '[{"id":..,"outcome":"actioned"|"not-actioned","reason":..,"note":..}]'` records what became of findings (the id is the finding's or its thread's). A not-actioned finding needs a `reason` and a one-line `note`; the call refuses the whole batch otherwise. `findings taxonomy` lists the reasons: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate`, `deferred-followup`, `needs-human` and, as a last resort, `ignored` (its note must say why nothing else fits). `deferred-followup` and `needs-human` do not count as noise; `needs-human` stays undecided. `mob-review`'s apply step and `pickup` call it.
+- **Decisions.** `findings dispose --items '[{"id":..,"outcome":"actioned"|"not-actioned","reason":..,"note":..}]'` records what became of findings (the id is the finding's or its thread's). A not-actioned finding needs a `reason` and a one-line `note`; the call refuses the whole batch otherwise. `findings taxonomy` lists the reasons: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate`, `deferred-followup`, `needs-human`, `left-unfixed` and, as a last resort, `ignored` (its note must say why nothing else fits). `deferred-followup`, `needs-human` and `left-unfixed` do not count as noise; `needs-human` counts as decided, left for the user. `mob-review`'s apply step and `pickup` call it.
 - **Overlap.** Findings of different reviewers in one workspace are one issue when they are on the same file and spot (within 3 lines, then 10, then anywhere in the file) and share enough wording (Jaccard over the summary and the start of the text: 0.1, 0.25, 0.4; 0.5 with no file), or when an agent links them (`findings link`) or gives them a `dedupeKey`.
-- **Stats.** `findings stats` (also appended to `review stats`, and the Perf tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the open count, overlap and unique share, the top reasons, the overlap matrix and the issues raised by several sources, where each persona and each other bot counts as its own source. `findings ls --full` lists each with its text and decision.
+- **Stats.** `findings stats` (also appended to `review stats`, and the Perf tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the left-for-you and open counts (duplicates the aggregate dropped count as overlap, not noise), overlap and unique share, the top reasons, the overlap matrix and the issues raised by several sources, where each persona and each other bot counts as its own source. `findings ls --full` lists each with its text and decision.
 - **Skill.** `audit-history` (reviews mode) reads these and recommends which personas and bots to trim or retune, which rules to change, the repeated false positives and the coverage two sources duplicate.
 
 ## Extending

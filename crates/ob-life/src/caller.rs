@@ -10,7 +10,7 @@ use ob_pty::supervise::read_launcher;
 
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::layout::ORCHESTRATION;
+use crate::layout::is_tab;
 use crate::order::{PS_LIMIT, pid_alive};
 use crate::state::read_state_value;
 
@@ -21,6 +21,8 @@ const MAX_ANCESTORS: usize = 64;
 pub(crate) struct Caller {
     pub(crate) ws: Option<String>,
     pub(crate) agent: bool,
+    /// Whether an orchestration tab's own agent is calling: it has no workspace, so `ws` cannot say so.
+    pub(crate) tab: bool,
     /// Whether stdin is a terminal: an agent's shell has none, and unsetting variables cannot give it one.
     pub(crate) interactive: bool,
 }
@@ -28,9 +30,7 @@ pub(crate) struct Caller {
 impl Caller {
     /// Whether the caller is an orchestration tab, which may act on any workspace.
     pub(crate) fn is_orchestrator(&self) -> bool {
-        self.ws
-            .as_deref()
-            .is_some_and(|ws| ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws))
+        self.tab || self.ws.as_deref().is_some_and(is_tab)
     }
 }
 
@@ -88,9 +88,14 @@ pub(crate) fn current_caller(ctx: &Ctx<'_>) -> Result<Caller, Failure> {
     let from_env = (ctx.var)("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
     let agent = above.is_some() || (ctx.var)("CLAUDECODE").as_deref() == Some("1");
 
+    let ws = above.or(from_env);
+    // a workspace's launcher or name outranks the tab variable, so its agent cannot claim to be a tab
+    let tab = ws.is_none() && (ctx.var)("OVERBRIDGE_TAB").is_some_and(|tab| is_tab(&tab));
+
     Ok(Caller {
-        ws: above.or(from_env),
+        ws,
         agent,
+        tab,
         interactive: std::io::stdin().is_terminal(),
     })
 }

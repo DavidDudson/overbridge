@@ -26,7 +26,7 @@ fn a_window_reads_its_rows_the_stages_before_it_and_the_oldest() {
 
     let read = Store::reader(&db)
         .unwrap()
-        .lines_since("history", "a", 5000.0)
+        .window("history", "a", 5000)
         .unwrap();
 
     assert_eq!(

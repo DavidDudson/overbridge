@@ -43,7 +43,7 @@ impl Default for GuiViewsSection {
             config_timeout: Duration::from(Millis::from(10_000)),
             agent_attach: false,
             cursor_blink: true,
-            pane_cap: 8,
+            pane_cap: 1,
             list_width: 360,
             top_height: 300,
         }
@@ -81,7 +81,7 @@ mod tests {
                 "config-timeout": "10s",
                 "agent-attach": false,
                 "cursor-blink": true,
-                "pane-cap": 8,
+                "pane-cap": 1,
                 "list-width": 360,
                 "top-height": 300,
             })

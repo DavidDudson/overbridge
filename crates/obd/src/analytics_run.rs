@@ -118,6 +118,14 @@ impl AnalyticsHandle {
             .inspect_err(|err| tracing::warn!("analytics read: {err}"))
     }
 
+    pub(crate) fn try_lines_since(&self, dir: &str, ws: &str, since_ts: i64) -> Option<Vec<u8>> {
+        self.lock()
+            .as_ref()?
+            .lines_since(dir, ws, since_ts)
+            .inspect_err(|err| tracing::warn!("analytics read: {err}"))
+            .ok()
+    }
+
     pub(crate) fn caught_up(&self) -> bool {
         catch_up(&self.meta, &mut self.lock())
             .inspect_err(|err| tracing::warn!("analytics: {err}"))
@@ -126,7 +134,9 @@ impl AnalyticsHandle {
 
     pub(crate) fn tick(&self) {
         let handle = self.clone();
-        drop(tokio::task::spawn_blocking(move || handle.ingest()));
+        drop(tokio::task::spawn_blocking(move || {
+            crate::meter::tally("analytics-ingest", || handle.ingest());
+        }));
     }
 
     fn summary(&self) -> Reply {

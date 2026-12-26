@@ -1,13 +1,15 @@
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
     App, Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
     FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString, StrikethroughStyle,
-    Styled as _, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div,
-    fill, px, rgb,
+    KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollEvent, SharedString,
+    StatefulInteractiveElement as _, StrikethroughStyle, Styled as _, Task, TextAlign, TextRun,
+    UTF16Selection, UnderlineStyle, Window, canvas, div, fill, prelude::FluentBuilder as _, px,
+    rgb,
 };
 use ob_gui_api::metrics::{motion, radius, space, text};
 use ob_terminal::{
@@ -157,8 +159,24 @@ pub struct TerminalView {
     pressed: bool,
     /// The key a chord took, whose release the program must not see either.
     chord_key: Option<String>,
+    /// A left press on a link with a modifier that opens it, until its release.
+    link_press: Option<LinkPress>,
+    /// The cell under the pointer while such a modifier is held.
+    pointed: Option<CellPoint>,
     hint: Hint,
     sink: Sink,
+}
+
+struct LinkPress {
+    cell: CellPoint,
+    url: Arc<str>,
+    /// The program and the selection see none of the gesture. Shift is left to select by dragging.
+    taken: bool,
+}
+
+/// Held, they make a left click open the link under it, also in a program that reads the mouse.
+const fn opens_links(modifiers: gpui::Modifiers) -> bool {
+    modifiers.control || modifiers.platform || modifiers.shift
 }
 
 struct Blink {
@@ -182,6 +200,7 @@ impl TerminalView {
                 lines: Vec::new(),
                 cursor: None,
                 selection: Vec::new(),
+                links: Vec::new(),
                 scrollback: ob_terminal::Scrollback {
                     offset: 0,
                     history: 0,
@@ -200,6 +219,8 @@ impl TerminalView {
             pressed_shift: false,
             pressed: false,
             chord_key: None,
+            link_press: None,
+            pointed: None,
             hint: Hint::default(),
             sink: Box::new(sink),
         }
@@ -323,6 +344,72 @@ impl TerminalView {
         )
     }
 
+    fn link_at(&self, cell: CellPoint) -> Option<&Arc<str>> {
+        self.snapshot
+            .links
+            .iter()
+            .find(|link| {
+                link.row == cell.row && (link.start_column..link.end_column).contains(&cell.column)
+            })
+            .map(|link| &link.url)
+    }
+
+    /// The link to underline.
+    fn pointed_link(&self) -> Option<&Arc<str>> {
+        self.pointed.and_then(|cell| self.link_at(cell))
+    }
+
+    fn point(&mut self, cell: Option<CellPoint>, cx: &mut Context<'_, Self>) {
+        let before = self.pointed_link().cloned();
+        self.pointed = cell;
+        if before.as_ref() != self.pointed_link() {
+            cx.notify();
+        }
+    }
+
+    /// True when the event is a link's and goes no further. Opens on a release where the press was.
+    fn link_gesture(
+        &mut self,
+        phase: PointerPhase,
+        (position, modifiers, clicks): (Point<Pixels>, gpui::Modifiers, usize),
+        cx: &App,
+    ) -> bool {
+        let (cell, _) = self.cell_at(position);
+        // `cell_at` clamps, so a position off the grid would name the edge cell
+        let inside = self.bounds.contains(&position);
+        match phase {
+            PointerPhase::Down => {
+                self.link_press = self
+                    .link_at(cell)
+                    .filter(|_| inside && clicks == 1 && opens_links(modifiers))
+                    .map(|url| LinkPress {
+                        cell,
+                        url: Arc::clone(url),
+                        taken: !modifiers.shift,
+                    });
+                self.link_press.as_ref().is_some_and(|press| press.taken)
+            }
+            PointerPhase::Drag => {
+                let taken = self.link_press.as_ref().is_some_and(|press| press.taken);
+                if !taken
+                    && self
+                        .link_press
+                        .as_ref()
+                        .is_some_and(|press| press.cell != cell)
+                {
+                    self.link_press = None;
+                }
+                taken
+            }
+            PointerPhase::Up => self.link_press.take().is_some_and(|press| {
+                if inside && press.cell == cell {
+                    cx.open_url(&press.url);
+                }
+                press.taken
+            }),
+        }
+    }
+
     /// False when the terminal has no use for the key.
     fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind, cx: &App) -> bool {
         // by key alone: control or shift may be let go first
@@ -405,6 +492,15 @@ impl TerminalView {
         cx: &mut Context<'_, Self>,
     ) {
         window.focus(&self.focus, cx);
+        if event.button == MouseButton::Left
+            && self.link_gesture(
+                PointerPhase::Down,
+                (event.position, event.modifiers, event.click_count),
+                cx,
+            )
+        {
+            return;
+        }
         self.pointer(
             (PointerPhase::Down, event.button),
             event.position,
@@ -413,12 +509,16 @@ impl TerminalView {
         );
     }
 
-    fn mouse_up(
-        &mut self,
-        event: &MouseUpEvent,
-        _window: &mut Window,
-        _cx: &mut Context<'_, Self>,
-    ) {
+    fn mouse_up(&mut self, event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<'_, Self>) {
+        if event.button == MouseButton::Left
+            && self.link_gesture(
+                PointerPhase::Up,
+                (event.position, event.modifiers, event.click_count),
+                cx,
+            )
+        {
+            return;
+        }
         self.pointer(
             (PointerPhase::Up, event.button),
             event.position,
@@ -431,8 +531,16 @@ impl TerminalView {
         &mut self,
         event: &MouseMoveEvent,
         _window: &mut Window,
-        _cx: &mut Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) {
+        let inside = self.bounds.contains(&event.position);
+        let cell = (inside && opens_links(event.modifiers)).then(|| self.cell_at(event.position).0);
+        self.point(cell, cx);
+        if event.pressed_button == Some(MouseButton::Left)
+            && self.link_gesture(PointerPhase::Drag, (event.position, event.modifiers, 1), cx)
+        {
+            return;
+        }
         if let Some(button) = event.pressed_button {
             self.pointer(
                 (PointerPhase::Drag, button),
@@ -546,6 +654,27 @@ fn paint_backgrounds(view: &TerminalView, frame: Frame, window: &mut Window) {
             frame.bounds(highlight.row, highlight.start_column, width),
             rgb(palette.selection),
         ));
+    }
+}
+
+/// Underlines every stretch of the link under the pointer.
+fn paint_pointed_link(view: &TerminalView, frame: Frame, window: &mut Window) {
+    let Some(url) = view.pointed_link() else {
+        return;
+    };
+    for link in view.snapshot.links.iter().filter(|link| link.url == *url) {
+        let cells = frame.bounds(
+            link.row,
+            link.start_column,
+            link.end_column.saturating_sub(link.start_column),
+        );
+        let line = rect(
+            f32::from(cells.origin.x),
+            f32::from(cells.origin.y) + frame.cell_height - 2.0,
+            f32::from(cells.size.width),
+            1.0,
+        );
+        window.paint_quad(fill(line, rgb(view.config.palette.foreground)));
     }
 }
 
@@ -724,6 +853,7 @@ fn paint(
             paint_run(view, place, drawn.as_ref().unwrap_or(run), window, cx);
         }
     }
+    paint_pointed_link(view, frame, window);
     if let Some(cursor) = drawn {
         paint_cursor(view, frame, cursor, window);
     }
@@ -742,6 +872,13 @@ impl Render for TerminalView {
             .px(px(f32::from(space::S12)))
             .py(px(f32::from(space::S8)))
             .bg(rgb(self.config.palette.background))
+            .id("terminal")
+            // moves stop arriving off the pane, so the underline is cleared here
+            .on_hover(cx.listener(|this, hovered: &bool, _window, cx| {
+                if !hovered {
+                    this.point(None, cx);
+                }
+            }))
             .track_focus(&self.focus)
             .key_context("Terminal")
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
@@ -770,6 +907,14 @@ impl Render for TerminalView {
             .on_mouse_up(MouseButton::Right, cx.listener(Self::mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_move(cx.listener(Self::mouse_move))
+            // the modifier may go down or up while the pointer rests on a link
+            .on_modifiers_changed(cx.listener(|this, event: &ModifiersChangedEvent, window, cx| {
+                let position = window.mouse_position();
+                let inside = this.bounds.contains(&position);
+                let cell = (inside && opens_links(event.modifiers)).then(|| this.cell_at(position).0);
+                this.point(cell, cx);
+            }))
+            .when(self.pointed_link().is_some(), gpui::Styled::cursor_pointer)
             .on_scroll(cx.listener(Self::scroll))
             .child(
                 canvas(
@@ -923,6 +1068,7 @@ mod tests {
     use std::rc::Rc;
 
     use gpui::{ClipboardItem, Entity, TestAppContext, VisualTestContext, point};
+    use ob_terminal::Link;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -961,6 +1107,95 @@ mod tests {
         });
         cx.run_until_parked();
         (view, seen, cx)
+    }
+
+    #[gpui::test]
+    fn a_click_with_a_modifier_opens_the_link_under_it(cx: &mut TestAppContext) {
+        let (view, seen, cx) = window(cx);
+        let on_link = point(px(40.0), px(30.0));
+        cx.update(|_window, app| {
+            view.update(app, |view, cx| {
+                let mut snapshot = view.snapshot.clone();
+                snapshot.links = vec![Link {
+                    row: 1,
+                    start_column: 0,
+                    end_column: 20,
+                    url: "https://example.com/a".into(),
+                }];
+                view.set_snapshot(snapshot, cx);
+            });
+        });
+        let mut click = |modifiers: gpui::Modifiers| {
+            seen.borrow_mut().clear();
+            cx.simulate_mouse_down(on_link, MouseButton::Left, modifiers);
+            cx.simulate_mouse_up(on_link, MouseButton::Left, modifiers);
+            let sent = gestures(&seen).len();
+            (cx.opened_url(), sent)
+        };
+
+        // a plain click is the program's
+        assert_eq!(click(gpui::Modifiers::none()), (None, 2));
+        // the program never sees a control click
+        assert_eq!(
+            click(gpui::Modifiers::control()),
+            (Some("https://example.com/a".to_owned()), 0)
+        );
+    }
+
+    #[gpui::test]
+    fn a_shift_click_opens_a_link_and_a_shift_drag_off_it_only_selects(cx: &mut TestAppContext) {
+        let (view, seen, cx) = window(cx);
+        let on_link = point(px(40.0), px(30.0));
+        cx.update(|_window, app| {
+            view.update(app, |view, cx| {
+                let mut snapshot = view.snapshot.clone();
+                snapshot.links = vec![Link {
+                    row: 1,
+                    start_column: 0,
+                    end_column: 20,
+                    url: "https://example.com/b".into(),
+                }];
+                view.set_snapshot(snapshot, cx);
+            });
+        });
+        let shift = gpui::Modifiers::shift();
+
+        cx.simulate_mouse_down(on_link, MouseButton::Left, shift);
+        cx.simulate_mouse_move(point(px(40.0), px(90.0)), MouseButton::Left, shift);
+        cx.simulate_mouse_up(on_link, MouseButton::Left, shift);
+        assert_eq!(cx.opened_url(), None);
+
+        seen.borrow_mut().clear();
+        cx.simulate_mouse_down(on_link, MouseButton::Left, shift);
+        cx.simulate_mouse_up(on_link, MouseButton::Left, shift);
+        assert_eq!(cx.opened_url(), Some("https://example.com/b".to_owned()));
+        assert_eq!(
+            gestures(&seen),
+            [(PointerPhase::Down, true), (PointerPhase::Up, true)]
+        );
+    }
+
+    #[gpui::test]
+    fn a_release_off_the_pane_opens_nothing(cx: &mut TestAppContext) {
+        let (view, _seen, cx) = window(cx);
+        cx.update(|_window, app| {
+            view.update(app, |view, cx| {
+                let mut snapshot = view.snapshot.clone();
+                snapshot.links = vec![Link {
+                    row: 0,
+                    start_column: 0,
+                    end_column: 20,
+                    url: "https://example.com/c".into(),
+                }];
+                view.set_snapshot(snapshot, cx);
+            });
+        });
+        let shift = gpui::Modifiers::shift();
+
+        cx.simulate_mouse_down(point(px(40.0), px(12.0)), MouseButton::Left, shift);
+        cx.simulate_mouse_up(point(px(40.0), px(-20.0)), MouseButton::Left, shift);
+
+        assert_eq!(cx.opened_url(), None);
     }
 
     /// Each pointer event's phase and whether it carries Shift.

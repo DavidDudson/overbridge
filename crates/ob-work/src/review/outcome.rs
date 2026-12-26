@@ -1,14 +1,14 @@
 //! `overbridge review outcome <dir> [--fixed ids] [--skipped ids] [--confirmed ids] [--contradicted ids]`:
 //! record what became of the panel's findings.
 //!
-//! Appends a `review-outcome` record to the workspace's history, a disposition per fixed finding to its
-//! findings file, and adds the fixed count to the progress facts.
+//! Appends a `review-outcome` record to the workspace's history, a disposition per fixed or skipped finding
+//! to its findings file, and adds both sets of findings to the progress facts.
 //!
 //! Anything but a plain run (another flag, no workspace, a missing or odd plan or aggregate, an unreported
 //! id, no ids, an unloadable config, an unwritable store) is `overbridge: <message>` and exit 1, before
 //! anything is written where possible.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use ob_cli::Env;
@@ -20,6 +20,9 @@ use crate::{Exit, Io};
 
 /// The note a fixed finding's disposition carries.
 const FIXED_NOTE: &str = "fixed in the mob-review apply step";
+
+/// The note a skipped finding's disposition carries.
+const SKIPPED_NOTE: &str = "left unfixed in the mob-review apply step";
 
 /// The outcome flags in the order the record lists them.
 const OUTCOMES: [(&str, &str); 4] = [
@@ -78,6 +81,27 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
+/// The ids whose newest decision in `file` is not-actioned: the default for a skipped id never replaces
+/// that reason. A missing file has none.
+fn declined(file: &Path) -> BTreeSet<String> {
+    let newest: BTreeMap<String, bool> = ob_fs::read::<Value>(file).map_or_default(|lines| {
+        lines
+            .filter(|line| line.get("kind").and_then(Value::as_str) == Some("disposition"))
+            .filter_map(|line| {
+                let not_actioned =
+                    line.get("outcome").and_then(Value::as_str) == Some("not-actioned");
+
+                Some((line.get("id")?.as_str()?.to_owned(), not_actioned))
+            })
+            .collect()
+    });
+
+    newest
+        .into_iter()
+        .filter_map(|(id, not_actioned)| not_actioned.then_some(id))
+        .collect()
+}
+
 /// `runId` of the saved plan.
 fn run_id(plan: &Value) -> Option<String> {
     let started = plan
@@ -112,6 +136,31 @@ pub(super) fn records(env: &Env, top: &str) -> Option<bool> {
             .and_then(Value::as_bool)
             .unwrap_or(true),
     )
+}
+
+/// Add the `--fixed` and `--skipped` ids to the progress facts. A future finding is not counted as one to fix, so
+/// settling it settles nothing.
+fn settle_facts(meta: &Path, ws: &str, aggregate: &Value, sets: &[Vec<&str>]) -> bool {
+    let future: BTreeSet<&str> = aggregate
+        .get("findings")
+        .and_then(Value::as_array)
+        .map_or_default(|found| {
+            found
+                .iter()
+                .filter(|one| one.get("severity").and_then(Value::as_str) == Some("future"))
+                .filter_map(|one| one.get("id")?.as_str())
+                .collect()
+        });
+    let counted = |slot: usize| -> BTreeSet<&str> {
+        sets.get(slot)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|id| !future.contains(id))
+            .collect()
+    };
+
+    facts::record_settled(meta, ws, &counted(0), &counted(1))
 }
 
 pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
@@ -170,11 +219,13 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return fail(io, "the repo's config does not load");
     };
     let fixed = ask.sets.first().map_or_default(Vec::as_slice);
+    let skipped = ask.sets.get(1).map_or_default(Vec::as_slice);
     let meta = env.meta();
-    let fixed_count = u64::try_from(fixed.iter().collect::<BTreeSet<_>>().len()).unwrap_or(0);
-
-    if fixed_count > 0 && !facts::record_fixed(&meta, ws, fixed_count) {
-        return fail(io, &format!("could not record the fixed findings of {ws}"));
+    if !settle_facts(&meta, ws, &aggregate, &ask.sets) {
+        return fail(
+            io,
+            &format!("could not record the outcomes of {ws}'s findings"),
+        );
     }
 
     if record {
@@ -193,17 +244,23 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 .join(format!("{}.jsonl", safe_name(ws))),
         );
     }
-    let dispositions: Vec<Value> = fixed
+    let store = meta.join("findings");
+    let kept = declined(&writers::file_of(&store, ws));
+    let actioned = fixed.iter().map(|id| {
+        json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "actioned", "note": FIXED_NOTE, "by": "review-outcome" })
+    });
+    let left = skipped
         .iter()
+        .filter(|id| !kept.contains(**id) && !fixed.contains(id))
         .map(|id| {
-            json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "actioned", "note": FIXED_NOTE, "by": "review-outcome" })
-        })
-        .collect();
+            json!({ "kind": "disposition", "at": io.now_ms, "ws": ws, "id": id, "outcome": "not-actioned", "reason": "left-unfixed", "note": SKIPPED_NOTE, "by": "review-outcome" })
+        });
+    let dispositions: Vec<Value> = actioned.chain(left).collect();
 
-    if !append(&meta.join("findings"), ws, &dispositions) {
+    if !append(&store, ws, &dispositions) {
         drop(writeln!(
             io.err,
-            "overbridge review: could not record the fixed findings"
+            "overbridge review: could not record the finding decisions"
         ));
     }
 
