@@ -7,10 +7,10 @@ use std::io;
 use std::path::Path;
 use std::thread;
 
-use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
+use ob_checkq::estimate::{Estimate, eta_slots, eta_summary, queue_etas, read_estimates};
 use ob_checkq::gate::{
-    self, Gate, Machine, decide, effective_cpu_percent, heavy_slot_full, holds_heavy, memory_left,
-    unsettled_load,
+    self, Gate, Machine, decide, effective_cpu_percent, heavy_skips_queue, heavy_slot_full,
+    holds_heavy, memory_left, unsettled_load,
 };
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
@@ -332,6 +332,27 @@ impl fmt::Debug for Env<'_> {
     }
 }
 
+/// Whether a heavy check starts past the queue now, judged on the live tickets and the machine.
+#[must_use]
+pub fn heavy_skips_now(
+    past: Option<Estimate>,
+    me: &Ticket,
+    dir: &Path,
+    settings: &gate::Settings,
+    env: &Env<'_>,
+) -> bool {
+    let (live, _dead) = split_live(read_tickets(dir, &read_overrides(dir)), env.host);
+    let machine = Machine {
+        load1: env.host.load1(),
+        cores: env.host.cores(),
+        cpu_percent: None,
+        memory_available_bytes: env.host.memory_available_bytes(),
+        now_ms: env.clock.now_ms(),
+    };
+
+    heavy_skips_queue(past, me, &live, settings, &machine)
+}
+
 /// Fixed-point formatting; a tie rounds up.
 fn js_fixed(item: f64, digits: usize) -> String {
     let scale = 10_f64.powi(i32::try_from(digits).unwrap_or(0));
@@ -625,7 +646,7 @@ mod tests {
             skip_queue_seconds: 0,
             load_settle_ms: 60_000,
             skip_min_runs: 3,
-            skip_max_peak_bytes: 1 << 30,
+            heavy_skip_queue_seconds: 0,
             heavy_memory_floor_bytes: 0,
         }
     }

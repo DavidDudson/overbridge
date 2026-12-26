@@ -15,9 +15,10 @@ use std::thread::{self, JoinHandle};
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::config::CheckqSection;
 use ob_checkq::estimate::{
-    peak_for, read_estimates, read_peaks, record_peak, record_run_time, recorded_for,
+    forget_run_time, peak_for, read_estimates, read_peaks, record_peak, record_run_time,
+    recorded_for,
 };
-use ob_checkq::gate::{self, Weight, skips_queue};
+use ob_checkq::gate::{self, heavy_skip_limit_ms, skips_queue};
 use ob_checkq::hold::Stamped;
 use ob_checkq::pass::{
     Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,
@@ -236,7 +237,7 @@ fn gate_settings(config: &Value, checkq: &CheckqSection) -> gate::Settings {
         skip_queue_seconds: cq_u64(config, "skipQueueSeconds", 10),
         load_settle_ms: checkq.queue.load_settle_ms(),
         skip_min_runs: checkq.queue.skip_min_runs(),
-        skip_max_peak_bytes: checkq.queue.skip_max_peak_bytes(),
+        heavy_skip_queue_seconds: cq_u64(config, "heavySkipQueueSeconds", 10),
         heavy_memory_floor_bytes: cq_u64(config, "heavyMemoryFloorMb", 0)
             .saturating_mul(1024 * 1024),
     }

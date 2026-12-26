@@ -3,10 +3,10 @@
 use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
-    WaitConfig, Watcher, Weight, Who, check_env, file_name, has_view, is_review, kill_grace_ms,
-    kill_group, peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
-    record_waits, recorded_for, redact_command, refused, skips_queue, supervise, system_clock_ms,
-    usage_report_path, wait_for_start,
+    WaitConfig, Watcher, Who, check_env, file_name, forget_run_time, has_view, heavy_skip_limit_ms,
+    is_review, kill_grace_ms, kill_group, peak_for, queue, read_estimates, read_peaks, record,
+    record_peak, record_run_time, record_waits, recorded_for, redact_command, refused, skips_queue,
+    supervise, system_clock_ms, usage_report_path, wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -136,6 +136,9 @@ impl Session<'_, '_> {
         }
         let usage = finished.and_then(|run| run.usage);
         let now = system_clock_ms();
+        if let Some(started) = started {
+            self.forget_slow_run(started, now);
+        }
         let mut writer = self.waits.borrow().clone();
         if let (None, Some(opt)) = (started, self.open.get()) {
             writer = queue::add_waits(
@@ -159,6 +162,20 @@ impl Session<'_, '_> {
         queue::leave(self.dir, &self.me);
     }
 
+    /// A heavy run that did not pass and ran too long to skip the queue drops the command's quick history.
+    fn forget_slow_run(&self, started: i64, ended: i64) {
+        let plan = self.ctx.plan;
+        let ran = u64::try_from(ended.saturating_sub(started)).unwrap_or_default();
+
+        if plan.heavy && ran >= heavy_skip_limit_ms(&plan.gate) {
+            forget_run_time(
+                self.ctx.meta,
+                &plan.target.repo,
+                &redact_command(&plan.command),
+            );
+        }
+    }
+
     /// Wait for the turn. `Ok(None)` means go; `Ok(Some(_))` is the outcome of a wait that gave up.
     fn wait_turn(
         &self,
@@ -168,17 +185,23 @@ impl Session<'_, '_> {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let shared = &self.watcher.shared;
         let cfg = &plan.gate;
-        let command = redact_command(&plan.command);
-        let estimate = recorded_for(&read_estimates(meta), &plan.target.repo, &command);
-        let weight = if plan.heavy {
-            Weight::Heavy {
-                peak_bytes: peak_for(&read_peaks(meta), &plan.target.repo, &command),
-            }
-        } else {
-            Weight::Light
+        let past = recorded_for(
+            &read_estimates(meta),
+            &plan.target.repo,
+            &redact_command(&plan.command),
+        );
+        let clock = StopClock { stop: shared };
+        let q_env = queue::Env {
+            clock: &clock,
+            host: &SystemHost,
         };
 
-        if skips_queue(estimate, weight, cfg) {
+        let skips = if plan.heavy {
+            queue::heavy_skips_now(past, &self.me, self.dir, cfg, &q_env)
+        } else {
+            skips_queue(past.map(|err| (err.run_ms, err.runs)), cfg)
+        };
+        if skips {
             return Ok(None);
         }
         let wait_cfg = WaitConfig {
@@ -189,11 +212,6 @@ impl Session<'_, '_> {
                 i64::try_from(self.ctx.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
             ),
             redact: redact_command,
-        };
-        let clock = StopClock { stop: shared };
-        let q_env = queue::Env {
-            clock: &clock,
-            host: &SystemHost,
         };
         let outcome = wait_for_start(
             &self.me,
@@ -437,6 +455,8 @@ impl Session<'_, '_> {
                     plan.checkq.history.kept(),
                 );
             }
+        } else {
+            self.forget_slow_run(started, ended);
         }
         queue::leave(self.dir, &self.me);
     }

@@ -31,8 +31,6 @@ checkq:
     load-settle: "1m"
     # Passing runs of the exact command a queue skip needs.
     skip-min-runs: 3
-    # Largest recorded memory peak at which a quick heavy check still skips the queue.
-    skip-max-peak: "1GiB"
 
 # Workspace lifecycle tunables.
 life:

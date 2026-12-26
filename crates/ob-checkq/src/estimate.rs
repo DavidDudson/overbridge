@@ -159,6 +159,15 @@ pub fn record_run_time(dir: &Path, repo: &str, redacted_command: &str, run_ms: u
     .unwrap_or(());
 }
 
+/// Drop a command's run times, so it has to earn its queue skip again. Best effort.
+pub fn forget_run_time(dir: &Path, repo: &str, redacted_command: &str) {
+    let mut store = read_estimates(dir);
+
+    if store.remove(&store_key(repo, redacted_command)).is_some() {
+        write_store(&estimates_file(dir), &store).unwrap_or(());
+    }
+}
+
 /// Seed a missing store from past check runs, oldest first, so estimates work before the next run ends.
 pub fn seed_estimates(dir: &Path, runs: &[(String, String, u64)], kept: usize) {
     if estimates_file(dir).exists() {
@@ -460,6 +469,22 @@ mod tests {
 
         seed_estimates(dir.path(), &[("r".to_owned(), "build".to_owned(), 99)], 20);
         assert_eq!(read_estimates(dir.path()), store(&[5, 7]));
+    }
+
+    #[test]
+    fn a_forgotten_command_has_no_estimate_and_the_others_keep_theirs() {
+        let dir = tempfile::tempdir().unwrap();
+        record_run_time(dir.path(), "r", "build", 10, 20);
+        record_run_time(dir.path(), "r", "lint", 20, 20);
+
+        forget_run_time(dir.path(), "r", "build");
+
+        let left = read_estimates(dir.path());
+        assert_eq!(recorded_for(&left, "r", "build"), None);
+        assert_eq!(
+            recorded_for(&left, "r", "lint").map(|past| past.run_ms),
+            Some(20)
+        );
     }
 
     #[test]
