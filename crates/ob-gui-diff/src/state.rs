@@ -264,6 +264,11 @@ impl DiffState {
     }
 
     #[must_use]
+    pub fn on_gap(&self) -> bool {
+        matches!(self.layout.row(self.cursor), Some(Row::Gap { .. }))
+    }
+
+    #[must_use]
     pub fn on_item(&self) -> bool {
         matches!(self.layout.row(self.cursor), Some(Row::Item { .. }))
     }

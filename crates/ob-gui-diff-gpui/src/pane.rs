@@ -1471,6 +1471,7 @@ impl Pane<AnyElement> for DiffPane {
             && !self.state.on_hidden_file()
             && !self.state.on_thread()
             && !self.state.on_item()
+            && !self.state.on_gap()
         {
             return KeyOutcome::Ignored;
         }
@@ -1999,6 +2000,54 @@ mod tests {
             files,
             head: None,
         }
+    }
+
+    #[test]
+    fn enter_opens_the_lines_a_gap_row_left_out() {
+        let text = " x\n".repeat(20);
+        let diff = format!(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,20 +1,22 @@\n+start\n{text}+end\n"
+        );
+        let files = ob_diff::parse_diff(&diff).expect("diff");
+        let note = FileNote {
+            path: "a.rs".to_owned(),
+            hidden: false,
+            reason: None,
+            same_as: None,
+            items: Vec::new(),
+            source: None,
+            hunks: vec![HunkNote {
+                blocks: vec![
+                    BlockNote {
+                        reason: None,
+                        note: None,
+                    },
+                    BlockNote {
+                        reason: None,
+                        note: None,
+                    },
+                ],
+                item: None,
+            }],
+        };
+        let focus = vec![Some(FileFocus {
+            note,
+            context: 1,
+            relaxed_context: 3,
+        })];
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(files, focus);
+        while !pane.state().on_gap() {
+            let at = pane.state().cursor();
+            key(&mut pane, "j");
+            assert!(pane.state().cursor() > at, "no gap row in the diff");
+        }
+        let before = pane.state().layout().len();
+
+        let outcome = key(&mut pane, "enter");
+
+        assert_eq!(outcome, KeyOutcome::Consumed);
+        assert!(pane.state().layout().len() > before);
     }
 
     #[test]
