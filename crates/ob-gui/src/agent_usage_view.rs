@@ -3,9 +3,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
-    RenderOnce, StatefulInteractiveElement as _, Styled as _, Window, canvas, deferred, div, px,
-    rgb,
+    AnyElement, App, Bounds, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    Pixels, RenderOnce, StatefulInteractiveElement as _, Styled as _, Window, canvas, deferred,
+    div, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -113,7 +113,13 @@ fn graph(found: &UsageGraph, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn panel(detail: &UsageDetail, theme: &Theme, on_usage: &OnUsage, room: f32) -> AnyElement {
+fn panel(
+    detail: &UsageDetail,
+    theme: &Theme,
+    on_usage: &OnUsage,
+    chips: Bounds<Pixels>,
+    room: f32,
+) -> AnyElement {
     let muted = rgb(theme.color(Token::InkMuted).hex());
     let over = Rc::clone(on_usage);
     let away = Rc::clone(on_usage);
@@ -167,7 +173,12 @@ fn panel(detail: &UsageDetail, theme: &Theme, on_usage: &OnUsage, room: f32) -> 
         .typeset(text::LABEL)
         .text_color(rgb(theme.color(Token::Ink).hex()))
         .on_hover(move |entered, window, cx| over(UsageInput::OverPanel(*entered), window, cx))
-        .on_mouse_down_out(move |_, window, cx| away(UsageInput::Away, window, cx))
+        .on_mouse_down_out(move |event, window, cx| {
+            // a press on the chips is `Press`'s
+            if !chips.contains(&event.position) {
+                away(UsageInput::Away, window, cx);
+            }
+        })
         .children(detail.graphs.iter().map(|found| graph(found, theme)))
         .child(div().flex().flex_col().children(processes).children(more))
         .children(subagents)
@@ -207,10 +218,12 @@ impl RenderOnce for UsageChips {
             theme,
             on_usage,
         } = self;
-        let bottom = window.use_keyed_state("agent-usage-bottom", cx, |_, _| 0.0_f32);
+        let bounds = window.use_keyed_state("agent-usage-bounds", cx, |_, _| Bounds::default());
+        let chips_at: Bounds<Pixels> = *bounds.read(cx);
         // the popover scrolls in what is left of the window under the header
-        let room =
-            f32::from(window.viewport_size().height) - *bottom.read(cx) - f32::from(space::S8);
+        let room = f32::from(window.viewport_size().height)
+            - f32::from(chips_at.bottom())
+            - f32::from(space::S8);
         let over = Rc::clone(&on_usage);
         let press = Rc::clone(&on_usage);
         let open = detail.map(|detail| {
@@ -218,7 +231,7 @@ impl RenderOnce for UsageChips {
                 .absolute()
                 .top_full()
                 .right_0()
-                .child(deferred(panel(&detail, &theme, &on_usage, room)))
+                .child(deferred(panel(&detail, &theme, &on_usage, chips_at, room)))
         });
 
         div()
@@ -228,7 +241,7 @@ impl RenderOnce for UsageChips {
             .flex()
             .on_children_prepainted(move |children, _, cx| {
                 if let Some(chips) = children.first() {
-                    bottom.update(cx, |bottom, _| *bottom = f32::from(chips.bottom()));
+                    bounds.update(cx, |bounds, _| *bounds = *chips);
                 }
             })
             .child(
@@ -270,9 +283,21 @@ mod tests {
                 heat: Heat::Normal,
             };
 
+            let detail = UsageDetail {
+                graphs: [Measure::Cpu, Measure::Memory].map(|measure| UsageGraph {
+                    measure,
+                    text: "0".to_owned(),
+                    heat: Heat::Normal,
+                    points: Vec::new(),
+                }),
+                processes: Vec::new(),
+                more: 0,
+                subagents: Vec::new(),
+            };
+
             div().flex().h(px(24.0)).child(UsageChips::new(
                 vec![chip],
-                None,
+                Some(detail),
                 Theme::darcula(),
                 Rc::clone(&self.0),
             ))

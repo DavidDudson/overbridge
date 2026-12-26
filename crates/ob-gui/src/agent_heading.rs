@@ -54,8 +54,10 @@ pub(crate) struct AgentHeading {
     settings: Option<(String, AgentSettings)>,
     /// The workspace whose popover a press holds open.
     pinned: Option<String>,
-    over_chips: bool,
-    over_panel: bool,
+    over_chips: Option<String>,
+    over_panel: Option<String>,
+    /// A press closed it: hovering opens it again only after the pointer leaves the chips.
+    dismissed: bool,
 }
 
 impl AgentHeading {
@@ -90,6 +92,8 @@ impl AgentHeading {
     pub(crate) fn forget(&mut self, shown: Option<&str>) -> bool {
         let before = shown.map(|ws| self.running(ws));
         self.procs = None;
+        self.over_chips = None;
+        self.over_panel = None;
 
         before != shown.map(|ws| self.running(ws))
     }
@@ -97,24 +101,26 @@ impl AgentHeading {
     /// Whether the header changed.
     pub(crate) fn usage_input(&mut self, ws: &str, input: UsageInput) -> bool {
         let before = self.running(ws);
+        let here = |over: bool| over.then(|| ws.to_owned());
         match input {
-            UsageInput::OverChips(over) => self.over_chips = over,
-            UsageInput::OverPanel(over) => self.over_panel = over,
+            UsageInput::OverChips(over) => {
+                self.over_chips = here(over);
+                self.dismissed &= over;
+            }
+            UsageInput::OverPanel(over) => self.over_panel = here(over),
             UsageInput::Press => {
-                self.pinned = match self.pinned.as_deref() {
-                    Some(pinned) if pinned == ws => {
-                        self.over_chips = false;
-                        None
-                    }
-                    _ => Some(ws.to_owned()),
-                };
+                self.dismissed = self.pinned.as_deref() == Some(ws);
+                self.pinned = here(!self.dismissed);
+                if self.dismissed {
+                    self.over_panel = None;
+                }
             }
-            // a press on the chips is outside the popover too, and `Press` answers it
-            UsageInput::Away if !self.over_chips => {
+            UsageInput::Away => {
                 self.pinned = None;
-                self.over_panel = false;
+                self.over_chips = None;
+                self.over_panel = None;
+                self.dismissed = false;
             }
-            UsageInput::Away => {}
         }
 
         before != self.running(ws)
@@ -141,7 +147,10 @@ impl AgentHeading {
                     .find(|group| group.kind == ProcKind::Workspace && group.name == ws)
             });
 
-        let open = self.over_chips || self.over_panel || self.pinned.as_deref() == Some(ws);
+        let is_here = |held: &Option<String>| held.as_deref() == Some(ws);
+        let open = is_here(&self.pinned)
+            || is_here(&self.over_panel)
+            || (is_here(&self.over_chips) && !self.dismissed);
 
         group.map_or_else(Running::default, |group| Running {
             chips: usage_chips(group),
@@ -311,11 +320,16 @@ mod tests {
             (OverPanel(false), false),
             (OverChips(true), true),
             (Press, true),
-            (Away, true),
             (OverChips(false), true),
             (Away, false),
+            (OverChips(true), true),
             (Press, true),
             (Press, false),
+            (Press, true),
+            (Press, false),
+            (OverChips(false), false),
+            (OverChips(true), true),
+            (Away, false),
         ];
         for (at, (input, open)) in steps.into_iter().enumerate() {
             heading.usage_input("w1", input);
