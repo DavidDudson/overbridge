@@ -5341,7 +5341,7 @@ impl Shell {
                 .of(
                     ws,
                     card.map_or(&[], |card| &card.claims),
-                    card.and_then(|card| card.face.context),
+                    card.map(|card| &card.face),
                 )
                 .element(&self.theme, self.picker_button(ws, cx))
         } else {

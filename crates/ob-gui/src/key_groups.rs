@@ -599,6 +599,26 @@ mod tests {
         move |key| pane().key(key) == KeyOutcome::Consumed
     }
 
+    fn consumes_once<V>(mut pane: Box<dyn Pane<V>>, key: &Key) -> bool {
+        pane.key(key) == KeyOutcome::Consumed
+    }
+
+    fn perf_taken() -> BTreeSet<String> {
+        let showing = |view| {
+            move |key: &Key| {
+                let mut pane = PerfPane::default();
+                pane.show(view);
+                consumes_once(Box::new(pane), key)
+            }
+        };
+        taken(true, consumes(|| Box::new(PerfPane::default())))
+            .into_iter()
+            .chain(taken(false, showing(PerfView::Checks)))
+            .chain(taken(false, showing(PerfView::Commands)))
+            .chain(["y", "n"].map(str::to_owned))
+            .collect()
+    }
+
     #[test]
     fn a_pane_has_a_row_for_each_key_it_takes_and_no_other() {
         let cases = [
@@ -632,29 +652,7 @@ mod tests {
                     Running::default().key(key).0 == KeyOutcome::Consumed
                 }),
             ),
-            (
-                Place::Perf,
-                taken(true, consumes(|| Box::new(PerfPane::default())))
-                    .into_iter()
-                    .chain(taken(
-                        false,
-                        consumes(|| {
-                            let mut pane = PerfPane::default();
-                            pane.show(PerfView::Checks);
-                            Box::new(pane)
-                        }),
-                    ))
-                    .chain(taken(
-                        false,
-                        consumes(|| {
-                            let mut pane = PerfPane::default();
-                            pane.show(PerfView::Commands);
-                            Box::new(pane)
-                        }),
-                    ))
-                    .chain(["y", "n"].map(str::to_owned))
-                    .collect(),
-            ),
+            (Place::Perf, perf_taken()),
             (
                 Place::Checks,
                 taken(true, |key| {

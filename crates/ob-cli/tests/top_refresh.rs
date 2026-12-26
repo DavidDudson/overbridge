@@ -417,6 +417,7 @@ fn a_refresh_records_each_claimed_pr_in_the_outcome_record() {
         gh: &gh,
         worklist: &|| None,
         held: &|_| None,
+        shared: Shared::NONE,
     };
 
     let cache = read(&env, &["--ws", "merged"], &ports).unwrap().cache;

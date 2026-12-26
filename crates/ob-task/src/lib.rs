@@ -331,6 +331,21 @@ pub fn counts_of(rows: &[Value]) -> Option<TaskCounts> {
     (!tasks.is_empty()).then(|| counts(&status("", &tasks)))
 }
 
+/// Tasks resolved `done`, acceptance criteria aside; None when no row reads.
+#[must_use]
+pub fn done_of(rows: &[Value]) -> Option<u64> {
+    let mut tasks = rows
+        .iter()
+        .filter_map(|row| Task::deserialize(row).ok())
+        .peekable();
+    tasks.peek()?;
+    let done = tasks
+        .filter(|task| task.kind != TaskKind::Ac && result_of(task) == Some(&TaskResult::Done))
+        .count();
+
+    Some(u64::try_from(done).unwrap_or(u64::MAX))
+}
+
 /// `3 left · 1 blocked · AC 2/5` without the zero parts, empty when all are zero. A skipped AC is out of the total.
 #[must_use]
 pub fn counts_text(counts: &TaskCounts) -> String {

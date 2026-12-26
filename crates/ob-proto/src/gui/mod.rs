@@ -754,6 +754,9 @@ pub struct SidebarRow {
     /// The workspace's task counts; absent with no task list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<TaskCounts>,
+    /// Tasks resolved done, acceptance criteria aside; absent with no task list.
+    #[serde(default, rename = "tasksDone", skip_serializing_if = "Option::is_none")]
+    pub tasks_done: Option<u64>,
     /// Why the last removal failed, until the next one begins.
     #[serde(
         default,

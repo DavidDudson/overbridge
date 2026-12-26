@@ -186,6 +186,28 @@ fn counts_read_as_one_line(#[case] rows: Vec<Value>, #[case] want: Option<&str>)
 }
 
 #[rstest]
+#[case::no_tasks(vec![], None)]
+#[case::unreadable_only(vec![serde_json::json!({ "id": "x" })], None)]
+#[case::only_done_tasks_count(
+    vec![
+        row(1, "task", None),
+        row(2, "task", Some("done")),
+        row(3, "commit", Some("done")),
+        row(4, "task", Some("skipped")),
+        row(5, "task", Some("obsolete")),
+        row(6, "task", Some("blocked")),
+        row(7, "ac", Some("done")),
+    ],
+    Some(2)
+)]
+fn done_tasks_leave_out_criteria_and_dropped_ones(
+    #[case] rows: Vec<Value>,
+    #[case] want: Option<u64>,
+) {
+    assert_eq!(done_of(&rows), want);
+}
+
+#[rstest]
 #[case::open(None, true)]
 #[case::done(Some(TaskResult::Done), true)]
 #[case::failed(Some(TaskResult::Failed), false)]
