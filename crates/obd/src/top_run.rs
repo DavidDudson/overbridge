@@ -175,10 +175,11 @@ impl Inner {
         if force {
             cmd.arg("--force");
         }
-        let child = cmd
+        let started = std::time::Instant::now();
+        let child = crate::meter::ask(&mut cmd)
             .spawn()
             .map_err(|err| format!("could not start {}: {err}", self.program.to_string_lossy()))?;
-        let out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
+        let mut out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
             .await
             .map_err(|_late| {
                 format!(
@@ -188,6 +189,7 @@ impl Inner {
             })?
             .map_err(|err| format!("refresh of {ws} could not finish: {err}"))?;
 
+        crate::meter::child("top refresh", started, &mut out.stderr);
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
 

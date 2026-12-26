@@ -202,8 +202,12 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
     if let Some(dir) = &candidate.worktree {
         cmd.arg("--worktree").arg(dir);
     }
-    let said = match tokio::time::timeout(CHILD_LIMIT, cmd.output()).await {
-        Ok(Ok(out)) => String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+    let started = Instant::now();
+    let said = match tokio::time::timeout(CHILD_LIMIT, crate::meter::ask(&mut cmd).output()).await {
+        Ok(Ok(mut out)) => {
+            crate::meter::child("prs act automerge", started, &mut out.stderr);
+            String::from_utf8_lossy(&out.stderr).trim().to_owned()
+        }
         Ok(Err(err)) => format!("could not start: {err}"),
         Err(_late) => "timed out".to_owned(),
     };
