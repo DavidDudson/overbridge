@@ -29,6 +29,10 @@ mcp__overbridge__armada_rm [orchestrator]       overbridge armada rm
 mcp__overbridge__armada_tick [orchestrator]     overbridge armada tick
 mcp__overbridge__armada_blocked [workspace]     overbridge armada blocked
 mcp__overbridge__tab [orchestrator]             overbridge tab
+mcp__overbridge__thaw [orchestrator]            overbridge thaw
+mcp__overbridge__relaunch [orchestrator]        overbridge relaunch
+mcp__overbridge__icebox [orchestrator]          overbridge icebox
+mcp__overbridge__model [orchestrator]           overbridge model
 mcp__overbridge__rm [orchestrator]              overbridge rm
 mcp__overbridge__cleanup [orchestrator]         overbridge cleanup
 mcp__overbridge__branches_prune [orchestrator]  overbridge branches prune
