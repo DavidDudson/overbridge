@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 11] = [
+const WATCHED_DIRS: [&str; 12] = [
     "",
     "agent",
     "diff-panel",
@@ -21,6 +21,7 @@ const WATCHED_DIRS: [&str; 11] = [
     "propose",
     "requests",
     "review-held",
+    "review-progress",
     "top",
     "turn",
 ];
@@ -108,6 +109,7 @@ fn keys_for_change(dir: &str, name: &str) -> Vec<String> {
                 .chain(held)
                 .collect()
         }),
+        "review-progress" => keys_for_change("review-held", name),
         "diff-panel" => name
             .strip_suffix(".json")
             .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))
@@ -124,6 +126,14 @@ fn keys_in(meta: &Path, dir: &str, name: &str) -> Vec<String> {
     let mut keys = keys_for_change(dir, name);
     if dir.is_empty() && name == "state.json" {
         keys.extend(agent_views(meta));
+    }
+    if dir == "agent"
+        && let Some(stem) = name.strip_suffix(".json")
+        && let ws = stem.strip_suffix(".turn").unwrap_or(stem)
+        && let file = format!("{ws}.json")
+        && meta.join("review-progress").join(&file).is_file()
+    {
+        keys.extend(keys_for_change("review-held", &file));
     }
 
     keys
@@ -481,6 +491,27 @@ mod tests {
         #[case] keys: &[&str],
     ) {
         assert_eq!(keys_for_change(dir, name), keys);
+    }
+
+    #[test]
+    fn an_agent_write_rereads_the_review_while_its_panel_runs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("review-progress")).expect("folder");
+        std::fs::write(dir.path().join("review-progress/ws1.json"), "{}").expect("write");
+
+        assert_eq!(
+            keys_in(dir.path(), "agent", "ws1.json"),
+            ["agent:ws1", "sidebar", "prs:reviews", "held:ws1"]
+        );
+        std::fs::write(dir.path().join("review-progress/review-a.b-1.json"), "{}").expect("write");
+        assert_eq!(
+            keys_in(dir.path(), "agent", "review-a.b-1.turn.json"),
+            ["prs:reviews", "held:review-a.b-1"]
+        );
+        assert_eq!(
+            keys_in(dir.path(), "agent", "ws2.json"),
+            ["agent:ws2", "sidebar"]
+        );
     }
 
     #[test]

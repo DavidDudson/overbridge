@@ -15,11 +15,11 @@ ob-decor = { path = "../ob-decor" }
 ob-pane = { path = "../ob-pane" }
 ob-termtext = { path = "../ob-termtext" }
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
 rstest.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

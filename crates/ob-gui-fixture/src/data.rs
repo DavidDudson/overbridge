@@ -380,7 +380,7 @@ fn serve(views: &Views) -> Table {
         set(
             first,
             "review",
-            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2}),
+            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2, "look": 1}),
         );
     }
     put("/view/prs/reviews".to_owned(), &reviews);
