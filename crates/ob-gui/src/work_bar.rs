@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px,
+};
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::{size, space};
@@ -38,7 +40,7 @@ pub(crate) fn work_bar(
     chips: [ChipState; 8],
     filter: &Entity<InputState>,
     theme: &Theme,
-    switches: Vec<SegmentedControl>,
+    switches: Vec<AnyElement>,
     toggle: impl Fn(Chip, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let toggle = Rc::new(toggle);

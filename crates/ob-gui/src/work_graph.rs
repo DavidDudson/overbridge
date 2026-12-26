@@ -279,7 +279,7 @@ fn legend(theme: &Theme) -> Div {
         .children(keys)
 }
 
-fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
+pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let centre = (view.viewport().0 / 2.0, view.viewport().1 / 2.0);
     let button = |label: &'static str, hint: &'static str, send: GraphInput| {
@@ -291,9 +291,6 @@ fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
     };
 
     div()
-        .absolute()
-        .right(px(PAD))
-        .bottom(px(PAD))
         .flex()
         .items_center()
         .gap(px(f32::from(space::S6)))
@@ -367,6 +364,5 @@ pub(crate) fn work_graph(
         .child(lines)
         .children(nodes)
         .child(legend(theme))
-        .child(controls(theme, &view, input))
         .into_any_element()
 }

@@ -116,7 +116,7 @@ use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::work_bar::{group_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
-use crate::work_graph::{GraphInput, OnInput, work_graph};
+use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
@@ -3022,21 +3022,37 @@ impl Shell {
         )
     }
 
-    fn work_switches(&mut self, cx: &Context<'_, Self>) -> Vec<SegmentedControl> {
+    fn graph_sender(cx: &Context<'_, Self>) -> OnInput {
+        let shell = cx.entity().downgrade();
+
+        Rc::new(move |input, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, cx));
+        })
+    }
+
+    fn work_switches(&mut self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let viewer = cx.entity().downgrade();
         let grouper = viewer.clone();
         let graph = self.tabs.work().graph_on();
-        let mut switches = vec![view_switch(graph, &self.theme, move |graph, _, cx| {
-            let _gone = viewer.update(cx, |shell, cx| {
-                shell.tabs.work().set_graph(graph);
-                cx.notify();
-            });
-        })];
-        if !graph {
+        let mut switches = vec![
+            view_switch(graph, &self.theme, move |graph, _, cx| {
+                let _gone = viewer.update(cx, |shell, cx| {
+                    shell.tabs.work().set_graph(graph);
+                    cx.notify();
+                });
+            })
+            .into_any_element(),
+        ];
+        if graph {
+            let view = *self.tabs.work().graph_view();
+            let input = Self::graph_sender(cx);
+            switches.push(controls(&self.theme, &view, &input).into_any_element());
+        } else {
             let by_epic = self.tabs.work().by_epic();
-            switches.push(group_switch(by_epic, &self.theme, move |by_epic, _, cx| {
+            let grouping = group_switch(by_epic, &self.theme, move |by_epic, _, cx| {
                 let _gone = grouper.update(cx, |shell, cx| shell.group_work(by_epic, cx));
-            }));
+            });
+            switches.push(grouping.into_any_element());
         }
 
         switches
@@ -3046,10 +3062,7 @@ impl Shell {
         let Some(graph) = self.tabs.work().graph() else {
             return self.work_rows(cx);
         };
-        let shell = cx.entity().downgrade();
-        let input: OnInput = Rc::new(move |input, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, cx));
-        });
+        let input = Self::graph_sender(cx);
 
         work_graph(graph, *self.tabs.work().graph_view(), &self.theme, &input)
     }
