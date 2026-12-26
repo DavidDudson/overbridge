@@ -146,6 +146,7 @@ fn every_case_is_what_the_typescript_command_did() -> Res<()> {
             meta: &meta,
             name: None,
             now_ms: NOW_MS,
+            alive: |_| false,
         };
 
         let reply = run(&case.args, &env);
@@ -203,6 +204,7 @@ fn ready_is_refused_where_no_local_review_is_needed() -> Res<()> {
         meta: &meta,
         name: None,
         now_ms: NOW_MS,
+        alive: |_| false,
     };
     let args = ["local-review", "ready", "--summary", "s", "--ws", "w"].map(str::to_owned);
 
@@ -236,13 +238,14 @@ fn status_and_ready_name_why_a_marked_workspace_is_not_listed() -> Res<()> {
         meta: &meta,
         name: Some("w"),
         now_ms: NOW_MS,
+        alive: |_| false,
     };
     let said = |args: &[&str]| {
         run(
             &args.iter().map(|&word| word.to_owned()).collect::<Vec<_>>(),
             &env,
         )
-        .stderr
+        .stdout
     };
 
     assert_eq!(

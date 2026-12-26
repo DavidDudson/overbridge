@@ -206,6 +206,7 @@ impl Host for Real<'_> {
                     meta: &self.env.meta(),
                     name: self.env.name.as_deref(),
                     now_ms: self.now(),
+                    alive: ob_view::read::pid_alive,
                 };
                 let argv: Vec<String> = ["local-review", "clear", "--ws", ws]
                     .iter()

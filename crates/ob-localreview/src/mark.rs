@@ -223,7 +223,7 @@ fn unlisted(env: &Env<'_>, git: &impl GitRead, name: &str) -> Result<Option<Unli
         .ok_or_else(|| no_workspace(name))?;
     let probe = Probe {
         now_ms: env.now_ms,
-        alive: &ob_view::read::pid_alive,
+        alive: &env.alive,
         head_of: &|ws, repo| git.head_sha(&worktree(env, ws, repo)),
     };
 
