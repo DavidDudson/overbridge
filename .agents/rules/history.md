@@ -13,6 +13,7 @@ paths:
 - Deny `as_conversions` and `wildcard_enum_match_arm` in `ob-history`. Cast through the checked helpers in `num.rs`. Print numbers the way JavaScript does.
 - Keep output byte-identical to the goldens in `crates/ob-history/tests/golden` (`views`, `edge`, `rec`, `idle`, `perf`, `claimed`, `export`). Change a golden only with a deliberate output change, by hand or re-recorded from `ob history`; never edit output to fit a golden.
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
+- Read a windowed view through `Logs::lines_since` (`store::records_since`); a fold that looks further back than `LOOKBACK_MS`, a `stage` record or the oldest row asks for that reach itself.
 - Make `serve_cli` always answer `Served { code, out, err }`. Print usage errors, unknown flags and unreadable files as `overbridge: <message>` on stderr with exit 1.
 - Keep `links.rs` free of `gh` lookups outside the online export. Bound every `gh` call (`run_gh`, 30 s). A failing `gh` keeps the snapshot's earlier value.
 - Write `export` by tmp and rename, mode 0600 (folder 0700). Never write the perf views to disk. `ob-history perf` takes its prices, links, working hours and claims from the `--deps` file; keep `tests/perf_golden.rs` green.

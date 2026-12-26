@@ -18,6 +18,7 @@ const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
     "heavy-threads",
     "heavy-memory-mb",
     "heavy-memory-floor-mb",
+    "heavy-skip-queue-seconds",
 ];
 
 /// Mappings merge key by key, anything else (lists included) replaces, and a `null` in `over` removes the key.

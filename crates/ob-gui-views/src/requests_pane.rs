@@ -34,10 +34,7 @@ fn note_rows(text: &str) -> Vec<ViewLine> {
         })
         .collect();
 
-    rows.push(ViewLine::plain(
-        "enter denies with this note, esc goes back",
-        Token::InkMuted,
-    ));
+    rows.push(ViewLine::plain("Deny with this note", Token::InkMuted));
     rows
 }
 
@@ -121,7 +118,7 @@ fn confirm_text(row: &RequestRow, choice: Choice) -> String {
         }
     };
 
-    format!("{what}? y confirms, esc cancels")
+    format!("{what}?")
 }
 
 fn status_text(row: &RequestRow, now_ms: u64) -> String {
@@ -843,7 +840,7 @@ mod tests {
             [
                 format!("deny> {}", "a".repeat(60)),
                 "      end█".to_owned(),
-                "enter denies with this note, esc goes back".to_owned(),
+                "Deny with this note".to_owned(),
             ]
         );
     }
@@ -956,7 +953,7 @@ mod tests {
                 "origin     clean turn",
                 "status     pending, expires in 1s, timeout 60s",
                 "request    abcd",
-                "Run exactly as shown? y confirms, esc cancels",
+                "Run exactly as shown?",
                 "Queue",
                 "ws1ls",
             ]

@@ -46,8 +46,8 @@ The command computes medians, changes, charts and the report: write raw runs, ne
 
 ## Check
 
-```sh
-overbridge pr receipts <repo> <scratch>/receipts.json --check
+```text
+mcp__overbridge__pr_receipts {"repo": "<repo>", "manifest": "<scratch>/receipts.json", "check": true}
 ```
 
 Every entry needs its own evidence. Two entries with the same files, and a `before` identical to its `after`, are gaps: files are compared by content, so a renamed copy counts. Capture the state each entry names.

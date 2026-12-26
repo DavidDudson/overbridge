@@ -181,12 +181,16 @@ fn array(val: Value) -> Vec<Value> {
     }
 }
 
-/// One workspace's records, or every workspace's.
-fn read(env: &Env<'_>, ws: Option<&str>) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
+/// One workspace's records, or every workspace's, for the window from `since`.
+fn read(
+    env: &Env<'_>,
+    ws: Option<&str>,
+    since: f64,
+) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     ws.map_or_else(
-        || perf::read_all(env.logs, "history"),
+        || perf::read_all(env.logs, "history", since),
         |ws| {
-            let records = store::read_records_in(env.logs, "history", ws, 0.0);
+            let records = store::records_since(env.logs, "history", ws, since);
             Ok(vec![(ws.to_owned(), records)])
         },
     )
@@ -353,7 +357,7 @@ fn by_asks(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
 
 /// `--by errors`: the internal errors the engine recorded, one row per fingerprint.
 fn by_errors(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
-    let records = store::read_records_in(env.logs, "engine-errors", "@engine", 0.0);
+    let records = store::read_records_in(env.logs, "engine-errors", "@engine", since);
     let mut rows = array(reclaims::errors(&records, since));
     let mut out = Printed::default();
     if opts.json {
@@ -479,7 +483,7 @@ pub fn review_stats(
 ) -> Result<String, HistoryError> {
     let dir = meta.join("history");
     let all = window.ws.map_or_else(
-        || perf::read_all(&Files(meta), "history"),
+        || perf::read_all(&Files(meta), "history", 0.0),
         |ws| Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
     )?;
     let since = window.days.mul_add(-86_400_000.0, window.now);
@@ -494,7 +498,7 @@ pub fn review_stats(
 
 /// `--by usage` and `--by machine`: every workspace's memory and CPU, or the whole machine, and Claude's limits.
 fn by_usage(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
-    let series = series::read_from(env.logs, "usage-history");
+    let series = series::read_from(env.logs, "usage-history", since);
     let gap = env
         .deps
         .map_or(DEFAULT_USAGE_GAP_MS, |data| data.usage_gap_ms);
@@ -741,7 +745,7 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     if matches!(by, Some("usage" | "machine")) {
         return Ok(Ran::Printed(by_usage(opts, env, since)));
     }
-    let all = read(env, opts.ws.as_deref())?;
+    let all = read(env, opts.ws.as_deref(), since)?;
     if by == Some("prs") {
         return Ok(Ran::Printed(by_prs(opts, env, &all, since)));
     }

@@ -26,6 +26,7 @@ mod diff_column;
 mod diffs;
 mod disconnected_banner;
 mod empty_state;
+mod error_log;
 mod fleet;
 mod fleet_tree;
 mod fonts;
@@ -88,6 +89,8 @@ mod tabs;
 mod terminals;
 #[cfg(test)]
 mod test_obd;
+#[cfg(test)]
+mod test_ptyd;
 mod theme_file;
 mod thread;
 mod title_bar;

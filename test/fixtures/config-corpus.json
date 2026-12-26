@@ -3233,7 +3233,7 @@
     "kind": "repo",
     "yaml": "check-queue: 5\n",
     "expect": {
-      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, priority, priority-rules"
+      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, heavy-skip-queue-seconds, priority, priority-rules"
     }
   },
   {
@@ -52768,7 +52768,7 @@
     "kind": "repo",
     "yaml": "{\"check-queue\":5}",
     "expect": {
-      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, priority, priority-rules"
+      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, heavy-skip-queue-seconds, priority, priority-rules"
     }
   },
   {
@@ -54545,6 +54545,125 @@
             }
           ],
           "heavyMemoryFloorMb": 100
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ]
+        },
+        "checkScope": {
+          "mode": "enforce",
+          "maxProjects": 5
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": false,
+          "approve": "ask",
+          "plan": true
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": []
+      }
+    }
+  },
+  {
+    "name": "resolve: heavy skip seconds is root only",
+    "kind": "resolve",
+    "root": "defaults:\n  loop: { pr: false }\n  commands: { test: x }\n  check-queue: { timeout-seconds: 90, heavy-skip-queue-seconds: 3 }\nrepos:\n  app:\n    commands: ~\n    check-queue: { threads: 1 }\n",
+    "repo": "commands:\n  lint: x\ncheck-queue:\n  heavy-skip-queue-seconds: 999\n",
+    "repoName": "app",
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 90,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 1,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ],
+          "heavySkipQueueSeconds": 3
         },
         "checkInputs": {},
         "agent": {

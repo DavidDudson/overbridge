@@ -241,7 +241,7 @@ fn panel_header(shell: &Shell, open: &Open, cx: &Context<'_, Shell>) -> Div {
     let left = shell.over.peek.state.left(Instant::now());
     let seconds = (left * IDLE.as_secs_f32()).ceil();
     let weak = cx.weak_entity();
-    let close = Button::new("diff-panel-close", "Close (Esc)", &shell.theme)
+    let close = Button::new("diff-panel-close", "Close", &shell.theme)
         .in_bar()
         .variant(Variant::Ghost)
         .on_click(move |_, _, cx| {

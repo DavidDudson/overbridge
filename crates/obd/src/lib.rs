@@ -13,6 +13,7 @@ pub mod apps_watch;
 mod automerge;
 mod batch_run;
 mod button_run;
+mod checks_cache;
 mod checks_view;
 mod ci_run;
 mod claims;

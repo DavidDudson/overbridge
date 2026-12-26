@@ -16,7 +16,9 @@ Confirm this session is bound to an overbridge workspace:
 
 ```sh
 echo $OVERBRIDGE_NAME
-overbridge status
+```
+```text
+mcp__overbridge__status {}
 ```
 
 If `OVERBRIDGE_NAME` is empty, **stop**. Do not clone, check out, or `cd` anywhere. Reply that a review by handle must be run from a Claude session inside an overbridge workspace (`<root>/<ws>`), and name the current directory.
@@ -66,15 +68,15 @@ Confirm the resolved repo, branch and PR back to the user.
    ```
    If dirty, **stop and ask** before switching. Never blow away uncommitted work.
 2. Claim and switch with `overbridge`, never `gh pr checkout`, `git switch` or `git checkout <branch>` (the guard blocks them):
-   ```sh
-   overbridge checkout <repo> '#<number>'     # a PR, stacked or not
-   overbridge checkout <repo> <branch>        # a branch with no PR
+   ```text
+   mcp__overbridge__checkout {"repo": "<repo>", "ref": "#<number>"}  # a PR, stacked or not
+   mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}   # a branch with no PR
    ```
-   `<repo>` is the name registered in overbridge (`overbridge repo ls`), not `owner/repo`. If it isn't registered, ask the user before `overbridge repo add`.
-3. **If `overbridge checkout` refuses** because another workspace holds the branch or PR, stop and tell the user which workspace holds it (`overbridge status --all`). Do not work around it.
+   `<repo>` is the name registered in overbridge (`mcp__overbridge__repo_ls`), not `owner/repo`. If it isn't registered, ask the user before `overbridge repo add`.
+3. **If `overbridge checkout` refuses** because another workspace holds the branch or PR, stop and tell the user which workspace holds it (`mcp__overbridge__status {"all": true}`). Do not work around it.
 4. `cd` into `<workspace>/<repo>` and run `git fetch origin --prune`.
 
-If you claimed someone else's branch only for the review, run `overbridge release <repo>` when the review is done. Keep the claim when the PR is yours.
+If you claimed someone else's branch only for the review, call `mcp__overbridge__release {"repo": "<repo>"}` when the review is done. Keep the claim when the PR is yours.
 
 No hard reset, no merge: mob-review diffs against `origin/main` (or the stack base) itself.
 

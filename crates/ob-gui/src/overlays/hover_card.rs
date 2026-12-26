@@ -3,7 +3,7 @@
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Action, Activity, Card, Ci, LastTurn, Theme, Token};
+use ob_gui_api::{Activity, Card, Ci, LastTurn, Theme, Token};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use super::surface;
@@ -131,7 +131,7 @@ fn link_line(item: &str, url: &str) -> String {
         "in the tracker"
     };
 
-    format!("{item} {place} ({})", Action::Item.key())
+    format!("{item} {place}")
 }
 
 /// A turn with no end is running only while its agent is at work; an interrupted one has no time to show.
@@ -472,7 +472,7 @@ mod tests {
             (unread.inbox.as_str(), unread.link.as_deref(), unread.repos),
             (
                 "2 unread",
-                Some("#1 on GitHub (i)"),
+                Some("#1 on GitHub"),
                 vec!["app · feat/1-x".to_owned()]
             )
         );

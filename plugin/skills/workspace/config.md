@@ -5,7 +5,7 @@ Each repo can carry an `overbridge.yml` (work-item provider, apps, check command
 - A repo with a `shell` key has a dev shell. Run its tools as `overbridge shell <repo> -- <cmd>` (without the key, the command runs as it is).
 - Run `commands.lint`, `typecheck`, `test` and `build` as `overbridge check <repo> -- <cmd>`. It queues them across workspaces and runs several at once while the CPU and load allow, in the same dev shell.
 - `overbridge app` lists the apps the repo declares. `overbridge app <id> start|stop|restart|status|log` runs them.
-- `overbridge item from-branch` names the work item of the current branch, or prints `null` (exit 0) when the branch names none.
+- `mcp__overbridge__item_from_branch` names the work item of the current branch, or prints `null` (exit 0) when the branch names none.
 - The top panel and sidebar show this state. Do not edit `.overbridge/` under the workspaces root by hand.
 
 ## Check commands
@@ -33,7 +33,7 @@ Each repo can carry an `overbridge.yml` (work-item provider, apps, check command
 
 - The `check-queue` key sets the CPU and load limits (`max-cpu-percent`, `max-load-percent`), `max-parallel`, `skip-queue-seconds`, `bin-dirs`, `stall-seconds` and `wait-seconds`.
 - The time limit `timeout-seconds` (default 120) is set only in the root `config.yml`. A repo file's value is ignored, and `--timeout-seconds` can only lower it.
-- A check whose own last passing runs took under `skip-queue-seconds` (default 10) starts at once.
+- A check whose own last passing runs took under `skip-queue-seconds` (default 10) starts at once. A heavy check needs every kept run that quick.
 - A check that passed on the same content is not rerun.
 - A check that failed on the same content within the last 10 minutes is replayed, not rerun. The result says `unchanged since last run` and gives the last lines of its output. Fix the code and rerun. If the cause is outside the tree (an install, a service, a flaky test), pass `--fresh`.
 - `--force` skips both caches.

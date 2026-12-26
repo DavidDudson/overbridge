@@ -22,21 +22,19 @@ pub(crate) enum Decision {
     DenyWithNote,
 }
 
-/// Decision, id, label, key, look.
-const ACTIONS: [(Decision, &str, &str, &str, Variant); 3] = [
+/// Decision, id, label, look.
+const ACTIONS: [(Decision, &str, &str, Variant); 3] = [
     (
         Decision::Approve,
         "approve",
         "Approve once",
-        "y",
         Variant::Primary,
     ),
-    (Decision::Deny, "deny", "Deny", "n", Variant::Secondary),
+    (Decision::Deny, "deny", "Deny", Variant::Secondary),
     (
         Decision::DenyWithNote,
         "note",
         "Deny with a note",
-        "shift-n",
         Variant::Secondary,
     ),
 ];
@@ -143,11 +141,9 @@ impl ApprovalPrompt {
     }
 
     fn buttons(&self) -> impl IntoElement + use<> {
-        let buttons = ACTIONS.map(|(decision, name, label, key, variant)| {
+        let buttons = ACTIONS.map(|(decision, name, label, variant)| {
             let id = SharedString::from(format!("{}-{name}", self.id));
-            let button = Button::new(id, label, &self.theme)
-                .variant(variant)
-                .hint(key);
+            let button = Button::new(id, label, &self.theme).variant(variant);
             match self.on_decide.clone() {
                 Some(handler) => {
                     button.on_click(move |_, window, cx| handler(decision, window, cx))

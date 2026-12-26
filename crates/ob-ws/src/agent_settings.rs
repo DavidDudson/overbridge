@@ -196,6 +196,8 @@ pub struct WorkspaceSettings<'set> {
     pub hooks: &'set Json,
     /// Enabled without Claude asking.
     pub mcp_servers: &'set [String],
+    /// The agent's Bash call limit: the outermost timeout, so longer than any check's.
+    pub bash_timeout_ms: u64,
 }
 
 /// For `<workspace>/.claude/settings.json`, with a trailing newline.
@@ -210,6 +212,8 @@ pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
             "OVERBRIDGE_ROOT": settings.root.display().to_string(),
             "TMPDIR": scratch,
             "CLAUDE_CODE_TMPDIR": scratch,
+            "BASH_DEFAULT_TIMEOUT_MS": settings.bash_timeout_ms.to_string(),
+            "BASH_MAX_TIMEOUT_MS": settings.bash_timeout_ms.to_string(),
             ARTIFACT_AUTO_OPEN_ENV: "0",
             NATIVE_CURSOR_ENV: "1",
         }),
@@ -425,6 +429,7 @@ mod tests {
             admin: true,
             hooks: &hooks,
             mcp_servers: &mcp,
+            bash_timeout_ms: 1_860_000,
         });
 
         assert_eq!(
@@ -435,6 +440,8 @@ mod tests {
     "OVERBRIDGE_ROOT": "/r",
     "TMPDIR": "/r/.overbridge/tmp/w1",
     "CLAUDE_CODE_TMPDIR": "/r/.overbridge/tmp/w1",
+    "BASH_DEFAULT_TIMEOUT_MS": "1860000",
+    "BASH_MAX_TIMEOUT_MS": "1860000",
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
     "CLAUDE_CODE_ACCESSIBILITY": "1"
   },

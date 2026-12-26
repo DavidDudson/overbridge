@@ -4,9 +4,9 @@ use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
-    peak_for, queue, read_estimates, read_peaks, record, record_peak, record_run_time,
-    record_waits, recorded_for, redact_command, refused, skips_queue, supervise, system_clock_ms,
-    usage_report_path, wait_for_start,
+    loses_heavy_skip, peak_for, queue, read_estimates, read_peaks, record, record_peak,
+    record_run_time, record_waits, recorded_for, redact_command, refused, skips_queue, supervise,
+    system_clock_ms, usage_report_path, wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -136,6 +136,9 @@ impl Session<'_, '_> {
         }
         let usage = finished.and_then(|run| run.usage);
         let now = system_clock_ms();
+        if let Some(started) = started {
+            self.record_slow_run(started, now);
+        }
         let mut writer = self.waits.borrow().clone();
         if let (None, Some(opt)) = (started, self.open.get()) {
             writer = queue::add_waits(
@@ -159,6 +162,22 @@ impl Session<'_, '_> {
         queue::leave(self.dir, &self.me);
     }
 
+    /// A heavy run that did not pass and ran too long to skip the queue joins the command's run times, so it queues again.
+    fn record_slow_run(&self, started: i64, ended: i64) {
+        let plan = self.ctx.plan;
+        let ran = u64::try_from(ended.saturating_sub(started)).unwrap_or_default();
+
+        if plan.heavy && loses_heavy_skip(ran, &plan.gate) {
+            record_run_time(
+                self.ctx.meta,
+                &plan.target.repo,
+                &redact_command(&plan.command),
+                ran,
+                plan.checkq.history.kept(),
+            );
+        }
+    }
+
     /// Wait for the turn. `Ok(None)` means go; `Ok(Some(_))` is the outcome of a wait that gave up.
     fn wait_turn(
         &self,
@@ -168,16 +187,23 @@ impl Session<'_, '_> {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let shared = &self.watcher.shared;
         let cfg = &plan.gate;
-        let estimate = recorded_for(
+        let past = recorded_for(
             &read_estimates(meta),
             &plan.target.repo,
             &redact_command(&plan.command),
-        )
-        .map(|err| (err.run_ms, err.runs));
+        );
+        let clock = StopClock { stop: shared };
+        let q_env = queue::Env {
+            clock: &clock,
+            host: &SystemHost,
+        };
 
-        if skips_queue(estimate, cfg)
-            && !(plan.heavy && (cfg.heavy_max_parallel > 0 || self.me.peak_bytes.is_some()))
-        {
+        let skips = if plan.heavy {
+            queue::heavy_skips_now(past, &self.me, self.dir, cfg, &q_env)
+        } else {
+            skips_queue(past.map(|err| (err.run_ms, err.runs)), cfg)
+        };
+        if skips {
             return Ok(None);
         }
         let wait_cfg = WaitConfig {
@@ -188,11 +214,6 @@ impl Session<'_, '_> {
                 i64::try_from(self.ctx.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
             ),
             redact: redact_command,
-        };
-        let clock = StopClock { stop: shared };
-        let q_env = queue::Env {
-            clock: &clock,
-            host: &SystemHost,
         };
         let outcome = wait_for_start(
             &self.me,
@@ -436,6 +457,8 @@ impl Session<'_, '_> {
                     plan.checkq.history.kept(),
                 );
             }
+        } else {
+            self.record_slow_run(started, ended);
         }
         queue::leave(self.dir, &self.me);
     }

@@ -20,7 +20,7 @@ pub fn action_commands(keyset: &[Action]) -> Vec<Command> {
     keyset
         .iter()
         .map(|action| Command {
-            title: format!("{} ({})", title_of(*action), action.key()),
+            title: title_of(*action).to_owned(),
             target: Target::Action(*action),
         })
         .collect()

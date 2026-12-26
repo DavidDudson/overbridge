@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -50,7 +51,6 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
         let choose = Rc::clone(&pointer.choose);
         let ws = card.ws.clone();
         let mut item = Item::new(choice.label)
-            .key(choice.action.key())
             .on_click(move |window, cx| choose(&ws, choice.action, window, cx));
         if let Some(reason) = choice.reason {
             item = item.disabled(reason);
@@ -229,6 +229,8 @@ pub(crate) struct View<'a> {
     pub(crate) caption: Option<String>,
     pub(crate) peek: Option<&'a str>,
     pub(crate) scroll: &'a ScrollHandle,
+    /// Workspaces whose removal this window asked for.
+    pub(crate) leaving: &'a HashMap<String, Option<String>>,
 }
 
 pub(crate) fn list(
@@ -287,7 +289,9 @@ pub(crate) fn list(
                     ringed: selected && keyboard,
                     compact: view.compact,
                 };
-                let look = if restore.is_some_and(|restore| restore.pending.contains(&card.ws)) {
+                let look = if view.leaving.contains_key(&card.ws) {
+                    CardLook::removing(card)
+                } else if restore.is_some_and(|restore| restore.pending.contains(&card.ws)) {
                     CardLook::attaching(card)
                 } else {
                     CardLook::of(card)

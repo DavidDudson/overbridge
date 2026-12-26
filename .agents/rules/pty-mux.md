@@ -15,6 +15,7 @@ paths:
 - obd is the one PTY host: it serves `ob_pty::daemon` on `<meta>/session.sock` over its own `Host`. There is no `ptyd` binary and no second lock.
 - The host does not supervise. Restart policy stays with the caller.
 - Start a session's terminal through `Backend::spawn_named` so a holder-backed backend can keep it under the session's id. A holder leaves only after its child exited and an owner heard the exit (or `LINGER`). A holder's files are named per start, so one that is leaving never removes its replacement's.
+- A holder connection that ends without an exit frame says nothing about the child: redial, and report an exit of unknown cause only when the holder no longer answers. Never start a second holder for a child that may run.
 - The agent's session is `ob_pty::agent_id(ws)` (`agent-<ws>`) for tmux and GUI alike.
 - Input and size reach the child only from the client holding control (`Session::claim`/`release`, attach `mode: control`, `take` to take over). A client that names none writes only while nobody holds control.
 - Read the scrollback size from `pty.scrollback-kib` of the root `config.yml`.

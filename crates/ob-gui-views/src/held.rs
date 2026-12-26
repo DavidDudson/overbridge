@@ -181,7 +181,7 @@ impl HeldPane {
             .into_iter()
             .chain(self.refused.as_deref())
         {
-            lines.push(ViewLine::plain(format!("! {failure}"), Token::StatusFailed));
+            lines.push(ViewLine::fault(failure));
         }
 
         lines
@@ -259,14 +259,6 @@ impl HeldPane {
                 lines.extend(notes(found));
             }
         }
-        lines.push(ViewLine::plain(
-            if self.focused {
-                "j k move \u{b7} space on or off \u{b7} a all \u{b7} esc done"
-            } else {
-                "f findings \u{b7} F finish"
-            },
-            Token::InkMuted,
-        ));
     }
 }
 

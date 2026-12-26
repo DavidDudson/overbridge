@@ -27,11 +27,13 @@ paths:
 - Measure a check only from its own cgroup scope (`crates/ob-checkq/src/cgroup.rs`); where the probe fails, run the command unwrapped and record no usage.
 - Kill a check's scope (`cgroup.kill`) wherever its group is killed for a timeout, stall or signal, or for a dead owner; never after a normal exit. A daemon that the killed run started dies with it.
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
+- Let a heavy check skip the queue only through `heavy_skips_queue` (`crates/ob-checkq/src/gate.rs`): every kept run quick, the memory floor held, running heavy checks within `heavy-max-parallel`.
 - Add a heavy program to `HEAVY_PROGRAMS` in `crates/ob-check/src/flow_heavy.rs` and `crates/obd/src/reclaim.rs`.
 - Write a check-command command key only after `record::redact_command` redacts it.
 - Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
 - Record a check answered from the pass or failure store as `check-reuse`; a `check` record is a command that ran.
 - In this repo's `check-inputs`, only exclude a path the gate cannot read, and pin it in `crates/ob/tests/repo_guards.rs`.
+- Layer timeouts so the outer one is longest: a workspace agent's Bash call (`bash_call_ms` in `ob-ws`) covers the longest check limit plus the wait, and the guard refuses a shorter one. Cut an agent's wait to fit that call, never below 30 s.
 - A detached holder keeps its place past `wait-seconds` and settles its wake on every exit but a signal (which the wake reports lost).
 - Deliver no wake result while there is no session, and count a finished but undelivered result as work that keeps the workspace.
 - Hold a wake result back only for a turn in progress. A live background shell is not one: deliver to that agent, and never icebox it.

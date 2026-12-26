@@ -898,12 +898,8 @@ async fn history(core: &Core, req: Request<Incoming>) -> Response<Body> {
         ));
     };
     let tops = core.tops().clone();
-    let answered = tokio::task::spawn_blocking(move || {
-        crate::meter::measure("view", "history", || {
-            crate::history_run::answer(&analytics, &bytes, &tops)
-        })
-    })
-    .await;
+    // its own task, so a client that goes away does not stop a read others wait on
+    let answered = tokio::spawn(crate::history_run::shared(analytics, bytes.to_vec(), tops)).await;
 
     reply(&answered.unwrap_or_else(|_| {
         Reply::json(500, &serde_json::json!({ "error": "history call aborted" }))

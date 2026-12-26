@@ -331,9 +331,9 @@ impl TurnsPane {
         out.extend(shown.map(detail).map(plain));
         if self.count() > LATEST {
             let words = if self.all {
-                format!("a: show latest {LATEST}")
+                format!("Show latest {LATEST}")
             } else {
-                format!("a: show all {}", self.count())
+                format!("Show all {}", self.count())
             };
             out.push((ViewLine::plain(words, Token::InkMuted), Hit::ShowAll));
         }
@@ -711,7 +711,7 @@ mod tests {
         pane.refresh(&Served(Ok(body.to_owned())));
 
         assert_eq!(texts(&mut pane).len(), 5);
-        assert_eq!(texts(&mut pane)[4], "a: show all 4");
+        assert_eq!(texts(&mut pane)[4], "Show all 4");
 
         press(&mut pane, &["a", "down", "down", "down"]);
         assert_eq!(texts(&mut pane).len(), 6);

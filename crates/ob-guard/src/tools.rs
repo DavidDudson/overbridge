@@ -35,6 +35,8 @@ pub struct Ctx {
     pub require_check_scripts: Vec<String>,
     /// `check-wake.enabled`: a call that waits on a check is refused.
     pub check_wake: bool,
+    /// A check's Bash call may not set a shorter timeout than this; `None` when none applies.
+    pub check_call_ms: Option<u64>,
     /// `None` when the state cannot be read.
     pub repos: Option<Vec<String>>,
     /// `native-tools.mode`.

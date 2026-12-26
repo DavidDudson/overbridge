@@ -540,6 +540,7 @@ impl ProposalsPane {
                 out.extend(
                     prompt
                         .split('\n')
+                        .filter(|line| !line.is_empty())
                         .map(|line| ViewLine::plain(line, Token::InkBright)),
                 );
             }
@@ -591,41 +592,26 @@ impl ProposalsPane {
             .sum()
     }
 
-    fn choices(&self) -> String {
-        let (edit, notes) = if self.editable_reply() {
-            ("e edit the reply  ", "")
-        } else if self.row().is_some_and(|row| row.kind == "reply") {
-            ("", "n note on line  x discard it  ")
-        } else {
-            ("e edit  ", "n note on line  x discard it  ")
-        };
-        format!(
-            "a approve  d deny  {edit}c ask for a change  {notes}Y approve all  [ ] previous, next  j k line"
-        )
-    }
-
     fn prompt(&self) -> String {
         let noted = with_notes(self.line_notes().map_or(0, LineNotes::len));
         if let Some((_picked, Some(_row), _text)) = &self.noting {
-            "enter keeps the note, esc cancels".to_owned()
+            "note on the line".to_owned()
         } else if let Some((picked, None, text)) = &self.noting {
             if matches!(picked.verdict, Verdict::Rewrite(_)) {
-                format!("reply: {text}  (enter saves, esc cancels)")
+                format!("reply: {text}")
             } else {
-                format!("change: {text}  (enter sends{noted}, esc cancels)")
+                format!("change: {text}{noted}")
             }
         } else if let Some(all) = &self.all {
             all_prompt(all, self.noted_in(all))
         } else {
             match self.picked.as_ref().map(|picked| &picked.verdict) {
-                None => self.choices(),
-                Some(Verdict::Approve) => format!("approve{noted}? y confirms, esc cancels"),
-                Some(Verdict::Deny) => format!("deny{noted}? y confirms, esc cancels"),
-                Some(Verdict::Edit) => {
-                    "edit? y applies it and opens the editor, esc cancels".to_owned()
-                }
-                Some(Verdict::Change(_note)) => "ask for a change? y confirms".to_owned(),
-                Some(Verdict::Rewrite(_body)) => "save the reply? y confirms".to_owned(),
+                None => String::new(),
+                Some(Verdict::Approve) => format!("approve{noted}?"),
+                Some(Verdict::Deny) => format!("deny{noted}?"),
+                Some(Verdict::Edit) => "apply it and open the editor?".to_owned(),
+                Some(Verdict::Change(_note)) => "ask for a change?".to_owned(),
+                Some(Verdict::Rewrite(_body)) => "save the reply?".to_owned(),
             }
         }
     }
@@ -702,7 +688,7 @@ fn with_notes(count: usize) -> String {
 
 fn all_prompt(all: &PickedAll, noted: usize) -> String {
     format!(
-        "approve all {} of {} ({}){}? y confirms, esc cancels",
+        "approve all {} of {} ({}){}?",
         all.picks.len(),
         all.ws,
         numbers(all.picks.iter()),
@@ -1070,7 +1056,6 @@ mod tests {
                 " a",
                 "+b",
                 "",
-                "a approve  d deny  e edit  c ask for a change  n note on line  x discard it  Y approve all  [ ] previous, next  j k line",
             ]
         );
     }
@@ -1152,7 +1137,7 @@ mod tests {
 
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("approve all 2 of ws1 (#1 #2) with 1 note? y confirms, esc cancels")
+            Some("approve all 2 of ws1 (#1 #2) with 1 note?")
         );
     }
 
@@ -1214,7 +1199,7 @@ mod tests {
             [
                 "#1 README.md · docs",
                 "#2 README.md · docs",
-                "approve all 2 of ws1 (#1 #2)? y confirms, esc cancels"
+                "approve all 2 of ws1 (#1 #2)?"
             ]
         );
         press(&mut pane, &["y"]);
@@ -1249,7 +1234,7 @@ mod tests {
         );
         assert_eq!(
             texts(&pane).last().map(String::as_str),
-            Some("approve all 3 of ws1 (#1 #2 #3)? y confirms, esc cancels")
+            Some("approve all 3 of ws1 (#1 #2 #3)?")
         );
 
         press(&mut pane, &["y"]);

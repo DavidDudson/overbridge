@@ -174,6 +174,12 @@ fn closed(
     Some(done)
 }
 
+/// Whether `call`, found in a wider window, is also one of the window starting at `since` read at `now`.
+#[must_use]
+pub fn still_listed(call: &Call, since: f64, now: f64) -> bool {
+    call.start >= since && (call.end.is_some() || now - call.start < OPEN_MAX_MS)
+}
+
 /// Every call of `tool` in `all` (records already limited to the window), newest first. A call still open shows only when young.
 #[must_use]
 pub fn recent<'a, R>(all: impl IntoIterator<Item = (&'a str, R)>, tool: Tool, now: f64) -> Vec<Call>

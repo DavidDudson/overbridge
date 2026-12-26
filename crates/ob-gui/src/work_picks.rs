@@ -6,14 +6,24 @@ use gpui::{
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::Picks;
+use ob_gui_views::{Mark, Picks, Span};
 
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
+use crate::lines_view;
 
 pub(crate) struct PickActions<O, S> {
     pub(crate) open: O,
     pub(crate) start: S,
+}
+
+/// A failure goes to the error log instead of the card.
+fn shown(span: &Span) -> bool {
+    let failed = span.mark == Some(Mark::Fault);
+    if failed {
+        lines_view::fault(span.text.trim_start_matches("! "));
+    }
+    !failed
 }
 
 pub(crate) fn work_picks(
@@ -106,7 +116,7 @@ pub(crate) fn work_picks(
                     .text_color(paint(Token::Ink))
                     .child(pick.why),
             )
-            .children(pick.notes.into_iter().map(|span| {
+            .children(pick.notes.into_iter().filter(shown).map(|span| {
                 div()
                     .min_w_0()
                     .truncate()

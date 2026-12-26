@@ -50,6 +50,7 @@ fn runs_gh_read(line: &str) -> bool {
         "gh run view",
         "gh issue view",
         "overbridge gh pr-state",
+        "mcp__overbridge__gh_pr_state",
     ]
     .iter()
     .any(|read| {
@@ -79,7 +80,10 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 
     assert_eq!(reads, Vec::<&str>::new(), "{path} runs a gh read");
     assert!(
-        text.contains("`overbridge pr context") || text.contains("`overbridge pr status"),
+        text.contains("overbridge pr context")
+            || text.contains("overbridge pr status")
+            || text.contains("mcp__overbridge__pr_context")
+            || text.contains("mcp__overbridge__pr_status"),
         "{path} never reads the cached bundle"
     );
     Ok(())
@@ -88,8 +92,8 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 #[rstest]
 #[case("pickup/SKILL.md", &[
     "Add `--fresh` only when the bundle is stale",
-    "overbridge pr reply <threadId>",
-    "overbridge pr resolve <threadId>",
+    "mcp__overbridge__pr_reply",
+    "mcp__overbridge__pr_resolve",
     "Never resolve a human reviewer's thread.",
     "base.conflicts",
     "base.files",
@@ -114,17 +118,17 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
     "finish rule",
 ])]
 #[case("workspace/tasks.md", &[
-    "overbridge task ls",
+    "mcp__overbridge__task_ls",
     "<item id> <letter>: <criterion>",
-    "overbridge task resolve <id> <resolution>",
+    "mcp__overbridge__task_resolve",
     "`acs.open` holds only criteria resolved as `blocked`",
     "Never resolve a task to end the turn.",
 ])]
 #[case("workspace/SKILL.md", &["tasks.md"])]
-#[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "--kind ac", "finish rule"])]
+#[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"ac\"", "finish rule"])]
 #[case("ship-pr/check.md", &["acs.open"])]
-#[case("pickup/SKILL.md", &["../workspace/tasks.md", "--kind conflict", "one task per unresolved thread", "finish rule"])]
-#[case("pickup/ci.md", &["--kind ci", "never ask the user what to do", "`mainFix`"])]
+#[case("pickup/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"conflict\"", "one task per unresolved thread", "finish rule"])]
+#[case("pickup/ci.md", &["\"kind\": \"ci\"", "never ask the user what to do", "`mainFix`"])]
 #[case("../../plugin-review/skills/mob-review/panel.md", &["write its result stub"])]
 #[case("../../plugin-review/skills/mob-review/spawn.md", &["Every reviewer in the plan leaves a file", "skipped|failed|timed-out"])]
 fn skill_keeps_its_rules(#[case] path: &str, #[case] wanted: &[&str]) -> Result<(), String> {
@@ -157,7 +161,7 @@ fn coderabbit_is_asked_once() -> Result<(), String> {
 
     assert_eq!(lines_with(&resolve, &ask), Vec::<&str>::new());
     assert_eq!(lines_with(&ship, &ask), Vec::<&str>::new());
-    assert!(ship.contains("overbridge pr request-reviews"));
+    assert!(ship.contains("mcp__overbridge__pr_request_reviews"));
     Ok(())
 }
 
@@ -833,6 +837,172 @@ fn guard_refusal(command: &str, orchestrator_only: bool) -> Result<Option<String
 }
 
 const USER_RUN_SKILL: &str = "plugin/skills/workspace-admin/";
+
+/// Fills `<id>` and drops `[optional]` markers, so the guard reads the words and not a redirect.
+fn filled(command: &str) -> String {
+    let mut out = String::new();
+    let mut rest = command;
+    while let Some((before, tail)) = rest.split_once('<') {
+        out.push_str(before);
+        match tail.split_once('>') {
+            Some((name, after)) if !name.is_empty() && !name.starts_with('<') => {
+                out.push('1');
+                rest = after;
+            }
+            _ => {
+                out.push('<');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out.replace(['[', ']'], "")
+}
+
+/// Code spans outside fences that hold a command.
+fn inline_commands(text: &str) -> impl Iterator<Item = &str> {
+    let mut fenced = false;
+    text.lines()
+        .filter(move |line| {
+            let fence = line.trim_start().starts_with("```");
+            fenced ^= fence;
+            !fence && !fenced
+        })
+        .flat_map(|line| line.split('`').skip(1).step_by(2))
+        .filter(|span| span.starts_with("overbridge "))
+}
+
+/// Each `mcp__overbridge__<tool> {args}` the text names that the tool table does not take.
+fn unknown_tool_calls(text: &str, table: &serde_json::Value) -> Vec<String> {
+    text.split("mcp__overbridge__")
+        .skip(1)
+        .filter_map(|rest| {
+            let end = rest
+                .find(|ch: char| !(ch.is_ascii_lowercase() || ch == '_'))
+                .unwrap_or(rest.len());
+            let (name, tail) = rest.split_at(end);
+            let spec = table["tools"]
+                .as_array()?
+                .iter()
+                .find(|tool| tool["tool"] == name);
+            let Some(spec) = spec else {
+                return Some(name.to_owned());
+            };
+            let args = tail.strip_prefix(' ').filter(|args| args.starts_with('{'))?;
+            let Some(Ok(serde_json::Value::Object(args))) = serde_json::Deserializer::from_str(args)
+                .into_iter::<serde_json::Value>()
+                .next()
+            else {
+                return Some(format!("{name}: unreadable arguments"));
+            };
+            let takes = |key: &str| {
+                ["positionals", "flags"].into_iter().any(|list| {
+                    spec[list]
+                        .as_array()
+                        .is_some_and(|rows| rows.iter().any(|row| row["name"] == key))
+                })
+            };
+            args.keys()
+                .find(|key| !takes(key))
+                .map(|key| format!("{name}: no argument {key}"))
+        })
+        .collect()
+}
+
+#[test]
+fn skills_name_real_tools_and_arguments() -> Result<(), String> {
+    let root = repo();
+    let table: serde_json::Value = serde_json::from_str(&read("proto/native-tools.json")?)
+        .map_err(|error| error.to_string())?;
+    let mut files = Vec::new();
+    for dir in ["plugin/skills", "plugin-review/skills"] {
+        markdown_under(&root.join(dir), &mut files)?;
+    }
+    files.sort();
+    let mut unknown = Vec::new();
+    for path in files.iter().filter(|path| !path.ends_with("tools.md")) {
+        let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+        unknown.extend(
+            unknown_tool_calls(&text, &table)
+                .into_iter()
+                .map(|why| format!("{}: {why}", path.display())),
+        );
+    }
+
+    assert_eq!(unknown, Vec::<String>::new());
+    Ok(())
+}
+
+fn native_refusal(command: &str) -> Result<Option<String>, String> {
+    let input = serde_json::from_value(serde_json::json!({
+        "tool_name": "Bash",
+        "tool_input": {"command": filled(command)},
+        "cwd": "/ob/w1/app",
+    }))
+    .map_err(|error| error.to_string())?;
+    let verdict = check(
+        &input,
+        &Ctx {
+            root: PathBuf::from("/ob"),
+            ws: "w1".to_owned(),
+            home: PathBuf::from("/home/u"),
+            repos: Some(vec!["app".to_owned()]),
+            native: ob_guard::NativeMode::Ban,
+            native_loaded: true,
+            ..Ctx::default()
+        },
+    );
+    Ok(match verdict {
+        Verdict::Block(why) => Some(why).filter(|why| why.starts_with("call the native tool")),
+        Verdict::Allow | Verdict::Advice(_) | Verdict::Deferred(_) => None,
+    })
+}
+
+#[rstest]
+#[case::placeholder("overbridge item brief <id>", true)]
+#[case::optional_flag("overbridge pr status [--pr <n>]", true)]
+#[case::stays_shell("overbridge check <repo> -- just test", false)]
+fn a_command_with_a_native_tool_is_found(
+    #[case] command: &str,
+    #[case] found: bool,
+) -> Result<(), String> {
+    assert_eq!(native_refusal(command)?.is_some(), found);
+    Ok(())
+}
+
+#[test]
+fn skills_name_native_tools_instead_of_their_cli_form() -> Result<(), String> {
+    let root = repo();
+    let mut files = Vec::new();
+    for dir in ["plugin/skills", "plugin-review/skills"] {
+        markdown_under(&root.join(dir), &mut files)?;
+    }
+    files.sort();
+    let mut refused = Vec::new();
+    for path in files {
+        let rel = path
+            .strip_prefix(&root)
+            .map_err(|error| error.to_string())?
+            .to_string_lossy()
+            .into_owned();
+        let orchestrator_only = fs::read_to_string(path.with_file_name("SKILL.md"))
+            .is_ok_and(|text| text.contains("description: 'Orchestrator only"));
+        // the workspace guard is what refuses; the generated table lists every CLI form
+        if rel.starts_with(USER_RUN_SKILL) || orchestrator_only || rel.ends_with("tools.md") {
+            continue;
+        }
+        let text = read(&rel)?;
+        let commands = fenced_commands(&text);
+        for command in commands.iter().map(AsRef::as_ref).chain(inline_commands(&text)) {
+            if native_refusal(command)?.is_some() {
+                refused.push(format!("{rel}: {command}"));
+            }
+        }
+    }
+
+    assert_eq!(refused, Vec::<String>::new());
+    Ok(())
+}
 
 #[test]
 fn fenced_skill_commands_pass_the_guard() -> Result<(), String> {

@@ -325,11 +325,10 @@ fn legend(theme: &Theme) -> Div {
 pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let centre = (view.viewport().0 / 2.0, view.viewport().1 / 2.0);
-    let button = |label: &'static str, hint: &'static str, send: GraphInput| {
+    let button = |label: &'static str, send: GraphInput| {
         let input = Rc::clone(input);
         Button::new(label, label, theme)
             .variant(Variant::Secondary)
-            .hint(hint)
             .on_click(move |_, window, cx| input(send, window, cx))
     };
 
@@ -339,7 +338,6 @@ pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div 
         .gap(px(f32::from(space::S6)))
         .child(button(
             "Zoom out",
-            "-",
             GraphInput::Zoom(ZOOM_STEP.recip(), centre),
         ))
         .child(
@@ -347,8 +345,8 @@ pub(crate) fn controls(theme: &Theme, view: &GraphView, input: &OnInput) -> Div 
                 .text_color(paint(Token::InkMuted))
                 .child(format!("{:.0}%", view.zoom() * 100.0)),
         )
-        .child(button("Zoom in", "+", GraphInput::Zoom(ZOOM_STEP, centre)))
-        .child(button("Fit", "0", GraphInput::Fit))
+        .child(button("Zoom in", GraphInput::Zoom(ZOOM_STEP, centre)))
+        .child(button("Fit", GraphInput::Fit))
 }
 
 pub(crate) fn work_graph(
