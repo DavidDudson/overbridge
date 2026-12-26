@@ -41,7 +41,7 @@ fn a_failed_stack_pull_leaves_a_fresh_worktree_detached() -> Res<()> {
         .args(["branch", "--show-current"])
         .output()?;
 
-    assert_eq!(ran.code, 1, "{}", ran.err);
+    assert_eq!((ran.code, ran.out.as_str()), (1, ""), "{}", ran.err);
     assert!(ran.err.contains("stack refused"), "{}", ran.err);
     assert_eq!(String::from_utf8(branch.stdout)?, "");
 
