@@ -90,9 +90,15 @@ pub(crate) fn read_again(env: &Env, ws: &str, obd: Option<&dyn SessionApi>) -> O
     let found = ob_cli::top_refresh::read_live(env, &["--ws", ws], &|| work_list(obd), &|held| {
         let answer = obd.and_then(|api| api.call("GET", &format!("/view/top-data/{held}"), None));
 
-        unread.set(!answer.is_some_and(|reply| matches!(reply.status, 200 | 404)));
+        unread.set(
+            !answer
+                .as_ref()
+                .is_some_and(|reply| matches!(reply.status, 200 | 404)),
+        );
 
-        held_value(obd, held)
+        answer
+            .filter(|reply| reply.status == 200)
+            .and_then(|reply| serde_json::from_str(&reply.body).ok())
     })?;
 
     if !unread.get()
