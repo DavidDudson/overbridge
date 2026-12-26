@@ -42,11 +42,21 @@ fn holds(
             .map_err(|fault| Failure::say(fault.to_string()))
     };
 
+    let failed =
+        |what: &str| Failure::say(format!("git could not {what} for pull request #{number}"));
+
     if !git(&["cat-file", "-e", head])?.success {
         let reference = format!("refs/overbridge/pull/{number}");
 
         ob_git::fetch_pull_head(bare, number, &reference, GIT_LIMIT)
             .map_err(|fault| Failure::say(fault.to_string()))?;
+    }
+
+    // a squash onto a branch deleted since is in no ref the clone fetches
+    if !git(&["cat-file", "-e", commit])?.success
+        && !git(&["fetch", "--quiet", "origin", commit])?.success
+    {
+        return Err(failed("fetch the merged commit"));
     }
 
     if git(&["merge-base", "--is-ancestor", commit, head])?.success {
@@ -55,7 +65,12 @@ fn holds(
     // a rebase of the branch rewrote the commit; `-` marks a patch `head` already has
     let parent = format!("{commit}^");
 
-    let listed = git(&["cherry", head, commit, &parent])?.stdout;
+    let compared = git(&["cherry", head, commit, &parent])?;
+
+    if !compared.success {
+        return Err(failed("compare the patch"));
+    }
+    let listed = compared.stdout;
 
     Ok(!listed.is_empty() && listed.lines().all(|line| line.starts_with('-')))
 }
@@ -96,6 +111,9 @@ fn trace(
     })
 }
 
+/// What a pass learned of `repo`, and what it could not tell.
+pub(super) type Checked = (Vec<(String, Fact)>, Vec<String>);
+
 /// Rewrite each merged fact of `repo` whose change is not on the default branch. One whose reply does not say
 /// where it merged is dropped, to be read again.
 pub(super) fn check(
@@ -103,7 +121,7 @@ pub(super) fn check(
     (repo, slug): (&str, &str),
     repository: &Value,
     facts: Vec<(String, Fact)>,
-) -> Result<Vec<(String, Fact)>, Failure> {
+) -> Result<Checked, Failure> {
     let is_merged = |fact: &Fact| {
         matches!(
             fact,
@@ -115,13 +133,14 @@ pub(super) fn check(
     };
 
     if !facts.iter().any(|(_, fact)| is_merged(fact)) {
-        return Ok(facts);
+        return Ok((facts, Vec::new()));
     }
     let spec = get_repo(ctx, repo)?;
     let default = ob_git::default_branch(&ctx.env.root, &spec, GIT_LIMIT)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let bare = ob_git::bare_path(&ctx.env.root, repo);
     let mut checked = Vec::with_capacity(facts.len());
+    let mut unread = Vec::new();
 
     for (key, fact) in facts {
         let Fact::Pr {
@@ -137,7 +156,16 @@ pub(super) fn check(
             continue;
         };
         let into = went.base.clone();
-        let stranded = match trace(ctx, (slug, &bare, &default), went)? {
+        // one unreadable landing waits; it does not stop the rest of the pass
+        let landing = match trace(ctx, (slug, &bare, &default), went) {
+            Ok(landing) => landing,
+            Err(Failure::Message(why)) => {
+                unread.push(format!("{key}: cannot tell whether it landed: {why}"));
+                Landing::Waiting
+            }
+            Err(fault) => return Err(fault),
+        };
+        let stranded = match landing {
             Landing::Landed => {
                 checked.push((
                     key,
@@ -164,5 +192,5 @@ pub(super) fn check(
         ));
     }
 
-    Ok(checked)
+    Ok((checked, unread))
 }

@@ -125,7 +125,7 @@ fn slug_of(ctx: &Ctx<'_>, repo: &str) -> Result<String, Failure> {
 }
 
 /// What GitHub says of the items of `repo` that are not landed.
-fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, Fact)>, Failure> {
+fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<landing::Checked, Failure> {
     let wanted: Vec<Wanted> = armada
         .items
         .iter()
@@ -140,7 +140,7 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
     let Asked { numbers, branches } = asked(&wanted);
 
     if numbers.is_empty() && branches.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let slug = slug_of(ctx, repo)?;
     let repository = light_read::read(ctx, &slug, (&numbers, &branches), false)
@@ -152,15 +152,19 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
 }
 
 /// The PR and issue facts, then the workspaces that are gone.
-fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<(String, Fact)>, Failure> {
+fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
     let mut repos: Vec<&str> = armada.items.iter().map(|item| item.repo.as_str()).collect();
 
     repos.sort_unstable();
     repos.dedup();
     let mut found = Vec::new();
+    let mut unread = Vec::new();
 
     for repo in repos {
-        found.extend(read_repo(ctx, armada, repo)?);
+        let (facts, notes) = read_repo(ctx, armada, repo)?;
+
+        found.extend(facts);
+        unread.extend(notes);
     }
     let state = read_state_value(ctx)?;
     let record = |ws: &str| {
@@ -185,7 +189,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<(String, Fact)>, Failure
         }
     }
 
-    Ok(found)
+    Ok((found, unread))
 }
 
 /// How many workspaces may run now: the configured limit, less while the machine is loaded.
@@ -608,8 +612,11 @@ fn pass(
     if armada.done() {
         return Ok(Vec::new());
     }
-    let found = gather(ctx, &armada)?;
-    let mut lines = store::change(ctx, name, |armada| Ok(observe(armada, &found)))?;
+    let (found, mut lines) = gather(ctx, &armada)?;
+
+    lines.extend(store::change(ctx, name, |armada| {
+        Ok(observe(armada, &found))
+    })?);
     let armada = store::read(ctx, name)?;
 
     rebase_claims(ctx, &armada)?;

@@ -398,6 +398,7 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         ("kept", "merged"),
         ("rebased", "merged"),
         ("none", "stalled"),
+        ("unfetched", "pr-open"),
     ] {
         let server = Server::start("armada-stranded");
         let world = fixture()?;
@@ -430,13 +431,18 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
             Ok(String::from_utf8(found.stdout)?.trim().to_owned())
         };
         let (commit, moved) = (oid("child")?, oid("rebased")?);
+        let landed_as = if carried == "unfetched" {
+            "0000000000000000000000000000000000000001"
+        } else {
+            &commit
+        };
         let head = if carried == "rebased" {
             &moved
         } else {
             &commit
         };
         let child = format!(
-            r#"{{"h0":{{"nodes":[{{"number":9,"state":"MERGED","headRefOid":"abc","baseRefName":"parent","mergeCommit":{{"oid":"{commit}"}},"isCrossRepository":false}}]}}}}"#
+            r#"{{"h0":{{"nodes":[{{"number":9,"state":"MERGED","headRefOid":"abc","baseRefName":"parent","mergeCommit":{{"oid":"{landed_as}"}},"isCrossRepository":false}}]}}}}"#
         );
         let parent = format!(
             r#"{{"h0":{{"nodes":[{{"number":8,"state":"MERGED","headRefOid":"{head}","baseRefName":"main","mergeCommit":{{"oid":"m8"}},"isCrossRepository":false}}]}}}}"#
@@ -453,6 +459,12 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
 
         let ran = run(&world, &server, &["tick", "epic"])?;
         assert_eq!(ran.code, 0, "{}", ran.err);
+        assert_eq!(
+            ran.out.contains("cannot tell whether it landed"),
+            carried == "unfetched",
+            "{carried}: {}",
+            ran.out
+        );
         let status = run(&world, &server, &["status", "epic", "--json"])?;
         let armadas: serde_json::Value = serde_json::from_str(&status.out)?;
 
