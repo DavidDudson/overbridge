@@ -9,9 +9,9 @@ use ob_termtext::strip_control;
 
 use crate::{
     CALL_KINDS, CHECK_KINDS, CHECKS_CHROME, CallFilter, CheckRow, ChecksView, FilterKind, Move,
-    MoveError, QueueData, RECENT_WINDOW_MS, RecentCheck, Source, call_columns, call_key, criteria,
-    filter_checks, is_queue_order, queue_columns, recent_columns, recent_key, render_calls,
-    render_checks, render_recent,
+    MoveError, QueueData, RECENT_WINDOW_MS, RecentCheck, SHOWN_RUNS, Source, call_columns,
+    call_key, criteria, filter_checks, is_queue_order, queue_columns, recent_columns, recent_key,
+    render_calls, render_checks, render_recent,
 };
 
 pub const CALLS_WINDOW_MS: i64 = 60 * 60_000;
@@ -159,6 +159,7 @@ impl Controller {
             self.apply();
         } else if self.mode == ChecksMode::Recent {
             self.raw_runs = source.checks(self.since(now), now);
+            self.raw_runs.truncate(SHOWN_RUNS);
             self.apply();
         } else {
             self.queue = source.queue(now);

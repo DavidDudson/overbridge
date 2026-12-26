@@ -10,10 +10,11 @@ mod queue;
 mod queue_model;
 mod recent;
 mod text;
+mod trends;
 
 pub use calls::{call_columns, call_key, call_totals, render_calls};
 pub use controller::{CALLS_WINDOW_MS, ChecksMode, Controller};
-pub use data::{Disk, MoveError, QueueData, Source, move_refusal};
+pub use data::{Disk, MoveError, QueueData, SHOWN_RUNS, Source, move_refusal};
 pub use filter::{criteria, filter_checks};
 pub use moves::{Move, moved_index, spread_keys};
 pub use ob_checkq::ticket::Ticket;

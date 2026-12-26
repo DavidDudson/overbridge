@@ -21,6 +21,8 @@ use crate::{
 };
 
 const LIMIT: usize = 500;
+/// The newest runs a table lists; [`Source::checks`] returns every run in the window.
+pub const SHOWN_RUNS: usize = LIMIT;
 const HISTORY: &str = "history";
 
 #[derive(Debug, Clone, Default)]
@@ -234,7 +236,6 @@ impl Source for Disk {
             .flat_map(|(ws, text, records)| check_runs(&ws, &text, records, since_ms))
             .collect();
         runs.sort_by_key(|run| std::cmp::Reverse(run.record.at));
-        runs.truncate(LIMIT);
 
         runs
     }

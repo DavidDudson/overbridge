@@ -18,9 +18,10 @@ use ob_table::{Cell, Column, Kind};
 use crate::calls::{call_cells, took_ms};
 use crate::queue::queue_cells;
 use crate::recent::{millis, outcome, recent_cells};
+use crate::trends::trends;
 use crate::{
-    CALLS_WINDOW_MS, CheckRow, RECENT_WINDOW_MS, RecentCheck, Source, Tool, call_columns, call_key,
-    filter_checks, queue_columns, recent_columns, recent_key,
+    CALLS_WINDOW_MS, CheckRow, RECENT_WINDOW_MS, RecentCheck, SHOWN_RUNS, Source, Tool,
+    call_columns, call_key, filter_checks, queue_columns, recent_columns, recent_key,
 };
 
 const RETRIED: Criteria = Criteria {
@@ -143,7 +144,9 @@ fn call_row(
     }
 }
 
-fn queue(source: &mut dyn Source, now: i64) -> Checks {
+fn queue(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
+    let from = since(window.unwrap_or("24h"), now);
+    let finished = source.checks(from, now);
     let data = source.queue(now);
     let shown = queue_columns();
 
@@ -162,12 +165,16 @@ fn queue(source: &mut dyn Source, now: i64) -> Checks {
             .filter(|ms| *ms > 0)
             .map(format_duration),
         fault: data.fault,
+        trends: Some(trends(&finished, from, now)),
     }
 }
 
 fn runs(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
     let window = window.unwrap_or("24h");
-    let found = source.checks(since(window, now), now);
+    let from = since(window, now);
+    let mut found = source.checks(from, now);
+    let drawn = trends(&found, from, now);
+    found.truncate(SHOWN_RUNS);
     let retried: BTreeSet<String> = filter_checks(&found, &RETRIED)
         .iter()
         .map(recent_key)
@@ -184,6 +191,7 @@ fn runs(source: &mut dyn Source, window: Option<&str>, now: i64) -> Checks {
             .collect(),
         clear: None,
         fault: None,
+        trends: Some(drawn),
     }
 }
 
@@ -210,6 +218,7 @@ fn calls(
             .collect(),
         clear: None,
         fault: None,
+        trends: None,
     }
 }
 
@@ -221,7 +230,7 @@ pub fn model_of(
     now: i64,
 ) -> Option<Checks> {
     Some(match view {
-        ChecksViewName::Queue => queue(source, now),
+        ChecksViewName::Queue => queue(source, window, now),
         ChecksViewName::Runs => runs(source, window, now),
         ChecksViewName::Bash => calls(source, view, Tool::Bash, window, now),
         ChecksViewName::Repl => calls(source, view, Tool::Repl, window, now),
