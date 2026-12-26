@@ -3,46 +3,42 @@ use std::fmt;
 use crate::{Count, Millis};
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct Reading(f64);
+pub struct Measure(f64);
 
-impl From<f64> for Reading {
+impl From<f64> for Measure {
     fn from(raw: f64) -> Self {
         Self(raw)
     }
 }
 
-impl Reading {
+impl Measure {
     #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a float to integer cast saturates, and NaN becomes 0"
+    )]
     pub fn nearest(self) -> Count {
-        Count::from(nearest(self.0))
+        Count::from(self.0.round() as u64)
     }
 
     #[must_use]
     pub fn tenths(self) -> Count {
-        Count::from(nearest(self.0 * 10.0))
+        Self(self.0 * 10.0).nearest()
     }
 }
 
-#[expect(
-    clippy::as_conversions,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a float to integer cast saturates, and NaN becomes 0"
-)]
-const fn nearest(value: f64) -> u64 {
-    value.round() as u64
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SpanText(Millis);
+pub struct ShortSpan(Millis);
 
-impl From<Millis> for SpanText {
+impl From<Millis> for ShortSpan {
     fn from(span: Millis) -> Self {
         Self(span)
     }
 }
 
-impl fmt::Display for SpanText {
+impl fmt::Display for ShortSpan {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let ms = u64::from(self.0);
         if ms < 1000 {
@@ -66,21 +62,21 @@ impl fmt::Display for SpanText {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CountText(Count);
+pub struct ShortCount(Count);
 
-impl From<Count> for CountText {
+impl From<Count> for ShortCount {
     fn from(count: Count) -> Self {
         Self(count)
     }
 }
 
-impl fmt::Display for CountText {
+impl fmt::Display for ShortCount {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let count = u64::from(self.0);
         let (unit, suffix) = if count >= 1_000_000 {
-            (1_000_000, "M")
+            (1_000_000, 'M')
         } else if count >= 10_000 {
-            (1000, "k")
+            (1000, 'k')
         } else {
             return write!(f, "{count}");
         };
@@ -94,19 +90,19 @@ impl fmt::Display for CountText {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ShareText {
+pub struct Share {
     part: Millis,
     whole: Millis,
 }
 
-impl ShareText {
+impl Share {
     #[must_use]
-    pub const fn new(part: Millis, whole: Millis) -> Self {
+    pub const fn of(part: Millis, whole: Millis) -> Self {
         Self { part, whole }
     }
 }
 
-impl fmt::Display for ShareText {
+impl fmt::Display for Share {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (part, whole) = (u64::from(self.part), u64::from(self.whole));
         let tenths = part
@@ -126,6 +122,20 @@ mod tests {
     use super::*;
 
     #[rstest]
+    #[case(2.5, 3, 25)]
+    #[case(70.04, 70, 700)]
+    #[case(-1.0, 0, 0)]
+    #[case(f64::NAN, 0, 0)]
+    fn a_measure_rounds_to_a_whole_number(
+        #[case] raw: f64,
+        #[case] whole: u64,
+        #[case] tenths: u64,
+    ) {
+        assert_eq!(Measure::from(raw).nearest(), Count::from(whole));
+        assert_eq!(Measure::from(raw).tenths(), Count::from(tenths));
+    }
+
+    #[rstest]
     #[case(0, "0ms")]
     #[case(999, "999ms")]
     #[case(1000, "1.0s")]
@@ -135,7 +145,7 @@ mod tests {
     #[case(125_000, "2m05s")]
     #[case(3_660_000, "1h01m")]
     fn a_span_reads_as_the_perf_pane_prints_it(#[case] ms: u64, #[case] text: &str) {
-        assert_eq!(SpanText::from(Millis::from(ms)).to_string(), text);
+        assert_eq!(ShortSpan::from(Millis::from(ms)).to_string(), text);
     }
 
     #[rstest]
@@ -144,7 +154,7 @@ mod tests {
     #[case(38_450, "38.5k")]
     #[case(38_400_000, "38.4M")]
     fn a_count_shortens_from_ten_thousand(#[case] count: u64, #[case] text: &str) {
-        assert_eq!(CountText::from(Count::from(count)).to_string(), text);
+        assert_eq!(ShortCount::from(Count::from(count)).to_string(), text);
     }
 
     #[rstest]
@@ -152,7 +162,7 @@ mod tests {
     #[case(1, 3, "33.3%")]
     #[case(5, 0, "0.0%")]
     fn a_share_of_nothing_is_zero(#[case] part: u64, #[case] whole: u64, #[case] text: &str) {
-        let share = ShareText::new(Millis::from(part), Millis::from(whole));
+        let share = Share::of(Millis::from(part), Millis::from(whole));
         assert_eq!(share.to_string(), text);
     }
 }
