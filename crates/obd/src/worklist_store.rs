@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use ob_cli::worklist_board::Scope;
 use ob_cli::worklist_guess;
 use ob_cli::worklist_refresh::{Read, merge};
 use serde::Deserialize;
@@ -24,10 +26,126 @@ struct Held {
     revision: u64,
     /// Where the answers to guessed blockers are; none serves the rows as read.
     meta: Option<PathBuf>,
+    published: u64,
 }
 
 #[derive(Debug, Default, Clone)]
 pub(crate) struct WorklistStore(Arc<Mutex<Held>>);
+
+/// The held lists: the configured one, and one for each scope a frontend chose.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct WorklistStores {
+    configured: WorklistStore,
+    assigned: WorklistStore,
+    unassigned: WorklistStore,
+    all: WorklistStore,
+}
+
+impl WorklistStores {
+    pub(crate) const fn of(&self, scope: Option<Scope>) -> &WorklistStore {
+        match scope {
+            None => &self.configured,
+            Some(Scope::Assigned) => &self.assigned,
+            Some(Scope::Unassigned) => &self.unassigned,
+            Some(Scope::All) => &self.all,
+        }
+    }
+
+    pub(crate) fn serve_from(&self, meta: &std::path::Path) {
+        for store in [
+            &self.configured,
+            &self.assigned,
+            &self.unassigned,
+            &self.all,
+        ] {
+            store.serve_from(meta.to_path_buf());
+        }
+    }
+
+    /// The list a view of `scope` reads. A scoped one also names the configured list's viewers: a read
+    /// of everyone's Jira tickets does not learn the user's display name.
+    pub(crate) fn rows(&self, scope: Option<Scope>) -> Option<Arc<Value>> {
+        let doc = self.of(scope).served()?;
+
+        Some(match (scope, self.configured.rows()) {
+            (Some(_), Some(known)) => with_names(
+                &doc,
+                "viewers",
+                strings(&known, "viewers").map(str::to_owned),
+            ),
+            _ => doc,
+        })
+    }
+
+    /// `GET /view/worklist/rows`. The configured list also names the tickets only a scoped list holds,
+    /// so that their silences are not pruned.
+    pub(crate) fn rows_reply(&self, scope: Option<Scope>) -> Reply {
+        let doc = match scope {
+            None => self.rows(None).map(|doc| {
+                let listed: BTreeSet<&str> = urls(&doc).collect();
+                let elsewhere: Vec<String> = [&self.assigned, &self.unassigned, &self.all]
+                    .into_iter()
+                    .filter_map(WorklistStore::rows)
+                    .flat_map(|other| urls(&other).map(str::to_owned).collect::<Vec<_>>())
+                    .filter(|url| !listed.contains(url.as_str()))
+                    .collect();
+
+                with_names(&doc, "listedElsewhere", elsewhere)
+            }),
+            Some(_) => self.rows(scope),
+        };
+
+        doc.map_or_else(
+            || Reply::json(404, &json!({ "error": "no work list yet" })),
+            |doc| Reply::json(200, &doc),
+        )
+    }
+}
+
+fn strings<'a>(doc: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {
+    doc.get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+fn urls(doc: &Value) -> impl Iterator<Item = &str> {
+    doc.get("rows")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row.get("url")?.as_str())
+}
+
+/// `doc` with `more` added to the names at `key`, sorted; `doc` itself when there is nothing to name.
+fn with_names(doc: &Arc<Value>, key: &str, more: impl IntoIterator<Item = String>) -> Arc<Value> {
+    let names: BTreeSet<String> = strings(doc, key).map(str::to_owned).chain(more).collect();
+    let mut next = Value::clone(doc);
+
+    match next.as_object_mut() {
+        Some(fields) if !names.is_empty() => {
+            fields.insert(key.to_owned(), json!(names));
+
+            Arc::new(next)
+        }
+        _ => Arc::clone(doc),
+    }
+}
+
+/// The `scope` of a query; a value it does not name is refused.
+pub(crate) fn scope_of(query: Option<&str>) -> Result<Option<Scope>, Reply> {
+    query
+        .and_then(|query| {
+            query
+                .split('&')
+                .find_map(|part| part.strip_prefix("scope="))
+        })
+        .map(|name| {
+            Scope::parse(name).ok_or_else(|| Reply::json(400, &json!({ "error": "bad scope" })))
+        })
+        .transpose()
+}
 
 #[derive(Deserialize)]
 struct Batch {
@@ -79,8 +197,14 @@ impl WorklistStore {
         changed
     }
 
-    pub(crate) fn revision(&self) -> u64 {
-        self.held().revision
+    /// Whether the list changed since the last call.
+    pub(crate) fn take_change(&self) -> bool {
+        let mut held = self.held();
+        let changed = held.published != held.revision;
+
+        held.published = held.revision;
+
+        changed
     }
 
     fn claim_refresh(&self, now: Instant) -> bool {
@@ -95,13 +219,6 @@ impl WorklistStore {
         }
 
         due
-    }
-
-    pub(crate) fn rows_reply(&self) -> Reply {
-        self.served().map_or_else(
-            || Reply::json(404, &json!({ "error": "no work list yet" })),
-            |doc| Reply::json(200, &doc),
-        )
     }
 
     pub(crate) fn result(&self, body: &[u8], events: &Events) -> Reply {
@@ -133,9 +250,14 @@ pub(crate) fn warm(core: &Arc<Core>, path: &str) {
 
     drop(tokio::spawn(async move {
         if let Some(handle) = core.worklist() {
-            let _reply =
-                crate::worklist_run::answer(handle, core.worklist_store(), core.events(), false)
-                    .await;
+            let _reply = crate::worklist_run::answer(
+                handle,
+                core.worklist_store(),
+                core.events(),
+                None,
+                false,
+            )
+            .await;
         }
     }));
 }
@@ -155,10 +277,60 @@ mod tests {
         }]
     }
 
+    #[test]
+    fn a_scoped_list_learns_viewers_and_the_configured_rows_name_the_links_only_it_holds() {
+        let stores = WorklistStores::default();
+        let mine = vec![Read {
+            rows: vec![row("app", "u1")],
+            viewers: vec!["Ann B".to_owned()],
+            ..Read::default()
+        }];
+        let mut everyone = read("u1");
+        everyone[0].rows.push(row("app", "u2"));
+        stores.of(None).merge(&[], mine, 1);
+        stores.of(Some(Scope::All)).merge(&[], everyone, 1);
+
+        let body =
+            |scope| serde_json::from_str::<Value>(&stores.rows_reply(scope).body).expect("json");
+
+        assert_eq!(
+            (
+                body(None)["listedElsewhere"].clone(),
+                body(Some(Scope::All))["viewers"].clone(),
+                stores.of(None).rows().expect("held").get("listedElsewhere")
+            ),
+            (json!(["u2"]), json!(["Ann B"]), None)
+        );
+    }
+
     fn held(store: &WorklistStore) -> (Value, Value) {
         let doc = store.rows().expect("held");
 
         (doc["at"].clone(), doc["rows"][0]["url"].clone())
+    }
+
+    #[rstest::rstest]
+    #[case::none(None, Ok(None))]
+    #[case::other_keys(Some("force=1"), Ok(None))]
+    #[case::named(Some("force=1&scope=all"), Ok(Some(Scope::All)))]
+    #[case::unknown(Some("scope=mine"), Err(400))]
+    fn a_query_names_a_known_scope(
+        #[case] query: Option<&str>,
+        #[case] scope: Result<Option<Scope>, u16>,
+    ) {
+        assert_eq!(scope_of(query).map_err(|reply| reply.status), scope);
+    }
+
+    #[test]
+    fn a_chosen_scope_is_held_apart_from_the_configured_list() {
+        let stores = WorklistStores::default();
+
+        stores.of(Some(Scope::All)).merge(&[], read("all"), 1);
+
+        assert_eq!(
+            (stores.of(None).rows(), held(stores.of(Some(Scope::All))).1),
+            (None, json!("all"))
+        );
     }
 
     #[test]

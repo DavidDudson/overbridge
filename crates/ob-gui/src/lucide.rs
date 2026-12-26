@@ -30,6 +30,7 @@ lucide! {
     Archive => "archive",
     ArrowUp => "arrow-up",
     Asterisk => "asterisk",
+    Bell => "bell",
     BellOff => "bell-off",
     Check => "check",
     ChevronDown => "chevron-down",

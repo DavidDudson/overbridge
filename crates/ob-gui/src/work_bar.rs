@@ -6,12 +6,38 @@ use gpui::{
 use gpui_component::input::InputState;
 use ob_gui_api::Theme;
 use ob_gui_api::metrics::{size, space};
-use ob_gui_views::{Chip, ChipState};
+use ob_gui_views::{Chip, ChipState, WorklistScope};
 
 use crate::controls::button::{Button, Variant};
 use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::text_field::TextField;
 use crate::lucide::Lucide;
+
+const SCOPES: [WorklistScope; 3] = [
+    WorklistScope::Assigned,
+    WorklistScope::Unassigned,
+    WorklistScope::All,
+];
+
+/// No option is on while the repos' configured scopes differ.
+pub(crate) fn scope_switch(
+    scope: Option<WorklistScope>,
+    theme: &Theme,
+    pick: impl Fn(WorklistScope, &mut Window, &mut App) + 'static,
+) -> SegmentedControl {
+    let on = SCOPES
+        .iter()
+        .position(|option| Some(*option) == scope)
+        .unwrap_or(SCOPES.len());
+
+    SegmentedControl::new("work-scope", ["Mine", "Unassigned", "All"], on, theme).on_select(
+        move |index, window, cx| {
+            if let Some(chosen) = SCOPES.get(index) {
+                pick(*chosen, window, cx);
+            }
+        },
+    )
+}
 
 pub(crate) fn group_switch(
     by_epic: bool,
