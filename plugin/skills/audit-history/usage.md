@@ -6,11 +6,11 @@ Read-only. It reads recorded history and proposes changes. It edits and files no
 
 Run as tool calls in one script. Big replies are saved to a file: read it with `jq`, never dump it. First pass:
 
-```sh
-overbridge history --hours 168 --by total --json      # time split, tools, bash classes, skills, checks, groups, tokens, compaction, subagents
-overbridge history --hours 168 --by queue --json      # check-queue wait by cause (queue, headOfLine, heavy, cpu, memory), per hour, maxParallel
-overbridge history --hours 168 --by context --json    # context added per tool and per load source (skill/agent listings, memory, nested rules, hooks)
-overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
+```text
+mcp__overbridge__history {"hours": "168", "by": "total"}     # time split, tools, bash classes, skills, checks, groups, tokens, compaction, subagents
+mcp__overbridge__history {"hours": "168", "by": "queue"}     # check-queue wait by cause (queue, headOfLine, heavy, cpu, memory), per hour, maxParallel
+mcp__overbridge__history {"hours": "168", "by": "context"}   # context added per tool and per load source (skill/agent listings, memory, nested rules, hooks)
+mcp__overbridge__history {"hours": "168", "by": "commands"}  # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
 ```
 
 Pull the rest only when a signal points there:
@@ -78,7 +78,7 @@ List installed skills (the plugins' `skills/` folders and the repo's `.claude/sk
 Only when section 3 shows queue wait. Read, do not change:
 - `nproc`, `free -g` and `uptime` against `maxParallel`.
 - The root `config.yml` `check-queue` block (`max-parallel`, `heavy-max-parallel`, `threads`, `heavy-threads`, `heavy-memory-mb`, `heavy-memory-floor-mb`, `max-load-percent`, `max-cpu-percent`), and the root `reclaim` block.
-- Then the `nix-home` repo (`overbridge checkout nix-home <branch>`) for Nix, bun and Nx cache settings, inotify limits and hooks.
+- Then the `nix-home` repo (`mcp__overbridge__checkout {"repo": "nix-home", "ref": "<branch>"}`) for Nix, bun and Nx cache settings, inotify limits and hooks.
 
 Compare peak-hour load with core count. A load far under the cores with `headOfLine` high means the limits are too tight, not the machine too small. Check memory per heavy run (`heavy-memory-mb`) times the parallelism you would propose. Give each change as a concrete value with the evidence; mark guesses. Ask before any change.
 

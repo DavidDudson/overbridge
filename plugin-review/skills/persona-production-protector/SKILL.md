@@ -104,7 +104,7 @@ Rules 16-22 (unauthenticated endpoint or widened auth matcher, missing productio
 
 ## Out of lane: do NOT report
 
-- Whether the diff is too big / should be a stack: out of scope (`overbridge review plan` reports diff size).
+- Whether the diff is too big / should be a stack: out of scope (`mcp__overbridge__review_plan` reports diff size).
 - Whether the diff satisfies the work item's acceptance criteria → `persona-ac-check`.
 - Dev-flag overrides readable in production, XSS, `postMessage`, secrets/PII to telemetry → `persona-security`.
 - Flag-off users still *downloading* the gated code (bundle size); you own whether the gate covers the behaviour, not the bytes.

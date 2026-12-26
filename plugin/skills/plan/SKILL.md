@@ -68,9 +68,9 @@ Publish a page when the change touches a surface above or crosses a module bound
 
 `goal` is at most 200 characters, `architecture` 600, `pattern` 300, and there are at most 8 `steps`. Write them in plain words a teammate who has not read the code can follow. `diagram` is an SVG file, worth it when the flow is easier seen than read.
 
-```sh
-overbridge plan page <scratch>/plan.json --check   # the plan_page tool
-overbridge plan page <scratch>/plan.json           # writes plan.html beside it
+```text
+mcp__overbridge__plan_page {"manifest": "<scratch>/plan.json", "check": true}  # the plan_page tool
+mcp__overbridge__plan_page {"manifest": "<scratch>/plan.json"}                 # writes plan.html beside it
 ```
 
 Fix every gap it reports; never drop a surface from `touches` to pass. Publish `plan.html` with the session's artifact tool, and publish a changed plan to the same artifact. With no artifact tool, put the same sections in the plan text.

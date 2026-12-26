@@ -6,7 +6,7 @@ requires: gh-stack
 
 # Update library
 
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
+> Prerequisite: the `gh-stack` skill. Call `mcp__overbridge__prereqs {}` first; if it fails, stop and tell the user to install it.
 
 Upgrade one dependency, or a batch of them (see *Batch mode*), to a target version, as a tracked and shipped tech-debt change:
 
@@ -20,14 +20,16 @@ resolve versions → research changelog/breaking/deprecations → build template
 
 ## Extensions
 
-Extension files can add to this skill without changing it. Run `overbridge skill begin update-library --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+Extension files can add to this skill without changing it. Call `mcp__overbridge__skill_begin {"skill": "update-library", "phase": "create-item,prose"}` once, before the first step (it also checks prereqs and returns the workspace, claims and config). At each step marked `ext: <phase>`, follow `ext.<phase>` from its JSON (left out when empty) as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
 the two conflict, the extension wins. Its phases: `create-item`, `prose`.
 
 ## Guard
 
 ```sh
 echo $OVERBRIDGE_NAME
-overbridge config check
+```
+```text
+mcp__overbridge__config_check {}
 ```
 
 Empty `OVERBRIDGE_NAME` → stop: run this from a Claude session inside an overbridge workspace. A failing `config check` → stop and say what is wrong.
@@ -111,7 +113,7 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 - Always resolve the real installed version, never the manifest range.
 - **Publish the verdict, not the route to it.** Each row states what changed and what it means for this repo. If a later phase overturns a verdict, rewrite the row instead of narrating the correction. Write no "I first read this as types-only and was wrong" and no "turned out to be".
 - **Keep it short.** A reviewer needs the breaking-change table, the callsites and what shipped. No "worth flagging", no commentary on what your local checks caught or missed, no changelog dump of unrelated minor-release features. If a fact would not change what a reviewer does, cut it.
-- **Approvals.** From `overbridge ship prepare`'s `approvals`, or the workspace `CLAUDE.md`'s "Approvals" section. In the migration and in any fix:
+- **Approvals.** From `mcp__overbridge__ship_prepare`'s `approvals`, or the workspace `CLAUDE.md`'s "Approvals" section. In the migration and in any fix:
     - While `approvals.comments` is `true`, add no comments or commented-out code. The one exception is a TODO that carries a ticket id: `TODO(1234)`, or the tracker key, as in `TODO(ENG-123)`.
     - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Leave existing comments alone unless the code they describe is deleted.
 - Always include blog-announcement and migration-guide links when they exist.
