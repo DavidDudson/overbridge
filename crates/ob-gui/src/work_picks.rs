@@ -67,13 +67,17 @@ pub(crate) fn work_picks(
             let start = Rc::clone(&start);
             let key = pick.key.clone();
 
-            Button::new(
+            let button = Button::new(
                 format!("work-pick-start-{index}-{}", offer.repo),
                 offer.label,
                 theme,
             )
             .disabled(offer.starting)
-            .on_click(move |_, window, cx| start(&key, &offer.repo, window, cx))
+            .on_click(move |_, window, cx| start(&key, &offer.repo, window, cx));
+
+            div()
+                .debug_selector(move || format!("work-pick-start-{index}"))
+                .child(button)
         });
 
         row()

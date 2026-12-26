@@ -6672,6 +6672,64 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-picks-{}.sock", std::process::id()));
+        let _server =
+            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme: theme.clone(),
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let reborrowed = &mut *window;
+            let shell =
+                cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+                shell.toggle_tab(Tab::Work, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let noted = |shell: &mut Shell| {
+            shell
+                .tabs
+                .work()
+                .picks()
+                .map(|found| !found.picks[0].notes.is_empty())
+        };
+        let before = shell.update(cx, |shell, _| noted(shell));
+
+        let button = cx
+            .debug_bounds("work-pick-start-0")
+            .expect("a button")
+            .center();
+        cx.simulate_click(button, gpui::Modifiers::default());
+        cx.run_until_parked();
+        let after = shell.update(cx, |shell, _| noted(shell));
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!((before, after), (Some(false), Some(true)));
+    }
+
+    #[gpui::test]
     fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
         let sock = PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
         let _server =
