@@ -324,6 +324,9 @@ impl Screen {
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let content = self.term.renderable_content();
+        let style = self.term.cursor_style();
+        // terminfo's cnorm sends ?12l, which would otherwise stop the default beam's blink for good
+        let blinking = style.blinking || style.shape == EmulatorShape::Beam;
         let mut rows: Vec<Vec<Run>> = vec![Vec::new(); self.rows];
         for cell in content.display_iter {
             if cell
@@ -346,12 +349,7 @@ impl Screen {
             columns: self.columns,
             rows: self.rows,
             lines: rows,
-            cursor: cursor_of(
-                &content.cursor,
-                self.term.cursor_style().blinking,
-                content.display_offset,
-                self.rows,
-            ),
+            cursor: cursor_of(&content.cursor, blinking, content.display_offset, self.rows),
             selection: self.selection_highlights(content.display_offset),
             scrollback: self.scrollback(),
         }

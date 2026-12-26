@@ -60,6 +60,18 @@ fn a_program_can_ask_for_a_steady_shape_and_hand_it_back() {
 }
 
 #[test]
+fn leaving_a_full_screen_program_keeps_the_beam_blinking() {
+    let mut term = screen(10, 1);
+
+    term.feed(b"\x1b[?12l\x1b[?25h");
+
+    assert_eq!(
+        term.snapshot().cursor.map(|cursor| cursor.blinking),
+        Some(true)
+    );
+}
+
+#[test]
 fn colours_and_attributes_split_runs() {
     let mut term = screen(20, 1);
 
