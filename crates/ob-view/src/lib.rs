@@ -24,5 +24,6 @@ pub mod top;
 pub mod turns;
 pub mod worklist;
 
+pub use change::Linked;
 pub use ordered::Ordered;
 pub use silence::Silence;

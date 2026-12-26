@@ -8,6 +8,7 @@ paths:
 ---
 
 - Keep the hard deny list in `crates/ob-request-policy`; `tests/golden.json` replays the recorded verdicts. Entries in `request.allow` must pass `programVerdict` at config parse.
+- Keep `reaches` and `undo` agent-written: never derive them from policy, always label them unverified, and leave them out of the digest.
 - Take a denial note only from the person deciding (`request-deny`'s `note`), keep it on the record as one capped line, leave it out of audit and history, and give it to the agent with the denial (request reply and permission prompt).
 - Treat sudo as `manual`: show it, never run it.
 - Keep the `request` config block root-only.

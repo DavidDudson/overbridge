@@ -668,6 +668,37 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
         ]
     );
     assert_eq!(expired.id, "c".repeat(32));
+
+    let file = meta
+        .join("requests")
+        .join(format!("{}.json", "b".repeat(32)));
+    let mut stated = read_json(&file)?;
+    stated["reaches"] = json!("staging only");
+    put(meta, &format!("requests/{}.json", "b".repeat(32)), &stated)?;
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"tasks": [
+            {"id": 1, "title": "one", "kind": "impl", "created": "2026-01-01T00:00:00.000Z"}
+        ]}}}),
+    )?;
+
+    let got = get(meta, "requests").map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        [
+            &got["rows"][1]["shown"]["reaches"],
+            &got["rows"][1]["shown"]["undo"],
+            &got["rows"][1]["shown"]["waiting"],
+        ],
+        [
+            &json!("agent, unverified: \"staging only\""),
+            &json!("not stated"),
+            &json!(
+                "nothing runs until you decide. The agent may wait or work on. 1 task open in this workspace"
+            ),
+        ]
+    );
     Ok(())
 }
 

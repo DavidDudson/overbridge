@@ -1466,6 +1466,10 @@ overbridge request git status --why "..."                                       
 overbridge request wait <id>                                                           # keep waiting for one
 ```
 
+`--reaches <text>` and `--undo <text>` (200 characters each) say what the command touches and how to reverse it. The GUI's
+request card shows them as the agent's unverified words, or "not stated". Its "while you decide" row is worked out from the
+request's kind and the workspace's open tasks.
+
 The agent's exit status is the command's own, or 75 (still pending), 76 (expired), 77 (refused or denied). You answer in a
 terminal outside Claude:
 

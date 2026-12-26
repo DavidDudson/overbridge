@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use ob_argv::{Opt, parse};
-use ob_request_policy::{Verdict, WHY_MAX, within};
+use ob_request_policy::{CLAIM_MAX, Verdict, WHY_MAX, within};
 use serde_json::{Value, json};
 
 use crate::error::CommandError;
@@ -17,12 +17,22 @@ use crate::store::{NewRequest, Record, argv_key_of, audit_line, create_request, 
 pub(crate) struct Submit {
     pub(crate) argv: Vec<String>,
     pub(crate) why: String,
+    pub(crate) reaches: Option<String>,
+    pub(crate) undo: Option<String>,
     pub(crate) cwd: Option<String>,
     pub(crate) timeout_seconds: Option<i64>,
     pub(crate) wait_seconds: Option<i64>,
 }
 
-const FLAGS: [&str; 5] = ["--why", "--cwd", "--timeout", "--wait", "--no-wait"];
+const FLAGS: [&str; 7] = [
+    "--why",
+    "--reaches",
+    "--undo",
+    "--cwd",
+    "--timeout",
+    "--wait",
+    "--no-wait",
+];
 
 /// C0 and DEL runs become one space.
 fn controls_to_space(text: &str) -> String {
@@ -100,9 +110,17 @@ fn whole(name: &'static str, text: &str, min: i64) -> Result<i64, CommandError> 
         })
 }
 
-const OPTIONS: [Opt; 5] = [
+const OPTIONS: [Opt; 7] = [
     Opt {
         name: "--why",
+        value: true,
+    },
+    Opt {
+        name: "--reaches",
+        value: true,
+    },
+    Opt {
+        name: "--undo",
         value: true,
     },
     Opt {
@@ -166,6 +184,16 @@ pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     if command.is_empty() {
         return Err(CommandError::NoCommand);
     }
+    let claim = |name: &'static str| {
+        let text = js_trim(&controls_to_space(parsed.value(name).unwrap_or_default())).to_owned();
+
+        if text.encode_utf16().count() > CLAIM_MAX {
+            return Err(CommandError::ClaimLong { name });
+        }
+
+        Ok((!text.is_empty()).then_some(text))
+    };
+    let (reaches, undo) = (claim("--reaches")?, claim("--undo")?);
     let timeout_seconds = parsed
         .value("--timeout")
         .map(|text| whole("timeout", text, 1))
@@ -182,6 +210,8 @@ pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     Ok(Submit {
         argv: command,
         why,
+        reaches,
+        undo,
         cwd: parsed.value("--cwd").map(str::to_owned),
         timeout_seconds,
         wait_seconds,
@@ -334,6 +364,8 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, Comman
             session: origin.as_ref().and_then(|found| found.session.as_deref()),
             turn: origin.as_ref().map(|found| found.turn.as_str()),
             why: &asked.why,
+            reaches: asked.reaches.as_deref(),
+            undo: asked.undo.as_deref(),
             taint: &taint,
             timeout_ms: timeout_seconds.saturating_mul(1000),
             manual: matches!(verdict, Verdict::Manual(_)),
@@ -386,10 +418,33 @@ mod tests {
         Submit {
             argv: words("argv"),
             why: parsed["why"].as_str().expect("why").to_owned(),
+            reaches: None,
+            undo: None,
             cwd: parsed["cwd"].as_str().map(str::to_owned),
             timeout_seconds: parsed["timeoutSeconds"].as_i64(),
             wait_seconds: parsed["waitSeconds"].as_i64(),
         }
+    }
+
+    #[test]
+    fn claims_are_optional_cleaned_and_capped() {
+        let parse = |words: &[&str]| {
+            let args: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+
+            parse_submit(&args)
+                .map(|asked| (asked.reaches, asked.undo))
+                .map_err(|err| err.to_string())
+        };
+        let long = "x".repeat(201);
+
+        assert_eq!(
+            parse(&["--why", "w", "--reaches", " staging\nonly ", "--", "ls"]),
+            Ok((Some("staging only".to_owned()), None))
+        );
+        assert_eq!(
+            parse(&["--why", "w", "--undo", &long, "--", "ls"]),
+            Err("--undo is longer than 200 characters".to_owned())
+        );
     }
 
     /// Each recorded line gives what the parser returns or the message it throws.

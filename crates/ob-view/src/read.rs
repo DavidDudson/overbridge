@@ -11,6 +11,7 @@ use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, RequestScript, SidebarDecorator};
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_state::{Registry, StateSection};
+use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
@@ -412,6 +413,16 @@ fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
     counts
 }
 
+fn held(record: &Record) -> shown::Held {
+    if record.kind == Some(Kind::Permission) {
+        shown::Held::Permission
+    } else if record.status == Status::Manual {
+        shown::Held::Sudo
+    } else {
+        shown::Held::Command
+    }
+}
+
 fn script_text(path: &Path) -> Option<script::Text> {
     let found = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
     let mut bytes = Vec::new();
@@ -466,6 +477,14 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
         .collect();
 
     waiting.sort_by_key(|record| record.created_at);
+    let state = state(meta).ok();
+    let open_tasks = |ws: &str| {
+        state
+            .as_ref()
+            .and_then(|all| all.get("workspaces")?.get(ws)?.get("tasks"))
+            .and_then(|tasks| Vec::<ob_proto::state::Task>::deserialize(tasks).ok())
+            .map_or(0, |tasks| ob_task::status(ws, &tasks).left.len())
+    };
 
     let rows = waiting
         .iter()
@@ -484,6 +503,9 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
                     "ws": shown::escape_arg(&record.ws),
                     "origin": shown::origin_lines(record.tainted, &record.taint),
                     "why": (record.kind != Some(Kind::Permission)).then(|| shown::reason(&record.why)),
+                    "reaches": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.reaches.as_deref())),
+                    "undo": (record.kind != Some(Kind::Permission)).then(|| shown::claim(record.undo.as_deref())),
+                    "waiting": shown::waiting(held(record), open_tasks(&record.ws)),
                     "script": script,
                 },
             });

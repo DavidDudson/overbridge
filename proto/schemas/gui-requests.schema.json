@@ -133,6 +133,12 @@
           },
           "type": "array"
         },
+        "reaches": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "script": {
           "anyOf": [
             {
@@ -141,6 +147,18 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "undo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "waiting": {
+          "type": [
+            "string",
+            "null"
           ]
         },
         "why": {

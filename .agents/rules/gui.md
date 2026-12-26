@@ -41,7 +41,7 @@ paths:
 - Add a title bar screen as a `Screen` variant and a row in `screens.rs`, never as a branch in the shell. An F-key or tab click goes to a screen; an Alt chord toggles it.
 - Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
 - Draw the Orchestrator agent list only in `agent_list.rs`, one row per card in the sidebar's order, worded by `CardLook`.
-- With `gui-chat.enabled`, the Orchestrator screen draws the `@root` thread over that terminal once the session has events. Enter or the screen's button returns to the terminal, and a thread arriving while the screen is open never takes the keyboard from it.
+- With `gui-chat.enabled`, the Orchestrator screen draws the `@root` thread over that terminal once the session has events. A `> ` prompt under the thread sends to `@root` with the `send` action. Enter on a blank prompt or the screen's button returns to the terminal, and a thread arriving while the screen is open never takes the keyboard from it.
 - On the Orchestrator screen, put the fleet strip (`rail::strip`, every state in `ob_state::Block` order) in the sidebar's place and show the list's status, prompt and notice beside the pane. A count opens the Fleet screen.
 - Order and head the workspace list from the server's `group` and `waitingSince` through `ob_state::order` in `sidebar.rs`. When a row cannot be ranked, order by block alone and keep the server's order inside one.
 - Head the workspace list with `ob_state::Block`, only `NeedsYou` open at start. A folded head shows one badge per `ob_state::Group`, drawn with `PlateState::of`. A row without a group gets no head.
@@ -97,6 +97,7 @@ paths:
 - `confirm` of a request decision refuses under an agent and when nothing was picked. It also refuses when the request is gone, decided, expired or has another digest than the one shown.
 - Keep `stage_of` in `crates/ob-gui-views/src/prs.rs` in step with `stage_of` in `crates/ob-prs-cmd/src/stage.rs`.
 - Extract a review row's work items and "Depends on" / "Blocked by" refs only in `ob-prlist` (`refs.rs`), and group and order a change only in `ob-view` (`change.rs`). The GUI draws `PrRow.change` and never parses a PR body. Show no position where no body declares one or the declarations loop.
+- Find a change's PRs that do not request a review only in `ob-prlist` (`linked.rs`); both review refreshes store them as a row's `linked`, and a failed lookup keeps the list.
 - Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
 - `gui-chat.enabled` stays off by default.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).

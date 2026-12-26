@@ -3,6 +3,7 @@ use ob_proto::gui::{WorkRow, Worklist};
 use ob_worklist::{key_of, row_priority};
 
 use crate::lines::Span;
+use crate::work_start::StartButton;
 use crate::work_table::{LOWEST_PRIORITY, status_span};
 use crate::worklist::Row;
 
@@ -11,6 +12,7 @@ pub struct WorkDetail {
     pub key: String,
     pub lines: Vec<Span>,
     pub link: Option<String>,
+    pub start: Vec<StartButton>,
 }
 
 fn filled(value: Option<&String>) -> Option<&str> {
@@ -88,7 +90,12 @@ pub(crate) fn detail(list: &Worklist, row: &Row<'_>) -> WorkDetail {
         lines.push(Span::new(no_link(&key), Token::StatusAttention));
     }
 
-    WorkDetail { key, lines, link }
+    WorkDetail {
+        key,
+        lines,
+        link,
+        start: Vec::new(),
+    }
 }
 
 #[cfg(test)]

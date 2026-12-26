@@ -271,7 +271,7 @@ impl RenderOnce for Composer {
             .flex()
             .flex_col()
             .gap(px(f32::from(space::S8)))
-            .p(px(f32::from(space::S8)))
+            .p(px(f32::from(space::S12)))
             .rounded(px(f32::from(radius::CONTROL)))
             .border_1()
             .border_color(colour(if focused { Token::Focus } else { Token::Edge }))

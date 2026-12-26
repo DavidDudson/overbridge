@@ -212,6 +212,8 @@ fn open(
         pid,
         port: None,
         started_at_ms: machine.now_ms(),
+        by: None,
+        preferred: None,
     };
 
     if !write_record(&target.env.root, target.ws, target.repo, RECORD_ID, &record) {

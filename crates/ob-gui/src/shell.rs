@@ -105,7 +105,7 @@ use crate::sidebar::view_caption;
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::tabs::{Reader, Tab, Tabs};
-use crate::terminals::{Terminals, root_from, split_target};
+use crate::terminals::{ORCHESTRATOR, Terminals, root_from, split_target};
 use crate::title_bar::TitleBar;
 use crate::top_host::TopHost;
 use crate::top_keys::{self, Pressed};
@@ -128,7 +128,7 @@ const SHEET_STEP: f32 = 60.0;
 /// Clear of the composer.
 const NOTICES_RIGHT: f32 = 12.0;
 const NOTICES_BOTTOM: f32 = 68.0;
-const DIFF_HEADER: u16 = size::CONTROL + 2 * space::S4;
+const DIFF_HEADER: u16 = size::PANE_HEADER;
 
 const fn header_height(placement: Placement) -> u16 {
     match placement {
@@ -1221,6 +1221,46 @@ impl Shell {
         self.chat.enabled && self.thread.shown()
     }
 
+    fn root_prompted(&self) -> bool {
+        self.overlay == Overlay::Tab(Tab::Orchestrator) && self.thread_shown()
+    }
+
+    fn root_composer(&mut self) -> &mut ComposerHost {
+        self.composers
+            .entry(ORCHESTRATOR.to_owned())
+            .or_insert_with(|| {
+                ComposerHost::new(
+                    &self.chat,
+                    ORCHESTRATOR,
+                    self.root.clone(),
+                    self.daemon.clone(),
+                )
+            })
+    }
+
+    fn root_key(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let enter = key.name == "enter";
+        if key.modifiers.contains(Modifiers::ALT) && !enter {
+            return false;
+        }
+        if self.cover != Cover::None {
+            return true;
+        }
+        if enter && key.modifiers == Modifiers::NONE && self.root_composer().is_blank() {
+            self.switch_thread(true, window, cx);
+            return true;
+        }
+        self.root_composer();
+
+        self.host_key(ORCHESTRATOR, key, text, cx)
+    }
+
     fn thread_read(&mut self, body: Result<String, FetchError>) -> bool {
         let had = self.thread.has_thread();
         let changed = self.thread.apply(body.map_err(|error| error.to_string()));
@@ -1469,7 +1509,7 @@ impl Shell {
         .filter_map(|(is_open, field)| is_open.then_some(field))
         .collect();
 
-        is_typing(self.overlay, &open)
+        self.root_prompted() || is_typing(self.overlay, &open)
     }
 
     fn place(&self) -> Place {
@@ -1799,12 +1839,22 @@ impl Shell {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
             return false;
         };
-        let Some(host) = self.composers.get_mut(&ws) else {
+        self.host_key(&ws, key, text, cx)
+    }
+
+    fn host_key(
+        &mut self,
+        ws: &str,
+        key: &Key,
+        text: Option<&str>,
+        cx: &Context<'_, Self>,
+    ) -> bool {
+        let Some(host) = self.composers.get_mut(ws) else {
             return false;
         };
         let (outcome, sends) = host.key(key, text);
         for send in sends {
-            Self::run_send(ws.clone(), send, cx);
+            Self::run_send(ws.to_owned(), send, cx);
         }
 
         outcome == KeyOutcome::Consumed
@@ -1827,32 +1877,34 @@ impl Shell {
 
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
-        let bound = call.action == "binding-run";
+        let reply = Reply::of(tab, &call);
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let pending = actions.lock().map_or_else(
-                        |_| Err("actions are unavailable".to_owned()),
-                        |mut actions| actions.prepare(&call),
-                    );
-                    pending.and_then(actions::Pending::run)
-                })
+                .spawn(async move { actions::run_off_thread(&actions, &call) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tab_answered(tab, bound, result);
+                shell.tab_answered(reply, result);
                 cx.notify();
             })
             .unwrap_or_default();
         })
         .detach();
     }
-    fn tab_answered(&mut self, tab: Tab, bound: bool, result: Result<String, String>) {
-        if bound {
-            self.tabs.work().ran(result);
-        } else {
-            self.tabs.posted(tab, result.map(drop));
+    fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
+        match reply {
+            Reply::Posted(tab) => self.tabs.posted(tab, result.map(drop)),
+            Reply::Bound => self.tabs.work().ran(result),
+            Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
+    }
+
+    fn start_ticket(&mut self, repo: &str, cx: &mut Context<'_, Self>) {
+        self.tabs.work().start_in(repo);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
     }
 
     fn refresh_worklist(&self, cx: &Context<'_, Self>) {
@@ -2693,6 +2745,9 @@ impl Shell {
         detail_width: Option<f32>,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
+        if self.overlay != Overlay::Tab(Tab::Work) {
+            self.tabs.work().cancel_pick();
+        }
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
         }
@@ -2720,12 +2775,20 @@ impl Shell {
         let table = self.work_rows(cx);
         let shell = cx.entity().downgrade();
         let grouper = shell.clone();
+        let starter = shell.clone();
         let panel = detail_width
             .zip(self.tabs.work().detail())
             .map(|(width, detail)| {
-                work_detail(detail, width, &self.theme, |link, _, cx| {
-                    cx.open_url(link);
-                })
+                let starter = starter.clone();
+                work_detail(
+                    detail,
+                    width,
+                    &self.theme,
+                    |link, _, cx| cx.open_url(link),
+                    move |repo, _, cx| {
+                        let _gone = starter.update(cx, |shell, cx| shell.start_ticket(repo, cx));
+                    },
+                )
             });
         let bar = work_bar(
             self.tabs.work().chips(),
@@ -2789,7 +2852,18 @@ impl Shell {
         let shown = self.thread_shown();
         let content = if shown {
             self.terminals.hide_all();
-            self.thread.render(&self.theme, &cx.weak_entity())
+            let thread = self.thread.render(&self.theme, &cx.weak_entity());
+            let rows = self.root_composer().lines();
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_1().min_h_0().child(thread))
+                .child(
+                    lines_view::flowed(&rows, &self.theme)
+                        .debug_selector(|| "orchestrator-prompt".to_owned()),
+                )
+                .into_any_element()
         } else {
             match self.terminals.view(&id) {
                 Ok(view) => view,
@@ -2973,6 +3047,7 @@ impl Shell {
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         Button::new("diff-context", label, &self.theme)
+            .in_bar()
             .variant(Variant::Ghost)
             .on_click(move |_, window, cx| {
                 shell
@@ -3017,6 +3092,7 @@ impl Shell {
         let column = pane.file_column(&on_pick);
         let shell = cx.weak_entity();
         let close = Button::new("diff-close", "Close (D)", &self.theme)
+            .in_bar()
             .variant(Variant::Ghost)
             .on_click(move |_, window, cx| {
                 shell
@@ -3092,20 +3168,21 @@ impl Shell {
         let body = pane.view_picking(&on_pick);
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
-        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme).on_select(
-            move |index, window, cx| {
+        let switch = SegmentedControl::new("diff-scope", labels, selected, &self.theme)
+            .in_bar()
+            .on_select(move |index, window, cx| {
                 let Some(scope) = SCOPES.get(index) else {
                     return;
                 };
                 shell
                     .update(cx, |shell, cx| shell.pick_scope(&name, *scope, window, cx))
                     .unwrap_or_default();
-            },
-        );
+            });
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let view_switch =
             SegmentedControl::new("diff-view", views, usize::from(everything), &self.theme)
+                .in_bar()
                 .on_select(move |index, window, cx| {
                     shell
                         .update(cx, |shell, cx| {
@@ -3738,6 +3815,7 @@ impl Shell {
         let shown = agent_picker::picker(self.heading.settings(ws)?, None);
         let shell = cx.entity().downgrade();
         let button = Button::new("agent-model", shown.words(), &self.theme)
+            .in_bar()
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_click(move |_, window, cx| {
@@ -4432,12 +4510,8 @@ impl Shell {
             self.press_list(&key, keystroke.key_char.as_deref(), window, cx);
             return;
         }
-        if self.overlay == Overlay::Tab(Tab::Orchestrator)
-            && self.thread_shown()
-            && key.name == "enter"
-            && !keystroke.modifiers.modified()
-        {
-            self.switch_thread(true, window, cx);
+        if self.root_prompted() && self.root_key(&key, keystroke.key_char.as_deref(), window, cx) {
+            cx.notify();
             return;
         }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {
@@ -5119,6 +5193,27 @@ impl Shell {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Reply {
+    Posted(Tab),
+    Bound,
+    Started { repo: String, id: String },
+}
+
+impl Reply {
+    fn of(tab: Tab, call: &ActionCall) -> Self {
+        let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
+        match (call.action, word("repo"), word("id")) {
+            ("binding-run", ..) => Self::Bound,
+            ("start", Some(repo), Some(id)) => Self::Started {
+                repo: repo.to_owned(),
+                id: id.to_owned(),
+            },
+            _ => Self::Posted(tab),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DiffKey {
     Ignored,
@@ -5415,11 +5510,24 @@ fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
 
 #[cfg(test)]
 mod tests {
-    use gpui::TestAppContext;
+    use gpui::{TestAppContext, VisualTestContext};
     use ob_gui_api::Workspaces;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_start_answer_goes_back_to_the_ticket_it_was_for() {
+        let reply = Reply::of(Tab::Work, &start_call("app", "7"));
+
+        assert_eq!(
+            reply,
+            Reply::Started {
+                repo: "app".to_owned(),
+                id: "7".to_owned()
+            }
+        );
+    }
 
     #[test]
     fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
@@ -5724,10 +5832,7 @@ mod tests {
         assert_eq!(seen, (None, Some("work".to_owned())));
     }
 
-    #[gpui::test]
-    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
-        cx: &mut TestAppContext,
-    ) {
+    fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut made = None;
@@ -5750,7 +5855,53 @@ mod tests {
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
-        let shell = made.expect("a shell");
+        (made.expect("a shell"), cx)
+    }
+
+    #[gpui::test]
+    fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAppContext) {
+        let dir = PathBuf::from("/tmp").join(format!("obg-root-say-{}", std::process::id()));
+        let (daemon, posted) =
+            crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, "{}");
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            shell.chat.enabled = true;
+            shell.root.clone_from(&dir);
+            shell.daemon = Some(daemon);
+            shell.thread_read(Ok(r#"{"events":[{"type":"user","text":"hi"}]}"#.to_owned()));
+            cx.notify();
+        });
+
+        cx.simulate_keystrokes("f1");
+        shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+        cx.simulate_keystrokes("n o enter escape");
+        cx.simulate_keystrokes("g o ? enter");
+        cx.run_until_parked();
+
+        let stayed = cx.debug_bounds("orchestrator-thread").is_some()
+            && cx.debug_bounds("orchestrator-prompt").is_some();
+        let sent: Vec<_> = posted
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|body| body["action"] == "send")
+            .map(|body| body["args"].clone())
+            .collect();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(
+            (stayed, sent),
+            (
+                true,
+                vec![serde_json::json!({ "workspace": "@root", "text": "go?" })]
+            )
+        );
+    }
+
+    #[gpui::test]
+    fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, cx) = bare_shell(cx);
         shell.update(cx, |shell, cx| {
             shell.chat.enabled = true;
             let said = r#"{"events":[{"type":"user","text":"hi"}]}"#;
@@ -6036,7 +6187,7 @@ mod tests {
         cx.simulate_keystrokes("alt-r");
         shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
         let opened = shell.read_with(cx, |shell, _| shown(shell));
-        let press = |cx: &mut gpui::VisualTestContext, top_focused: bool| {
+        let press = |cx: &mut VisualTestContext, top_focused: bool| {
             shell.update(cx, |shell, _| shell.top_focused = top_focused);
             cx.simulate_keystrokes("k");
             shell.read_with(cx, |shell, _| shell.requests.cursor())

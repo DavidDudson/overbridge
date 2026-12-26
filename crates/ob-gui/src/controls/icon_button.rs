@@ -118,7 +118,7 @@ impl RenderOnce for IconButton {
             .track_focus(&focus)
             .focus_ring(false)
             .disabled(self.disabled)
-            .size(px(f32::from(size::CONTROL)))
+            .size(px(f32::from(size::CONTROL_BAR)))
             .p_0()
             .rounded(px(f32::from(radius::CONTROL)))
             .bg(colour(fill))
