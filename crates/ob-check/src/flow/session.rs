@@ -3,10 +3,10 @@
 use super::{
     Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
-    WaitConfig, Watcher, Who, check_env, file_name, forget_run_time, has_view, heavy_skip_limit_ms,
-    is_review, kill_grace_ms, kill_group, peak_for, queue, read_estimates, read_peaks, record,
-    record_peak, record_run_time, record_waits, recorded_for, redact_command, refused, skips_queue,
-    supervise, system_clock_ms, usage_report_path, wait_for_start,
+    WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
+    loses_heavy_skip, peak_for, queue, read_estimates, read_peaks, record, record_peak,
+    record_run_time, record_waits, recorded_for, redact_command, refused, skips_queue, supervise,
+    system_clock_ms, usage_report_path, wait_for_start,
 };
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -137,7 +137,7 @@ impl Session<'_, '_> {
         let usage = finished.and_then(|run| run.usage);
         let now = system_clock_ms();
         if let Some(started) = started {
-            self.forget_slow_run(started, now);
+            self.record_slow_run(started, now);
         }
         let mut writer = self.waits.borrow().clone();
         if let (None, Some(opt)) = (started, self.open.get()) {
@@ -162,16 +162,18 @@ impl Session<'_, '_> {
         queue::leave(self.dir, &self.me);
     }
 
-    /// A heavy run that did not pass and ran too long to skip the queue drops the command's quick history.
-    fn forget_slow_run(&self, started: i64, ended: i64) {
+    /// A heavy run that did not pass and ran too long to skip the queue joins the command's run times, so it queues again.
+    fn record_slow_run(&self, started: i64, ended: i64) {
         let plan = self.ctx.plan;
         let ran = u64::try_from(ended.saturating_sub(started)).unwrap_or_default();
 
-        if plan.heavy && ran >= heavy_skip_limit_ms(&plan.gate) {
-            forget_run_time(
+        if plan.heavy && loses_heavy_skip(ran, &plan.gate) {
+            record_run_time(
                 self.ctx.meta,
                 &plan.target.repo,
                 &redact_command(&plan.command),
+                ran,
+                plan.checkq.history.kept(),
             );
         }
     }
@@ -456,7 +458,7 @@ impl Session<'_, '_> {
                 );
             }
         } else {
-            self.forget_slow_run(started, ended);
+            self.record_slow_run(started, ended);
         }
         queue::leave(self.dir, &self.me);
     }

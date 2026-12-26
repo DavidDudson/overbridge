@@ -148,12 +148,19 @@ pub fn skips_queue(estimate: Option<(u64, usize)>, settings: &Settings) -> bool 
 }
 
 /// The run time under which a heavy check may skip the queue, in milliseconds; a repo file cannot raise it.
-#[must_use]
-pub fn heavy_skip_limit_ms(settings: &Settings) -> u64 {
+fn heavy_skip_limit_ms(settings: &Settings) -> u64 {
     settings
         .skip_queue_seconds
         .min(settings.heavy_skip_queue_seconds)
         .saturating_mul(1_000)
+}
+
+/// Whether a heavy run this long rules its command out of the skip; never while the skip is off.
+#[must_use]
+pub fn loses_heavy_skip(ran_ms: u64, settings: &Settings) -> bool {
+    let limit = heavy_skip_limit_ms(settings);
+
+    limit > 0 && ran_ms >= limit
 }
 
 /// Whether a heavy check starts past the queue, even with the heavy slot full.
@@ -645,6 +652,24 @@ mod tests {
             heavy_skips_queue(past, &me, &live, &settings, &machine),
             skips
         );
+    }
+
+    #[rstest]
+    #[case::quick(5, 4_999, false)]
+    #[case::slow(5, 5_000, true)]
+    #[case::turned_off(0, 60_000, false)]
+    fn a_slow_heavy_run_loses_the_skip(
+        #[case] limit: u64,
+        #[case] ran_ms: u64,
+        #[case] lost: bool,
+    ) {
+        let cfg = Settings {
+            heavy_skip_queue_seconds: limit,
+            skip_queue_seconds: 10,
+            ..settings()
+        };
+
+        assert_eq!(loses_heavy_skip(ran_ms, &cfg), lost);
     }
 
     #[test]

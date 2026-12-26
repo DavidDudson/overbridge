@@ -15,10 +15,9 @@ use std::thread::{self, JoinHandle};
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::config::CheckqSection;
 use ob_checkq::estimate::{
-    forget_run_time, peak_for, read_estimates, read_peaks, record_peak, record_run_time,
-    recorded_for,
+    peak_for, read_estimates, read_peaks, record_peak, record_run_time, recorded_for,
 };
-use ob_checkq::gate::{self, heavy_skip_limit_ms, skips_queue};
+use ob_checkq::gate::{self, loses_heavy_skip, skips_queue};
 use ob_checkq::hold::Stamped;
 use ob_checkq::pass::{
     Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,

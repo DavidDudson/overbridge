@@ -382,7 +382,7 @@
           "minimum": 0
         },
         "heavy-skip-queue-seconds": {
-          "description": "A heavy check skips the queue, even with the heavy slot full, when every kept passing run was under this long (and under skip-queue-seconds) and its recorded memory peak fits above heavy-memory-floor-mb. At most one run past heavy-max-parallel starts this way. 0 queues every heavy check. Read only from the root config. Default 10.",
+          "description": "A heavy check skips the queue, even with the heavy slot full, when every kept passing run was under this long (and under skip-queue-seconds) and its recorded memory peak fits above heavy-memory-floor-mb. Only while the running heavy checks are within heavy-max-parallel. 0 queues every heavy check. Read only from the root config. Default 10.",
           "type": "integer",
           "minimum": 0
         },
