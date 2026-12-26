@@ -148,9 +148,15 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) {
     }
 }
 
-/// The first added line of a hunk, else its first removed one; `true` for the old side.
+/// The first added line of a hunk's first change block, else its first removed one; `true` for the old side.
 fn first_change(hunk: &Hunk) -> Option<(bool, usize)> {
-    let first = |kind| hunk.lines.iter().find(|line| line.kind == kind);
+    let block = || {
+        hunk.lines
+            .iter()
+            .skip_while(|line| line.kind == LineKind::Context)
+            .take_while(|line| line.kind != LineKind::Context)
+    };
+    let first = |kind| block().find(|line| line.kind == kind);
     first(LineKind::Added)
         .map(|line| (false, line.no))
         .or_else(|| first(LineKind::Removed).map(|line| (true, line.no)))
@@ -205,6 +211,7 @@ fn item_note(change: &Change) -> Option<ItemNote> {
 #[cfg(test)]
 mod tests {
     use ob_action::Failure;
+    use ob_diff::parse_diff;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -228,6 +235,26 @@ mod tests {
         Vec<(ItemStatus, &'a str, Option<&'a str>)>,
         Vec<Option<&'a str>>,
     );
+
+    #[test]
+    fn a_hunk_is_looked_up_by_its_first_change_block() {
+        let hunk = |body: &str| {
+            let text = format!("diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n{body}");
+            parse_diff(&text)
+                .unwrap_or_default()
+                .first()
+                .and_then(|file| file.hunks.first())
+                .and_then(first_change)
+        };
+
+        assert_eq!(
+            (
+                hunk("@@ -1,3 +1,3 @@\n-a\n x\n+b\n"),
+                hunk("@@ -1,2 +1,2 @@\n-a\n+b\n x\n"),
+            ),
+            (Some((true, 1)), Some((false, 1)))
+        );
+    }
 
     const DIFF: &str = "diff --git a/a.rs b/a.rs
 index 1111111..2222222 100644

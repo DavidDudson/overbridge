@@ -208,7 +208,7 @@ impl DiffState {
         let old = item.status == ItemStatus::Removed;
         let line = |at: u32| usize::try_from(at).unwrap_or(usize::MAX);
         let lines = line(item.start)..=line(item.end);
-        if let Some(row) = self.item_row(file, &lines, old) {
+        if let Some(row) = self.changed_row(file, &lines, old) {
             return self.jump(Some(row), height);
         }
         self.folds.retain(|id| id.file != file);
@@ -222,15 +222,58 @@ impl DiffState {
 
     /// The first drawn row of `file` that changes one of `lines` on a side, else the first that shows one.
     fn item_row(&self, file: usize, lines: &RangeInclusive<usize>, old: bool) -> Option<usize> {
-        let rows = self.layout.window(0, self.layout.len());
-        let shows = |row: &Row, changed: bool| {
-            self.row_line(row, old).is_some_and(|(id, no, kind)| {
-                id.file == file && lines.contains(&no) && (!changed || kind != LineKind::Context)
+        self.changed_row(file, lines, old).or_else(|| {
+            self.layout
+                .window(0, self.layout.len())
+                .iter()
+                .position(|row| {
+                    self.row_line(row, old)
+                        .is_some_and(|(id, no, _)| id.file == file && lines.contains(&no))
+                })
+        })
+    }
+
+    /// As `item_row`, but only a row that changes the item. On the new side that includes a line removed inside it.
+    fn changed_row(&self, file: usize, lines: &RangeInclusive<usize>, old: bool) -> Option<usize> {
+        self.layout
+            .window(0, self.layout.len())
+            .iter()
+            .position(|row| {
+                let changed = self.row_line(row, old).is_some_and(|(id, no, kind)| {
+                    id.file == file && lines.contains(&no) && kind != LineKind::Context
+                });
+                changed || (!old && self.removes_inside(row, file, lines))
             })
+    }
+
+    fn removes_inside(&self, row: &Row, file: usize, lines: &RangeInclusive<usize>) -> bool {
+        let (id, at) = match *row {
+            Row::Removed { id, line }
+            | Row::Pair {
+                id,
+                removed: Some(line),
+                ..
+            } => (id, line),
+            Row::File { .. }
+            | Row::Item { .. }
+            | Row::Note { .. }
+            | Row::Loose { .. }
+            | Row::Thread { .. }
+            | Row::Hidden { .. }
+            | Row::Why { .. }
+            | Row::Risk { .. }
+            | Row::Hunk { .. }
+            | Row::Context { .. }
+            | Row::Added { .. }
+            | Row::Pair { removed: None, .. }
+            | Row::Gap { .. } => return false,
         };
-        rows.iter()
-            .position(|row| shows(row, true))
-            .or_else(|| rows.iter().position(|row| shows(row, false)))
+        let before = (0..at)
+            .rev()
+            .filter_map(|line| line_of(&self.files, id, line))
+            .find(|line| line.kind != LineKind::Removed);
+        id.file == file
+            && before.is_some_and(|line| lines.contains(&line.no) && line.no < *lines.end())
     }
 
     /// The line a row shows of one side: its hunk, its number on that side and its kind.
@@ -989,6 +1032,33 @@ diff --git a/b.rs b/b.rs
             .collect();
 
         assert_eq!(got, vec![Some((0, Some(21))), Some((0, Some(3)))]);
+    }
+
+    #[test]
+    fn an_item_that_only_lost_a_line_goes_to_that_line() {
+        let text =
+            "diff --git a/c.rs b/c.rs\n--- a/c.rs\n+++ b/c.rs\n@@ -1,3 +1,2 @@\n a\n-b\n c\n";
+        let mut diff = DiffState::new(parse_diff(text).unwrap_or_default(), Mode::Inline);
+        let focus = FileFocus {
+            note: FileNote {
+                path: "c.rs".to_owned(),
+                hidden: false,
+                reason: None,
+                same_as: None,
+                hunks: Vec::new(),
+                items: vec![ItemNote {
+                    end: 2,
+                    ..listed(ItemStatus::Changed, 1)
+                }],
+            },
+            context: 3,
+            relaxed_context: 3,
+        };
+        diff.set_focus(vec![Some(focus)], 20);
+        diff.pick_row(1, 20);
+
+        assert!(diff.goto_item(20));
+        assert_eq!(diff.cursor_target(), Some((0, Some(2))));
     }
 
     #[test]
