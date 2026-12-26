@@ -17,7 +17,7 @@ mod trail;
 pub use comments::{Comment, Comments, Side, Typed, locate, type_into};
 pub use findings::Findings;
 pub use focus::{FileFocus, reasons, safe_to_skip};
-pub use list::{ListRow, RepoSection, list_rows, repo_of};
+pub use list::{ListRow, PrHead, RepoSection, head_parts, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use ob_action::{HeldMark, Tier};
 pub use patch::{PatchAction, hunk_patch};
