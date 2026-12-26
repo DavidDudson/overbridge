@@ -5981,6 +5981,7 @@ dependencies = [
  "ob-fs",
  "ob-mux",
  "ob-recommend",
+ "ob-shellview",
  "ob-spawn",
  "ob-ws",
  "pretty_assertions",

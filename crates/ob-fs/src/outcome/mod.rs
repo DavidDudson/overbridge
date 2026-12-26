@@ -22,6 +22,10 @@ use crate::atomic::{read_json, write_atomic_mode};
 use crate::error::FsError;
 use crate::lock::{LockPolicy, StateLock, SystemPace};
 
+mod sections;
+
+pub use sections::{Checks, Disposition, Finding, Proposal, PullRequest, Review};
+
 pub const MAX_ITEMS: usize = 100;
 pub const MAX_LAYERS: usize = 32;
 pub const MAX_TEXT_CHARS: usize = 500;
@@ -56,6 +60,12 @@ pub struct Layer {
     pub receipts: Option<Vec<Receipt>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub benchmarks: Option<Vec<Benchmark>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposals: Option<Vec<Proposal>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr: Option<PullRequest>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -205,6 +215,21 @@ impl Layer {
         );
     }
 
+    pub fn proposal(&mut self, next: Proposal) {
+        sections::upsert(self.proposals.get_or_insert_default(), next);
+    }
+
+    /// Take a read of the PR. A URL recorded earlier outlives a read without one, for the same PR.
+    pub fn pull_request(&mut self, mut next: PullRequest) {
+        if let Some(old) = self.pr.take().filter(|old| old.number == next.number) {
+            next.url = next.url.or(old.url);
+            next.state = next.state.or(old.state);
+            next.review = next.review.or(old.review);
+            next.checks = next.checks.or(old.checks);
+        }
+        self.pr = Some(next);
+    }
+
     pub fn benchmarks(&mut self, next: impl IntoIterator<Item = Benchmark>) {
         self.benchmarks = Some(next.into_iter().take(MAX_ITEMS).collect());
     }
@@ -266,7 +291,59 @@ fn private_dir(dir: &Path) -> Result<(), FsError> {
         .map_err(FsError::io(dir))
 }
 
-/// Change the layer of `repo`'s claimed branch in `ws`'s record, under the record's own lock.
+/// Say what became of review findings, in whichever layers of `ws` hold them.
+///
+/// # Errors
+///
+/// As [`update`].
+pub fn dispose(
+    meta: &Path,
+    ws: &str,
+    at: u64,
+    findings: &[(&str, Disposition, Option<&str>)],
+) -> Result<(), FsError> {
+    amend(meta, ws, at, |layer| {
+        if let Some(review) = &mut layer.review {
+            for &(id, disposition, reason) in findings {
+                review.dispose(id, disposition, reason);
+            }
+        }
+    })
+}
+
+/// Record a proposal on the layer that already holds it, else on `repo`'s claimed branch.
+///
+/// # Errors
+///
+/// As [`update`].
+pub fn proposal(
+    meta: &Path,
+    ws: &str,
+    repo: &str,
+    at: u64,
+    next: &Proposal,
+) -> Result<(), FsError> {
+    let holds = |layer: &Layer| {
+        layer.repo == repo
+            && layer
+                .proposals
+                .iter()
+                .flatten()
+                .any(|old| old.id == next.id && old.file == next.file)
+    };
+
+    if read(meta, ws)?.is_some_and(|outcome| outcome.layers.values().any(holds)) {
+        return amend(meta, ws, at, |layer| {
+            if holds(layer) {
+                layer.proposal(next.clone());
+            }
+        });
+    }
+
+    update(meta, ws, repo, at, |layer| layer.proposal(next.clone()))
+}
+
+/// Change the layer of `repo`'s claimed branch in `ws`'s record.
 ///
 /// # Errors
 ///
@@ -296,6 +373,63 @@ pub fn update_branch(
     at: u64,
     change: impl FnOnce(&mut Layer),
 ) -> Result<(), FsError> {
+    locked(meta, ws, |outcome| {
+        let key = format!("{repo}@{branch}");
+        let held = outcome.layers.get(&key);
+        let mut layer = held.cloned().unwrap_or_else(|| Layer {
+            repo: repo.to_owned(),
+            branch: branch.to_owned(),
+            ..Layer::default()
+        });
+
+        change(&mut layer);
+        // a read that says nothing new writes nothing
+        if held == Some(&layer) {
+            return false;
+        }
+        layer.updated_at = at;
+        outcome.updated_at = at;
+        outcome.layers.insert(key, layer);
+
+        true
+    })
+}
+
+/// Change every layer `ws`'s record already holds.
+///
+/// # Errors
+///
+/// As [`update`].
+pub fn amend(
+    meta: &Path,
+    ws: &str,
+    at: u64,
+    mut change: impl FnMut(&mut Layer),
+) -> Result<(), FsError> {
+    if read(meta, ws)?.is_none() {
+        return Ok(());
+    }
+
+    locked(meta, ws, |outcome| {
+        let mut changed = false;
+
+        for layer in outcome.layers.values_mut() {
+            let before = layer.clone();
+
+            change(layer);
+            if *layer != before {
+                layer.updated_at = at;
+                outcome.updated_at = at;
+                changed = true;
+            }
+        }
+
+        changed
+    })
+}
+
+/// Read, change and write the record under its own lock; written only when `change` says it changed.
+fn locked(meta: &Path, ws: &str, change: impl FnOnce(&mut Outcome) -> bool) -> Result<(), FsError> {
     if !plain_name(ws) {
         return Ok(());
     }
@@ -312,18 +446,10 @@ pub fn update_branch(
     let new = earlier.is_none();
     let mut outcome = earlier.unwrap_or_default();
     let held = referenced(&outcome);
-    let layer = outcome
-        .layers
-        .entry(format!("{repo}@{branch}"))
-        .or_insert_with(|| Layer {
-            repo: repo.to_owned(),
-            branch: branch.to_owned(),
-            ..Layer::default()
-        });
 
-    change(layer);
-    layer.updated_at = at;
-    outcome.updated_at = at;
+    if !change(&mut outcome) {
+        return Ok(());
+    }
     while outcome.layers.len() > MAX_LAYERS {
         let oldest = outcome
             .layers
