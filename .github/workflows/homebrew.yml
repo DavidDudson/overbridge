@@ -7,6 +7,7 @@ on:
     paths:
       - packaging/homebrew/**
       - .github/scripts/render-formula.sh
+      - .github/scripts/newest-mac-release.sh
       - .github/workflows/homebrew.yml
   workflow_dispatch:
 
@@ -33,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          tag=$(.github/scripts/newest-mac-release.sh)
           mkdir sums
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir sums
           brew tap-new --no-git local/overbridge

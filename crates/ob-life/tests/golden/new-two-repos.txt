@@ -607,6 +607,7 @@ access to other workspaces and direct branch switching. Do not work around it.
 - After `gh pr create`, run `overbridge pr <repo>` to record the PR against this workspace.
 - `overbridge status` shows this workspace's claims. `overbridge status --all` shows every workspace.
 - `overbridge release <repo>` frees a branch you finished. `overbridge cleanup mark --reason <why> [--items a,b]` (or `release --cleanup --reason <why>`) tells the orchestrator that the workspace ended with no PR to ship (split, tickets filed, spike done, duplicate, blocked). A commit, push or PR clears the mark.
+- When filing tickets was your whole task (`overbridge item create` or `gh issue create`), once all are filed run `overbridge cleanup mark --reason "ticket filed" --items <every id you filed>` unasked. Never when you were also asked to implement, investigate or plan, when filing was a step in other work (a spin-off, tech debt found on the way), or while anything is uncommitted or unpushed, a task is open or a question waits on the user.
 - Audited helpers for what the guard blocks: `overbridge repo unlock` clears a stale `index.lock` of this workspace's worktree.
   `overbridge pr reply|resolve <thread-id>` answers or resolves a bot's review thread. `overbridge scratch-tree <repo> <rev>`
   makes a throwaway detached worktree (never `git worktree add`).

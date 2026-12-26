@@ -810,6 +810,24 @@
             }
           },
           {
+            "name": "local_review_status",
+            "description": "Say whether the user's Local review tab lists this workspace and, if not, why. Use it when a marked workspace is missing from the tab.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ws": {
+                  "type": "string",
+                  "description": "Workspace to check; default: this one [string, e.g. \"my-workspace\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "local_review_clear",
             "description": "Take back this workspace's awaiting-local-review mark.",
             "inputSchema": {
