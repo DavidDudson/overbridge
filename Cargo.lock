@@ -5525,6 +5525,7 @@ dependencies = [
  "ob-browser",
  "ob-diff",
  "ob-feed",
+ "ob-fs",
  "ob-gui-api",
  "ob-gui-chat",
  "ob-gui-diff",
@@ -5543,6 +5544,7 @@ dependencies = [
  "rkyv",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

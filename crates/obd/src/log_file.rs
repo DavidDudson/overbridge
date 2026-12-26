@@ -1,103 +1,22 @@
 //! obd's own log: `<meta>/logs/server.<pid>.<seq>.log`, one JSON line per `tracing` event, the shape `overbridge logs` reads.
 //!
 //! The daemon is started with no stderr, so without this file nothing it does (the passes, the sweep, the watch) leaves a trace.
-//! A write that fails is dropped: logging never stops the daemon. A file rolls at [`FILE_MAX_BYTES`], and only the newest
-//! [`FILES_KEPT`] files of the component stay.
+//! [`ob_fs::RollingLog`] bounds the files; a write that fails is dropped, so logging never stops the daemon.
 
-use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ob_fs::RollingLog;
 use serde_json::json;
 use tracing_subscriber::fmt::MakeWriter;
 
 /// The component the files belong to.
 const COMPONENT: &str = "server";
 
-/// A file rolls to the next sequence number past this size.
-const FILE_MAX_BYTES: u64 = 1024 * 1024;
-
 /// The longest message an engine-error record keeps.
 const ERROR_MESSAGE_MAX: usize = 500;
-
-/// How many files of the component stay, across sessions.
-const FILES_KEPT: usize = 8;
-
-struct Sink {
-    dir: PathBuf,
-    pid: u32,
-    build: String,
-    seq: u32,
-    written: u64,
-    file: Option<File>,
-}
-
-impl Sink {
-    fn path(&self) -> PathBuf {
-        self.dir
-            .join(format!("{COMPONENT}.{}.{}.log", self.pid, self.seq))
-    }
-
-    fn open(&mut self) {
-        self.file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(self.path())
-            .ok();
-        self.written = self
-            .file
-            .as_ref()
-            .and_then(|file| file.metadata().ok())
-            .map_or(0, |meta| meta.len());
-    }
-
-    fn append(&mut self, line: &str) {
-        if self.file.is_none() || self.written >= FILE_MAX_BYTES {
-            if self.file.is_some() {
-                self.seq = self.seq.saturating_add(1);
-            }
-            self.open();
-            prune(&self.dir);
-        }
-        let Some(file) = self.file.as_mut() else {
-            return;
-        };
-
-        if writeln!(file, "{line}").is_ok() {
-            self.written = self
-                .written
-                .saturating_add(u64::try_from(line.len()).unwrap_or(0));
-        }
-    }
-}
-
-/// Keep the newest [`FILES_KEPT`] files of the component.
-fn prune(dir: &Path) {
-    let Ok(listing) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut files: Vec<(SystemTime, PathBuf)> = listing
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-
-            name.starts_with(&format!("{COMPONENT}.")) && name.ends_with(".log")
-        })
-        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-        .collect();
-
-    files.sort();
-    let excess = files.len().saturating_sub(FILES_KEPT);
-
-    for (_, path) in files.into_iter().take(excess) {
-        drop(fs::remove_file(path));
-    }
-}
 
 /// Record a warning or error event under `<meta>/engine-errors`, where the sidebar's hint and the errors view read.
 /// The fingerprint ignores digits, so repeats of one failure group together.
@@ -156,6 +75,12 @@ fn json_line(text: &str, pid: u32, build: &str) -> String {
     .to_string()
 }
 
+struct Sink {
+    log: RollingLog,
+    pid: u32,
+    build: String,
+}
+
 /// The `tracing` writer: each event becomes a line of the log file.
 #[derive(Clone)]
 pub(crate) struct LogFile {
@@ -172,16 +97,11 @@ impl LogFile {
     /// A log under `dir` (`<meta>/logs`, made when missing) for the process `pid` of `build`.
     #[must_use]
     pub(crate) fn new(dir: &Path, pid: u32, build: &str) -> Self {
-        drop(fs::create_dir_all(dir));
-
         Self {
             sink: Arc::new(Mutex::new(Sink {
-                dir: dir.to_path_buf(),
+                log: RollingLog::new(dir, COMPONENT, pid),
                 pid,
                 build: build.to_owned(),
-                seq: 1,
-                written: 0,
-                file: None,
             })),
         }
     }
@@ -197,8 +117,8 @@ impl Write for Line {
         let text = String::from_utf8_lossy(bytes);
         let line = json_line(&text, sink.pid, &sink.build);
 
-        sink.append(&line);
-        let meta = sink.dir.parent().map(Path::to_path_buf);
+        sink.log.append(&line);
+        let meta = sink.log.dir().parent().map(Path::to_path_buf);
         let build = sink.build.clone();
         drop(sink);
         // outside the lock: the store's write must not hold up other threads' logging
@@ -227,6 +147,8 @@ impl<'a> MakeWriter<'a> for LogFile {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -278,14 +200,9 @@ mod tests {
     }
 
     #[test]
-    fn events_land_in_the_session_file_and_old_files_are_pruned() {
+    fn events_land_in_the_session_file() {
         let dir = tempfile::tempdir().expect("tempdir");
         let logs = dir.path().join("logs");
-
-        for old in 0..10 {
-            fs::create_dir_all(&logs).expect("logs");
-            fs::write(logs.join(format!("server.{old}.1.log")), "x").expect("old");
-        }
         let log = LogFile::new(&logs, 99, "b1");
 
         log.make_writer()
@@ -293,11 +210,6 @@ mod tests {
             .expect("write");
 
         let text = fs::read_to_string(logs.join("server.99.1.log")).expect("file");
-        let kept = fs::read_dir(&logs).expect("dir").count();
-
-        assert_eq!(
-            (text.contains(r#""msg":"obd: hello""#), kept),
-            (true, FILES_KEPT)
-        );
+        assert!(text.contains(r#""msg":"obd: hello""#), "{text}");
     }
 }

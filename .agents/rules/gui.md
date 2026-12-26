@@ -70,6 +70,7 @@ paths:
 - List what is running in the status bar from `GET /view/components`; `versions.rs` words it. A new long-lived process records `pid`, `version` and `buildTime` on disk, and `ob_view::read::components` reads it.
 - Add a fact to the agent pane heading in `agent_heading.rs`, from the focused card or the `procs` view. A `procs` read redraws only when the words shown change.
 - Decide the model and effort picker's words and its `model` calls in `agent_picker.rs`; a new model or effort level is a row of its tables.
+- Report a GUI failure with `log::warn!` or `log::error!`, never a bare stderr write: `gui_log.rs` keeps them in `<meta>/logs`, which `overbridge logs` lists. Put no prompt or terminal text in a message.
 - Never pop up a toast. What needs the user is listed only in `needed.rs` (agents, then PRs to merge, then reviews), which the title bar button, its panel and Alt-G read; a new kind is an item there.
 - `overlays::command_palette` does its own filtering in `sections`, with the library's off; a caller passes groups and recent ids and takes `Chosen`.
 - Give the GUI no timer or idle poll, except the one shot that takes down a terminal's "Copied" hint, the tick that counts down the open diff panel, and the blink of a focused terminal cursor, which ends when a tick finds the cursor unpainted and never starts without focus. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
