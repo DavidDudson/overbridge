@@ -1,5 +1,5 @@
 use ob_gui_api::Token;
-use ob_proto::gui::perf::{Perf, PerfLimit, PerfUsage};
+use ob_proto::gui::perf::{Perf, PerfLimit, PerfMarks, PerfUsage};
 
 use crate::perf_fmt::duration;
 use crate::perf_history::now;
@@ -35,8 +35,11 @@ pub struct LimitRow {
     pub outlook: Option<String>,
 }
 
-pub(crate) fn rows(perf: &Perf) -> Vec<Row> {
-    perf.usage.iter().map(row).collect()
+pub(crate) fn rows(perf: &Perf) -> Vec<(Row, PerfMarks)> {
+    perf.usage
+        .iter()
+        .map(|found| (row(found), found.marks.clone()))
+        .collect()
 }
 
 pub(crate) fn limits(perf: &Perf) -> Vec<LimitRow> {
@@ -178,6 +181,7 @@ mod tests {
     #[test]
     fn a_workspace_row_reads_memory_then_cpu() {
         let first: Vec<String> = rows(&perf())[0]
+            .0
             .cells
             .iter()
             .map(|cell| cell.text.clone())
@@ -197,7 +201,13 @@ mod tests {
         perf.usage[0].ws = "a\u{1}".to_owned();
         perf.usage[1].ws = "a".to_owned();
 
-        let ids: Vec<String> = rows(&perf).into_iter().map(|row| row.id).collect();
+        let ids: Vec<String> = rows(&perf)
+            .into_iter()
+            .map(|(row, _)| row)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|row| row.id)
+            .collect();
 
         assert_eq!(ids, ["a\u{1}", "a"]);
     }

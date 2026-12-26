@@ -4,12 +4,14 @@ use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
     MAX_ROWS, Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle,
     PerfDashboard, PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit,
-    PerfLimits, PerfMachine, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim, PerfRepo,
-    PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent, PerfSubagents, PerfSummary,
-    PerfTally, PerfTask, PerfThreshold, PerfTokens, PerfUsage, PerfWaits, PerfWorkspace, ProcKind,
-    Procs,
+    PerfLimits, PerfMachine, PerfMarks, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim,
+    PerfRepo, PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent, PerfSubagents,
+    PerfSummary, PerfTally, PerfTask, PerfThreshold, PerfTokens, PerfUsage, PerfWaits,
+    PerfWorkspace, ProcKind, Procs,
 };
 use serde::Deserialize;
+
+use num_traits::ToPrimitive as _;
 
 use crate::commands::{COMMAND_COLUMNS, mean_ctx};
 use crate::dash_builder::default_order;
@@ -23,6 +25,7 @@ use crate::dashboard::{
     subagent_tokens, turns_between, usd_per_turn,
 };
 use crate::human::mean_chars;
+use crate::marks;
 use crate::procs::{by_cpu, note, sort_groups};
 use crate::sessions::top_groups;
 use crate::{
@@ -314,7 +317,7 @@ fn pressure(found: &CheckPressure) -> PerfPressure {
 }
 
 fn command(found: &CommandRow) -> PerfCommand {
-    PerfCommand {
+    let row = PerfCommand {
         source: found.source.clone(),
         label: found.label.clone(),
         kind: found.cls.clone(),
@@ -326,11 +329,17 @@ fn command(found: &CommandRow) -> PerfCommand {
         queued_ms: found.queued_ms,
         fulls: found.fulls.clone(),
         mean_context: mean_ctx(found),
+        marks: PerfMarks::default(),
+    };
+
+    PerfCommand {
+        marks: marks::command(&row),
+        ..row
     }
 }
 
 fn call(found: &CallRow) -> PerfCall {
-    PerfCall {
+    let row = PerfCall {
         id: found.id.clone(),
         ws: found.ws.clone(),
         tool: found.tool.clone(),
@@ -342,6 +351,12 @@ fn call(found: &CallRow) -> PerfCall {
         slow: found.slow,
         retried: found.retried,
         large: found.large,
+        marks: PerfMarks::default(),
+    };
+
+    PerfCall {
+        marks: marks::call(&row),
+        ..row
     }
 }
 
@@ -392,10 +407,16 @@ fn task(found: &TaskRow) -> PerfTask {
 }
 
 fn workspace(found: &WorkspaceSummary) -> PerfWorkspace {
-    PerfWorkspace {
+    let row = PerfWorkspace {
         ws: found.ws.clone(),
         summary: summary(&found.summary),
         stages: stages(&found.stages),
+        marks: PerfMarks::default(),
+    };
+
+    PerfWorkspace {
+        marks: marks::workspace(&row),
+        ..row
     }
 }
 
@@ -421,7 +442,7 @@ fn repo(found: &RepoSummary) -> PerfRepo {
 }
 
 fn denial(found: &DenialRow) -> PerfDenial {
-    PerfDenial {
+    let row = PerfDenial {
         source: found.source.clone(),
         rule: found.rule.clone(),
         reason: found.reason.clone(),
@@ -431,6 +452,12 @@ fn denial(found: &DenialRow) -> PerfDenial {
         command_classes: found.command_classes.clone(),
         first_at: found.first_at,
         last_at: found.last_at,
+        marks: PerfMarks::default(),
+    };
+
+    PerfDenial {
+        marks: marks::denial(&row),
+        ..row
     }
 }
 
@@ -442,8 +469,8 @@ fn stat(found: Stat) -> PerfStat {
     }
 }
 
-fn usage(found: &UsageRow) -> PerfUsage {
-    PerfUsage {
+fn usage(found: &UsageRow, now: i64) -> PerfUsage {
+    let row = PerfUsage {
         ws: found.ws.clone(),
         samples: found.samples,
         covered_ms: found.covered_ms,
@@ -454,6 +481,12 @@ fn usage(found: &UsageRow) -> PerfUsage {
         last_mem_kb: Figure::from(found.last_mem_kb),
         last_cpu: Figure::from(found.last_cpu),
         last_procs: found.last_procs,
+        marks: PerfMarks::default(),
+    };
+
+    PerfUsage {
+        marks: marks::usage(&row, now),
+        ..row
     }
 }
 
@@ -506,8 +539,8 @@ fn machine(found: &MachineView) -> PerfMachine {
     }
 }
 
-fn error(found: &ErrorRow) -> PerfError {
-    PerfError {
+fn error(found: &ErrorRow, now: i64) -> PerfError {
+    let row = PerfError {
         component: found.component.clone(),
         message: found.message.clone(),
         count: found.count,
@@ -524,6 +557,12 @@ fn error(found: &ErrorRow) -> PerfError {
             exit: op.exit,
             timeout: op.timeout,
         }),
+        marks: PerfMarks::default(),
+    };
+
+    PerfError {
+        marks: marks::error(&row, now),
+        ..row
     }
 }
 
@@ -548,6 +587,8 @@ pub fn perf_of(
     let empty = Window::default();
     let data = views.windows.get(window).unwrap_or(&empty);
 
+    let now = views.at.and_then(|at| at.to_i64()).unwrap_or_default();
+
     Perf {
         at: opt(views.at),
         problem,
@@ -562,13 +603,13 @@ pub fn perf_of(
             command,
         ),
         denials: capped(&list_denials(&data.denials, None), denial),
-        usage: capped(&list_usage(&data.usage, None), usage),
+        usage: capped(&list_usage(&data.usage, None), |found| usage(found, now)),
         limits: data.limits.map(limits),
         machine: data.machine.as_ref().map(|found| PerfMachine {
             thresholds: thresholds.to_vec(),
             ..machine(found)
         }),
-        errors: capped(&list_errors(&data.errors, None), error),
+        errors: capped(&list_errors(&data.errors, None), |found| error(found, now)),
         calls: data.calls.iter().map(call).collect(),
         window: window.to_owned(),
     }

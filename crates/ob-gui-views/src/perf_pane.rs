@@ -4,15 +4,18 @@ use std::rc::Rc;
 
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::Stats;
-use ob_proto::gui::perf::{MAX_ROWS, Perf};
+use ob_proto::gui::perf::{MAX_ROWS, Perf, PerfChip, PerfMarks};
 
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
 use crate::perf_checks::PerfChecks;
 use crate::perf_dashboard::{Dashboard, dashboard};
-use crate::perf_history::{CallFilter, History};
+use crate::perf_history::History;
 use crate::perf_machine::{self, Hovered, MachinePanel};
+use crate::perf_narrow::{
+    NO_MATCH, Narrow, PROBLEM, Toolbar, chips_of, has_problems, has_text_filter,
+};
 use crate::perf_procs::ProcTree;
 use crate::perf_sessions::SessionsBy;
 use crate::perf_usage::{self, LimitRow};
@@ -159,7 +162,8 @@ pub struct PerfPane {
     findings: usize,
     section: usize,
     by: SessionsBy,
-    calls: CallFilter,
+    narrow: Narrow,
+    focus_filter: bool,
     tables: BTreeMap<(PerfView, usize), TableState>,
     procs: ProcTree,
     reload: bool,
@@ -171,7 +175,7 @@ pub struct PerfPane {
 
 struct Sheet {
     columns: &'static [Column],
-    rows: Vec<Row>,
+    rows: Vec<(Row, PerfMarks)>,
 }
 
 impl PerfPane {
@@ -212,6 +216,9 @@ impl PerfPane {
 
     pub fn show(&mut self, view: PerfView) {
         self.stale();
+        if view != self.view {
+            self.clear_filters();
+        }
         self.view = view;
         self.hovered = None;
     }
@@ -238,18 +245,126 @@ impl PerfPane {
     }
 
     pub fn group_sessions(&mut self, by: SessionsBy) {
-        self.stale();
+        if by != self.by {
+            self.clear_filters();
+        }
         self.by = by;
     }
 
-    #[must_use]
-    pub const fn call_filter(&self) -> CallFilter {
-        self.calls
+    pub fn set_filter(&mut self, query: &str) {
+        query.clone_into(&mut self.narrow.query);
+        self.narrowed();
     }
 
-    pub fn filter_calls(&mut self, filter: CallFilter) {
+    pub fn toggle_problems(&mut self) {
+        if has_problems(self.view, self.by) {
+            self.narrow.problems = !self.narrow.problems;
+            self.narrowed();
+        }
+    }
+
+    pub fn toggle_chip(&mut self, chip: PerfChip) {
+        self.narrow.toggle(chip);
+        self.narrowed();
+    }
+
+    pub fn clear_filters(&mut self) {
+        self.narrow = Narrow::default();
+        self.narrowed();
+    }
+
+    /// Whether the filter field should take the keyboard.
+    pub const fn take_filter_focus(&mut self) -> bool {
+        std::mem::replace(&mut self.focus_filter, false)
+    }
+
+    /// The typed filter, which the field shows.
+    #[must_use]
+    pub fn filter(&self) -> &str {
+        &self.narrow.query
+    }
+
+    fn narrowed(&mut self) {
         self.stale();
-        self.calls = filter;
+        self.procs.narrow.clone_from(&self.narrow);
+        self.checks.narrow.clone_from(&self.narrow);
+    }
+
+    /// The controls of the shown view's filter, where it lists rows.
+    #[must_use]
+    pub fn toolbar(&self) -> Option<Toolbar> {
+        if !has_text_filter(self.view) {
+            return None;
+        }
+        let offered = chips_of(self.view, self.by);
+        let (problems, shown, held, chips) = if self.view == PerfView::Procs {
+            let (problems, shown, held) = self.procs.counts();
+            (problems, shown, held, Vec::new())
+        } else {
+            let rows = if self.view == PerfView::Checks {
+                self.checks.rows()
+            } else {
+                self.sheet().map_or_else(Vec::new, |sheet| sheet.rows)
+            };
+            let problems = rows
+                .iter()
+                .filter(|(_, marks)| marks.problem.is_some())
+                .count();
+            let chips = offered
+                .iter()
+                .map(|chip| {
+                    let count = rows
+                        .iter()
+                        .filter(|(_, marks)| marks.chips.contains(chip))
+                        .count();
+                    (*chip, count, self.narrow.picked(*chip))
+                })
+                .collect();
+            let held = rows.len();
+            let shown = self.table().map_or(0, |table| table.rows.len());
+
+            (problems, shown, held, chips)
+        };
+
+        Some(Toolbar {
+            query: self.narrow.query.clone(),
+            problems: has_problems(self.view, self.by).then_some((problems, self.narrow.problems)),
+            chips,
+            shown: self.narrow.is_on().then_some((shown, held)),
+        })
+    }
+
+    /// The rows of a view in the Failures and latency group that stand out.
+    #[must_use]
+    pub fn problem_count(&self, view: PerfView) -> usize {
+        if view == PerfView::Checks {
+            let rows = self.checks.rows();
+            return rows
+                .iter()
+                .filter(|(_, marks)| marks.problem.is_some())
+                .count();
+        }
+        let Some(perf) = self.perf.model() else {
+            return 0;
+        };
+        let count = |marks: &mut dyn Iterator<Item = &PerfMarks>| {
+            marks.filter(|marks| marks.problem.is_some()).count()
+        };
+
+        match view {
+            PerfView::Commands => count(&mut perf.commands.iter().map(|row| &row.marks)),
+            PerfView::Calls => count(&mut perf.calls.iter().map(|row| &row.marks)),
+            PerfView::Denials => count(&mut perf.denials.iter().map(|row| &row.marks)),
+            PerfView::Errors => count(&mut perf.errors.iter().map(|row| &row.marks)),
+            PerfView::Dashboard
+            | PerfView::Sessions
+            | PerfView::Usage
+            | PerfView::Machine
+            | PerfView::Procs
+            | PerfView::Checks
+            | PerfView::CheckRuns
+            | PerfView::Findings => 0,
+        }
     }
 
     pub const fn reload(&mut self) {
@@ -291,7 +406,7 @@ impl PerfPane {
             self.checks_mut().sort_by(column);
         } else {
             let columns = self.columns();
-            self.state().sort_by(columns, column);
+            self.state().sort_by(&columns, column);
         }
     }
 
@@ -307,17 +422,34 @@ impl PerfPane {
         (self.view, tab)
     }
 
-    fn columns(&self) -> &'static [Column] {
-        if let Some(list) = History::of(self.view, self.calls) {
-            return list.columns();
-        }
-        if self.view == PerfView::Sessions {
-            return self.by.columns();
-        }
-        if self.view == PerfView::Usage {
-            return &perf_usage::COLUMNS;
-        }
-        &COLUMNS
+    fn columns(&self) -> Vec<Column> {
+        let columns: &[Column] = History::of(self.view).map_or_else(
+            || match self.view {
+                PerfView::Sessions => self.by.columns(),
+                PerfView::Usage => &perf_usage::COLUMNS,
+                PerfView::Dashboard
+                | PerfView::Machine
+                | PerfView::Procs
+                | PerfView::Checks
+                | PerfView::CheckRuns
+                | PerfView::Commands
+                | PerfView::Calls
+                | PerfView::Denials
+                | PerfView::Errors
+                | PerfView::Findings => &COLUMNS,
+            },
+            History::columns,
+        );
+
+        self.with_problem(columns)
+    }
+
+    fn with_problem(&self, columns: &[Column]) -> Vec<Column> {
+        columns
+            .iter()
+            .copied()
+            .chain(has_problems(self.view, self.by).then_some(PROBLEM))
+            .collect()
     }
 
     fn stale(&mut self) {
@@ -330,7 +462,7 @@ impl PerfPane {
     }
 
     fn sheet(&self) -> Option<Sheet> {
-        if let Some(list) = History::of(self.view, self.calls) {
+        if let Some(list) = History::of(self.view) {
             return Some(Sheet {
                 columns: list.columns(),
                 rows: list.rows(self.perf.model()?),
@@ -356,7 +488,10 @@ impl PerfPane {
 
         Some(Sheet {
             columns: &COLUMNS,
-            rows: table(stats, *which).iter().map(stat_row).collect(),
+            rows: table(stats, *which)
+                .iter()
+                .map(|line| (stat_row(line), PerfMarks::default()))
+                .collect(),
         })
     }
 
@@ -389,7 +524,7 @@ impl PerfPane {
                     .dashboard()
                     .and_then(|found| found.sections.get(at).and_then(|section| section.opens))
                 {
-                    self.view = view;
+                    self.show(view);
                 }
             }
             _ => return false,
@@ -429,13 +564,20 @@ impl PerfPane {
         let unsorted = TableState::default();
         let state = self.tables.get(&self.slot()).unwrap_or(&unsorted);
 
-        Some(state.table(columns, rows))
+        let rows = self.narrow.apply(rows, has_problems(self.view, self.by));
+
+        Some(state.table(&self.with_problem(columns), rows))
     }
 
     #[must_use]
     pub fn notes(&self) -> Vec<ViewLine> {
         if self.view == PerfView::Procs {
-            return self.procs.notes();
+            let mut out = self.procs.notes();
+            let (_, shown, held) = self.procs.counts();
+            out.extend(
+                (shown == 0 && held > 0).then(|| ViewLine::plain(NO_MATCH, Token::InkMuted)),
+            );
+            return out;
         }
         if self.view == PerfView::Checks {
             return self.checks.notes();
@@ -487,7 +629,10 @@ impl PerfPane {
     }
 
     fn empty_note(&self, waiting: bool, errors: &[ViewLine]) -> Option<&'static str> {
-        if let Some(list) = History::of(self.view, self.calls) {
+        if self.narrow.is_on() && self.sheet().is_some_and(|sheet| !sheet.rows.is_empty()) {
+            return self.table()?.rows.is_empty().then_some(NO_MATCH);
+        }
+        if let Some(list) = History::of(self.view) {
             return self.table()?.rows.is_empty().then(|| list.empty());
         }
         if self.view == PerfView::Usage {
@@ -552,7 +697,7 @@ impl PerfPane {
         if self.view == PerfView::Procs {
             return self.procs.footer();
         }
-        if let Some(list) = History::of(self.view, self.calls) {
+        if let Some(list) = History::of(self.view) {
             let table = self.table();
             let picked = table
                 .as_deref()
@@ -659,13 +804,21 @@ impl Pane<Vec<ViewLine>> for PerfPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
+        let name = key_name(key);
+        if name == "/" && has_text_filter(self.view) {
+            self.focus_filter = true;
+            return KeyOutcome::Consumed;
+        }
+        if name == "x" && has_problems(self.view, self.by) {
+            self.toggle_problems();
+            return KeyOutcome::Consumed;
+        }
         if self.view == PerfView::Procs {
             self.stale();
             if self.procs.key(key) == KeyOutcome::Consumed {
                 return KeyOutcome::Consumed;
             }
         }
-        let name = key_name(key);
         if self.view == PerfView::Checks && !matches!(name.as_str(), "v" | "r" | "w") {
             return self.checks_mut().key(key);
         }
@@ -675,7 +828,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
 
         match name.as_str() {
             " " | "t" => {}
-            "v" => self.view = self.view.next(),
+            "v" => self.show(self.view.next()),
             "w" => {
                 if self.view.windowed() {
                     self.set_window(self.window.next());
@@ -684,10 +837,13 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             "r" => self.reload(),
             "b" => {
                 if self.view == PerfView::Sessions {
-                    self.by = self.by.other();
+                    self.group_sessions(self.by.other());
                 }
             }
-            "tab" if self.view == PerfView::Calls => self.calls = self.calls.next(),
+            "tab" if self.view == PerfView::Calls => {
+                self.narrow.cycle(chips_of(self.view, self.by));
+                self.narrowed();
+            }
             "tab" => {
                 self.findings = self
                     .findings
@@ -698,7 +854,7 @@ impl Pane<Vec<ViewLine>> for PerfPane {
             _ if self.view == PerfView::Procs => return KeyOutcome::Ignored,
             _ => {
                 let shown = self.table().unwrap_or_else(|| {
-                    Rc::new(TableState::default().table(self.columns(), Vec::new()))
+                    Rc::new(TableState::default().table(&self.columns(), Vec::new()))
                 });
                 return self.state().key(key, &shown);
             }
@@ -1005,6 +1161,7 @@ mod tests {
                 "Checks",
                 "Check time",
                 "Peak context",
+                "Problem",
             ]
         );
     }
@@ -1203,5 +1360,133 @@ mod tests {
             };
             assert_eq!(pane.key(&key), KeyOutcome::Ignored, "{name}");
         }
+    }
+
+    fn marked_commands() -> PerfPane {
+        let mut perf: serde_json::Value = serde_json::from_str(PERF).expect("fixture");
+        let row = perf["commands"][0].clone();
+        perf["commands"] = [
+            ("cargo test", Some("Fails 1 in 3"), "failing"),
+            ("cargo clippy", None, "lint"),
+        ]
+        .into_iter()
+        .map(|(label, problem, chip)| {
+            let mut row = row.clone();
+            row["label"] = label.into();
+            row["marks"] = serde_json::json!({"problem": problem, "chips": [chip]});
+            row
+        })
+        .collect();
+        let mut pane = PerfPane::default();
+        pane.refresh(
+            &Canned(perf.to_string()),
+            &ViewKey::Perf(PerfWindow::default()),
+        );
+        pane.show(PerfView::Commands);
+
+        pane
+    }
+
+    fn labels(pane: &PerfPane) -> Vec<String> {
+        pane.table()
+            .expect("table")
+            .rows
+            .iter()
+            .map(|row| row.cells[0].text.clone())
+            .collect()
+    }
+
+    #[rstest::rstest]
+    #[case::problems_only(|pane: &mut PerfPane| pane.toggle_problems(), &["cargo test"])]
+    #[case::a_chip(|pane: &mut PerfPane| pane.toggle_chip(PerfChip::Lint), &["cargo clippy"])]
+    #[case::typed_text(|pane: &mut PerfPane| pane.set_filter("CLIP"), &["cargo clippy"])]
+    #[case::the_problem_itself(|pane: &mut PerfPane| pane.set_filter("fails"), &["cargo test"])]
+    #[case::both_chips(
+        |pane: &mut PerfPane| {
+            pane.toggle_chip(PerfChip::Lint);
+            pane.toggle_chip(PerfChip::Failing);
+        },
+        &["cargo test", "cargo clippy"],
+    )]
+    fn a_filter_narrows_the_table(#[case] narrow: fn(&mut PerfPane), #[case] shown: &[&str]) {
+        let mut pane = marked_commands();
+
+        narrow(&mut pane);
+
+        assert_eq!(labels(&pane), shown);
+    }
+
+    #[test]
+    fn a_problem_is_named_in_its_column_and_counted_beside_its_view() {
+        let pane = marked_commands();
+        let table = pane.table().expect("table");
+
+        assert_eq!(
+            table.columns.last().map(|column| column.title),
+            Some("Problem")
+        );
+        assert_eq!(
+            table.rows[0].cells.last().map(|cell| cell.text.as_str()),
+            Some("Fails 1 in 3")
+        );
+        assert_eq!(pane.problem_count(PerfView::Commands), 1);
+    }
+
+    #[test]
+    fn another_view_starts_unfiltered() {
+        let mut pane = marked_commands();
+        press(&mut pane, "x");
+
+        pane.show(PerfView::Errors);
+        pane.show(PerfView::Commands);
+
+        assert_eq!(labels(&pane), ["cargo test", "cargo clippy"]);
+    }
+
+    #[test]
+    fn a_filter_that_matches_nothing_says_so() {
+        let mut pane = marked_commands();
+
+        pane.set_filter("nothing like it");
+
+        let notes: Vec<String> = pane.notes().iter().map(ViewLine::text).collect();
+        assert_eq!(notes, ["No rows match these filters"]);
+    }
+
+    fn queued(running: bool, elapsed: u64) -> PerfPane {
+        let queue = serde_json::json!({"checks": [{
+            "id": "a", "running": running, "check": "just test", "repo": "r",
+            "ws": "w", "elapsedMs": elapsed, "estimateMs": 60,
+        }]});
+        let mut pane = PerfPane::default();
+        pane.refresh(&Canned(queue.to_string()), &ViewKey::Checks);
+        pane.show(PerfView::Checks);
+
+        pane
+    }
+
+    #[rstest::rstest]
+    #[case::running_past_it(true, 90, 1)]
+    #[case::running_within_it(true, 30, 0)]
+    #[case::still_waiting(false, 90, 0)]
+    fn a_check_past_its_estimate_is_a_problem(
+        #[case] running: bool,
+        #[case] elapsed: u64,
+        #[case] problems: usize,
+    ) {
+        let pane = queued(running, elapsed);
+
+        assert_eq!(pane.problem_count(PerfView::Checks), problems);
+    }
+
+    #[test]
+    fn no_key_acts_on_a_check_the_filter_hides() {
+        let mut pane = queued(false, 10);
+        pane.select("a");
+
+        pane.toggle_chip(PerfChip::Running);
+        press(&mut pane, "d");
+
+        assert_eq!((pane.checks().picked(), pane.notes().len()), (None, 2));
     }
 }
