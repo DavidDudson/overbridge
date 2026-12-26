@@ -1,10 +1,11 @@
 //! The ticket and PR list panes of the orchestration tabs.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use ob_gui_api::metrics::graph::ZOOM_STEP;
 use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
-use ob_proto::gui::{PrRow, Prs, Worklist};
+use ob_proto::gui::{PrRow, Prs, Worklist, WorklistScope};
 use ob_worklist::{SortState, age_since};
 
 use crate::bound::Bound;
@@ -16,7 +17,7 @@ use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::matches::{self, Matches};
-use crate::prs::sections;
+use crate::prs::{Stage, sections, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
@@ -25,7 +26,8 @@ use crate::work_picks::{self, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
-    Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
+    Chip, ChipState, Query, Row, chip_states, in_project, projects_of, row_key, selected_after,
+    ticket_rows,
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -88,6 +90,8 @@ enum Level {
 #[derive(Debug)]
 pub struct WorklistPane {
     slot: Slot<Worklist>,
+    /// The scope the user chose; none shows the configured list.
+    scope: Option<WorklistScope>,
     query: Query,
     chips: BTreeSet<Chip>,
     cursor: usize,
@@ -123,6 +127,7 @@ impl Default for WorklistPane {
     fn default() -> Self {
         Self {
             slot: Slot::default(),
+            scope: None,
             query: Query::default(),
             chips: BTreeSet::new(),
             cursor: 0,
@@ -155,10 +160,95 @@ impl WorklistPane {
         Self::default()
     }
 
+    /// The view this pane reads.
+    #[must_use]
+    pub fn view_key(&self) -> ViewKey {
+        self.scope.map_or(ViewKey::Worklist, ViewKey::WorklistScope)
+    }
+
+    #[must_use]
+    pub const fn chosen_scope(&self) -> Option<WorklistScope> {
+        self.scope
+    }
+
+    /// The scope on screen: the chosen one, else the one the config gives every repo.
+    #[must_use]
+    pub fn scope(&self) -> Option<WorklistScope> {
+        self.scope.or_else(|| self.slot.model()?.scope)
+    }
+
+    /// Drops the list held for the old scope. Returns whether the scope changed.
+    pub fn choose_scope(&mut self, scope: WorklistScope) -> bool {
+        if self.scope() == Some(scope) {
+            return false;
+        }
+        self.scope = Some(scope);
+        self.slot = Slot::default();
+        self.cursor = 0;
+        self.starts.cancel_pick();
+
+        true
+    }
+
+    #[must_use]
+    pub fn project(&self) -> Option<&str> {
+        self.query.project.as_deref()
+    }
+
+    /// The repos to narrow to, the chosen one included while it has no ticket.
+    #[must_use]
+    pub fn projects(&self) -> Vec<String> {
+        self.slot
+            .model()
+            .map_or_else(BTreeSet::new, projects_of)
+            .into_iter()
+            .chain(self.project())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    pub fn choose_project(&mut self, project: Option<String>) {
+        let kept = self.selected_key();
+        self.query.project = project;
+        self.starts.cancel_pick();
+        self.reselect(kept.as_deref());
+        self.graph_view.ask_reveal();
+    }
+
+    /// A chosen scope that was never read holds no list yet.
+    const fn unread(&self, list: &Worklist) -> bool {
+        self.scope.is_some() && list.at == 0 && list.rows.is_empty()
+    }
+
+    fn empty_text(&self, list: &Worklist) -> String {
+        if self.unread(list) {
+            return "Loading tickets…".to_owned();
+        }
+        let project = self.project();
+        let has_tickets = list
+            .rows
+            .iter()
+            .any(|work| project.is_none_or(|project| in_project(work, project)));
+        if has_tickets {
+            return "No tickets match. Clear a filter to see more.".to_owned();
+        }
+        let none = match self.scope() {
+            Some(WorklistScope::Assigned) => "No tickets assigned to you",
+            Some(WorklistScope::Unassigned) => "No unassigned tickets",
+            Some(WorklistScope::All) => "No open tickets",
+            Some(WorklistScope::Unknown) | None => "No tickets",
+        };
+
+        project.map_or_else(|| none.to_owned(), |project| format!("{none} in {project}"))
+    }
+
     /// Keeps the cursor on its ticket. Returns whether to redraw.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let kept = self.selected_key();
-        let changed = self.slot.refresh(fetch, &ViewKey::Worklist);
+        let key = self.view_key();
+        let changed = self.slot.refresh(fetch, &key);
         self.reselect(kept.as_deref());
         if let Some(list) = self.slot.model() {
             self.starts.drop_unlisted_pick(&list.rows);
@@ -218,7 +308,12 @@ impl WorklistPane {
 
     #[must_use]
     pub fn picks(&self) -> Option<Picks> {
-        work_picks::picks(self.slot.model()?, &self.starts)
+        // All holds other people's tickets, which are not the user's to pick up
+        if self.scope() == Some(WorklistScope::All) {
+            return None;
+        }
+
+        work_picks::picks(&*self.narrowed()?, &self.starts)
     }
 
     pub fn start_pick(&mut self, key: &str, repo: &str) {
@@ -697,7 +792,19 @@ impl WorklistPane {
 
     #[must_use]
     pub fn chips(&self) -> [ChipState; 8] {
-        chip_states(self.slot.model(), &self.chips, &self.needs_you)
+        chip_states(self.narrowed().as_deref(), &self.chips, &self.needs_you)
+    }
+
+    /// The held list, cut to the chosen repo.
+    fn narrowed(&self) -> Option<Cow<'_, Worklist>> {
+        let list = self.slot.model()?;
+        let Some(project) = self.project() else {
+            return Some(Cow::Borrowed(list));
+        };
+        let mut cut = list.clone();
+        cut.rows.retain(|work| in_project(work, project));
+
+        Some(Cow::Owned(cut))
     }
 
     #[must_use]
@@ -759,12 +866,9 @@ impl WorklistPane {
             })
             .collect();
         if table.rows.is_empty() && table.groups.is_empty() {
-            let empty = if list.rows.is_empty() {
-                "No tickets"
-            } else {
-                "No tickets match. Clear a filter to see more."
-            };
-            table.below.push(ViewLine::plain(empty, Token::InkMuted));
+            table
+                .below
+                .push(ViewLine::plain(self.empty_text(list), Token::InkMuted));
         }
         table.below.extend(
             list.notes
@@ -868,6 +972,35 @@ impl PrsPane {
                 .filter(|(bucket, _)| *bucket == Bucket::Ready)
                 .count()
         })
+    }
+
+    /// Your pull requests with nothing left between them and a merge. A gated one waits on its gate.
+    pub fn ready_to_merge(&self) -> impl Iterator<Item = &PrRow> {
+        self.mine
+            .model()
+            .into_iter()
+            .flat_map(|list| &list.rows)
+            .filter(|row| stage_of(row) == Stage::Ready)
+            .filter(|row| row.silenced != Some(true))
+    }
+
+    /// The reviews asked of you that are ready for you, in the list's order.
+    pub fn to_review(&self) -> impl Iterator<Item = &PrRow> {
+        self.asked
+            .model()
+            .into_iter()
+            .flat_map(|list| arranged(&list.rows, self.sort))
+            .filter(|(bucket, _)| *bucket == Bucket::Ready)
+            .map(|(_, row)| row)
+    }
+
+    /// Your gated pull requests, by repo name and number.
+    pub fn gated(&self) -> impl Iterator<Item = &PrRow> {
+        self.mine
+            .model()
+            .into_iter()
+            .flat_map(|list| &list.rows)
+            .filter(|row| row.gated == Some(true))
     }
 
     pub const fn take_call(&mut self) -> Option<ActionCall> {
@@ -1515,6 +1648,95 @@ mod tests {
         assert_eq!(texts(&pane.lines()), [want]);
     }
 
+    #[rstest]
+    #[case::mine(WorklistScope::Assigned, "No tickets assigned to you")]
+    #[case::unassigned(WorklistScope::Unassigned, "No unassigned tickets")]
+    #[case::all(WorklistScope::All, "No open tickets")]
+    fn an_empty_scope_names_itself_once_read(#[case] scope: WorklistScope, #[case] want: &str) {
+        let mut pane = WorklistPane::new();
+        pane.choose_scope(scope);
+
+        pane.refresh(&Served(Ok(r#"{"at":0,"rows":[],"notes":[]}"#.to_owned())));
+        let unread = texts(&pane.lines());
+        pane.refresh(&Served(Ok(r#"{"at":1,"rows":[],"notes":[]}"#.to_owned())));
+
+        assert_eq!(
+            (unread, texts(&pane.lines())),
+            (vec!["Loading tickets…".to_owned()], vec![want.to_owned()])
+        );
+    }
+
+    #[test]
+    fn choosing_a_scope_drops_the_list_and_reads_that_view() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&Served(Ok(WORKLIST.to_owned())));
+
+        let changed = pane.choose_scope(WorklistScope::All);
+
+        assert_eq!(
+            (changed, pane.view_key().path(), texts(&pane.lines())),
+            (
+                true,
+                "/view/worklist?scope=all".to_owned(),
+                vec!["Loading tickets…".to_owned()]
+            )
+        );
+    }
+
+    #[test]
+    fn the_chips_count_the_chosen_project_and_all_suggests_nothing_to_pick_up() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&Served(Ok(WORKLIST.to_owned())));
+        let counts = |pane: &WorklistPane| pane.chips().map(|state| state.count);
+        let (everything, suggested) = (counts(&pane), pane.picks().is_some());
+
+        pane.choose_project(Some("nowhere".to_owned()));
+        let narrowed = counts(&pane);
+        pane.choose_project(None);
+        pane.choose_scope(WorklistScope::All);
+        pane.refresh(&Served(Ok(WORKLIST.to_owned())));
+
+        assert_eq!(
+            (
+                suggested,
+                everything == [0; 8],
+                narrowed,
+                pane.picks().is_some()
+            ),
+            (true, false, [0; 8], false)
+        );
+    }
+
+    #[test]
+    fn a_chosen_project_keeps_only_its_tickets_and_names_itself_when_empty() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&Served(Ok(concat!(
+            r#"{"at":1,"notes":[],"scope":"all","rows":["#,
+            r#"{"repo":"app","id":"1","title":"mine","url":"u1","status":"todo","labels":[],"blockedBy":[],"updatedAt":""},"#,
+            r#"{"repo":"web","id":"2","title":"other","url":"u2","status":"todo","labels":[],"blockedBy":[],"updatedAt":""}]}"#
+        )
+        .to_owned())));
+
+        pane.choose_project(Some("web".to_owned()));
+        let narrowed = texts(&pane.lines()).join("\n");
+        pane.choose_project(Some("lib".to_owned()));
+
+        assert_eq!(
+            (
+                narrowed.contains("other"),
+                narrowed.contains("mine"),
+                texts(&pane.lines()),
+                pane.projects()
+            ),
+            (
+                true,
+                false,
+                vec!["No open tickets in lib".to_owned()],
+                ["app", "lib", "web"].map(str::to_owned).to_vec()
+            )
+        );
+    }
+
     #[test]
     fn r_asks_for_a_refresh_once_and_the_list_says_how_old_it_is() {
         let mut pane = WorklistPane::new();
@@ -1768,6 +1990,29 @@ mod tests {
             .count();
 
         assert_eq!(headings, 1);
+    }
+
+    #[test]
+    fn only_a_ready_pr_that_is_neither_gated_nor_silenced_is_one_to_merge() {
+        let row = |number: u64, extra: &str| {
+            format!(
+                r#"{{"repo":"app","number":{number},"title":"t","url":"u","author":"me","draft":false,"updatedAt":"2026-01-04T00:00:00Z"{extra}}}"#
+            )
+        };
+        let rows = format!(
+            r#"{{"kind":"prs","at":1,"rows":[{},{},{},{}]}}"#,
+            row(1, ""),
+            row(2, r#","gated":true"#),
+            row(3, r#","silenced":true"#),
+            row(4, r#","ci":"failure""#)
+        );
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&rows), PrKind::Prs);
+
+        let ready: Vec<u64> = pane.ready_to_merge().map(|pr| pr.number).collect();
+        let gated: Vec<u64> = pane.gated().map(|pr| pr.number).collect();
+
+        assert_eq!((ready, gated), (vec![1], vec![2]));
     }
 
     #[test]

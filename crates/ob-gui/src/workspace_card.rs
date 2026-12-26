@@ -3,7 +3,7 @@ use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _}
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Activity, Card, Priority, Theme, Token};
+use ob_gui_api::{Activity, Card, Face, Priority, Theme, Token};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use crate::context_gauge::hot;
@@ -71,7 +71,15 @@ fn plate_of(card: &Card) -> PlateState {
     }
 }
 
-pub(crate) fn priority_of(priority: &Priority) -> PriorityMark {
+/// Only a card that names a ticket is marked.
+pub(crate) fn priority_mark(face: &Face) -> Option<PriorityMark> {
+    face.item
+        .as_ref()
+        .and(face.priority.as_ref())
+        .map(priority_of)
+}
+
+fn priority_of(priority: &Priority) -> PriorityMark {
     let (icon, strong) = PRIORITIES
         .iter()
         .find(|(name, ..)| name.eq_ignore_ascii_case(&priority.name))
@@ -125,7 +133,7 @@ impl CardLook {
         Self {
             plate,
             item: face.item.clone(),
-            priority: face.priority.as_ref().map(priority_of),
+            priority: priority_mark(face),
             title: one_line(face.title.as_deref().unwrap_or(&card.ws)),
             title_ink: Token::Ink,
             detail,
@@ -415,6 +423,7 @@ mod tests {
         ];
         for (name, icon, ink) in cases {
             let look = working(Face {
+                item: Some("#1".to_owned()),
                 priority: Some(Priority {
                     name: name.to_owned(),
                     icon: String::new(),
@@ -424,6 +433,22 @@ mod tests {
             let mark = look.priority.map(|mark| (mark.icon, mark.ink));
 
             assert_eq!(mark, Some((icon, ink)), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_card_without_a_ticket_has_no_priority_mark() {
+        for (item, marked) in [(Some("#1"), true), (None, false)] {
+            let look = working(Face {
+                item: item.map(str::to_owned),
+                priority: Some(Priority {
+                    name: "normal".to_owned(),
+                    icon: String::new(),
+                }),
+                ..Face::default()
+            });
+
+            assert_eq!(look.priority.is_some(), marked, "{item:?}");
         }
     }
 
