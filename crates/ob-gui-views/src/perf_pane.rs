@@ -395,7 +395,7 @@ impl PerfPane {
         if self.view == PerfView::Machine {
             let none = self.perf.model()?.machine.is_none() && errors.is_empty();
             return none.then_some(
-                "no machine samples yet. The server records every perf.usage-interval-seconds",
+                "no machine samples in this window. The server records every perf.usage-interval-seconds",
             );
         }
         if self.view == PerfView::Dashboard {
@@ -728,7 +728,7 @@ mod tests {
         assert!(
             notes
                 .last()
-                .is_some_and(|note| note.starts_with("no machine samples yet"))
+                .is_some_and(|note| note.starts_with("no machine samples in this window"))
         );
     }
 

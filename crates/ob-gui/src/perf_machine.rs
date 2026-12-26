@@ -12,6 +12,7 @@ use ob_gui_views::{Graph, MachinePanel};
 use crate::fonts::Typeset as _;
 
 const STROKE: f32 = 1.5;
+const DOT: f32 = 4.0;
 const PER_ROW: usize = 2;
 
 fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut Window) {
@@ -28,11 +29,12 @@ fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut 
     let Some((first, rest)) = run.split_first() else {
         return;
     };
-    let mut path = PathBuilder::stroke(px(STROKE));
-    path.move_to(at(*first));
+    let start = at(*first);
+    let thickness = if rest.is_empty() { DOT } else { STROKE };
+    let mut path = PathBuilder::stroke(px(thickness));
+    path.move_to(start);
     if rest.is_empty() {
-        let start = at(*first);
-        path.line_to(point(px(f32::from(start.x) + STROKE), start.y));
+        path.line_to(point(px(f32::from(start.x) + DOT), start.y));
     }
     for next in rest {
         path.line_to(at(*next));

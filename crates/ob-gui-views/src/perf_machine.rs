@@ -64,7 +64,7 @@ fn graphs(found: &PerfMachine) -> [Graph; 4] {
         Graph {
             name: "Memory pressure",
             latest: latest(found.last_stall, whole),
-            summary: format!("max {}", whole(highest(&found.stall))),
+            summary: peak_average(&found.stall),
             top: whole(stall_top),
             runs: runs(&found.stall, stall_top),
         },
@@ -129,6 +129,14 @@ fn summary(stat: Option<PerfStat>, show: fn(f64) -> String) -> String {
             )
         },
     )
+}
+
+fn peak_average(series: &[Option<Figure>]) -> String {
+    if series.iter().all(Option::is_none) {
+        return "no data".to_owned();
+    }
+
+    format!("highest average {}", whole(highest(series)))
 }
 
 fn whole(value: f64) -> String {
@@ -212,7 +220,11 @@ mod tests {
                 ("CPU", "2%".to_owned(), "avg 1%  p95 2%  max 3%".to_owned()),
                 ("Memory", "3%".to_owned(), "avg 40%  p95 50%  max 60%".to_owned()),
                 ("Load", "0.5".to_owned(), "no data".to_owned()),
-                ("Memory pressure", "0%".to_owned(), "max 0%".to_owned()),
+                (
+                    "Memory pressure",
+                    "0%".to_owned(),
+                    "highest average 0%".to_owned()
+                ),
             ]
         );
     }
@@ -235,6 +247,14 @@ mod tests {
                 ("Samples covered", "1.0s (2 samples), last 0s ago".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn a_machine_with_no_pressure_samples_claims_no_peak() {
+        let mut perf = perf();
+        perf.machine.as_mut().unwrap().stall = vec![None, None];
+
+        assert_eq!(panel(&perf).unwrap().graphs[3].summary, "no data");
     }
 
     #[test]
