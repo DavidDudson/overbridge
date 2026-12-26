@@ -1,3 +1,4 @@
+//! Rollups of history, job and call logs, kept by obd in `<meta>/analytics.db`.
 #[expect(
     clippy::result_large_err,
     reason = "rusqlite's row closures return its error"
