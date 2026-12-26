@@ -35,6 +35,7 @@ pub(crate) enum Pick {
     Column(usize),
     Row(String),
     Key(&'static str, bool),
+    Sample(usize, usize, bool),
 }
 
 impl Pick {
@@ -48,6 +49,7 @@ impl Pick {
             Self::Sessions(by) => pane.group_sessions(*by),
             Self::Calls(filter) => pane.filter_calls(*filter),
             Self::Column(column) => pane.sort_by(*column),
+            Self::Sample(graph, sample, entered) => pane.hover(*graph, *sample, *entered),
             Self::Row(id) => pane.select(id),
             Self::Key(name, shift) => {
                 pane.key(&Key {
@@ -246,6 +248,11 @@ fn limits(rows: &[LimitRow], theme: &Theme) -> AnyElement {
                 .flex_col()
                 .gap(px(f32::from(space::S2)))
                 .child(div().text_color(paint(Token::InkMuted)).child(row.label))
+                .children(
+                    row.outlook
+                        .clone()
+                        .map(|outlook| div().text_color(paint(Token::InkMuted)).child(outlook)),
+                )
                 .child(row.used_pct.map_or_else(
                     || {
                         div()
@@ -269,9 +276,13 @@ pub(crate) fn screen(
     let notes = pane.notes();
     let footer = pane.footer();
     let gauges = pane.limits();
-    let machine = pane
-        .machine()
-        .map(|panel| perf_machine::machine(&panel, theme));
+    let machine = pane.machine().map(|panel| {
+        let pick = Rc::clone(&pick);
+        let on_hover: perf_machine::OnHover = Rc::new(move |graph, sample, entered, window, cx| {
+            pick(Pick::Sample(graph, sample, entered), window, cx);
+        });
+        perf_machine::machine(&panel, theme, &on_hover)
+    });
     let table = pane.table().map(|table| {
         let column = Rc::clone(&pick);
         let row = Rc::clone(&pick);

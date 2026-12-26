@@ -644,7 +644,9 @@
         "max": 100
       },
       "lastPct": 48,
-      "burnPerHour": 16
+      "burnPerHour": 16,
+      "resetsAt": 18000,
+      "projectedPct": 80
     }
   },
   "machine": {
@@ -688,6 +690,12 @@
     "stall": [
       0,
       null
+    ],
+    "from": 0,
+    "to": 1000,
+    "thresholds": [
+      { "graph": "cpu", "kind": "queue-pauses", "at": 75 },
+      { "graph": "load", "kind": "queue-pauses", "at": 24 }
     ]
   },
   "errors": [

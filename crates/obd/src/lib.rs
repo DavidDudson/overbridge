@@ -49,6 +49,7 @@ mod meter;
 pub mod mux_run;
 pub mod pass;
 mod perf_run;
+mod perf_thresholds;
 mod perf_view;
 mod pr_diff_run;
 pub mod pr_threads_run;

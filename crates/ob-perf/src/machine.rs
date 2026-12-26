@@ -51,6 +51,10 @@ pub struct MachineStats {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct MachineView {
     pub stats: MachineStats,
+    #[serde(default)]
+    pub from: Option<f64>,
+    #[serde(default)]
+    pub to: Option<f64>,
     pub cpu: Vec<Option<f64>>,
     pub mem: Vec<Option<f64>>,
     pub load: Vec<Option<f64>>,

@@ -1,30 +1,37 @@
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, Bounds, InteractiveElement as _, IntoElement as _, ParentElement as _, PathBuilder,
-    Pixels, Point, Rgba, StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
-    px, rgb,
+    AnyElement, App, Bounds, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    PathBuilder, Pixels, Point, Rgba, StatefulInteractiveElement as _, Styled as _, Window, canvas,
+    div, point, px, rgb,
 };
 use ob_gui_api::{
     Theme, Token,
     metrics::{perf_graph, size, space, text},
 };
-use ob_gui_views::{Graph, MachinePanel};
+use ob_gui_views::{Graph, Level, MachinePanel};
 
 use crate::fonts::Typeset as _;
 
 const PER_ROW: usize = 2;
 
-fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut Window) {
+fn placed(bounds: Bounds<Pixels>) -> impl Fn((f32, f32)) -> Point<Pixels> {
     let left = f32::from(bounds.origin.x);
     let width = f32::from(bounds.size.width) - perf_graph::STROKE;
     let bottom =
         f32::from(bounds.origin.y) + f32::from(bounds.size.height) - perf_graph::STROKE / 2.0;
     let height = f32::from(bounds.size.height) - perf_graph::STROKE;
-    let at = |(across, up): (f32, f32)| -> Point<Pixels> {
+
+    move |(across, up)| {
         point(
             px(across.mul_add(width, left)),
             px((-up).mul_add(height, bottom)),
         )
-    };
+    }
+}
+
+fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut Window) {
+    let at = placed(bounds);
     let Some((first, rest)) = run.split_first() else {
         return;
     };
@@ -47,10 +54,64 @@ fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut 
     }
 }
 
-fn graph(found: &Graph, theme: &Theme) -> AnyElement {
+fn rule(
+    bounds: Bounds<Pixels>,
+    [from, to]: [(f32, f32); 2],
+    colour: Rgba,
+    dashed: bool,
+    window: &mut Window,
+) {
+    let at = placed(bounds);
+    let mut path = PathBuilder::stroke(px(1.0));
+    if dashed {
+        path = path.dash_array(&[px(perf_graph::DASH), px(perf_graph::DASH)]);
+    }
+    path.move_to(at(from));
+    path.line_to(at(to));
+    if let Ok(path) = path.build() {
+        window.paint_path(path, colour);
+    }
+}
+
+fn columns(at: usize, samples: usize, on_hover: &OnHover) -> impl Iterator<Item = AnyElement> {
+    let on_hover = Rc::clone(on_hover);
+
+    (0..samples).map(move |sample| {
+        let on_hover = Rc::clone(&on_hover);
+        div()
+            .id((
+                "perf-sample",
+                at.saturating_mul(samples).saturating_add(sample),
+            ))
+            .flex_1()
+            .h_full()
+            .on_hover(move |entered, window, cx| on_hover(at, sample, *entered, window, cx))
+            .into_any_element()
+    })
+}
+
+fn level(found: &Level, theme: &Theme) -> AnyElement {
+    let height = f32::from(size::PERF_GRAPH);
+    let label = f32::from(text::CAPTION.line_height);
+
+    div()
+        .absolute()
+        .right_0()
+        .top(px((1.0 - found.up).mul_add(height, -label).max(0.0)))
+        .typeset(text::CAPTION)
+        .text_color(rgb(theme.color(Token::InkMuted).hex()))
+        .child(found.label.clone())
+        .into_any_element()
+}
+
+fn graph(at: usize, found: &Graph, theme: &Theme, on_hover: &OnHover) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let ink = paint(Token::Ink);
+    let muted = paint(Token::InkMuted);
+    let line = paint(Token::Line);
     let runs = found.runs.clone();
+    let levels: Vec<f32> = found.levels.iter().map(|level| level.up).collect();
+    let cursor = found.cursor;
 
     div()
         .flex_1()
@@ -69,6 +130,12 @@ fn graph(found: &Graph, theme: &Theme) -> AnyElement {
                         .text_color(paint(Token::InkBright))
                         .child(found.name),
                 )
+                .children(
+                    found
+                        .ago
+                        .clone()
+                        .map(|ago| div().text_color(muted).child(ago)),
+                )
                 .child(
                     div()
                         .typeset(text::HEADING)
@@ -83,6 +150,7 @@ fn graph(found: &Graph, theme: &Theme) -> AnyElement {
         )
         .child(
             div()
+                .relative()
                 .h(px(f32::from(size::PERF_GRAPH)))
                 .border_b_1()
                 .border_l_1()
@@ -91,18 +159,32 @@ fn graph(found: &Graph, theme: &Theme) -> AnyElement {
                     canvas(
                         |_, _, _| {},
                         move |bounds, (), window, _| {
+                            for up in &levels {
+                                rule(bounds, [(0.0, *up), (1.0, *up)], muted, true, window);
+                            }
+                            if let Some(across) = cursor {
+                                rule(bounds, [(across, 0.0), (across, 1.0)], line, false, window);
+                            }
                             for run in &runs {
                                 trace(bounds, run, ink, window);
                             }
                         },
                     )
                     .size_full(),
-                ),
+                )
+                .children(found.levels.iter().map(|found| level(found, theme)))
+                .child(div().absolute().inset_0().flex().children(columns(
+                    at,
+                    found.samples,
+                    on_hover,
+                ))),
         )
         .into_any_element()
 }
 
-pub(crate) fn machine(panel: &MachinePanel, theme: &Theme) -> AnyElement {
+pub(crate) type OnHover = Rc<dyn Fn(usize, usize, bool, &mut Window, &mut App)>;
+
+pub(crate) fn machine(panel: &MachinePanel, theme: &Theme, on_hover: &OnHover) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
 
     div()
@@ -114,13 +196,22 @@ pub(crate) fn machine(panel: &MachinePanel, theme: &Theme) -> AnyElement {
         .flex_col()
         .gap(px(f32::from(space::S12)))
         .p(px(f32::from(space::S12)))
-        .children(panel.graphs.chunks(PER_ROW).map(|row| {
-            div()
-                .flex()
-                .flex_none()
-                .gap(px(f32::from(space::S12)))
-                .children(row.iter().map(|found| graph(found, theme)))
-        }))
+        .children(
+            panel
+                .graphs
+                .chunks(PER_ROW)
+                .enumerate()
+                .map(|(row_at, row)| {
+                    div()
+                        .flex()
+                        .flex_none()
+                        .gap(px(f32::from(space::S12)))
+                        .children(row.iter().enumerate().map(|(column, found)| {
+                            let at = row_at.saturating_mul(PER_ROW).saturating_add(column);
+                            graph(at, found, theme, on_hover)
+                        }))
+                }),
+        )
         .children(panel.figures.iter().map(|row| {
             div()
                 .flex()

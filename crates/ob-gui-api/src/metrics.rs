@@ -202,6 +202,7 @@ pub mod graph {
 pub mod perf_graph {
     pub const STROKE: f32 = 1.5;
     pub const DOT: f32 = 4.0;
+    pub const DASH: f32 = 5.0;
 }
 
 pub mod running {
