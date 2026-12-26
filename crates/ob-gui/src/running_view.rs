@@ -81,7 +81,6 @@ fn chips(running: &Running, theme: &Theme, on_intent: &OnIntent) -> impl Iterato
 
         Button::new(chip.label(), format!("{} {count}", chip.label()), theme)
             .variant(variant)
-            .hint(chip.key())
             .on_click(move |_, window, cx| on_intent(Intent::Filter(chip), window, cx))
     })
 }

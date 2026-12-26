@@ -51,7 +51,6 @@ fn menu(card: &Card, pointer: &Pointer) -> Vec<Entry> {
         let choose = Rc::clone(&pointer.choose);
         let ws = card.ws.clone();
         let mut item = Item::new(choice.label)
-            .key(choice.action.key())
             .on_click(move |window, cx| choose(&ws, choice.action, window, cx));
         if let Some(reason) = choice.reason {
             item = item.disabled(reason);

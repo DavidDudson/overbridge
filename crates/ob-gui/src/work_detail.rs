@@ -40,7 +40,7 @@ pub(crate) fn work_detail(
         .disabled(offer.starting)
         .on_click(move |_, window, cx| start(&offer.repo, window, cx));
         let button = if single {
-            button.variant(Variant::Primary).hint("n")
+            button.variant(Variant::Primary)
         } else {
             button
         };
@@ -50,7 +50,6 @@ pub(crate) fn work_detail(
     let button = detail.link.map(|link| {
         div().flex().child(
             Button::new("work-detail-open", "Open in browser", theme)
-                .hint("o")
                 .on_click(move |_, window, cx| open(&link, window, cx)),
         )
     });

@@ -70,11 +70,6 @@ pub(crate) fn panel(
 
 fn button(at: usize, offered: RequestButton, theme: &Theme, on_press: &OnPress) -> Button {
     let press = Rc::clone(on_press);
-    let hint = match offered.key {
-        "escape" => "esc",
-        "N" => "shift-n",
-        key => key,
-    };
     let variant = if at == 0 {
         Variant::Primary
     } else {
@@ -83,7 +78,6 @@ fn button(at: usize, offered: RequestButton, theme: &Theme, on_press: &OnPress) 
 
     Button::new(("request-button", at), offered.label, theme)
         .variant(variant)
-        .hint(hint)
         .on_click(move |event, window, cx| {
             if event.click_count() <= 1 {
                 press(offered.key, window, cx);

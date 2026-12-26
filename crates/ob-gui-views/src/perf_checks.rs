@@ -107,6 +107,12 @@ fn row(order: u64, check: &QueuedCheck) -> Row {
 }
 
 impl PerfChecks {
+    /// Queued and running.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.checks().len()
+    }
+
     pub fn refresh(&mut self, fetch: &dyn Fetch, key: &ViewKey) -> bool {
         let changed = self.queue.refresh(fetch, key);
         if self

@@ -166,7 +166,7 @@ fn metric_rows() -> Vec<ViewLine> {
 
 /// `stubbed` says whether the scenario entries work.
 pub(crate) fn rows(theme: &Theme, stubbed: bool, renders: u64, p95_micros: u64) -> Vec<ViewLine> {
-    let mut rows = vec![heading("Gallery (esc closes)"), blank()];
+    let mut rows = vec![heading("Gallery"), blank()];
     rows.push(heading("Themes"));
     rows.push(themes());
     rows.push(blank());
@@ -209,10 +209,7 @@ mod tests {
         let rows = rows(&Theme::darcula(), true, 12, 900);
         let texts = texts(&rows);
 
-        assert_eq!(
-            texts.first().map(String::as_str),
-            Some("Gallery (esc closes)")
-        );
+        assert_eq!(texts.first().map(String::as_str), Some("Gallery"));
         assert!(
             texts
                 .iter()

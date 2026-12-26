@@ -548,10 +548,7 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
                 .closable(),
         ]
     };
-    let screens = vec![
-        TabItem::new("Fleet").hint("F2"),
-        TabItem::new("Reviews").badge(4).hint("F3"),
-    ];
+    let screens = vec![TabItem::new("Fleet"), TabItem::new("Reviews").badge(4)];
     let strip = |width, strip: TabStrip| {
         div()
             .w(px(width))
@@ -583,14 +580,14 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn shortcut_sheets(theme: &Theme) -> Vec<AnyElement> {
-    vec![Shortcuts::card(theme, Place::List, None).into_any_element()]
+    vec![Shortcuts::card(theme, Place::List, None, None).into_any_element()]
 }
 
 fn title_bars(theme: &Theme) -> Vec<AnyElement> {
     let screens = |reviews: Option<u32>| {
-        let review = TabItem::new("Reviews").hint("F3");
+        let review = TabItem::new("Reviews");
         vec![
-            TabItem::new("Fleet").hint("F2"),
+            TabItem::new("Fleet"),
             match reviews {
                 Some(count) => review.badge(count),
                 None => review,
@@ -697,7 +694,7 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
         let mut bench = Workbench::new(theme)
             .at_width(width)
             .title(
-                TitleBar::new(vec![TabItem::new("Fleet").hint("F2")], 0, theme)
+                TitleBar::new(vec![TabItem::new("Fleet")], 0, theme)
                     // A specimen's close button must not close the real window.
                     .on_close_window(|_, _, _| {}),
             )
@@ -762,15 +759,13 @@ fn key_hints(theme: &Theme) -> Vec<AnyElement> {
 fn tooltips(theme: &Theme) -> Vec<AnyElement> {
     let button = |id: &'static str| IconButton::new(id, Lucide::Plus, "New thread", theme);
     vec![
-        tooltip::tip("Running for 4 minutes", None, theme).into_any_element(),
-        tooltip::tip("New thread", Some("n"), theme).into_any_element(),
+        tooltip::tip("Running for 4 minutes", theme).into_any_element(),
         Tooltip::new(
             "gallery-tooltip-hover",
             "New thread",
             div().child("Hover me"),
             theme,
         )
-        .key("n")
         .into_any_element(),
         Tooltip::new(
             "gallery-tooltip-focus",
@@ -778,7 +773,6 @@ fn tooltips(theme: &Theme) -> Vec<AnyElement> {
             button("gallery-tooltip-button").untipped().show_focus(true),
             theme,
         )
-        .key("n")
         .show_focus(true)
         .into_any_element(),
         div()
@@ -798,12 +792,12 @@ fn tooltips(theme: &Theme) -> Vec<AnyElement> {
 fn menu_entries() -> Vec<Entry> {
     vec![
         Entry::Header("#4119 Waiting".into()),
-        Entry::Item(Item::new("Open in editor").key("e").on_click(|_, _| {})),
-        Entry::Item(Item::new("Open PR").key("o")),
+        Entry::Item(Item::new("Open in editor").on_click(|_, _| {})),
+        Entry::Item(Item::new("Open PR")),
         Entry::Separator,
-        Entry::Item(Item::new("Thaw").key("f").disabled("not iceboxed")),
+        Entry::Item(Item::new("Thaw").disabled("not iceboxed")),
         Entry::Separator,
-        Entry::Item(Item::new("Remove workspace…").key("shift-x").destructive()),
+        Entry::Item(Item::new("Remove workspace…").destructive()),
     ]
 }
 

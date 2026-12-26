@@ -207,8 +207,8 @@ impl ReviewDiff {
             String::new()
         };
         Some(match self.span {
-            Span::Whole => "whole diff \u{b7} b: since your review".to_owned(),
-            Span::SinceApproval => format!("{only}changes since your review \u{b7} b: whole diff"),
+            Span::Whole => "whole diff".to_owned(),
+            Span::SinceApproval => format!("{only}changes since your review"),
         })
     }
 

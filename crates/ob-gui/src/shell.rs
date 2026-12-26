@@ -50,9 +50,7 @@ use crate::chords::{
     is_toggle_turns, plain_alt, tab_move, under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
-use crate::controller::{
-    Controller, DIFF_KEY, MORE_KEY, OPEN_PALETTE, Outcome, SHELL_KEY, TOGGLE_SIDEBAR_KEY,
-};
+use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
@@ -1890,16 +1888,32 @@ impl Shell {
         screens::active(self.open_tab(), review)
     }
 
+    /// What the screen's tab counts; none for one that lists nothing.
+    fn screen_total(&self, screen: Screen) -> usize {
+        match screen {
+            Screen::Fleet => self
+                .controller
+                .workspaces()
+                .cards()
+                .iter()
+                .filter(|card| !card.review)
+                .count(),
+            Screen::Reviews => self.tabs.review_total(),
+            Screen::Work => self.tabs.work_total(),
+            Screen::Running => self.running.model.count().unwrap_or_default(),
+            Screen::Checks => self.tabs.check_total(),
+            Screen::Orchestrator | Screen::Perf => 0,
+        }
+    }
+
     fn title_bar(&self, cx: &Context<'_, Self>) -> TitleBar {
         let items = SCREENS
             .iter()
             .map(|row| {
-                let item = TabItem::new(row.label).hint(screens::key_label(row.key));
-                let waiting = u32::try_from(self.tabs.reviews_waiting()).unwrap_or(u32::MAX);
-                if row.screen == Screen::Reviews && waiting > 0 {
-                    item.badge(waiting)
-                } else {
-                    item
+                let item = TabItem::new(row.label);
+                match u32::try_from(self.screen_total(row.screen)).unwrap_or(u32::MAX) {
+                    0 => item,
+                    total => item.badge(total),
                 }
             })
             .collect();
@@ -1932,23 +1946,20 @@ impl Shell {
             (
                 "title-requests",
                 "Requests",
-                "Alt-R",
                 Overlay::Requests,
                 self.requests.waiting_in(ws),
             ),
             (
                 "title-proposals",
                 "Proposals",
-                "Alt-P",
                 Overlay::Proposals,
                 self.proposals.waiting_in(ws),
             ),
         ];
 
         row.children(buttons.into_iter().filter(|(.., count)| *count > 0).map(
-            |(id, label, key, overlay, count)| {
+            |(id, label, overlay, count)| {
                 Button::new(id, format!("{label} {count}"), &self.theme)
-                    .hint(key)
                     .on_click(Self::opens(overlay, cx))
             },
         ))
@@ -1977,6 +1988,7 @@ impl Shell {
                 self.controller.leader_name(),
                 &self.shortcuts_scroll,
             )
+            .configured(crate::key_groups::configured(&self.tabs.bound_keys()))
             .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
@@ -2606,12 +2618,6 @@ impl Shell {
                 }
                 false
             }
-            Event::Stale(ViewKey::Checks) => {
-                if self.open_tab() == Some(Tab::Perf) {
-                    self.read_view(ViewKey::Checks, cx);
-                }
-                false
-            }
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2903,7 +2909,6 @@ impl Shell {
             .child(
                 Button::new("title-needed", count.to_string(), &self.theme)
                     .icon(Lucide::Bell)
-                    .hint("Alt-G")
                     .on_click(move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
                             shell.needed.open = !shell.needed.open;
@@ -3360,7 +3365,7 @@ impl Shell {
         let width = f32::from(window.viewport_size().width);
         let beside = review_list(width);
         if self.review_diff.full() {
-            return self.review_diff_area(window, "Close (D)", cx);
+            return self.review_diff_area(window, "Close", cx);
         }
         let findings = (!held.is_empty()).then(|| {
             lines_view::listed_wrapping(&held, &self.theme)
@@ -3394,7 +3399,7 @@ impl Shell {
             .flex()
             .flex_col()
             .children(findings)
-            .child(self.review_diff_area(window, "Full diff (D)", cx));
+            .child(self.review_diff_area(window, "Full diff", cx));
         div()
             .size_full()
             .flex()
@@ -3694,7 +3699,6 @@ impl Shell {
         let button = Button::new("work-initiative", label, &self.theme)
             .variant(Variant::Secondary)
             .icon(Lucide::ChevronDown)
-            .hint("g")
             .on_click(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.click_initiatives(window, cx));
             });
@@ -4029,12 +4033,6 @@ impl Shell {
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.switch_thread(shown, window, cx);
             }));
-        let switch = if shown {
-            switch.hint("enter".to_owned())
-        } else {
-            switch
-        };
-
         div()
             .size_full()
             .flex()
@@ -4104,7 +4102,6 @@ impl Shell {
         let button = Button::new("start-suggested", label, &self.theme)
             .variant(Variant::Primary)
             .disabled(self.link.down())
-            .hint("1")
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.carry_out(Outcome::Act(call.clone()), window, cx);
                 cx.notify();
@@ -4224,7 +4221,6 @@ impl Shell {
         let column = pane.file_column(&on_pick);
         let shell = cx.weak_entity();
         let close = Button::new("diff-close", "Close", &self.theme)
-            .hint("D".to_owned())
             .in_bar()
             .variant(Variant::Ghost)
             .on_click(move |_, window, cx| {
@@ -4923,11 +4919,10 @@ impl Shell {
         };
         self.read_menu(&ws, cx);
         let shell = cx.entity().downgrade();
-        let leader = self.controller.leader_name();
         let entries: Vec<Entry> = self
             .more_rows(&ws)
             .into_iter()
-            .flat_map(|row| more_entry(&ws, row, leader.as_deref(), &shell))
+            .flat_map(|row| more_entry(&ws, row, &shell))
             .collect();
         let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
             shell.more.open = None;
@@ -5233,12 +5228,8 @@ impl Shell {
         {
             self.picker.open = None;
         }
-        let name = self.controller.leader_name().map_or_else(
-            || "More".to_owned(),
-            |leader| format!("More · {leader} {MORE_KEY}"),
-        );
         let shell = cx.entity().downgrade();
-        let button = IconButton::new("more", Lucide::Ellipsis, name, &self.theme).on_click(
+        let button = IconButton::new("more", Lucide::Ellipsis, "More", &self.theme).on_click(
             move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| {
                     shell.click_more(window, cx);
@@ -5568,21 +5559,12 @@ impl Shell {
         });
 
         let header = top.host.header();
-        let hint = self
-            .controller
-            .leader_name()
-            .map_or_default(|leader| format!("{leader} m"));
-        let log_hint = self
-            .controller
-            .leader_name()
-            .map_or_default(|leader| format!("{leader} l"));
-        let log_hint = pr_log::target(&header).map(|_| log_hint.as_str());
+        let failed_log = pr_log::target(&header).is_some();
         let merge = self
             .merges
             .button(&header, Instant::now(), self.merge_refusal())
             .map(|button| MergeButton {
                 label: button.label,
-                hint: &hint,
                 disabled: button.disabled,
             });
 
@@ -5591,7 +5573,7 @@ impl Shell {
         let bar = Bar {
             open: top.details_open,
             merge,
-            log_hint,
+            failed_log,
             log: top.log.as_ref(),
             apps: AppsBar {
                 menu: &menu,
@@ -6161,13 +6143,9 @@ impl Shell {
         } else {
             (Lucide::PanelLeftClose, "Collapse sidebar")
         };
-        let name = self.controller.leader_name().map_or_else(
-            || action.to_owned(),
-            |leader| format!("{action} · {leader} {TOGGLE_SIDEBAR_KEY}"),
-        );
         let shell = cx.entity().downgrade();
 
-        IconButton::new("sidebar-toggle", icon, name, &self.theme).on_click(move |_, _, cx| {
+        IconButton::new("sidebar-toggle", icon, action, &self.theme).on_click(move |_, _, cx| {
             let _gone = shell.update(cx, |shell, cx| {
                 shell.click_sidebar_toggle(cx);
             });
@@ -6531,17 +6509,9 @@ fn open_terminal(dir: &str) -> Result<(), String> {
     launch::detached(&launch::terminal(named.as_deref()), dir)
 }
 
-fn more_entry(
-    ws: &str,
-    row: MoreRow,
-    leader: Option<&str>,
-    shell: &WeakEntity<Shell>,
-) -> Vec<Entry> {
+fn more_entry(ws: &str, row: MoreRow, shell: &WeakEntity<Shell>) -> Vec<Entry> {
     let (ws, shell, what) = (ws.to_owned(), shell.clone(), row.what);
     let mut item = Item::new(row.label);
-    if let Some((leader, key)) = leader.zip(what.leader_key()) {
-        item = item.key(&format!("{leader} {key}"));
-    }
     let separated = matches!(what, More::Restart | More::CleanUp);
     if what == More::CleanUp {
         item = item.destructive();

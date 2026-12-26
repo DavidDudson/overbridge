@@ -32,7 +32,6 @@ pub(crate) struct TabItem {
     title: SharedString,
     leading: Option<Leading>,
     badge: Option<u32>,
-    hint: Option<SharedString>,
     closable: bool,
 }
 
@@ -42,7 +41,6 @@ impl TabItem {
             title: title.into(),
             leading: None,
             badge: None,
-            hint: None,
             closable: false,
         }
     }
@@ -54,11 +52,6 @@ impl TabItem {
 
     pub(crate) const fn badge(mut self, count: u32) -> Self {
         self.badge = Some(count);
-        self
-    }
-
-    pub(crate) fn hint(mut self, key: impl Into<SharedString>) -> Self {
-        self.hint = Some(key.into());
         self
     }
 
@@ -255,15 +248,7 @@ impl Draw<'_> {
             .children(item.leading.map(|leading| self.leading(leading)))
             .child(title)
             .children(item.badge.map(|count| {
-                count_badge(usize::try_from(count).unwrap_or(usize::MAX))
-                    .bg(colour(Token::StatusAttention))
-                    .text_color(colour(Token::Deck))
-            }))
-            .children(item.hint.map(|key| {
-                div()
-                    .typeset(text::READOUT)
-                    .text_color(colour(Token::InkMuted))
-                    .child(key)
+                count_badge(usize::try_from(count).unwrap_or(usize::MAX)).text_color(colour(ink))
             }))
             .children(self.close(item.closable, &item.title, on_close));
         let selected = self.index == self.active;
