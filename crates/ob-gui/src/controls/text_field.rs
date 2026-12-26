@@ -72,6 +72,12 @@ impl TextField {
         self
     }
 
+    /// No label line above, for a bar whose field says what it is by its placeholder.
+    pub(crate) fn bare(mut self) -> Self {
+        self.label = SharedString::default();
+        self
+    }
+
     /// For branches, paths and commands.
     pub(crate) const fn code(mut self) -> Self {
         self.code = true;
@@ -131,13 +137,15 @@ impl RenderOnce for TextField {
             .flex()
             .flex_col()
             .gap(px(f32::from(space::S4)))
-            .child(
-                div()
-                    .text_size(px(f32::from(text::LABEL.size)))
-                    .line_height(px(f32::from(text::LABEL.line_height)))
-                    .text_color(colour(Token::Ink))
-                    .child(self.label),
-            )
+            .when(!self.label.is_empty(), |field| {
+                field.child(
+                    div()
+                        .text_size(px(f32::from(text::LABEL.size)))
+                        .line_height(px(f32::from(text::LABEL.line_height)))
+                        .text_color(colour(Token::Ink))
+                        .child(self.label),
+                )
+            })
             .child(ringed_field(input, ring.map(colour)))
             .when_some(self.error, |field, message| {
                 let glyph = svg()

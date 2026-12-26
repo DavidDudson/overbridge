@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 
 use ob_gui_api::{Header, Key, KeyOutcome, Pane as _};
-use ob_gui_views::{Fetch, FetchError, Intent, TopPane, TopView};
+use ob_gui_views::{Extent, Fetch, FetchError, Intent, Sort, TopPane, TopView};
 
 use crate::actions::DOWN;
 use crate::worker::{Command, Event};
@@ -23,6 +23,15 @@ impl Fetch for Prefetched {
             Err(FetchError::Unavailable(path.to_owned()))
         }
     }
+}
+
+/// What a pointer picked in the panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Click {
+    Line(usize),
+    Ticket(usize),
+    Button(usize),
+    Sort(Sort),
 }
 
 pub(crate) struct TopHost {
@@ -80,6 +89,54 @@ impl TopHost {
     /// The shell redraws after a key whatever came of it.
     pub(crate) fn key(&mut self, key: &Key) -> KeyOutcome {
         let outcome = self.pane.key(key);
+        self.carry_out();
+
+        outcome
+    }
+
+    pub(crate) fn click(&mut self, click: Click) {
+        match click {
+            Click::Line(index) => self.pane.open_line(index),
+            Click::Ticket(index) => self.pane.pick(index),
+            Click::Button(index) => self.pane.press(index),
+            Click::Sort(sort) => self.pane.sort_by(sort),
+        }
+        self.carry_out();
+    }
+
+    pub(crate) fn headline(&self) -> Option<String> {
+        self.pane.headline()
+    }
+
+    pub(crate) fn filter(&self) -> &str {
+        self.pane.filter()
+    }
+
+    pub(crate) const fn start_filter(&mut self) {
+        self.pane.start_filter();
+    }
+
+    pub(crate) const fn end_filter(&mut self) {
+        self.pane.end_filter();
+    }
+
+    pub(crate) fn set_filter(&mut self, text: &str) {
+        self.pane.set_filter(text);
+    }
+
+    /// With the shell's own note.
+    pub(crate) fn extent(&self) -> Extent {
+        let extent = self.pane.extent();
+
+        Extent {
+            notes: extent
+                .notes
+                .saturating_add(usize::from(self.note.is_some())),
+            ..extent
+        }
+    }
+
+    fn carry_out(&mut self) {
         if let Some(intent) = self.pane.take_intent() {
             self.note = self.send(match intent {
                 Intent::Open(url) => Command::Open(url),
@@ -87,8 +144,6 @@ impl TopHost {
                 Intent::Press(button) => Command::Press(button),
             });
         }
-
-        outcome
     }
 
     /// Returns the note to show when it could not be queued.

@@ -40,6 +40,8 @@ pub struct Line<'model> {
     /// Only an `http` or `https` link, so a tracker cannot make the shell open a file or an app.
     pub url: Option<&'model str>,
     pub tone: Tone,
+    /// A PR's status in a word.
+    pub state: Option<&'static str>,
     /// Draft, layer, review decision, threads, behind, checks pending.
     pub badges: Vec<String>,
 }
@@ -80,6 +82,19 @@ pub const fn tone_of(status: PrStatus) -> Tone {
         PrStatus::Failing | PrStatus::Conflict => Tone::Bad,
         PrStatus::Pending | PrStatus::Blocked => Tone::Warn,
         PrStatus::Closed | PrStatus::Unknown => Tone::Muted,
+    }
+}
+
+const fn state_word(status: PrStatus) -> &'static str {
+    match status {
+        PrStatus::Merged => "Merged",
+        PrStatus::Mergeable => "Mergeable",
+        PrStatus::Failing => "Failing",
+        PrStatus::Conflict => "Conflict",
+        PrStatus::Pending => "Pending",
+        PrStatus::Blocked => "Blocked",
+        PrStatus::Closed => "Closed",
+        PrStatus::Unknown => "Open",
     }
 }
 
@@ -147,6 +162,7 @@ fn line_of(link: &TopLink) -> Line<'_> {
         label,
         url: openable(&link.url),
         tone,
+        state: link.pr.as_ref().and(link.status).map(state_word),
         badges,
     }
 }

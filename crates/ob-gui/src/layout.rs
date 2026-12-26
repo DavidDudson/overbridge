@@ -25,8 +25,8 @@ pub(crate) fn review_list(width: f32) -> Option<f32> {
     (width > f32::from(size::NARROW)).then(|| f32::from(size::REVIEW_LIST).min(width * 0.4))
 }
 
-pub(crate) fn drawer_budget(height: f32, top: f32, header: u16) -> f32 {
-    (room_below(height, header) - top).clamp(0.0, top)
+pub(crate) fn drawer_budget(height: f32, top: f32, cap: f32, header: u16) -> f32 {
+    (room_below(height, header) - top).clamp(0.0, cap)
 }
 
 pub(crate) fn top_beside_drawer(height: f32, top: f32, header: u16) -> f32 {
@@ -173,7 +173,7 @@ mod tests {
             (300.0, 135.0, 0.0),
         ];
         for (height, top, want) in cases {
-            let budget = drawer_budget(height, top, 28);
+            let budget = drawer_budget(height, top, top, 28);
             assert!((budget - want).abs() < f32::EPSILON, "{height}: {budget}");
         }
     }
@@ -185,8 +185,11 @@ mod tests {
             let fitted = top_beside_drawer(height, top, 0);
             assert!((fitted - want).abs() < f32::EPSILON, "{height}: {fitted}");
         }
-        let body = drawer_budget(500.0, 170.0, 0);
+        let body = drawer_budget(500.0, 170.0, 170.0, 0);
         assert!((body - 48.0).abs() < f32::EPSILON, "{body}");
+
+        let folded = drawer_budget(720.0, 0.0, 170.0, 0);
+        assert!((folded - 170.0).abs() < f32::EPSILON, "{folded}");
     }
 
     #[test]

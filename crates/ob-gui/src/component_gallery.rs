@@ -278,6 +278,9 @@ impl RenderOnce for FieldSample {
             "gallery-field-empty" => {
                 TextField::new(&state, "Empty", &self.theme).icon(Lucide::Search)
             }
+            "gallery-field-bare" => TextField::new(&state, "Bare", &self.theme)
+                .bare()
+                .icon(Lucide::Search),
             "gallery-field-focused" => {
                 TextField::new(&state, "Focused", &self.theme).show_focus(true)
             }
@@ -323,6 +326,7 @@ impl RenderOnce for SelectSample {
 fn text_fields(theme: &Theme) -> Vec<AnyElement> {
     [
         "gallery-field-empty",
+        "gallery-field-bare",
         "gallery-field-focused",
         "gallery-field-error",
         "gallery-field-disabled",

@@ -158,18 +158,9 @@ pub(crate) fn card_line(header: &Header) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-pub(crate) fn shown(header: &Header) -> bool {
-    header.item.is_some() || title(header).is_some() || card_line(header).is_some()
-}
-
-pub(crate) fn drawn(header: &Header, apps: bool) -> bool {
-    apps || shown(header)
-}
-
-pub(crate) fn height(header: &Header, apps: bool) -> u16 {
-    if !drawn(header, apps) {
-        0
-    } else if card_line(header).is_some() {
+/// The context header is always drawn: it holds the panel's collapse control.
+pub(crate) fn height(header: &Header) -> u16 {
+    if card_line(header).is_some() {
         ROW.saturating_add(CARD_ROW)
     } else {
         ROW
