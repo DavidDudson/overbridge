@@ -99,6 +99,33 @@ fn a_message_lands_in_the_inbox_as_written_with_no_session_running() -> Res<()> 
     Ok(())
 }
 
+#[test]
+fn a_message_reaches_the_orchestrator_which_has_no_workspace_record() -> Res<()> {
+    let world = world("send")?;
+    let mux = Client::new(System::default(), Options::default());
+
+    let ran = drive(
+        &world,
+        None,
+        &args(&["send", "@root", "status?"]),
+        &mux,
+        &[],
+    )?;
+    let held = std::fs::read_to_string(world.root.join(".overbridge/inbox/@root.json"))?;
+
+    assert_eq!(
+        (ran.code, ran.out.as_str(), ran.err.as_str()),
+        (0, "sent to @root's inbox", "")
+    );
+    assert!(held.contains("status?"), "{held}");
+
+    let pane_only = drive(&world, None, &args(&["send", "@prs", "status?"]), &mux, &[])?;
+
+    assert_eq!(pane_only.code, 1, "{}", pane_only.out);
+
+    Ok(())
+}
+
 /// The tasks of `w3` as (kind, title).
 fn tasks(root: &Path) -> Res<Vec<(String, String)>> {
     let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(

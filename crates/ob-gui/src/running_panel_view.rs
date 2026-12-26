@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
@@ -84,7 +85,12 @@ fn log_body(panel: &Panel<'_>) -> impl IntoElement + use<> {
 
 pub(crate) fn panel(panel: &Panel<'_>) -> Div {
     let entry = panel.entry;
-    let facts = entry.facts().into_iter().map(|(name, value)| {
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        });
+    let facts = entry.facts(now_ms).into_iter().map(|(name, value)| {
         div()
             .flex()
             .gap(px(f32::from(space::S8)))

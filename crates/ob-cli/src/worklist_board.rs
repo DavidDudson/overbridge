@@ -761,7 +761,7 @@ fn first_line(string: &str) -> &str {
 }
 
 /// Who `gh` is signed in as, kept per account for an hour in `values.json`.
-fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
+pub(crate) fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
     let stamp = ctx.values.account_stamp(ctx.vars);
     let mut failure = String::new();
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]

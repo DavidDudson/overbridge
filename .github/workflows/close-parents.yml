@@ -1,0 +1,24 @@
+name: close-parents
+
+on:
+  issues:
+    types: [closed, reopened]
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  parents:
+    name: issues / close parents
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: .github/scripts/close-parents.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REOPENED_ISSUE: ${{ github.event.action == 'reopened' && github.event.issue.number || '' }}

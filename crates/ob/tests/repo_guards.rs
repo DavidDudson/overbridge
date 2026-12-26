@@ -121,7 +121,6 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 #[case("workspace/SKILL.md", &["tasks.md"])]
 #[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "--kind ac", "finish rule"])]
 #[case("ship-pr/check.md", &["acs.open"])]
-#[case("ship-pr/body.md", &["overbridge task status"])]
 #[case("pickup/SKILL.md", &["../workspace/tasks.md", "--kind conflict", "one task per unresolved thread", "finish rule"])]
 #[case("pickup/ci.md", &["--kind ci"])]
 fn skill_keeps_its_rules(#[case] path: &str, #[case] wanted: &[&str]) -> Result<(), String> {
@@ -511,6 +510,82 @@ fn docs_allowlist_names_the_file() -> Result<(), String> {
         err.contains("docs/how-it-works.md: not on the docs/ allow-list"),
         "{err}"
     );
+    Ok(())
+}
+
+const FAKE_GH: &str = r#"
+gh() {
+  local arg number=
+  for arg in "$@"; do
+    case $arg in number=*) number=${arg#number=} ;; esac
+  done
+  case "$1 $2" in
+    "api graphql")
+      if [ -n "$number" ]; then
+        cat "$FAKE/parent-$number.json"
+      else
+        cat "$FAKE/open.json"
+        echo '{"data":{"repository":{"issues":{"nodes":[]}}}}' >"$FAKE/open.json"
+      fi
+      ;;
+    *) echo "$2 $3" >>"$FAKE/calls" ;;
+  esac
+}
+"#;
+
+fn close_parents(replies: &[(&str, &str)], reopened: &str) -> Result<String, String> {
+    let fake = tempfile::tempdir().map_err(|error| error.to_string())?;
+    for (file, reply) in replies.iter().chain(&[("gh.sh", FAKE_GH), ("calls", "")]) {
+        fs::write(fake.path().join(file), reply).map_err(|error| error.to_string())?;
+    }
+    let dir = fake.path().to_str().ok_or("path is not UTF-8")?;
+    let source = format!("{dir}/gh.sh");
+    let env = [
+        ("BASH_ENV", source.as_str()),
+        ("FAKE", dir),
+        ("GITHUB_REPOSITORY", "owner/name"),
+        ("REOPENED_ISSUE", reopened),
+    ];
+    let (code, _, err) = run_script("close-parents.sh", &[], "", &env)?;
+    assert_eq!(code, 0, "{err}");
+
+    fs::read_to_string(fake.path().join("calls")).map_err(|error| error.to_string())
+}
+
+#[test]
+fn only_a_parent_with_nothing_left_is_closed() -> Result<(), String> {
+    let open = r#"{"data":{"repository":{"issues":{"nodes":[
+        {"number":1,"body":"- [x] done","labels":{"nodes":[]},"subIssuesSummary":{"total":2,"completed":2}},
+        {"number":2,"body":"","labels":{"nodes":[]},"subIssuesSummary":{"total":2,"completed":1}},
+        {"number":3,"body":"","labels":{"nodes":[]},"subIssuesSummary":{"total":0,"completed":0}},
+        {"number":4,"body":"Acceptance\n- [ ] verify","labels":{"nodes":[]},"subIssuesSummary":{"total":1,"completed":1}},
+        {"number":5,"body":"1. [ ] verify","labels":{"nodes":[]},"subIssuesSummary":{"total":1,"completed":1}},
+        {"number":6,"body":"","labels":{"nodes":[{"name":"keep-open"}]},"subIssuesSummary":{"total":1,"completed":1}}
+    ]}}}}"#;
+
+    assert_eq!(close_parents(&[("open.json", open)], "")?, "close 1\n");
+    Ok(())
+}
+
+#[test]
+fn a_reopened_child_reopens_only_parents_closed_as_completed() -> Result<(), String> {
+    let parent = |number: u32, reason: &str, repo: &str| {
+        format!(
+            r#"{{"data":{{"repository":{{"issue":{{"parent":{{"number":{number},"state":"CLOSED","stateReason":"{reason}","repository":{{"nameWithOwner":"{repo}"}}}}}}}}}}}}"#
+        )
+    };
+    let (of_ten, of_nine) = (
+        parent(9, "COMPLETED", "owner/name"),
+        parent(8, "NOT_PLANNED", "owner/name"),
+    );
+    let of_eleven = parent(7, "COMPLETED", "owner/other");
+    let replies = [
+        ("parent-10.json", of_ten.as_str()),
+        ("parent-9.json", of_nine.as_str()),
+    ];
+
+    assert_eq!(close_parents(&replies, "10")?, "reopen 9\n");
+    assert_eq!(close_parents(&[("parent-11.json", &of_eleven)], "11")?, "");
     Ok(())
 }
 

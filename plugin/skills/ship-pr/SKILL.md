@@ -66,7 +66,7 @@ With `item` set, read it for the PR's acceptance criteria and links. `overbridge
 - `github`: `gh issue view <id> --comments`
 - `jira`: `jira issue view <id> --comments 20`
 
-Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no AC page or closing line.
+Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no closing line.
 
 Record the work on the task list (`../workspace/tasks.md`, from this skill's folder). Unless a `loop-item` run already did, add each of the item's acceptance criteria that `overbridge task ls` does not list. Use `overbridge task add "<item id> <letter>: <criterion>" --kind ac`.
 
@@ -157,7 +157,7 @@ Only when `closeFully.on` is true. The PR never leaves its item open: no `Refs` 
      - Slices a `SPLIT` from `scope-item` left over.
 
    If there are none, nothing else changes.
-2. For each, draft one self-contained ticket. Give it a title, context that links the item and this PR, and the exact remaining acceptance criteria. Add the repo's labels, the item's parent as `--parent` when it has one, and a "follows <item>" line. Show the batch with `AskUserQuestion`. File each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing and never put a draft in the PR. Record each draft as a task resolved `blocked`, with the draft in `--note`, and list it in the summary. Then skip steps 3-5 and write `Refs <item>` in place of `Closes`, so the item stays open.
+2. For each, draft one self-contained ticket. Give it a title, context that links the item and this PR, and the exact remaining acceptance criteria. Add the repo's labels and a "follows <item>" line. Pass the item's parent as `--parent` only when the parent's goal is unmet without the ticket. An improvement or new idea gets no parent, so the parent can finish. Show the batch with `AskUserQuestion`. File each approved one with `overbridge item create --title <t> --body-file - [--parent <p>] [--label <l>]`, the provider's own CLI behind it (GitHub or Jira). Never file without that approval. In a run nobody attends (a watch task), file nothing and never put a draft in the PR. Record each draft as a task resolved `blocked`, with the draft in `--note`, and list it in the summary. Then skip steps 3-5 and write `Refs <item>` in place of `Closes`, so the item stays open.
 3. File before step 8, so the body can link every ticket: one `**Follow-up:**` line each (`TEMPLATE.md`).
 4. Edit the item so no box is left unticked on it. Tick what the PR covers, and turn each moved box into a link to its ticket (`- [x] <criterion> (moved to #<n>)`). Resolve a moved criterion's task `skipped`, with the ticket in `--note`.
 5. Close the item. GitHub: `Closes #<n>` at the end of the body. Jira: the key in the title as above; the done transition is the merge flow's `overbridge item close`.
@@ -173,7 +173,7 @@ The steps above own the rest (panel before push, drafts, template, the pre-push 
     - If a kind of docs change (`approvals.agent-files`, `readmes`, `docs`) is `true`, leave it to `propose-changes`. Not even to satisfy a reviewer. Leave existing comments unless the code they describe is deleted.
 - End commits and PR bodies with the session's attribution lines only; never invent one. Commit with the user's git identity.
 - Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
-- Write the body for the reviewer, about the change, not the process. Say what changed, why, where to look and what proves it, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one. After review feedback or a red build, rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
+- Write the body for the reviewer, about the change, not the process. Say what changed, why and where to look, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one. After review feedback or a red build, rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
 - Don't add or keep a spike doc, decision record, ADR, architecture note or migration note in the diff. `just lint` rejects new files under `docs/`. Put the outcome in the issue or epic and the binding rule in `.agents/rules`.
 - Don't commit a captured receipt, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
 - The final summary names every check known to be failing, or says CI is left to the watch.

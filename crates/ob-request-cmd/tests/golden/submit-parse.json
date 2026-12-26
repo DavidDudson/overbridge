@@ -61,14 +61,14 @@
       "--",
       "git"
     ],
-    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
       "--why",
       "x"
     ],
-    "error": "no command given\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "no command given\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -76,7 +76,7 @@
       "x",
       "--"
     ],
-    "error": "no command given\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "no command given\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -85,7 +85,7 @@
       "--",
       "ls"
     ],
-    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -94,7 +94,7 @@
       "--",
       "ls"
     ],
-    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -568,7 +568,7 @@
       "--",
       "ls"
     ],
-    "error": "unexpected stray before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "unexpected stray before --: put the command after --\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -663,7 +663,7 @@
       "git",
       "status"
     ],
-    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -671,7 +671,7 @@
       "log",
       "--no-wait"
     ],
-    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -723,13 +723,13 @@
   },
   {
     "args": [],
-    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
       "--help"
     ],
-    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "--why is required. State what the command is for and why the agent cannot run it.\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -739,7 +739,7 @@
       "--why",
       "x"
     ],
-    "error": "unexpected git before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "unexpected git before --: put the command after --\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -835,7 +835,7 @@
       "x",
       "stray"
     ],
-    "error": "unexpected stray before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "unexpected stray before --: put the command after --\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [
@@ -853,7 +853,7 @@
       "x",
       "-"
     ],
-    "error": "unexpected - before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+    "error": "unexpected - before --: put the command after --\nusage: overbridge request --why <text> [--reaches <text>] [--undo <text>] [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
   },
   {
     "args": [

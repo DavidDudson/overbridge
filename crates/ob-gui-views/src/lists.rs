@@ -13,9 +13,10 @@ use crate::fetch::Fetch;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::prs::sections;
-use crate::reviews::{Bucket, Sort, arranged, change_lines, row_lines};
+use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
+use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
     Chip, ChipState, Query, Row, chip_states, row_key, selected_after, ticket_rows,
@@ -24,7 +25,7 @@ use crate::worklist::{
 fn own_key(name: &str) -> bool {
     delta(name).is_some()
         || Chip::ALL.into_iter().any(|chip| chip.key() == name)
-        || matches!(name, "/" | "x" | "r" | "q" | "e" | "z" | "Z")
+        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z")
         || work_table::SORT_KEYS.contains(&name)
 }
 
@@ -59,6 +60,8 @@ fn joined(row: ViewLine) -> ViewLine {
 }
 
 /// Ranked by the server.
+const HIDDEN: &str = "that ticket is hidden by a filter or a fold";
+
 #[derive(Debug)]
 pub struct WorklistPane {
     slot: Slot<Worklist>,
@@ -77,6 +80,7 @@ pub struct WorklistPane {
     folded: BTreeSet<String>,
     reopen: Option<(String, usize)>,
     needs_you: BTreeSet<String>,
+    starts: Starts,
 }
 
 impl Default for WorklistPane {
@@ -98,6 +102,7 @@ impl Default for WorklistPane {
             folded: BTreeSet::new(),
             reopen: None,
             needs_you: BTreeSet::new(),
+            starts: Starts::default(),
         }
     }
 }
@@ -114,6 +119,9 @@ impl WorklistPane {
         let kept = self.selected_key();
         let changed = self.slot.refresh(fetch, &ViewKey::Worklist);
         self.reselect(kept.as_deref());
+        if let Some(list) = self.slot.model() {
+            self.starts.drop_unlisted_pick(&list.rows);
+        }
 
         changed
     }
@@ -147,6 +155,32 @@ impl WorklistPane {
         self.open.take()
     }
 
+    pub fn start_in(&mut self, repo: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        if let Some(row) = self.shown(list).get(self.cursor) {
+            self.call = self.starts.begin_in(row.work, repo);
+        }
+    }
+
+    pub fn cancel_pick(&mut self) {
+        self.starts.cancel_pick();
+    }
+
+    pub fn started(&mut self, repo: &str, id: &str, result: Result<(), String>) {
+        self.starts.answered(repo, id, result);
+    }
+
+    fn begin_start(&mut self) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        if let Some(row) = self.shown(list).get(self.cursor) {
+            self.call = self.starts.begin(row.work);
+        }
+    }
+
     pub const fn set_now(&mut self, now_ms: i64) {
         self.now_ms = now_ms;
     }
@@ -161,6 +195,7 @@ impl WorklistPane {
     }
 
     pub fn select(&mut self, index: usize) {
+        self.starts.cancel_pick();
         if let Some(list) = self.slot.model() {
             let last = self.shown(list).len().saturating_sub(1);
             self.cursor = index.min(last);
@@ -171,9 +206,38 @@ impl WorklistPane {
     pub fn detail(&self) -> Option<WorkDetail> {
         let list = self.slot.model()?;
 
-        self.shown(list)
-            .get(self.cursor)
-            .map(|row| work_detail::detail(list, row))
+        self.shown(list).get(self.cursor).map(|row| {
+            let mut detail = work_detail::detail(list, row, self.now_ms);
+            detail
+                .lines
+                .extend(self.starts.notes(row.work).into_iter().map(Into::into));
+            detail.start = self.starts.buttons(row.work);
+
+            detail
+        })
+    }
+
+    fn forget_hidden(&mut self) {
+        if self.refused.as_deref() == Some(HIDDEN) {
+            self.refused = None;
+        }
+    }
+
+    pub fn select_key(&mut self, key: &str) {
+        let Some(list) = self.slot.model() else {
+            return;
+        };
+        let found = self
+            .shown(list)
+            .iter()
+            .position(|row| row_key(row.work) == key);
+        match found {
+            Some(index) => {
+                self.cursor = index;
+                self.refused = None;
+            }
+            None => self.refused = Some(HIDDEN.to_owned()),
+        }
     }
 
     pub fn sort_by(&mut self, column: &str) {
@@ -185,7 +249,7 @@ impl WorklistPane {
     }
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
-        let rows = ticket_rows(list, &self.query, &self.chips);
+        let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
         let rows = work_table::sorted(list, &rows, self.sort);
         if !self.by_epic {
             return (rows, Vec::new());
@@ -199,7 +263,9 @@ impl WorklistPane {
     }
 
     pub fn set_needs_you(&mut self, needs_you: BTreeSet<String>) {
+        let kept = self.selected_key();
         self.needs_you = needs_you;
+        self.reselect(kept.as_deref());
     }
 
     #[must_use]
@@ -282,6 +348,36 @@ impl WorklistPane {
         self.reselect(kept.as_deref());
     }
 
+    fn act(&mut self, name: &str) -> bool {
+        if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
+            self.toggle(chip);
+        } else if name == "/" {
+            self.wants_filter = true;
+        } else if self.epic_keys(name) {
+        } else if name == "x" {
+            self.call = self.silence_call();
+        } else if name == "n" {
+            self.begin_start();
+        } else if name == "r" {
+            self.starts.clear_refused();
+            self.wants_refresh = true;
+        } else if name == "o" {
+            self.open_selected();
+        } else if work_table::SORT_KEYS.contains(&name) {
+            self.press_sort(name);
+        } else if self.bound.takes(name) && !own_key(name) {
+            let row = self
+                .slot
+                .model()
+                .and_then(|list| self.shown(list).get(self.cursor).map(|row| row.work));
+            self.call = self.bound.press(name, row);
+        } else {
+            return false;
+        }
+
+        true
+    }
+
     #[must_use]
     pub fn scroll_row(&self) -> usize {
         let heads = self.slot.model().map_or(0, |list| {
@@ -330,6 +426,7 @@ impl WorklistPane {
     }
 
     fn reselect(&mut self, key: Option<&str>) {
+        self.forget_hidden();
         if let Some(list) = self.slot.model() {
             self.cursor = selected_after(&self.shown(list), key, self.cursor);
         }
@@ -350,8 +447,8 @@ impl WorklistPane {
     }
 
     #[must_use]
-    pub fn chips(&self) -> [ChipState; 3] {
-        chip_states(self.slot.model(), &self.chips)
+    pub fn chips(&self) -> [ChipState; 8] {
+        chip_states(self.slot.model(), &self.chips, &self.needs_you)
     }
 
     #[must_use]
@@ -372,6 +469,7 @@ impl WorklistPane {
                 .into_iter()
                 .chain(self.refused.as_deref())
                 .map(error_line)
+                .chain(self.starts.lines())
                 .collect(),
             ..WorkTable::default()
         };
@@ -455,29 +553,13 @@ impl Pane<Vec<ViewLine>> for WorklistPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         let name = key_name(key);
-        if let Some(by) = delta(&name) {
+        if let PickKey::Used(call) = self.starts.pick_key(&name) {
+            self.call = call;
+        } else if let Some(by) = delta(&name) {
             let len = self.slot.model().map_or(0, |list| self.shown(list).len());
             self.cursor = step(self.cursor, by, len);
-        } else if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
-            self.toggle(chip);
-        } else if name == "/" {
-            self.wants_filter = true;
-        } else if self.epic_keys(&name) {
-        } else if name == "x" {
-            self.call = self.silence_call();
-        } else if name == "r" {
-            self.wants_refresh = true;
-        } else if name == "o" {
-            self.open_selected();
-        } else if work_table::SORT_KEYS.contains(&name.as_str()) {
-            self.press_sort(&name);
-        } else if self.bound.takes(&name) && !own_key(&name) {
-            let row = self
-                .slot
-                .model()
-                .and_then(|list| self.shown(list).get(self.cursor).map(|row| row.work));
-            self.call = self.bound.press(&name, row);
-        } else {
+            self.forget_hidden();
+        } else if !self.act(&name) {
             return KeyOutcome::Ignored;
         }
 
@@ -569,6 +651,14 @@ impl PrsPane {
 
     fn selected(&self) -> Option<&PrRow> {
         self.ordered().get(self.cursor).copied()
+    }
+
+    #[must_use]
+    pub fn review_targets(&self) -> Vec<ReviewTarget> {
+        if self.yours {
+            return Vec::new();
+        }
+        self.selected().map_or_default(targets)
     }
 
     fn reselect(&mut self, url: Option<&str>) {
@@ -735,6 +825,9 @@ mod tests {
     use crate::fetch::FetchError;
     use crate::lines::Mark;
 
+    use crate::call::start_call;
+    use crate::work_start::StartButton;
+
     use super::*;
 
     const WORKLIST: &str = include_str!("../../../proto/fixtures/gui/gui-worklist.full.json");
@@ -813,6 +906,23 @@ mod tests {
         pane
     }
 
+    #[test]
+    fn a_ticket_that_stops_needing_you_leaves_the_cursor_on_its_row() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+        pane.set_needs_you(BTreeSet::from([
+            "https://example.test/2".to_owned(),
+            "https://example.test/10".to_owned(),
+        ]));
+        pane.toggle(Chip::NeedsYou);
+        press(&mut pane, &["j"]);
+        let url = pane.selected_key();
+
+        pane.set_needs_you(BTreeSet::from([url.clone().expect("a row")]));
+
+        assert_eq!(pane.selected_key(), url);
+    }
+
     #[rstest]
     #[case::open(&[], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
     #[case::fold_selected(&["j", "j", "z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▸ b title  0 need you", "▾ No epic  0 need you", "1"])]
@@ -868,8 +978,8 @@ mod tests {
         assert_eq!(
             texts(&pane.lines()),
             [
-                "Can start  s1  1  first",
-                "Working  P0  s1  2  second  epic",
+                "Can start  s1  1  first  No one  1",
+                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
                 "lib: not readable"
             ]
         );
@@ -983,12 +1093,16 @@ mod tests {
 
         assert_eq!(
             without,
-            ["Status", "Priority", "Stream", "Ticket", "Title", "Updated"]
+            [
+                "Status", "Priority", "Stream", "Ticket", "Title", "Owner", "PR", "Reviewer",
+                "Frees", "Updated"
+            ]
         );
         assert_eq!(
             with,
             [
-                "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Updated"
+                "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Owner", "PR",
+                "Reviewer", "Frees", "Updated"
             ]
         );
     }
@@ -1004,7 +1118,8 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "Status", "Priority", "Stream", "Ticket", "ci", "Title", "Updated"
+                "Status", "Priority", "Stream", "Ticket", "ci", "Title", "Owner", "PR", "Reviewer",
+                "Frees", "Updated"
             ]
         );
         let decorated: Vec<_> = table
@@ -1085,13 +1200,41 @@ mod tests {
     }
 
     #[test]
+    fn jumping_moves_to_a_shown_ticket_and_says_when_it_is_hidden() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+
+        pane.select_key("https://example.test/2");
+        assert_eq!(pane.cursor(), 1);
+
+        pane.set_filter("second");
+        pane.select_key("app#1");
+
+        assert_eq!(
+            texts(&pane.lines()).first().map(String::as_str),
+            Some("! that ticket is hidden by a filter or a fold")
+        );
+
+        pane.set_filter("");
+
+        assert!(
+            !texts(&pane.lines())
+                .iter()
+                .any(|line| line.starts_with('!'))
+        );
+    }
+
+    #[test]
     fn chip_keys_toggle_and_the_slash_asks_for_the_filter_once() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(WORKLIST));
 
         press(&mut pane, &["2", "/"]);
 
-        assert_eq!(pane.chips().map(|state| state.on), [false, true, false]);
+        assert_eq!(
+            pane.chips().map(|state| state.on),
+            [false, false, true, false, false, false, false, false]
+        );
         assert_eq!(
             [pane.take_filter_focus(), pane.take_filter_focus()],
             [true, false]
@@ -1192,7 +1335,10 @@ mod tests {
         assert_eq!(texts(&pane.lines())[0], "! no obd socket");
 
         pane.posted(Ok(()));
-        assert_eq!(texts(&pane.lines())[0], "Can start  s1  1  first");
+        assert_eq!(
+            texts(&pane.lines())[0],
+            "Can start  s1  1  first  No one  1"
+        );
     }
 
     #[test]
@@ -1205,8 +1351,8 @@ mod tests {
         assert_eq!(
             texts(&pane.lines())[..2],
             [
-                "Working  P0  s1  2  second  epic",
-                "Can start  s1  1  first"
+                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
+                "Can start  s1  1  first  No one  1"
             ]
         );
         assert_eq!(selected(&pane.lines()), [1]);
@@ -1324,6 +1470,118 @@ mod tests {
 
         assert!(pane.url_of("app", 7).is_some());
         assert_eq!(pane.url_of("pp", 7), None);
+    }
+
+    fn startable(repos: &[&str]) -> WorklistPane {
+        let row = serde_json::json!({
+            "repo": repos[0], "repos": repos, "id": "7", "title": "t", "url": "u7",
+            "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "",
+        });
+        let body = serde_json::json!({ "at": 0, "notes": [], "rows": [row] }).to_string();
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&body));
+
+        pane
+    }
+
+    fn above(pane: &WorklistPane) -> Vec<String> {
+        texts(&pane.table().above)
+    }
+
+    #[rstest]
+    #[case::only_repo(&["app"], &["n"], Some("app"))]
+    #[case::second_of_two(&["app", "web"], &["n", "2"], Some("web"))]
+    #[case::unknown_digit_keeps_asking(&["app", "web"], &["n", "9", "1"], Some("app"))]
+    #[case::waiting_for_the_pick(&["app", "web"], &["n"], None)]
+    #[case::cancelled(&["app", "web"], &["n", "escape", "1"], None)]
+    fn n_starts_the_ticket_in_the_repo_picked(
+        #[case] repos: &[&str],
+        #[case] keys: &[&str],
+        #[case] repo: Option<&str>,
+    ) {
+        let mut pane = startable(repos);
+
+        press(&mut pane, keys);
+
+        assert_eq!(pane.take_call(), repo.map(|repo| start_call(repo, "7")));
+    }
+
+    #[test]
+    fn several_repos_are_offered_by_number() {
+        let mut pane = startable(&["app", "web"]);
+
+        press(&mut pane, &["n"]);
+
+        assert_eq!(above(&pane), ["start app#7 in: 1 app  2 web   esc cancel"]);
+    }
+
+    #[rstest]
+    #[case::ticket_no_longer_listed(true)]
+    #[case::tab_left(false)]
+    fn a_pick_that_went_stale_starts_nothing(#[case] unlisted: bool) {
+        let mut pane = startable(&["app", "web"]);
+        press(&mut pane, &["n"]);
+
+        if unlisted {
+            let body = serde_json::json!({ "at": 0, "notes": [], "rows": [] }).to_string();
+            pane.refresh(&served(&body));
+        } else {
+            pane.cancel_pick();
+        }
+        press(&mut pane, &["1"]);
+
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn a_start_in_flight_shows_and_is_not_sent_twice() {
+        let mut pane = startable(&["app"]);
+        press(&mut pane, &["n"]);
+        pane.take_call();
+
+        press(&mut pane, &["n"]);
+
+        assert_eq!(pane.take_call(), None);
+        assert_eq!(above(&pane), ["starting app#7 in app…"]);
+        assert_eq!(
+            pane.detail().map(|detail| detail.start),
+            Some(vec![StartButton {
+                repo: "app".to_owned(),
+                label: "Starting…".to_owned(),
+                starting: true,
+            }])
+        );
+    }
+
+    #[test]
+    fn a_refused_start_says_why_until_it_is_tried_again() {
+        let mut pane = startable(&["app"]);
+        press(&mut pane, &["n"]);
+        pane.take_call();
+
+        pane.started("app", "7", Err("branch claimed\nby w2".to_owned()));
+        let why = "! could not start app#7 in app: branch claimed by w2";
+        assert_eq!(above(&pane), [why]);
+        let panel = pane.detail().map_or_default(|detail| detail.lines);
+        assert_eq!(panel.last().map(|line| line.span.text.as_str()), Some(why));
+
+        press(&mut pane, &["n"]);
+        assert_eq!(pane.take_call(), Some(start_call("app", "7")));
+        pane.started("app", "7", Ok(()));
+        assert_eq!(above(&pane), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_panel_button_starts_in_its_own_repo() {
+        let mut pane = startable(&["app", "web"]);
+        let labels: Vec<_> = pane
+            .detail()
+            .map_or_default(|detail| detail.start.into_iter().map(|offer| offer.label).collect());
+
+        pane.start_in("web");
+
+        assert_eq!(labels, ["Loop on it in app", "Loop on it in web"]);
+        assert_eq!(pane.take_call(), Some(start_call("web", "7")));
     }
 
     #[test]

@@ -2,7 +2,7 @@ use ob_gui_api::{Header, HeaderPr, PrState, Token};
 
 use crate::{pr_log, pr_merge};
 
-pub(crate) const ROW: u16 = 32;
+pub(crate) const ROW: u16 = ob_gui_api::metrics::size::PANE_HEADER;
 pub(crate) const CARD_ROW: u16 = 24;
 
 const NO_PR: &str = "no pull request";

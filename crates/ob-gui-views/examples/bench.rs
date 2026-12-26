@@ -127,6 +127,7 @@ fn main() -> Result<(), std::io::Error> {
     let list = Worklist {
         at: 0,
         columns: Vec::new(),
+        viewers: Vec::new(),
         rows: (0..TICKETS).map(ticket).collect(),
         notes: Vec::new(),
     };

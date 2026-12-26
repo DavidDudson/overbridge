@@ -519,6 +519,12 @@
         "$ref": "#/$defs/WorkRow"
       },
       "type": "array"
+    },
+    "viewers": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [

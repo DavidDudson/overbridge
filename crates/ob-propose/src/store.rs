@@ -13,7 +13,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::classify::Kind;
-use crate::model::{Batch, ChangeProposal, Status};
+use crate::model::{Batch, ChangeProposal, ReplyTarget, Status};
 
 fn batch_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("propose").join(format!("{ws}.json"))
@@ -31,11 +31,26 @@ fn whole(value: &Value, key: &str) -> Option<u64> {
 fn proposal_of(value: &Value) -> Option<ChangeProposal> {
     value.as_object()?;
 
+    let kind = Kind::parse_word(&text(value, "kind")?)?;
+    let reply = value.get("reply").and_then(|stored| {
+        Some(ReplyTarget {
+            thread: text(stored, "thread")?,
+            body: text(stored, "body")?,
+            seen: stored
+                .get("seen")
+                .and_then(|seen| serde_json::from_value(seen.clone()).ok())?,
+        })
+    });
+
+    if (kind == Kind::Reply) != reply.is_some() {
+        return None;
+    }
+
     Some(ChangeProposal {
         id: whole(value, "id")?,
         dir: text(value, "dir")?,
         file: text(value, "file")?,
-        kind: Kind::parse_word(&text(value, "kind")?)?,
+        kind,
         why: text(value, "why")?,
         diff: text(value, "diff")?,
         applied: value.get("applied").and_then(Value::as_bool) == Some(true),
@@ -44,6 +59,7 @@ fn proposal_of(value: &Value) -> Option<ChangeProposal> {
         note: text(value, "note"),
         reported: value.get("reported").and_then(Value::as_bool),
         error: text(value, "error"),
+        reply,
     })
 }
 

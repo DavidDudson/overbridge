@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
 use ob_worklist::{matches_row, row_priority};
 
+use crate::work_people::{self, Who};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ready {
     /// To do and not blocked.
@@ -51,12 +53,26 @@ pub struct Query {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Chip {
     HighAndUp,
+    NeedsYou,
     CanStart,
     Blocked,
+    Mine,
+    Reapprove,
+    Unresolved,
+    NoOwner,
 }
 
 impl Chip {
-    pub const ALL: [Self; 3] = [Self::HighAndUp, Self::CanStart, Self::Blocked];
+    pub const ALL: [Self; 8] = [
+        Self::HighAndUp,
+        Self::NeedsYou,
+        Self::CanStart,
+        Self::Blocked,
+        Self::Mine,
+        Self::Reapprove,
+        Self::Unresolved,
+        Self::NoOwner,
+    ];
 
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -64,6 +80,11 @@ impl Chip {
             Self::HighAndUp => "High and up",
             Self::CanStart => "Can start",
             Self::Blocked => "Blocked",
+            Self::NeedsYou => "Needs you",
+            Self::Mine => "Mine",
+            Self::Reapprove => "Re-approve",
+            Self::Unresolved => "Unresolved",
+            Self::NoOwner => "No owner",
         }
     }
 
@@ -73,12 +94,22 @@ impl Chip {
             Self::HighAndUp => "1",
             Self::CanStart => "2",
             Self::Blocked => "3",
+            Self::NeedsYou => "4",
+            Self::Mine => "5",
+            Self::Reapprove => "6",
+            Self::Unresolved => "7",
+            Self::NoOwner => "8",
         }
     }
 
     #[must_use]
-    pub fn matches(self, work: &WorkRow) -> bool {
+    pub(crate) fn matches(self, work: &WorkRow, who: Who<'_>) -> bool {
         match self {
+            Self::NeedsYou => who.needs_you(work),
+            Self::Mine => who.mine(work),
+            Self::Reapprove => work_people::needs_reapproval(work),
+            Self::Unresolved => work_people::unresolved(work) > 0,
+            Self::NoOwner => work_people::unowned(work),
             Self::HighAndUp => row_priority(work) <= 1,
             Self::CanStart => ready_of(work) == Ready::Yes,
             Self::Blocked => {
@@ -97,11 +128,23 @@ pub struct ChipState {
 }
 
 #[must_use]
-pub fn chip_states(list: Option<&Worklist>, chips: &BTreeSet<Chip>) -> [ChipState; 3] {
+pub fn chip_states(
+    list: Option<&Worklist>,
+    chips: &BTreeSet<Chip>,
+    needs_you: &BTreeSet<String>,
+) -> [ChipState; 8] {
     Chip::ALL.map(|chip| ChipState {
         chip,
         count: list.map_or(0, |list| {
-            list.rows.iter().filter(|work| chip.matches(work)).count()
+            let who = Who {
+                viewers: &list.viewers,
+                needs_you,
+            };
+
+            list.rows
+                .iter()
+                .filter(|work| chip.matches(work, who))
+                .count()
         }),
         on: chips.contains(&chip),
     })
@@ -111,6 +154,7 @@ pub fn chip_states(list: Option<&Worklist>, chips: &BTreeSet<Chip>) -> [ChipStat
 pub struct Row<'model> {
     pub work: &'model WorkRow,
     pub ready: Ready,
+    pub viewers: &'model [String],
 }
 
 #[must_use]
@@ -205,11 +249,16 @@ pub fn ticket_rows<'model>(
     list: &'model Worklist,
     query: &Query,
     chips: &BTreeSet<Chip>,
+    needs_you: &BTreeSet<String>,
 ) -> Vec<Row<'model>> {
+    let who = Who {
+        viewers: &list.viewers,
+        needs_you,
+    };
     arranged(list, query.sort, |work| {
         let stream = work.ranking.as_ref().map(|ranking| ranking.stream);
 
-        chips.iter().all(|chip| chip.matches(work)) && matches_row(work, stream, &query.filter)
+        chips.iter().all(|chip| chip.matches(work, who)) && matches_row(work, stream, &query.filter)
     })
 }
 
@@ -221,6 +270,7 @@ fn arranged(list: &Worklist, sort: Sort, keep: impl Fn(&WorkRow) -> bool) -> Vec
         .map(|work| Row {
             work,
             ready: ready_of(work),
+            viewers: &list.viewers,
         })
         .collect();
 
@@ -292,6 +342,7 @@ mod tests {
         Worklist {
             at: 0,
             columns: Vec::new(),
+            viewers: Vec::new(),
             rows,
             notes: Vec::new(),
         }
@@ -428,7 +479,15 @@ mod tests {
             filter: filter.to_owned(),
         };
 
-        assert_eq!(ids(&ticket_rows(&model, &query, &BTreeSet::new())), want);
+        assert_eq!(
+            ids(&ticket_rows(
+                &model,
+                &query,
+                &BTreeSet::new(),
+                &BTreeSet::new()
+            )),
+            want
+        );
     }
 
     #[rstest]
@@ -448,7 +507,44 @@ mod tests {
         let model = list(vec![field, label, low, wip]);
         let on = chips.iter().copied().collect();
 
-        assert_eq!(ids(&ticket_rows(&model, &Query::default(), &on)), want);
+        assert_eq!(
+            ids(&ticket_rows(
+                &model,
+                &Query::default(),
+                &on,
+                &BTreeSet::new()
+            )),
+            want
+        );
+    }
+
+    #[rstest]
+    #[case::needs_you(Chip::NeedsYou, &["waiting"])]
+    #[case::mine(Chip::Mine, &["waiting"])]
+    #[case::reapprove(Chip::Reapprove, &["stale"])]
+    #[case::unresolved(Chip::Unresolved, &["stale"])]
+    #[case::no_owner(Chip::NoOwner, &["stale"])]
+    fn the_people_chips_narrow_the_rows(#[case] chip: Chip, #[case] want: &[&str]) {
+        let mut waiting = work("waiting", WorkStatus::Todo);
+        waiting.owner = Some("me".to_owned());
+        let mut stale = work("stale", WorkStatus::Todo);
+        stale.pr = serde_json::from_value(serde_json::json!({
+            "number": 1, "url": "", "state": "open",
+            "reviewers": [{"login": "ann", "state": "reapprove"}],
+            "unresolved": [{"author": "ann", "path": "a.rs", "body": "why"}],
+        }))
+        .expect("a pr");
+        let done = work("done", WorkStatus::Done);
+        let mut held = done.clone();
+        held.id = "held".to_owned();
+        held.owner = Some("bo".to_owned());
+        let mut model = list(vec![waiting, stale, done, held]);
+        model.viewers = vec!["me".to_owned()];
+        let needs_you = ["https://example.test/waiting".to_owned()].into();
+
+        let got = ticket_rows(&model, &Query::default(), &[chip].into(), &needs_you);
+
+        assert_eq!(ids(&got), want);
     }
 
     #[test]
@@ -458,9 +554,22 @@ mod tests {
         let model = list(vec![urgent, work("2", WorkStatus::Blocked)]);
         let on = [Chip::Blocked].into();
 
-        let got = chip_states(Some(&model), &on).map(|state| (state.count, state.on));
+        let got =
+            chip_states(Some(&model), &on, &BTreeSet::new()).map(|state| (state.count, state.on));
 
-        assert_eq!(got, [(1, false), (1, false), (1, true)]);
+        assert_eq!(
+            got,
+            [
+                (1, false),
+                (0, false),
+                (1, false),
+                (1, true),
+                (0, false),
+                (0, false),
+                (0, false),
+                (2, false),
+            ]
+        );
     }
 
     #[test]

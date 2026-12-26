@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use ob_action::{Action, HUMAN_TOKEN_FILE, ROUTE, Request, Response, SCHEMA_VERSION, Status};
@@ -58,6 +59,7 @@ fn digest(text: &str) -> String {
 }
 
 const BINDING_WAIT: Duration = Duration::from_secs(35);
+const START_WAIT: Duration = Duration::from_secs(610);
 
 /// The terminal frontend's key form, so a repeat from any frontend gets the first answer: `<id>:<digest>:<once|workspace|deny>`.
 /// A proposal decision has no such key: each press is its own request.
@@ -210,11 +212,26 @@ impl Pending {
     }
 }
 
+pub(crate) fn run_off_thread(
+    actions: &Mutex<Actions>,
+    call: &ActionCall,
+) -> Result<String, String> {
+    let pending = actions.lock().map_or_else(
+        |_| Err("actions are unavailable".to_owned()),
+        |mut actions| actions.prepare(call),
+    )?;
+    if Action::parse(call.action) == Some(Action::Start) {
+        pending.within(START_WAIT).run()
+    } else {
+        pending.run()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::unix::net::{UnixListener, UnixStream};
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
     use ob_gui_views::{Verdict, proposal_decide_call, send_call};
     use pretty_assertions::assert_eq;

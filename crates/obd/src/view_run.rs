@@ -27,8 +27,9 @@ use crate::view_extra;
 
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-const BUILT: [&str; 20] = [
+const BUILT: [&str; 21] = [
     "apps",
+    "apps-usage",
     "bindings",
     "find",
     "sidebar",
@@ -133,7 +134,7 @@ pub(crate) fn view_of(path: &str) -> Option<&str> {
     BUILT.contains(&name).then_some(rest)
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -342,6 +343,7 @@ mod tests {
             ViewKey::Requests,
             ViewKey::Proposals,
             ViewKey::Review,
+            ViewKey::AppsUsage,
             ViewKey::Held(ws()),
             ViewKey::Diff(ws()),
         ];

@@ -4,8 +4,8 @@
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, Fetch as _, FetchError, Goto, PerfPane, PrKind, PrsPane, ViewKey, ViewLine,
-    WorklistPane,
+    ActionCall, Fetch as _, FetchError, Goto, PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey,
+    ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -68,7 +68,7 @@ impl Tab {
             Self::Work => vec![ViewKey::Worklist, ViewKey::Bindings],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
-            Self::Running => vec![ViewKey::Apps],
+            Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
             Self::Perf | Self::Orchestrator => Vec::new(),
         }
     }
@@ -151,12 +151,13 @@ impl Tabs {
         };
 
         match key {
-            ViewKey::Stats | ViewKey::Perf(_) => self.perf.refresh(&fetch, key),
+            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs => self.perf.refresh(&fetch, key),
             ViewKey::Worklist => self.work.refresh(&fetch),
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Sidebar
             | ViewKey::Apps
+            | ViewKey::AppsUsage
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Turns(_)
@@ -165,7 +166,6 @@ impl Tabs {
             | ViewKey::Held(_)
             | ViewKey::Proposals
             | ViewKey::Diff(_)
-            | ViewKey::Procs
             | ViewKey::Thread => false,
         }
     }
@@ -180,6 +180,10 @@ impl Tabs {
 
     pub(crate) fn take_open(&mut self) -> Option<Goto> {
         self.work.take_open().or_else(|| self.prs.take_open())
+    }
+
+    pub(crate) fn review_targets(&self) -> Vec<ReviewTarget> {
+        self.prs.review_targets()
     }
 
     pub(crate) fn reviews_waiting(&self) -> usize {
