@@ -4,6 +4,7 @@
 
 mod prepare;
 mod real;
+mod record;
 #[cfg(test)]
 mod tests;
 

@@ -1,4 +1,4 @@
-//! `overbridge item view|from-branch|branch|assigned|create|edit|close`: read a work item from the repo's
+//! `overbridge item view|from-branch|branch|assigned|create|edit|close|comment|reopen`: read a work item from the repo's
 //! `project-management` tracker via [`pm::Cli`] (`gh` or `jira`).
 //!
 //! Every failure is `overbridge: <message>`, exit 1. Flags follow Node's strict `parseArgs` over all of
@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use ob_cli::{Env, Git};
 use serde_json::Value;
 
-use pm::NewItem;
 pub(crate) use pm::{Cli, Proc, Provider, Settings};
+use pm::{Edit, NewItem};
 pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
 
 use crate::{Exit, Io, Server};
@@ -45,6 +45,11 @@ const VALUE_OPTIONS: &[&str] = &[
     "parent",
     "gap",
     "gap-file",
+    "add-label",
+    "remove-label",
+    "add-assignee",
+    "remove-assignee",
+    "status",
 ];
 
 /// The `item` options that are bare flags.
@@ -63,6 +68,11 @@ struct Parsed {
     closing: close::Closing,
     gap: Option<String>,
     gap_file: Option<String>,
+    add_labels: Vec<String>,
+    remove_labels: Vec<String>,
+    add_assignees: Vec<String>,
+    remove_assignees: Vec<String>,
+    status: Option<String>,
     positionals: Vec<String>,
 }
 
@@ -120,7 +130,11 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
                             "Option '--{name} <value>' argument missing"
                         )));
                     }
-                    Some(next) if option_like(next) => {
+                    Some(next)
+                        if option_like(next)
+                            && !(matches!(name, "body" | "title")
+                                && next.contains(char::is_whitespace)) =>
+                    {
                         return Err(Refusal(format!(
                             "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
                         )));
@@ -133,13 +147,12 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
                 "title" => parsed.title = Some(value),
                 "body" => parsed.body = Some(value),
                 "body-file" => parsed.body_file = Some(value),
-                "label" => parsed.labels.extend(
-                    value
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|label| !label.is_empty())
-                        .map(str::to_owned),
-                ),
+                "label" => parsed.labels.extend(listed(&value)),
+                "add-label" => parsed.add_labels.extend(listed(&value)),
+                "remove-label" => parsed.remove_labels.extend(listed(&value)),
+                "add-assignee" => parsed.add_assignees.extend(listed(&value)),
+                "remove-assignee" => parsed.remove_assignees.extend(listed(&value)),
+                "status" => parsed.status = Some(value),
                 "parent" => parsed.parent = Some(value),
                 "gap" => parsed.gap = Some(value),
                 "gap-file" => parsed.gap_file = Some(value),
@@ -151,6 +164,15 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
     }
 
     Ok(parsed)
+}
+
+/// The names of a comma-separated value.
+fn listed(value: &str) -> impl Iterator<Item = String> + '_ {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 fn unknown(option: &str) -> String {
@@ -262,8 +284,40 @@ fn act(
         }
         "edit" => {
             let id = require_id()?;
+            let body = match (&parsed.body, &parsed.body_file) {
+                (None, None) => None,
+                _ => Some(body_of(parsed, reach)?),
+            };
+            let edit = Edit {
+                title: parsed.title.clone(),
+                body,
+                add_labels: parsed.add_labels.clone(),
+                remove_labels: parsed.remove_labels.clone(),
+                add_assignees: parsed.add_assignees.clone(),
+                remove_assignees: parsed.remove_assignees.clone(),
+            };
+            if edit == Edit::default() {
+                return Err(Refusal(
+                    "overbridge item edit: pass --title, --body, --body-file, --add-label, --remove-label, --add-assignee or --remove-assignee"
+                        .to_owned(),
+                ));
+            }
 
-            provider.update_item_body(id, &body_of(parsed, reach)?)?;
+            provider.edit_item(id, &edit)?;
+
+            Ok(String::new())
+        }
+        "comment" => {
+            let id = require_id()?;
+
+            pm::add_comment(provider, id, &body_of(parsed, reach)?)?;
+
+            Ok(String::new())
+        }
+        "reopen" => {
+            let id = require_id()?;
+
+            pm::reopen_item(provider, id, parsed.status.as_deref())?;
 
             Ok(String::new())
         }
@@ -453,11 +507,32 @@ pub(crate) fn run(
         read: seams.read.unwrap_or(&real),
     };
 
+    // a write that failed part-way may still have changed something, so each one invalidates
+    let written = |created: Option<&str>| {
+        let named = [
+            parsed.positionals.first().map(String::as_str),
+            parsed.parent.as_deref(),
+            created,
+        ];
+        forget(&provider, seams.server, named.into_iter().flatten());
+    };
+
     if *action == "close" {
-        return close::run(&provider, &parsed, &reach, io);
+        let exit = close::run(&provider, &parsed, &reach, io);
+        written(None);
+        return exit;
     }
 
-    match act(action, &provider, block, &parsed, &reach) {
+    let answered = act(action, &provider, block, &parsed, &reach);
+    if ["create", "edit", "comment", "reopen"].contains(action) {
+        let made = answered
+            .as_ref()
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(text).ok());
+        written(made.as_ref().and_then(|item| item.get("id")?.as_str()));
+    }
+
+    match answered {
         Ok(text) if text.is_empty() => Exit::Code(0),
         Ok(text) => match writeln!(io.out, "{text}") {
             Ok(()) => Exit::Code(0),
@@ -465,4 +540,27 @@ pub(crate) fn run(
         },
         Err(message) => refuse(io, &message.0),
     }
+}
+
+/// Tell the server's cache that `ids` changed. Only GitHub reads are cached.
+fn forget<'ids>(
+    provider: &Provider<'_>,
+    server: &dyn Server,
+    ids: impl Iterator<Item = &'ids str>,
+) {
+    let Some(repo) = provider.cached_repo() else {
+        return;
+    };
+    let numbers: Vec<&str> = ids
+        .map(|id| id.strip_prefix('#').unwrap_or(id))
+        .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+        .collect();
+    if numbers.is_empty() {
+        return;
+    }
+    // no server means no cache to drop
+    server.post(
+        &format!("/gh/invalidate?repo={repo}&numbers={}", numbers.join(",")),
+        "",
+    );
 }

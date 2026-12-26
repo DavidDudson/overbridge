@@ -4,6 +4,7 @@ use ob_gui_api::{
     Activity, Card, CheckResult, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk,
     LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Target,
 };
+use ob_gui_views::step_list;
 use ob_proto::gui::{
     MainCheckResult, MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator,
     SidebarRow, Top,
@@ -576,6 +577,9 @@ fn face(row: &SidebarRow) -> Face {
                 mergeable: found.mergeable,
                 closed: found.closed,
             }),
+        steps: state
+            .and_then(|card| card.progress.as_ref()?.steps.as_ref())
+            .map(step_list),
         errors: row.turn.as_ref().and_then(|turn| turn.errors).unwrap_or(0),
         turn: row.turn.as_ref().map(|turn| LastTurn {
             ms: turn

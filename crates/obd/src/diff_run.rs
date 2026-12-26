@@ -22,6 +22,7 @@ use serde::Deserialize as _;
 use serde_json::{Value, json};
 
 use crate::daemon::reply;
+use crate::diff_items::add_items;
 use crate::diff_notes::notes_of;
 use crate::handler::Reply;
 use crate::prlist_store::PrListStore;
@@ -131,6 +132,9 @@ impl DiffHandle {
             let dir = root.join(ws).join(&repo.repo);
             let settings = settings_for(&env, layers.as_ref(), &dir, &repo.repo);
             repo.notes = notes_of(&repo.diff, settings);
+            if let Some(notes) = repo.notes.as_mut() {
+                add_items(&dir, &repo.diff, notes, &SystemGit::new(GIT_LIMIT));
+            }
         }
     }
 

@@ -14,6 +14,7 @@ use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_p
 use thiserror::Error;
 
 use crate::cgroup::{self, Scope, Usage};
+use crate::jobserver::{Broker, Jobs};
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
 use crate::watch::{StopReason, Watchdog, advance, exit_for};
 
@@ -334,6 +335,8 @@ pub struct Launch {
     /// With `capture`: also keep what the run printed (the last [`Limits::keep_bytes`] bytes) in [`Finished::output`].
     pub keep_output: bool,
     pub usage_report: Option<PathBuf>,
+    /// The job budget the run shares with the other checks.
+    pub jobs: Option<Jobs>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -439,6 +442,22 @@ fn spawn(spec: &Launch) -> io::Result<Child> {
     command.spawn()
 }
 
+/// The run's jobserver, and the launch that points cargo at it, when it shares a job budget.
+fn with_jobs(spec: &Launch) -> (Option<Broker>, Option<Launch>) {
+    let broker = spec.jobs.as_ref().and_then(Broker::start);
+    let launch = broker.as_ref().map(|broker| {
+        let mut env = spec.env.clone();
+        env.push(broker.env());
+
+        Launch {
+            env,
+            ..spec.clone()
+        }
+    });
+
+    (broker, launch)
+}
+
 /// The launch wrapped in its own cgroup scope, when it is measured and a scope can be made.
 fn in_scope(spec: &Launch) -> Option<Launch> {
     let report = spec.usage_report.as_deref()?;
@@ -465,6 +484,9 @@ pub fn supervise(
     on_start: impl FnOnce(u32),
     clock: &dyn Fn() -> i64,
 ) -> io::Result<Finished> {
+    // the broker serves tokens until the run is over
+    let (_broker, shared) = with_jobs(spec);
+    let spec = shared.as_ref().unwrap_or(spec);
     let scoped = in_scope(spec);
     let mut child = spawn(scoped.as_ref().unwrap_or(spec))?;
     let pid = child.id();

@@ -415,7 +415,8 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     // the TS server's socket, told about invalidations; with none, nothing is told
     let up = core.upstream().map(|unit| unit.sock().to_path_buf());
     core.worklist_stores().serve_from(&meta_dir(&cfg.root));
-    let gate = Arc::new(RateGate::new(system_clock()));
+    let marker = meta_dir(&cfg.root).join(ob_meter::gh::LIMIT_FILE);
+    let gate = Arc::new(RateGate::new(system_clock()).with_marker(marker));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,
         Err(err) => {
@@ -437,7 +438,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         }
     };
     let reads = ContextReads::new(
-        bulk(gh.clone()),
+        bulk(gh.for_caller("pr context")),
         &meta_dir(&cfg.root),
         {
             let root = cfg.root.clone();
@@ -447,7 +448,13 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
-    core.set_pr_diff(PrDiffHandle::new(gh.clone()));
+    let batch = live(
+        Arc::new(gh.for_caller("pr batch")),
+        Arc::clone(&gate),
+        &cfg.root,
+    );
+    core.set_batch(batch.clone());
+    core.set_pr_diff(PrDiffHandle::new(gh.for_caller("pr diff")));
     core.set_top(TopHandle::live(
         &cfg.root,
         Arc::clone(&gate),
@@ -455,22 +462,31 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     ));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
-    core.set_batch(live(Arc::new(gh.clone()), Arc::clone(&gate), &cfg.root));
     core.set_gh(GhHandle::new(
-        bulk(gh.clone()),
+        bulk(gh.for_caller("gh reads")),
         {
-            let gh = gh.clone();
+            let gh = gh.for_caller("gh reads");
             move || bulk(gh.clone())
         },
         settings,
         Links {
             root: cfg.root.clone(),
             upstream: up.clone(),
-            also: Arc::new(move |repo, numbers| context.invalidate(repo, numbers)),
+            also: Arc::new(move |repo, numbers| {
+                batch.forget(repo);
+                context.invalidate(repo, numbers)
+            }),
         },
     ));
     let lists = core.prlists().clone();
-    let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, up).with_lists(lists);
+    let deps = LiveDeps::new(
+        gh.for_caller("pr lists"),
+        gate,
+        system_clock(),
+        cfg.root,
+        up,
+    )
+    .with_lists(lists);
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone()));
     core.set_prlist(PrListHandle::new(service));

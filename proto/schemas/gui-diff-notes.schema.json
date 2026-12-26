@@ -79,6 +79,13 @@
           },
           "type": "array"
         },
+        "items": {
+          "description": "What the file's items did; empty when there is no item list.",
+          "items": {
+            "$ref": "#/$defs/ItemNote"
+          },
+          "type": "array"
+        },
         "path": {
           "description": "The new path.",
           "type": "string"
@@ -100,6 +107,24 @@
             "string",
             "null"
           ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceNote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The new side's text and items, for a view that shows changed items whole; absent for a file without them."
+        },
+        "text": {
+          "description": "The new side's lines, for syntax colours, where `source` does not carry them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -170,10 +195,131 @@
             "$ref": "#/$defs/BlockNote"
           },
           "type": "array"
+        },
+        "item": {
+          "description": "The function or type holding its first changed line.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "blocks"
+      ],
+      "type": "object"
+    },
+    "ItemNote": {
+      "description": "One entry of a file's item list.",
+      "properties": {
+        "end": {
+          "description": "Its last line.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from": {
+          "description": "The old name of a rename, or where a move came from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "guess": {
+          "default": false,
+          "description": "The two sides were matched by similarity, so they may be unrelated.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "The name, led by what holds it; the old one for a removal.",
+          "type": "string"
+        },
+        "signature": {
+          "default": false,
+          "description": "The signature changed, not only the body.",
+          "type": "boolean"
+        },
+        "start": {
+          "description": "The item's first line: in the old file for a removal, else in the new one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/ItemStatus"
+        }
+      },
+      "required": [
+        "status",
+        "name",
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
+    "ItemSpan": {
+      "description": "Where one function or type sits; every line is 1-based.",
+      "properties": {
+        "container": {
+          "default": false,
+          "description": "It only holds other items, such as an impl or a class, so it is never shown whole.",
+          "type": "boolean"
+        },
+        "end": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "header": {
+          "description": "The line that names it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "header",
+        "end"
+      ],
+      "type": "object"
+    },
+    "ItemStatus": {
+      "examples": [
+        "added",
+        "removed",
+        "changed",
+        "renamed",
+        "moved",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "SourceNote": {
+      "description": "The new side of one file.",
+      "properties": {
+        "items": {
+          "description": "Its functions and types, in source order.",
+          "items": {
+            "$ref": "#/$defs/ItemSpan"
+          },
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines",
+        "items"
       ],
       "type": "object"
     }

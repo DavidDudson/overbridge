@@ -31,6 +31,7 @@ pub const fn gutter(row: &Row) -> Mark {
         | Row::Hidden { .. }
         | Row::Why { .. }
         | Row::Risk { .. }
+        | Row::Item { .. }
         | Row::Hunk { .. }
         | Row::Context { .. }
         | Row::Gap { .. } => Mark::None,

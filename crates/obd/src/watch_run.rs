@@ -91,6 +91,12 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
             .ok_or_else(|| format!("{program} took longer than {}s", ms / 1000))?
             .map_err(|err| err.to_string())?;
         crate::meter::child(&child_name(rest), started, &mut out.stderr);
+        ob_meter::gh::spawned(
+            program,
+            rest,
+            out.status.success(),
+            &String::from_utf8_lossy(&out.stderr),
+        );
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -525,6 +531,12 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
             .and_then(Result::ok)
             .map_or_else(String::new, |mut opts| {
                 crate::meter::child(&child_name(rest), started, &mut opts.stderr);
+                ob_meter::gh::spawned(
+                    program,
+                    rest,
+                    opts.status.success(),
+                    &String::from_utf8_lossy(&opts.stderr),
+                );
                 if !opts.status.success() {
                     tracing::warn!(
                         "{program} exited with {}{}",

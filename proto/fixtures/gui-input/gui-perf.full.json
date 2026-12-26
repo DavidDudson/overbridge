@@ -1,5 +1,9 @@
 {
   "window": "24h",
+  "thresholds": [
+    { "graph": "cpu", "kind": "queue-pauses", "at": 75 },
+    { "graph": "load", "kind": "queue-pauses", "at": 24 }
+  ],
   "views": {
     "at": 1000,
     "idleDays": 3,
@@ -109,6 +113,7 @@
             "a": {
               "turns": 1,
               "tokens": 10,
+              "cacheTokens": 8,
               "usd": 0,
               "priced": 0
             },
@@ -167,12 +172,23 @@
           {
             "stage": "plan",
             "entries": 1,
-            "wallMs": 5
+            "wallMs": 5,
+            "inputTokens": 1000,
+            "outputTokens": 10,
+            "cacheReadTokens": 900,
+            "cacheCreateTokens": 50,
+            "subagentTokens": 300,
+            "subagentCacheTokens": 280
           },
           {
             "stage": "implement",
             "entries": 1,
-            "wallMs": 9
+            "wallMs": 9,
+            "inputTokens": 500,
+            "outputTokens": 5,
+            "cacheReadTokens": 400,
+            "cacheCreateTokens": 80,
+            "subagentTokens": 70
           }
         ],
         "tasks": [
@@ -463,13 +479,17 @@
               "max": 100
             },
             "last": {
-              "pct": 48
+              "pct": 48,
+              "resetsAt": 18000
             },
-            "burnPerHour": 16
+            "burnPerHour": 16,
+            "projectedPct": 80
           },
           "weekly": null
         },
         "machine": {
+          "from": 0,
+          "to": 1000,
           "stats": {
             "samples": 2,
             "coveredMs": 1000,

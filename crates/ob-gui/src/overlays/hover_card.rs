@@ -3,12 +3,13 @@
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Activity, Card, Ci, LastTurn, Theme, Token};
+use ob_gui_api::{Activity, Card, Ci, LastTurn, StepList, Theme, Token};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use super::surface;
 use crate::context_gauge::ContextGauge;
 use crate::fonts::Typeset as _;
+use crate::step_list::rows;
 use crate::workspace_card::{PriorityMark, priority_mark, segment_token};
 
 /// In the order `segments` returns.
@@ -44,6 +45,8 @@ pub(crate) struct HoverLook {
     state: Option<&'static str>,
     priority: Option<PriorityMark>,
     stages: Vec<(&'static str, Vec<StageRow>)>,
+    /// Stands in for the stages.
+    steps: Option<StepList>,
     checks: Option<String>,
     context: Option<u64>,
     turn: Option<String>,
@@ -179,7 +182,11 @@ impl HoverLook {
                 .and_then(Group::from_key)
                 .map(Group::label),
             priority: priority_mark(face),
-            stages: stages(card),
+            stages: face
+                .steps
+                .as_ref()
+                .map_or_else(|| stages(card), |_| Vec::new()),
+            steps: face.steps.clone(),
             checks: checks(card),
             context: face.context.map(|context| context.pct),
             turn: face
@@ -287,6 +294,11 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
                 .map(|(name, rows)| stage_group(name, rows, theme)),
         )
     });
+    let steps = look.steps.map(|steps| {
+        part(theme)
+            .child(labelled("Steps", steps.count(), theme))
+            .child(rows(&steps, theme))
+    });
     let context = look.context.map(|pct| {
         let gauge = ContextGauge::new(theme, pct, 100, format!("{pct}%"));
 
@@ -328,6 +340,7 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
         }))
         .child(head)
         .children(stages)
+        .children(steps)
         .child(facts)
         .children(tools)
         .into_any_element()
@@ -335,7 +348,7 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Card, Ci, Claim, Face, LastTurn, Progress};
+    use ob_gui_api::{Activity, Card, Ci, Claim, Face, LastTurn, Progress, StepList};
     use pretty_assertions::assert_eq;
 
     use super::{HoverLook, turn_line};
@@ -366,6 +379,28 @@ mod tests {
             ci,
             failing: failing.iter().map(|&name| name.to_owned()).collect(),
         }
+    }
+
+    #[test]
+    fn a_step_list_takes_the_place_of_the_stages() {
+        let steps = StepList {
+            done: 1,
+            total: 2,
+            rows: Vec::new(),
+        };
+        let face = Face {
+            progress: Some(Progress {
+                cells: vec!["done".to_owned(); 16],
+                current: "check".to_owned(),
+                mergeable: false,
+                closed: false,
+            }),
+            steps: Some(steps.clone()),
+            ..Face::default()
+        };
+        let look = HoverLook::of(&card(Vec::new(), face));
+
+        assert_eq!((look.stages.is_empty(), look.steps), (true, Some(steps)));
     }
 
     #[test]

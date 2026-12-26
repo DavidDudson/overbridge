@@ -2,6 +2,7 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 use super::*;
+use crate::flow_heavy::uses_cargo;
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
@@ -49,6 +50,38 @@ fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
 }
 
 #[rstest]
+#[case("cargo clippy -p ob", true)]
+#[case("just rs-test", true)]
+#[case("nix develop -c cargo build", true)]
+#[case("cargo fmt", true)]
+#[case("vitest run a.ts", false)]
+#[case("pnpm build", false)]
+fn knows_cargo_commands(#[case] command: &str, #[case] cargo: bool) {
+    assert_eq!(uses_cargo(&words(command)), cargo, "{command}");
+}
+
+#[rstest]
+#[case::a_cargo_run_shares(28, true, "cargo build", &[], Some(28))]
+#[case::another_tool_does_not(28, false, "nx build", &[], None)]
+#[case::zero_turns_it_off(0, true, "cargo build", &[], None)]
+#[case::a_callers_jobserver_stays(28, true, "cargo build", &[("MAKEFLAGS", "-j --jobserver-auth=3,4")], None)]
+#[case::plain_make_flags_do_not_count(28, true, "cargo build", &[("MAKEFLAGS", "-s")], Some(28))]
+#[case::a_callers_job_count_stays(28, true, "cargo build", &[("CARGO_BUILD_JOBS", "2")], None)]
+#[case::a_jobs_flag_stays(28, true, "cargo build -j2", &[], None)]
+#[case::a_long_jobs_flag_stays(28, true, "cargo build --jobs=2", &[], None)]
+fn shares_jobs_with_cargo_runs(
+    #[case] budget: u64,
+    #[case] cargo: bool,
+    #[case] command: &str,
+    #[case] env: &[(&str, &str)],
+    #[case] want: Option<usize>,
+) {
+    let jobs = shared_jobs(budget, cargo, &words(command), Path::new("/m"), &vars(env));
+
+    assert_eq!(jobs.map(|jobs| jobs.budget), want);
+}
+
+#[rstest]
 #[case(
     "npx vitest",
     Some(
@@ -86,6 +119,7 @@ const CAPS: Caps = Caps {
     heavy_threads: 1,
     heavy_memory_mb: 4096,
     cargo_jobs: Some(8),
+    job_budget: 28,
 };
 
 const WHO: Who<'static> = Who {

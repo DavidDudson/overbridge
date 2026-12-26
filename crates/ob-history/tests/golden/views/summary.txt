@@ -8,16 +8,16 @@ alpha: 60 turns, 1h33m in turns
   context  mean 94.7k per turn, peak 189.7k; 309 API calls in 60 turns, 67 by subagents
   cost     $1.62 (+41 unpriced) over 60 turns, $0.085 per priced turn
   compact  5× (5 auto, 0 manual), context 170.0k → 24.0k mean, 9.3 turns between
-  subagent 15 runs, 11m49s (side by side), 874.3k tokens over 15 measured, cost $0.31 (+11 unpriced)
+  subagent 15 runs, 11m49s (side by side), 38.1k real and 836.2k cache tokens over 15 measured, cost $0.31 (+11 unpriced)
   tools    Bash 62× 30m31s  Grep 14× 7m16s  Skill 13× 6m28s  Edit 12× 6m07s  REPL 9× 4m54s
   check    test 5× 33m23s (40.3%) (2 failed), queued 1m27s
   check    cargo clippy 6× 27m58s (33.8%), queued 4m42s
   check    check 5× 21m27s (25.9%) (2 failed), queued 2m31s
-  stage    plan            1×       62h26m 32.5%    17 turns  20m58s  964.9k tok  $0.39  4 checks (2 failed)  wait 62h05m
-  stage    mob review      2× (+1)  11h54m  6.2%     7 turns  14m32s  353.6k tok  $0.13  2 checks (1 failed)  wait 11h39m
-  stage    implement       2× (+1)  58h28m 30.5%    22 turns  35m39s    1.9M tok  $0.72  6 checks  wait 57h53m
-  stage    ship            1×       12m37s  0.1%     1 turns     26s   31.4k tok  1 check  wait 12m11s
-  stage    CI              1×       58h57m 30.7%    10 turns  15m30s  720.3k tok  $0.61  3 checks (1 failed)  wait 58h42m
+  stage    plan            1×       62h26m 32.5%    17 turns  20m58s   41.1k real 923.9k cache  $0.39  4 checks (2 failed)  wait 62h05m
+  stage    mob review      2× (+1)  11h54m  6.2%     7 turns  14m32s   18.8k real 334.8k cache  $0.13  2 checks (1 failed)  wait 11h39m
+  stage    implement       2× (+1)  58h28m 30.5%    22 turns  35m39s   73.4k real   1.9M cache  $0.72  6 checks  wait 57h53m
+  stage    ship            1×       12m37s  0.1%     1 turns     26s    2407 real  28.9k cache  1 check  wait 12m11s
+  stage    CI              1×       58h57m 30.7%    10 turns  15m30s   34.2k real 686.0k cache  $0.61  3 checks (1 failed)  wait 58h42m
   denied   permission permission:net                                               4×    1 ws  last 37m
   denied   permission permission:rm                                                1×    1 ws  last 5d
 beta-2: 40 turns, 1h04m in turns
@@ -30,16 +30,16 @@ beta-2: 40 turns, 1h04m in turns
   context  mean 88.7k per turn, peak 183.9k; 235 API calls in 40 turns, 41 by subagents
   cost     $1.02 (+30 unpriced) over 40 turns, $0.102 per priced turn
   compact  4× (4 auto, 0 manual), context 170.0k → 24.0k mean, 9.0 turns between
-  subagent 9 runs, 12m30s (side by side), 589.8k tokens over 9 measured, cost $0.16 (+6 unpriced)
+  subagent 9 runs, 12m30s (side by side), 25.7k real and 564.2k cache tokens over 9 measured, cost $0.16 (+6 unpriced)
   tools    Bash 32× 13m28s  REPL 9× 5m22s  WebFetch 7× 4m43s  Skill 7× 4m15s  Edit 7× 3m55s
   check    test 10× 51m23s (56.5%) (1 failed), queued 6m20s
   check    check 5× 27m10s (29.9%) (1 failed), queued 4m44s
   check    cargo clippy 3× 12m24s (13.6%), queued 2m20s
-  stage    plan            1×        4h40m  2.6%     5 turns   8m45s  335.8k tok  $0.11  3 checks  wait 4h31m
-  stage    CI              3× (+2)   5h07m  2.8%     7 turns   9m23s  481.1k tok  $0.04  2 checks  wait 4h58m
-  stage    implement       2× (+1) 150h14m 82.9%    23 turns  42m16s    1.8M tok  $0.84  12 checks (2 failed)  wait 149h32m
-  stage    mob review      2× (+1)  18h00m  9.9%     1 turns     13s   87.4k tok  $0.09  wait 18h00m
-  stage    ship            2× (+1)   3h16m  1.8%     3 turns   3m25s  152.4k tok  $0.11  1 check  wait 3h13m
+  stage    plan            1×        4h40m  2.6%     5 turns   8m45s   12.1k real 323.7k cache  $0.11  3 checks  wait 4h31m
+  stage    CI              3× (+2)   5h07m  2.8%     7 turns   9m23s   21.0k real 460.1k cache  $0.04  2 checks  wait 4h58m
+  stage    implement       2× (+1) 150h14m 82.9%    23 turns  42m16s   71.6k real   1.7M cache  $0.84  12 checks (2 failed)  wait 149h32m
+  stage    mob review      2× (+1)  18h00m  9.9%     1 turns     13s     816 real  86.5k cache  $0.09  wait 18h00m
+  stage    ship            2× (+1)   3h16m  1.8%     3 turns   3m25s    5868 real 146.6k cache  $0.11  1 check  wait 3h13m
   denied   user       user:rm                                                      1×    1 ws  last 0m
 delta: 6 turns, 10m46s in turns
   claude   model 2m01s (2.4%)  tools 7m25s (8.6%)  blocked 1m20s (1.6%: permission 1m20s 3×, questions 0ms 0×)  idle 1h15m (87.4%)  away 1h21m
@@ -50,11 +50,11 @@ delta: 6 turns, 10m46s in turns
   tokens   in 3601  out 9830 (thinking 1545)  cache write 55.5k  cache read 150.2k  hit rate 71.8%
   context  mean 89.8k per turn, peak 187.7k; 31 API calls in 6 turns, 9 by subagents
   cost     $0.11 (+4 unpriced) over 6 turns, $0.055 per priced turn
-  subagent 1 run, 1m17s (side by side), 91.2k tokens over 1 measured, cost n/a
+  subagent 1 run, 1m17s (side by side), 2757 real and 88.5k cache tokens over 1 measured, cost n/a
   tools    Bash 4× 2m11s  Edit 2× 1m29s  Grep 2× 1m24s  WebFetch 1× 51s  Read 1× 38s
-  stage    plan            1×        1h21m 38.9%     2 turns   2m15s  130.6k tok  wait 1h19m
-  stage    CI              1×        2h07m 61.1%     3 turns   5m28s   81.3k tok  $0.05  wait 2h02m
-  stage    implement       1×          0ms  0.0%     0 turns     0ms       0 tok  wait 0ms
+  stage    plan            1×        1h21m 38.9%     2 turns   2m15s    3248 real 127.4k cache  wait 1h19m
+  stage    CI              1×        2h07m 61.1%     3 turns   5m28s    7543 real  73.8k cache  $0.05  wait 2h02m
+  stage    implement       1×          0ms  0.0%     0 turns     0ms       0 real      0 cache  wait 0ms
 gamma: 25 turns, 24m35s in turns
   claude   model 4m41s (3.3%)  tools 17m35s (12.3%)  blocked 2m19s (1.6%: permission 2m19s 5×, questions 0ms 0×)  idle 1h58m (82.8%)  away 62h47m
   turns    40 tool calls, 1.6 per turn, most 4, 6 failed
@@ -65,12 +65,12 @@ gamma: 25 turns, 24m35s in turns
   context  mean 96.9k per turn, peak 189.7k; 107 API calls in 25 turns, 23 by subagents
   cost     $0.46 (+19 unpriced) over 25 turns, $0.077 per priced turn
   compact  2× (2 auto, 0 manual), context n/a → n/a mean, 8.0 turns between
-  subagent 4 runs, 2m13s (side by side), 235.6k tokens over 4 measured, cost n/a
+  subagent 4 runs, 2m13s (side by side), 7981 real and 227.6k cache tokens over 4 measured, cost n/a
   tools    Bash 14× 6m55s  REPL 9× 4m49s  WebFetch 5× 1m50s  Edit 3× 1m16s  Grep 3× 1m04s
   check    test 4× 17m35s (45.8%) (1 failed), queued 2m50s
   check    cargo clippy 4× 16m24s (42.7%) (1 failed), queued 4m36s
   check    check 2× 4m24s (11.5%) (1 failed), queued 1m28s
-  stage    plan            1×        6h03m 30.3%     6 turns   7m21s  355.3k tok  $0.14  1 check (1 failed)  wait 5h56m
-  stage    mob review      1×       13h56m 69.7%     3 turns   2m45s  151.0k tok  $0.09  1 check  wait 13h53m
+  stage    plan            1×        6h03m 30.3%     6 turns   7m21s   15.0k real 340.2k cache  $0.14  1 check (1 failed)  wait 5h56m
+  stage    mob review      1×       13h56m 69.7%     3 turns   2m45s    7198 real 143.8k cache  $0.09  1 check  wait 13h53m
   denied   user       user:net                                                     1×    1 ws  last 0m
   denied   user       user:no-main                                                 1×    1 ws  last 0m

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::time::{Duration, Instant};
 
+use ob_proc::Procs;
 use ob_pty::holder::{Holders, adopt_all};
 use ob_pty::{Event, Host, Signal, Size, Spawn};
 use obd::holder_run::ProcessLaunch;
@@ -88,6 +89,44 @@ fn ending_the_workspace_ends_an_adopted_agent() -> io::Result<()> {
 
     assert_eq!((dropped, kept), (vec!["agent-w".to_owned()], Vec::new()));
     assert!(ended(&adopted), "the agent under the holder is gone");
+
+    Ok(())
+}
+
+#[test]
+fn a_holder_process_that_never_answers_is_killed() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let launch = ProcessLaunch {
+        exe: concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/stuck-holder.sh"
+        )
+        .into(),
+    };
+    let holders =
+        Holders::new(dir.path(), 4096, Box::new(launch)).with_start_wait(Duration::from_secs(2));
+    let spec = Spawn {
+        argv: vec!["sh".into()],
+        env: BTreeMap::new(),
+        cwd: "/".into(),
+    };
+
+    let started = Host::new(Box::new(holders), 4096).spawn("agent-w", &spec, Size::default());
+
+    assert!(started.is_err(), "{started:?}");
+    let pid = std::fs::read_to_string(dir.path().join("pid"))?;
+    // gone, or a zombie until its reaper runs
+    let pid = pid.trim().parse().map_err(io::Error::other)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let procs = Procs::system();
+    let alive = || runtime.block_on(procs.pid_alive(pid));
+    let began = Instant::now();
+    while alive() && began.elapsed() < DEADLINE {
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+    assert!(!alive(), "the holder was killed");
 
     Ok(())
 }

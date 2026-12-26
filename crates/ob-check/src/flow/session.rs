@@ -5,9 +5,10 @@ use super::{
     Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, Stamped, StopClock, SystemHost, Ticket,
     WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
     loses_heavy_skip, peak_for, queue, read_estimates, read_peaks, record, record_peak,
-    record_run_time, record_waits, recorded_for, redact_command, refused, skips_queue, supervise,
-    system_clock_ms, usage_report_path, wait_for_start,
+    record_run_time, record_waits, recorded_for, redact_command, refused, shared_jobs, skips_queue,
+    supervise, system_clock_ms, usage_report_path, wait_for_start,
 };
+use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
 use ob_checkq::cgroup::Usage;
@@ -295,6 +296,19 @@ impl Session<'_, '_> {
             silent: view,
             keep_output: view,
             usage_report: self.usage_report(),
+            jobs: shared_jobs(
+                plan.caps.job_budget,
+                plan.heavy && uses_cargo(&plan.inv.cmd),
+                &plan.inv.cmd,
+                meta,
+                &|key| {
+                    let inline = plan.inv.env.iter().find(|(name, _)| name == key);
+
+                    inline
+                        .map(|(_, value)| value.clone())
+                        .or_else(|| (self.ctx.vars)(key))
+                },
+            ),
         };
         let limits = Limits {
             timeout_seconds: plan.timeout_seconds,

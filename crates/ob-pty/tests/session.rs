@@ -1,14 +1,17 @@
 mod support;
 
 use std::fs;
-use std::io::{self, Read, Write as _};
+use std::io::{self, BufRead, Read, Write as _};
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ob_pty::holder::{Holders, Holding, Launch, adopt_all, held, hold};
+use ob_pty::frame::encode;
+use ob_pty::holder::{Holders, Holding, Launch, Stop, adopt_all, held, hold};
 use ob_pty::{Event, ExitInfo, Host, Session, Signal, Size, error};
 use pretty_assertions::assert_eq;
 
@@ -417,7 +420,7 @@ const DEADLINE: Duration = Duration::from_secs(20);
 struct OnThread(FakePty);
 
 impl Launch for OnThread {
-    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<()> {
+    fn launch(&self, dir: &Path, stem: &str, size: Size, scrollback: usize) -> io::Result<Stop> {
         let (pty, dir, stem) = (self.0.clone(), dir.to_path_buf(), stem.to_owned());
         thread::spawn(move || {
             let ran = hold(
@@ -433,7 +436,7 @@ impl Launch for OnThread {
             assert!(ran.is_ok(), "{ran:?}");
         });
 
-        Ok(())
+        Ok(Box::new(|| ()))
     }
 }
 
@@ -464,10 +467,206 @@ fn shown(session: &Session, want: &str) -> bool {
 }
 
 fn host_over(pty: &FakePty, dir: &Path) -> Host {
+    host_keeping(pty, dir, 1024)
+}
+
+fn host_keeping(pty: &FakePty, dir: &Path, scrollback: usize) -> Host {
     Host::new(
-        Box::new(Holders::new(dir, 1024, Box::new(OnThread(pty.clone())))),
-        1024,
+        Box::new(Holders::new(
+            dir,
+            scrollback,
+            Box::new(OnThread(pty.clone())),
+        )),
+        scrollback,
     )
+}
+
+/// Never comes up, and records that it was stopped.
+struct Silent(Arc<AtomicBool>);
+
+impl Launch for Silent {
+    fn launch(&self, _: &Path, _: &str, _: Size, _: usize) -> io::Result<Stop> {
+        let stopped = Arc::clone(&self.0);
+
+        Ok(Box::new(move || stopped.store(true, Ordering::SeqCst)))
+    }
+}
+
+#[test]
+fn a_holder_that_does_not_answer_in_time_is_stopped() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let stopped = Arc::new(AtomicBool::new(false));
+    let holders = Holders::new(dir.path(), 1024, Box::new(Silent(Arc::clone(&stopped))))
+        .with_start_wait(Duration::from_millis(50));
+
+    let started = Host::new(Box::new(holders), 1024).spawn("agent-w", &spec(), Size::default());
+
+    assert!(started.is_err(), "{started:?}");
+    assert!(stopped.load(Ordering::SeqCst), "the holder was stopped");
+    assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+
+    Ok(())
+}
+
+/// The next chunk, taken whole.
+fn chunk(from: &mut dyn BufRead) -> io::Result<Vec<u8>> {
+    let bytes = from.fill_buf()?.to_vec();
+    from.consume(bytes.len());
+
+    Ok(bytes)
+}
+
+#[test]
+fn a_redialled_replay_is_one_quiet_chunk() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    // more than the host reads from a terminal at once
+    let host = host_keeping(&pty, dir.path(), 64 * 1024);
+    host.spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    let adopt = || {
+        adopt_all(dir.path())
+            .pop()
+            .ok_or_else(|| io::Error::other("no holder"))
+    };
+    let (_, mut slow) = adopt()?;
+    for _ in 0..2000 {
+        fake.emit(&[b'x'; 4096]).map_err(io::Error::other)?;
+    }
+    fake.emit(b"\x07\x1b[6n\x1b]52;c;aGk=\x07flood over")
+        .map_err(io::Error::other)?;
+    assert!(
+        until(|| adopt().is_ok_and(|(_, mut fresh)| reads(&mut fresh.reader, "flood over"))),
+        "the holder has it all"
+    );
+
+    let reset = loop {
+        let got = chunk(&mut slow.reader)?;
+        if got.is_empty() || got == b"\x1bc" {
+            break got;
+        }
+    };
+    let replay = chunk(&mut slow.reader)?;
+
+    assert_eq!(reset, b"\x1bc", "the owner redialled");
+    assert!(replay.len() > 60 * 1024, "{} bytes", replay.len());
+    // the quieted bell, query and copy leave the flood's end right after its start
+    assert!(
+        String::from_utf8_lossy(&replay).contains("xflood over"),
+        "quieted"
+    );
+    fake.finish(0).map_err(io::Error::other)?;
+
+    Ok(())
+}
+
+#[test]
+fn a_write_the_child_does_not_read_does_not_hold_up_the_redial() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    let host = host_over(&pty, dir.path());
+    host.spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    let adopt = || {
+        adopt_all(dir.path())
+            .pop()
+            .ok_or_else(|| io::Error::other("no holder"))
+    };
+    let (_, slow) = adopt()?;
+    let (mut reader, mut writer) = (slow.reader, slow.writer);
+    // the child reads nothing while this is held
+    let written = Arc::clone(&fake.written);
+    let unread = written
+        .lock()
+        .map_err(|err| io::Error::other(err.to_string()))?;
+    // more than the socket holds
+    let frame = vec![b'p'; 64 * 1024];
+    let paste = thread::spawn(move || (0..64).try_for_each(|_| writer.write_all(&frame)));
+    for _ in 0..2000 {
+        fake.emit(&[b'x'; 4096]).map_err(io::Error::other)?;
+    }
+    fake.emit(b"flood over").map_err(io::Error::other)?;
+    assert!(
+        until(|| adopt().is_ok_and(|(_, mut fresh)| reads(&mut fresh.reader, "flood over"))),
+        "the holder has it all"
+    );
+    let (back, came_back) = channel();
+    thread::spawn(move || back.send(reads(&mut reader, "flood over")));
+
+    assert_eq!(came_back.recv_timeout(DEADLINE), Ok(true), "redialled");
+    let size = Size { rows: 10, cols: 20 };
+    let control = slow.control;
+    let steer =
+        thread::spawn(move || control.resize(size).is_ok() && control.signal(Signal::Kill).is_ok());
+    assert!(
+        until(|| fake
+            .signals
+            .lock()
+            .is_ok_and(|got| got.contains(&Signal::Kill))
+            && fake.sizes.lock().is_ok_and(|got| got.contains(&size))),
+        "resize and kill pass the unread paste"
+    );
+    assert!(steer.join().is_ok_and(|sent| sent), "both sent");
+
+    drop(unread);
+    assert!(paste.join().is_ok_and(|sent| sent.is_ok()), "all sent");
+    assert!(
+        until(|| fake
+            .written
+            .lock()
+            .is_ok_and(|bytes| bytes.len() == 4 << 20)),
+        "all of it reaches the child"
+    );
+    fake.finish(0).map_err(io::Error::other)?;
+
+    Ok(())
+}
+
+#[test]
+fn input_and_sizes_sent_to_a_holder_that_dropped_the_owner_reach_the_child() -> io::Result<()> {
+    let dir = tempfile::Builder::new().prefix("h").tempdir_in("/tmp")?;
+    let pty = FakePty::default();
+    let host = host_over(&pty, dir.path());
+    host.spawn("agent-w", &spec(), Size::default())
+        .map_err(io::Error::other)?;
+    let mut fake = pty.take();
+    let sock = fs::read_dir(dir.path())?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "sock"))
+        .ok_or_else(|| io::Error::other("no socket"))?;
+    let mut owner = UnixStream::connect(sock)?;
+    owner.set_read_timeout(Some(DEADLINE))?;
+    // the hello follows the attach, so the flood overflows this owner
+    assert!(reads(&mut owner, "\"pid\""), "the holder said hello");
+    for _ in 0..2000 {
+        fake.emit(&[b'x'; 4096]).map_err(io::Error::other)?;
+    }
+    fake.emit(b"flood over").map_err(io::Error::other)?;
+    // pumped while this owner reads nothing, so it is over its queue by now
+    assert!(
+        until(|| adopt_all(dir.path())
+            .pop()
+            .is_some_and(|(_, mut fresh)| reads(&mut fresh.reader, "flood over"))),
+        "the holder has it all"
+    );
+    // ends only once the holder drops this owner
+    io::copy(&mut owner, &mut io::sink())?;
+
+    owner.write_all(&encode(10, b"typed"))?;
+    owner.write_all(&encode(11, br#"{"rows":30,"cols":90}"#))?;
+
+    let size = Size { rows: 30, cols: 90 };
+    assert!(
+        until(|| fake.written.lock().is_ok_and(|bytes| *bytes == b"typed")
+            && fake.sizes.lock().is_ok_and(|sizes| sizes.contains(&size))),
+        "both reach the child"
+    );
+    fake.finish(0).map_err(io::Error::other)?;
+
+    Ok(())
 }
 
 #[test]

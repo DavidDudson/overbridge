@@ -189,7 +189,7 @@ entered before the window still owns the time inside it. History from before sta
   before a turn, under and over 30 minutes), `check_queue_ms`, `check_run_ms`, and `external_wait_ms`: wall time minus turn time (checks mostly run inside turns), which is
   CI, reviewers or you. `idle_ms` and `away_ms` are part of `external_wait_ms`.
 - **Counts and tokens**: `turns`, `tool_calls`, `input_tokens` (with cache reads and writes), `output_tokens`, `cache_read_tokens`,
-  `cache_creation_tokens`, `checks`, `check_failures`, `subagents` and `subagent_tokens`.
+  `cache_creation_tokens`, `checks`, `check_failures`, `subagents`, `subagent_tokens` and `subagent_cache_tokens` (the cache part of `subagent_tokens`).
 - **Cost**: `cost_usd` and `subagent_cost_usd` in USD, each absent when nothing in the span had a price, and `unpriced_turns`.
 
 ### Mob review

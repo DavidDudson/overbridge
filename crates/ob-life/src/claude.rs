@@ -2,7 +2,7 @@
 //!
 //! A workspace's agent runs under obd's session host when it takes it, else here: restarted when it exits on its own (resuming its
 //! conversation, backing off on repeated quick exits) or on `overbridge relaunch`, and ended for good with the pane. The
-//! orchestrator's tab runs a fresh session each time one ends.
+//! orchestrator's tab runs a fresh session each time one ends, and shows the one obd already hosts for it instead.
 
 use std::time::{Duration, Instant};
 
@@ -15,7 +15,7 @@ use ob_pty::supervise::{ended_for_good, now_ms, relaunch_extra, take_relaunch_re
 use ob_ws::LaunchRole;
 
 use crate::agent_invocation::{InvocationError, Vars, invoke};
-use crate::claude_host;
+use crate::claude_host::{self, Joined};
 use crate::failure::Failure;
 use crate::layout::{ORCHESTRATION, can_resume};
 use crate::state::{read_workspace, repo_names};
@@ -81,6 +81,15 @@ fn orchestrate(ctx: &mut Ctx<'_>, tab: &str, extra: &[String]) -> Result<i32, Fa
     let mut streak = 0;
 
     loop {
+        // a session obd hosts holds the tab's lock: show it rather than wait for it
+        if let Some(api) = ctx.host {
+            match claude_host::join(ctx, api, tab) {
+                Some(Joined::Closed(code)) => return Ok(code),
+                // no second look: a session that cannot be shown would be joined over and over
+                Some(Joined::Ended) => wanted = Vec::new(),
+                None => {}
+            }
+        }
         let started = Instant::now();
         let launch = launch_of(ctx, tab, wanted, &inherited)?;
         let cwd = ctx.env.root.clone();

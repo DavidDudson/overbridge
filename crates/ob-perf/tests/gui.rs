@@ -17,7 +17,7 @@ fn a_long_list_is_cut_to_the_first_500_rows_of_its_ranking() {
     ))
     .unwrap();
 
-    let shown = perf_of("7d", &views, None).denials;
+    let shown = perf_of("7d", &views, None, &[]).denials;
 
     assert_eq!(
         (

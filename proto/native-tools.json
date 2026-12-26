@@ -612,7 +612,7 @@
         "armada",
         "retry"
       ],
-      "description": "Put a stalled item back to pending."
+      "description": "Put a stalled item back to pending, or skip the wait of one being retried."
     },
     {
       "positionals": [
@@ -1799,6 +1799,36 @@
           "description": "New body",
           "type": "string",
           "example": "The new body text."
+        },
+        {
+          "name": "title",
+          "description": "New title",
+          "type": "string",
+          "example": "A better title"
+        },
+        {
+          "name": "add-label",
+          "description": "Labels to add, comma-separated",
+          "type": "string",
+          "example": "bug"
+        },
+        {
+          "name": "remove-label",
+          "description": "Labels to remove, comma-separated",
+          "type": "string",
+          "example": "triage"
+        },
+        {
+          "name": "add-assignee",
+          "description": "Logins to assign, comma-separated; @me is you",
+          "type": "string",
+          "example": "@me"
+        },
+        {
+          "name": "remove-assignee",
+          "description": "Logins to unassign, comma-separated",
+          "type": "string",
+          "example": "@me"
         }
       ],
       "readOnly": false,
@@ -1808,7 +1838,61 @@
         "item",
         "edit"
       ],
-      "description": "Replace a work item's body."
+      "description": "Change a work item's title, body, labels or assignees. Pass at least one."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "body",
+          "description": "The comment text",
+          "type": "string",
+          "example": "Fixed in the last commit."
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_comment",
+      "cli": [
+        "item",
+        "comment"
+      ],
+      "description": "Add a comment to a work item."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "status",
+          "description": "Jira only: the state to move to; To Do when unset",
+          "type": "string",
+          "example": "Backlog"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_reopen",
+      "cli": [
+        "item",
+        "reopen"
+      ],
+      "description": "Reopen a closed work item."
     },
     {
       "positionals": [
@@ -2637,7 +2721,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, calls, context",
+          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, cache, blocked, hooks, jobs, gh, calls, context, capacity",
           "type": "string",
           "example": "commands"
         },
@@ -2835,6 +2919,60 @@
         "path"
       ],
       "description": "The path of the newest log file of a component, or the logs folder."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "since",
+          "description": "Only entries younger than this age",
+          "type": "string",
+          "example": "1d"
+        },
+        {
+          "name": "until",
+          "description": "Only entries older than this age",
+          "type": "string",
+          "example": "1h"
+        },
+        {
+          "name": "ws",
+          "description": "Only this workspace's entries",
+          "type": "string",
+          "example": "my-workspace"
+        },
+        {
+          "name": "action",
+          "description": "Only this action",
+          "type": "string",
+          "example": "merge"
+        },
+        {
+          "name": "outcome",
+          "description": "done, failed, skipped or no-op",
+          "type": "string",
+          "example": "failed"
+        },
+        {
+          "name": "limit",
+          "description": "Most to return; default 50, at most 500",
+          "type": "string",
+          "example": "20"
+        },
+        {
+          "name": "cursor",
+          "description": "The next value of the page before, for older entries",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "automation",
+      "cli": [
+        "automation"
+      ],
+      "description": "What overbridge did on its own (scans, merges, wakes, sweeps), newest first, across all workspaces, removed ones included.",
+      "json": true
     },
     {
       "positionals": [],

@@ -15,6 +15,7 @@ pub mod gui;
 mod hooks;
 mod human;
 mod machine;
+mod marks;
 mod procs;
 mod review;
 mod sessions;

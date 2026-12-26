@@ -9,6 +9,7 @@ use std::task::Poll;
 
 use serde_json::{Value, json};
 
+use crate::GhError;
 use crate::bulk::GraphQl;
 use crate::gates::carry_seen_at;
 use crate::prlist::{FullRead, PrListKind};
@@ -44,7 +45,7 @@ commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100)
 #[must_use]
 pub fn search_graphql(page_size: usize) -> String {
     format!(
-        "query($q:String!,$m:String!){{search(query:$q,type:ISSUE,first:{page_size}){{nodes{{...on PullRequest{{id}}}}}} recent:search(query:$m,type:ISSUE,first:{MERGED_PAGE_SIZE}){{nodes{{...on PullRequest{{number url title state updatedAt mergedAt author{{login}} repository{{nameWithOwner}}}}}}}}}}"
+        "query($q:String!,$m:String!){{rateLimit{{cost remaining resetAt}} search(query:$q,type:ISSUE,first:{page_size}){{nodes{{...on PullRequest{{id}}}}}} recent:search(query:$m,type:ISSUE,first:{MERGED_PAGE_SIZE}){{nodes{{...on PullRequest{{number url title state updatedAt mergedAt author{{login}} repository{{nameWithOwner}}}}}}}}}}"
     )
 }
 
@@ -52,7 +53,7 @@ pub fn search_graphql(page_size: usize) -> String {
 #[must_use]
 pub fn detail_graphql() -> String {
     format!(
-        "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
+        "query($ids:[ID!]!){{rateLimit{{cost remaining resetAt}} nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
     )
 }
 
@@ -126,7 +127,8 @@ pub(crate) fn rows_from_details(reply: &Value) -> Result<Vec<Value>, ReplyError>
         .collect())
 }
 
-/// The rows of the PRs with `ids`. GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more.
+/// The rows of the PRs with `ids`. GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more,
+/// but never one a rate limit stopped.
 async fn detail_rows<Gql: GraphQl>(
     gql: &Gql,
     ids: &[String],
@@ -137,12 +139,17 @@ async fn detail_rows<Gql: GraphQl>(
         let reply = gql
             .query(&query, &json!({ "ids": ids }), forced)
             .await
-            .map_err(|err| format!("gh api graphql failed: {err} (details)"))?;
-        rows_from_details(&reply).map_err(|err| err.to_string())
+            .map_err(|err| {
+                // a paused gate sends nothing, so only a sent request that met the limit matters
+                let limited = matches!(err, GhError::RateLimited(_));
+                (limited, format!("gh api graphql failed: {err} (details)"))
+            })?;
+        rows_from_details(&reply).map_err(|err| (false, err.to_string()))
     };
     match once().await {
         Ok(rows) => Ok(rows),
-        Err(_) => once().await,
+        Err((true, why)) => Err(why),
+        Err(_) => once().await.map_err(|(_, why)| why),
     }
 }
 
@@ -228,6 +235,33 @@ pub async fn read_full_rows<Gql: GraphQl>(
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    struct Limited(std::sync::atomic::AtomicUsize);
+
+    impl GraphQl for Limited {
+        fn query(
+            &self,
+            _: &str,
+            _: &Value,
+            _: bool,
+        ) -> impl Future<Output = Result<Value, GhError>> + Send {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::future::ready(Err(GhError::RateLimited("slow down".to_owned())))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rate_limited_detail_read_is_not_retried() {
+        let gql = Limited(std::sync::atomic::AtomicUsize::new(0));
+
+        let read = detail_rows(&gql, &["id".to_owned()], false).await;
+
+        assert_eq!(
+            read,
+            Err("gh api graphql failed: slow down (details)".to_owned())
+        );
+        assert_eq!(gql.0.into_inner(), 1);
+    }
 
     #[test]
     fn a_reply_with_no_data_fails_with_githubs_message_or_what_was_missing() {

@@ -239,6 +239,10 @@ impl Daemon {
     fn sweep_beat(&self, tracker: &mut HoldTracker) -> bool {
         let over = self.sweep_over(tracker);
         crate::meter::summarize();
+        // the pid file sits in the meta folder
+        if let Some(meta) = self.pid_file.parent() {
+            crate::meter::write_spend(meta);
+        }
 
         if !over && let Some(sweeper) = self.core.sweep() {
             sweeper.tick();

@@ -28,6 +28,9 @@
         "large": {
           "type": "boolean"
         },
+        "marks": {
+          "$ref": "#/$defs/PerfMarks"
+        },
         "ms": {
           "format": "int64",
           "type": [
@@ -92,6 +95,34 @@
       ],
       "type": "object"
     },
+    "PerfChip": {
+      "examples": [
+        "waited-on-you",
+        "low-cache-hits",
+        "context-full",
+        "busy-now",
+        "over-memory",
+        "failing",
+        "spiky",
+        "test",
+        "build",
+        "lint",
+        "slow",
+        "failed",
+        "retried",
+        "large",
+        "bash",
+        "repl",
+        "guard",
+        "permission-check",
+        "new",
+        "last-hour",
+        "running",
+        "waiting",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "PerfCommand": {
       "description": "A command by how long it took.",
       "properties": {
@@ -114,6 +145,9 @@
         },
         "label": {
           "type": "string"
+        },
+        "marks": {
+          "$ref": "#/$defs/PerfMarks"
         },
         "maxMs": {
           "format": "int64",
@@ -355,6 +389,9 @@
           "format": "int64",
           "type": "integer"
         },
+        "marks": {
+          "$ref": "#/$defs/PerfMarks"
+        },
         "reason": {
           "type": "string"
         },
@@ -423,6 +460,9 @@
           "format": "int64",
           "type": "integer"
         },
+        "marks": {
+          "$ref": "#/$defs/PerfMarks"
+        },
         "message": {
           "type": "string"
         },
@@ -490,6 +530,16 @@
         }
       },
       "type": "object"
+    },
+    "PerfGraph": {
+      "examples": [
+        "cpu",
+        "memory",
+        "load",
+        "pressure",
+        "unknown"
+      ],
+      "type": "string"
     },
     "PerfHour": {
       "description": "Queue pressure in one hour of the day.",
@@ -648,6 +698,18 @@
         },
         "pct": {
           "$ref": "#/$defs/PerfStat"
+        },
+        "projectedPct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "resetsAt": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -705,6 +767,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "from": {
+          "type": [
+            "number",
+            "null"
           ]
         },
         "lastAt": {
@@ -790,6 +858,18 @@
         },
         "swapUsedPct": {
           "$ref": "#/$defs/PerfStat"
+        },
+        "thresholds": {
+          "items": {
+            "$ref": "#/$defs/PerfThreshold"
+          },
+          "type": "array"
+        },
+        "to": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -806,6 +886,24 @@
         "load",
         "stall"
       ],
+      "type": "object"
+    },
+    "PerfMarks": {
+      "description": "Why a row stands out, and the chips it matches.",
+      "properties": {
+        "chips": {
+          "items": {
+            "$ref": "#/$defs/PerfChip"
+          },
+          "type": "array"
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "PerfPr": {
@@ -1060,10 +1158,18 @@
     "PerfSkill": {
       "description": "What the turns that invoked a skill spent.",
       "properties": {
+        "cacheTokens": {
+          "description": "The cache write and read part of `tokens`, absent when it was not recorded.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },
         "tokens": {
+          "description": "Input, cache and output tokens.",
           "type": "number"
         },
         "turns": {
@@ -1086,6 +1192,18 @@
     "PerfStage": {
       "description": "One lifecycle stage.",
       "properties": {
+        "cacheCreateTokens": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cacheReadTokens": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "checkFailures": {
           "type": "number"
         },
@@ -1102,6 +1220,7 @@
           "type": "number"
         },
         "inputTokens": {
+          "description": "Input including cache write and read.",
           "type": "number"
         },
         "outputTokens": {
@@ -1113,10 +1232,18 @@
         "stage": {
           "type": "string"
         },
+        "subagentCacheTokens": {
+          "description": "The cache part of `subagent_tokens`, absent when it was not recorded.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "subagentCostUsd": {
           "type": "number"
         },
         "subagentTokens": {
+          "description": "Input, cache and output tokens of the subagents.",
           "type": "number"
         },
         "turnMs": {
@@ -1170,6 +1297,13 @@
     "PerfSubagents": {
       "description": "Subagent runs.",
       "properties": {
+        "cacheTokens": {
+          "description": "The cache write and read part of `tokens`.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "cost": {
           "$ref": "#/$defs/PerfCost"
         },
@@ -1183,6 +1317,7 @@
           "type": "number"
         },
         "tokens": {
+          "description": "Input, cache and output tokens.",
           "type": "number"
         }
       },
@@ -1403,6 +1538,33 @@
       ],
       "type": "object"
     },
+    "PerfThreshold": {
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "graph": {
+          "$ref": "#/$defs/PerfGraph"
+        },
+        "kind": {
+          "$ref": "#/$defs/PerfThresholdKind"
+        }
+      },
+      "required": [
+        "graph",
+        "kind",
+        "at"
+      ],
+      "type": "object"
+    },
+    "PerfThresholdKind": {
+      "examples": [
+        "queue-pauses",
+        "checks-slow",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "PerfTokens": {
       "description": "Token counts. `hit_pct` is absent when nothing was read, `mean_context` is per turn.",
       "properties": {
@@ -1480,6 +1642,9 @@
         "lastProcs": {
           "format": "int64",
           "type": "integer"
+        },
+        "marks": {
+          "$ref": "#/$defs/PerfMarks"
         },
         "memKb": {
           "$ref": "#/$defs/PerfStat"
@@ -1559,6 +1724,9 @@
     "PerfWorkspace": {
       "description": "One workspace of the sessions view.",
       "properties": {
+        "marks": {
+          "$ref": "#/$defs/PerfMarks"
+        },
         "stages": {
           "items": {
             "$ref": "#/$defs/PerfStage"
