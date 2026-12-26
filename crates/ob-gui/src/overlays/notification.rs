@@ -161,6 +161,8 @@ impl NoticeStack {
         let target = posted.notice().target.clone();
         let choose = |target: Option<String>| {
             cx.listener(move |stack, _: &ClickEvent, _, cx| {
+                // The button must not reach the body under it.
+                cx.stop_propagation();
                 stack.choose(id, target.as_deref(), cx);
             })
         };

@@ -2632,7 +2632,9 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         self.sync_top(cx);
-        self.focus_tab(window, cx);
+        if self.controller.prompt().is_none() {
+            self.focus_tab(window, cx);
+        }
         cx.notify();
     }
 
@@ -6749,6 +6751,45 @@ mod tests {
         let work = Some("work".to_owned());
         assert_eq!(after_right, None);
         assert_eq!(seen, [(work.clone(), None, false), (work, None, true)]);
+    }
+
+    #[gpui::test]
+    #[expect(clippy::arithmetic_side_effects, reason = "a point inside the card")]
+    fn a_toasts_button_chooses_its_workspace_once(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let chosen = Rc::new(Cell::new(0_u32));
+        let _counting = cx.update(|_, cx| {
+            let chosen = Rc::clone(&chosen);
+            let notices = shell.read(cx).notices.clone();
+            cx.subscribe(&notices, move |_, _: &Chosen, _| {
+                chosen.set(chosen.get().saturating_add(1));
+            })
+        });
+        shell.update(cx, |shell, cx| {
+            shell.notices.update(cx, |stack, cx| {
+                stack.post(
+                    ob_gui_api::Notice {
+                        kind: ob_gui_api::NoticeKind::NeedsYou,
+                        title: "work needs you".to_owned(),
+                        detail: "a question".to_owned(),
+                        action: Some("Open".to_owned()),
+                        target: Some("work".to_owned()),
+                    },
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+        let card = cx.debug_bounds("notice").expect("a notice");
+
+        // The button sits just left of Dismiss.
+        cx.simulate_click(
+            gpui::point(card.right() - px(70.0), card.center().y),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+
+        assert_eq!(chosen.get(), 1);
     }
 
     #[gpui::test]
