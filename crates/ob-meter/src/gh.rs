@@ -3,13 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The marker's file name in the meta folder.
 pub const LIMIT_FILE: &str = "gh-limit";
 
-/// How long a marker is worth reading, and so how long a wider limit is not narrowed.
+/// The pause a limit gets when GitHub's reset is not known.
 pub const LIMIT_FRESH_MS: u64 = 5 * 60_000;
 
 /// A GitHub budget.
@@ -85,6 +86,12 @@ impl Ledger {
 static LEDGER: Ledger = Ledger::new();
 static CALLER: OnceLock<String> = OnceLock::new();
 static MARKER: OnceLock<PathBuf> = OnceLock::new();
+
+/// Where this process's marker goes, once [`init`] has run.
+#[must_use]
+pub fn marker() -> Option<&'static Path> {
+    MARKER.get().map(PathBuf::as_path)
+}
 
 /// Name this process's spend and say where its marker goes; the first call wins.
 pub fn init(caller: &str, meta: &Path) {
@@ -176,42 +183,57 @@ pub fn is_every_api(text: &str) -> bool {
     lower.contains("secondary rate limit") || lower.contains("abuse detection")
 }
 
-/// A rate limit some process met.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The pause ends, in epoch ms, that processes sharing a meta folder have recorded; 0 is no pause.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Limit {
-    pub met_ms: u64,
-    /// Only GraphQL's primary budget ran out, so REST may go on.
-    pub graphql_only: bool,
+    /// GraphQL is paused until then.
+    pub graphql_until_ms: u64,
+    /// Every API, REST included, is paused until then.
+    pub all_until_ms: u64,
+}
+
+impl Limit {
+    #[must_use]
+    pub const fn until(graphql_only: bool, until_ms: u64) -> Self {
+        Self {
+            graphql_until_ms: until_ms,
+            all_until_ms: if graphql_only { 0 } else { until_ms },
+        }
+    }
+
+    /// When the longest pause ends.
+    #[must_use]
+    pub fn end_ms(self) -> u64 {
+        self.graphql_until_ms.max(self.all_until_ms)
+    }
 }
 
 /// The marker at `path`; `None` when there is none to read.
 #[must_use]
 pub fn read_limit(path: &Path) -> Option<Limit> {
     let text = std::fs::read_to_string(path).ok()?;
-    let (met, scope) = text.trim().split_once(' ')?;
+    let (graphql, all) = text.trim().split_once(' ')?;
 
     Some(Limit {
-        met_ms: met.parse().ok()?,
-        graphql_only: scope == "graphql",
+        graphql_until_ms: graphql.parse().ok()?,
+        all_until_ms: all.parse().ok()?,
     })
 }
 
-/// Records `limit` at `path`. A fresh wider limit stays wider.
+/// Records `limit` at `path`. Each pause keeps the later of its recorded and new end.
 ///
 /// # Errors
 /// The I/O error of the write.
 pub fn write_limit(path: &Path, limit: Limit) -> std::io::Result<()> {
-    let held_wider = read_limit(path).is_some_and(|held| {
-        !held.graphql_only && limit.met_ms.saturating_sub(held.met_ms) < LIMIT_FRESH_MS
-    });
-    let scope = if limit.graphql_only && !held_wider {
-        "graphql"
-    } else {
-        "all"
-    };
-    let temp = path.with_extension(std::process::id().to_string());
+    static WRITES: AtomicU64 = AtomicU64::new(0);
 
-    std::fs::write(&temp, format!("{} {scope}\n", limit.met_ms))?;
+    let held = read_limit(path).unwrap_or_default();
+    let graphql = held.graphql_until_ms.max(limit.graphql_until_ms);
+    let all = held.all_until_ms.max(limit.all_until_ms);
+    let write = WRITES.fetch_add(1, Ordering::Relaxed);
+    let temp = path.with_extension(format!("{}-{write}", std::process::id()));
+
+    std::fs::write(&temp, format!("{graphql} {all}\n"))?;
     std::fs::rename(&temp, path)
 }
 
@@ -242,10 +264,8 @@ pub fn ran<Word: AsRef<str>>(args: &[Word], failure: Option<&str>) {
     let Some(text) = failure.filter(|text| is_rate_limited(text)) else {
         return;
     };
-    let limit = Limit {
-        met_ms: now_ms(),
-        graphql_only: resource == Resource::GraphQl && !is_every_api(text),
-    };
+    let graphql_only = resource == Resource::GraphQl && !is_every_api(text);
+    let limit = Limit::until(graphql_only, now_ms().saturating_add(LIMIT_FRESH_MS));
 
     // a marker that cannot be written only costs the other processes their early pause
     if let Some(path) = MARKER.get() {
@@ -309,28 +329,20 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_wider_limit_is_not_narrowed() {
-        let dir = std::env::temp_dir().join(format!("ob-meter-limit-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(LIMIT_FILE);
-        let limit = |met_ms, graphql_only| Limit {
-            met_ms,
-            graphql_only,
-        };
+    fn a_later_narrow_limit_never_stretches_the_wider_pause() {
+        let path = std::env::temp_dir().join(format!("ob-meter-limit-{}", std::process::id()));
 
-        write_limit(&path, limit(1_000, false)).unwrap();
-        write_limit(&path, limit(2_000, true)).unwrap();
-        let fresh = read_limit(&path);
-        write_limit(&path, limit(2_000 + LIMIT_FRESH_MS, true)).unwrap();
-        let stale = read_limit(&path);
-        std::fs::remove_dir_all(&dir).unwrap();
+        write_limit(&path, Limit::until(false, 1_000)).unwrap();
+        write_limit(&path, Limit::until(true, 2_000)).unwrap();
+        let read = read_limit(&path);
+        std::fs::remove_file(&path).unwrap();
 
         assert_eq!(
-            (fresh, stale),
-            (
-                Some(limit(2_000, false)),
-                Some(limit(2_000 + LIMIT_FRESH_MS, true))
-            )
+            read,
+            Some(Limit {
+                graphql_until_ms: 2_000,
+                all_until_ms: 1_000
+            })
         );
     }
 }

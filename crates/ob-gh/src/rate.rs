@@ -86,12 +86,12 @@ struct State {
     trips: u64,
     /// The pause (its trip number) a forced refresh has already been let through.
     forced_in: u64,
-    /// The current pause came only from GraphQL's primary limit, so REST reads may go on.
-    rest_open: bool,
+    /// When the pause on every API ends; REST reads may go on from then, GraphQL's only at `until_ms`.
+    rest_until_ms: u64,
     /// The last GraphQL points reading: remaining and when it resets.
     points: Option<(u64, u64)>,
-    /// When the newest limit taken from or written to the marker was met.
-    heard: u64,
+    /// The latest pause ends taken from or written to the marker.
+    heard: Limit,
 }
 
 /// Pauses GitHub calls after a rate-limit reply.
@@ -120,6 +120,15 @@ impl RateGate {
         }
     }
 
+    /// A system-clock gate sharing the marker of the meta folder this process was started for, when it has one.
+    #[must_use]
+    pub fn for_process(clock: Clock) -> Self {
+        match ob_meter::gh::marker() {
+            Some(marker) => Self::new(clock).with_marker(marker.to_owned()),
+            None => Self::new(clock),
+        }
+    }
+
     /// The gate also pauses on a limit another process recorded at `marker`, and records its own there.
     #[must_use]
     pub fn with_marker(mut self, marker: PathBuf) -> Self {
@@ -127,43 +136,55 @@ impl RateGate {
         self
     }
 
-    /// The state, with any newer limit from the marker taken in.
+    /// The state, with any newer limit from the marker taken in. The file is read before the lock is taken.
     fn synced(&self) -> MutexGuard<'_, State> {
+        let limit = self.marker.as_deref().and_then(read_limit);
         let mut state = self.lock();
-        let Some(limit) = self.marker.as_deref().and_then(read_limit) else {
+        let Some(limit) = limit else {
             return state;
         };
         let now = self.now();
-        let until = limit.met_ms.saturating_add(DEFAULT_PAUSE_MS);
-
-        let seen = state.heard;
-        if limit.met_ms <= seen || now >= until {
+        let news = |end: u64, heard: u64| if end > heard && end > now { end } else { 0 };
+        let all = news(limit.all_until_ms, state.heard.all_until_ms);
+        let until = news(limit.graphql_until_ms, state.heard.graphql_until_ms).max(all);
+        if until == 0 {
             return state;
         }
-        state.heard = limit.met_ms;
-        if now < state.until_ms {
-            state.rest_open = state.rest_open && limit.graphql_only;
-        } else {
-            state.rest_open = limit.graphql_only;
+        state.heard = Self::latest(state.heard, limit);
+        if now >= state.until_ms {
             state.trips = state.trips.saturating_add(1);
-            state.until_ms = until;
             tracing::warn!(
                 until_ms = until,
                 "another process hit a GitHub rate limit: pausing"
             );
         }
+        state.rest_until_ms = state.rest_until_ms.max(all);
+        state.until_ms = state.until_ms.max(until);
         state
     }
 
-    fn mark(&self, state: &mut State, graphql_only: bool) {
+    fn latest(one: Limit, other: Limit) -> Limit {
+        Limit {
+            graphql_until_ms: one.graphql_until_ms.max(other.graphql_until_ms),
+            all_until_ms: one.all_until_ms.max(other.all_until_ms),
+        }
+    }
+
+    /// The current pause as a marker entry, noted as already heard.
+    fn mark(state: &mut State) -> Limit {
+        let limit = Limit {
+            graphql_until_ms: state.until_ms,
+            all_until_ms: state.rest_until_ms,
+        };
+        state.heard = Self::latest(state.heard, limit);
+        limit
+    }
+
+    /// Writes the marker; call it without the lock.
+    fn share(&self, limit: Limit) {
         let Some(path) = self.marker.as_deref() else {
             return;
         };
-        let limit = Limit {
-            met_ms: self.now(),
-            graphql_only,
-        };
-        state.heard = limit.met_ms;
         if let Err(err) = write_limit(path, limit) {
             tracing::warn!("could not record the rate limit for other processes: {err}");
         }
@@ -177,10 +198,10 @@ impl RateGate {
         (self.clock)()
     }
 
-    fn paused_text(state: &State) -> String {
+    fn paused_text(until_ms: u64) -> String {
         format!(
             "GitHub rate limit reached. gh calls are paused until {}. Showing cached data",
-            clock_text(state.until_ms)
+            clock_text(until_ms)
         )
     }
 
@@ -188,14 +209,14 @@ impl RateGate {
     #[must_use]
     pub fn message(&self) -> Option<String> {
         let state = self.synced();
-        (self.now() < state.until_ms).then(|| Self::paused_text(&state))
+        (self.now() < state.until_ms).then(|| Self::paused_text(state.until_ms))
     }
 
     /// Why REST reads are paused too; `None` when there is no pause or only GraphQL's budget ran out.
     #[must_use]
     pub fn rest_message(&self) -> Option<String> {
         let state = self.synced();
-        (!state.rest_open && self.now() < state.until_ms).then(|| Self::paused_text(&state))
+        (self.now() < state.rest_until_ms).then(|| Self::paused_text(state.rest_until_ms))
     }
 
     /// Whether a forced refresh (the user's `r`) may call GitHub now. In a pause only the first, to test the limit;
@@ -223,27 +244,43 @@ impl RateGate {
         let now = self.now();
         let graphql_only = budget == RateBudget::GraphQl && !is_every_api(text);
         if now < state.until_ms {
-            if state.rest_open && !graphql_only {
-                self.mark(&mut state, false);
+            // a repeat hit moves nothing; only a first limit on every API adds its own pause
+            let limit = (!graphql_only && now >= state.rest_until_ms).then(|| {
+                state.rest_until_ms = now.saturating_add(DEFAULT_PAUSE_MS);
+                state.until_ms = state.until_ms.max(state.rest_until_ms);
+                Self::mark(&mut state)
+            });
+            drop(state);
+            if let Some(limit) = limit {
+                self.share(limit);
             }
-            state.rest_open = state.rest_open && graphql_only;
             return Observed::Limited { first: None };
         }
-        state.rest_open = graphql_only;
         state.trips = state.trips.saturating_add(1);
         state.until_ms = now.saturating_add(DEFAULT_PAUSE_MS);
+        state.rest_until_ms = if graphql_only { 0 } else { state.until_ms };
         tracing::warn!(until_ms = state.until_ms, "GitHub rate limit hit: pausing");
-        self.mark(&mut state, graphql_only);
+        let limit = Self::mark(&mut state);
+        drop(state);
+        self.share(limit);
         Observed::Limited { first: Some(now) }
     }
 
     /// Move the pause begun at `began` to GitHub's real reset, kept between `MIN_PAUSE_MS` and `MAX_PAUSE_MS` from then.
     pub fn apply_reset(&self, began: u64, reset_ms: u64) {
         let mut state = self.lock();
-        state.until_ms = reset_ms
+        let reset = reset_ms
             .max(began.saturating_add(MIN_PAUSE_MS))
             .min(began.saturating_add(MAX_PAUSE_MS));
+        // a limit on every API met after `began` keeps its own end
+        if state.rest_until_ms == began.saturating_add(DEFAULT_PAUSE_MS) {
+            state.rest_until_ms = reset;
+        }
+        state.until_ms = reset.max(state.rest_until_ms);
         tracing::info!(until_ms = state.until_ms, "GitHub rate limit reset read");
+        let limit = Self::mark(&mut state);
+        drop(state);
+        self.share(limit);
     }
 
     /// Record the GraphQL points GitHub says are left and when they come back.
@@ -264,7 +301,7 @@ impl RateGate {
         let now = self.now();
         if now < state.until_ms {
             return Some(Hold {
-                reason: Self::paused_text(&state),
+                reason: Self::paused_text(state.until_ms),
                 hard: true,
             });
         }
@@ -412,6 +449,36 @@ mod tests {
         assert_eq!(rate_gate.hold(300), None);
         rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl);
         assert_eq!(rate_gate.hold(300).map(|hold| hold.hard), Some(true));
+    }
+
+    #[test]
+    fn a_limit_on_every_api_during_a_graphql_pause_holds_rest_only_as_long_as_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gh-limit");
+        let now = clock();
+        let writer = gate_at(&now).with_marker(path.clone());
+        let reader = gate_at(&now).with_marker(path);
+        writer.observe("API rate limit exceeded", RateBudget::GraphQl);
+        writer.apply_reset(T0, T0 + MAX_PAUSE_MS);
+        assert_eq!(reader.rest_message(), None);
+        writer.observe("secondary rate limit", RateBudget::Core);
+        assert!(reader.rest_message().is_some());
+        now.store(T0 + DEFAULT_PAUSE_MS, Ordering::SeqCst);
+        assert_eq!(reader.rest_message(), None);
+        assert!(reader.message().is_some());
+    }
+
+    #[test]
+    fn a_later_reset_reaches_the_other_processes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gh-limit");
+        let now = clock();
+        let writer = gate_at(&now).with_marker(path.clone());
+        let reader = gate_at(&now).with_marker(path);
+        writer.observe("API rate limit exceeded", RateBudget::GraphQl);
+        writer.apply_reset(T0, T0 + MAX_PAUSE_MS);
+        now.store(T0 + DEFAULT_PAUSE_MS, Ordering::SeqCst);
+        assert!(reader.message().is_some());
     }
 
     #[test]

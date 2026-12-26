@@ -264,7 +264,7 @@ fn detail_rows(gh: &dyn Gh, ids: &[String]) -> Result<Vec<Value>, Bad> {
     };
 
     match once() {
-        Err(Bad::Error(_)) => once(),
+        Err(Bad::Error(why)) if !ob_meter::gh::is_rate_limited(&why) => once(),
         other => other,
     }
 }

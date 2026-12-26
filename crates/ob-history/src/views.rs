@@ -315,6 +315,10 @@ fn by_calls(
 fn by_gh(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let rows = spend::rows(env.logs, since);
     let mut out = Printed::default();
+    if opts.ws.is_some() {
+        out.err
+            .push_str("the GitHub spend ledger records no workspace: showing all of them\n");
+    }
     if opts.json {
         out.out = format!("{}\n", pretty(&spend::to_json(&rows)));
     } else {

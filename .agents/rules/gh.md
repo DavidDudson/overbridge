@@ -9,12 +9,21 @@ paths:
   - "crates/ob-work/src/pr_context.rs"
   - "crates/ob-work/src/pr_status.rs"
   - "crates/ob-gh/src/context.rs"
+  - "crates/ob-meter/src/gh.rs"
+  - "crates/ob-cli/src/*_refresh.rs"
+  - "crates/ob-cli/src/worklist_board.rs"
+  - "crates/ob-mux/src/exec.rs"
+  - "crates/ob-life/src/**"
+  - "crates/ob-launch/src/site.rs"
+  - "crates/ob-work/src/**"
+  - "crates/ob-history-native/src/export_cmd.rs"
+  - "crates/obd/src/watch_run.rs"
 ---
 
 - Report every new `gh` spawn to `ob_meter::gh::ran` (or `spawned`): it charges the spend `history --by gh` shows and shares a rate limit with obd.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 
-- Route a new GitHub read through `GhClient`, never a `gh` spawn. `connect` is the only `gh` spawn (`gh auth token`).
+- Route a new GitHub read through `GhClient`, never a `gh` spawn. inside `GhClient`, `connect` is the only `gh` spawn (`gh auth token`).
 - Send every request through the `RateGate`: replies feed it and a paused gate refuses before sending.
 - Give a gate `with_marker(<meta>/gh-limit)` so processes share one pause, and a client `for_caller` so the ledger names it.
 - Do not add octocrab. Reads need raw reply bodies, the `ETag` and `X-Poll-Interval` headers and the gate on every call.

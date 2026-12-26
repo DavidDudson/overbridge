@@ -85,7 +85,7 @@ fn main() -> Result<()> {
     let meta = Env::from_process().map(|env| env.meta());
 
     if let Some(meta) = &meta {
-        ob_meter::gh::init(&command_name(&args), meta);
+        ob_meter::gh::init(&ob::caller_name(&args), meta);
     }
 
     if let Some(code) = rust_command(&args) {
@@ -126,21 +126,6 @@ fn main() -> Result<()> {
 
     write_spend(meta.as_deref());
     std::process::exit(code);
-}
-
-/// The command's words before its first value or flag, at most two: `top refresh`.
-fn command_name(args: &[std::ffi::OsString]) -> String {
-    args.iter()
-        .map_while(|arg| arg.to_str())
-        .take_while(|word| {
-            word.starts_with(|first: char| first.is_ascii_lowercase())
-                && word
-                    .chars()
-                    .all(|next| next.is_ascii_lowercase() || next == '-')
-        })
-        .take(2)
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn end_of_run(meta: Option<&std::path::Path>) {
