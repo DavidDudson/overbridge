@@ -73,6 +73,7 @@ use crate::layout::{
 };
 use crate::lines_view;
 use crate::lucide::Lucide;
+use crate::matches_panel::matches_panel;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::options::Options;
 use crate::orchestrator;
@@ -1160,7 +1161,16 @@ impl Shell {
                 self.show_turn_diff(&ws, turn_at, None);
                 window.focus(&self.focus, cx);
             }
+            TurnsIntent::Follow { ws, turn_at, file } => {
+                let file = file
+                    .as_ref()
+                    .map(|(repo, path)| (repo.as_str(), path.as_str()));
+                self.follow_turn_diff(&ws, turn_at, file, cx);
+                cx.notify();
+            }
             TurnsIntent::Edit(target) => {
+                let file = (target.repo.as_str(), target.path.as_str());
+                self.follow_turn_diff(&target.ws, target.turn_at, Some(file), cx);
                 self.focus_turns(false);
                 let path = Path::new(&target.repo).join(&target.path);
                 if self.terminals.has_file(&target.ws, &path) {
@@ -1193,8 +1203,60 @@ impl Shell {
         }
     }
 
+    /// Repoints a diff already on screen; a hidden one stays hidden. The read runs
+    /// off the UI thread, and a newer move drops it.
+    fn follow_turn_diff(
+        &mut self,
+        ws: &str,
+        turn_at: u64,
+        file: Option<(&str, &str)>,
+        cx: &Context<'_, Self>,
+    ) {
+        self.over.turn_follow = None;
+        if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
+            return;
+        }
+        self.diffs.ensure(ws);
+        let Some(loader) = self.diffs.turn_loader(ws, turn_at) else {
+            if let Some(file) = file
+                && let Err(message) = self.diffs.goto(ws, file)
+            {
+                self.switch_error = Some((ws.to_owned(), message));
+            }
+            return;
+        };
+        let ws = ws.to_owned();
+        let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+        self.over.turn_follow = Some(cx.spawn(async move |this, cx| {
+            let read = load_task(Some(loader), cx).await;
+            this.update(cx, |shell, cx| {
+                shell.turn_followed(ws, file.as_ref(), read, cx);
+            })
+            .unwrap_or_default();
+        }));
+    }
+
+    fn turn_followed(
+        &mut self,
+        ws: String,
+        file: Option<&(String, String)>,
+        read: Option<Result<Loaded, String>>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(read) = read else {
+            return;
+        };
+        let file = file.map(|(repo, path)| (repo.as_str(), path.as_str()));
+        self.switch_error = read
+            .and_then(|loaded| self.diffs.show_followed(&ws, loaded, file))
+            .err()
+            .map(|message| (ws, message));
+        cx.notify();
+    }
+
     /// Only when the focused tab is that workspace's.
     fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
+        self.over.turn_follow = None;
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
@@ -2567,7 +2629,7 @@ impl Shell {
             },
         );
     }
-    fn status_bar(&self) -> StatusBar {
+    fn status_bar(&self, cx: &Context<'_, Self>) -> StatusBar {
         let limits = status_bar::limits(
             self.controller.workspaces().server(),
             status_bar::epoch_ms(),
@@ -2592,6 +2654,12 @@ impl Shell {
             },
             &self.theme,
         )
+        .on_open({
+            let shell = cx.entity().downgrade();
+            move |screen, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show(screen, window, cx));
+            }
+        })
     }
 
     fn tell(&self, changes: Vec<Change>, cx: &mut Context<'_, Self>) {
@@ -3193,7 +3261,12 @@ impl Shell {
         };
         let picks = self.work_picks_area(cx);
         let shell = cx.entity().downgrade();
-        let panel = detail_width.and_then(|width| self.work_panel(width, cx));
+        let side = self.work_panel(detail_width, cx);
+        // a window too narrow for both shows the panel in the list's place
+        let (table, panel) = match (detail_width, side) {
+            (None, Some(side)) => (side, None),
+            (_, side) => (table, side),
+        };
         let switches = self.work_switches(cx);
         let bar = work_bar(
             self.tabs.work().chips(),
@@ -3275,8 +3348,29 @@ impl Shell {
             });
             switches.push(grouping.into_any_element());
         }
+        switches.push(self.matches_button(cx));
 
         switches
+    }
+
+    fn matches_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let count = self.tabs.work().guesses_to_check();
+        let label = if count == 0 {
+            "Levels and matches".to_owned()
+        } else {
+            format!("Levels and matches, {count} to check")
+        };
+        let shell = cx.entity().downgrade();
+
+        Button::new("work-matches-toggle", label, &self.theme)
+            .variant(Variant::Secondary)
+            .on_click(move |_, _, cx| {
+                let _gone = shell.update(cx, |shell, cx| {
+                    shell.tabs.work().toggle_matches();
+                    cx.notify();
+                });
+            })
+            .into_any_element()
     }
 
     fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
@@ -3474,7 +3568,29 @@ impl Shell {
         ))
     }
 
-    fn work_panel(&mut self, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn answer_guess(&mut self, item: &str, blocker: &str, link: bool, cx: &mut Context<'_, Self>) {
+        self.tabs.work().answer_guess(item, blocker, link);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        cx.notify();
+    }
+
+    fn work_panel(&mut self, width: Option<f32>, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(matches) = self.tabs.work().matches() {
+            let answering = cx.entity().downgrade();
+
+            return Some(matches_panel(
+                matches,
+                width,
+                &self.theme,
+                move |item, blocker, link, _, cx| {
+                    let _gone = answering
+                        .update(cx, |shell, cx| shell.answer_guess(item, blocker, link, cx));
+                },
+            ));
+        }
+        let width = width?;
         let detail = self.tabs.work().detail()?;
         let jumper = cx.entity().downgrade();
         let starter = jumper.clone();
@@ -5730,8 +5846,8 @@ impl Shell {
             .child(self.sidebar_toggle(cx))
     }
 
-    fn show_fleet(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Fleet) {
+    fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some(row) = SCREENS.iter().find(|row| row.screen == screen) {
             self.show_screen(row, window, cx);
         }
     }
@@ -5740,7 +5856,7 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let open: rail::Open = Rc::new(move |window, cx| {
             let _gone = shell.update(cx, |shell, cx| {
-                shell.show_fleet(window, cx);
+                shell.show(Screen::Fleet, window, cx);
                 cx.notify();
             });
         });
@@ -5922,7 +6038,7 @@ impl Shell {
             .child(self.title_bar(cx))
             .children(self.disconnected_banner(cx))
             .child(main)
-            .child(self.status_bar())
+            .child(self.status_bar(cx))
             .child(self.notices_layer())
             .children(self.gallery_layer())
             .children(self.shortcuts_layer(cx))
@@ -5974,6 +6090,8 @@ struct DiffOver {
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
     peek: Panel,
+    /// The diff read for the drawer's selection.
+    turn_follow: Option<Task<()>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -6813,6 +6931,45 @@ mod tests {
             (listed, covered, told.as_deref(), drafting),
             (true, None, Some(NO_ORCHESTRATOR), None)
         );
+    }
+
+    #[gpui::test]
+    fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestAppContext) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub: None,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        shell.update(cx, |shell, cx| {
+            shell.running_apps = Some(2);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let count = cx.debug_bounds("status-apps").expect("a count");
+
+        cx.simulate_click(count.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let open = shell.update(cx, |shell, _| shell.open_tab());
+        assert_eq!(open, Some(Tab::Running));
     }
 
     #[gpui::test]

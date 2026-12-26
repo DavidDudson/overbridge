@@ -304,7 +304,7 @@ impl Scope {
     }
 }
 
-const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{project{number title} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}}";
+const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{project{number title resourcePath} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}}";
 
 /// What an issue's place in the hierarchy, its PRs and its description are read from.
 const HIERARCHY_FIELDS: &str = "body repository{nameWithOwner} issueType{name} subIssuesSummary{total completed} blockedBy(first:20){nodes{number state title url repository{nameWithOwner}}} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed} subIssues(first:50){nodes{subIssuesSummary{total}}} parent{number title repository{nameWithOwner} issueType{name} subIssuesSummary{total completed}}} closedByPullRequestsReferences(first:5){nodes{number url title headRefName body repository{nameWithOwner}}}";
@@ -478,7 +478,7 @@ fn level_of(issue: &Value, under_task: bool) -> Result<&'static str, Fail> {
     })
 }
 
-/// An issue's first project is its initiative.
+/// An issue's first project is its initiative, keyed by path: numbers repeat across owners.
 fn initiative_of(issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
     let project = issue
         .pointer("/projectItems/nodes")
@@ -487,7 +487,8 @@ fn initiative_of(issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
     let Some(project) = project.filter(|project| !project.is_null()) else {
         return Ok(Vec::new());
     };
-    let mut fields = vec![("initiative", json!(id_of(project.get("number"))?))];
+    let key = opt_str(project.get("resourcePath"))?.ok_or(Fail::Unsupported)?;
+    let mut fields = vec![("initiative", json!(key))];
 
     if let Some(title) = opt_str(project.get("title"))? {
         fields.push(("initiativeTitle", json!(title)));
@@ -674,7 +675,7 @@ pub(crate) fn add_hierarchy(
         let issues = chunk
             .iter()
             .filter_map(|row| row.get("id").and_then(Value::as_str))
-            .map(|id| format!("i{id}:issue(number:{id}){{projectItems(first:10){{nodes{{project{{number title}}}}}} {HIERARCHY_FIELDS}}}"))
+            .map(|id| format!("i{id}:issue(number:{id}){{projectItems(first:10){{nodes{{project{{title resourcePath}}}}}} {HIERARCHY_FIELDS}}}"))
             .collect::<Vec<_>>()
             .join(" ");
         let cmd: Vec<String> = [
@@ -1185,6 +1186,25 @@ mod tests {
 
             assert!(fields.iter().all(|(key, _)| *key != "epic"), "{parent}");
         }
+    }
+
+    #[test]
+    fn same_numbered_projects_of_two_owners_are_two_initiatives() {
+        let read = ["acme", "globex"].map(|owner| {
+            let project = json!({"number":1,"title":owner,"resourcePath":format!("/orgs/{owner}/projects/1")});
+            let issue = json!({"projectItems":{"nodes":[{"project":project}]}});
+            let fields = row_json(hierarchy("app", &issue).unwrap());
+
+            ["initiative", "initiativeTitle"]
+                .map(|key| fields.get(key).and_then(Value::as_str).map(str::to_owned))
+        });
+        let want = [
+            ["/orgs/acme/projects/1", "acme"],
+            ["/orgs/globex/projects/1", "globex"],
+        ]
+        .map(|row| row.map(|text| Some(text.to_owned())));
+
+        assert_eq!(read, want);
     }
 
     #[test]

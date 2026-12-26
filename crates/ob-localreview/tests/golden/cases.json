@@ -19,8 +19,8 @@
     },
     "trees": {},
     "code": 0,
-    "stdout": "",
-    "stderr": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stdout": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stderr": "",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -210,8 +210,8 @@
     },
     "trees": {},
     "code": 0,
-    "stdout": "",
-    "stderr": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stdout": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stderr": "",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -366,8 +366,8 @@
     },
     "trees": {},
     "code": 0,
-    "stdout": "",
-    "stderr": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stdout": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stderr": "",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -439,8 +439,8 @@
       }
     },
     "code": 0,
-    "stdout": "",
-    "stderr": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stdout": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stderr": "",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -480,8 +480,8 @@
     },
     "trees": {},
     "code": 0,
-    "stdout": "",
-    "stderr": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stdout": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stderr": "",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -565,8 +565,8 @@
     },
     "trees": {},
     "code": 0,
-    "stdout": "",
-    "stderr": "w is awaiting local review. Mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar. A commit or PR clears the mark.\n",
+    "stdout": "w is marked for local review, but the Local review tab does not list it: it is iceboxed (frozen). Thaw it.\n",
+    "stderr": "",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -2035,7 +2035,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear\n",
+    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review status [--ws w] | local-review clear\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -2064,7 +2064,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear\n",
+    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review status [--ws w] | local-review clear\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
@@ -2096,7 +2096,7 @@
     "trees": {},
     "code": 1,
     "stdout": "",
-    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear\n",
+    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review status [--ws w] | local-review clear\n",
     "after": {
       "created": "2026-12-01T00:00:00.000Z",
       "repos": {
