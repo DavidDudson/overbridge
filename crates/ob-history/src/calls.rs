@@ -176,11 +176,7 @@ fn closed(
 
 /// Every call of `tool` in `all` (records already limited to the window), newest first. A call still open shows only when young.
 #[must_use]
-pub fn recent<'a, R>(
-    all: impl IntoIterator<Item = (&'a str, R)>,
-    tool: Tool,
-    now: f64,
-) -> Vec<Call>
+pub fn recent<'a, R>(all: impl IntoIterator<Item = (&'a str, R)>, tool: Tool, now: f64) -> Vec<Call>
 where
     R: IntoIterator<Item = &'a Record> + Clone,
 {

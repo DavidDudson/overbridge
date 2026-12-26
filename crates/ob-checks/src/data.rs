@@ -129,7 +129,11 @@ fn context_of(bash: &[Call], at: u64) -> Option<ContextCall> {
 fn check_runs(ws: &str, text: &str, records: Vec<Record>, since_ms: i64) -> Vec<RecentCheck> {
     let since = u64::try_from(since_ms).unwrap_or(0);
     let all = [(ws.to_owned(), records)];
-    let bash = recent(&all, Tool::Bash, 0.0);
+    let bash = recent(
+        all.iter().map(|(ws, records)| (ws.as_str(), records)),
+        Tool::Bash,
+        0.0,
+    );
 
     text.lines()
         .filter(|line| line.contains("check"))
@@ -225,7 +229,11 @@ impl Source for Disk {
             .history(since_ms)
             .map(|(ws, _text, records)| (ws, records))
             .collect();
-        let mut calls = recent(&all, tool, ob_history::num::to_f64(now_ms));
+        let mut calls = recent(
+            all.iter().map(|(ws, records)| (ws.as_str(), records)),
+            tool,
+            ob_history::num::to_f64(now_ms),
+        );
         calls.truncate(LIMIT);
 
         calls
