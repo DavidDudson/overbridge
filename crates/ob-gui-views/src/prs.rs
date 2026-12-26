@@ -75,7 +75,10 @@ pub fn stage_of(pr: &PrRow) -> Stage {
         Stage::Draft
     } else if pr.ci.as_deref() == Some("pending") {
         Stage::Running
-    } else if decision == Some("REVIEW_REQUIRED") || pr.merge_state.as_deref() == Some("BLOCKED") {
+    } else if decision == Some("REVIEW_REQUIRED")
+        || pr.merge_state.as_deref() == Some("BLOCKED")
+        || pr.gated == Some(true)
+    {
         Stage::Review
     } else {
         Stage::Ready
@@ -239,6 +242,7 @@ mod tests {
     #[case::running(PrRow { ci: Some("pending".to_owned()), ..pr(1) }, Stage::Running)]
     #[case::review_required(PrRow { decision: Some("REVIEW_REQUIRED".to_owned()), ..pr(1) }, Stage::Review)]
     #[case::blocked(PrRow { merge_state: Some("BLOCKED".to_owned()), ..pr(1) }, Stage::Review)]
+    #[case::gated_waits_for_review(PrRow { gated: Some(true), ..pr(1) }, Stage::Review)]
     #[case::auto_merge_is_not_a_stage(PrRow { auto_merge: Some(true), ..pr(1) }, Stage::Ready)]
     #[case::clean(pr(1), Stage::Ready)]
     fn a_pr_is_at_the_first_stage_that_applies(#[case] row: PrRow, #[case] want: Stage) {

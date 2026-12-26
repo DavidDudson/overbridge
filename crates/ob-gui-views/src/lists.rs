@@ -877,7 +877,7 @@ impl PrsPane {
             .into_iter()
             .flat_map(|list| &list.rows)
             .filter(|row| stage_of(row) == Stage::Ready)
-            .filter(|row| row.gated != Some(true) && row.silenced != Some(true))
+            .filter(|row| row.silenced != Some(true))
     }
 
     /// The reviews asked of you that are ready for you, in the list's order.
@@ -891,13 +891,12 @@ impl PrsPane {
     }
 
     /// Your gated pull requests, by repo name and number.
-    pub fn gated(&self) -> impl Iterator<Item = (&str, u64)> {
+    pub fn gated(&self) -> impl Iterator<Item = &PrRow> {
         self.mine
             .model()
             .into_iter()
             .flat_map(|list| &list.rows)
             .filter(|row| row.gated == Some(true))
-            .map(|row| (row.repo.as_str(), row.number))
     }
 
     pub const fn take_call(&mut self) -> Option<ActionCall> {
@@ -1818,9 +1817,9 @@ mod tests {
         pane.refresh(&served(&rows), PrKind::Prs);
 
         let ready: Vec<u64> = pane.ready_to_merge().map(|pr| pr.number).collect();
-        let gated: Vec<(&str, u64)> = pane.gated().collect();
+        let gated: Vec<u64> = pane.gated().map(|pr| pr.number).collect();
 
-        assert_eq!((ready, gated), (vec![1], vec![("app", 2)]));
+        assert_eq!((ready, gated), (vec![1], vec![2]));
     }
 
     #[test]

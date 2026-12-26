@@ -2653,9 +2653,22 @@ impl Shell {
         })
     }
 
+    /// Taken before the panes, so a focused terminal never passes the key on to its agent.
+    fn close_needed_on_escape(&mut self, event: &KeyDownEvent) -> bool {
+        let closes = self.needed.open && key_of(&event.keystroke).name == "escape";
+        if closes {
+            self.needed.open = false;
+        }
+
+        closes
+    }
+
     fn needed_items(&self) -> Vec<Needed> {
         let prs = self.tabs.prs();
-        let question = self.thread.question();
+        let question = self
+            .thread
+            .question()
+            .or_else(|| self.thread.facts.waits().map(str::to_owned));
 
         needed::needed(&needed::Sources {
             cards: self.controller.workspaces().cards(),
@@ -5415,11 +5428,6 @@ impl Shell {
             cx.notify();
             return;
         }
-        if self.needed.open && key.name == "escape" {
-            self.needed.open = false;
-            cx.notify();
-            return;
-        }
         if self.cover == Cover::Gallery && key.name == "escape" {
             self.cover = Cover::None;
             cx.notify();
@@ -6100,7 +6108,8 @@ impl Shell {
                     return;
                 }
                 this.leave_full_diff(event);
-                if this.on_log_escape(event)
+                if this.close_needed_on_escape(event)
+                    || this.on_log_escape(event)
                     || this.on_palette_key(event, window, cx)
                     || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, window, cx)

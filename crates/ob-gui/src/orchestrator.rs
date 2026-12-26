@@ -1,7 +1,7 @@
 use gpui::{AnyElement, IntoElement as _, ParentElement as _, Styled as _, div, px, rgb};
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{ContextUse, Theme, Token};
-use ob_proto::gui::Agent;
+use ob_proto::gui::{Agent, AgentState};
 
 use crate::agent_heading::context_fact;
 use crate::agent_picker;
@@ -14,14 +14,27 @@ const HEADING: &str = "Orchestrator";
 pub(crate) struct Facts {
     model: Option<String>,
     context: Option<ContextUse>,
+    waits: Option<String>,
 }
 
 impl Facts {
+    /// Why the orchestrator waits on you, when it does; read without the chat thread.
+    pub(crate) fn waits(&self) -> Option<&str> {
+        self.waits.as_deref()
+    }
+
     pub(crate) fn apply(&mut self, body: &str) -> bool {
         let Ok(agent) = serde_json::from_str::<Agent>(body) else {
             return false;
         };
+        let waits = (agent.agent.state == AgentState::Waiting).then(|| {
+            agent
+                .agent
+                .reason
+                .unwrap_or_else(|| "Waiting for you".to_owned())
+        });
         let read = Self {
+            waits,
             model: agent
                 .settings
                 .map(|settings| agent_picker::picker(&settings, None).words()),
@@ -109,7 +122,17 @@ mod tests {
                     pct: 31,
                     compacted: false
                 }),
+                waits: None,
             }
         );
+    }
+
+    #[test]
+    fn a_waiting_orchestrator_says_why_without_the_thread() {
+        let mut facts = Facts::default();
+
+        facts.apply(r#"{"ws":"@root","agent":{"state":"waiting","reason":"permission"}}"#);
+
+        assert_eq!(facts.waits(), Some("permission"));
     }
 }

@@ -67,7 +67,7 @@ pub(crate) struct Sources<'a> {
     /// The orchestrator's pending question.
     pub(crate) question: Option<&'a str>,
     pub(crate) ready: Vec<&'a PrRow>,
-    pub(crate) gated: Vec<(&'a str, u64)>,
+    pub(crate) gated: Vec<&'a PrRow>,
     pub(crate) reviews: Vec<&'a PrRow>,
 }
 
@@ -75,10 +75,15 @@ fn short(repo: &str) -> &str {
     repo.rsplit('/').next().unwrap_or(repo)
 }
 
-fn claims(card: &Card, repo: &str, number: u64) -> bool {
-    card.claims
-        .iter()
-        .any(|claim| short(&claim.repo) == short(repo) && claim.pr == Some(number))
+/// A claim names a repo as it is registered and a row by `owner/name`, so the branch decides where both name one.
+fn claims(card: &Card, pr: &PrRow) -> bool {
+    card.claims.iter().any(|claim| {
+        claim.pr == Some(pr.number)
+            && match (&claim.branch, &pr.branch) {
+                (Some(claimed), Some(branch)) => claimed == branch,
+                _ => short(&claim.repo) == short(&pr.repo),
+            }
+    })
 }
 
 fn group_of(card: &Card) -> Option<Group> {
@@ -157,19 +162,11 @@ fn merges(sources: &Sources<'_>) -> Vec<Needed> {
         .cards
         .iter()
         .filter(|card| mergeable(card))
-        .filter(|card| {
-            !sources
-                .gated
-                .iter()
-                .any(|(repo, number)| claims(card, repo, *number))
-        })
+        .filter(|card| !sources.gated.iter().any(|pr| claims(card, pr)))
         .collect();
     let shown: HashSet<&str> = listed.iter().map(|card| card.ws.as_str()).collect();
     let rows = sources.ready.iter().filter_map(|pr| {
-        let holder = sources
-            .cards
-            .iter()
-            .find(|card| claims(card, &pr.repo, pr.number));
+        let holder = sources.cards.iter().find(|card| claims(card, pr));
         if holder.is_some_and(|card| shown.contains(card.ws.as_str())) {
             return None;
         }
@@ -228,4 +225,135 @@ pub(crate) fn after<'a>(items: &'a [Needed], last: Option<&Needed>) -> Option<&'
         .unwrap_or_default();
 
     items.get(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::{Activity, Claim, Face, Progress};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn card(ws: &str, group: &str, since: u64) -> Card {
+        Card {
+            ws: ws.to_owned(),
+            activity: Activity::from_name("idle"),
+            claims: Vec::new(),
+            iceboxed: false,
+            blocked: false,
+            group: Some(group.to_owned()),
+            waiting_since: Some(since),
+            face: Face::default(),
+            block: None,
+            tasks: None,
+            since: None,
+            background: false,
+        }
+    }
+
+    /// A card whose PR may merge, its repo registered under another name than the PR list gives.
+    fn merging(ws: &str, number: u64) -> Card {
+        let mut card = card(ws, "review-ready", 1);
+        card.claims = vec![Claim {
+            repo: "web".to_owned(),
+            branch: Some(format!("feat/{number}")),
+            pr: Some(number),
+            ci: None,
+            failing: Vec::new(),
+        }];
+        card.face.progress = Some(Progress {
+            cells: Vec::new(),
+            current: String::new(),
+            mergeable: true,
+            closed: false,
+        });
+        card
+    }
+
+    fn row(number: u64) -> PrRow {
+        serde_json::from_value(serde_json::json!({
+            "repo": "acme/frontend", "number": number, "title": "t", "url": format!("u{number}"),
+            "author": "me", "draft": false, "updatedAt": "", "branch": format!("feat/{number}")
+        }))
+        .expect("a row")
+    }
+
+    fn listed(items: &[Needed]) -> Vec<(Section, Spot)> {
+        items
+            .iter()
+            .map(|item| (item.section, item.target.clone()))
+            .collect()
+    }
+
+    fn workspace(ws: &str) -> Spot {
+        Spot::Workspace(ws.to_owned())
+    }
+
+    #[test]
+    fn agents_come_first_in_group_order_then_merges_then_reviews() {
+        let cards = [
+            merging("ship", 7),
+            card("red", "ci-failing", 1),
+            card("asks", "waiting-for-input", 5),
+            card("busy", "idle", 1),
+        ];
+        let (ready, asked) = (row(7), row(8));
+
+        let items = needed(&Sources {
+            cards: &cards,
+            question: Some("go?"),
+            ready: vec![&ready],
+            gated: Vec::new(),
+            reviews: vec![&asked],
+        });
+
+        assert_eq!(
+            listed(&items),
+            [
+                (Section::Agents, Spot::Orchestrator),
+                (Section::Agents, workspace("asks")),
+                (Section::Agents, workspace("red")),
+                (Section::Mergeable, workspace("ship")),
+                (Section::Reviews, Spot::Url("u8".to_owned())),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_gated_pr_is_not_one_to_merge() {
+        let cards = [merging("ship", 7)];
+        let gated = row(7);
+
+        let items = needed(&Sources {
+            cards: &cards,
+            question: None,
+            ready: Vec::new(),
+            gated: vec![&gated],
+            reviews: Vec::new(),
+        });
+
+        assert_eq!(listed(&items), []);
+    }
+
+    #[test]
+    fn a_repeated_key_press_steps_on_and_wraps() {
+        let cards = [
+            card("a", "waiting-for-input", 1),
+            card("b", "waiting-for-input", 2),
+        ];
+        let items = needed(&Sources {
+            cards: &cards,
+            question: None,
+            ready: Vec::new(),
+            gated: Vec::new(),
+            reviews: Vec::new(),
+        });
+
+        let first = after(&items, None);
+        let second = after(&items, first);
+        let third = after(&items, second);
+
+        let opened = [first, second, third].map(|item| item.map(|item| item.target.clone()));
+        assert_eq!(opened, ["a", "b", "a"].map(|ws| Some(workspace(ws))));
+    }
 }

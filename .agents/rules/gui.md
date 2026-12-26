@@ -88,7 +88,7 @@ paths:
 - Draw a count beside an icon or in a tab only with `count_badge` (`count_badge.rs`), which holds its width from 1 to `99+`.
 - Draw an agent's state only with `AgentStatus` (`agent_status.rs`). Add an icon as an SVG in `assets/lucide` and a row in `lucide.rs`. A status glyph holds still: nothing loops.
 - Build window chrome from `TitleBar`, `StatusBar`, `TabStrip` and `Workbench` (`title_bar.rs`, `status_bar.rs`, `tab_strip.rs`, `workbench.rs`); never lay out a second bar, tab row or pane frame by hand.
-- Open a workspace from a left click (card, rail plate, toast body or button) through `Shell::go_to`. A button inside a clickable surface stops propagation.
+- Open a workspace from a left click (card, rail plate, needs-you panel row) through `Shell::go_to`. A button inside a clickable surface stops propagation.
 - Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`).
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
 - Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
