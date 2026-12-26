@@ -17,6 +17,7 @@ mod card_menu;
 mod check_icon;
 mod checks_view;
 mod chords;
+mod ci_view;
 mod component_gallery;
 mod composer_host;
 mod context_gauge;

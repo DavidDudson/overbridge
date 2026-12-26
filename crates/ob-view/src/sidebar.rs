@@ -4,9 +4,9 @@ use std::time::Duration;
 use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    Agent, AgentSettings, AgentState, BrowserCard, ContextUse, Figure, LimitRisk, LimitWindow,
-    MainCi, Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator,
-    SidebarRow, StateCard, UsageLimits,
+    Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, LimitRisk,
+    LimitWindow, MainCi, Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar,
+    SidebarDecorator, SidebarRow, StateCard, UsageLimits,
 };
 use ob_state::{
     Finish, Flags, Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of,
@@ -36,6 +36,18 @@ pub struct CheckIn {
     pub ci: Option<String>,
     #[serde(default)]
     pub failing: Option<Vec<String>>,
+    #[serde(default)]
+    pub jobs: Option<JobsIn>,
+    #[serde(default, rename = "checksCut")]
+    pub checks_cut: bool,
+}
+
+/// A row's job counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct JobsIn {
+    pub done: u64,
+    pub total: u64,
+    pub running: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -440,6 +452,14 @@ fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn]) -> RepoClaim {
         failing: found
             .and_then(|check| check.failing.clone())
             .unwrap_or_default(),
+        jobs: found.and_then(|check| {
+            check.jobs.map(|jobs| ClaimJobs {
+                done: jobs.done,
+                total: jobs.total,
+                running: jobs.running,
+                cut: check.checks_cut,
+            })
+        }),
     }
 }
 

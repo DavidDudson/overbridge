@@ -1238,6 +1238,7 @@ impl Shell {
             details_open: false,
             over_details: false,
             indicators: indicators::Watch::default(),
+            checks_open: false,
             log: None,
             link,
             _listen: listen,
@@ -5719,6 +5720,7 @@ impl Shell {
                 if let Some(top) = self.top.as_mut() {
                     self.apps.close();
                     top.details_open = !top.details_open;
+                    top.checks_open = false;
                     top.log = top.log.take().filter(|_| !top.details_open);
                 }
             }
@@ -5752,6 +5754,7 @@ impl Shell {
         if self.apps.toggle(&workspace) {
             if let Some(top) = self.top.as_mut() {
                 top.details_open = false;
+                top.checks_open = false;
                 top.log = None;
             }
             self.read_view(ViewKey::Apps, cx);
@@ -5809,6 +5812,7 @@ impl Shell {
             return;
         };
         top.details_open = false;
+        top.checks_open = false;
         self.apps.close();
         let source = Source::Checks(target.clone());
         top.log = Some(PrLog::loading(source.clone()));
@@ -5845,6 +5849,7 @@ impl Shell {
             path: row.log.clone(),
         };
         top.details_open = false;
+        top.checks_open = false;
         top.log = Some(PrLog::loading(source.clone()));
         self.apps.close();
         let path = row.log.clone();
@@ -5932,6 +5937,20 @@ impl Shell {
             Press::Close => {
                 if let Some(top) = self.top.as_mut().filter(|top| !top.over_details) {
                     top.details_open = false;
+                }
+            }
+            Press::OverChecks => {
+                let Some(top) = self.top.as_mut().filter(|top| !top.checks_open) else {
+                    return;
+                };
+                top.checks_open = true;
+                top.details_open = false;
+                top.log = None;
+                self.apps.close();
+            }
+            Press::CloseChecks => {
+                if let Some(top) = self.top.as_mut() {
+                    top.checks_open = false;
                 }
             }
             Press::OverDetails(over) => {
@@ -6036,6 +6055,7 @@ impl Shell {
             indicators: indicators::indicators(&face),
             peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
             open: top.details_open,
+            graph_at: top.checks_open.then(status_bar::epoch_ms),
             collapsed: self.context.fold == Fold::Folded,
             fallback: Some(&fallback),
             merge,

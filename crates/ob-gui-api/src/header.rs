@@ -1,4 +1,4 @@
-use crate::{Priority, StepList};
+use crate::{HeaderJob, Priority, StepList};
 
 /// Each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -75,4 +75,6 @@ pub struct HeaderChecks {
     pub passed: u64,
     pub pending: u64,
     pub failing: Vec<String>,
+    /// Empty when the server does not say.
+    pub jobs: Vec<HeaderJob>,
 }

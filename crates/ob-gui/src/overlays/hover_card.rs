@@ -3,10 +3,11 @@
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Activity, Card, Ci, LastTurn, StepList, Theme, Token};
+use ob_gui_api::{Activity, Card, Ci, CiMark, CiState, LastTurn, StepList, Theme, Token};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use super::surface;
+use crate::ci_view;
 use crate::context_gauge::ContextGauge;
 use crate::fonts::Typeset as _;
 use crate::indicators::{Indicator, indicators};
@@ -50,6 +51,7 @@ pub(crate) struct HoverLook {
     /// Stands in for the stages.
     steps: Option<StepList>,
     checks: Option<String>,
+    ci: Option<CiMark>,
     context: Option<u64>,
     turn: Option<String>,
     indicators: [Indicator; 3],
@@ -189,6 +191,7 @@ impl HoverLook {
                 .map_or_else(|| stages(card), |_| Vec::new()),
             steps: face.steps.clone(),
             checks: checks(card),
+            ci: CiMark::of_claims(&card.claims),
             context: face.context.map(|context| context.pct),
             turn: face
                 .turn
@@ -302,7 +305,19 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
         labelled("Context", gauge, theme)
     });
     let facts = part(theme)
-        .children(look.checks.map(|line| labelled("CI checks", line, theme)))
+        .children(match (look.ci, look.checks) {
+            // the icon stands for the word; only the failing names are worth a line beside it
+            (Some(mark), words) => Some(labelled(
+                "CI checks",
+                div()
+                    .flex()
+                    .gap(px(f32::from(space::S6)))
+                    .child(ci_view::mark(mark, theme))
+                    .children(words.filter(|_| mark.state == CiState::Failed)),
+                theme,
+            )),
+            (None, words) => words.map(|line| labelled("CI checks", div().child(line), theme)),
+        })
         .children(context)
         .children(look.turn.map(|line| labelled("Last turn", line, theme)))
         .child(
@@ -379,6 +394,7 @@ mod tests {
             pr: Some(7),
             ci,
             failing: failing.iter().map(|&name| name.to_owned()).collect(),
+            jobs: None,
         }
     }
 

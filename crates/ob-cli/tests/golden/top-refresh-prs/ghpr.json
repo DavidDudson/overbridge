@@ -38,7 +38,14 @@
         "checks": {
           "passed": 1,
           "pending": 0,
-          "failing": []
+          "failing": [],
+          "jobs": [
+            {
+              "name": "build",
+              "state": "passed",
+              "completedAt": 1780304400000
+            }
+          ]
         },
         "ciAt": 1780306200000,
         "decision": "APPROVED",

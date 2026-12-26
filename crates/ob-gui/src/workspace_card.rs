@@ -3,9 +3,10 @@ use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _}
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{Activity, Card, Face, Priority, StepList, Theme, Token};
+use ob_gui_api::{Activity, Card, CiMark, CiState, Face, Priority, StepList, Theme, Token};
 use ob_state::{Block, Group, Segment, StageGroup, segments};
 
+use crate::ci_view;
 use crate::context_gauge::hot;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
@@ -50,6 +51,7 @@ pub(crate) struct CardLook {
     bar: Vec<(StageGroup, Segment)>,
     /// Stands in for the bar.
     steps: Option<StepList>,
+    ci: Option<CiMark>,
     /// Shown on the plate instead of a state.
     attaching: bool,
 }
@@ -149,6 +151,7 @@ impl CardLook {
                 .filter(|_| face.steps.is_none())
                 .map_or_else(Vec::new, |progress| segments(&progress.cells)),
             steps: face.steps.clone(),
+            ci: CiMark::of_claims(&card.claims),
             attaching: false,
         }
     }
@@ -174,6 +177,7 @@ impl CardLook {
             ask: None,
             bar: Vec::new(),
             steps: None,
+            ci: None,
             attaching: true,
             ..Self::of(card)
         }
@@ -258,6 +262,7 @@ fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
                 .as_ref()
                 .map(|steps| step_meter(steps, line(group, Token::InkMuted, theme), theme)),
         )
+        .children(look.ci.map(|mark| ci_view::mark(mark, theme)))
 }
 
 /// The meter and its count.
@@ -274,6 +279,20 @@ fn step_meter(steps: &StepList, count: Div, theme: &Theme) -> Div {
                 .typeset(text::CAPTION)
                 .child(steps.count()),
         )
+}
+
+fn ci_words(mark: CiMark) -> String {
+    let state = match mark.state {
+        CiState::Running => "CI running",
+        CiState::Waiting => "waiting on checks",
+        CiState::Passed => "CI passed",
+        CiState::Failed => "CI failed",
+    };
+
+    mark.label().map_or_else(
+        || state.to_owned(),
+        |count| format!("{state}, {count} jobs done"),
+    )
 }
 
 fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> Div {
@@ -313,6 +332,11 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
                 .as_ref()
                 .map(|steps| step_meter(steps, line(Token::InkMuted), theme)),
         )
+        .children(look.ci.map(|mark| {
+            let id = SharedString::from(format!("ci-{ws}"));
+
+            Tooltip::new(id, ci_words(mark), ci_view::mark(mark, theme), theme)
+        }))
         .children(look.tasks.map(|tasks| {
             line(Token::InkMuted)
                 .flex_none()

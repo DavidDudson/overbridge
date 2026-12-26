@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use crate::ci::ClaimJobs;
 use crate::history::History;
 use crate::steps::StepList;
 
@@ -53,6 +54,7 @@ pub struct Claim {
     pub pr: Option<u64>,
     pub ci: Option<Ci>,
     pub failing: Vec<String>,
+    pub jobs: Option<ClaimJobs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

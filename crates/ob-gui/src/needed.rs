@@ -261,6 +261,7 @@ mod tests {
             pr: Some(number),
             ci: None,
             failing: Vec::new(),
+            jobs: None,
         }];
         card.face.progress = Some(Progress {
             cells: Vec::new(),

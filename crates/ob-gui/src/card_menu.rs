@@ -66,6 +66,7 @@ mod tests {
                 pr,
                 ci: None,
                 failing: Vec::new(),
+                jobs: None,
             }],
             iceboxed,
             blocked: false,

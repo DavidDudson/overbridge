@@ -13,6 +13,36 @@
       ],
       "type": "string"
     },
+    "ClaimJobs": {
+      "properties": {
+        "cut": {
+          "description": "The check list was cut short, so the counts are partial.",
+          "type": "boolean"
+        },
+        "done": {
+          "description": "Passed, failed and skipped.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "running": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total",
+        "running"
+      ],
+      "type": "object"
+    },
     "ContextUse": {
       "description": "How full the agent's context window is.",
       "properties": {
@@ -265,6 +295,17 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "jobs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClaimJobs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far the PR's checks are; absent when the PR list does not know it."
         },
         "pr": {
           "format": "uint64",
