@@ -6,7 +6,9 @@ use serde_json::{Map, Value};
 
 use crate::num::num;
 use crate::prices::{Prices, usage_cost};
-use crate::record::{Finding, Record, Review, ReviewOutcome, Reviewer, Severity, WsRecords};
+use crate::record::{
+    Finding, Record, Review, ReviewOutcome, Reviewer, Severity, WsRecords, measured_agents,
+};
 
 /// The panels kept in a window's cached view: the newest.
 const REVIEW_CACHE_PANELS: usize = 300;
@@ -35,6 +37,7 @@ struct Agent {
 
 /// One row per agent, from its `subagent` usage record and its start and stop hooks.
 fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
+    let measured = measured_agents(records);
     let mut relevant: Vec<&Record> = records
         .iter()
         .copied()
@@ -75,6 +78,9 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
                 continue;
             }
             let begun = started.remove(agent);
+            if ch.is_phantom_stop(begun.is_some(), &measured) {
+                continue;
+            }
             let slot = *index.entry(agent).or_insert_with(|| {
                 rows.push(Agent {
                     start: None,
@@ -670,6 +676,17 @@ mod tests {
             got,
             json!([{"ws":"w","record":{"kind":"review","at":100_000,"own":true,"reviewers":[{"name":"a","inScope":true,"found":{"changeRequested":0,"nit":0,"future":0},"kept":{"changeRequested":0,"nit":0,"future":0},"endedAt":99_000,"tokens":10,"queueMs":0}],"skipped":[],"trigger":"ship-pr","startedAt":80_000,"wallMs":20_000,"derived":true}}])
         );
+    }
+
+    #[test]
+    fn a_phantom_stop_is_not_an_agent_to_pair_a_reviewer_with() {
+        let owned = records(&[
+            r#"{"kind":"claude","at":100,"event":"SubagentStop","agent":"real","atype":"general-purpose"}"#,
+            r#"{"kind":"claude","at":101,"event":"SubagentStop","agent":"phantom"}"#,
+        ]);
+        let refs: Vec<&Record> = owned.iter().collect();
+        let ends: Vec<f64> = fold_agents(&refs, None).iter().map(|row| row.end).collect();
+        assert_eq!(ends, [100.0]);
     }
 
     #[test]

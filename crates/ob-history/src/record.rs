@@ -3,7 +3,7 @@
 //! Every field a view reads is typed; an unknown field is ignored. A line of an unknown `kind`, or without a numeric `at`, is not a record
 //! (`store::read_all` drops it).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use ob_proto::gui::TaskCounts;
 use serde::Deserialize;
@@ -181,6 +181,32 @@ pub struct Context {
     pub calls: Vec<ContextCall>,
     #[serde(default)]
     pub loads: Vec<ContextLoad>,
+}
+
+impl Claude {
+    /// A `SubagentStop` that no run stands behind: no type, no start and no usage record. It is not counted.
+    pub(crate) fn is_phantom_stop(&self, started: bool, measured: &HashSet<&str>) -> bool {
+        !started
+            && self.atype.as_deref().is_none_or(str::is_empty)
+            && self
+                .agent
+                .as_deref()
+                .is_none_or(|agent| !measured.contains(agent))
+    }
+}
+
+/// The agents that have a usage record.
+pub(crate) fn measured_agents<'a>(records: &[&'a Record]) -> HashSet<&'a str> {
+    records
+        .iter()
+        .filter_map(|rec| {
+            if let Record::Subagent(sub) = *rec {
+                Some(sub.agent.as_str())
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Deserialize)]

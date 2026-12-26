@@ -3,13 +3,13 @@
 //! The `stage` records split a workspace's history into spans; each turn, check run and subagent counts
 //! against the span it started in.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
 use crate::num::num;
 use crate::prices::{Prices, usage_cost};
-use crate::record::{Check, Claude, Record, Subagent, Usage};
+use crate::record::{Check, Claude, Record, Subagent, Usage, measured_agents};
 use crate::summary::check_failed;
 
 /// Before the first `stage` record, the stage is not known.
@@ -186,6 +186,7 @@ struct Folder<'a> {
     turns: Vec<Turn<'a>>,
     subs: Vec<Sub<'a>>,
     started: HashMap<&'a str, f64>,
+    measured: HashSet<&'a str>,
     open: HashMap<&'a str, (f64, &'a str)>,
     turn_start: Option<f64>,
     last_stop: Option<f64>,
@@ -242,6 +243,9 @@ impl<'a> Folder<'a> {
             return;
         };
         let begun = self.started.remove(agent);
+        if ch.is_phantom_stop(begun.is_some(), &self.measured) {
+            return;
+        }
         if let (Some(row), Some(at)) = (self.sub_row(agent, ch.at), begun) {
             row.start = Some(at);
         }
@@ -367,6 +371,7 @@ pub(crate) fn fold<'a>(
         turns: Vec::new(),
         subs: Vec::new(),
         started: HashMap::new(),
+        measured: measured_agents(records),
         open: HashMap::new(),
         turn_start: None,
         last_stop: None,
@@ -797,7 +802,8 @@ mod tests {
         let rec = records(&[
             r#"{"kind":"claude","at":10,"event":"SubagentStart","agent":"x"}"#,
             r#"{"kind":"claude","at":20,"event":"SubagentStop","agent":"x"}"#,
-            r#"{"kind":"claude","at":30,"event":"SubagentStop","agent":"y"}"#,
+            r#"{"kind":"claude","at":30,"event":"SubagentStop","agent":"y","atype":"Explore"}"#,
+            r#"{"kind":"claude","at":40,"event":"SubagentStop","agent":"z"}"#,
             r#"{"kind":"stage","at":15,"stage":"plan"}"#,
         ]);
         let refs: Vec<&Record> = rec.iter().collect();
