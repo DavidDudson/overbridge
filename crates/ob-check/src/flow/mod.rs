@@ -977,6 +977,7 @@ fn record_reuse(meta: &Path, target: &Target, command: &str, outcome: ReuseOutco
             u64::try_from(at).unwrap_or_default(),
         );
     }
+    crate::outcome_facts::reused(meta, target, command, outcome, at);
     // best effort, as a run's record: the exit code never depends on the history
     drop(record::append_reuse(
         &meta.join("history"),

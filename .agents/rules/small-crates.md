@@ -20,6 +20,7 @@ paths:
 - Keep both crates core: each carries its `clippy.core.toml` copy.
 
 - Write shared files only through `ob-fs`: no `fs::rename` outside it (`rg 'fs::rename\(' crates` finds only `ob-fs`). A crate that writes a shared file depends on `ob-fs`.
+- Each tool writes its own section of the outcome record (`ob_fs::outcome`) as its step finishes: best effort, redacted by the writer, within the module's bounds, and never copied into history, stats or perf. An absent section reads as not recorded.
 - Keep `ob-fs` byte-compatible with the files an earlier release wrote, because old and new processes can write one file at once.
 - Lock: `create_new` on `<meta>/state.lock`, stale after 60 s by mtime, retried every 50 ms for 15 s. Inject the clock and sleep through `Pace` so tests never wait.
 - Name temp files `<path>.<n>.<pid>.tmp`: the reaper reads the last segment as the pid, and the counter keeps unlocked writers apart. Use `write_atomic_mode` for 0600 files so they are never wider. Use `move_path` for moves.

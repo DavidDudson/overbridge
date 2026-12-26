@@ -13,6 +13,7 @@ mod flow_heavy;
 mod flow_view;
 mod graph;
 mod nx_profile;
+mod outcome_facts;
 mod progress_facts;
 mod shell_cmd;
 mod worklist_facts;

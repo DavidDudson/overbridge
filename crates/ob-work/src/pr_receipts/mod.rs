@@ -7,6 +7,7 @@
 pub(crate) mod evidence;
 pub(crate) mod html;
 pub(crate) mod manifest;
+mod record;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -54,6 +55,7 @@ struct Words<'args> {
 struct Target {
     slug: String,
     pr: u64,
+    branch: Option<String>,
 }
 
 fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
@@ -119,7 +121,22 @@ fn target(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>) -> Result<Tar
         return Err(Refusal(format!("{ws} does not claim {slug}#{pr}")));
     }
 
-    Ok(Target { slug, pr })
+    // another layer's receipts belong to its head branch; unknown reads as no branch, never the claimed one
+    let branch = words
+        .pr
+        .filter(|&other| claim.2 != Some(other))
+        .map(|other| {
+            let path = format!("repos/{slug}/pulls/{other}");
+            let out = host.gh(&["api", &path, "--jq", ".head.ref"]);
+
+            if out.ok {
+                out.stdout.trim().to_owned()
+            } else {
+                String::new()
+            }
+        });
+
+    Ok(Target { slug, pr, branch })
 }
 
 /// `pr-artifacts` of the repo's config: its own file under the root layers.
@@ -371,7 +388,7 @@ fn deliver(
     host: &dyn Host,
     ws: &str,
     words: &Words<'_>,
-    at: &Target,
+    (at, now_ms): (&Target, u64),
 ) -> Result<String, Refusal> {
     if !enabled(env, ws, words.repo, &at.slug)? {
         return Err(Refusal(format!(
@@ -380,6 +397,8 @@ fn deliver(
         )));
     }
     let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
+    let layer = (ws, words.repo, at.branch.as_deref());
+    record::keep(env, layer, (&folder, &manifest), None, now_ms);
     let sections = checked(&folder, &manifest)?;
 
     if sections.is_empty() {
@@ -390,7 +409,10 @@ fn deliver(
     std::fs::create_dir_all(&scratch)
         .map_err(|why| Refusal(format!("the scratch folder cannot be made: {why}")))?;
 
-    publish(host, at, &sections, &scratch)
+    let url = publish(host, at, &sections, &scratch)?;
+
+    record::keep(env, layer, (&folder, &manifest), Some(&url), now_ms);
+    Ok(url)
 }
 
 fn contents<'doc>(
@@ -451,8 +473,15 @@ fn refuse(gaps: &[String]) -> Result<(), Refusal> {
 }
 
 /// `--check`: no gaps and every file is usable.
-fn check(env: &Env, ws: &str, words: &Words<'_>) -> Result<String, Refusal> {
+fn check(env: &Env, ws: &str, words: &Words<'_>, now_ms: u64) -> Result<String, Refusal> {
     let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
+
+    // a check of another layer cannot name its branch; publishing records it
+    if words.pr.is_none() {
+        let layer = (ws, words.repo, None);
+
+        record::keep(env, layer, (&folder, &manifest), None, now_ms);
+    }
     let sections = checked(&folder, &manifest)?;
     let count = sections.len();
     let benchmarks: Vec<_> = sections
@@ -483,7 +512,7 @@ fn post(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>, io: &mut Io<'_>
         action: "pr-receipts",
     };
     let outcome = target(env, host, ws, words)
-        .and_then(|at| deliver(env, host, ws, words, &at).map(|url| (at, url)));
+        .and_then(|at| deliver(env, host, ws, words, (&at, io.now_ms)).map(|url| (at, url)));
     let (subject, ok, detail) = match &outcome {
         Ok((at, url)) => (format!("{}#{}", at.slug, at.pr), true, url.clone()),
         Err(Refusal(why)) => (words.repo.to_owned(), false, why.clone()),
@@ -533,7 +562,7 @@ fn execute(env: &Env, host: &dyn Host, ws: &str, args: &[&str], io: &mut Io<'_>)
         return exit;
     }
     note(env, ws, &words, io.now_ms, false);
-    match check(env, ws, &words) {
+    match check(env, ws, &words, io.now_ms) {
         Ok(said) => {
             drop(writeln!(io.out, "{said}"));
             Exit::Code(0)
