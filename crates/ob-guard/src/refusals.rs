@@ -193,6 +193,10 @@ fn longest_sleep(view: &str) -> f64 {
         })
 }
 
+pub(crate) fn runs_check(view: &str) -> bool {
+    is_match(&CHECK, view)
+}
+
 /// `view` is the command as `shellView` shows it.
 pub(crate) fn check_wait_refusal(view: &str, background: bool) -> Option<&'static str> {
     let runs_check = is_match(&CHECK, view);

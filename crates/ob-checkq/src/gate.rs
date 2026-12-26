@@ -1,5 +1,6 @@
 //! Whether a ticket may start now.
 
+use crate::estimate::Estimate;
 use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};
 
 /// What holds a ticket back, or `Start`.
@@ -31,6 +32,8 @@ pub struct Settings {
     pub load_settle_ms: u64,
     /// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue (`checkq.queue.skip-min-runs`).
     pub skip_min_runs: usize,
+    /// `skip_queue_seconds` for heavy checks, from the root config only; 0 queues them all.
+    pub heavy_skip_queue_seconds: u64,
     pub heavy_memory_floor_bytes: u64,
 }
 
@@ -144,6 +147,43 @@ pub fn skips_queue(estimate: Option<(u64, usize)>, settings: &Settings) -> bool 
     })
 }
 
+/// The run time under which a heavy check may skip the queue, in milliseconds; a repo file cannot raise it.
+fn heavy_skip_limit_ms(settings: &Settings) -> u64 {
+    settings
+        .skip_queue_seconds
+        .min(settings.heavy_skip_queue_seconds)
+        .saturating_mul(1_000)
+}
+
+/// Whether a heavy run this long rules its command out of the skip; never while the skip is off.
+#[must_use]
+pub fn loses_heavy_skip(ran_ms: u64, settings: &Settings) -> bool {
+    let limit = heavy_skip_limit_ms(settings);
+
+    limit > 0 && ran_ms >= limit
+}
+
+/// Whether a heavy check starts past the queue, even with the heavy slot full.
+///
+/// A heavy command is bimodal (cached or a full compile), so every kept run must be quick. At most one
+/// run over `heavy-max-parallel` starts this way, and never under the memory floor.
+#[must_use]
+pub fn heavy_skips_queue(
+    past: Option<Estimate>,
+    me: &Ticket,
+    live: &[Ticket],
+    settings: &Settings,
+    machine: &Machine,
+) -> bool {
+    let running: Vec<&Ticket> = live.iter().filter(|run| run.is_running()).collect();
+    let heavy = running.iter().filter(|run| run.is_heavy()).count();
+
+    past.is_some_and(|past| {
+        past.runs >= settings.skip_min_runs && past.max_ms < heavy_skip_limit_ms(settings)
+    }) && (settings.heavy_max_parallel == 0 || heavy <= settings.heavy_max_parallel)
+        && (running.is_empty() || !is_memory_short(me, &running, settings, machine))
+}
+
 /// Whether `me` may start now, given the live queue, or what holds it back.
 #[must_use]
 pub fn decide(
@@ -237,6 +277,7 @@ mod tests {
             load_settle_ms: 60_000,
             heavy_memory_floor_bytes: 0,
             skip_min_runs: 3,
+            heavy_skip_queue_seconds: 5,
         }
     }
 
@@ -567,5 +608,78 @@ mod tests {
         assert!(!skips_queue(Some((4_999, 2)), &text));
         assert!(!skips_queue(Some((5_000, 9)), &text));
         assert!(!skips_queue(None, &text));
+    }
+
+    #[rstest]
+    #[case::quick((3, 900), 1, 5, 10_000, true)]
+    #[case::too_few_runs((2, 900), 1, 5, 10_000, false)]
+    #[case::one_slow_run((9, 60_000), 1, 5, 10_000, false)]
+    #[case::turned_off((3, 900), 1, 0, 10_000, false)]
+    #[case::one_over_the_cap_already((3, 900), 2, 5, 10_000, false)]
+    #[case::peak_under_the_floor((3, 900), 1, 5, 1_400, false)]
+    fn a_heavy_check_skips_the_queue(
+        #[case] (runs, max_ms): (usize, u64),
+        #[case] heavy_running: usize,
+        #[case] heavy_seconds: u64,
+        #[case] available: u64,
+        #[case] skips: bool,
+    ) {
+        let settings = Settings {
+            heavy_max_parallel: 1,
+            heavy_skip_queue_seconds: heavy_seconds,
+            heavy_memory_floor_bytes: 1_000,
+            ..settings()
+        };
+        let me = Ticket {
+            peak_bytes: Some(500),
+            ..item(1, 1, Kind::WaitingHeavy)
+        };
+        let live: Vec<Ticket> = (2..)
+            .take(heavy_running)
+            .map(|pid| item(pid, 2, Kind::RunningHeavy))
+            .collect();
+        let machine = Machine {
+            memory_available_bytes: Some(available),
+            ..IDLE
+        };
+        let past = Some(Estimate {
+            run_ms: 800,
+            runs,
+            max_ms,
+        });
+
+        assert_eq!(
+            heavy_skips_queue(past, &me, &live, &settings, &machine),
+            skips
+        );
+    }
+
+    #[rstest]
+    #[case::quick(5, 4_999, false)]
+    #[case::slow(5, 5_000, true)]
+    #[case::turned_off(0, 60_000, false)]
+    fn a_slow_heavy_run_loses_the_skip(
+        #[case] limit: u64,
+        #[case] ran_ms: u64,
+        #[case] lost: bool,
+    ) {
+        let cfg = Settings {
+            heavy_skip_queue_seconds: limit,
+            skip_queue_seconds: 10,
+            ..settings()
+        };
+
+        assert_eq!(loses_heavy_skip(ran_ms, &cfg), lost);
+    }
+
+    #[test]
+    fn a_heavy_check_without_history_queues() {
+        assert!(!heavy_skips_queue(
+            None,
+            &item(1, 1, Kind::WaitingHeavy),
+            &[],
+            &settings(),
+            &IDLE
+        ));
     }
 }

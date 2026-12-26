@@ -33,7 +33,7 @@ Each repo can carry an `overbridge.yml` (work-item provider, apps, check command
 
 - The `check-queue` key sets the CPU and load limits (`max-cpu-percent`, `max-load-percent`), `max-parallel`, `skip-queue-seconds`, `bin-dirs`, `stall-seconds` and `wait-seconds`.
 - The time limit `timeout-seconds` (default 120) is set only in the root `config.yml`. A repo file's value is ignored, and `--timeout-seconds` can only lower it.
-- A check whose own last passing runs took under `skip-queue-seconds` (default 10) starts at once.
+- A check whose own last passing runs took under `skip-queue-seconds` (default 10) starts at once. A heavy check needs every kept run that quick.
 - A check that passed on the same content is not rerun.
 - A check that failed on the same content within the last 10 minutes is replayed, not rerun. The result says `unchanged since last run` and gives the last lines of its output. Fix the code and rerun. If the cause is outside the tree (an install, a service, a flaky test), pass `--fresh`.
 - `--force` skips both caches.
