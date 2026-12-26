@@ -2081,6 +2081,10 @@
                 "rebase": {
                   "type": "boolean",
                   "description": "Rebase, whatever sync.strategy says [boolean, e.g. true]"
+                },
+                "check": {
+                  "type": "boolean",
+                  "description": "Only report onlyMine, staleBase and safeToForce; changes no branch [boolean, e.g. true]"
                 }
               },
               "required": [],

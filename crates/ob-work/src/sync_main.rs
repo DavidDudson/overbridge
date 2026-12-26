@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::git::{Out, run_out};
 use crate::{Exit, Io};
 
-const USAGE: &str = "usage: overbridge sync-main [--merge | --rebase]";
+const USAGE: &str = "usage: overbridge sync-main [--merge | --rebase] [--check]";
 
 /// Git in one folder, and the two facts about the branch that are not git's.
 pub(crate) trait Repo {
@@ -27,6 +27,7 @@ pub(crate) trait Repo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Status {
+    Checked,
     Current,
     Merged,
     Rebased,
@@ -37,12 +38,112 @@ enum Status {
 impl Status {
     const fn word(self) -> &'static str {
         match self {
+            Self::Checked => "checked",
             Self::Current => "current",
             Self::Merged => "merged",
             Self::Rebased => "rebased",
             Self::Conflict => "conflict",
             Self::Refused => "refused",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Ask {
+    rebase: bool,
+    configured_rebase: bool,
+    check: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Facts {
+    only_mine: bool,
+    stale_base: bool,
+    safe_to_force: bool,
+    old_base_tip: Option<String>,
+}
+
+impl Facts {
+    fn write(&self, out: &mut Map<String, Value>) {
+        out.insert("onlyMine".to_owned(), self.only_mine.into());
+        out.insert("staleBase".to_owned(), self.stale_base.into());
+        out.insert("safeToForce".to_owned(), self.safe_to_force.into());
+
+        if let Some(tip) = &self.old_base_tip {
+            out.insert("oldBaseTip".to_owned(), tip.clone().into());
+        }
+    }
+}
+
+fn remote_tip(repo: &dyn Repo, branch: &str) -> Option<Option<String>> {
+    let name = format!("refs/heads/{branch}");
+    let listed = repo.git(&["ls-remote", "--heads", "origin", &name]);
+
+    if !listed.ok {
+        return None;
+    }
+
+    if listed.stdout.is_empty() {
+        return Some(None);
+    }
+
+    if !repo.git(&["fetch", "origin", branch]).ok {
+        return None;
+    }
+    let tracking = format!("refs/remotes/origin/{branch}");
+    let tip = repo.git(&["rev-parse", "--verify", &tracking]);
+
+    tip.ok.then_some(Some(tip.stdout))
+}
+
+fn only_mine(repo: &dyn Repo, email: &str, origin: &str, tip: Option<&str>) -> bool {
+    let Some(tip) = tip else { return true };
+    let log = repo.git(&["log", "--format=%ae", &format!("{origin}..{tip}")]);
+
+    !email.is_empty() && log.ok && log.stdout.lines().all(|author| author == email)
+}
+
+fn old_base(repo: &dyn Repo, email: &str, origin: &str) -> Option<Option<String>> {
+    let range = format!("{origin}..HEAD");
+    let log = repo.git(&[
+        "log",
+        "--reverse",
+        "--topo-order",
+        "--first-parent",
+        "--format=%H %ae",
+        &range,
+    ]);
+
+    if !log.ok || email.is_empty() {
+        return None;
+    }
+
+    Some(
+        log.stdout
+            .lines()
+            .map_while(|line| line.split_once(' ').filter(|(_, author)| *author != email))
+            .last()
+            .map(|(sha, _)| sha.to_owned()),
+    )
+}
+
+fn facts(repo: &dyn Repo, branch: &str, origin: &str, configured_rebase: bool) -> Facts {
+    let email = repo.git(&["config", "user.email"]).stdout;
+    let remote = remote_tip(repo, branch);
+    let base = old_base(repo, &email, origin);
+    let mine = remote
+        .as_ref()
+        .is_some_and(|tip| only_mine(repo, &email, origin, tip.as_deref()));
+    let replayed = remote.as_ref().is_some_and(|tip| {
+        tip.as_deref()
+            .is_none_or(|tip| repo.git(&["merge-base", "--is-ancestor", tip, "HEAD"]).ok)
+    });
+
+    Facts {
+        only_mine: mine,
+        stale_base: matches!(base, Some(Some(_))),
+        safe_to_force: configured_rebase && mine && replayed && base == Some(None),
+        old_base_tip: base.flatten(),
     }
 }
 
@@ -55,6 +156,7 @@ pub(crate) struct Sync {
     behind: Option<u64>,
     backup: Option<String>,
     files: Option<Vec<String>>,
+    facts: Facts,
 }
 
 impl Sync {
@@ -66,6 +168,7 @@ impl Sync {
             behind: None,
             backup: None,
             files: None,
+            facts: Facts::default(),
         }
     }
 
@@ -101,6 +204,7 @@ impl Sync {
         if let Some(files) = &self.files {
             out.insert("files".to_owned(), files.clone().into());
         }
+        self.facts.write(&mut out);
 
         Value::Object(out)
     }
@@ -139,7 +243,7 @@ fn refusal(repo: &dyn Repo, branch: &str, default_branch: &str) -> Option<String
     })
 }
 
-pub(crate) fn sync(repo: &dyn Repo, default_branch: &str, rebase: bool) -> Sync {
+pub(crate) fn sync(repo: &dyn Repo, default_branch: &str, ask: Ask) -> Sync {
     let refuse = |reason: String| Sync::refused(default_branch, reason, None);
     let branch = repo.git(&["branch", "--show-current"]).stdout;
 
@@ -160,13 +264,29 @@ pub(crate) fn sync(repo: &dyn Repo, default_branch: &str, rebase: bool) -> Sync 
         .stdout
         .parse()
         .unwrap_or(0);
+    let facts = facts(repo, &branch, &origin, ask.configured_rebase);
+    let status = match (ask.check, behind) {
+        (true, _) => Some(Status::Checked),
+        (false, 0) => Some(Status::Current),
+        (false, _) => None,
+    };
 
-    if behind == 0 {
+    if let Some(status) = status {
         return Sync {
-            behind: Some(0),
-            ..Sync::new(Status::Current, default_branch)
+            behind: Some(behind),
+            facts,
+            ..Sync::new(status, default_branch)
         };
     }
+
+    Sync {
+        facts,
+        ..apply(repo, default_branch, &branch, behind, ask.rebase)
+    }
+}
+
+fn apply(repo: &dyn Repo, default_branch: &str, branch: &str, behind: u64, rebase: bool) -> Sync {
+    let origin = format!("origin/{default_branch}");
     let mut done = Sync {
         behind: Some(behind),
         ..Sync::new(
@@ -290,7 +410,9 @@ fn configured_rebase(
 
 /// `sync-main` with its arguments after the command word.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let asked_rebase = match args {
+    let check = args.contains(&"--check");
+    let words: Vec<&str> = args.iter().copied().filter(|arg| *arg != "--check").collect();
+    let asked_rebase = match words.as_slice() {
         [] => None,
         ["--merge"] => Some(false),
         ["--rebase"] => Some(true),
@@ -342,14 +464,18 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             .as_deref()
             .and_then(|name| ob_cli::repos::owner_of(env, layers, name).flatten())
     };
-    let rebase = match asked_rebase.map_or_else(
-        || configured_rebase(&env.root, dir, repo_name.as_deref(), owner_of),
-        Ok,
-    ) {
+    let configured = configured_rebase(&env.root, dir, repo_name.as_deref(), owner_of);
+    let configured_rebase = matches!(configured, Ok(true));
+    let rebase = match asked_rebase.map_or(configured, Ok) {
         Ok(rebase) => rebase,
         Err(error) => return refuse(io, &error.to_string()),
     };
-    let result = sync(&tree, &base_branch, rebase);
+    let ask = Ask {
+        rebase,
+        configured_rebase,
+        check,
+    };
+    let result = sync(&tree, &base_branch, ask);
 
     writeln!(io.out, "{}", result.json()).unwrap_or_default();
 
@@ -436,7 +562,29 @@ mod tests {
         }
 
         fn sync(&self, rebase: bool) -> Value {
-            sync(self, "main", rebase).json()
+            let ask = Ask {
+                rebase,
+                configured_rebase: rebase,
+                check: false,
+            };
+
+            sync(self, "main", ask).json()
+        }
+
+        fn checked(&self) -> Value {
+            let ask = Ask {
+                rebase: true,
+                configured_rebase: true,
+                check: true,
+            };
+
+            sync(self, "main", ask).json()
+        }
+
+        fn commit_as(&self, dir: &Path, file: &str, author: &str) {
+            std::fs::write(dir.join(file), file).unwrap();
+            git(dir, &["add", "-A"]);
+            git(dir, &["commit", "-q", "-m", file, "--author", author]);
         }
     }
 
@@ -492,7 +640,7 @@ mod tests {
     fn nothing_new_on_the_default_branch_is_current() {
         assert_eq!(
             World::new(0).sync(false),
-            json(r#"{"status":"current","defaultBranch":"main","behind":0}"#)
+            json(r#"{"status":"current","defaultBranch":"main","behind":0,"onlyMine":true,"staleBase":false,"safeToForce":false}"#)
         );
     }
 
@@ -503,7 +651,7 @@ mod tests {
 
         assert_eq!(
             world.sync(false),
-            json(r#"{"status":"merged","defaultBranch":"main","behind":1}"#)
+            json(r#"{"status":"merged","defaultBranch":"main","behind":1,"onlyMine":true,"staleBase":false,"safeToForce":false}"#)
         );
         assert_eq!(
             world
@@ -527,7 +675,7 @@ mod tests {
         assert_eq!(
             world.sync(true),
             json(
-                r#"{"status":"rebased","defaultBranch":"main","behind":1,"backup":"feat/x-pre-rebase-backup"}"#
+                r#"{"status":"rebased","defaultBranch":"main","behind":1,"backup":"feat/x-pre-rebase-backup","onlyMine":true,"staleBase":false,"safeToForce":true}"#
             )
         );
         assert_eq!(
@@ -551,13 +699,13 @@ mod tests {
         assert_eq!(
             world.sync(false),
             json(
-                r#"{"status":"conflict","defaultBranch":"main","behind":1,"files":["shared.txt"]}"#
+                r#"{"status":"conflict","defaultBranch":"main","behind":1,"files":["shared.txt"],"onlyMine":true,"staleBase":false,"safeToForce":false}"#
             )
         );
         assert_eq!(
             world.sync(false),
             json(
-                r#"{"status":"refused","defaultBranch":"main","reason":"a merge or rebase is already in progress. Finish or abort it first"}"#
+                r#"{"status":"refused","defaultBranch":"main","reason":"a merge or rebase is already in progress. Finish or abort it first","onlyMine":false,"staleBase":false,"safeToForce":false}"#
             )
         );
     }
@@ -571,9 +719,55 @@ mod tests {
         assert_eq!(
             world.sync(true),
             json(
-                r#"{"status":"conflict","defaultBranch":"main","behind":1,"backup":"feat/x-pre-rebase-backup","files":["shared.txt"]}"#
+                r#"{"status":"conflict","defaultBranch":"main","behind":1,"backup":"feat/x-pre-rebase-backup","files":["shared.txt"],"onlyMine":true,"staleBase":false,"safeToForce":true}"#
             )
         );
+    }
+
+    fn flags(value: &Value) -> [bool; 3] {
+        ["onlyMine", "staleBase", "safeToForce"].map(|key| value[key].as_bool().unwrap())
+    }
+
+    #[test]
+    fn a_pushed_branch_of_ones_own_is_safe_to_force_until_someone_else_pushes() {
+        let world = World::new(0);
+        git(&world.work, &["push", "-q", "origin", "feat/x"]);
+
+        assert_eq!(flags(&world.checked()), [true, false, true]);
+
+        git(&world.other, &["fetch", "-q", "origin"]);
+        git(&world.other, &["checkout", "-q", "feat/x"]);
+        world.commit_as(&world.other, "theirs.txt", "o <o@x>");
+        git(&world.other, &["push", "-q", "origin", "feat/x"]);
+
+        assert_eq!(flags(&world.checked()), [false, false, false]);
+    }
+
+    #[test]
+    fn another_persons_commit_under_ones_own_is_a_stale_base() {
+        let world = World::new(0);
+        git(&world.work, &["checkout", "-q", "-B", "feat/x", "main"]);
+        world.commit_as(&world.work, "theirs.txt", "o <o@x>");
+        let theirs = world.git(&["rev-parse", "HEAD"]).stdout;
+        commit(&world.work, "mine.txt", "mine\n");
+
+        let checked = world.checked();
+
+        assert_eq!(flags(&checked), [true, true, false]);
+        assert_eq!(checked["oldBaseTip"], Value::from(theirs));
+    }
+
+    #[test]
+    fn an_unknown_author_or_an_unreachable_origin_is_never_safe() {
+        let nameless = World::new(0);
+        git(&nameless.work, &["push", "-q", "origin", "feat/x"]);
+        git(&nameless.work, &["config", "user.email", ""]);
+        let cut_off = World::new(0);
+
+        assert_eq!(flags(&nameless.checked()), [false, false, false]);
+        assert_eq!(remote_tip(&cut_off, "feat/x"), Some(None));
+        git(&cut_off.work, &["remote", "set-url", "origin", "/nonexistent"]);
+        assert_eq!(remote_tip(&cut_off, "feat/x"), None);
     }
 
     #[test]

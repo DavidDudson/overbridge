@@ -2211,6 +2211,11 @@
           "name": "rebase",
           "description": "Rebase, whatever sync.strategy says",
           "type": "boolean"
+        },
+        {
+          "name": "check",
+          "description": "Only report onlyMine, staleBase and safeToForce; changes no branch",
+          "type": "boolean"
         }
       ],
       "readOnly": false,
