@@ -35,6 +35,7 @@ paths:
 - Skip a review workspace (`WorkspaceState.review`) in the merge sweep, Cleanup and the watch.
 - Word a failed send in Rust. Never rerun a send, since it could post twice.
 - Write `review-held` files two-space JSON, 0600, atomic.
+- Give every reviewer the plan chose a `reason` in the panel record when it has no result. A skill that leaves one out writes its result stub.
 - Replay review output from the goldens in `crates/ob-work/tests/golden/` and keep them in step with the Rust rule.
 
 - Give a new audited command an action in `AuditAction` (`crates/ob-proto/src/history/ops.rs`), a refusal test, and a line in the README and the workspace skill.

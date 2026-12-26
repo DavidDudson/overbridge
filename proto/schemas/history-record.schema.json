@@ -1632,6 +1632,13 @@
             "null"
           ]
         },
+        "reason": {
+          "description": "Why the reviewer has no result, or was skipped.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "startedAt": {
           "format": "uint64",
           "minimum": 0,
