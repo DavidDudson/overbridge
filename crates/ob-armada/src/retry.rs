@@ -8,8 +8,17 @@ const MAX_DELAY_MIN: u64 = 30;
 /// Failed tries after which someone is told, though it goes on being retried.
 const TELL_AFTER: u32 = 5;
 
+/// Words of a start failure that will not pass on its own, whatever else it says.
+const PERMANENT: [&str; 5] = [
+    "http 401",
+    "bad credentials",
+    "http 403: resource not accessible",
+    "permission denied",
+    "repository not found",
+];
+
 /// Words of a start failure that may pass on its own.
-const TRANSIENT: [&str; 10] = [
+const TRANSIENT: [&str; 18] = [
     "could not read from ",
     "rate limit",
     "could not resolve host",
@@ -18,8 +27,16 @@ const TRANSIENT: [&str; 10] = [
     "connection refused",
     "timed out",
     "tls handshake",
+    "http 500",
     "http 502",
     "http 503",
+    "http 504",
+    "returned error: 5",
+    "error connecting to",
+    "i/o timeout",
+    "hung up",
+    "early eof",
+    "network is unreachable",
 ];
 
 /// An item that keeps others waiting and that nobody was told of.
@@ -32,7 +49,9 @@ pub struct Stuck {
 fn transient(why: &str) -> bool {
     let lower = why.to_ascii_lowercase();
 
-    TRANSIENT.iter().any(|mark| lower.contains(mark))
+    let says = |marks: &[&str]| marks.iter().any(|mark| lower.contains(mark));
+
+    !says(&PERMANENT) && says(&TRANSIENT)
 }
 
 /// Record that `item` could not be started at `now_ms`: a passing failure leaves it pending until its backoff
@@ -78,13 +97,17 @@ fn waiting_on<'armada>(armada: &'armada Armada, key: &str) -> Vec<&'armada str> 
     found.iter().map(|item| item.id.as_str()).collect()
 }
 
-/// The stuck items to tell of now, marked as told. An item that is no longer stuck may be told of again.
+/// The stuck items to tell of now, marked as told. One whose state changes, or that gets unstuck, is told of again.
 pub fn stuck(armada: &mut Armada) -> Vec<Stuck> {
-    let is_stuck = |item: &Item| item.status == Status::Stalled || item.tries >= TELL_AFTER;
+    let is_stuck = |item: &Item| match item.status {
+        Status::Stalled => true,
+        Status::Pending => item.tries >= TELL_AFTER,
+        Status::Running | Status::PrOpen | Status::Merged | Status::Dropped => false,
+    };
     let found: Vec<Stuck> = armada
         .items
         .iter()
-        .filter(|item| is_stuck(item) && !item.told)
+        .filter(|item| is_stuck(item) && item.told != Some(item.status))
         .filter_map(|item| {
             let key = item.key();
             let waiting = waiting_on(armada, &key);
@@ -111,7 +134,11 @@ pub fn stuck(armada: &mut Armada) -> Vec<Stuck> {
     for item in &mut armada.items {
         let told_now = found.iter().any(|stuck| stuck.key == item.key());
 
-        item.told = is_stuck(item) && (item.told || told_now);
+        item.told = if told_now {
+            Some(item.status)
+        } else {
+            item.told.filter(|_| is_stuck(item))
+        };
     }
 
     found
@@ -134,6 +161,17 @@ mod tests {
     )]
     #[case::rate_limit("API rate limit exceeded", Status::Pending, Some(61_000))]
     #[case::child_timeout("overbridge timed out after 600s", Status::Pending, Some(61_000))]
+    #[case::network("The requested URL returned error: 500", Status::Pending, Some(61_000))]
+    #[case::bad_token(
+        "1: could not read from github: HTTP 401: Bad credentials",
+        Status::Stalled,
+        None
+    )]
+    #[case::ssh_refused(
+        "Permission denied (publickey). Could not read from remote repository.",
+        Status::Stalled,
+        None
+    )]
     #[case::not_found("1: not found in github", Status::Stalled, None)]
     #[case::claimed("claimed by workspace w2", Status::Stalled, None)]
     fn only_a_passing_failure_is_retried(
@@ -175,6 +213,21 @@ mod tests {
             ]
         );
         assert_eq!(stuck(&mut fleet), []);
+    }
+
+    #[test]
+    fn an_item_that_stalls_after_being_retried_is_told_again() {
+        let mut fleet = armada(Mode::Merge, &[("1", &[]), ("2", &["1"])]);
+
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.tries = TELL_AFTER;
+        }
+        assert_eq!(stuck(&mut fleet).len(), 1);
+        if let Some(item) = fleet.item_mut("app#1") {
+            start_failed(item, "claimed by workspace w2", 0);
+        }
+
+        assert_eq!(stuck(&mut fleet).len(), 1);
     }
 
     #[rstest]

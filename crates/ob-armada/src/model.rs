@@ -121,9 +121,9 @@ pub struct Item {
     /// Not started again before this, in ms since the epoch.
     #[serde(skip_serializing_if = "is_default")]
     pub retry_at: Option<u64>,
-    /// Someone was told it is stuck.
+    /// The status someone was told it is stuck in.
     #[serde(skip_serializing_if = "is_default")]
-    pub told: bool,
+    pub told: Option<Status>,
 }
 
 impl Item {

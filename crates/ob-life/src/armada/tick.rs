@@ -664,32 +664,38 @@ fn pass(
 
 /// Tell the orchestrator of each stuck item others wait on; one it could not tell is tried again.
 fn tell_stuck(ctx: &Ctx<'_>, name: &str) -> Result<Vec<String>, Failure> {
-    store::change(ctx, name, |armada| {
-        let lines = stuck(armada)
-            .into_iter()
-            .map(|found| {
-                let tries = armada.item(&found.key).map_or(0, |item| item.tries);
-                let id = format!("armada:{name}:{}:stuck:{}:{tries}", found.key, ctx.now_ms);
-                let once = Once {
-                    id: &id,
-                    category: "message",
-                    priority: 1,
-                    summary: "an armada item is stuck",
-                    body: &found.body,
-                };
+    let found = store::change(ctx, name, |armada| Ok(stuck(armada)))?;
+    // sent after the armada's lock is let go: the inbox takes its own
+    let unsent: Vec<&str> = found
+        .iter()
+        .filter(|one| {
+            let id = format!("armada:{name}:{}:stuck:{}", one.key, ctx.now_ms);
+            let once = Once {
+                id: &id,
+                category: "message",
+                priority: 1,
+                summary: "an armada item is stuck",
+                body: &one.body,
+            };
 
-                if !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace)
-                    && let Some(item) = armada.item_mut(&found.key)
-                {
-                    item.told = false;
-                }
+            !push_once(&ctx.env.meta(), ORCHESTRATOR, &once, &SystemPace)
+        })
+        .map(|one| one.key.as_str())
+        .collect();
 
-                found.body
-            })
-            .collect();
+    if !unsent.is_empty() {
+        store::change(ctx, name, |armada| {
+            armada
+                .items
+                .iter_mut()
+                .filter(|item| unsent.contains(&item.key().as_str()))
+                .for_each(|item| item.told = None);
 
-        Ok(lines)
-    })
+            Ok(())
+        })?;
+    }
+
+    Ok(found.into_iter().map(|one| one.body).collect())
 }
 
 /// One pass over `name`, or every armada; the lines say what was done. Nothing runs beside another pass.
