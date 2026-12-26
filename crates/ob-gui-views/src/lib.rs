@@ -5,6 +5,7 @@
 
 mod bound;
 mod call;
+mod checks_pane;
 mod config;
 mod epic_graph;
 mod epics;
@@ -49,11 +50,12 @@ mod work_table;
 mod worklist;
 
 pub use call::{
-    ActionCall, Verdict, app_call, cleanup_call, icebox_call, kill_call, proposal_decide_call,
-    relaunch_call, review_approve_call, review_dismiss_call, review_send_call, review_toggle_call,
-    rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call, start_call,
-    thaw_call, thaw_prompt_call,
+    ActionCall, Verdict, app_call, check_kill_call, check_move_call, cleanup_call, icebox_call,
+    kill_call, proposal_decide_call, relaunch_call, review_approve_call, review_dismiss_call,
+    review_send_call, review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call,
+    silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
 };
+pub use checks_pane::ChecksPane;
 pub use config::{GuiViewsSection, std_duration};
 pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};

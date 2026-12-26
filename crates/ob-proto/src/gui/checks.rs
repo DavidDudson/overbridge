@@ -1,0 +1,70 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::Figure;
+
+wire_enum! {
+    ViewName {
+        Queue => "queue",
+        Runs => "runs",
+        Bash => "bash",
+        Repl => "repl",
+        Tools => "tools",
+    }
+}
+
+wire_enum! {
+    Tone {
+        Plain => "plain",
+        Ok => "ok",
+        Failed => "failed",
+        Running => "running",
+        Warn => "warn",
+        Muted => "muted",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Column {
+    pub label: String,
+    pub numeric: bool,
+    pub starts_asc: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum SortValue {
+    Number(Figure),
+    Text(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Row {
+    pub key: String,
+    pub cells: Vec<String>,
+    pub sort: Vec<Option<SortValue>>,
+    pub tone: Tone,
+    pub running: bool,
+    pub failed: bool,
+    pub retried: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chars: Option<Figure>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Checks {
+    pub view: ViewName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+    pub columns: Vec<Column>,
+    pub rows: Vec<Row>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault: Option<String>,
+}

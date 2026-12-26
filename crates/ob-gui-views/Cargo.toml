@@ -14,6 +14,7 @@ ob-diffview = { path = "../ob-diffview" }
 ob-gui-api = { path = "../ob-gui-api" }
 ob-proto = { path = "../ob-proto" }
 ob-section = { path = "../ob-section" }
+ob-table = { path = "../ob-table" }
 ob-units = { path = "../ob-units" }
 ob-worklist = { path = "../ob-worklist" }
 schemars.workspace = true

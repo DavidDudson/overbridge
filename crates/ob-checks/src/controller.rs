@@ -9,7 +9,7 @@ use ob_termtext::strip_control;
 
 use crate::{
     CALL_KINDS, CHECK_KINDS, CHECKS_CHROME, CallFilter, CheckRow, ChecksView, FilterKind, Move,
-    MoveError, QueueData, RECENT_WINDOW_MS, RecentCheck, Source, call_columns, call_key,
+    MoveError, QueueData, RECENT_WINDOW_MS, RecentCheck, Source, call_columns, call_key, criteria,
     filter_checks, is_queue_order, queue_columns, recent_columns, recent_key, render_calls,
     render_checks, render_recent,
 };
@@ -140,7 +140,7 @@ impl Controller {
     }
 
     fn apply(&mut self) {
-        let criteria = self.filter.criteria();
+        let criteria = criteria(self.filter);
 
         if let Some(tool) = self.mode.tool() {
             let kept = filtered(&self.raw_calls, &criteria);
