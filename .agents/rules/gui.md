@@ -107,6 +107,7 @@ paths:
 - Keep the app icon drawings in `crates/ob-gui/assets/icons`, one `currentColor` path each. The `gui` package in `flake.nix` maps sizes to drawings; `icon.rs` owns the app id, which the desktop entry must match.
 - Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
 - Copy a terminal selection to the clipboard and primary selection on release or Ctrl-Shift-C, never an empty one. Confirm every copy, OSC 52 too, with the hint inside `TerminalView`, never a notice.
+- Open a terminal link (OSC 8 or a written URL, `ob-terminal`'s `links.rs`) only when its scheme is http or https. Ctrl, Super or Shift with a left click opens it even when the program reads the mouse; a plain click stays the program's.
 - Keep `Notice::Clipboard` copy-only: a program must never read the clipboard.
 - Read a view through `Shell::read_view`, which gates each `ViewKey` to one read in flight and one behind it, or through the worker's queue. Never read on the event thread. A view only one screen shows is sent as `Event::Stale` and read while that screen is open.
 
