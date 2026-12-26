@@ -409,7 +409,7 @@ fn just_refusal(args: &[String], full_suite: &[String]) -> Option<Refusal> {
 fn call_refusal<Source: BuildHasher>(
     call: &Invocation,
     max_projects: usize,
-    full_suite: &[String],
+    full_suite: Option<&[String]>,
     inherited: &HashMap<String, String, Source>,
 ) -> Option<Refusal> {
     let skip = call

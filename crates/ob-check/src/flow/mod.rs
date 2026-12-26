@@ -411,12 +411,7 @@ fn plan(
     io: Io<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<Plan, Exit> {
-    let Io {
-        vars,
-        worklist,
-        from_changed,
-        ..
-    } = io;
+    let Io { worklist, .. } = io;
     let argv = parsed.command.clone();
     let target = args::load(env, located).map_err(|string| stopped(log, string))?;
     let dir = target.dir.to_string_lossy().into_owned();
@@ -450,17 +445,7 @@ fn plan(
         .collect::<Vec<_>>()
         .join(" ");
 
-    // a detached holder reruns a command its parent already let through
-    let held = ob_checkq::hold::parse(vars(HOLD_ENV).as_deref()).is_some();
-
-    scope_check(
-        &target.config,
-        &argv,
-        &command,
-        from_changed || held,
-        vars,
-        log,
-    )?;
+    scope_check(&target.config, &argv, &command, io, log)?;
 
     let heavy = is_heavy(&argv);
     let meta = env.meta();
@@ -528,10 +513,15 @@ fn scope_check(
     config: &Value,
     argv: &[String],
     command: &str,
-    full_allowed: bool,
-    vars: &dyn Fn(&str) -> Option<String>,
+    io: Io<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<(), Exit> {
+    let Io {
+        vars, from_changed, ..
+    } = io;
+    // a detached holder reruns a command its parent already let through
+    let full_allowed = from_changed || ob_checkq::hold::parse(vars(HOLD_ENV).as_deref()).is_some();
+
     let mode = config
         .pointer("/checkScope/mode")
         .and_then(Value::as_str)
