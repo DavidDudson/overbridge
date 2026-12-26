@@ -5940,13 +5940,13 @@ impl Shell {
                 }
             }
             Press::OverChecks => {
-                let Some(top) = self.top.as_mut().filter(|top| !top.checks_open) else {
+                let apps_shown = self.apps.is_shown();
+                let Some(top) = self.top.as_mut().filter(|top| {
+                    !(apps_shown || top.checks_open || top.details_open || top.log.is_some())
+                }) else {
                     return;
                 };
                 top.checks_open = true;
-                top.details_open = false;
-                top.log = None;
-                self.apps.close();
             }
             Press::CloseChecks => {
                 if let Some(top) = self.top.as_mut() {

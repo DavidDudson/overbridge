@@ -57,10 +57,10 @@ pub(crate) fn parse(path: &str, text: &str) -> Option<Workflow> {
 
 /// The job that ran check `check`: a matrix adds ` (…)`, a called workflow adds ` / …`, and a
 /// name holding an expression matches by what comes before it.
-fn job_of<'a>(workflow: &'a Workflow, check: &str) -> Option<&'a Job> {
+fn job_of<'a>(workflow: &'a Workflow, check: &'a str) -> Option<&'a Job> {
     let caller = check.split_once(" / ").map_or(check, |(caller, _)| caller);
-    let bare = caller.split_once(" (").map_or(caller, |(bare, _)| bare);
-    let exact = [caller, bare]
+    let bare = |name: &'a str| name.split_once(" (").map_or(name, |(bare, _)| bare);
+    let exact = [check, bare(check), caller, bare(caller)]
         .into_iter()
         .find_map(|name| workflow.jobs.iter().find(|job| job.name == name));
 
@@ -71,7 +71,7 @@ fn job_of<'a>(workflow: &'a Workflow, check: &str) -> Option<&'a Job> {
             .filter_map(|job| {
                 let (fixed, _) = job.name.split_once("${{")?;
 
-                (!fixed.is_empty() && caller.starts_with(fixed)).then_some((fixed.len(), job))
+                (!fixed.is_empty() && check.starts_with(fixed)).then_some((fixed.len(), job))
             })
             .max_by_key(|(length, _)| *length)
             .map(|(_, job)| job)
@@ -121,6 +121,11 @@ jobs:
   ok:
     name: ci-ok
     needs: [test, rust]
+  gui:
+    name: lint / gui
+    needs: changes
+  report:
+    needs: gui
 ";
 
     #[test]
@@ -132,6 +137,8 @@ jobs:
             ("CI", "rust / gui"),
             ("CI", "ci-ok"),
             ("Other", "changes"),
+            ("CI", "lint / gui"),
+            ("CI", "report"),
         ];
 
         let got = needs(&workflows, &checks);
@@ -144,6 +151,8 @@ jobs:
                 vec!["changes"],
                 vec!["test linux", "rust / gui"],
                 vec![],
+                vec!["changes"],
+                vec!["lint / gui"],
             ]
         );
     }

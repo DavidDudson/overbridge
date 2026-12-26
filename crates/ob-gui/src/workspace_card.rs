@@ -241,7 +241,7 @@ fn line(group: &SharedString, token: Token, theme: &Theme) -> Div {
         .group_hover(group.clone(), move |style| style.text_color(bright))
 }
 
-fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
+fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_1()
@@ -262,7 +262,11 @@ fn compact_body(look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
                 .as_ref()
                 .map(|steps| step_meter(steps, line(group, Token::InkMuted, theme), theme)),
         )
-        .children(look.ci.map(|mark| ci_view::mark(mark, theme)))
+        .children(look.ci.map(|mark| {
+            let id = SharedString::from(format!("ci-{ws}"));
+
+            Tooltip::new(id, ci_words(mark), ci_view::mark(mark, theme), theme)
+        }))
 }
 
 /// The meter and its count.
@@ -382,7 +386,7 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
     let plate = look.plate;
     let attaching = look.attaching;
     let body = if marks.compact {
-        compact_body(&look, &group, theme)
+        compact_body(ws, &look, &group, theme)
     } else {
         full_body(ws, look, &group, theme)
     };
