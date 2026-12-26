@@ -38,6 +38,13 @@ impl HeldPane {
         self.stale = true;
     }
 
+    pub fn changed(&mut self, ws: &str) -> bool {
+        let shown = self.ws.as_deref() == Some(ws);
+        self.stale |= shown;
+
+        shown
+    }
+
     pub fn apply(&mut self, ws: &str, fetch: &dyn Fetch) -> bool {
         if self.ws.as_deref() != Some(ws) {
             return false;
@@ -73,6 +80,9 @@ impl HeldPane {
     }
 
     fn toggle(&mut self, all: bool) {
+        if self.sent {
+            return;
+        }
         let (Some(ws), Some(held)) = (&self.ws, self.held()) else {
             return;
         };
@@ -98,7 +108,9 @@ impl HeldPane {
             "f" => self.focused = !self.focused,
             _ if !self.focused => return KeyOutcome::Ignored,
             "escape" => self.focused = false,
-            "j" | "down" => self.cursor = self.cursor.saturating_add(1).min(count.saturating_sub(1)),
+            "j" | "down" => {
+                self.cursor = self.cursor.saturating_add(1).min(count.saturating_sub(1))
+            }
             "k" | "up" => self.cursor = self.cursor.saturating_sub(1),
             "space" => self.toggle(false),
             "a" => self.toggle(true),
@@ -135,7 +147,8 @@ impl HeldPane {
     }
 
     fn review_lines(&self, review: &HeldReview, lines: &mut Vec<ViewLine>) {
-        let reading = matches!(review.status, EnvStatus::Queued | EnvStatus::Preparing);
+        let reading = matches!(review.status, EnvStatus::Queued | EnvStatus::Preparing)
+            || (review.status == EnvStatus::Ready && review.held.is_none());
         if reading {
             lines.push(ViewLine::plain(
                 "The agent is still reading this PR",
@@ -272,7 +285,8 @@ mod tests {
     #[rstest]
     #[case::moved(|_: &mut Value| {}, "New commits since the agent read it")]
     #[case::preparing(|body: &mut Value| body["status"] = json!("preparing"), "The agent is still reading this PR")]
-    #[case::not_held(|body: &mut Value| { body.as_object_mut().expect("object").remove("held"); }, "Nothing is held yet")]
+    #[case::reading(|body: &mut Value| { body["status"] = json!("ready"); body.as_object_mut().expect("object").remove("held"); }, "The agent is still reading this PR")]
+    #[case::not_held(|body: &mut Value| { body["status"] = json!("posted"); body.as_object_mut().expect("object").remove("held"); }, "Nothing is held yet")]
     #[case::clean(|body: &mut Value| body["held"]["findings"] = json!([]), "Nothing found")]
     fn a_review_says_where_it_stands(#[case] edit: fn(&mut Value), #[case] want: &str) {
         let lines = text(&shown(&edited(edit)));
@@ -311,6 +325,17 @@ mod tests {
 
         assert_eq!(press(&mut pane, "j"), KeyOutcome::Ignored);
         assert_eq!(press(&mut pane, "space"), KeyOutcome::Ignored);
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn a_second_press_waits_for_the_first_reply() {
+        let mut pane = shown(HELD);
+        press(&mut pane, "f");
+        press(&mut pane, "space");
+        pane.take_call();
+        press(&mut pane, "space");
+
         assert_eq!(pane.take_call(), None);
     }
 

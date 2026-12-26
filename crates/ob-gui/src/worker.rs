@@ -200,6 +200,11 @@ impl Worker {
             Update::Changed(name) if ViewKey::from_changed(&name) == Some(ViewKey::AppsUsage) => {
                 self.stale(ViewKey::AppsUsage)
             }
+            Update::Changed(name)
+                if matches!(ViewKey::from_changed(&name), Some(ViewKey::Held(_))) =>
+            {
+                ViewKey::from_changed(&name).is_none_or(|key| self.stale(key))
+            }
             Update::Changed(name) if name == "applogs" => {
                 self.ws.is_some() || self.tell(Event::AppLogs)
             }

@@ -281,6 +281,7 @@ pub(crate) struct Shell {
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
     reviews_scroll: ScrollHandle,
+    held_scroll: ScrollHandle,
     review_diff: ReviewDiff,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
@@ -430,6 +431,7 @@ impl Shell {
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
             reviews_scroll: ScrollHandle::new(),
+            held_scroll: ScrollHandle::new(),
             review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
@@ -2005,6 +2007,10 @@ impl Shell {
     }
 
     fn reveal_review(&mut self) {
+        let held = self.tabs.held().view();
+        if let Some(at) = held.iter().position(|row| row.selected) {
+            self.held_scroll.scroll_to_item(at);
+        }
         let rows = self.tabs.lines(Tab::Prs);
         let Some(first) = rows.iter().position(|row| row.selected) else {
             return;
@@ -2267,6 +2273,7 @@ impl Shell {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
             }
+            Event::Stale(ViewKey::Held(ws)) => self.tabs.held().changed(&ws),
             Event::Stale(key) => {
                 if self.open_tab() == Some(Tab::Running) {
                     self.read_view(key, cx);
@@ -2880,20 +2887,23 @@ impl Shell {
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close (D)", cx);
         }
-        let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
-            let all = [rows, &held].concat();
-            return lines_view::scrolled(&all, &self.theme, &self.reviews_scroll)
-                .into_any_element();
-        };
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
         let findings = (!held.is_empty()).then(|| {
-            div()
+            lines_view::listed_wrapping(&held, &self.theme)
                 .id("review-held")
-                .flex_none()
                 .max_h(relative(0.4))
                 .overflow_y_scroll()
-                .child(lines_view::listed_wrapping(&held, &self.theme))
+                .track_scroll(&self.held_scroll)
         });
+        let lines = || lines_view::scrolled(rows, &self.theme, &self.reviews_scroll);
+        let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_1().min_h_0().child(lines()))
+                .children(findings)
+                .into_any_element();
+        };
         let lines = div()
             .id("review-list")
             .w(px(list))
