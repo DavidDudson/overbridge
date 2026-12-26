@@ -160,6 +160,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::grid::Metrics;
 
     const ORIGIN: CellPoint = CellPoint { row: 1, column: 2 };
 
@@ -281,6 +282,37 @@ mod tests {
             written(b"\x1b[<32;3;2M")
         );
         assert_eq!(route(&drag, mouse_modes(MouseTracking::Click)), Vec::new());
+    }
+
+    #[test]
+    fn a_gpui_wheel_up_scrolls_up_in_every_wheel_mode() {
+        let metrics = Metrics {
+            cell_width: 8.0,
+            cell_height: 16.0,
+        };
+        let arrows = InputModes {
+            wheel: Wheel::Arrows,
+            ..InputModes::DEFAULT
+        };
+        let report = InputModes {
+            wheel: Wheel::Report,
+            ..mouse_modes(MouseTracking::Click)
+        };
+        // GPUI: a positive delta is the wheel turning up.
+        let cases = [
+            (16.0, 1, b"\x1b[A", b"\x1b[<64;3;2M"),
+            (-16.0, -1, b"\x1b[B", b"\x1b[<65;3;2M"),
+        ];
+        for (delta, history, arrow, mouse) in cases {
+            let event = wheel(metrics.lines_of(delta));
+            assert_eq!(
+                route(&event, InputModes::DEFAULT),
+                vec![Action::Command(Command::Scroll(ScrollBy::Lines(history)))],
+                "{delta}"
+            );
+            assert_eq!(route(&event, arrows), written(arrow), "{delta}");
+            assert_eq!(route(&event, report), written(mouse), "{delta}");
+        }
     }
 
     #[test]
