@@ -6,10 +6,13 @@ Setup
   overbridge repo ls                            list registered repos
   overbridge repo unlock [repo]                 clear a stale index.lock (60 s old, no git running) of this workspace's worktree; audited
   overbridge scratch-tree <repo> <rev>          a detached worktree in this workspace's scratch folder (also: ls, rm <path>); removed with the workspace
-  overbridge upgrade [version]                  pnpm add -g the latest release (or version), point the overbridge
-                                        plugin marketplace at it, reinstall its plugins, move aside dead or stale
-                                        user mods that shadow a bundled mod (not under Claude),
-                                        then run mods ls and check the root config.yml with the new CLI
+  overbridge upgrade [version]                  update this install to the latest release (or version): swap a release
+                                        archive in place or run brew upgrade (Nix: prints what to run), point
+                                        the plugin marketplace at it, reinstall its plugins, move aside dead or
+                                        stale user mods that shadow a bundled mod (not under Claude), then run
+                                        migrate, mods ls and a check of the root config.yml with the new CLI
+  overbridge migrate [--dry-run]                apply the migrations an upgrade needs, each once; --dry-run lists them
+                                        (under Claude: --dry-run only)
   overbridge config check|show [path]           validate / print a repo's overbridge.yml
   overbridge config get <key> [path]            print one value, e.g. commands.test
   overbridge config set <key> <value> [--repo name]

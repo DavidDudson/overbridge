@@ -8,13 +8,14 @@ use ob_proto::gui::{PrRow, Prs, Worklist};
 use ob_worklist::{SortState, age_since};
 
 use crate::bound::Bound;
-use crate::call::{ActionCall, silence_toggle_call};
+use crate::call::{ActionCall, guess_decide_call, silence_toggle_call};
 use crate::epic_graph;
 use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
 use crate::lines::{Span, ViewLine, error_line, step};
+use crate::matches::{self, Matches};
 use crate::prs::{Stage, sections, stage_of};
 use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lines, targets};
 use crate::slot::Slot;
@@ -37,7 +38,10 @@ enum Shape {
 fn own_key(name: &str) -> bool {
     delta(name).is_some()
         || Chip::ALL.into_iter().any(|chip| chip.key() == name)
-        || matches!(name, "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z" | "v")
+        || matches!(
+            name,
+            "/" | "x" | "n" | "r" | "q" | "e" | "z" | "Z" | "v" | "m"
+        )
         || work_table::SORT_KEYS.contains(&name)
 }
 
@@ -104,6 +108,15 @@ pub struct WorklistPane {
     graph_view: GraphView,
     level: Level,
     initiative: Option<String>,
+    side: Side,
+}
+
+/// What the column beside the list shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Side {
+    #[default]
+    Ticket,
+    Matches,
 }
 
 impl Default for WorklistPane {
@@ -130,6 +143,7 @@ impl Default for WorklistPane {
             graph_view: GraphView::default(),
             level: Level::Tasks,
             initiative: None,
+            side: Side::default(),
         }
     }
 }
@@ -244,6 +258,33 @@ impl WorklistPane {
             let last = self.shown(list).len().saturating_sub(1);
             self.cursor = index.min(last);
         }
+    }
+
+    /// Opens or closes the levels and matches panel.
+    pub const fn toggle_matches(&mut self) {
+        self.side = match self.side {
+            Side::Ticket => Side::Matches,
+            Side::Matches => Side::Ticket,
+        };
+    }
+
+    /// The panel's content while it is open.
+    #[must_use]
+    pub fn matches(&self) -> Option<Matches> {
+        (self.side == Side::Matches)
+            .then(|| self.slot.model().map(matches::matches))
+            .flatten()
+    }
+
+    #[must_use]
+    pub fn guesses_to_check(&self) -> usize {
+        self.slot
+            .model()
+            .map_or(0, |list| matches::matches(list).guesses.len())
+    }
+
+    pub fn answer_guess(&mut self, item: &str, blocker: &str, link: bool) {
+        self.call = Some(guess_decide_call(item, blocker, link));
     }
 
     #[must_use]
@@ -545,12 +586,21 @@ impl WorklistPane {
         self.reselect(kept.as_deref());
     }
 
+    fn panel_keys(&mut self, name: &str) -> bool {
+        let ours = name == "m";
+        if ours {
+            self.toggle_matches();
+        }
+
+        ours
+    }
+
     fn act(&mut self, name: &str) -> bool {
         if let Some(chip) = Chip::ALL.into_iter().find(|chip| chip.key() == name) {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
-        } else if self.graph_keys(name) || self.epic_keys(name) {
+        } else if self.graph_keys(name) || self.epic_keys(name) || self.panel_keys(name) {
         } else if name == "x" {
             self.call = self.silence_call();
         } else if name == "n" {

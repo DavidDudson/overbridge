@@ -4,12 +4,12 @@ use std::rc::Rc;
 use gpui::{App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString};
 use gpui::{StatefulInteractiveElement as _, Styled as _, Window, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Card, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
 use ob_state::Group;
 
-use crate::fonts::Typeset as _;
+use crate::count_badge::count_badge;
 use crate::lucide::Lucide;
 use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::{Badge, fleet, rail};
@@ -87,12 +87,7 @@ fn count(block: &str, badge: &Badge, theme: &Theme, open: Option<&Open>) -> impl
                 .with_size(px(f32::from(size::ICON)))
                 .text_color(ink(theme, state.ink())),
         )
-        .child(
-            div()
-                .typeset(text::CAPTION)
-                .text_color(ink(theme, Token::InkBright))
-                .child(badge.names.len().to_string()),
-        );
+        .child(count_badge(badge.names.len()).text_color(ink(theme, Token::InkBright)));
     let face = match open.map(Rc::clone) {
         Some(open) => {
             let key = badge.group.key();

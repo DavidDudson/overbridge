@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
-use crate::cluster::{Cluster, SOURCES, clusters};
+use crate::cluster::{Cluster, clusters, parties, party};
 use crate::collate::locale_cmp;
 use crate::fields::{Object, shown, text};
 use crate::reasons;
@@ -34,7 +34,7 @@ pub(crate) struct Stats {
     pub(crate) sources: Vec<Row>,
     pub(crate) reviewers: Vec<Row>,
     pub(crate) categories: Vec<Row>,
-    pub(crate) matrix_sources: Vec<&'static str>,
+    pub(crate) matrix_sources: Vec<String>,
     pub(crate) cells: Vec<Vec<usize>>,
     pub(crate) sets: Vec<(String, usize)>,
     pub(crate) reasons: Vec<(String, usize)>,
@@ -136,14 +136,10 @@ fn rows_by(
     rows
 }
 
-fn source_key(record: &Object) -> String {
-    shown(record, "source")
-}
-
 fn reviewer_key(record: &Object) -> String {
     match text(record, "source") {
-        Some("panel" | "coderabbit-cli") => shown(record, "reviewer"),
-        _ => shown(record, "source"),
+        Some("coderabbit-cli") => shown(record, "reviewer"),
+        _ => party(record),
     }
 }
 
@@ -152,7 +148,7 @@ fn category_key(record: &Object) -> String {
         .filter(|name| !name.is_empty())
         .unwrap_or("-");
 
-    format!("{}/{category}", shown(record, "source"))
+    format!("{}/{category}", party(record))
 }
 
 /// Zero unless `from` and `with` both raised the issue.
@@ -160,14 +156,16 @@ fn shared(groups: &[Cluster], findings: &[Resolved], from: &str, with: &str) -> 
     groups
         .iter()
         .filter(|group| {
-            group.sources.contains(&from) && (from == with || group.sources.contains(&with))
+            let raised = |name: &str| group.sources.iter().any(|source| source == name);
+
+            raised(from) && (from == with || raised(with))
         })
         .map(|group| {
             group
                 .members
                 .iter()
                 .filter_map(|member| findings.get(*member))
-                .filter(|found| text(&found.record, "source") == Some(from))
+                .filter(|found| party(&found.record) == from)
                 .count()
         })
         .fold(0, usize::saturating_add)
@@ -215,14 +213,7 @@ fn reason_counts(findings: &[Resolved]) -> Vec<(String, usize)> {
 
 pub(crate) fn stats(findings: &[Resolved], links: &[Object]) -> Stats {
     let groups = clusters(findings, links);
-    let present: Vec<&'static str> = SOURCES
-        .into_iter()
-        .filter(|source| {
-            findings
-                .iter()
-                .any(|found| text(&found.record, "source") == Some(source))
-        })
-        .collect();
+    let present = parties(findings.iter());
     let cells = present
         .iter()
         .map(|from| {
@@ -240,7 +231,7 @@ pub(crate) fn stats(findings: &[Resolved], links: &[Object]) -> Stats {
             .filter(|group| group.sources.len() > 1)
             .map(|group| group.members.len())
             .fold(0, usize::saturating_add),
-        sources: rows_by(&groups, findings, source_key, |group| group.sources.len()),
+        sources: rows_by(&groups, findings, party, |group| group.sources.len()),
         reviewers: rows_by(&groups, findings, reviewer_key, |group| {
             group.reviewers.len()
         }),
@@ -292,5 +283,70 @@ impl Stats {
             "sets": self.sets.iter().map(|(key, issues)| json!({"key": key, "issues": issues})).collect::<Vec<_>>(),
             "reasons": self.reasons.iter().map(|(reason, count)| json!({"reason": reason, "n": count})).collect::<Vec<_>>(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    fn found(id: &str, source: &str, reviewer: &str, file: &str) -> Resolved {
+        let record = json!({"id": id, "ws": "w", "source": source, "reviewer": reviewer, "file": file, "line": 1, "summary": "Unvalidated shell input", "recommendation": ""});
+
+        Resolved {
+            record: record.as_object().cloned().unwrap_or_default(),
+            disposition: None,
+        }
+    }
+
+    fn keys(rows: &[Row]) -> Vec<(&str, u64)> {
+        rows.iter()
+            .map(|row| (row.key.as_str(), row.overlapping))
+            .collect()
+    }
+
+    #[test]
+    fn personas_and_other_bots_each_have_a_row_and_overlap_each_other() {
+        let findings = [
+            found("a", "panel", "security", "a.ts"),
+            found("b", "panel", "testing", "a.ts"),
+            found("c", "other-bot", "dependabot[bot]", "b.ts"),
+            found("d", "other-bot", "sonarcloud[bot]", "b.ts"),
+            found("e", "other-bot", "other-bot", "c.ts"),
+        ];
+        let got = stats(&findings, &[]);
+
+        assert_eq!(
+            keys(&got.sources),
+            vec![
+                ("dependabot[bot]", 1),
+                ("security", 1),
+                ("sonarcloud[bot]", 1),
+                ("testing", 1),
+                ("unnamed bot", 0),
+            ]
+        );
+        assert_eq!(
+            got.matrix_sources,
+            vec![
+                "security",
+                "testing",
+                "dependabot[bot]",
+                "sonarcloud[bot]",
+                "unnamed bot"
+            ]
+        );
+        assert_eq!(
+            got.cells.first(),
+            Some(&vec![1, 1, 0, 0, 0]),
+            "security overlaps testing only"
+        );
+        assert_eq!(
+            got.categories.iter().map(|row| row.key.as_str()).next(),
+            Some("dependabot[bot]/-")
+        );
     }
 }

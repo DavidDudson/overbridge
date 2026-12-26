@@ -40,8 +40,36 @@ const NO_FILE_MIN: f64 = 0.5;
 pub(crate) struct Cluster {
     /// Indexes into the clustered findings.
     pub(crate) members: Vec<usize>,
-    pub(crate) sources: Vec<&'static str>,
+    /// Who raised it, as [`party`] names them.
+    pub(crate) sources: Vec<String>,
     pub(crate) reviewers: Vec<String>,
+}
+
+/// Who raised it, as tables name them: a panel persona or an unlisted bot's login, else the stored source.
+pub(crate) fn party(record: &Object) -> String {
+    match text(record, "source") {
+        Some("panel") => shown(record, "reviewer"),
+        Some("other-bot") => text(record, "reviewer")
+            .filter(|login| !login.is_empty() && *login != "other-bot")
+            .unwrap_or("unnamed bot")
+            .to_owned(),
+        _ => shown(record, "source"),
+    }
+}
+
+/// Each party once, in the order of [`SOURCES`] and then by name; an unknown source has none.
+pub(crate) fn parties<'found>(findings: impl Iterator<Item = &'found Resolved>) -> Vec<String> {
+    findings
+        .filter_map(|found| {
+            let source = text(&found.record, "source")?;
+            let rank = SOURCES.iter().position(|known| *known == source)?;
+
+            Some((rank, party(&found.record)))
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect()
 }
 
 fn is_stop(word: &str) -> bool {
@@ -274,11 +302,6 @@ pub(crate) fn clusters(findings: &[Resolved], links: &[Object]) -> Vec<Cluster> 
 }
 
 fn summarise(findings: &[Resolved], members: Vec<usize>) -> Cluster {
-    let sources_of: Vec<String> = members
-        .iter()
-        .filter_map(|member| findings.get(*member))
-        .map(|found| shown(&found.record, "source"))
-        .collect();
     let mut reviewers: Vec<String> = members
         .iter()
         .filter_map(|member| findings.get(*member))
@@ -289,10 +312,7 @@ fn summarise(findings: &[Resolved], members: Vec<usize>) -> Cluster {
     reviewers.dedup();
 
     Cluster {
-        sources: SOURCES
-            .into_iter()
-            .filter(|source| sources_of.iter().any(|seen| seen == source))
-            .collect(),
+        sources: parties(members.iter().filter_map(|member| findings.get(*member))),
         members,
         reviewers,
     }
@@ -340,7 +360,7 @@ mod tests {
         assert_eq!(shapes(&groups), vec![vec![0, 1], vec![2]]);
         assert_eq!(
             groups.first().map(|group| group.sources.clone()),
-            Some(vec!["panel", "copilot"])
+            Some(vec!["security".to_owned(), "copilot".to_owned()])
         );
     }
 

@@ -99,6 +99,8 @@ values! {
     PANE_HEADER = 40,
     BLOCK_HEAD = 32,
     BADGE = 20,
+    /// The least width of a count badge, wide enough for `99+`.
+    COUNT = 24,
     VACANT = 560,
     SHEET_COLUMN = 230,
     SIDEBAR = 304,
@@ -170,6 +172,8 @@ values! {
     /// Milliseconds. A state change draws at once; only the running glyph moves.
     motion:
     GLYPH_TURN_MS = 1600,
+    /// How long a terminal's "Copied" hint stays.
+    COPIED_MS = 1500,
 }
 
 pub mod graph {
