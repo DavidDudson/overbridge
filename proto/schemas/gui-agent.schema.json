@@ -60,6 +60,26 @@
       ],
       "type": "object"
     },
+    "ContextUse": {
+      "description": "How full the agent's context window is.",
+      "properties": {
+        "compacted": {
+          "description": "It was compacted not long ago.",
+          "type": "boolean"
+        },
+        "pct": {
+          "description": "0 through 100.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pct",
+        "compacted"
+      ],
+      "type": "object"
+    },
     "RowAgent": {
       "properties": {
         "action": {
@@ -388,6 +408,16 @@
         }
       ],
       "description": "The workspace's open browser panel; absent while none is running."
+    },
+    "context": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ContextUse"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "settings": {
       "anyOf": [

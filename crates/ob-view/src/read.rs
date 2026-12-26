@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::{BrowserCard, RecentTool, RequestRow, RequestScript, SidebarDecorator};
+use ob_proto::gui::{
+    BrowserCard, ContextUse, RecentTool, RequestRow, RequestScript, SidebarDecorator,
+};
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_state::{Registry, StateSection};
 use serde::Deserialize as _;
@@ -20,6 +22,8 @@ use crate::{
     top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
+
+const ORCHESTRATOR: &str = "@root";
 
 const SCRIPT_MAX_BYTES: u64 = 64 * 1024;
 
@@ -920,7 +924,19 @@ pub fn view_with(
     match (name, arg) {
         ("sidebar", None) => sidebar_view(meta, probe, &draw, settings),
         ("agent", _) => {
-            let ws = for_ws()?;
+            let orchestrator = arg == Some(ORCHESTRATOR);
+            let ws = if orchestrator {
+                ORCHESTRATOR.to_owned()
+            } else {
+                for_ws()?
+            };
+            let context = orchestrator
+                .then(|| context_of(meta, &ws, probe.now_ms))
+                .flatten()
+                .map(|read| ContextUse {
+                    pct: read.pct,
+                    compacted: read.compacted,
+                });
 
             let agent = agent_detail(meta, &ws, probe);
             let read = state_in(meta)?;
@@ -942,6 +958,7 @@ pub fn view_with(
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
             model(&sidebar::agent(AgentInput {
+                context,
                 settings: None,
                 browser: browser_card(meta, &ws, probe.alive),
                 agent,

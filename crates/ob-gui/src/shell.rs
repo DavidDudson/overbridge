@@ -328,6 +328,7 @@ pub(crate) struct Shell {
     overlay: Overlay,
     apps: AppsMenu,
     heading: AgentHeading,
+    orchestrator: orchestrator::Facts,
     pub(crate) thread: OrchestratorThread,
     picker: PickerMenu,
     /// The composer exists only when it is enabled.
@@ -445,6 +446,7 @@ impl Shell {
             overlay: Overlay::None,
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
+            orchestrator: orchestrator::Facts::default(),
             thread: OrchestratorThread::default(),
             chat,
             composers: HashMap::new(),
@@ -2259,8 +2261,14 @@ impl Shell {
             return None;
         }
         if let Event::Read(ViewKey::Agent(ws), body) = event {
-            if let Ok(text) = body {
-                self.apply_agent(ws, text, cx);
+            match body {
+                Ok(text) if ws == ORCHESTRATOR => {
+                    if self.orchestrator.apply(&text) {
+                        cx.notify();
+                    }
+                }
+                Ok(text) => self.apply_agent(ws, text, cx),
+                Err(_) => {}
             }
             return None;
         }
@@ -3110,7 +3118,14 @@ impl Shell {
         let beside = f32::from(window.viewport_size().width) - f32::from(size::RAIL);
         let width = agents_width(beside);
 
-        orchestrator::screen(&self.theme, content, agents, width, keyboard)
+        orchestrator::screen(
+            &self.theme,
+            content,
+            agents,
+            width,
+            keyboard,
+            &self.orchestrator,
+        )
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
