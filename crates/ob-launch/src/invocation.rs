@@ -527,6 +527,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_users_choice_for_the_orchestrator_wins_over_its_role() {
+        let root = json!({"agentRoles": {"orchestrator": {"model": "o"}}});
+        let chosen = Chosen::default().replaced_by(Some(ob_ws::launch_of(
+            BTreeMap::new(),
+            vec!["--model".to_owned(), "haiku".to_owned()],
+        )));
+
+        let settings = orchestrator_layers(&root, chosen);
+
+        assert_eq!(
+            (
+                settings.model.value.as_deref(),
+                settings.model.base.as_deref()
+            ),
+            (Some("haiku"), Some("o"))
+        );
+    }
+
     const BOTH: &str = r#"{"agentRoles":{"implementer":{"model":"i","effort":"high"},"check-wake":{"model":"w","effort":"low"}}}"#;
 
     #[rstest]

@@ -955,8 +955,12 @@ mod tests {
         let meta = dir.path().join("meta");
         let out = dir.path().join("runs");
         std::fs::create_dir_all(meta.join("agent")).unwrap();
-        let model =
-            |id: &str| ob_ws::launch_of(std::collections::BTreeMap::new(), vec!["--model".into(), id.into()]);
+        let model = |id: &str| {
+            ob_ws::launch_of(
+                std::collections::BTreeMap::new(),
+                vec!["--model".into(), id.into()],
+            )
+        };
         ob_launch::change_orchestrator(&meta, |held| Some(held.replaced_by(Some(model("haiku")))))
             .unwrap();
         let handle = SessionHandle::native();

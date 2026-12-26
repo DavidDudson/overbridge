@@ -8258,6 +8258,45 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_orchestrators_model_is_sent_only_once_its_restart_is_confirmed(cx: &mut TestAppContext) {
+        const AGENT: &str = include_str!("../../../proto/fixtures/gui/gui-agent.waiting.json");
+        let mut view: serde_json::Value = serde_json::from_str(AGENT).expect("json");
+        let setting = serde_json::json!({"value": "opus", "source": "role"});
+        view["settings"] = serde_json::json!({"model": setting, "effort": setting});
+        let (shell, cx) = bare_shell(cx);
+        let sent = |cx: &mut VisualTestContext| shell.update(cx, |shell, _| shell.actions.sent());
+        let choose = |cx: &mut VisualTestContext| {
+            shell.update_in(cx, |shell, window, cx| {
+                shell.overlay = Overlay::Tab(Tab::Orchestrator);
+                shell.apply_orchestrator(&view.to_string(), cx);
+                shell.click_picker(ORCHESTRATOR, window, cx);
+                shell.picker_press(
+                    PickerPress::Choose(agent_picker::Field::Model, "haiku"),
+                    window,
+                    cx,
+                );
+            });
+            cx.run_until_parked();
+        };
+
+        choose(cx);
+        let asked = sent(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let cancelled = sent(cx);
+        choose(cx);
+        cx.simulate_keystrokes("enter");
+        // a focused button is pressed when the key comes up
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").expect("a key"),
+        });
+        cx.run_until_parked();
+        let confirmed = sent(cx);
+
+        assert_eq!((asked, cancelled, confirmed), (0, 0, 1));
+    }
+
+    #[gpui::test]
     fn a_composer_with_nothing_to_draw_for_the_new_focus_attaches_its_terminal(
         cx: &mut TestAppContext,
     ) {
