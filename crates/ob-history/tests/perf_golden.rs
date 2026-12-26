@@ -78,6 +78,7 @@ fn pick(window: &Value, view: &str) -> Value {
 #[case("repos")]
 #[case("dashboard")]
 #[case("commands")]
+#[case("calls")]
 #[case("prs")]
 #[case("cycles")]
 #[case("pressure")]

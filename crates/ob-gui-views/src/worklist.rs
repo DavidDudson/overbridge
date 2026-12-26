@@ -318,6 +318,8 @@ mod tests {
             status,
             labels: Vec::new(),
             blocked_by: Vec::new(),
+            finished_blockers: Vec::new(),
+            subtask_progress: None,
             parent: None,
             epic: None,
             epic_title: None,

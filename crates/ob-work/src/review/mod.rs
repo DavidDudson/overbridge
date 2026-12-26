@@ -64,8 +64,8 @@ const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] 
        overbridge review hold <dir> [--summary <text>]
        overbridge review show [--ws <name>]
        overbridge review toggle <id>...|all [--keep | --drop] [--at <held at>] [--ws <name>]
-       overbridge review post [--request-changes] [--dry-run] [--force] [--ws <name>]
-       overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]";
+       overbridge review post [--request-changes] [--dry-run] [--force] [--at <held at>] [--ws <name>]
+       overbridge review approve [--with-comments] [--dry-run] [--force] [--at <held at>] [--ws <name>]";
 
 /// The refusal `overbridge: <message>` and exit 1.
 pub(super) fn fail(io: &mut Io<'_>, message: &str) -> Exit {

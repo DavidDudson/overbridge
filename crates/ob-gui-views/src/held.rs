@@ -1,8 +1,11 @@
+use std::collections::BTreeMap;
+
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
 use ob_proto::gui::{EnvStatus, FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview};
 
 use crate::call::{ActionCall, review_toggle_call};
 use crate::fetch::Fetch;
+use crate::finish::{Finish, Sending};
 use crate::key::ViewKey;
 use crate::lines::ViewLine;
 use crate::slot::Slot;
@@ -17,6 +20,8 @@ pub struct HeldPane {
     call: Option<ActionCall>,
     sent: bool,
     refused: Option<String>,
+    finish: Option<Finish>,
+    in_flight: BTreeMap<String, Sending>,
 }
 
 impl HeldPane {
@@ -25,6 +30,7 @@ impl HeldPane {
             *self = Self {
                 ws: ws.map(str::to_owned),
                 stale: true,
+                in_flight: std::mem::take(&mut self.in_flight),
                 ..Self::default()
             };
         }
@@ -64,9 +70,19 @@ impl HeldPane {
         self.call.take()
     }
 
-    pub fn posted(&mut self, result: &Result<(), String>) {
+    pub fn posted(&mut self, result: &Result<String, String>) {
         if std::mem::take(&mut self.sent) {
             self.refused = result.as_ref().err().cloned();
+            self.stale = true;
+        }
+    }
+
+    pub fn finished(&mut self, ws: &str, result: &Result<String, String>) {
+        self.in_flight.remove(ws);
+        if self.ws.as_deref() == Some(ws)
+            && let Some(finish) = &mut self.finish
+        {
+            finish.posted(result);
             self.stale = true;
         }
     }
@@ -100,8 +116,30 @@ impl HeldPane {
     }
 
     pub fn key(&mut self, key: &Key) -> KeyOutcome {
+        let opens = key.modifiers == Modifiers::SHIFT && key.name == "f";
+        if opens && self.finish.is_none() && !self.sent && self.review.model().is_some() {
+            let busy = self.ws.as_ref().and_then(|ws| self.in_flight.get(ws));
+            self.finish =
+                Some(busy.map_or_else(Finish::default, |sending| Finish::waiting(*sending)));
+            return KeyOutcome::Consumed;
+        }
+        if key.modifiers != Modifiers::NONE {
+            return KeyOutcome::Ignored;
+        }
+        if let (Some(finish), Some(review)) = (&mut self.finish, self.review.model()) {
+            if !finish.key(&key.name, review, &mut self.call) {
+                self.finish = None;
+            }
+            if self.call.is_some()
+                && let Some(ws) = &self.ws
+                && let Some(sending) = self.finish.as_ref().and_then(Finish::sending)
+            {
+                self.in_flight.insert(ws.clone(), sending);
+            }
+            return KeyOutcome::Consumed;
+        }
         let count = self.findings().len();
-        if key.modifiers != Modifiers::NONE || count == 0 {
+        if count == 0 {
             return KeyOutcome::Ignored;
         }
         match key.name.as_str() {
@@ -126,6 +164,9 @@ impl HeldPane {
             return Vec::new();
         }
         let mut lines = Vec::new();
+        if let (Some(finish), Some(review)) = (&self.finish, self.review.model()) {
+            return finish.lines(review);
+        }
         if let Some(review) = self.review.model() {
             self.review_lines(review, &mut lines);
         } else if self.review.error().is_none() {
@@ -222,7 +263,7 @@ impl HeldPane {
             if self.focused {
                 "j k move \u{b7} space on or off \u{b7} a all \u{b7} esc done"
             } else {
-                "f findings"
+                "f findings \u{b7} F finish"
             },
             Token::InkMuted,
         ));
@@ -251,7 +292,7 @@ fn check_line(found: &HeldCheck) -> ViewLine {
     ViewLine::plain(format!("{mark} {}{result}", clean(&found.check)), token)
 }
 
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect()
@@ -264,7 +305,7 @@ fn notes(found: &HeldFinding) -> impl Iterator<Item = ViewLine> {
         .map(|text| ViewLine::plain(format!("    {}", clean(text)), Token::InkMuted))
 }
 
-fn finding_line(found: &HeldFinding, current: bool) -> ViewLine {
+pub(crate) fn finding_line(found: &HeldFinding, current: bool) -> ViewLine {
     let (tier, token) = match found.severity {
         FindingSeverity::ChangeRequested => ("change", Token::StatusFailed),
         FindingSeverity::Nit => ("nit", Token::StatusAttention),
@@ -292,6 +333,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::call::review_dismiss_call;
     use crate::fetch::FetchError;
 
     const HELD: &str = include_str!("../../../proto/fixtures/gui/gui-held.full.json");
@@ -373,6 +415,43 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_for_a_review_left_behind_does_not_finish_the_one_shown() {
+        let mut pane = shown(HELD);
+        pane.want(Some("app-review-7"));
+        pane.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        });
+        press(&mut pane, "d");
+        press(&mut pane, "enter");
+        pane.take_call();
+        pane.finished("app-review-8", &Ok("dismissed app-review-8".to_owned()));
+
+        assert!(text(&pane).iter().any(|line| line == "sending\u{2026}"));
+    }
+
+    #[test]
+    fn shift_f_opens_the_finish_panel_and_escape_leaves_it() {
+        let mut pane = shown(HELD);
+        pane.key(&Key {
+            name: "f".to_owned(),
+            modifiers: Modifiers::SHIFT,
+        });
+        press(&mut pane, "d");
+        press(&mut pane, "enter");
+
+        assert_eq!(pane.take_call(), Some(review_dismiss_call("app-review-7")));
+        pane.finished("app-review-7", &Ok("dismissed app-review-7".to_owned()));
+        assert!(
+            text(&pane)
+                .iter()
+                .any(|line| line == "dismissed app-review-7")
+        );
+        press(&mut pane, "escape");
+        assert_eq!(press(&mut pane, "j"), KeyOutcome::Ignored);
+    }
+
+    #[test]
     fn keys_are_left_to_the_list_until_f() {
         let mut pane = shown(HELD);
 
@@ -398,7 +477,7 @@ mod tests {
         assert_eq!(pane.want(Some("app-review-7")), None);
         press(&mut pane, "f");
         press(&mut pane, "space");
-        pane.posted(&Ok(()));
+        pane.posted(&Ok(String::new()));
 
         assert_eq!(
             pane.want(Some("app-review-7")),

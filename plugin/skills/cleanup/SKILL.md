@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 The orchestrator: `$OVERBRIDGE_TAB` is set and `$OVERBRIDGE_NAME` is empty. Inside a workspace the guard blocks `overbridge rm`, so say so and stop.
 
-The orchestrator guard blocks shell loops, command substitution and `git worktree remove`. You need none of them: one `overbridge cleanup --json` call does the scan, and removals are `overbridge rm <name>` calls chained with `;`. Never try to work around the guard.
+The orchestrator guard blocks shell loops, command substitution and `git worktree remove`. You need none of them: one `overbridge cleanup --json` call does the scan, and removals are one `rm` tool call per workspace. Never try to work around the guard.
 
 ## Arguments
 
@@ -64,10 +64,11 @@ For each "review first" row, say what to look at: the repo and the blocker. Use 
 
 Ask once with `AskUserQuestion`, and name every `remove` workspace in the question. Offer: remove them all, pick which ones, or remove none. Ask a separate question for the `ask` rows, because only the user knows whether a workspace that was never started is still wanted. The default for those is to keep them.
 
-Then remove what the user confirmed, in one Bash call:
+Then remove what the user confirmed, with one call of the `rm` tool per workspace, never through Bash:
 
 ```sh
-overbridge rm ENG-36603; overbridge rm ENG-37729
+overbridge rm ENG-36603
+overbridge rm ENG-37729
 ```
 
 `overbridge rm` handles an orphan like a workspace: it removes the folder's registered worktrees, prunes them and deletes the folder. It refuses when a worktree holds uncommitted changes or unpushed commits, or the folder holds files that are not worktrees. When it refuses, report what it printed and move that workspace to "review first". Never pass `--force`.

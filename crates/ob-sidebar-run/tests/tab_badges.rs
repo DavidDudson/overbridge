@@ -85,7 +85,8 @@ mod cases {
             ),
             (
                 "prlist-reviews.json",
-                json!({"rows": [{"url": "u4", "ci": "failure"}, {"url": "u5"}]}),
+                json!({"rows": [{"url": "u4", "ci": "failure"}, {"url": "u5"},
+                                {"url": "u6", "reviewRequested": false}]}),
             ),
         ];
         let badge = badges(files, "").read("@prs", None);

@@ -190,7 +190,7 @@ fn extend(row: &mut Map<String, Value>, key: &str, more: Vec<Value>) {
 
 /// The fields of a row a ticket takes over only where it has none.
 fn facts_of(row: &Value) -> impl Iterator<Item = (&'static str, Value)> {
-    ["owner", "pr"]
+    ["owner", "pr", "subtaskProgress"]
         .into_iter()
         .filter_map(|name| Some((name, row.get(name)?.clone())))
 }
@@ -208,6 +208,7 @@ struct Joined {
     links: Vec<Value>,
     repos: Vec<Value>,
     blocked_by: Vec<Value>,
+    finished_blockers: Vec<Value>,
     /// The owner and PR read for the GitHub issue.
     facts: Vec<(&'static str, Value)>,
 }
@@ -277,6 +278,25 @@ fn realias(row: &mut Map<String, Value>, own: &str, aliases: &HashMap<String, St
     }
 }
 
+fn realias_finished(row: &mut Map<String, Value>, own: &str, aliases: &HashMap<String, String>) {
+    let Some(Value::Array(blockers)) = row.get_mut("finishedBlockers") else {
+        return;
+    };
+    let mut seen = HashSet::new();
+
+    blockers.retain_mut(|blocker| {
+        let held = text(blocker, "id");
+        let id = aliases.get(held).map_or(held, String::as_str).to_owned();
+        let keep = id != own && seen.insert(id.clone());
+
+        if let Value::Object(fields) = blocker {
+            fields.insert("id".to_owned(), json!(id));
+        }
+
+        keep
+    });
+}
+
 /// Gives a fresh ticket what it had from the reads that did not happen, as absorbed rows are never cached apart:
 /// all of a `failed` repo, and the PR links of an `unread` one.
 pub(crate) fn carry_joined(
@@ -312,6 +332,11 @@ pub(crate) fn carry_joined(
 
         if links.iter().any(|link| of(failed, text(link, "id"))) {
             extend(fields, "blockedBy", list(held, "blockedBy").to_vec());
+            extend(
+                fields,
+                "finishedBlockers",
+                list(held, "finishedBlockers").to_vec(),
+            );
             extend(fields, "labels", list(held, "labels").to_vec());
             extend(fields, "repos", list(held, "repos").to_vec());
             fill(fields, facts_of(held));
@@ -354,6 +379,8 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
         into.labels.extend(list(&row, "labels").iter().cloned());
         into.blocked_by
             .extend(list(&row, "blockedBy").iter().cloned());
+        into.finished_blockers
+            .extend(list(&row, "finishedBlockers").iter().cloned());
         into.facts.extend(facts_of(&row));
         aliases.insert(key, ticket.to_owned());
     }
@@ -398,6 +425,8 @@ pub(crate) fn join_rows(rows: Vec<Value>, pulls: &[Value]) -> Vec<Value> {
                         .collect();
                 }
                 realias(fields, &own, &aliases);
+                extend(fields, "finishedBlockers", into.finished_blockers);
+                realias_finished(fields, &own, &aliases);
                 extend(fields, "labels", into.labels);
                 extend(fields, "repos", into.repos);
                 extend(fields, "links", own_pulls);
@@ -561,6 +590,22 @@ mod tests {
             .collect();
 
         assert_eq!(found, ["ENG-1", "ENG-2", "#3"]);
+    }
+
+    #[test]
+    fn a_finished_blocker_follows_the_ticket_its_issue_became() {
+        let rows = vec![
+            issue("ENG-1", &json!({ "repo": "ENG" })),
+            issue("5", &json!({ "title": "ENG-1" })),
+            issue(
+                "6",
+                &json!({ "finishedBlockers": [{ "id": "app#5", "title": "t", "url": "u" }] }),
+            ),
+        ];
+
+        let out = join_rows(rows, &[]);
+
+        assert_eq!(out[1]["finishedBlockers"][0]["id"], "ENG-1");
     }
 
     #[test]

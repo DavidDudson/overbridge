@@ -65,6 +65,7 @@ pub(crate) fn bucket_of(pr: &PrRow) -> Bucket {
         Some(env) if matches!(env.status.as_str(), "queued" | "preparing") => {
             return Bucket::Reading;
         }
+        _ if pr.reapproval.is_some() => return Bucket::Ready,
         Some(env) => matches!(env.status.as_str(), "posted" | "approved"),
         None => false,
     };
@@ -152,6 +153,7 @@ pub struct ReviewTarget {
     pub order: Option<u32>,
     pub ci: Option<(String, Token)>,
     pub updated: String,
+    pub since: Option<String>,
 }
 
 pub(crate) fn targets(pr: &PrRow) -> Vec<ReviewTarget> {
@@ -161,6 +163,11 @@ pub(crate) fn targets(pr: &PrRow) -> Vec<ReviewTarget> {
         order,
         ci: ci_span(ci).map(|span| (span.text, span.token)),
         updated: pr.updated_at.clone(),
+        since: pr
+            .reapproval
+            .as_ref()
+            .filter(|_| number == pr.number && repo == pr.repo)
+            .map(|found| found.commit.clone()),
     };
     if pr.change.is_empty() {
         return vec![target(&pr.repo, pr.number, None, pr.ci.as_deref())];
@@ -186,6 +193,15 @@ fn details(pr: &PrRow) -> Vec<Span> {
             .as_ref()
             .map(|teams| Span::new(format!("via {teams}"), Token::InkMuted)),
     );
+    out.extend(pr.reapproval.as_ref().map(|found| {
+        let why = if found.dismissed {
+            "your review was dismissed"
+        } else {
+            "pushed since you approved"
+        };
+
+        Span::new(format!("re-approve: {why}"), Token::StatusAttention)
+    }));
     out.extend(ci_span(pr.ci.as_deref()));
     out.extend(merge_span(pr));
     out.extend(pr.bots.iter().flatten().map(|bot| {
@@ -310,6 +326,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
+    use ob_proto::gui::Reapproval;
+
     use super::*;
     use ob_proto::gui::ReviewProgress;
 
@@ -319,6 +337,29 @@ mod tests {
             "draft": false, "updatedAt": "2026-01-01T00:00:00Z", "head": "h1"
         }))
         .expect("a row")
+    }
+
+    #[rstest]
+    #[case::dropped(true, "re-approve: your review was dismissed")]
+    #[case::pushed(false, "re-approve: pushed since you approved")]
+    fn a_row_needing_approval_again_says_why_and_is_ready_for_you(
+        #[case] dismissed: bool,
+        #[case] why: &str,
+    ) {
+        let row = PrRow {
+            review: Some(env("approved", "h1")),
+            reapproval: Some(Reapproval {
+                commit: "h0".to_owned(),
+                dismissed,
+            }),
+            ..pr(1)
+        };
+
+        let [_, facts] = row_lines(&row, false);
+
+        assert!(facts.spans.iter().any(|span| span.text == why));
+        assert_eq!(bucket_of(&row), Bucket::Ready);
+        assert_eq!(targets(&row)[0].since.as_deref(), Some("h0"));
     }
 
     fn env(status: &str, head: &str) -> PrReviewEnv {

@@ -133,7 +133,13 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
                 "title" => parsed.title = Some(value),
                 "body" => parsed.body = Some(value),
                 "body-file" => parsed.body_file = Some(value),
-                "label" => parsed.labels.push(value),
+                "label" => parsed.labels.extend(
+                    value
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|label| !label.is_empty())
+                        .map(str::to_owned),
+                ),
                 "parent" => parsed.parent = Some(value),
                 "gap" => parsed.gap = Some(value),
                 "gap-file" => parsed.gap_file = Some(value),
