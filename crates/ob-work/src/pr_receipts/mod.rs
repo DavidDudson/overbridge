@@ -54,6 +54,7 @@ struct Words<'args> {
 struct Target {
     slug: String,
     pr: u64,
+    branch: Option<String>,
 }
 
 fn parse<'args>(args: &[&'args str]) -> Result<Words<'args>, Refusal> {
@@ -119,7 +120,22 @@ fn target(env: &Env, host: &dyn Host, ws: &str, words: &Words<'_>) -> Result<Tar
         return Err(Refusal(format!("{ws} does not claim {slug}#{pr}")));
     }
 
-    Ok(Target { slug, pr })
+    // another layer's receipts belong to its head branch; unknown reads as no branch, never the claimed one
+    let branch = words
+        .pr
+        .filter(|&other| claim.2 != Some(other))
+        .map(|other| {
+            let path = format!("repos/{slug}/pulls/{other}");
+            let out = host.gh(&["api", &path, "--jq", ".head.ref"]);
+
+            if out.ok {
+                out.stdout.trim().to_owned()
+            } else {
+                String::new()
+            }
+        });
+
+    Ok(Target { slug, pr, branch })
 }
 
 /// `pr-artifacts` of the repo's config: its own file under the root layers.
@@ -380,7 +396,8 @@ fn deliver(
         )));
     }
     let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
-    record::keep(env, (ws, words.repo), (&folder, &manifest), None, now_ms);
+    let layer = (ws, words.repo, at.branch.as_deref());
+    record::keep(env, layer, (&folder, &manifest), None, now_ms);
     let sections = checked(&folder, &manifest)?;
 
     if sections.is_empty() {
@@ -393,13 +410,7 @@ fn deliver(
 
     let url = publish(host, at, &sections, &scratch)?;
 
-    record::keep(
-        env,
-        (ws, words.repo),
-        (&folder, &manifest),
-        Some(&url),
-        now_ms,
-    );
+    record::keep(env, layer, (&folder, &manifest), Some(&url), now_ms);
     Ok(url)
 }
 
@@ -464,7 +475,12 @@ fn refuse(gaps: &[String]) -> Result<(), Refusal> {
 fn check(env: &Env, ws: &str, words: &Words<'_>, now_ms: u64) -> Result<String, Refusal> {
     let (folder, manifest) = evidence::load(env, ws, words.manifest)?;
 
-    record::keep(env, (ws, words.repo), (&folder, &manifest), None, now_ms);
+    // a check of another layer cannot name its branch; publishing records it
+    if words.pr.is_none() {
+        let layer = (ws, words.repo, None);
+
+        record::keep(env, layer, (&folder, &manifest), None, now_ms);
+    }
     let sections = checked(&folder, &manifest)?;
     let count = sections.len();
     let benchmarks: Vec<_> = sections

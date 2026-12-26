@@ -75,6 +75,7 @@ fn a_later_read_keeps_the_published_url_and_the_retained_file() {
         url: url.map(str::to_owned),
         files: files.iter().map(|&file| file.to_owned()).collect(),
         waived: None,
+        digest: None,
     };
     let mut layer = Layer::default();
 
@@ -89,6 +90,38 @@ fn a_later_read_keeps_the_published_url_and_the_retained_file() {
             &["outcomes/w.files/x.png"]
         )])
     );
+}
+
+#[test]
+fn a_new_capture_or_a_waiver_drops_the_earlier_reference_and_its_copy() {
+    let meta = tempfile::tempdir().unwrap();
+    let copy = retain(meta.path(), "w", b"one", "png").unwrap();
+    let receipt = |digest: &str, files: Vec<String>, waived: Option<&str>| Receipt {
+        id: "a".to_owned(),
+        title: "Card".to_owned(),
+        kind: "screenshot".to_owned(),
+        url: None,
+        files,
+        waived: waived.map(str::to_owned),
+        digest: Some(digest.to_owned()),
+    };
+    let take = |next: Receipt| {
+        update(meta.path(), "w", "app", 1, |layer| layer.receipts([next])).unwrap();
+        read(meta.path(), "w").unwrap().unwrap().layers["app@"]
+            .receipts
+            .clone()
+    };
+
+    take(receipt("1", vec![copy.clone()], None));
+    let waived = take(receipt("1", Vec::new(), Some("by hand")));
+    let recaptured = take(receipt("2", Vec::new(), None));
+
+    assert_eq!(
+        waived,
+        Some(vec![receipt("1", Vec::new(), Some("by hand"))])
+    );
+    assert_eq!(recaptured, Some(vec![receipt("2", Vec::new(), None)]));
+    assert!(!meta.path().join(copy).exists());
 }
 
 #[test]

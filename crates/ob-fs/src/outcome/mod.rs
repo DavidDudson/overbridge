@@ -7,7 +7,7 @@
 //! `MAX_WORKSPACE_FILE_BYTES` of them a workspace; `MAX_RECORDS` records and `MAX_TOTAL_BYTES` in all, the
 //! longest untouched going first.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -108,6 +108,9 @@ pub struct Receipt {
     pub files: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waived: Option<String>,
+    /// The [`digest`] of what was captured, which says whether an earlier reference still shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
 }
 
 /// One measured number of a benchmark receipt.
@@ -132,7 +135,12 @@ pub fn clipped(text: &str) -> String {
 
 impl Receipt {
     fn inherit(&mut self, old: &Self) {
-        self.url = self.url.take().or_else(|| old.url.clone());
+        if self.waived.is_some() || self.digest != old.digest {
+            return;
+        }
+        if self.url.is_none() {
+            self.url.clone_from(&old.url);
+        }
         if self.files.is_empty() {
             self.files.clone_from(&old.files);
         }
@@ -267,13 +275,29 @@ pub fn update(
     at: u64,
     change: impl FnOnce(&mut Layer),
 ) -> Result<(), FsError> {
+    let branch = claimed_branch(meta, ws, repo);
+
+    update_branch(meta, ws, (repo, &branch), at, change)
+}
+
+/// As [`update`], on a branch the caller names.
+///
+/// # Errors
+///
+/// As [`update`].
+pub fn update_branch(
+    meta: &Path,
+    ws: &str,
+    (repo, branch): (&str, &str),
+    at: u64,
+    change: impl FnOnce(&mut Layer),
+) -> Result<(), FsError> {
     if !plain_name(ws) {
         return Ok(());
     }
     let dir = folder(meta);
 
     private_dir(&dir)?;
-    let branch = claimed_branch(meta, ws, repo);
     let path = record_path(meta, ws);
     let guard = StateLock::acquire(
         &dir.join(format!("{ws}.lock")),
@@ -283,12 +307,13 @@ pub fn update(
     let earlier: Option<Outcome> = read_json(&path)?;
     let new = earlier.is_none();
     let mut outcome = earlier.unwrap_or_default();
+    let held = referenced(&outcome);
     let layer = outcome
         .layers
         .entry(format!("{repo}@{branch}"))
         .or_insert_with(|| Layer {
             repo: repo.to_owned(),
-            branch: branch.clone(),
+            branch: branch.to_owned(),
             ..Layer::default()
         });
 
@@ -311,6 +336,10 @@ pub fn update(
 
     text.push(b'\n');
     write_atomic_mode(&path, &text, 0o600)?;
+    // a copy the record no longer names must not count against the bound
+    for file in held.difference(&referenced(&outcome)) {
+        drop(fs::remove_file(meta.join(file)));
+    }
     drop(guard);
     if new {
         prune(meta, ws, MAX_RECORDS, MAX_TOTAL_BYTES);
@@ -328,6 +357,31 @@ fn size_of(dir: &Path) -> u64 {
         .fold(0, u64::saturating_add)
 }
 
+/// A short content hash.
+#[must_use]
+pub fn digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .take(16)
+        .fold(String::new(), |mut hex, byte| {
+            // writing to a String cannot fail
+            match write!(hex, "{byte:02x}") {
+                Ok(()) | Err(_) => hex,
+            }
+        })
+}
+
+/// The retained copies the record's receipts point at.
+fn referenced(outcome: &Outcome) -> BTreeSet<String> {
+    outcome
+        .layers
+        .values()
+        .filter_map(|layer| layer.receipts.as_ref())
+        .flatten()
+        .flat_map(|receipt| receipt.files.iter().cloned())
+        .collect()
+}
+
 /// Keep a private copy of a receipt file, named by its content. `None` when it is over a bound or cannot be written.
 #[must_use]
 pub fn retain(meta: &Path, ws: &str, bytes: &[u8], extension: &str) -> Option<String> {
@@ -337,16 +391,7 @@ pub fn retain(meta: &Path, ws: &str, bytes: &[u8], extension: &str) -> Option<St
         return None;
     }
     let dir = files_dir(meta, ws);
-    let hash = Sha256::digest(bytes)
-        .iter()
-        .take(16)
-        .fold(String::new(), |mut hex, byte| {
-            // writing to a String cannot fail
-            match write!(hex, "{byte:02x}") {
-                Ok(()) | Err(_) => hex,
-            }
-        });
-    let name = format!("{hash}.{extension}");
+    let name = format!("{}.{extension}", digest(bytes));
     let path = dir.join(&name);
 
     if !path.exists() {

@@ -29,24 +29,17 @@ const fn word(kind: Kind) -> &'static str {
     }
 }
 
-/// A copy of the file at `path`, when it passes the checks publishing it would.
-fn copy(env: &Env, ws: &str, folder: &Folder, kind: Kind, path: &str) -> Option<String> {
-    let bytes = match kind {
-        Kind::Screenshot => folder.picture(path).ok()?,
-        Kind::Recording => std::fs::read(folder.media(path, kind).ok()?.path).ok()?,
+/// The file at `path`, when it passes the checks publishing it would.
+fn content(folder: &Folder, kind: Kind, path: &str) -> Option<Vec<u8>> {
+    match kind {
+        Kind::Screenshot => folder.picture(path).ok(),
+        Kind::Recording => std::fs::read(folder.media(path, kind).ok()?.path).ok(),
         Kind::Transcript | Kind::Diagram => folder
             .text(path, outcome::MAX_FILE_BYTES)
-            .ok()?
-            .into_bytes(),
-        Kind::Perf => return None,
-    };
-    let extension = Path::new(path)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .filter(|extension| extension.chars().all(|ch| ch.is_ascii_alphanumeric()))
-        .unwrap_or("bin");
-
-    outcome::retain(&env.meta(), ws, &bytes, extension)
+            .ok()
+            .map(String::into_bytes),
+        Kind::Perf => None,
+    }
 }
 
 fn kept(
@@ -58,12 +51,33 @@ fn kept(
 ) -> outcome::Receipt {
     let waived = receipt.waived.as_deref().map(safe);
     let url = url.filter(|_| waived.is_none());
+    let paths = [&receipt.before, &receipt.after].into_iter().flatten();
+    let held: Vec<(&String, Option<Vec<u8>>)> = paths
+        .map(|path| (path, content(folder, receipt.kind, path)))
+        .collect();
     // the published artifact is the durable reference; without one, keep copies
-    let files = [&receipt.before, &receipt.after]
-        .into_iter()
-        .flatten()
+    let files = held
+        .iter()
         .filter(|_| url.is_none())
-        .filter_map(|path| copy(env, ws, folder, receipt.kind, path))
+        .filter_map(|(path, bytes)| {
+            let extension = Path::new(path)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .filter(|extension| extension.chars().all(|ch| ch.is_ascii_alphanumeric()))
+                .unwrap_or("bin");
+
+            outcome::retain(&env.meta(), ws, bytes.as_deref()?, extension)
+        })
+        .collect();
+    let numbers = receipt
+        .metrics
+        .iter()
+        .map(|metric| format!("{}{:?}{:?}", metric.name, metric.before, metric.after));
+    let captured: Vec<u8> = held
+        .iter()
+        .map(|(path, bytes)| bytes.clone().unwrap_or_else(|| path.as_bytes().to_vec()))
+        .chain(numbers.map(String::into_bytes))
+        .flatten()
         .collect();
 
     outcome::Receipt {
@@ -73,6 +87,7 @@ fn kept(
         url: url.map(str::to_owned),
         files,
         waived,
+        digest: Some(outcome::digest(&captured)),
     }
 }
 
@@ -90,10 +105,11 @@ fn benchmarks(manifest: &Manifest) -> impl Iterator<Item = Benchmark> {
     })
 }
 
-/// Record the manifest as read at `at`, with the artifact's `url` once it is published.
+/// Record the manifest as read at `at`, with the artifact's `url` once it is published. `branch` names the layer
+/// when it is not the claimed one.
 pub(super) fn keep(
     env: &Env,
-    (ws, repo): (&str, &str),
+    (ws, repo, branch): (&str, &str, Option<&str>),
     (folder, manifest): (&Folder, &Manifest),
     url: Option<&str>,
     at: u64,
@@ -104,8 +120,14 @@ pub(super) fn keep(
         .map(|receipt| kept(env, ws, folder, receipt, url))
         .collect();
 
-    drop(outcome::update(&env.meta(), ws, repo, at, |layer| {
+    let meta = env.meta();
+    let change = |layer: &mut outcome::Layer| {
         layer.receipts(receipts);
         layer.benchmarks(benchmarks(manifest));
-    }));
+    };
+
+    drop(match branch {
+        Some(branch) => outcome::update_branch(&meta, ws, (repo, branch), at, change),
+        None => outcome::update(&meta, ws, repo, at, change),
+    });
 }
