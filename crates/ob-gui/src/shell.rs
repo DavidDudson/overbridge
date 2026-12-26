@@ -2976,6 +2976,7 @@ impl Shell {
                 .unwrap_or_default();
         });
         let status = self.review_diff.status();
+        let scope = self.review_diff.scope();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -2999,7 +3000,12 @@ impl Shell {
         let body = pane.view_picking(&on_pick);
         full_diff::frame(
             &self.theme,
-            div().px(px(f32::from(space::S8))).child(hint),
+            div()
+                .px(px(f32::from(space::S8)))
+                .flex()
+                .gap(px(f32::from(space::S8)))
+                .children(scope)
+                .child(hint),
             full_diff::Column {
                 width: diff_files(width),
                 count,
