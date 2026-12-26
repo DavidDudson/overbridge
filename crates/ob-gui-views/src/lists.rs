@@ -222,7 +222,7 @@ impl WorklistPane {
     }
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
-        let rows = ticket_rows(list, &self.query, &self.chips);
+        let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
         let rows = work_table::sorted(list, &rows, self.sort);
         if !self.by_epic {
             return (rows, Vec::new());
@@ -236,7 +236,9 @@ impl WorklistPane {
     }
 
     pub fn set_needs_you(&mut self, needs_you: BTreeSet<String>) {
+        let kept = self.selected_key();
         self.needs_you = needs_you;
+        self.reselect(kept.as_deref());
     }
 
     #[must_use]
@@ -417,8 +419,8 @@ impl WorklistPane {
     }
 
     #[must_use]
-    pub fn chips(&self) -> [ChipState; 3] {
-        chip_states(self.slot.model(), &self.chips)
+    pub fn chips(&self) -> [ChipState; 8] {
+        chip_states(self.slot.model(), &self.chips, &self.needs_you)
     }
 
     #[must_use]
@@ -875,6 +877,23 @@ mod tests {
         pane
     }
 
+    #[test]
+    fn a_ticket_that_stops_needing_you_leaves_the_cursor_on_its_row() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(WORKLIST));
+        pane.set_needs_you(BTreeSet::from([
+            "https://example.test/2".to_owned(),
+            "https://example.test/10".to_owned(),
+        ]));
+        pane.toggle(Chip::NeedsYou);
+        press(&mut pane, &["j"]);
+        let url = pane.selected_key();
+
+        pane.set_needs_you(BTreeSet::from([url.clone().expect("a row")]));
+
+        assert_eq!(pane.selected_key(), url);
+    }
+
     #[rstest]
     #[case::open(&[], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▾ b title  0 need you", "3", "▾ No epic  0 need you", "1"])]
     #[case::fold_selected(&["j", "j", "z"], &["▾ a title  2 of 3 done, 1 needs you", "2", "4", "▸ b title  0 need you", "▾ No epic  0 need you", "1"])]
@@ -930,8 +949,8 @@ mod tests {
         assert_eq!(
             texts(&pane.lines()),
             [
-                "Can start  s1  1  first",
-                "Working  P0  s1  2  second  epic",
+                "Can start  s1  1  first  No one  1",
+                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
                 "lib: not readable"
             ]
         );
@@ -1045,12 +1064,16 @@ mod tests {
 
         assert_eq!(
             without,
-            ["Status", "Priority", "Stream", "Ticket", "Title", "Updated"]
+            [
+                "Status", "Priority", "Stream", "Ticket", "Title", "Owner", "PR", "Reviewer",
+                "Frees", "Updated"
+            ]
         );
         assert_eq!(
             with,
             [
-                "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Updated"
+                "Status", "Priority", "Stream", "Ticket", "Title", "Epic", "Owner", "PR",
+                "Reviewer", "Frees", "Updated"
             ]
         );
     }
@@ -1066,7 +1089,8 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "Status", "Priority", "Stream", "Ticket", "ci", "Title", "Updated"
+                "Status", "Priority", "Stream", "Ticket", "ci", "Title", "Owner", "PR", "Reviewer",
+                "Frees", "Updated"
             ]
         );
         let decorated: Vec<_> = table
@@ -1153,7 +1177,10 @@ mod tests {
 
         press(&mut pane, &["2", "/"]);
 
-        assert_eq!(pane.chips().map(|state| state.on), [false, true, false]);
+        assert_eq!(
+            pane.chips().map(|state| state.on),
+            [false, false, true, false, false, false, false, false]
+        );
         assert_eq!(
             [pane.take_filter_focus(), pane.take_filter_focus()],
             [true, false]
@@ -1254,7 +1281,10 @@ mod tests {
         assert_eq!(texts(&pane.lines())[0], "! no obd socket");
 
         pane.posted(Ok(()));
-        assert_eq!(texts(&pane.lines())[0], "Can start  s1  1  first");
+        assert_eq!(
+            texts(&pane.lines())[0],
+            "Can start  s1  1  first  No one  1"
+        );
     }
 
     #[test]
@@ -1267,8 +1297,8 @@ mod tests {
         assert_eq!(
             texts(&pane.lines())[..2],
             [
-                "Working  P0  s1  2  second  epic",
-                "Can start  s1  1  first"
+                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
+                "Can start  s1  1  first  No one  1"
             ]
         );
         assert_eq!(selected(&pane.lines()), [1]);

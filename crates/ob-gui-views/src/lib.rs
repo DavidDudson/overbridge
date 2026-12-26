@@ -30,6 +30,7 @@ mod turns;
 mod turns_pane;
 mod work_decor;
 mod work_detail;
+mod work_people;
 mod work_start;
 mod work_table;
 mod worklist;

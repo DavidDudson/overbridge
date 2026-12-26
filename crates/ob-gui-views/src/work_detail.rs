@@ -134,6 +134,7 @@ mod tests {
             &Row {
                 work,
                 ready: ready_of(work),
+                viewers: &list.viewers,
             },
         );
 
