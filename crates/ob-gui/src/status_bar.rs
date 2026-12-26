@@ -540,9 +540,10 @@ mod tests {
             .collect::<Vec<_>>();
         checks.push(check("deploy", Some("z"), CheckResult::Failed));
 
-        let lines = check_lines(&checks, 0, 0);
+        let lines = check_lines(&checks, 5, 0);
 
         assert_eq!(lines.first().map(String::as_str), Some("z"));
+        assert_eq!(lines.last().map(String::as_str), Some("+ 7 more"));
     }
 
     #[test]
