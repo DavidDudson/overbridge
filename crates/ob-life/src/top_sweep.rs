@@ -95,6 +95,7 @@ impl AgentSource for World<'_> {
 
         Ok(AgentFacts {
             working: mid_turn && turn_has_edits(self.env, ws),
+            mid_turn,
         })
     }
 }
