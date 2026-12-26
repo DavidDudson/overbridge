@@ -191,7 +191,10 @@ fn script_rows(script: &RequestScript) -> Vec<ViewLine> {
 
         ViewLine {
             spans: vec![
-                Span::new(format!("{:>width$} {mark}", at.saturating_add(1)), Token::InkMuted),
+                Span::new(
+                    format!("{:>width$} {mark}", at.saturating_add(1)),
+                    Token::InkMuted,
+                ),
                 Span::new(line.text.clone(), token),
             ],
             selected: false,
