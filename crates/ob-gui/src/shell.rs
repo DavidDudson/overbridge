@@ -1997,7 +1997,7 @@ impl Shell {
     }
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
-            Reply::Posted(tab) => self.tabs.posted(tab, result.map(drop)),
+            Reply::Posted(tab) => self.tabs.posted(tab, result),
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
@@ -2027,7 +2027,7 @@ impl Shell {
                 .spawn(async move { post_refresh(daemon.as_ref()) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(Tab::Work, result);
+                shell.tabs.posted(Tab::Work, result.map(|()| String::new()));
                 shell.read_tab(Tab::Work, cx);
                 cx.notify();
             })

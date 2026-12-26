@@ -202,14 +202,14 @@ impl Tabs {
         self.prs.waiting()
     }
 
-    pub(crate) fn posted(&mut self, tab: Tab, result: Result<(), String>) {
+    pub(crate) fn posted(&mut self, tab: Tab, result: Result<String, String>) {
         match tab {
             Tab::Prs => {
                 self.held.posted(&result);
-                self.prs.posted(result);
+                self.prs.posted(result.map(drop));
             }
             Tab::Work | Tab::Requests | Tab::Running | Tab::Perf | Tab::Orchestrator => {
-                self.work.posted(result);
+                self.work.posted(result.map(drop));
             }
         }
     }

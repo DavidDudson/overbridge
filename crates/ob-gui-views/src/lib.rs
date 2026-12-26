@@ -8,6 +8,7 @@ mod call;
 mod config;
 mod epics;
 mod fetch;
+mod finish;
 mod graph_view;
 mod held;
 mod key;
@@ -47,8 +48,9 @@ mod worklist;
 
 pub use call::{
     ActionCall, Verdict, app_call, cleanup_call, icebox_call, kill_call, proposal_decide_call,
-    relaunch_call, review_approve_call, review_toggle_call, rm_backup_call, rm_call, send_call,
-    ship_request_call, silence_toggle_call, start_call, thaw_call, thaw_prompt_call,
+    relaunch_call, review_approve_call, review_dismiss_call, review_send_call, review_toggle_call,
+    rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call, start_call,
+    thaw_call, thaw_prompt_call,
 };
 pub use config::{GuiViewsSection, std_duration};
 pub use epics::EpicHead;

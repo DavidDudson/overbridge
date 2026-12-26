@@ -81,6 +81,10 @@ const REVIEWS: &[Row] = &[
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
     row(&["f"], "Move to or from the findings"),
+    row(
+        &["F"],
+        "Finish the review: comment, approve, changes or dismiss",
+    ),
     row(&[" "], "Turn a finding on or off"),
     row(&["a"], "Turn every finding on or off"),
     row(&["escape"], "Leave the findings"),

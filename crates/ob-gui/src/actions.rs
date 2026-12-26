@@ -59,6 +59,7 @@ fn digest(text: &str) -> String {
 }
 
 const BINDING_WAIT: Duration = Duration::from_secs(35);
+const REVIEW_WAIT: Duration = Duration::from_secs(150);
 const START_WAIT: Duration = Duration::from_secs(610);
 
 /// The terminal frontend's key form, so a repeat from any frontend gets the first answer: `<id>:<digest>:<once|workspace|deny>`.
@@ -140,6 +141,8 @@ impl Actions {
                 | Action::PrAuto
                 | Action::BindingRun
                 | Action::ReviewToggle
+                | Action::ReviewSend
+                | Action::ReviewDismiss
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -162,6 +165,8 @@ impl Actions {
 
         Ok(if action == Action::BindingRun {
             pending.within(BINDING_WAIT)
+        } else if matches!(action, Action::ReviewSend | Action::ReviewDismiss) {
+            pending.within(REVIEW_WAIT)
         } else {
             pending
         })
