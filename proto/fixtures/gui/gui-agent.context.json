@@ -1,1 +1,1 @@
-{"ws":"@root","settings":{"model":{"value":"opus","source":"role"},"effort":{"value":"high","source":"role"},"pending":false},"context":{"pct":31,"compacted":false}}
+{"ws":"@root","agent":{"state":"empty"},"settings":{"model":{"value":"opus","source":"role"},"effort":{"value":"high","source":"role"},"pending":false},"context":{"pct":31,"compacted":false}}
