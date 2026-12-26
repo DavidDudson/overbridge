@@ -93,12 +93,23 @@ async fn blocking<T: Send + 'static>(
         .ok()
 }
 
+/// Held views are served at once and a stale set rebuilds behind them; only a read with nothing
+/// held waits.
 async fn current(handle: &PerfHandle, events: &Events) -> Folded {
-    if stale(&handle.views().last().views) {
-        handle.refresh(events).await;
-    }
+    let held = handle.views().last();
 
-    handle.views().last()
+    match (stale(&held.views), held.text.is_empty()) {
+        (false, _) => held,
+        (true, true) => {
+            handle.refresh(events).await;
+            handle.views().last()
+        }
+        (true, false) => {
+            let (behind, events) = (handle.clone(), events.clone());
+            tokio::spawn(async move { behind.refresh(&events).await });
+            held
+        }
+    }
 }
 
 async fn window_reply(handle: &PerfHandle, events: &Events, window: &'static str) -> Option<Reply> {
@@ -290,6 +301,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stale_held_views_are_served_before_their_rebuild_publishes() {
+        let (_dir, handle) = root();
+        let events = Events::starting_at(100);
+        let held = r#"{"at":1,"windows":{}}"#;
+        handle.views().keep(held.to_owned()).expect("views");
+        let mut stream = events.subscribe(std::time::Duration::from_secs(60), Some(100));
+
+        let first = answer(&handle, &events, "perf").await.expect("reply");
+        let mut frames = Vec::new();
+        for _ in 0..4 {
+            let frame = stream.next().await.expect("frame");
+            frames.push(String::from_utf8_lossy(&frame).into_owned());
+        }
+        let second = answer(&handle, &events, "perf").await.expect("reply");
+
+        assert_eq!(
+            (first.body.as_str(), frames[2].contains(r#""key":"perf""#), second.body == held),
+            (held, true, false)
+        );
+    }
+
+    #[tokio::test]
     async fn a_failed_rebuild_keeps_the_last_views_and_says_why() {
         let (dir, handle) = root();
         handle
@@ -298,6 +331,7 @@ mod tests {
             .expect("views");
         std::fs::write(meta_dir(dir.path()).join("state.json"), "{").expect("state");
 
+        handle.refresh(&Events::default()).await;
         let (status, body) = get(&handle, "perf").await;
 
         assert_eq!(

@@ -365,8 +365,12 @@ pub fn fold_perf_from(
                 .map_err(|err| Declined(format!("cannot read state.json: {err}")))?,
         ),
     };
-    let views = ob_history::perf::compute_from(logs, &deps, now)
+    let mut views = ob_history::perf::compute_from(logs, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
+    // Readers age the views from `at`, so a fold longer than their limit must not arrive stale.
+    if let Some(at) = views.get_mut("at") {
+        *at = ob_history::num::num(now_ms());
+    }
     serde_json::to_string(&views).map_err(|err| Declined(err.to_string()))
 }
 
