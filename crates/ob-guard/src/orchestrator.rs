@@ -546,10 +546,19 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         return Verdict::Allow;
     }
 
-    Verdict::Block(blocked(&format!(
+    let refused = blocked(&format!(
         "the {} tool",
         if tool.is_empty() { "unnamed" } else { tool }
-    )))
+    ));
+
+    Verdict::Block(if writes {
+        format!(
+            "{refused} You may write only under {}.",
+            ctx.plans_dir.display()
+        )
+    } else {
+        refused
+    })
 }
 
 /// JavaScript's `String(value)`.
