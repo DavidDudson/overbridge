@@ -61,13 +61,14 @@ pub enum Action {
     FitHeights,
     /// Brings every tab's widths back to the layout.
     FitWidths,
+    DiffPanelClose,
     /// The sidebar's next-tab key: the next tab that needs the user.
     Next,
     SilenceToggle,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 38] = [
+const ALL: [Action; 39] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -104,6 +105,7 @@ const ALL: [Action; 38] = [
     Action::ReviewApprove,
     Action::FitHeights,
     Action::FitWidths,
+    Action::DiffPanelClose,
     Action::Next,
     Action::SilenceToggle,
 ];
@@ -154,6 +156,7 @@ impl Action {
             Self::ReviewApprove => "review-approve",
             Self::FitHeights => "fit-heights",
             Self::FitWidths => "fit-widths",
+            Self::DiffPanelClose => "diff-panel-close",
             Self::Next => "next",
             Self::SilenceToggle => "silence-toggle",
         }
@@ -505,6 +508,7 @@ fn top_args(
         | Action::ReviewApprove
         | Action::FitHeights
         | Action::FitWidths
+        | Action::DiffPanelClose
         | Action::Next
         | Action::DiffPatch => {}
     }
@@ -710,6 +714,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
+        Action::DiffPanelClose => vec!["diff".to_owned(), "panel".to_owned(), "close".to_owned()],
         Action::Start
         | Action::Rm
         | Action::Icebox
@@ -777,6 +782,11 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::BindingRun => binding_args(args, &mut line)?,
         Action::ShipRequest => {
             only(args, &["workspace"])?;
+            line.push(word(args, "workspace")?.to_owned());
+        }
+        Action::DiffPanelClose => {
+            only(args, &["workspace"])?;
+            line.push("--ws".to_owned());
             line.push(word(args, "workspace")?.to_owned());
         }
         Action::ReviewApprove => {
@@ -1004,6 +1014,13 @@ fn fit_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     let mut args = Map::new();
     let action = match line.as_slice() {
         ["widths"] => Action::FitWidths,
+        ["diff", "panel", "close", "--ws", workspace] => {
+            args.insert(
+                "workspace".to_owned(),
+                Value::String((*workspace).to_owned()),
+            );
+            Action::DiffPanelClose
+        }
         ["layout", "fit", pane, rows] => {
             args.insert("pane".to_owned(), Value::String((*pane).to_owned()));
             args.insert("rows".to_owned(), Value::from(rows.parse::<u64>().ok()?));
@@ -1075,6 +1092,7 @@ mod tests {
     #[case("layout-pane", json!({"workspace": "w1", "pane": "terminal"}), &["layout", "pane", "w1", "terminal"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true}), &["layout", "pane", "w1", "diff", "--open"])]
     #[case("layout-pane", json!({"workspace": "w1", "pane": "diff", "open": true, "anchor": "%12"}), &["layout", "pane", "w1", "diff", "--open", "--anchor", "%12"])]
+    #[case("diff-panel-close", json!({"workspace": "w1"}), &["diff", "panel", "close", "--ws", "w1"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("model", json!({"workspace": "w1", "model": "opus"}), &["model", "w1", "opus", "--when-idle"])]
     #[case("model", json!({"workspace": "w1", "effort": "default"}), &["model", "w1", "--effort", "default", "--when-idle"])]
@@ -1162,6 +1180,7 @@ mod tests {
     #[case("fit-heights", json!({"pane": "top", "rows": 3}), 400)]
     #[case("fit-heights", json!({"pane": "%7", "rows": "3"}), 400)]
     #[case("fit-widths", json!({"rows": 3}), 400)]
+    #[case("diff-panel-close", json!({"workspace": "-x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]

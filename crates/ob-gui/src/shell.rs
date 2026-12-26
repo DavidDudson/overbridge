@@ -84,6 +84,7 @@ use crate::overlays::shortcuts::Shortcuts;
 use crate::overlays::tooltip::Tooltip;
 use crate::palette_model::{self, Choice, HeaderEntry};
 use crate::pane_frame::PaneFrame;
+use crate::panel::Panel;
 use crate::perf_view;
 use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
@@ -139,6 +140,9 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+#[path = "panel_host.rs"]
+mod panel_host;
+
 const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
 const REMOVAL_LIMIT: Duration = Duration::from_secs(610);
@@ -906,6 +910,14 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         if self.placement(workspace) == Placement::Hidden && self.full_diff() != Some(workspace) {
+            return;
+        }
+        if self.over.peek.state.open(workspace).is_some()
+            && self
+                .diffs
+                .get(workspace)
+                .is_some_and(|pane| pane.following())
+        {
             return;
         }
         let changed = match loaded {
@@ -2265,6 +2277,15 @@ impl Shell {
             return None;
         }
 
+        if let Event::Read(ViewKey::DiffPanel(ws), body) = event {
+            if let Ok(text) = body
+                && panel_host::read_panel(self, &ws, &text, cx)
+            {
+                cx.notify();
+            }
+            return None;
+        }
+
         Some(event)
     }
 
@@ -3572,6 +3593,9 @@ impl Shell {
     }
 
     fn diff_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if let Some(panel) = panel_host::panel_area(self, workspace, cx) {
+            return Some(panel);
+        }
         if let Some((_, message)) = self.diff_error.as_ref().filter(|(ws, _)| ws == workspace) {
             return Some(
                 div()
@@ -4736,6 +4760,10 @@ impl Shell {
             cx.notify();
             return;
         }
+        if panel_host::panel_key(self, &key, cx) {
+            cx.notify();
+            return;
+        }
         if let Some(workspace) = self.full_diff().map(str::to_owned) {
             self.full_diff_key(&workspace, &key, window, cx);
             cx.notify();
@@ -4909,6 +4937,7 @@ impl Shell {
             }
         }
         self.close_finished_editor(window, cx);
+        panel_host::settle_panel_keyboard(self, window, cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -5371,8 +5400,8 @@ impl Shell {
 
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
-        let main = self
-            .full_diff_area(window, cx)
+        let main = panel_host::panel_over_body(self, cx)
+            .or_else(|| self.full_diff_area(window, cx))
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
         div()
             .size_full()
@@ -5448,6 +5477,7 @@ struct DiffOver {
     full: Option<String>,
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
+    peek: Panel,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -5858,6 +5888,80 @@ mod tests {
             since: None,
             background: false,
         }
+    }
+
+    #[gpui::test]
+    fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = std::env::temp_dir().join(format!("obg-panel-{}", std::process::id()));
+        let (_, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings {
+                    sock: Some(dir.join("obd.sock")),
+                },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-d shift-d f");
+        cx.run_until_parked();
+
+        let held = shell.update(cx, |shell, cx| {
+            panel_host::read_panel(shell, "work", r#"{"seq":1,"open":true,"title":"t"}"#, cx);
+            cx.notify();
+            shell.follow_loaded("work", Err("gone".to_owned()), cx);
+            (
+                shell.over.peek.state.open("work").is_some(),
+                shell.diff_error.is_some(),
+            )
+        });
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            if let Some(daemon) = &shell.daemon {
+                daemon.set_down(false);
+            }
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let after = shell.update(cx, |shell, cx| {
+            let open = shell.over.peek.state.open("work").is_some();
+            let full = shell.full_diff().is_some();
+            shell.follow_loaded("work", Err("gone".to_owned()), cx);
+            (open, full, shell.diff_error.is_some())
+        });
+        let closes = posted
+            .lock()
+            .expect("lock")
+            .iter()
+            .filter(|body| body["action"] == "diff-panel-close")
+            .count();
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            (held, after, closes),
+            ((true, false), (false, true, true), 1)
+        );
     }
 
     #[gpui::test]

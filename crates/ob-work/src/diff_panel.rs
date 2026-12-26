@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use ob_cli::Env;
-use ob_mux::Mux as _;
+use ob_mux::{Mux as _, MuxPane};
 use serde_json::Value;
 
 use crate::diff::{LOCK_STALE, LOCK_WAIT, absolute, acquire};
@@ -16,9 +16,11 @@ use crate::diff_ws::{Failure, workspace};
 use crate::node_args::parse as parse_words;
 use crate::{Exit, Io};
 
+const IDLE_MS: i64 = 30_000;
+
 /// What the panel shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Target {
+pub enum Target {
     Edit {
         id: String,
         path: String,
@@ -177,6 +179,50 @@ fn render(state: &State) -> String {
     }
 }
 
+#[must_use]
+pub fn current(meta: &Path, ws: &str, now_ms: i64) -> (i64, Option<Target>) {
+    let state = std::fs::read_to_string(meta.join("diff-panel").join(format!("{ws}.json")))
+        .ok()
+        .and_then(|raw| parse(&raw).ok())
+        .unwrap_or(CLOSED);
+
+    match state {
+        State::Closed { seq } => (seq, None),
+        State::Open {
+            seq,
+            target,
+            last_input_at,
+        } => (
+            seq,
+            (now_ms.saturating_sub(last_input_at) < IDLE_MS).then_some(target),
+        ),
+    }
+}
+
+#[must_use]
+pub fn recorded_edit(meta: &Path, ws: &str, id: &str) -> Option<(String, String)> {
+    let raw =
+        std::fs::read_to_string(meta.join("diff-panel").join(format!("{ws}.edits.jsonl"))).ok()?;
+
+    for line in raw.lines().rev().filter(|line| !line.is_empty()) {
+        let Ok(Value::Object(record)) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+
+        if record.get("id").and_then(Value::as_str) == Some(id) {
+            let field = |key: &str| {
+                text(&record, key)
+                    .filter(|found| !found.is_empty())
+                    .map(str::to_owned)
+            };
+
+            return Some((field("path")?, field("patch")?));
+        }
+    }
+
+    None
+}
+
 /// What the flags name: an edit (`--edit` and `--path`, with the turn it ran in), or a turn (`--turn-at` alone).
 fn target_of(edit: Option<String>, path: Option<String>, turn_at: Option<i64>) -> Option<Target> {
     match (edit, path, turn_at) {
@@ -216,6 +262,24 @@ impl Tmux {
     }
 }
 
+fn plan_of(panes: &[MuxPane], ws: &str, turn_scope: impl FnOnce() -> bool) -> Plan {
+    let tab = || panes.iter().filter(|pane| !pane.exited && pane.tab == ws);
+    let titled = |title: String| tab().find(|pane| pane.title == title);
+
+    if tab().next().is_none() || titled(format!("{ws} \u{b7} diff (viewer)")).is_some() {
+        return Plan::Nothing;
+    }
+    let Some(column) = titled(format!("{ws} \u{b7} diff")) else {
+        return Plan::Overlay;
+    };
+
+    if turn_scope() {
+        return Plan::Nothing;
+    }
+
+    Plan::Respawn(column.id.clone())
+}
+
 /// Whether the saved view is the turn scope, which the viewer in the column follows without a respawn.
 fn turn_scope(meta: &Path, ws: &str) -> bool {
     std::fs::read_to_string(meta.join("diff-view").join(format!("{ws}.json")))
@@ -227,24 +291,8 @@ fn turn_scope(meta: &Path, ws: &str) -> bool {
 impl Panes for Tmux {
     fn plan(&self, meta: &Path, ws: &str) -> Plan {
         let panes = client().map_or_else(Vec::new, |client| client.list_panes());
-        let live = |title: String| {
-            panes
-                .iter()
-                .find(|pane| !pane.exited && pane.tab == ws && pane.title == title)
-        };
 
-        if live(format!("{ws} \u{b7} diff (viewer)")).is_some() {
-            return Plan::Nothing;
-        }
-        let Some(column) = live(format!("{ws} \u{b7} diff")) else {
-            return Plan::Overlay;
-        };
-
-        if turn_scope(meta, ws) {
-            return Plan::Nothing;
-        }
-
-        Plan::Respawn(column.id.clone())
+        plan_of(&panes, ws, || turn_scope(meta, ws))
     }
 
     fn respawn(&self, column: &str, ws: &str) -> bool {
@@ -437,6 +485,31 @@ mod tests {
             Stepped::To(state) => state,
             Stepped::Same => CLOSED,
         })
+    }
+
+    #[rstest]
+    #[case::no_tab_of_the_workspace(&[("other \u{b7} claude", "other")], false, Plan::Nothing)]
+    #[case::a_viewer_is_open(&[("w \u{b7} diff (viewer)", "w")], false, Plan::Nothing)]
+    #[case::no_column(&[("w \u{b7} claude", "w")], false, Plan::Overlay)]
+    #[case::a_column(&[("w \u{b7} diff", "w")], false, Plan::Respawn("%0".to_owned()))]
+    #[case::a_column_in_turn_scope(&[("w \u{b7} diff", "w")], true, Plan::Nothing)]
+    fn the_panel_plan_follows_the_panes_of_the_tab(
+        #[case] panes: &[(&str, &str)],
+        #[case] turn: bool,
+        #[case] want: Plan,
+    ) {
+        let panes: Vec<MuxPane> = panes
+            .iter()
+            .enumerate()
+            .map(|(index, (title, tab))| MuxPane {
+                id: format!("%{index}"),
+                title: (*title).to_owned(),
+                tab: (*tab).to_owned(),
+                exited: false,
+            })
+            .collect();
+
+        assert_eq!(plan_of(&panes, "w", || turn), want);
     }
 
     #[test]

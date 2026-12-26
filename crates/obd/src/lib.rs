@@ -19,6 +19,7 @@ pub mod context_run;
 pub mod daemon;
 mod daemon_beats;
 mod diff_notes;
+mod diff_panel_run;
 pub mod diff_run;
 mod diff_turn;
 pub mod events;

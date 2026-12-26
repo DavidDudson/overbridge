@@ -1,0 +1,222 @@
+use std::rc::Rc;
+use std::time::Instant;
+
+use gpui::{AnyElement, Context, Div, Window, div, px, rgb};
+use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _};
+use ob_gui_api::metrics::{space, text};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Token};
+use ob_gui_diff_gpui::OnPick;
+use ob_proto::gui::DiffPanel;
+
+use super::{Overlay, Shell};
+use crate::context_ring::ContextRing;
+use crate::controls::button::{Button, Variant};
+use crate::fonts::Typeset as _;
+use crate::panel::{Change, IDLE, Keyboard, Open, TICK};
+
+pub(super) fn read_panel(shell: &mut Shell, ws: &str, body: &str, cx: &Context<'_, Shell>) -> bool {
+    let Ok(read) = serde_json::from_str::<DiffPanel>(body) else {
+        return false;
+    };
+    match shell.over.peek.state.apply(ws, &read, Instant::now()) {
+        Change::None => false,
+        Change::Opened => {
+            shell.over.peek.fill(&read, &shell.theme);
+            shell.over.peek.keyboard = Some(Keyboard::Take);
+            tick_panel(shell, cx);
+            true
+        }
+        Change::Retargeted => {
+            shell.over.peek.fill(&read, &shell.theme);
+            true
+        }
+        Change::Closed(open) => {
+            panel_gone(shell, &open.ws, cx);
+            true
+        }
+    }
+}
+
+fn panel_gone(shell: &mut Shell, ws: &str, cx: &Context<'_, Shell>) {
+    shell.over.peek.clear();
+    shell.over.peek.keyboard = Some(Keyboard::Return);
+    if shell.diff_column.read.as_deref() == Some(ws) {
+        shell.reload_diff(ws.to_owned(), cx);
+    }
+}
+
+fn tick_panel(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    let task = cx.spawn(async move |this, cx| {
+        let mut alive = true;
+        while alive {
+            cx.background_executor().timer(TICK).await;
+            alive = this.update(cx, on_tick).unwrap_or(false);
+        }
+    });
+    shell.over.peek.ticking = Some(task);
+}
+
+fn on_tick(shell: &mut Shell, cx: &mut Context<'_, Shell>) -> bool {
+    if shell.over.peek.state.expired(Instant::now()) {
+        close_panel(shell, cx);
+    }
+    cx.notify();
+
+    shell.over.peek.state.current().is_some()
+}
+
+pub(super) fn close_panel(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    let Some(open) = shell.over.peek.state.dismiss() else {
+        return;
+    };
+    match shell.diffs.prepare_panel_close(&open.ws) {
+        Ok(pending) => {
+            cx.background_executor()
+                .spawn(async move { pending.send() })
+                .detach();
+        }
+        Err(message) => shell.diff_error = Some((open.ws.clone(), message)),
+    }
+    panel_gone(shell, &open.ws, cx);
+}
+
+pub(super) fn settle_panel_keyboard(
+    shell: &mut Shell,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    match shell.over.peek.keyboard.take() {
+        Some(Keyboard::Take) => {
+            shell.focus_top(false);
+            shell.focus_turns(false);
+            window.focus(&shell.focus, cx);
+        }
+        Some(Keyboard::Return) => shell.focus_pane(window, cx),
+        None => {}
+    }
+}
+
+fn panel_on_screen(shell: &Shell) -> Option<String> {
+    let ws = shell.controller.workspaces().focused()?;
+    shell.over.peek.state.open(ws).map(|open| open.ws.clone())
+}
+
+fn panel_in_column(shell: &Shell, ws: &str) -> bool {
+    shell.full_diff().is_none() && shell.placement(ws) != crate::diff_column::Placement::Hidden
+}
+
+pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -> bool {
+    if panel_on_screen(shell).is_none() || shell.overlay != Overlay::None {
+        return false;
+    }
+    if matches!(key.name.as_str(), "escape" | "q") && key.modifiers == Modifiers::NONE {
+        close_panel(shell, cx);
+        return true;
+    }
+    let Some(pane) = shell.over.peek.pane.as_mut() else {
+        return false;
+    };
+    let used = pane.key(key) == KeyOutcome::Consumed;
+    pane.take_effects();
+    if used {
+        shell.over.peek.state.touch(Instant::now());
+    }
+
+    used
+}
+
+pub(super) fn panel_over_body(shell: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let ws = panel_on_screen(shell)?;
+    if panel_in_column(shell, &ws) {
+        return None;
+    }
+    panel_area(shell, &ws, cx)
+}
+
+pub(super) fn panel_area(
+    shell: &mut Shell,
+    ws: &str,
+    cx: &Context<'_, Shell>,
+) -> Option<AnyElement> {
+    let open = shell.over.peek.state.open(ws)?.clone();
+    let on_pick = panel_pick(cx);
+    let body = shell.over.peek.pane.as_mut()?.view_picking(&on_pick);
+    let header = panel_header(shell, &open, cx);
+    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    let note = open.note.map(|note| {
+        div()
+            .px(px(f32::from(space::S8)))
+            .text_color(muted)
+            .child(note)
+    });
+
+    Some(
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .capture_any_mouse_down(cx.listener(|shell, _, _, _| {
+                shell.over.peek.state.touch(Instant::now());
+            }))
+            .child(header)
+            .children(note)
+            .child(div().flex_1().min_h(px(0.0)).child(body))
+            .into_any_element(),
+    )
+}
+
+fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
+    let picker = cx.weak_entity();
+    Rc::new(move |pick, _, cx| {
+        picker
+            .update(cx, |shell, cx| {
+                if let Some(pane) = shell.over.peek.pane.as_mut() {
+                    pane.pick(pick);
+                    pane.take_effects();
+                }
+                shell.over.peek.state.touch(Instant::now());
+                cx.notify();
+            })
+            .unwrap_or_default();
+    })
+}
+
+fn panel_header(shell: &Shell, open: &Open, cx: &Context<'_, Shell>) -> Div {
+    let left = shell.over.peek.state.left(Instant::now());
+    let seconds = (left * IDLE.as_secs_f32()).ceil();
+    let weak = cx.weak_entity();
+    let close = Button::new("diff-panel-close", "Close (Esc)", &shell.theme)
+        .in_bar()
+        .variant(Variant::Ghost)
+        .on_click(move |_, _, cx| {
+            weak.update(cx, |shell, cx| {
+                close_panel(shell, cx);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        });
+    let muted = rgb(shell.theme.color(Token::InkMuted).hex());
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .flex_none()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S8)))
+        .typeset(text::LABEL)
+        .child(div().child(open.title.clone()))
+        .child(
+            div()
+                .text_color(muted)
+                .child(format!("+{} \u{2212}{}", open.added, open.removed)),
+        )
+        .child(div().flex_1())
+        .child(ContextRing::share(&shell.theme, left, Token::Focus))
+        .child(
+            div()
+                .text_color(muted)
+                .child(format!("closes in {seconds}s")),
+        )
+        .child(close)
+}

@@ -26,6 +26,7 @@ mod diff_git;
 mod diff_open;
 mod diff_overlay;
 mod diff_panel;
+pub use diff_panel::{Target as PanelTarget, current as current_panel, recorded_edit};
 mod diff_render;
 mod diff_show;
 mod diff_toggle;
