@@ -1751,6 +1751,29 @@ mod tests {
     }
 
     #[test]
+    fn only_a_ready_pr_that_is_neither_gated_nor_silenced_is_one_to_merge() {
+        let row = |number: u64, extra: &str| {
+            format!(
+                r#"{{"repo":"app","number":{number},"title":"t","url":"u","author":"me","draft":false,"updatedAt":"2026-01-04T00:00:00Z"{extra}}}"#
+            )
+        };
+        let rows = format!(
+            r#"{{"kind":"prs","at":1,"rows":[{},{},{},{}]}}"#,
+            row(1, ""),
+            row(2, r#","gated":true"#),
+            row(3, r#","silenced":true"#),
+            row(4, r#","ci":"failure""#)
+        );
+        let mut pane = PrsPane::new();
+        pane.refresh(&served(&rows), PrKind::Prs);
+
+        let ready: Vec<u64> = pane.ready_to_merge().map(|pr| pr.number).collect();
+        let gated: Vec<(&str, u64)> = pane.gated().collect();
+
+        assert_eq!((ready, gated), (vec![1], vec![("app", 2)]));
+    }
+
+    #[test]
     fn the_reviews_list_counts_what_waits_on_you_and_says_when_no_agent_reads() {
         let mut pane = PrsPane::new();
         pane.refresh(&served(REVIEWS), PrKind::Reviews);

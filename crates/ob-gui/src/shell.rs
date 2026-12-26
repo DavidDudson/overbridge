@@ -6768,6 +6768,38 @@ mod tests {
     }
 
     #[gpui::test]
+    fn alt_g_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let mut sidebar: serde_json::Value = serde_json::from_str(fixture).expect("the fixture");
+        let first = sidebar["workspaces"][0].clone();
+        let row = |ws: &str, since: u64| {
+            let mut row = first.clone();
+            row["ws"] = ws.into();
+            row["group"] = "waiting-for-input".into();
+            row["waitingSince"] = since.into();
+            row
+        };
+        sidebar["workspaces"] = vec![row("late", 9), row("early", 2)].into();
+        shell.update(cx, |shell, _| {
+            shell
+                .controller
+                .apply_sidebar(&sidebar.to_string())
+                .expect("a sidebar");
+        });
+        let focused = |cx: &mut VisualTestContext| {
+            cx.simulate_keystrokes("alt-g");
+            shell.read_with(cx, |shell, _| {
+                shell.controller.workspaces().focused().map(str::to_owned)
+            })
+        };
+
+        let got = [focused(cx), focused(cx)];
+
+        assert_eq!(got, [Some("early".to_owned()), Some("late".to_owned())]);
+    }
+
+    #[gpui::test]
     fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAppContext) {
         let dir = PathBuf::from("/tmp").join(format!("obg-root-say-{}", std::process::id()));
         let (daemon, posted) =
