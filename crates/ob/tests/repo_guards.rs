@@ -544,7 +544,7 @@ fn close_parents(replies: &[(&str, &str)], reopened: &str) -> Result<String, Str
         ("BASH_ENV", source.as_str()),
         ("FAKE", dir),
         ("GITHUB_REPOSITORY", "owner/name"),
-        ("REOPENED", reopened),
+        ("REOPENED_ISSUE", reopened),
     ];
     let (code, _, err) = run_script("close-parents.sh", &[], "", &env)?;
     assert_eq!(code, 0, "{err}");
@@ -555,10 +555,12 @@ fn close_parents(replies: &[(&str, &str)], reopened: &str) -> Result<String, Str
 #[test]
 fn only_a_parent_with_nothing_left_is_closed() -> Result<(), String> {
     let open = r#"{"data":{"repository":{"issues":{"nodes":[
-        {"number":1,"body":"- [x] done","subIssuesSummary":{"total":2,"completed":2}},
-        {"number":2,"body":"","subIssuesSummary":{"total":2,"completed":1}},
-        {"number":3,"body":"","subIssuesSummary":{"total":0,"completed":0}},
-        {"number":4,"body":"Acceptance\n- [ ] verify","subIssuesSummary":{"total":1,"completed":1}}
+        {"number":1,"body":"- [x] done","labels":{"nodes":[]},"subIssuesSummary":{"total":2,"completed":2}},
+        {"number":2,"body":"","labels":{"nodes":[]},"subIssuesSummary":{"total":2,"completed":1}},
+        {"number":3,"body":"","labels":{"nodes":[]},"subIssuesSummary":{"total":0,"completed":0}},
+        {"number":4,"body":"Acceptance\n- [ ] verify","labels":{"nodes":[]},"subIssuesSummary":{"total":1,"completed":1}},
+        {"number":5,"body":"1. [ ] verify","labels":{"nodes":[]},"subIssuesSummary":{"total":1,"completed":1}},
+        {"number":6,"body":"","labels":{"nodes":[{"name":"keep-open"}]},"subIssuesSummary":{"total":1,"completed":1}}
     ]}}}}"#;
 
     assert_eq!(close_parents(&[("open.json", open)], "")?, "close 1\n");
@@ -567,18 +569,23 @@ fn only_a_parent_with_nothing_left_is_closed() -> Result<(), String> {
 
 #[test]
 fn a_reopened_child_reopens_only_parents_closed_as_completed() -> Result<(), String> {
-    let parent = |number: u32, reason: &str| {
+    let parent = |number: u32, reason: &str, repo: &str| {
         format!(
-            r#"{{"data":{{"repository":{{"issue":{{"parent":{{"number":{number},"state":"CLOSED","stateReason":"{reason}"}}}}}}}}}}"#
+            r#"{{"data":{{"repository":{{"issue":{{"parent":{{"number":{number},"state":"CLOSED","stateReason":"{reason}","repository":{{"nameWithOwner":"{repo}"}}}}}}}}}}}}"#
         )
     };
-    let (of_ten, of_nine) = (parent(9, "COMPLETED"), parent(8, "NOT_PLANNED"));
+    let (of_ten, of_nine) = (
+        parent(9, "COMPLETED", "owner/name"),
+        parent(8, "NOT_PLANNED", "owner/name"),
+    );
+    let of_eleven = parent(7, "COMPLETED", "owner/other");
     let replies = [
         ("parent-10.json", of_ten.as_str()),
         ("parent-9.json", of_nine.as_str()),
     ];
 
     assert_eq!(close_parents(&replies, "10")?, "reopen 9\n");
+    assert_eq!(close_parents(&[("parent-11.json", &of_eleven)], "11")?, "");
     Ok(())
 }
 

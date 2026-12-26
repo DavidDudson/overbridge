@@ -63,4 +63,6 @@ overbridge item create --title "<slice title>" --body-file - --parent <id> <<'EO
 EOF
 ```
 
+Then edit the parent (`overbridge item edit <id> --body-file -`) so no box is left unticked: `- [x] <criterion> (moved to #<n>)`. Add the `keep-open` label to a parent that must stay open with no open child, creating the label if the repo lacks it.
+
 Add `--label` as the repo's convention asks. Write every body by the `writing` skill (`../writing/SKILL.md`).

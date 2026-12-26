@@ -21,4 +21,4 @@ jobs:
       - run: .github/scripts/close-parents.sh
         env:
           GH_TOKEN: ${{ github.token }}
-          REOPENED: ${{ github.event.action == 'reopened' && github.event.issue.number || '' }}
+          REOPENED_ISSUE: ${{ github.event.action == 'reopened' && github.event.issue.number || '' }}
