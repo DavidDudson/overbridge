@@ -17,7 +17,7 @@ use ob_stack::{StackSection, Style};
 use ob_stacks::worktree_path;
 use serde_json::Value;
 
-use super::read::{Wanted, facts, query};
+use super::read::{Asked, Wanted, asked, facts};
 use super::{mode_word, section, store};
 use crate::Ctx;
 use crate::add::get_repo;
@@ -26,6 +26,7 @@ use crate::cleanup::root_limits;
 use crate::config::LifeSection;
 use crate::failure::Failure;
 use crate::layout::own_command;
+use crate::light_read;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
 use crate::state::{read_state_value, with_state, workspace};
@@ -132,38 +133,16 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
             pr: item.pr,
         })
         .collect();
-    let Some(query) = query(&wanted) else {
-        return Ok(Vec::new());
-    };
-    let slug = slug_of(ctx, repo)?;
-    let (owner, name) = slug.split_once('/').unwrap_or((&slug, ""));
-    let done = ran(
-        ctx,
-        &ctx.env.root,
-        &[
-            "api",
-            "graphql",
-            "-f",
-            &format!("query={query}"),
-            "-f",
-            &format!("owner={owner}"),
-            "-f",
-            &format!("name={name}"),
-        ],
-    )
-    .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
-    // one missing issue fails the call but still answers for the rest
-    let reply = serde_json::from_str::<Value>(&done.stdout)
-        .ok()
-        .filter(|reply| {
-            done.success
-                || reply
-                    .pointer("/data/repository")
-                    .is_some_and(Value::is_object)
-        })
-        .ok_or_else(|| Failure::say(format!("could not read {slug}: {}", done.stderr.trim())))?;
+    let Asked { numbers, branches } = asked(&wanted);
 
-    Ok(facts(&wanted, &reply))
+    if numbers.is_empty() && branches.is_empty() {
+        return Ok(Vec::new());
+    }
+    let slug = slug_of(ctx, repo)?;
+    let repository = light_read::read(ctx, &slug, (&numbers, &branches), false)
+        .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
+
+    Ok(facts(&wanted, &repository))
 }
 
 /// The PR and issue facts, then the workspaces that are gone.

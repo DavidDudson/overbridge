@@ -29,6 +29,7 @@ use tokio::runtime::Handle;
 use tracing::Level;
 
 use crate::files::pid_alive;
+use crate::handler::Core;
 use crate::reclaim_run::iso;
 use crate::top_store::TopStore;
 use crate::wake_live;
@@ -48,7 +49,7 @@ const READ_MS: u64 = 60_000;
 const DELIVER_MS: u64 = 300_000;
 /// The pre and post ticks run the local review, the check wake, the blockers and the review environments.
 const EXTRA_MS: u64 = 300_000;
-/// `gh api graphql` for the default branches' checks.
+/// The read of the default branches' checks.
 const MAIN_RED_MS: u64 = 30_000;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 const REMOVING_GRACE_MS: u64 = 30_000;
@@ -224,6 +225,8 @@ pub(crate) struct WatchRunner {
     pub machine: Arc<MachineStore>,
     pub lists: PrListStore,
     pub tops: TopStore,
+    /// Where the shared GitHub client is found once it is installed.
+    pub core: Option<Arc<Core>>,
 }
 
 struct Port<'a> {
@@ -235,6 +238,12 @@ struct Port<'a> {
 
 impl Port<'_> {
     fn graphql(&self, query: &str) -> String {
+        if let Some(gh) = self.run.core.as_deref().and_then(Core::gh) {
+            let read =
+                tokio::time::timeout(Duration::from_millis(MAIN_RED_MS), gh.raw(query.to_owned()));
+            return self.rt.block_on(read).unwrap_or_default();
+        }
+        // no token in this daemon yet: gh reads with its own
         let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
         // gh exits 1 when one repo errors yet still prints the others
         exec_any(self.rt, &argv, MAIN_RED_MS)
@@ -841,6 +850,7 @@ mod tests {
             machine: Arc::default(),
             lists: PrListStore::default(),
             tops: TopStore::default(),
+            core: None,
         };
         (dir, run)
     }

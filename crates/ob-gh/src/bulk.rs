@@ -13,7 +13,7 @@ use tokio::sync::watch;
 
 use crate::client::{GhClient, GhError};
 use crate::item::{GhItem, ItemKind};
-use crate::query::{ITEMS_PER_QUERY, Parsed, SearchResult, build_items_query, parse_items};
+use crate::query::{ITEMS_PER_QUERY, Parsed, SearchResult, build_items_query, finish, parse_items};
 use crate::rate::{Clock, Hold, RateGate};
 use crate::time::parse_utc;
 
@@ -221,6 +221,8 @@ pub enum ListValue {
     Heads(Vec<(String, Vec<GhItem>)>),
     /// A search.
     Search(SearchResult),
+    /// A whole reply whose rows are not full items, so nothing is seeded from it.
+    Raw(Value),
 }
 
 impl ListValue {
@@ -228,6 +230,7 @@ impl ListValue {
         match self {
             Self::Heads(head) => head.iter().flat_map(|(_, value)| value).collect(),
             Self::Search(search) => search.items.iter().collect(),
+            Self::Raw(_) => Vec::new(),
         }
     }
 }
@@ -253,11 +256,23 @@ struct Pending {
     done: watch::Receiver<Option<Result<(), String>>>,
 }
 
+struct ListEntry {
+    seq: u64,
+    at: u64,
+    value: ListValue,
+    /// A write since the read: served only when a new read fails or is held back.
+    dirty: bool,
+}
+
+/// One load of a list in progress. Whoever takes the lock first loads; the rest find its result there.
+type Flight = Arc<tokio::sync::Mutex<Option<Result<ListRead, String>>>>;
+
 #[derive(Default)]
 struct State {
     held: HashMap<(String, u64), Entry>,
     seq: u64,
-    lists: HashMap<String, (u64, u64, ListValue)>,
+    lists: HashMap<String, ListEntry>,
+    flights: HashMap<String, Flight>,
     pending: HashMap<String, Pending>,
     counters: GhBulkStats,
 }
@@ -277,12 +292,37 @@ fn oldest_key(held: &HashMap<(String, u64), Entry>, only_mutable: bool) -> Optio
         .map(|(key, _)| key.clone())
 }
 
+/// Whether `key` is `<kind>:<repo>:...` for `repo`.
+fn names(key: &str, repo: &str) -> bool {
+    key.split(':')
+        .nth(1)
+        .is_some_and(|named| named.eq_ignore_ascii_case(repo))
+}
+
+/// Held lists matching `changed` are read again, and a read of one already on its way, which may predate the
+/// change, is neither joined nor stored.
+fn outdate(state: &mut State, changed: impl Fn(&str) -> bool) {
+    state
+        .lists
+        .iter_mut()
+        .filter(|(key, _)| changed(key))
+        .for_each(|(_, entry)| entry.dirty = true);
+    state.flights.retain(|key, _| !changed(key));
+}
+
+/// Whether a write to `repo` may change the list under `key`: `<kind>:<repo>:...`, or a search or a query of
+/// the daemon's own, which may name any repo.
+fn list_reads(key: &str, repo: &str) -> bool {
+    // callers differ in the case of a slug, and GitHub does not
+    key.starts_with("search:") || key.starts_with("raw:") || names(key, repo)
+}
+
 /// Drop the oldest-inserted lists until at most 200 remain.
-fn trim_lists(lists: &mut HashMap<String, (u64, u64, ListValue)>) {
+fn trim_lists(lists: &mut HashMap<String, ListEntry>) {
     while lists.len() > 200 {
         let Some(oldest) = lists
             .iter()
-            .min_by_key(|(_, (seq, _, _))| *seq)
+            .min_by_key(|(_, entry)| entry.seq)
             .map(|(key, _)| key.clone())
         else {
             break;
@@ -451,6 +491,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 touched = touched.saturating_add(1);
             }
         }
+        outdate(&mut state, |key| list_reads(key, repo));
         drop(state);
 
         touched
@@ -628,7 +669,9 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         BulkReply { items, error }
     }
 
-    /// A cached PR list (of branches, or a search): one query each, held `search_ttl_ms`.
+    /// A cached list (PRs of branches, a search, a light read): one query each, held `search_ttl_ms` or until a write
+    /// invalidates it. Calls for one key that overlap share one load. A `fresh` call never joins a load that started
+    /// before it.
     ///
     /// # Errors
     /// The load's error, or the pause's reason, when nothing is held to serve instead.
@@ -642,46 +685,78 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         Load: FnOnce() -> Fut,
         Fut: Future<Output = Result<ListValue, String>>,
     {
-        let held = self
-            .lock()
-            .lists
+        if !fresh && let Some(answer) = self.held_list(key) {
+            return answer;
+        }
+        let flight = {
+            let mut state = self.lock();
+            if fresh {
+                state.flights.remove(key);
+            }
+            Arc::clone(state.flights.entry(key.to_owned()).or_default())
+        };
+        let mut landed = flight.lock().await;
+        if let Some(answer) = landed.as_ref() {
+            return answer.clone();
+        }
+        // a flight that landed since the check above has stored its answer
+        let stored = (!fresh).then(|| self.held_list(key)).flatten();
+        let answer = match stored {
+            Some(answer) => answer,
+            None => self.load_list(key, &flight, load).await,
+        };
+        *landed = Some(answer.clone());
+        drop(landed);
+        let mut state = self.lock();
+        if state
+            .flights
             .get(key)
-            .map(|(_, at, value)| (*at, value.clone()));
-        let age = held
-            .as_ref()
-            .map_or(u64::MAX, |(at, _)| self.now().saturating_sub(*at));
-        let paused = if fresh { None } else { self.hold() };
-        if let Some((_, value)) = &held
-            && !fresh
-            && (age <= self.shared.policy.search_ttl_ms || paused.is_some())
+            .is_some_and(|now| Arc::ptr_eq(now, &flight))
         {
-            bump(&mut self.lock().counters.hits);
-            return Ok(ListRead {
-                value: value.clone(),
-                age_ms: age,
-                error: paused.map(|hold| hold.reason),
-            });
+            state.flights.remove(key);
         }
-        if let Some(hold) = paused.filter(|hold| hold.hard) {
-            return Err(hold.reason);
-        }
+        drop(state);
+
+        answer
+    }
+
+    /// The answer that needs no read: a held list within its TTL, or anything held while reads are held back.
+    fn held_list(&self, key: &str) -> Option<Result<ListRead, String>> {
+        let paused = self.hold();
+        let mut state = self.lock();
+        let found = state.lists.get(key).and_then(|entry| {
+            let age = self.now().saturating_sub(entry.at);
+            let current = !entry.dirty && age <= self.shared.policy.search_ttl_ms;
+
+            (current || paused.is_some()).then(|| (age, entry.value.clone()))
+        });
+        let Some((age_ms, value)) = found else {
+            drop(state);
+            return paused.filter(|hold| hold.hard).map(|hold| Err(hold.reason));
+        };
+        bump(&mut state.counters.hits);
+        drop(state);
+
+        Some(Ok(ListRead {
+            value,
+            age_ms,
+            error: paused.map(|hold| hold.reason),
+        }))
+    }
+
+    async fn load_list<Load, Fut>(
+        &self,
+        key: &str,
+        flight: &Flight,
+        load: Load,
+    ) -> Result<ListRead, String>
+    where
+        Load: FnOnce() -> Fut,
+        Fut: Future<Output = Result<ListValue, String>>,
+    {
         match load().await {
             Ok(value) => {
-                let mut state = self.lock();
-                let now = self.now();
-                state.seq = state.seq.saturating_add(1);
-                let seq = state.seq;
-                // an existing key keeps its place in the eviction order
-                let seq = state.lists.get(key).map_or(seq, |(old, _, _)| *old);
-                state
-                    .lists
-                    .insert(key.to_owned(), (seq, now, value.clone()));
-                // what a list returns is a full item: later single reads of them are hits
-                for index in value.items() {
-                    self.put(&mut state, &index.repo, index.number, Some(index.clone()));
-                }
-                trim_lists(&mut state.lists);
-                drop(state);
+                self.keep_list(key, flight, &value);
 
                 Ok(ListRead {
                     value,
@@ -689,15 +764,82 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                     error: None,
                 })
             }
-            Err(error) => match held {
-                Some((_, value)) => Ok(ListRead {
-                    value,
-                    age_ms: age,
-                    error: Some(error),
-                }),
-                None => Err(error),
-            },
+            Err(error) => {
+                let state = self.lock();
+                let held = state.lists.get(key).map(|entry| ListRead {
+                    value: entry.value.clone(),
+                    age_ms: self.now().saturating_sub(entry.at),
+                    error: Some(error.clone()),
+                });
+                drop(state);
+
+                held.ok_or(error)
+            }
         }
+    }
+
+    /// Store what `flight` read, unless a write or a fresh read has replaced it since it started.
+    fn keep_list(&self, key: &str, flight: &Flight, value: &ListValue) {
+        let mut state = self.lock();
+        if !state
+            .flights
+            .get(key)
+            .is_some_and(|now| Arc::ptr_eq(now, flight))
+        {
+            return;
+        }
+        let at = self.now();
+        state.seq = state.seq.saturating_add(1);
+        // an existing key keeps its place in the eviction order
+        let seq = state.lists.get(key).map_or(state.seq, |old| old.seq);
+        state.lists.insert(
+            key.to_owned(),
+            ListEntry {
+                seq,
+                at,
+                value: value.clone(),
+                dirty: false,
+            },
+        );
+        // what a list returns is a full item: later single reads of them are hits
+        for index in value.items() {
+            self.put(&mut state, &index.repo, index.number, Some(index.clone()));
+        }
+        trim_lists(&mut state.lists);
+        drop(state);
+    }
+
+    pub(crate) fn outdate_light(&self, repo: &str) {
+        outdate(&mut self.lock(), |key| {
+            key.starts_with("light:") && names(key, repo)
+        });
+    }
+
+    /// A query read as a list under `key`, answering with the whole reply: its errors are the caller's to read.
+    ///
+    /// # Errors
+    /// As [`Self::list`].
+    pub async fn raw(
+        &self,
+        key: &str,
+        (query, variables): (&str, &Value),
+        fresh: bool,
+        check: impl Fn(&Value) -> Result<(), String> + Send + Sync,
+    ) -> Result<ListRead, String> {
+        self.list(key, fresh, || async move {
+            let parsed = self
+                .query(query, variables, fresh, |reply| {
+                    // a reply its caller cannot use is never held over the last good one
+                    check(reply)?;
+                    Ok(finish(
+                        reply.clone(),
+                        reply.get("data").unwrap_or(&Value::Null),
+                    ))
+                })
+                .await?;
+            Ok(ListValue::Raw(parsed.value))
+        })
+        .await
     }
 
     /// After the join window, one read for every number pending on `repo`; the result goes to `tx`.

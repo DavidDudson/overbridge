@@ -355,7 +355,7 @@ fn alias_of(error: &Value) -> Option<String> {
 
 /// The repo node of a reply. A non-`NOT_FOUND` error on an alias fails the call, so a transient fault is
 /// never cached as a missing item.
-fn repo_node<'a>(
+pub(crate) fn repo_node<'a>(
     root: &'a Value,
     is_alias: &dyn Fn(&str) -> bool,
 ) -> Result<(&'a Value, &'a Value), String> {
