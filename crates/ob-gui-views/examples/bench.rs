@@ -89,6 +89,8 @@ fn ticket(index: usize) -> WorkRow {
         status: WorkStatus::Todo,
         labels: vec!["bug".to_owned()],
         blocked_by: Vec::new(),
+        finished_blockers: Vec::new(),
+        subtask_progress: None,
         parent: None,
         epic: Some(format!("EPIC-{}", index % 20)),
         epic_title: Some(format!("epic {}", index % 20)),
