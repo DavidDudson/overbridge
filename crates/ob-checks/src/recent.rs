@@ -17,7 +17,7 @@ use crate::text::{column, token_text};
 pub const RECENT_WINDOW_MS: i64 = 24 * 60 * 60_000;
 
 const RECENT_EMPTY: &str = "no checks finished in this window";
-const RECENT_LEGEND: &str = "j/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window";
+pub(crate) const RECENT_LEGEND: &str = "j/k select   g/G ends   </> column   / filter   v view   S asc/desc   r refresh   q quit   t threshold   w window";
 
 const AGO_COLUMNS: usize = 10;
 const WS_COLUMNS: usize = 24;
@@ -56,6 +56,10 @@ fn outcome(record: &CheckRecord) -> Outcome {
     )
 }
 
+pub(crate) fn passed(record: &CheckRecord) -> bool {
+    outcome(record) == Outcome::Passed
+}
+
 fn outcome_text(record: &CheckRecord) -> String {
     match outcome(record) {
         Outcome::Passed => "✓ ok".to_owned(),
@@ -80,7 +84,7 @@ fn millis_i64(number: &serde_json::Number) -> i64 {
     number.as_i64().unwrap_or(0)
 }
 
-fn millis(number: &serde_json::Number) -> u64 {
+pub(crate) fn millis(number: &serde_json::Number) -> u64 {
     number.as_u64().unwrap_or(0)
 }
 
@@ -91,7 +95,7 @@ fn added_text(row: &RecentCheck) -> String {
         .map_or_else(|| "-".to_owned(), |added| format!("+{}", token_text(added)))
 }
 
-fn command_of(record: &CheckRecord) -> &str {
+pub(crate) fn command_of(record: &CheckRecord) -> &str {
     record.full.as_deref().unwrap_or(&record.command)
 }
 

@@ -81,6 +81,9 @@ pub trait Pane {
     fn on_input(&mut self, input: &Input, size: Size) -> Flow;
     fn work(&mut self);
     fn tick(&mut self);
+    fn period_ms(&self) -> Option<i64> {
+        None
+    }
     /// Defaults to [`Pane::tick`].
     fn woken(&mut self) {
         self.tick();
@@ -255,12 +258,28 @@ fn left(due: Instant) -> i64 {
     i64::try_from(ms).unwrap_or(i64::MAX).max(1)
 }
 
+fn period<P: Pane>(pane: &P, tick_ms: i64) -> Duration {
+    let ms = pane.period_ms().unwrap_or(tick_ms);
+
+    Duration::from_millis(u64::try_from(ms).unwrap_or(0))
+}
+
+fn on_bytes<P: Pane>(
+    pane: &mut P,
+    last: &mut String,
+    bytes: &[u8],
+    tick_ms: i64,
+) -> (Flow, Duration) {
+    let flow = handle(pane, last, bytes);
+
+    (flow, period(pane, tick_ms))
+}
+
 fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Result<()> {
     let _raw = Raw::enter()?;
     let mut last = String::new();
     let mut wakes = source;
-    let every = Duration::from_millis(u64::try_from(tick_ms).unwrap_or(0));
-    let mut due = after(every);
+    let mut due = after(period(pane, tick_ms));
 
     write_out(ENTER_SCREEN);
     pane.tick();
@@ -272,14 +291,15 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
             Wait::Gone => break,
             Wait::Tick => {
                 pane.tick();
-                due = after(every);
+                due = after(period(pane, tick_ms));
             }
             Wait::Woken => pane.woken(),
             Wait::Detached => wakes = None,
             Wait::Input(bytes) => {
+                let (flow, every) = on_bytes(pane, &mut last, &bytes, tick_ms);
                 due = after(every);
 
-                if matches!(handle(pane, &mut last, &bytes), Flow::Quit) {
+                if flow == Flow::Quit {
                     break;
                 }
             }
@@ -293,4 +313,44 @@ fn drive<P: Pane>(pane: &mut P, tick_ms: i64, source: Option<&Wakes>) -> io::Res
     write_out(LEAVE_SCREEN);
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use pretty_assertions::assert_eq;
+
+    use super::{Flow, Input, Pane, Size, on_bytes};
+
+    struct Switching(i64);
+
+    impl Pane for Switching {
+        fn render(&self, _: Size) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn on_input(&mut self, _: &Input, _: Size) -> Flow {
+            self.0 = 1_000;
+
+            Flow::Stay
+        }
+
+        fn work(&mut self) {}
+
+        fn tick(&mut self) {}
+
+        fn period_ms(&self) -> Option<i64> {
+            Some(self.0)
+        }
+    }
+
+    #[test]
+    fn the_next_tick_follows_the_period_the_input_switched_to() {
+        let mut pane = Switching(5_000);
+
+        let next = on_bytes(&mut pane, &mut String::new(), b"v", 5_000);
+
+        assert_eq!(next, (Flow::Stay, Duration::from_millis(1_000)));
+    }
 }
