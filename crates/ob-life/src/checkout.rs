@@ -184,6 +184,24 @@ impl Options<'_> {
     }
 }
 
+/// Pull every layer of the stack `url` is in into `tree`; a failure frees a branch it took.
+fn pull_stack(gh: &Gh<'_>, tree: &Path, target: &Target, url: &str) -> Result<(), Failure> {
+    // gh stack needs a current branch, and a freshly added worktree is detached
+    let detached = current_branch(tree).is_none();
+
+    if detached {
+        ob_git::switch_to(tree, &target.branch, &target.base, GIT_LIMIT)
+            .map_err(|fault| git_said(&fault))?;
+    }
+    let pulled = gh.stack_checkout(url);
+
+    if pulled.is_err() && detached {
+        ob_git::detach(tree, GIT_LIMIT).map_err(|fault| git_said(&fault))?;
+    }
+
+    pulled
+}
+
 /// Claim `target` for `ws` and switch the worktree to it, in one state change so a rival claim is seen.
 fn claim_target(
     ctx: &mut Ctx<'_>,
@@ -225,22 +243,7 @@ fn claim_target(
 
         match (&target.remote, &target.url) {
             // a URL, because gh stack reads a bare number as a stack number first
-            (Some(_), Some(url)) => {
-                // gh stack needs a current branch, and a freshly added worktree is detached
-                let detached = current_branch(&tree).is_none();
-                if detached {
-                    ob_git::switch_to(&tree, &target.branch, &target.base, GIT_LIMIT)
-                        .map_err(|fault| git_said(&fault))?;
-                }
-                if let Err(fault) = gh.stack_checkout(url) {
-                    // unclaimed, so it must not keep the branch from other worktrees
-                    if detached {
-                        ob_git::detach(&tree, GIT_LIMIT).map_err(|left| git_said(&left))?;
-                    }
-
-                    return Err(fault);
-                }
-            }
+            (Some(_), Some(url)) => pull_stack(&gh, &tree, target, url)?,
             (Some(_), None) | (None, _) => {
                 ob_git::switch_to(&tree, &target.branch, &target.base, GIT_LIMIT)
                     .map_err(|fault| git_said(&fault))?;
