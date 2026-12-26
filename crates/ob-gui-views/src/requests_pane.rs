@@ -756,7 +756,7 @@ mod tests {
         assert_eq!(
             texts(&pane),
             [
-                "nothing waits on you",
+                "No pending requests",
                 "Decided in this workspace",
                 "✓vaultApproved 2m ago",
                 "✕curlDenied 2m ago",
