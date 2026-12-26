@@ -273,7 +273,10 @@ fn keep_outcome(meta: &Path, ws: &str, (record, stored): (&Value, &[Value]), now
         .iter()
         .filter(|one| text(one, "kind").as_deref() == Some("finding"))
         .filter_map(|one| {
-            let line = one.get("line").and_then(Value::as_u64);
+            let line = one
+                .get("line")
+                .and_then(Value::as_u64)
+                .filter(|line| *line > 0);
 
             Some(ob_fs::outcome::Finding {
                 id: text(one, "id")?,

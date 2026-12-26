@@ -247,7 +247,12 @@ fn shown(file: &str, text: &str) -> String {
             })
             .collect();
 
-        return safe.join("[").replace('<', "\\<");
+        let safe = safe.join("[");
+
+        // the GUI loads an HTML image too, so markdown holding one is shown as source
+        if !safe.to_ascii_lowercase().contains("<im") {
+            return safe;
+        }
     }
     let longest = text
         .split(|found| found != '`')
@@ -460,7 +465,7 @@ mod tests {
 
     #[rstest]
     #[case::image("a.md", "![x](u) !![y](v)", "[x](u) [y](v)")]
-    #[case::html("a.md", "<img src=u>", "\\<img src=u>")]
+    #[case::html("a.md", "\\<IMG src=u>", "```\n\\<IMG src=u>\n```")]
     #[case::transcript("a.log", "# n\n", "```\n# n\n```")]
     #[case::fence_inside("a.txt", "```x", "````\n```x\n````")]
     fn captured_text_is_drawn_without_fetching_or_reflowing(
