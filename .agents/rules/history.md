@@ -13,7 +13,7 @@ paths:
 - Deny `as_conversions` and `wildcard_enum_match_arm` in `ob-history`. Cast through the checked helpers in `num.rs`. Print numbers the way JavaScript does.
 - Keep output byte-identical to the goldens in `crates/ob-history/tests/golden` (`views`, `edge`, `rec`, `idle`, `perf`, `claimed`, `export`). Change a golden only with a deliberate output change, by hand or re-recorded from `ob history`; never edit output to fit a golden.
 - Add a view as a module beside `hooks.rs`, a `views.rs` arm and a golden case. A view that `run` does not fold returns `Ran::NotPorted` (exit 3).
-- Fold the perf views from per-source parts (`parts.rs`), with a stored log or the files alike. A part must answer for any later `now` without its lines, keeping records only as the compact projections the views need. Bake only prices into a part and drop the parts when they change. Parse at most `WIDTH` sources at once.
+- Fold the perf views from per-source parts (`parts.rs`), with a stored log or the files alike. A part must answer for any later `now` without its lines, keeping whole records only for the longest bounded window and compact projections for all time. Bake only prices into a part and drop the parts when they change. Parse at most `WIDTH` sources at once.
 - Keep `Logs::stamp` changing on every append and prune, and answer none when the source cannot tell without reading; hold no part without a stamp. Keep `tests/perf_parts.rs` green.
 - Make `serve_cli` always answer `Served { code, out, err }`. Print usage errors, unknown flags and unreadable files as `overbridge: <message>` on stderr with exit 1.
 - Keep `links.rs` free of `gh` lookups outside the online export. Bound every `gh` call (`run_gh`, 30 s). A failing `gh` keeps the snapshot's earlier value.
