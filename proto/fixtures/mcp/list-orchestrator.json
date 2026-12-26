@@ -970,6 +970,32 @@
             }
           },
           {
+            "name": "pr_body",
+            "description": "Check a PR body against the ship-pr template: placeholders, headings, checklists, type block, closing line. Publishes nothing.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "check": {
+                  "type": "boolean",
+                  "description": "Validate the body [boolean, e.g. true]"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "PR type: feat, fix, perf, refactor, deps, docs, chore, test or ci [string, e.g. \"fix\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "PR body text [string, e.g. \"Why, then change bullets\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "item_view",
             "description": "{id,title,url} of a work item.",
             "inputSchema": {

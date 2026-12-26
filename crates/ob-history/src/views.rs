@@ -271,7 +271,11 @@ fn by_calls(
     }
     let mut out = Printed::default();
     if opts.by.as_deref() == Some("calls") {
-        let read = calls::recent(&all, point.tool, env.now);
+        let read = calls::recent(
+            all.iter().map(|(ws, records)| (ws.as_str(), records)),
+            point.tool,
+            env.now,
+        );
         let kept = calls::filtered(&read, &point.criteria);
         if opts.json {
             out.out = format!(

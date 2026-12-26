@@ -106,7 +106,7 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
         keys.push(ViewKey::Review);
-        keys.extend([ViewKey::Stats, ViewKey::Worklist]);
+        keys.extend([ViewKey::Stats, ViewKey::Worklist, ViewKey::Checks]);
     }
 
     keys
@@ -177,6 +177,7 @@ impl Worker {
         views(self.ws.as_deref())
             .into_iter()
             .all(|key| self.read(key))
+            && (self.ws.is_some() || self.read(ViewKey::Checks))
     }
 
     /// For the status bar; false once the window is gone.
@@ -398,6 +399,11 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn the_workspace_list_watches_the_check_queue() {
+        assert!(watched(None).contains(&ViewKey::Checks));
+    }
+
     fn settings(pairs: &[(&str, &str)]) -> Settings {
         Settings::from_lookup(|name| {
             pairs
@@ -508,7 +514,8 @@ mod tests {
                     | ViewKey::Thread
                     | ViewKey::Prs(_)
                     | ViewKey::Requests
-                    | ViewKey::Proposals,
+                    | ViewKey::Proposals
+                    | ViewKey::Checks,
                     _,
                 )
                 | Event::Stale(_)
