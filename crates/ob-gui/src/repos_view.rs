@@ -1,5 +1,6 @@
 //! The Repos screen: one row per repo with its main CI, from the facts the status bar shows.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, px,
@@ -35,6 +36,7 @@ fn summary(main: &MainCi) -> String {
         Some(state_words(main.state).to_owned()),
         counted(CheckResult::Failed, "failed"),
         counted(CheckResult::Running, "running"),
+        (main.unread > 0).then(|| format!("{} unread", main.unread)),
     ]
     .into_iter()
     .flatten()
@@ -69,7 +71,6 @@ fn row(main: &MainCi, now: u64, theme: &Theme) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("repos-{}", main.repo));
     let selector = id.clone();
     let url = status_bar::main_url(main).map(str::to_owned);
-    let unlinked = url.is_none();
 
     div()
         .flex()
@@ -92,11 +93,9 @@ fn row(main: &MainCi, now: u64, theme: &Theme) -> impl IntoElement + use<> {
         )
         .id(id)
         .debug_selector(move || selector.to_string())
-        .clickable_unless(unlinked, theme)
-        .on_click(move |_, _, cx| {
-            if let Some(url) = &url {
-                cx.open_url(url);
-            }
+        .when_some(url, |row, url| {
+            row.clickable(theme)
+                .on_click(move |_, _, cx| cx.open_url(&url))
         })
 }
 
@@ -105,7 +104,7 @@ pub(crate) fn screen(mains: &[MainCi], theme: &Theme) -> impl IntoElement + use<
     let rows = mains.iter().map(|main| row(main, now, theme));
     let empty = mains
         .is_empty()
-        .then(|| ink(Token::InkMuted, "No main CI read yet", theme).p(px(f32::from(space::S16))));
+        .then(|| ink(Token::InkMuted, "No current main CI", theme).p(px(f32::from(space::S16))));
 
     div()
         .id("repos")
@@ -160,6 +159,12 @@ mod tests {
         for (state, results, expected) in cases {
             assert_eq!(summary(&main_of(state, &results)), expected);
         }
+
+        let unread = MainCi {
+            unread: 3,
+            ..main_of(MainState::Failing, &[])
+        };
+        assert_eq!(summary(&unread), "Failing \u{b7} 3 unread");
 
         assert_eq!(
             head(&main_of(MainState::Passing, &[]), 780_000),

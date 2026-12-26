@@ -1930,8 +1930,8 @@ first; retained files up to 5 MiB each and 20 MiB a workspace.
 
 ### Repos screen
 
-The GUI's Repos screen (F5, or a click on main CI in the status bar) lists every repo's main CI: its state, how many
-checks failed or are running, the commit and when it was read. A click on a repo opens the run that needs a look.
+The GUI's Repos screen (F5, or a click on main CI in the status bar) lists the main CI the status bar holds, for the repos
+workspaces claim: its state, how many checks failed, are running or went unread, the commit and when it was read. A click on a repo opens the run that needs a look.
 
 ### Finished screen
 
