@@ -191,6 +191,7 @@ mod tests {
                 reaches: None,
                 undo: None,
                 waiting: None,
+                script: None,
             }),
         }
     }

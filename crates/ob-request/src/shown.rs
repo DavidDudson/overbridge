@@ -86,6 +86,31 @@ pub fn waiting(held: Held, open_tasks: usize) -> String {
     }
 }
 
+#[must_use]
+pub fn script_line(text: &str) -> String {
+    text.replace('\t', "    ")
+        .encode_utf16()
+        .map(|unit| match u8::try_from(unit) {
+            Ok(byte) if (0x20..=0x7e).contains(&byte) => char::from(byte).to_string(),
+            _ => format!("\\u{unit:04x}"),
+        })
+        .collect()
+}
+
+#[must_use]
+pub fn script_warning(outside: usize, cut: bool, more: usize) -> String {
+    let cut = if cut { " Only its start is shown." } else { "" };
+    let more = if more > 0 {
+        format!(" Scripts not shown: {more}.")
+    } else {
+        String::new()
+    };
+
+    format!(
+        "Approval does not cover this file: it can change before it runs. Lines marked as reaching outside the worktree: {outside} (a guess from the text).{cut}{more}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;

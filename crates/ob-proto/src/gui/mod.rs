@@ -1394,6 +1394,21 @@ pub struct RequestShown {
     pub undo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<RequestScript>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestScript {
+    pub path: String,
+    pub warning: String,
+    pub lines: Vec<ScriptLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ScriptLine {
+    pub text: String,
+    pub outside: bool,
 }
 
 /// `GET /gui/requests`: what waits on the user, oldest first.
