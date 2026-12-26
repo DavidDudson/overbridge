@@ -216,7 +216,7 @@ mod tests {
         assert!(
             texts
                 .iter()
-                .any(|row| row == "Contrast floors (WCAG): 66 pass, 0 fail"),
+                .any(|row| row == "Contrast floors (WCAG): 67 pass, 0 fail"),
             "{texts:?}"
         );
         assert!(texts.iter().any(|row| row.starts_with("12 renders so far")
@@ -237,7 +237,7 @@ mod tests {
 
         assert_eq!(
             rows.first().map(ViewLine::text),
-            Some("Contrast floors (WCAG): 60 pass, 6 fail".to_owned())
+            Some("Contrast floors (WCAG): 61 pass, 6 fail".to_owned())
         );
         assert_eq!(
             first
