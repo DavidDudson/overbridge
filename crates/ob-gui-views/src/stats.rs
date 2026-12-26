@@ -105,6 +105,8 @@ mod tests {
             actioned,
             not_actioned: decided.saturating_sub(actioned),
             pending: findings.saturating_sub(decided),
+            left: 0,
+            duplicates: 0,
             by_reason: BTreeMap::new(),
             overlapping: 0,
             unique: 0,
