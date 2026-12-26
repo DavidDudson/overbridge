@@ -5243,7 +5243,10 @@ dependencies = [
 name = "ob-checks"
 version = "0.1.0-dev"
 dependencies = [
+ "num-traits",
  "ob-checkq",
+ "ob-fs",
+ "ob-history",
  "ob-proto",
  "ob-shellview",
  "ob-table",
@@ -5252,6 +5255,8 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5596,6 +5601,7 @@ dependencies = [
  "ob-gui-api",
  "ob-proto",
  "ob-section",
+ "ob-table",
  "ob-units",
  "ob-worklist",
  "pretty_assertions",
@@ -5899,6 +5905,7 @@ dependencies = [
 name = "ob-perf-cmd"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-checks",
  "ob-history",
  "ob-pane",
  "ob-perf",

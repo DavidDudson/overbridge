@@ -14,9 +14,11 @@ use ob_checkq::wake_tick::{
 use ob_fs::SystemPace;
 use ob_fs::inbox::{self, Event};
 use ob_inbox::{Raise, raise};
+use ob_proto::agent::AgentState;
 use ob_proto::state::TaskKind;
 use ob_proto::state::{State, Workspace};
 use ob_shellview::redact_command;
+use ob_watch::is_resting;
 
 /// The `check-wake` block of the root config.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,9 +29,27 @@ pub(crate) struct WakeConfig {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct AgentView {
-    pub known: bool,
-    pub resting: bool,
+    pub turn: Turn,
     pub at_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Turn {
+    Unknown,
+    Running,
+    BackgroundOnly,
+    Over,
+}
+
+impl Turn {
+    pub(crate) const fn of(state: Option<&AgentState>) -> Self {
+        match state {
+            None => Self::Unknown,
+            Some(AgentState::Bg) => Self::BackgroundOnly,
+            _ if is_resting(state) => Self::Over,
+            Some(_) => Self::Running,
+        }
+    }
 }
 
 /// The words that reach the log and the retry note.
@@ -126,10 +146,10 @@ fn step_for(
             focused: world.focused().as_deref() == Some(ws),
         },
         iceboxed: record.iceboxed.is_some(),
-        agent_busy: pane_open && agent.known && !agent.resting,
+        agent_busy: pane_open && agent.turn == Turn::Running,
         resting_ms: agent
             .at_ms
-            .filter(|_| agent.resting)
+            .filter(|_| agent.turn == Turn::Over)
             .map(|at| now.saturating_sub(at)),
         icebox_after_minutes: tick.config.icebox_after_minutes,
     })

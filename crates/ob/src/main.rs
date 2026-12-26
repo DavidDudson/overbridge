@@ -687,6 +687,7 @@ struct PerfHost {
     meta: std::path::PathBuf,
     mux: Box<dyn ob_mux::Mux>,
     local: ob_perf_cmd::Local,
+    checks: ob_checks::Disk,
 }
 
 impl PerfHost {
@@ -752,6 +753,10 @@ impl ob_perf_cmd::Host for PerfHost {
         })
     }
 
+    fn checks(&mut self) -> &mut dyn ob_checks::Source {
+        &mut self.checks
+    }
+
     fn usage(&mut self) -> Option<String> {
         self.get("/view/usage")
             .filter(|reply| reply.status == 200)
@@ -763,6 +768,13 @@ impl ob_perf_cmd::Host for PerfHost {
 
         ob_mux::view::is_focused("@perf", &view)
     }
+}
+
+fn owner_alive(pid: i64) -> bool {
+    i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+        .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
 }
 
 /// None when the environment or arguments are not the pane's.
@@ -781,6 +793,7 @@ fn perf(args: &[std::ffi::OsString]) -> Handled {
             Vec::new(),
             std::time::SystemTime::now(),
         ),
+        checks: ob_checks::Disk::new(meta.clone(), Box::new(owner_alive)),
         meta,
         mux: Box::new(ob_life::tmux(&var, None)),
         local: ob_perf_cmd::Local::default(),

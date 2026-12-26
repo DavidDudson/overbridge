@@ -37,6 +37,9 @@ pub(crate) enum Event {
     Read(ViewKey, Result<String, FetchError>),
     Stale(ViewKey),
     AppLogs,
+    ChecksStale {
+        queue: bool,
+    },
     /// For the pane's message row.
     Note(String),
     /// Only the workspace list's threads send this.
@@ -195,10 +198,21 @@ impl Worker {
         self.ws.is_some() || self.tell(Event::Stale(key))
     }
 
+    fn checks_stale(&self, queue: bool) -> bool {
+        self.ws.is_some() || self.tell(Event::ChecksStale { queue })
+    }
+
     fn reread(&self, update: Update) -> bool {
         match update {
             Update::Hello(_) => true,
-            Update::Reload => self.stale(ViewKey::AppsUsage) && self.read_all(),
+            Update::Reload => {
+                self.stale(ViewKey::AppsUsage)
+                    && self.read_all()
+                    && self.checks_stale(true)
+                    && self.checks_stale(false)
+            }
+            Update::Changed(name) if name == "checks:queue" => self.checks_stale(true),
+            Update::Changed(name) if name == "checks:history" => self.checks_stale(false),
             Update::Changed(name) if ViewKey::from_changed(&name) == Some(ViewKey::AppsUsage) => {
                 self.stale(ViewKey::AppsUsage)
             }
@@ -520,6 +534,7 @@ mod tests {
                     _,
                 )
                 | Event::Stale(_)
+                | Event::ChecksStale { .. }
                 | Event::AppLogs => {}
                 Event::Read(key, body) => reads.push((key, body)),
                 Event::Stream(signal) => signals.push(signal),

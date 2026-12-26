@@ -50,6 +50,8 @@ The command computes medians, changes, charts and the report: write raw runs, ne
 overbridge pr receipts <repo> <scratch>/receipts.json --check
 ```
 
+Every entry needs its own evidence. Two entries with the same files, and a `before` identical to its `after`, are gaps: files are compared by content, so a renamed copy counts. Capture the state each entry names.
+
 Fix each gap by capturing what is missing or fixing the change. When it cannot be captured, list it in the pre-push report and ask with `AskUserQuestion`. Only the user waives a receipt: then set `"waived": "<their reason>"` on that entry. Never weaken `kind`, `changed` or a `target` to pass.
 
 ## Publish

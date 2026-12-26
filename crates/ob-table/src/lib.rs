@@ -2,6 +2,10 @@
 
 use std::cmp::Ordering;
 
+mod filter;
+
+pub use filter::{CALL_KINDS, CHECK_KINDS, CallFilter, FilterKind, duration_text};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Number,

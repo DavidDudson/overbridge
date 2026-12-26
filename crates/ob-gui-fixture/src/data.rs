@@ -47,6 +47,9 @@ const LOCAL: &str = include_str!("../../../proto/fixtures/gui/gui-local.full.jso
 const LOCAL_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-local.empty.json");
 const APPS: &str = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
 const APPS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-apps.empty.json");
+const CHECKS_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
+const CHECKS_RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
+const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
@@ -402,6 +405,13 @@ fn serve(views: &Views) -> Table {
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
+    put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
+    put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
+    for view in ["bash", "repl", "tools"] {
+        let mut calls = load(CHECKS_CALLS);
+        set(&mut calls, "view", json!(view));
+        put(format!("/view/checks/{view}"), &calls);
+    }
     for item in rows(&views.sidebar, "workspaces") {
         let Some(ws) = item.get("ws").and_then(Value::as_str) else {
             continue;
@@ -476,6 +486,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/review",
         "/view/apps",
         "/view/procs",
+        "/view/checks/queue",
         "/view/top/ws1",
         "/view/turns/ws1",
         "/view/agent/ws1",
@@ -577,6 +588,11 @@ mod tests {
                 "/view/apps",
                 "/view/apps-usage",
                 "/view/bindings",
+                "/view/checks/bash",
+                "/view/checks/queue",
+                "/view/checks/repl",
+                "/view/checks/runs",
+                "/view/checks/tools",
                 "/view/diff/ws1",
                 "/view/diff/ws2",
                 "/view/held/app-review-7",
@@ -659,8 +675,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 25]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 25]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 26]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 26]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

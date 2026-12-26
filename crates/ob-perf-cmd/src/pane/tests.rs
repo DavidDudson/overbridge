@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use ob_checks::{Call, Move, MoveError, QueueData, RecentCheck, Source, Ticket, Tool};
 use ob_pane::{Flow, Input, Pane as _, Size};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
@@ -25,7 +26,36 @@ struct Calls {
     refreshes: Vec<bool>,
 }
 
+struct Checks {
+    killed: Rc<RefCell<Vec<String>>>,
+}
+
+impl Source for Checks {
+    fn queue(&mut self, _: i64) -> QueueData {
+        QueueData::default()
+    }
+
+    fn move_check(&mut self, _: &str, _: Move) -> Result<(), MoveError> {
+        Ok(())
+    }
+
+    fn kill_check(&mut self, name: &str) -> Option<Ticket> {
+        self.killed.borrow_mut().push(name.to_owned());
+
+        None
+    }
+
+    fn checks(&mut self, _: i64, _: i64) -> Vec<RecentCheck> {
+        Vec::new()
+    }
+
+    fn calls(&mut self, _: Tool, _: i64, _: i64) -> Vec<Call> {
+        Vec::new()
+    }
+}
+
 struct Fake {
+    checks: Checks,
     calls: Rc<RefCell<Calls>>,
     now: i64,
     focused: bool,
@@ -56,11 +86,18 @@ impl Host for Fake {
     fn usage(&mut self) -> Option<String> {
         self.usage.clone()
     }
+
+    fn checks(&mut self) -> &mut dyn Source {
+        &mut self.checks
+    }
 }
 
 fn fake(focused: bool) -> (Fake, Rc<RefCell<Calls>>) {
     let calls = Rc::new(RefCell::new(Calls::default()));
     let host = Fake {
+        checks: Checks {
+            killed: Rc::default(),
+        },
         calls: Rc::clone(&calls),
         now: 1_000,
         focused,
@@ -293,6 +330,45 @@ fn an_unreadable_file_keeps_the_last_views_and_says_so() {
     pane.tick();
 
     assert!(screen(&pane).contains("perf views unreadable"));
+}
+
+#[test]
+fn v_walks_the_check_views_after_procs_and_wraps_to_the_dashboard() {
+    let dir = meta(PERF);
+    let (mut host, calls) = fake(true);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
+
+    press(&mut pane, &["v", "v", "v", "v", "v", "v", "v"]);
+
+    for title in [
+        "Check queue",
+        "Recent checks (24h)",
+        "Recent Bash calls (1h)",
+        "Recent REPL calls (1h)",
+        "Recent tool calls (1h)",
+        "Stats dashboard",
+    ] {
+        press(&mut pane, &["v"]);
+        assert!(screen(&pane).contains(title), "{title}");
+    }
+    assert_eq!(calls.borrow().refreshes, Vec::<bool>::new());
+}
+
+#[test]
+fn w_and_r_in_a_call_view_change_its_window_without_a_rebuild() {
+    let dir = meta(PERF);
+    let (mut host, _) = fake(true);
+    host.perf = dir.path().join("perf.json");
+    let mut pane = PerfPane::new(&mut host);
+
+    press(
+        &mut pane,
+        &["v", "v", "v", "v", "v", "v", "v", "v", "v", "v"],
+    );
+
+    assert_eq!(press(&mut pane, &["r", "w"]), vec![Flow::Stay, Flow::Stay]);
+    assert!(screen(&pane).contains("Recent Bash calls (24h)"));
 }
 
 #[test]

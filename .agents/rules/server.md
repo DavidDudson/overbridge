@@ -55,7 +55,7 @@ paths:
 - Publish `apps`, and `applogs` when a recorded app's log changes, from `apps_watch.rs`: an app's exit and readiness write no file. It therefore scans records, processes and ready checks every 2 s, only while an `/events` stream is open. Keep it free of git calls, and never ask a ready app again.
 - Publish `thread` from `thread_run.rs` by a 1 s stat of the `@root` transcript, which lives outside `<meta>`, only while `gui-chat.enabled`.
 - Sample app usage only when `GET /view/apps-usage` is read, and publish `apps-usage` from `apps_watch.rs` only for 6 s after a read. No reader, no sampling.
-- Watch the GUI files with inotify through `rustix` and add no crate for it. Batch each key once 50 ms after the first change of a burst.
+- Watch the GUI files with inotify through `rustix` and add no crate for it. Batch each key once 50 ms after the first change of a burst. Publish `checks:history` at most once per 2 s, holding a later change until then.
 
 - Answer `/session/*` in `session_route.rs` (pure) and `session_run.rs` (I/O); never proxy it.
 - Obd's idle exit waits for `SessionHandle::busy`.

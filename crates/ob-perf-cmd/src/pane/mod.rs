@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use ob_checks::{ChecksMode, Controller, Source};
 use ob_pane::{Flow, Input, Pane, Size};
 use ob_perf::{
     COMMAND_DEFAULT, CommandSource, DENIAL_DEFAULT, DashboardExtra, DashboardView, ERROR_DEFAULT,
@@ -16,9 +17,12 @@ use crate::views::{Views, Window};
 
 // index of the day window
 const START_WINDOW: usize = 1;
+const CALLS_START_WINDOW: usize = 0;
 
 /// How often a pane that is not the focused tab asks obd for fresh views.
 const HIDDEN_POLL_MS: i64 = 30_000;
+
+const CHECKS_POLL_MS: i64 = 1_000;
 
 const UNREADABLE: &str = "perf views unreadable";
 
@@ -33,6 +37,7 @@ pub trait Host {
     fn focused(&self) -> bool;
     fn perf(&mut self) -> Option<String>;
     fn usage(&mut self) -> Option<String>;
+    fn checks(&mut self) -> &mut dyn Source;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +50,29 @@ enum View {
     Machine,
     Errors,
     Procs,
+    Checks,
+    CheckRuns,
+    BashCalls,
+    ReplCalls,
+    ToolCalls,
+}
+
+const fn checks_mode(view: View) -> Option<ChecksMode> {
+    match view {
+        View::Checks => Some(ChecksMode::Queue),
+        View::CheckRuns => Some(ChecksMode::Recent),
+        View::BashCalls => Some(ChecksMode::BashCalls),
+        View::ReplCalls => Some(ChecksMode::ReplCalls),
+        View::ToolCalls => Some(ChecksMode::ToolCalls),
+        View::Dashboard
+        | View::Sessions
+        | View::Commands
+        | View::Denials
+        | View::Usage
+        | View::Machine
+        | View::Errors
+        | View::Procs => None,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +108,8 @@ pub struct PerfPane<'a> {
     dash_focus: Option<&'static str>,
     notice: String,
     polled_at: i64,
+    checks: Controller,
+    window_picked: bool,
 }
 
 impl std::fmt::Debug for PerfPane<'_> {
@@ -110,6 +140,8 @@ impl<'a> PerfPane<'a> {
             dash_focus: None,
             notice: String::new(),
             polled_at,
+            checks: Controller::default(),
+            window_picked: false,
         };
 
         pane.reload();
@@ -160,6 +192,14 @@ impl<'a> PerfPane<'a> {
     /// What names each row on screen, so the cursor stays on its row across a re-sort or reload.
     fn keys(&self) -> Vec<String> {
         match (self.view, self.grouping) {
+            (
+                View::Checks
+                | View::CheckRuns
+                | View::BashCalls
+                | View::ReplCalls
+                | View::ToolCalls,
+                _,
+            ) => Vec::new(),
             (View::Commands, _) => list_commands(&self.data().commands, CommandSource::All, None)
                 .into_iter()
                 .map(|row| row.label)
@@ -234,6 +274,75 @@ impl<'a> PerfPane<'a> {
                 now: self.host.now_ms(),
             },
         )
+    }
+
+    fn next_view(&mut self) {
+        self.view = match self.view {
+            View::Dashboard => View::Sessions,
+            View::Sessions => View::Commands,
+            View::Commands => View::Denials,
+            View::Denials => View::Usage,
+            View::Usage => View::Machine,
+            View::Machine => View::Errors,
+            View::Errors => View::Procs,
+            View::Procs => View::Checks,
+            View::Checks => View::CheckRuns,
+            View::CheckRuns => View::BashCalls,
+            View::BashCalls => View::ReplCalls,
+            View::ReplCalls => View::ToolCalls,
+            View::ToolCalls => View::Dashboard,
+        };
+        self.selected = 0;
+        self.scroll = 0;
+        self.offset.set(0);
+        self.notice.clear();
+
+        if let Some(mode) = checks_mode(self.view) {
+            let now = self.host.now_ms();
+
+            if self.window_picked {
+                self.set_checks_window();
+            }
+            self.checks.show(self.host.checks(), mode, now);
+        }
+    }
+
+    fn step_window(&mut self) {
+        self.window = self
+            .window
+            .saturating_add(1)
+            .checked_rem(WINDOWS.len())
+            .unwrap_or(0);
+    }
+
+    fn set_checks_window(&mut self) {
+        let label = self.label();
+
+        self.checks.set_window(label, window_ms(label));
+    }
+
+    fn pick_next_window(&mut self, mode: ChecksMode) {
+        if !self.window_picked {
+            self.window = if mode.tool().is_some() {
+                CALLS_START_WINDOW
+            } else {
+                START_WINDOW
+            };
+        }
+        self.step_window();
+        self.window_picked = true;
+        self.set_checks_window();
+    }
+
+    fn checks_key(&mut self, mode: ChecksMode, key: &str) {
+        let now = self.host.now_ms();
+
+        if key == "w" && mode != ChecksMode::Queue {
+            self.pick_next_window(mode);
+            self.checks.reload(self.host.checks(), now);
+        } else {
+            self.checks.key(self.host.checks(), key, now);
+        }
     }
 
     fn toggle_group(&mut self, name: String) {
@@ -445,6 +554,16 @@ impl Pane for PerfPane<'_> {
         };
 
         match (self.view, self.grouping) {
+            (
+                View::Checks
+                | View::CheckRuns
+                | View::BashCalls
+                | View::ReplCalls
+                | View::ToolCalls,
+                _,
+            ) => self
+                .checks
+                .lines(size.height, size.width, self.host.now_ms()),
             (View::Dashboard, _) => {
                 let view = self.dashboard();
                 let scroll = self
@@ -519,37 +638,26 @@ impl Pane for PerfPane<'_> {
             return Flow::Stay;
         };
 
+        if !matches!(key.as_str(), "q" | "ctrl-c" | "v")
+            && let Some(mode) = checks_mode(self.view)
+        {
+            self.checks_key(mode, key);
+
+            return Flow::Stay;
+        }
+
         match key.as_str() {
             "q" | "ctrl-c" => return Flow::Quit,
+            "v" => self.next_view(),
             "r" => {
                 "refreshing…".clone_into(&mut self.notice);
 
                 return Flow::Work;
             }
-            "v" => {
-                self.view = match self.view {
-                    View::Dashboard => View::Sessions,
-                    View::Sessions => View::Commands,
-                    View::Commands => View::Denials,
-                    View::Denials => View::Usage,
-                    View::Usage => View::Machine,
-                    View::Machine => View::Errors,
-                    View::Errors => View::Procs,
-                    View::Procs => View::Dashboard,
-                };
-                self.selected = 0;
-                self.scroll = 0;
-                self.offset.set(0);
-                self.notice.clear();
-            }
             "w" => {
                 let before = self.keys();
 
-                self.window = self
-                    .window
-                    .saturating_add(1)
-                    .checked_rem(WINDOWS.len())
-                    .unwrap_or(0);
+                self.step_window();
                 self.keep_selection(&before);
             }
             other => match self.view {
@@ -559,7 +667,12 @@ impl Pane for PerfPane<'_> {
                     self.list_key(other);
                 }
                 View::Procs => self.procs_key(other),
-                View::Machine => {}
+                View::Machine
+                | View::Checks
+                | View::CheckRuns
+                | View::BashCalls
+                | View::ReplCalls
+                | View::ToolCalls => {}
             },
         }
 
@@ -577,8 +690,20 @@ impl Pane for PerfPane<'_> {
         }
     }
 
+    fn period_ms(&self) -> Option<i64> {
+        checks_mode(self.view).map(|_| CHECKS_POLL_MS)
+    }
+
     fn tick(&mut self) {
         let now = self.host.now_ms();
+
+        if checks_mode(self.view).is_some() {
+            if self.host.focused() {
+                self.checks.tick(self.host.checks(), now);
+            }
+
+            return;
+        }
 
         if self.host.focused() || now.saturating_sub(self.polled_at) >= HIDDEN_POLL_MS {
             self.polled_at = now;

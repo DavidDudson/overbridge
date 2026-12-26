@@ -1,12 +1,26 @@
 //! The check queue and check runs views of the @perf pane: rows, columns, the moves that reorder the queue, and the frames.
 
+mod calls;
+mod controller;
+mod data;
+mod filter;
+pub mod gui;
 mod moves;
 mod queue;
 mod queue_model;
 mod recent;
 mod text;
 
+pub use calls::{call_columns, call_key, call_totals, render_calls};
+pub use controller::{CALLS_WINDOW_MS, ChecksMode, Controller};
+pub use data::{Disk, MoveError, QueueData, Source, move_refusal};
+pub use filter::{criteria, filter_checks};
 pub use moves::{Move, moved_index, spread_keys};
+pub use ob_checkq::ticket::Ticket;
+pub use ob_history::calls::Call;
+pub use ob_history::filter::Criteria;
+pub use ob_history::views::Tool;
+pub use ob_table::{CALL_KINDS, CHECK_KINDS, CallFilter, FilterKind};
 pub use queue::{
     CheckRow, ChecksView, QueueEstimates, check_rows, is_queue_order, moved_overrides,
     queue_columns, queue_estimates, render_checks,

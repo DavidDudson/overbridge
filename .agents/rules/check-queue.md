@@ -32,6 +32,7 @@ paths:
 - In this repo's `check-inputs`, only exclude a path the gate cannot read, and pin it in `crates/ob/tests/repo_guards.rs`.
 - A detached holder keeps its place past `wait-seconds` and settles its wake on every exit but a signal (which the wake reports lost).
 - Deliver no wake result while there is no session, and count a finished but undelivered result as work that keeps the workspace.
+- Hold a wake result back only for a turn in progress. A live background shell is not one: deliver to that agent, and never icebox it.
 - Test queue logic as pure functions; `crates/ob-check/tests` drive the real queue.
 - Never weaken `crates/ob-checks/tests/golden`: they are frozen from the TypeScript output that is gone.
 
