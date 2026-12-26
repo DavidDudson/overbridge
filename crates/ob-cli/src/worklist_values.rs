@@ -19,6 +19,7 @@ fn js_number(name: i64) -> f64 {
 #[derive(Debug, Clone)]
 pub struct Values {
     path: PathBuf,
+    forced: bool,
 }
 
 impl Values {
@@ -26,7 +27,36 @@ impl Values {
     pub fn new(meta: &Path) -> Self {
         Self {
             path: meta.join("values.json"),
+            forced: false,
         }
+    }
+
+    /// The values of a run the user forced: `young` serves none of them.
+    #[must_use]
+    pub fn forced(self, forced: bool) -> Self {
+        Self { forced, ..self }
+    }
+
+    /// The same kind of file, named `name`, in the same folder.
+    pub(crate) fn beside(&self, name: &str) -> Self {
+        Self {
+            path: self.path.with_file_name(name),
+            forced: self.forced,
+        }
+    }
+
+    /// The stored value while under `ttl_ms` old.
+    pub(crate) fn young(&self, key: &str, ttl_ms: i64, now: i64) -> Option<String> {
+        let entries = self.read();
+        let entry = entries.get(key).filter(|_| !self.forced)?;
+
+        is_young(entry.get("at")?.as_f64()?, now, ttl_ms)
+            .then(|| entry.get("value")?.as_str().map(str::to_owned))?
+    }
+
+    /// Stores every entry in one write, dropping the ones `keep_ms` old.
+    pub(crate) fn store_all(&self, new: Vec<(String, String)>, now: i64, keep_ms: i64) {
+        self.write(self.read(), new, now, keep_ms);
     }
 
     /// The stored entries; none when the file is missing, not JSON, or not a JSON object.
@@ -93,7 +123,7 @@ impl Values {
         };
 
         // fetch can take seconds: write over what other processes stored meanwhile, not the snapshot above
-        self.write(self.read(), key, &value, now);
+        self.store(key, &value, now);
 
         Some(value)
     }
@@ -117,11 +147,17 @@ impl Values {
     }
 
     pub fn store(&self, key: &str, value: &str, now: i64) {
-        self.write(self.read(), key, value, now);
+        self.store_all(vec![(key.to_owned(), value.to_owned())], now, KEEP_MS);
     }
 
     /// A failed write only costs the next caller a fetch.
-    fn write(&self, entries: Map<String, Value>, key: &str, value: &str, now: i64) {
+    fn write(
+        &self,
+        entries: Map<String, Value>,
+        new: Vec<(String, String)>,
+        now: i64,
+        keep_ms: i64,
+    ) {
         // a null entry blocks the write
         if entries.values().any(Value::is_null) {
             return;
@@ -131,11 +167,14 @@ impl Values {
         for (kind, err) in entries {
             let at = err.get("at").and_then(Value::as_f64);
 
-            if at.is_some_and(|at| js_number(now) - at < js_number(KEEP_MS)) {
+            if at.is_some_and(|at| js_number(now) - at < js_number(keep_ms)) {
                 kept.insert(kind, err);
             }
         }
-        kept.insert(key.to_owned(), json!({ "value": value, "at": now }));
+        kept.extend(
+            new.into_iter()
+                .map(|(key, value)| (key, json!({ "value": value, "at": now }))),
+        );
         let Ok(mut text) = serde_json::to_string_pretty(&Value::Object(kept)) else {
             return;
         };

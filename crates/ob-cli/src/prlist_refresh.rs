@@ -29,7 +29,7 @@ use crate::prlist_rows::{
     search_from_graphql, search_query,
 };
 use crate::prlist_status::Bad;
-use crate::refresh::{Exit, Server};
+use crate::refresh::{Asked, Exit, Server, ask};
 use crate::worklist_board::js_trim;
 use crate::worklist_values::Values;
 
@@ -1193,7 +1193,26 @@ pub fn run(
     server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    let old = match (server.ready)().and_then(|()| (server.list)(kind.name())) {
+    let ready = (server.ready)();
+
+    if ready.is_ok() && matches!(args, [] | ["--force"]) {
+        let route = format!("/refresh/prlist/{}", kind.name());
+
+        match ask(server, &route, !args.is_empty()) {
+            Asked::Done => {
+                log(&format!("{}: refreshed by the server", kind.name()));
+
+                return Exit::Code(0);
+            }
+            Asked::Failed(why) => {
+                log(&format!("{}: {why}", kind.name()));
+
+                return Exit::Code(1);
+            }
+            Asked::NotServed => {}
+        }
+    }
+    let old = match ready.and_then(|()| (server.list)(kind.name())) {
         Ok(old) => old,
         Err(why) => {
             log(&format!("{}: not saved: {why}", kind.name()));
