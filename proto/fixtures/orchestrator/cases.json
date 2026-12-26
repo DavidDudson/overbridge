@@ -4209,7 +4209,7 @@
     },
     "expect": {
       "verdict": "block",
-      "reason": "overbridge guard: `gh issue list` is refused: use `overbridge gh list [--state s] [--label l] [--assignee a]` (words to search for: `overbridge gh search --type issues <words>`). It keeps the server's cached reads current. It works on the project this worktree configures; for another repository run `overbridge request`"
+      "reason": "`gh issue list` is refused: use `overbridge gh list [--state s] [--label l] [--assignee a]` (words to search for: `overbridge gh search --type issues <words>`). It keeps the server's cached reads current. It works on the project this worktree configures; for another repository run `overbridge request`"
     }
   }
 ]

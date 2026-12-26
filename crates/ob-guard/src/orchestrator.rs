@@ -499,7 +499,7 @@ pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
         if ctx.gh_issue == GhIssue::Refused
             && let Some(reason) = crate::gh_issue::refusal(&command_invocations(&command))
         {
-            return Verdict::Block(format!("overbridge guard: {reason}"));
+            return Verdict::Block(reason);
         }
 
         if let Some(refused) = &refused {
