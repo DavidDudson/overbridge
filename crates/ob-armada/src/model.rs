@@ -84,6 +84,10 @@ pub struct Base {
     pub tip: Option<String>,
 }
 
+fn is_default<Value: Default + PartialEq>(value: &Value) -> bool {
+    *value == Value::default()
+}
+
 /// One work item.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -109,8 +113,17 @@ pub struct Item {
     pub tip: Option<String>,
     pub base: Option<Base>,
     pub linked: Linked,
-    /// Why it is stalled.
+    /// Why it is stalled, blocked or being retried.
     pub why: Option<String>,
+    /// Starts that failed for a passing reason since the last one that worked.
+    #[serde(skip_serializing_if = "is_default")]
+    pub tries: u32,
+    /// Not started again before this, in ms since the epoch.
+    #[serde(skip_serializing_if = "is_default")]
+    pub retry_at: Option<u64>,
+    /// Someone was told it is stuck.
+    #[serde(skip_serializing_if = "is_default")]
+    pub told: bool,
 }
 
 impl Item {

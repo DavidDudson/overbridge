@@ -11,6 +11,8 @@ paths:
 - Make a repeated pass with unchanged facts do nothing.
 - Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
 - Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
+- Retry a start that failed for a passing reason with backoff (`ob-armada/src/retry.rs`); stall only one that cannot pass.
+- Tell the orchestrator's inbox of a stuck item that others wait on.
 - Keep a gh-stack chain linear: one workspace a ticket, joined with `gh stack link`.
 - Start and thaw no item while the active workspaces are at or over the ideal (`ob-life/src/capacity.rs`). An armada never asks.
 - Freeze a blocked item's workspace, never remove it. Thaw it only with an inbox message.

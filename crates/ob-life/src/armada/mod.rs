@@ -382,9 +382,12 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
         let key = key_of(armada, word)?;
 
         match armada.item_mut(&key) {
-            Some(item) if item.status == Status::Stalled => {
+            Some(item) if item.status == Status::Stalled || item.retry_at.is_some() => {
                 item.status = Status::Pending;
                 item.why = None;
+                item.tries = 0;
+                item.retry_at = None;
+                item.told = false;
                 item.given_up = item.pr.take().or(item.given_up);
                 item.workspace = None;
                 item.branch = None;
