@@ -136,6 +136,10 @@ fn apply(session: &mut Session, command: Command) -> Result<(), SessionError> {
     Ok(())
 }
 
+fn copyable(screen: &Screen) -> Option<String> {
+    screen.selected_text().filter(|text| !text.is_empty())
+}
+
 fn frame(screen: &Screen) -> Update {
     Update::Frame {
         snapshot: screen.snapshot(),
@@ -183,11 +187,9 @@ fn round(
         };
         // a plain click selects nothing, and must not overwrite the clipboard
         if job == Command::Copy {
-            let text = session
-                .screen()
-                .selected_text()
-                .filter(|text| !text.is_empty());
-            if text.is_some_and(|text| !deliver(updates, Update::Copied(text))) {
+            if copyable(session.screen())
+                .is_some_and(|text| !deliver(updates, Update::Copied(text)))
+            {
                 return false;
             }
             continue;
@@ -514,21 +516,69 @@ impl Pane<AnyElement> for TerminalPane {
 
 #[cfg(test)]
 mod tests {
+    use ob_terminal::{CellPoint, CellSide, ClipboardTarget, SelectionKind};
     use pretty_assertions::assert_eq;
 
     use super::*;
 
     #[gpui::test]
-    fn a_selection_reaches_the_clipboard_and_the_primary_selection(cx: &gpui::TestAppContext) {
-        cx.update(|app| copy_selection("hello".to_owned(), app));
+    fn a_selection_and_a_program_write_reach_the_clipboard_and_show_the_hint(
+        cx: &gpui::TestAppContext,
+    ) {
+        let mut app = cx.to_async();
+        let view = app
+            .update(|app| app.new(|cx| TerminalView::new(cx, TerminalConfig::default(), |_| {})));
+        let ui = Ui {
+            clipboard_limit: 16,
+            view: view.downgrade(),
+            shared: Shared {
+                default_title: Rc::from("shell"),
+                title: Rc::default(),
+                modes: Rc::new(Cell::new(InputModes::DEFAULT)),
+                status: Rc::default(),
+                exited: Rc::default(),
+            },
+            palette: Palette::default(),
+            writer: mpsc::channel().0,
+        };
+        let shown = |cx: &gpui::TestAppContext| view.read_with(cx, |view, _| view.hint_shown());
+        let clipboard =
+            |cx: &gpui::TestAppContext| cx.read_from_clipboard().and_then(|item| item.text());
 
-        let text = |item: Option<ClipboardItem>| item.and_then(|item| item.text());
-        assert_eq!(text(cx.read_from_clipboard()), Some("hello".to_owned()));
+        on_update(Update::Copied("picked".to_owned()), &ui, &mut app);
+        assert_eq!(
+            (clipboard(cx), shown(cx)),
+            (Some("picked".to_owned()), true)
+        );
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         assert_eq!(
-            text(cx.update(|app| app.read_from_primary())),
-            Some("hello".to_owned())
+            app.update(|app| app.read_from_primary().and_then(|item| item.text())),
+            Some("picked".to_owned())
         );
+
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.executor().run_until_parked();
+        let write = Notice::Clipboard {
+            target: ClipboardTarget::Clipboard,
+            text: "osc".to_owned(),
+        };
+        handle_notice(write, &ui, &app);
+        assert_eq!((clipboard(cx), shown(cx)), (Some("osc".to_owned()), true));
+    }
+
+    #[test]
+    fn a_click_selects_nothing_to_copy() {
+        let mut screen = Screen::new(20, 2, ScreenConfig::default());
+        screen.feed(b"hello");
+        screen.begin_selection(
+            SelectionKind::Simple,
+            CellPoint { row: 0, column: 1 },
+            CellSide::Left,
+        );
+        assert_eq!(copyable(&screen), None);
+
+        screen.update_selection(CellPoint { row: 0, column: 3 }, CellSide::Right);
+        assert_eq!(copyable(&screen), Some("ell".to_owned()));
     }
 
     #[test]

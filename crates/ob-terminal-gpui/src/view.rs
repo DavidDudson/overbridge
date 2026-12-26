@@ -223,6 +223,11 @@ impl TerminalView {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub(crate) const fn hint_shown(&self) -> bool {
+        self.hint.shown()
+    }
+
     fn expire_hint(&mut self, ticket: u64, cx: &mut Context<'_, Self>) {
         if self.hint.expire(ticket) {
             cx.notify();
