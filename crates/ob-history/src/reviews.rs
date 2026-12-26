@@ -381,6 +381,7 @@ fn reviewer(time: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
     put(&mut meta, "found", severity(&string.found));
     put(&mut meta, "kept", severity(&string.kept));
     put_text(&mut meta, "status", string.status.as_deref());
+    put_text(&mut meta, "reason", string.reason.as_deref());
     for (key, val) in [
         ("startedAt", string.started_at),
         ("endedAt", string.ended_at),
@@ -688,6 +689,16 @@ mod tests {
             .map(|val| &val["record"]["at"])
             .collect();
         assert_eq!(ats, [&json!(2)]);
+    }
+
+    #[test]
+    fn a_reviewer_keeps_why_it_has_no_result() {
+        let panel = r#"{"kind":"review","at":10,"own":true,"reviewers":[{"name":"a","inScope":true,"found":{"changeRequested":0,"nit":0,"future":0},"kept":{"changeRequested":0,"nit":0,"future":0},"status":"failed","reason":"no result file"}],"skipped":[]}"#;
+        let got = run(&[panel], 0.0);
+        assert_eq!(
+            got[0]["record"]["reviewers"][0]["reason"],
+            json!("no result file")
+        );
     }
 
     #[test]

@@ -72,11 +72,18 @@ fn a_reviewer_whose_output_did_not_parse_says_so() {
         .find(|one| one["name"] == "missing-planned")
         .expect("case");
     let plan = Plan::from_value(&case["input"]["plan"]).expect("plan");
-    let outputs = [Output {
-        file: "ghost.json".to_owned(),
-        text: "not json".to_owned(),
-        mtime_ms: None,
-    }];
+    let outputs = [
+        Output {
+            file: "ghost.json".to_owned(),
+            text: "not json".to_owned(),
+            mtime_ms: None,
+        },
+        Output {
+            file: "late.json".to_owned(),
+            text: r#"{"persona":"late","status":"failed","reason":"token=hunter2hunter2 rejected","findings":[]}"#.to_owned(),
+            mtime_ms: None,
+        },
+    ];
     let made = aggregate(&Input {
         outputs: &outputs,
         copilot: "",
@@ -91,6 +98,7 @@ fn a_reviewer_whose_output_did_not_parse_says_so() {
         .map(|row| row["reason"].clone());
 
     assert_eq!(reason, Some(Value::from("unparsed: not valid JSON")));
+    assert!(!value.to_string().contains("\"reason\":\"token=hunter2"));
 }
 
 #[test]

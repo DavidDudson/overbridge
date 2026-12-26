@@ -6,11 +6,10 @@ use serde_json::{Map, Number, Value, json};
 use super::aggregate::{
     Aggregate, CODE_REVIEW, CODERABBIT, Finding, LINE_WINDOW, Persona, Plan, Severity, name_of,
 };
-use super::writers::finding_id;
+use super::writers::{REASON_MAX_CHARS, finding_id, redact_summary};
 
 /// Findings the summary lists; the rest are counted.
 const SUMMARY_TOP: usize = 12;
-const REASON_CHARS: usize = 120;
 
 const SEVERITIES: [Severity; 3] = [Severity::ChangeRequested, Severity::Nit, Severity::Future];
 
@@ -110,14 +109,11 @@ fn effort_of(plan: Option<&Plan>) -> String {
         .unwrap_or_else(|| "medium".to_owned())
 }
 
-/// A reason short enough to keep in history: the first line, capped.
+/// A reason fit to keep in history: the first line, secrets blanked, capped.
 fn brief(reason: &str) -> String {
-    reason
-        .lines()
-        .next()
-        .unwrap_or_default()
+    redact_summary(reason.lines().next().unwrap_or_default())
         .chars()
-        .take(REASON_CHARS)
+        .take(REASON_MAX_CHARS)
         .collect()
 }
 
@@ -138,6 +134,16 @@ fn tally_of(result: &Persona, found: &Aggregate, plan: Option<&Plan>) -> Tally {
     let started = plan.and_then(|one| one.started_at);
     let span = started.zip(ended).filter(|(start, end)| end >= start);
 
+    let status = result
+        .status
+        .clone()
+        .unwrap_or_else(|| if result.in_scope { "ok" } else { "skipped" }.to_owned());
+    let reason = result
+        .reason
+        .as_deref()
+        .map(brief)
+        .or_else(|| (status != "ok").then(|| "no reason given".to_owned()));
+
     Tally {
         name: result.name.clone(),
         in_scope: result.in_scope,
@@ -149,11 +155,8 @@ fn tally_of(result: &Persona, found: &Aggregate, plan: Option<&Plan>) -> Tally {
                 .filter(|one| one.persona == result.name)
                 .map(|one| one.finding.severity),
         ),
-        status: result
-            .status
-            .clone()
-            .unwrap_or_else(|| if result.in_scope { "ok" } else { "skipped" }.to_owned()),
-        reason: result.reason.as_deref().map(brief),
+        status,
+        reason,
         ms: span.map(|(start, end)| end - start).or(result.ms),
         ms_first: result.ms.is_some(),
         span,
