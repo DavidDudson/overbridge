@@ -144,7 +144,7 @@ impl ComposerHost {
             ));
         }
         if let Some(note) = &self.note {
-            lines.push(ViewLine::plain(format!("! {note}"), Token::StatusFailed));
+            lines.push(ViewLine::fault(note));
         }
 
         lines

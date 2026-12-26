@@ -10,6 +10,7 @@ use ob_gui_views::{RequestButton, RequestSections, ViewLine};
 
 use crate::controls::button::{Button, Variant};
 use crate::fonts;
+use crate::lines_view;
 
 pub(crate) type OnPress = Rc<dyn Fn(&'static str, &mut Window, &mut App)>;
 
@@ -98,21 +99,25 @@ fn lines(rows: &[ViewLine], theme: &Theme) -> Div {
         .flex_none()
         .flex_col()
         .font_family(fonts::MONO)
-        .children(rows.iter().map(|row| {
-            let last = row.spans.len().saturating_sub(1);
+        .children(
+            rows.iter()
+                .filter(|row| !lines_view::kept_off(row))
+                .map(|row| {
+                    let last = row.spans.len().saturating_sub(1);
 
-            div()
-                .flex()
-                .flex_none()
-                .gap(px(f32::from(space::S6)))
-                .children(row.spans.iter().enumerate().map(|(at, span)| {
-                    let run = div().text_color(paint(span.token)).child(span.text.clone());
-                    if at == last {
-                        run.flex_1().min_w_0()
-                    } else {
-                        run.flex_none()
-                    }
-                }))
-                .min_h(px(f32::from(size::ICON)))
-        }))
+                    div()
+                        .flex()
+                        .flex_none()
+                        .gap(px(f32::from(space::S6)))
+                        .children(row.spans.iter().enumerate().map(|(at, span)| {
+                            let run = div().text_color(paint(span.token)).child(span.text.clone());
+                            if at == last {
+                                run.flex_1().min_w_0()
+                            } else {
+                                run.flex_none()
+                            }
+                        }))
+                        .min_h(px(f32::from(size::ICON)))
+                }),
+        )
 }

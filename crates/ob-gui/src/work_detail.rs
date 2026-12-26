@@ -6,10 +6,11 @@ use gpui::{
 };
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::WorkDetail;
+use ob_gui_views::{Mark, WorkDetail};
 
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
+use crate::lines_view;
 
 pub(crate) struct PanelActions<O, S, J> {
     pub(crate) open: O,
@@ -67,6 +68,10 @@ pub(crate) fn work_detail(
         .border_l_1()
         .border_color(rgb(theme.color(Token::Line).hex()))
         .children(detail.lines.into_iter().enumerate().map(|(index, line)| {
+            if line.span.mark == Some(Mark::Fault) {
+                lines_view::fault(line.span.text.trim_start_matches("! "));
+                return div().into_any_element();
+            }
             let row = div()
                 .flex_none()
                 .text_color(rgb(theme.color(line.span.token).hex()))

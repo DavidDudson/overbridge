@@ -63,6 +63,7 @@ use crate::diff_column::{DiffColumn, Placement};
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
+use crate::error_log::ErrorLog;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
@@ -312,6 +313,7 @@ pub(crate) struct Shell {
     merges: Merges,
     /// A prompt for the next key, or why an action failed.
     notice: Option<String>,
+    errors: ErrorLog,
     needed: needed::Menu,
     palette: Option<PaletteState>,
     /// Newest first.
@@ -491,6 +493,7 @@ impl Shell {
             merges: Merges::default(),
             removals: Removals::default(),
             notice: None,
+            errors: ErrorLog::default(),
             focus,
             reported: false,
             stats: FrameStats::default(),
@@ -551,7 +554,7 @@ impl Shell {
         let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
             log::warn!("editor {}: {message}", file.display());
-            self.notice = Some(format!("Editor did not start: {message}"));
+            self.report(format!("Editor did not start: {message}"));
             return false;
         }
         let stack = self.editors.entry(workspace.to_owned()).or_default();
@@ -789,7 +792,7 @@ impl Shell {
         if self.placement(&workspace) == Placement::Hidden
             && let Err(message) = self.diffs.open(&workspace)
         {
-            self.notice = Some(format!("{workspace}: {message}"));
+            self.report(format!("{workspace}: {message}"));
             return;
         }
         self.switch_error = None;
@@ -1285,7 +1288,7 @@ impl Shell {
                 if self.terminals.has_file(&target.ws, &path) {
                     self.edit_path(&target.ws, (&path, None), window, cx);
                 } else {
-                    self.notice = Some(format!("{} no longer exists", path.display()));
+                    self.report(format!("{} no longer exists", path.display()));
                     cx.notify();
                 }
             }
@@ -1516,7 +1519,7 @@ impl Shell {
             .choose(number, |keys| terminals.type_into(&id, keys))
         {
             Answering::Ignored => return false,
-            Answering::Failed => self.notice = Some(NO_ORCHESTRATOR.to_owned()),
+            Answering::Failed => self.report(NO_ORCHESTRATOR),
             Answering::Answered => self.notice = None,
             Answering::Typing => {
                 self.notice = None;
@@ -2510,7 +2513,7 @@ impl Shell {
 
     fn reload_perf(&mut self, cx: &Context<'_, Self>) {
         let Some(daemon) = self.daemon.clone().filter(|daemon| !daemon.is_down()) else {
-            self.notice = Some(DOWN.to_owned());
+            self.report(DOWN);
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -2530,7 +2533,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(error) = failed {
-            self.notice = Some(format!("Refresh: {error}"));
+            self.report(format!("Refresh: {error}"));
             cx.notify();
         }
         self.read_tab(Tab::Perf, cx);
@@ -2740,9 +2743,6 @@ impl Shell {
         if let Some(top) = self.top.as_mut().or(self.parked.as_mut()) {
             top.host.set_down(down);
         }
-        if !down && self.notice.as_deref() == Some(DOWN) {
-            self.notice = None;
-        }
     }
 
     fn disconnected_banner(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement + use<>> {
@@ -2771,7 +2771,7 @@ impl Shell {
 
     fn open_server_log(&mut self) {
         let dir = self.root.join(".overbridge").join("logs");
-        self.notice = server_log::newest(&dir).map_or_else(
+        let failed = server_log::newest(&dir).map_or_else(
             || Some(format!("No server log under {}", dir.display())),
             |log| {
                 open_link(&log.to_string_lossy())
@@ -2779,7 +2779,11 @@ impl Shell {
                     .map(|error| error.to_string())
             },
         );
+        if let Some(message) = failed {
+            self.report(message);
+        }
     }
+
     fn status_bar(&self, cx: &Context<'_, Self>) -> StatusBar {
         let limits = status_bar::limits(
             self.controller.workspaces().server(),
@@ -2797,6 +2801,7 @@ impl Shell {
                 mains,
                 apps: self.running_apps,
                 limits,
+                errors: self.errors.newest().cloned().collect(),
             },
             &self.theme,
         )
@@ -3183,11 +3188,15 @@ impl Shell {
         }
     }
 
+    fn report(&mut self, message: impl AsRef<str>) {
+        self.errors.push(status_bar::epoch_ms(), message.as_ref());
+    }
+
     fn list_note(&self) -> Option<Div> {
         self.notice.as_ref().map(|message| {
             div()
                 .px(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
+                .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
                 .child(message.clone())
         })
     }
@@ -3986,11 +3995,10 @@ impl Shell {
         } else {
             match self.terminals.view(&id) {
                 Ok(view) => view,
-                Err(message) => div()
-                    .p(px(PAD))
-                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                    .child(message)
-                    .into_any_element(),
+                Err(message) => {
+                    lines_view::fault(&message);
+                    self.unavailable("Terminal unavailable")
+                }
             }
         };
         let content = if self.chat.enabled && self.thread.has_thread() {
@@ -4238,18 +4246,7 @@ impl Shell {
             .position(|listed| *listed == pane.scope())
             .unwrap_or(0);
         let hint = pane.refused().or_else(|| pane.note());
-        let hint = self
-            .switch_error
-            .as_ref()
-            .filter(|(failed, _)| failed == workspace)
-            .map(|(_, message)| message.clone())
-            .or_else(|| hint.map(str::to_owned));
-        let hint = self
-            .diff_error
-            .as_ref()
-            .filter(|(failed, _)| failed == workspace)
-            .map(|(_, message)| format!("{workspace}: {message}"))
-            .or(hint);
+        let hint = hint.map(str::to_owned);
         let everything = pane.state().everything();
         let (hidden_files, hidden_lines) = pane.hidden();
         let total = pane.state().files().len();
@@ -4465,18 +4462,24 @@ impl Shell {
             .into_any_element()
     }
 
+    fn unavailable(&self, what: &'static str) -> AnyElement {
+        div()
+            .p(px(PAD))
+            .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
+            .child(what)
+            .into_any_element()
+    }
+
     fn diff_content(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
         if let Some(panel) = panel_host::panel_area(self, workspace, cx) {
             return Some(panel);
         }
-        if let Some((_, message)) = self.diff_error.as_ref().filter(|(ws, _)| ws == workspace) {
-            return Some(
-                div()
-                    .p(px(PAD))
-                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                    .child(format!("{workspace}: {message}"))
-                    .into_any_element(),
-            );
+        if self
+            .diff_error
+            .as_ref()
+            .is_some_and(|(ws, _)| ws == workspace)
+        {
+            return Some(self.unavailable("Diff unavailable"));
         }
         self.diff_area(workspace, cx)
     }
@@ -4495,11 +4498,10 @@ impl Shell {
             .unwrap_or_else(|| session_id(workspace, self.kind_of(workspace)));
         match self.terminals.view(&id) {
             Ok(view) => view,
-            Err(message) => div()
-                .p(px(PAD))
-                .text_color(rgb(self.theme.color(Token::StatusFailed).hex()))
-                .child(format!("{workspace}: {message}"))
-                .into_any_element(),
+            Err(message) => {
+                lines_view::fault(&format!("{workspace}: {message}"));
+                self.unavailable("Terminal unavailable")
+            }
         }
     }
 
@@ -4595,7 +4597,7 @@ impl Shell {
 
     fn ask_removal(&mut self, ws: String, window: &Window, cx: &Context<'_, Self>) {
         let Some(daemon) = self.daemon.clone() else {
-            self.notice = Some(format!("No server: cannot read local work in {ws}"));
+            self.report(format!("No server: cannot read local work in {ws}"));
             return;
         };
         if self.removals.leaving.contains(&ws) {
@@ -4612,7 +4614,7 @@ impl Shell {
                 shell.removals.reading = None;
                 match read {
                     Ok(work) => shell.show_removal(&ws, &work, window, cx),
-                    Err(message) => shell.notice = Some(message),
+                    Err(message) => shell.report(message),
                 }
                 cx.notify();
             })
@@ -4682,7 +4684,7 @@ impl Shell {
         let pending = match self.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
             Err(message) => {
-                self.notice = Some(message);
+                self.report(message);
                 cx.notify();
                 return;
             }
@@ -4695,7 +4697,7 @@ impl Shell {
             this.update(cx, |shell, cx| {
                 match sent {
                     Ok(()) => shell.review_diff.wrote(replying.as_deref()),
-                    Err(message) => shell.notice = Some(message),
+                    Err(message) => shell.report(message),
                 }
                 cx.notify();
             })
@@ -4708,7 +4710,7 @@ impl Shell {
         let pending = match self.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
             Err(message) => {
-                self.notice = Some(message);
+                self.report(message);
                 return;
             }
         };
@@ -4719,7 +4721,8 @@ impl Shell {
                 .spawn(async move { pending.send() })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.notice = sent.err();
+                sent.map_err(|message| shell.report(message))
+                    .unwrap_or_default();
                 shell.read_menu(&ws, cx);
                 cx.notify();
             })
@@ -4732,7 +4735,7 @@ impl Shell {
         let pending = match self.actions.prepare(call) {
             Ok(pending) => pending.within(REMOVAL_LIMIT),
             Err(message) => {
-                self.notice = Some(message);
+                self.report(message);
                 cx.notify();
                 return;
             }
@@ -4740,33 +4743,24 @@ impl Shell {
         if !self.removals.leaving.insert(ws.to_owned()) {
             return;
         }
-        let progress = format!("Removing {ws}\u{2026}");
         let ws = ws.to_owned();
-        self.notice = Some(progress.clone());
         cx.notify();
         cx.spawn(async move |this, cx| {
             let sent = cx
                 .background_executor()
                 .spawn(async move { pending.send() })
                 .await;
-            this.update(cx, |shell, cx| shell.removal_sent(&ws, sent, &progress, cx))
+            this.update(cx, |shell, cx| shell.removal_sent(&ws, sent, cx))
                 .unwrap_or_default();
         })
         .detach();
     }
 
-    fn removal_sent(
-        &mut self,
-        ws: &str,
-        sent: Result<(), String>,
-        progress: &str,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.removals.leaving.remove(ws);
+    /// An accepted removal stays marked until its card goes.
+    fn removal_sent(&mut self, ws: &str, sent: Result<(), String>, cx: &mut Context<'_, Self>) {
         if let Err(message) = sent {
-            self.notice = Some(message);
-        } else if self.notice.as_deref() == Some(progress) {
-            self.notice = None;
+            self.removals.leaving.remove(ws);
+            self.report(message);
         }
         cx.notify();
     }
@@ -4783,7 +4777,11 @@ impl Shell {
                 writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
             }
             Outcome::Press(button) => self.press_button(&button, cx),
-            Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
+            Outcome::Act(call) => {
+                if let Err(message) = self.actions.post(&call) {
+                    self.report(message);
+                }
+            }
             Outcome::Remove(ws) => self.ask_removal(ws, window, cx),
             Outcome::Notice(message) => self.notice = Some(message),
             Outcome::Link(url) => cx.open_url(&url),
@@ -4975,8 +4973,10 @@ impl Shell {
                 None
             }
         };
-        if let Some(call) = call {
-            self.notice = self.actions.post(&call).err();
+        if let Some(call) = call
+            && let Err(message) = self.actions.post(&call)
+        {
+            self.report(message);
         }
         cx.notify();
     }
@@ -5134,8 +5134,16 @@ impl Shell {
             .and_then(|(_, menu)| menu.as_ref().ok())
             .cloned();
         match what {
-            More::Editor => self.notice = menu.and_then(|menu| open_editor(menu).err()),
-            More::Terminal => self.notice = menu.and_then(|menu| open_terminal(&menu.dir).err()),
+            More::Editor => {
+                if let Some(message) = menu.and_then(|menu| open_editor(menu).err()) {
+                    self.report(message);
+                }
+            }
+            More::Terminal => {
+                if let Some(message) = menu.and_then(|menu| open_terminal(&menu.dir).err()) {
+                    self.report(message);
+                }
+            }
             More::Item => {
                 let cards = self.controller.workspaces().cards();
                 let url = cards.iter().find(|card| card.ws == ws).and_then(item_url);
@@ -5150,7 +5158,11 @@ impl Shell {
                 self.carry_out(outcome, window, cx);
             }
             More::Ready => match pr_merge::draft_call(&self.header()) {
-                Ok(call) => self.notice = self.actions.post(&call).err(),
+                Ok(call) => {
+                    if let Err(message) = self.actions.post(&call) {
+                        self.report(message);
+                    }
+                }
                 Err(reason) => self.notice = Some(reason.to_owned()),
             },
             More::Pr(act) => {
@@ -5173,7 +5185,9 @@ impl Shell {
     fn clean_up_press(&mut self, ws: &str, window: &Window, cx: &mut Context<'_, Self>) {
         if more_menu::armed(self.cleanup_armed.as_ref(), ws, Instant::now()) {
             self.cleanup_armed = None;
-            self.notice = self.actions.post(&cleanup_call(ws)).err();
+            if let Err(message) = self.actions.post(&cleanup_call(ws)) {
+                self.report(message);
+            }
             return;
         }
         self.cleanup_armed = Some((ws.to_owned(), Instant::now()));
@@ -5950,17 +5964,17 @@ impl Shell {
 
     fn list_status(&self) -> Option<impl IntoElement + use<'_>> {
         let empty = self.controller.workspaces().cards().is_empty();
-        let (token, text) =
-            match workspace_list::shown(&self.list_state, empty, self.controller.restore())? {
-                Shown::Failed(error) => (Token::StatusFailed, error.to_owned()),
-                Shown::NoWorkspaces => (Token::InkMuted, empty_state::LIST_HINT.to_owned()),
-                Shown::Loading | Shown::Restoring(_) => return None,
-            };
+        let text = match workspace_list::shown(&self.list_state, empty, self.controller.restore())?
+        {
+            Shown::Failed(_) => "Workspaces unavailable",
+            Shown::NoWorkspaces => empty_state::LIST_HINT,
+            Shown::Loading | Shown::Restoring(_) => return None,
+        };
 
         Some(
             div()
                 .p(px(PAD))
-                .text_color(rgb(self.theme.color(token).hex()))
+                .text_color(rgb(self.theme.color(Token::InkMuted).hex()))
                 .child(text),
         )
     }
@@ -6013,6 +6027,7 @@ impl Shell {
             grouped: self.controller.arrangement().grouping.is_some(),
             peek: self.controller.peek(keyboard).filter(|_| !covered),
             scroll: &self.list_scroll,
+            leaving: &self.removals.leaving,
         };
 
         workspace_list::list(
@@ -6139,23 +6154,19 @@ impl Shell {
         })
     }
 
-    /// A glyph stands for the error or note the full sidebar spells out.
+    /// A glyph stands for the note the full sidebar spells out.
     fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
         let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
-        let error = match &self.list_state {
-            ListState::Failed(error) => Some(error),
-            ListState::Loading | ListState::Ready => None,
-        };
-        // The leader chord's prompt is not a failure.
+        // The leader chord's prompt needs no glyph.
         let note = self
             .notice
             .as_ref()
             .filter(|_| !self.controller.awaiting_button());
-        let problem = error.or(note).map(|message| {
+        let problem = note.map(|message| {
             let glyph = div().child(
-                Icon::new(Lucide::CircleX)
+                Icon::new(Lucide::MessageSquare)
                     .with_size(px(f32::from(size::ICON)))
-                    .text_color(rgb(self.theme.color(Token::StatusFailed).hex())),
+                    .text_color(rgb(self.theme.color(Token::InkMuted).hex())),
             );
 
             Tooltip::new("rail-problem", message.clone(), glyph, &self.theme)
@@ -6345,11 +6356,33 @@ impl Shell {
             )
     }
 
+    /// Drawn panes hand over their failures as they are built, so this comes after them.
+    fn log_standing_failures(&mut self) {
+        if let ListState::Failed(message) = &self.list_state {
+            lines_view::fault(message);
+        }
+        for (workspace, message) in self.diff_error.iter().chain(&self.switch_error) {
+            lines_view::fault(&format!("{workspace}: {message}"));
+        }
+        if let Some(message) = self.running.model.failure() {
+            lines_view::fault(message);
+        }
+        let at = status_bar::epoch_ms();
+        for message in lines_view::take_faults() {
+            self.errors.standing(at, &message);
+        }
+    }
+
     fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         self.prepare_frame(window, cx);
+        let listed = self.controller.workspaces().cards();
+        self.removals
+            .leaving
+            .retain(|ws| listed.iter().any(|card| card.ws == *ws));
         let main = panel_host::panel_over_body(self, cx)
             .or_else(|| self.full_diff_area(window, cx))
             .unwrap_or_else(|| self.body(window, cx).into_any_element());
+        self.log_standing_failures();
         div()
             .size_full()
             .typeset(text::LABEL)
@@ -6798,6 +6831,14 @@ mod tests {
         );
         assert_eq!(post_refresh(None, None, true), Err(DOWN.to_owned()));
         std::fs::remove_dir_all(&dir).expect("removes");
+    }
+
+    fn newest_error(shell: &Shell) -> Option<String> {
+        shell
+            .errors
+            .newest()
+            .next()
+            .map(|fault| fault.message.clone())
     }
 
     #[gpui::test]
@@ -7557,7 +7598,7 @@ mod tests {
         });
         cx.simulate_keystrokes("1");
         cx.run_until_parked();
-        let told = shell.update(cx, |shell, _| shell.notice.take());
+        let told = shell.update(cx, |shell, _| newest_error(shell));
         cx.simulate_keystrokes("a 1");
         cx.run_until_parked();
         let drafting = shell.read_with(cx, |shell, _| shell.notice.clone());
@@ -8143,7 +8184,7 @@ mod tests {
         cx.run_until_parked();
         cx.simulate_keystrokes("r");
         cx.run_until_parked();
-        let without_server = shell.update(cx, |shell, _| shell.notice.clone());
+        let without_server = shell.update(cx, |shell, _| newest_error(shell));
 
         shell.update(cx, |shell, _| {
             shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));

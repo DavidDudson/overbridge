@@ -357,12 +357,6 @@ pub(crate) fn screen(
                 .children(stop_left)
         }))
         .children((!asking.is_empty()).then(|| confirm(&asking, &look)))
-        .children(running.failure().map(|failure| {
-            said(Token::StatusFailed, failure.to_owned())
-                .id("running-failure")
-                .max_h(px(running::SAID_MAX))
-                .overflow_y_scroll()
-        }))
         .child(headings(running, theme, on_intent))
         .child(
             div()
