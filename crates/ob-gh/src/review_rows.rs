@@ -29,7 +29,7 @@ pub(crate) const REVIEW_FIELDS: &str = r"
     ... on Team { slug organization { login } }
   } } }
   latestReviews(first: 20) { nodes { author { login } state submittedAt url commit { oid } } }
-  viewerLatestReview { state commit { oid } }
+  opinions: reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED, DISMISSED]) { nodes { viewerDidAuthor state commit { oid } } }
   comments(last: 30) { nodes { author { login } body createdAt url } }
   reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { __typename login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -80,8 +80,15 @@ fn own(node: &Value, key: &str) -> Option<String> {
     str_of(node, key).map(str::to_owned)
 }
 
+fn my_opinion(node: &Value) -> Option<&Value> {
+    node.pointer("/opinions/nodes")?
+        .as_array()?
+        .iter()
+        .rfind(|review| review.get("viewerDidAuthor").and_then(Value::as_bool) == Some(true))
+}
+
 fn reapproval_of(node: &Value) -> Option<Value> {
-    let review = obj_of(node, "viewerLatestReview")?;
+    let review = my_opinion(node)?;
     let commit = obj_of(review, "commit").and_then(|node| str_of(node, "oid"))?;
     let dismissed = match str_of(review, "state")? {
         "DISMISSED" => true,
@@ -365,7 +372,8 @@ pub async fn read_reviews<Gql: GraphQl>(
             .await
             .map_err(|err| format!("gh api graphql failed: {err}"))?;
         lists.push(rows_from_reviews(&reply, login));
-        lists.insert(0, read_dropped(gql, login, org, size, forced).await?);
+        let dropped = read_dropped(gql, login, org, size, forced).await;
+        lists.insert(0, dropped.unwrap_or_default());
     }
     let mut rows = filter_orgs(merge_rows(lists), orgs);
     add_linked(gql, &mut rows, forced).await;
@@ -391,9 +399,7 @@ async fn read_dropped<Gql: GraphQl>(
         .into_iter()
         .flatten()
         .filter(|node| {
-            node.pointer("/viewerLatestReview/state")
-                .and_then(Value::as_str)
-                == Some("DISMISSED")
+            my_opinion(node).and_then(|found| str_of(found, "state")) == Some("DISMISSED")
         })
         .filter_map(|node| node.get("id"))
         .collect();
@@ -425,7 +431,7 @@ async fn read_dropped<Gql: GraphQl>(
 
 fn dropped_query(page_size: usize) -> String {
     format!(
-        "query($q: String!) {{ search(query: $q, type: ISSUE, first: {page_size}) {{ nodes {{ ... on PullRequest {{ id viewerLatestReview {{ state }} }} }} }} }}"
+        "query($q: String!) {{ search(query: $q, type: ISSUE, first: {page_size}) {{ nodes {{ ... on PullRequest {{ id opinions: reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED, DISMISSED]) {{ nodes {{ viewerDidAuthor state }} }} }} }} }} }}"
     )
 }
 
@@ -506,7 +512,7 @@ mod tests {
     #[case::pushed_after_my_approval("APPROVED", "old", Some(false))]
     #[case::approval_dismissed("DISMISSED", "old", Some(true))]
     #[case::approval_still_current("APPROVED", "new", None)]
-    #[case::only_commented("COMMENTED", "old", None)]
+    #[case::asked_for_changes("CHANGES_REQUESTED", "old", None)]
     fn a_row_says_why_it_needs_approval_again(
         #[case] state: &str,
         #[case] commit: &str,
@@ -514,7 +520,10 @@ mod tests {
     ) {
         let node = serde_json::json!({
             "number": 1, "repository": { "nameWithOwner": "acme/api" }, "headRefOid": "new",
-            "viewerLatestReview": { "state": state, "commit": { "oid": commit } }
+            "opinions": { "nodes": [
+                { "viewerDidAuthor": true, "state": state, "commit": { "oid": commit } },
+                { "viewerDidAuthor": false, "state": "DISMISSED", "commit": { "oid": "other" } }
+            ] }
         });
 
         let row = row_from_node(&node, "me");
@@ -525,14 +534,19 @@ mod tests {
     #[tokio::test]
     async fn a_dropped_approval_is_listed_though_no_review_is_requested() {
         let search = serde_json::json!({ "data": { "search": { "nodes": [] } } });
+        let opinion = |state: &str| {
+            serde_json::json!({ "nodes": [
+                { "viewerDidAuthor": true, "state": state, "commit": { "oid": "old" } }
+            ] })
+        };
         let reviewed = serde_json::json!({ "data": { "search": { "nodes": [
-            { "id": "a", "viewerLatestReview": { "state": "DISMISSED" } },
-            { "id": "b", "viewerLatestReview": { "state": "APPROVED" } }
+            { "id": "a", "opinions": opinion("DISMISSED") },
+            { "id": "b", "opinions": opinion("APPROVED") }
         ] } } });
         let details = serde_json::json!({ "data": { "nodes": [{
             "number": 4, "url": "u", "repository": { "nameWithOwner": "acme/api" },
             "headRefOid": "new",
-            "viewerLatestReview": { "state": "DISMISSED", "commit": { "oid": "old" } }
+            "opinions": opinion("DISMISSED")
         }] } });
         let gql = Scripted(std::sync::Mutex::new(vec![details, reviewed, search]));
 

@@ -80,7 +80,7 @@ const REVIEWS: &[Row] = &[
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
-    row(&["b"], "Since your approval or the whole diff"),
+    row(&["b"], "Since your review or the whole diff"),
     row(&["f"], "Move to or from the findings"),
     row(&[" "], "Turn a finding on or off"),
     row(&["a"], "Turn every finding on or off"),

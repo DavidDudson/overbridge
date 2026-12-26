@@ -195,7 +195,7 @@ fn details(pr: &PrRow) -> Vec<Span> {
     );
     out.extend(pr.reapproval.as_ref().map(|found| {
         let why = if found.dismissed {
-            "your approval was dropped"
+            "your review was dismissed"
         } else {
             "pushed since you approved"
         };
@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::dropped(true, "re-approve: your approval was dropped")]
+    #[case::dropped(true, "re-approve: your review was dismissed")]
     #[case::pushed(false, "re-approve: pushed since you approved")]
     fn a_row_needing_approval_again_says_why_and_is_ready_for_you(
         #[case] dismissed: bool,

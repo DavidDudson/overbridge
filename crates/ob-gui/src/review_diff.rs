@@ -155,11 +155,16 @@ impl ReviewDiff {
         })
     }
 
-    pub(crate) fn scope(&self) -> Option<&'static str> {
-        let narrowed = self.targets.iter().any(|target| target.since.is_some());
-        narrowed.then_some(match self.span {
-            Span::Whole => "whole diff \u{b7} b: since your approval",
-            Span::SinceApproval => "changes since your approval \u{b7} b: whole diff",
+    pub(crate) fn scope(&self) -> Option<String> {
+        let narrowed = self.targets.iter().find(|target| target.since.is_some())?;
+        let only = if self.targets.len() > 1 {
+            format!("#{}: ", narrowed.number)
+        } else {
+            String::new()
+        };
+        Some(match self.span {
+            Span::Whole => "whole diff \u{b7} b: since your review".to_owned(),
+            Span::SinceApproval => format!("{only}changes since your review \u{b7} b: whole diff"),
         })
     }
 

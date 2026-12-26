@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -59,9 +59,18 @@ pub async fn open_pr_diff(
     if !is_commit(since) || !is_commit(head) {
         return Err(GhError::Transport(format!("not a commit: {since}")));
     }
-    let path = format!("/repos/{repo}/compare/{since}...{head}");
-    let new = ok(client.rest_get(&path, &[("accept", DIFF)], false).await?)?;
-    Ok(Some(of_the_pr(&new, &whole)))
+    let base = pull
+        .pointer("/base/sha")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let new = compare(client, repo, since, head).await?;
+    let approved = compare(client, repo, base, since).await?;
+    Ok(Some(of_the_pr(&new, &whole, &approved)))
+}
+
+async fn compare(client: &GhClient, repo: &str, from: &str, to: &str) -> Result<String, GhError> {
+    let path = format!("/repos/{repo}/compare/{from}...{to}");
+    ok(client.rest_get(&path, &[("accept", DIFF)], false).await?)
 }
 
 fn is_commit(text: &str) -> bool {
@@ -69,21 +78,89 @@ fn is_commit(text: &str) -> bool {
 }
 
 fn path_of(header: &str) -> Option<&str> {
-    header
-        .strip_prefix("diff --git ")?
+    let names = header.strip_prefix("diff --git ")?.trim_end();
+    let found = names
         .rsplit_once(" b/")
-        .map(|(_, path)| path.trim_end())
+        .or_else(|| names.rsplit_once(" \"b/"));
+    Some(found.map_or(names, |(_, path)| path.trim_end_matches('"')))
 }
 
-fn of_the_pr(new: &str, whole: &str) -> String {
-    let files: HashSet<&str> = whole.lines().filter_map(path_of).collect();
-    let mut keep = false;
-    new.split_inclusive('\n')
-        .filter(|line| {
-            if let Some(path) = path_of(line) {
-                keep = files.contains(path);
+type Changes<'diff> = HashMap<&'diff str, HashSet<&'diff str>>;
+
+fn changes(diff: &str) -> Changes<'_> {
+    let mut found = Changes::new();
+    let mut path = "";
+    let mut in_hunk = false;
+    for line in diff.lines() {
+        if let Some(next) = path_of(line) {
+            path = next;
+            in_hunk = false;
+            found.entry(path).or_default();
+        } else if line.starts_with("@@") {
+            in_hunk = true;
+        } else if in_hunk && line.starts_with(['+', '-']) {
+            found.entry(path).or_default().insert(line);
+        }
+    }
+    found
+}
+
+fn is_the_prs(line: &str, path: &str, whole: &Changes<'_>, approved: &Changes<'_>) -> bool {
+    let undone = match line.split_at_checked(1) {
+        Some(("+", body)) => format!("-{body}"),
+        Some(("-", body)) => format!("+{body}"),
+        _ => return false,
+    };
+    let holds = |diff: &Changes<'_>, wanted: &str| {
+        diff.get(path).is_some_and(|lines| lines.contains(wanted))
+    };
+    holds(whole, line) || holds(approved, &undone)
+}
+
+fn parts_of<'diff>(text: &'diff str, marker: &str) -> Vec<&'diff str> {
+    let cuts: Vec<usize> = text
+        .split_inclusive('\n')
+        .scan(0_usize, |at, line| {
+            let start = *at;
+            *at = start.saturating_add(line.len());
+            Some(line.starts_with(marker).then_some(start))
+        })
+        .flatten()
+        .collect();
+    let mut rest = text;
+    let mut parts = Vec::new();
+    for cut in cuts.into_iter().rev() {
+        if let Some((before, part)) = rest.split_at_checked(cut) {
+            parts.push(part);
+            rest = before;
+        }
+    }
+    parts.push(rest);
+    parts.reverse();
+    parts
+}
+
+fn of_the_pr(new: &str, whole: &str, approved: &str) -> String {
+    let (whole, approved) = (changes(whole), changes(approved));
+    parts_of(new, "diff --git ")
+        .into_iter()
+        .filter_map(|file| {
+            let path = path_of(file.lines().next()?)?;
+            if !whole.contains_key(path) && !approved.contains_key(path) {
+                return None;
             }
-            keep
+            let parts = parts_of(file, "@@");
+            let (header, hunks) = parts.split_first()?;
+            let kept: String = hunks
+                .iter()
+                .filter(|hunk| {
+                    hunk.lines()
+                        .skip(1)
+                        .any(|line| is_the_prs(line, path, &whole, &approved))
+                })
+                .copied()
+                .collect();
+            (hunks.is_empty() || !kept.is_empty()).then(|| format!("{header}{kept}"))
         })
         .collect()
 }
@@ -106,13 +183,26 @@ mod tests {
                 Reply::json(200, r#"{"state":"open"}"#)
             }
             ("/repos/acme/app/pulls/1", true) => Reply::json(200, "diff --git a/x b/x\n"),
-            ("/repos/acme/app/pulls/4", false) => {
-                Reply::json(200, r#"{"state":"open","head":{"sha":"b2"}}"#)
-            }
-            ("/repos/acme/app/pulls/4", true) => Reply::json(200, "diff --git a/x b/x\n+one\n"),
+            ("/repos/acme/app/pulls/4", false) => Reply::json(
+                200,
+                r#"{"state":"open","head":{"sha":"b2"},"base":{"sha":"c3"}}"#,
+            ),
+            ("/repos/acme/app/pulls/4", true) => Reply::json(
+                200,
+                "diff --git a/x b/x\n@@ -1 +1,3 @@\n+one\n+two\n\
+                 diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n",
+            ),
+            ("/repos/acme/app/compare/c3...a1", true) => Reply::json(
+                200,
+                "diff --git a/x b/x\n@@ -1 +1,2 @@\n+one\n\
+                 diff --git a/gone b/gone\n@@ -1 +1 @@\n+fix\n",
+            ),
             ("/repos/acme/app/compare/a1...b2", true) => Reply::json(
                 200,
-                "diff --git a/base b/base\n+merged\ndiff --git a/x b/x\n+two\n",
+                "diff --git a/base b/base\n@@ -1 +1 @@\n+merged\n\
+                 diff --git a/x b/x\n@@ -1 +1 @@\n+two\n@@ -9 +9 @@\n+merged\n\
+                 diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n\
+                 diff --git a/gone b/gone\n@@ -1 +1 @@\n-fix\n",
             ),
             ("/repos/acme/app/pulls/2", false) => Reply::json(200, r#"{"state":"closed"}"#),
             _ => Reply::json(406, "too large"),
@@ -153,10 +243,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn since_a_commit_keeps_only_the_new_changes_to_the_prs_files() {
+    async fn since_a_commit_drops_what_the_base_brought_and_keeps_what_was_undone() {
         assert_eq!(
             read_since("acme/app", 4, Some("a1")).await,
-            (Ok(Some("diff --git a/x b/x\n+two\n".to_owned())), 3)
+            (
+                Ok(Some(
+                    "diff --git a/x b/x\n@@ -1 +1 @@\n+two\n\
+                     diff --git \"a/\\303\\251\" \"b/\\303\\251\"\n@@ -0,0 +1 @@\n+accent\n\
+                     diff --git a/gone b/gone\n@@ -1 +1 @@\n-fix\n"
+                        .to_owned()
+                )),
+                4
+            )
         );
         assert_eq!(
             read_since("acme/app", 4, Some("a1/../x")).await,
