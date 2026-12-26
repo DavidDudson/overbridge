@@ -13,8 +13,8 @@ use crate::agent_settings::{
     orchestration_settings, plugins_settings_file, workspace_settings,
 };
 use crate::brief::{
-    Brief, approvals_section, dev_shell_section, orchestrator_prompt, parse_gh_repos, render_brief,
-    wording_from_root,
+    Brief, approvals_section, check_wake_from_root, dev_shell_section, orchestrator_prompt,
+    parse_gh_repos, render_brief,
 };
 use crate::file_links::{Ide, file_link_section};
 use crate::plugins::{
@@ -381,8 +381,8 @@ pub fn scaffold(
     let listed = fs::read_to_string(&cache)
         .ok()
         .and_then(|text| parse_gh_repos(&text));
-    let (local_review, check_wake) =
-        wording_from_root(layers.as_ref().ok().map(RootLayers::to_json));
+    let local_review = ob_config::needs_local_review(site.root, ws.repos);
+    let check_wake = check_wake_from_root(layers.as_ref().ok().map(RootLayers::to_json));
     let brief = render_brief(&Brief {
         workspace: ws.name,
         dir: &dir,

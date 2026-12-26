@@ -172,11 +172,9 @@ pub(super) fn parse_watch(
         );
     }
 
-    put(
-        &mut out,
-        "localReview",
-        not_false(raw, "local-review").into(),
-    );
+    if let Some(on) = raw.get("local-review").and_then(Value::as_bool) {
+        put(&mut out, "localReview", on.into());
+    }
 
     if bots.is_some() {
         put(&mut out, "bots", Value::Array(compiled));

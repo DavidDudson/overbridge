@@ -43,6 +43,7 @@ pub(super) trait Run {
 
 /// What the claims, the stacks and the tracker say.
 pub(super) trait Lookup {
+    fn local_review(&self, repo: Option<&str>, permission: Option<&str>) -> bool;
     /// The branch this workspace has claimed in `repo`.
     fn claimed_branch(&self, repo: &str) -> Option<String>;
     /// The branch that claim was cut from, when not the default.
@@ -93,6 +94,21 @@ fn close_fully_value(explicit: Option<bool>, read: bool, permission: &str) -> Va
     let close = ob_config::close_fully(explicit, read.then_some(permission));
 
     json!({"on": close.on, "reason": close.reason})
+}
+
+fn ownership(
+    lookup: &dyn Lookup,
+    repo: Option<&str>,
+    permission: &str,
+    read: bool,
+) -> [(String, Value); 3] {
+    let review = lookup.local_review(repo, read.then_some(permission));
+
+    [
+        ("permission".to_owned(), json!(permission)),
+        ("own".to_owned(), json!(permission == "ADMIN")),
+        ("localReview".to_owned(), json!(review)),
+    ]
 }
 
 /// `gh pr view` says this, with a failing exit, when the branch has no PR yet: that is an answer, not a failure.
@@ -246,8 +262,12 @@ pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Valu
     out.insert("claimed".to_owned(), json!(claimed));
     out.insert("stack".to_owned(), json!(stack));
     out.insert("stackBase".to_owned(), json!(below));
-    out.insert("permission".to_owned(), json!(permission));
-    out.insert("own".to_owned(), json!(permission == "ADMIN"));
+    out.extend(ownership(
+        lookup,
+        repo.as_deref(),
+        &permission,
+        permission_read,
+    ));
     out.insert("item".to_owned(), item);
     out.insert("ahead".to_owned(), Value::Array(ahead));
     out.insert("dirty".to_owned(), json!(dirty));

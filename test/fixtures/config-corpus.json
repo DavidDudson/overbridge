@@ -4296,7 +4296,7 @@
     "kind": "repo",
     "yaml": "agent: x\n",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
     }
   },
   {
@@ -8651,7 +8651,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -8895,7 +8894,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -9140,7 +9138,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -9374,7 +9371,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -9587,7 +9583,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -9856,7 +9851,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -10099,7 +10093,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -10348,7 +10341,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -10572,7 +10564,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -10824,7 +10815,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -11040,7 +11030,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -11257,7 +11246,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -11490,7 +11478,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -11706,7 +11693,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -11938,7 +11924,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -12154,7 +12139,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -12385,7 +12369,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -12617,7 +12600,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -12849,7 +12831,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -13305,7 +13286,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -13519,7 +13499,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -13751,7 +13730,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -13983,7 +13961,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -14201,7 +14178,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -14417,7 +14393,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -14657,7 +14632,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -14873,7 +14847,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -15105,7 +15078,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -15323,7 +15295,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -15563,7 +15534,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -15805,7 +15775,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -16029,7 +15998,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -16253,7 +16221,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -16504,7 +16471,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -16720,7 +16686,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -16990,7 +16955,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -17230,7 +17194,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -17454,7 +17417,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -17670,7 +17632,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -17912,7 +17873,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -18136,7 +18096,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -18352,7 +18311,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -23015,7 +22973,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -23253,7 +23210,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -23619,7 +23575,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -24326,7 +24281,7 @@
     "kind": "repo",
     "yaml": "{\"agent\":\"on\"}",
     "expect": {
-      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully"
+      "err": "f.yml:\n  agent: expected a mapping with approvals, close-fully, local-review"
     }
   },
   {
@@ -24439,7 +24394,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -24673,7 +24627,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -24889,7 +24842,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -25153,7 +25105,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -26505,7 +26456,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -27209,7 +27159,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -32426,7 +32375,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -32642,7 +32590,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -39627,7 +39574,6 @@
         "watch": {
           "enabled": false,
           "idleMinutes": 30,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -39835,7 +39781,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -40051,7 +39996,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -40266,7 +40210,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -40482,7 +40425,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -40754,7 +40696,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -41006,7 +40947,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -41246,7 +41186,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -41470,7 +41409,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -41686,7 +41624,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -41902,7 +41839,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -42118,7 +42054,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -44669,7 +44604,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -44886,7 +44820,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -46073,7 +46006,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -46998,7 +46930,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -49388,7 +49319,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -50314,7 +50244,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -50892,7 +50821,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -54312,7 +54240,6 @@
         "watch": {
           "enabled": true,
           "idleMinutes": 10,
-          "localReview": true,
           "localReviewIdleMinutes": 30,
           "bots": [
             {
@@ -54536,6 +54463,22 @@
         "buttons": [],
         "mcpServers": []
       }
+    }
+  },
+  {
+    "name": "agent local review in a repo file",
+    "kind": "repo",
+    "yaml": "agent:\n  local-review: false\n",
+    "expect": {
+      "err": "f.yml:\n  agent.local-review: only allowed in the root config.yml, so a checked-out branch can't turn the review off"
+    }
+  },
+  {
+    "name": "agent local review bad",
+    "kind": "root",
+    "yaml": "defaults:\n  agent:\n    local-review: 1\n",
+    "expect": {
+      "err": "config.yml (defaults):\n  agent.local-review: expected true or false"
     }
   }
 ]

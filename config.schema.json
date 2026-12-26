@@ -204,7 +204,7 @@
       "properties": {
         "enabled": { "description": "Watch finished workspaces with an open PR: list them under Watching, remove them once idle, and bring them back when a bot reviews or comments, a conflict appears or CI fails. Default: true.", "type": "boolean" },
         "idle-minutes": { "description": "A watched workspace whose agent has been at rest this long is removed (worktree and claim); its PR stays watched. Default: 10.", "type": "integer", "minimum": 1 },
-        "local-review": { "description": "Local review: a workspace agent marks finished work with local-review ready instead of asking whether to ship, the guard refuses an AskUserQuestion about shipping until it has, and an idle marked workspace is iceboxed into the Local review tab. false turns off the refusal and the icebox. Default: true.", "type": "boolean" },
+        "local-review": { "description": "Local review: a workspace agent marks finished work with local-review ready instead of asking whether to ship, the guard refuses an AskUserQuestion about shipping until it has, and an idle marked workspace is iceboxed into the Local review tab. true or false sets it for every repo (agent.local-review under repos or owners wins); false turns off the review and the icebox, and agents ship without asking. Unset: off for repos where your role is ADMIN, on otherwise.", "type": "boolean" },
         "local-review-idle-minutes": { "description": "A workspace awaiting local review whose agent has been at rest this long is iceboxed (worktree, claims and commits kept) and listed in the Local review tab, where Enter thaws it. Default: 30.", "type": "integer", "minimum": 1 },
         "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } },
         "nudge": { "description": "Message an idle workspace what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not resent within the cooldown. Default: true.", "type": "boolean" },
@@ -508,6 +508,7 @@
             }
           }
         },
+        "local-review": { "description": "Whether finished work waits for your local review before it ships. Root config.yml only (defaults, owners.<owner>, repos.<name>); wins over watch.local-review. Unset in both: off when your role on the repo is ADMIN (owner), on for MAINTAIN, WRITE or an unknown role.", "type": "boolean" },
         "close-fully": { "description": "Never partially close an item: a PR always closes it (Closes #N, or the Jira transition), and each criterion the PR leaves unmet becomes a new follow-up ticket listed in the PR body. Unset: on when your role on the repo is ADMIN (owner), off for MAINTAIN, WRITE or an unknown role.", "type": "boolean" }
       }
     },

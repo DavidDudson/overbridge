@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use ob_ws::{
-    Brief, GhRepo, Ide, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, file_link_section,
-    orchestrator_prompt, parse_gh_repos, render_brief, repo_table, wording_from_root,
+    Brief, GhRepo, Ide, ORCHESTRATOR_LAUNCH_PROMPT, check_wake_from_root, dev_shell_section,
+    file_link_section, orchestrator_prompt, parse_gh_repos, render_brief, repo_table,
 };
 use pretty_assertions::assert_eq;
 
@@ -32,8 +32,8 @@ fn the_wording_follows_the_root_config() {
     let root =
         serde_json::json!({ "watch": { "localReview": false }, "checkWake": { "enabled": false } });
 
-    assert_eq!(wording_from_root(Some(&root)), (false, false));
-    assert_eq!(wording_from_root(None), (true, true));
+    assert_eq!(check_wake_from_root(Some(&root)), false);
+    assert_eq!(check_wake_from_root(None), true);
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn the_ask_only_brief_and_the_queue_line_change_with_the_config() {
     };
     let plain = brief(false, false);
 
-    assert!(plain.contains("- When you need the user, such as for a choice, a plan to approve, a decision to ship a PR, or how to continue, ask\n  with the "));
+    assert!(plain.contains("- This workspace needs no local review. When the work is done and committed, ship it with the `ship-pr` skill."));
     assert!(!plain.contains("exits 75 and delivers"));
     assert!(plain.contains("If it cannot start in time, it gives up with exit 75.\n"));
     assert!(!plain.contains('«'));

@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
 
 use ob_cli::Env;
 use ob_proto::state::AgentLaunch;
@@ -208,6 +210,7 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
         repos: &repos,
         admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
     };
+    read_repo_roles(&site.env.root, ws, &repos);
     let scaffolded = ob_ws::scaffold(&at, &facts, &warn);
 
     for line in warned.take() {
@@ -215,6 +218,26 @@ pub fn scaffold(site: &mut Site<'_>, ws: &str) -> Result<(), Failure> {
     }
 
     scaffolded.map_err(|fault| Failure::say(fault.to_string()))
+}
+
+const ROLE_LIMIT: Duration = Duration::from_secs(15);
+
+fn read_repo_roles(root: &Path, ws: &str, repos: &[String]) {
+    let wanted = repos
+        .iter()
+        .filter(|repo| ob_config::wants_repo_role(root, repo));
+
+    for repo in wanted {
+        let mut gh = Command::new("gh");
+        gh.args(["repo", "view", "--json", "viewerPermission"])
+            .args(["--jq", ".viewerPermission"])
+            .current_dir(root.join(ws).join(repo));
+        let role = ob_spawn::capture(&mut gh, ROLE_LIMIT)
+            .ok()
+            .filter(|done| done.success)
+            .map(|done| done.stdout);
+        ob_ws::record_repo_role(root, repo, role.as_deref());
+    }
 }
 
 /// Warnings are printed before the failure.

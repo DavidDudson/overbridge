@@ -1,7 +1,6 @@
 //! The ship-ask rule.
 //!
 //! An `AskUserQuestion` asking to ship, push or open the PR is refused in a workspace with no PR and no pending local review.
-
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -10,6 +9,27 @@ use regress::Regex;
 use serde_json::{Map, Value};
 
 pub const SHIP_ASK_REASON: &str = "Do not ask whether to ship, push or open the PR. Mark the work for the user's local review with the `local_review_ready` tool (`overbridge local-review ready --summary \"<one line>\"`) and end the turn. The user reviews it in the sidebar, which lists your summary. Use AskUserQuestion only for something else.";
+
+pub const SHIP_DIRECT_REASON: &str = "Do not ask whether to ship, push or open the PR. This workspace needs no local review: commit and ship it with the `ship-pr` skill. Use AskUserQuestion only for something else.";
+
+#[must_use]
+pub fn needs_review(root: &Path, meta: &Path, ws: &str) -> bool {
+    let repos = std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|state| {
+            let repos = state
+                .get("workspaces")?
+                .get(ws)?
+                .get("repos")?
+                .as_object()?;
+
+            Some(repos.keys().cloned().collect::<Vec<_>>())
+        })
+        .unwrap_or_default();
+
+    ob_config::needs_local_review(root, repos)
+}
 
 static SHIP_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     re(

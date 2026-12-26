@@ -93,10 +93,13 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
                 now_ms: nudge.get("now").and_then(Value::as_u64).unwrap_or_default(),
             })
         }),
-        ship_ask: ctx_json
-            .get("shipAsk")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        ship_ask: ctx_json.get("shipAsk").and_then(|ask| match ask.as_str() {
+            Some("direct") => Some(ob_guard::ship_ask::SHIP_DIRECT_REASON),
+            _ => ask
+                .as_bool()
+                .unwrap_or(false)
+                .then_some(ob_guard::ship_ask::SHIP_ASK_REASON),
+        }),
         browser_mcp: extra
             .and_then(|err| err.get("browserMcp"))
             .and_then(Value::as_bool)

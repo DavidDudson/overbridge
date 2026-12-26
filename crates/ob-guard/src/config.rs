@@ -34,8 +34,6 @@ pub struct Config {
     pub native_allow: Vec<String>,
     /// `gh-bulk.window-seconds`, in ms.
     pub gh_window_ms: u64,
-    /// `watch.local-review`.
-    pub local_review: bool,
     /// `guard.browser-mcp`.
     pub browser_mcp: BrowserMcp,
 }
@@ -135,7 +133,6 @@ fn decode_layers(layers: &Value) -> Option<Config> {
     let native = native_mode(layers)?;
     let check_wake = flag(layers, "checkWake", "enabled")?;
     let gh_nudge = flag(layers, "ghBulk", "nudge")?;
-    let local_review = flag(layers, "watch", "localReview")?;
     let read_paths = strings(guard.get("readPaths")?)?;
     let read_root_config = optional_flag(guard, "readRootConfig").ok()?;
     let deny = deny_rules(guard)?;
@@ -155,7 +152,6 @@ fn decode_layers(layers: &Value) -> Option<Config> {
         native,
         native_allow: native_allow(layers)?,
         gh_window_ms: gh_window_ms(layers)?,
-        local_review,
         browser_mcp,
     })
 }
@@ -167,7 +163,7 @@ mod tests {
     use serde_json::json;
 
     fn layers(guard: &Value) -> Value {
-        json!({ "guard": guard, "checkWake": { "enabled": true }, "ghBulk": { "nudge": false, "windowSeconds": 120 }, "nativeTools": { "mode": "nudge", "allow": ["status"] }, "watch": { "localReview": true } })
+        json!({ "guard": guard, "checkWake": { "enabled": true }, "ghBulk": { "nudge": false, "windowSeconds": 120 }, "nativeTools": { "mode": "nudge", "allow": ["status"] } })
     }
 
     fn expected() -> Config {
@@ -186,7 +182,6 @@ mod tests {
             native: NativeMode::Nudge,
             native_allow: vec!["status".into()],
             gh_window_ms: 120_000,
-            local_review: true,
             browser_mcp: BrowserMcp::Off,
         }
     }

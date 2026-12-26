@@ -154,6 +154,12 @@ pub(crate) fn ready(
     }
     let name = require_ws(env, explicit)?;
     let current = read_record(env, &name)?;
+
+    if !ob_config::needs_local_review(env.root, repos_of(&current)) {
+        return Err(Failure(format!(
+            "{name} needs no local review. Commit the work and ship it with the ship-pr skill."
+        )));
+    }
     let dirty: Vec<String> = repos_of(&current)
         .into_iter()
         .filter(|repo| git.is_dirty(&worktree(env, &name, repo)))

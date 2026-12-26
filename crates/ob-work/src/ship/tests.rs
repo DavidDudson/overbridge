@@ -97,6 +97,10 @@ impl Run for World {
 }
 
 impl Lookup for World {
+    fn local_review(&self, _repo: Option<&str>, permission: Option<&str>) -> bool {
+        ob_config::local_review(None, permission)
+    }
+
     fn claimed_branch(&self, _repo: &str) -> Option<String> {
         self.text("claimed")
     }

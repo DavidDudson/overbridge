@@ -45,8 +45,7 @@ pub struct Ctx {
     pub native_loaded: bool,
     /// `gh-bulk.nudge`.
     pub gh_nudge: GhNudge,
-    /// Refuse an `AskUserQuestion` asking to ship: no PR, no local review pending, `watch.local-review` on.
-    pub ship_ask: bool,
+    pub ship_ask: Option<&'static str>,
     /// `guard.browser-mcp`: may the agent call the `chrome-devtools` MCP server that drives its browser panel.
     pub browser_mcp: BrowserMcp,
 }
@@ -208,10 +207,9 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     let ti = input.tool_input.as_ref().unwrap_or(&empty);
 
     if tool == ASK_TOOL {
-        return if ctx.ship_ask && crate::ship_ask::asks_to_ship(ti) {
-            Verdict::Block(crate::ship_ask::SHIP_ASK_REASON.to_owned())
-        } else {
-            Verdict::Allow
+        return match ctx.ship_ask {
+            Some(reason) if crate::ship_ask::asks_to_ship(ti) => Verdict::Block(reason.to_owned()),
+            _ => Verdict::Allow,
         };
     }
 
@@ -358,7 +356,7 @@ mod tests {
 
         assert_eq!(check(&ask, &ch), Verdict::Allow);
 
-        ch.ship_ask = true;
+        ch.ship_ask = Some(crate::ship_ask::SHIP_ASK_REASON);
 
         assert_eq!(
             check(&ask, &ch),
