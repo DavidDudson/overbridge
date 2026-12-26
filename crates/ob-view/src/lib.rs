@@ -22,6 +22,7 @@ mod script;
 pub mod sidebar;
 mod silence;
 mod state;
+mod steps;
 pub mod tasks;
 pub mod top;
 pub mod turns;

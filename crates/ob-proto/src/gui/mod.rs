@@ -419,6 +419,48 @@ pub struct StateProgress {
     pub text: String,
     /// The bar drawn as cells, with a separator between groups.
     pub bar: Vec<StateBarCell>,
+    /// The work's own step list; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<StateSteps>,
+}
+
+wire_enum! {
+    /// Where one step of the work is.
+    StepStatus {
+        Pending => "pending",
+        Running => "running",
+        Done => "done",
+        Failed => "failed",
+        Skipped => "skipped",
+        NotNeeded => "not-needed",
+    }
+}
+
+/// One step of the work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateStep {
+    pub key: String,
+    pub label: String,
+    pub state: StepStatus,
+    /// Why it is skipped, not needed or failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The steps this kind of work owes and how far along it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateSteps {
+    /// Such as `6 of 11 · checks`.
+    pub headline: String,
+    /// Steps done or skipped.
+    pub done: u32,
+    /// Steps that apply.
+    pub total: u32,
+    /// The key of the step the work is at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    /// Every step in order, those not needed included.
+    pub list: Vec<StateStep>,
 }
 
 /// What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.

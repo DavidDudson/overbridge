@@ -775,6 +775,17 @@
           "description": "Every stage before mergeable is settled and the PR is not merged yet.",
           "type": "boolean"
         },
+        "steps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateSteps"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The work's own step list; absent from a server that predates it."
+        },
         "text": {
           "description": "The stage and one detail, such as `check fixes · lint`.",
           "type": "string"
@@ -789,6 +800,87 @@
         "bar"
       ],
       "type": "object"
+    },
+    "StateStep": {
+      "description": "One step of the work.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why it is skipped, not needed or failed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/StepStatus"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "state"
+      ],
+      "type": "object"
+    },
+    "StateSteps": {
+      "description": "The steps this kind of work owes and how far along it is.",
+      "properties": {
+        "current": {
+          "description": "The key of the step the work is at.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "done": {
+          "description": "Steps done or skipped.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "headline": {
+          "description": "Such as `6 of 11 · checks`.",
+          "type": "string"
+        },
+        "list": {
+          "description": "Every step in order, those not needed included.",
+          "items": {
+            "$ref": "#/$defs/StateStep"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "Steps that apply.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "headline",
+        "done",
+        "total",
+        "list"
+      ],
+      "type": "object"
+    },
+    "StepStatus": {
+      "examples": [
+        "pending",
+        "running",
+        "done",
+        "failed",
+        "skipped",
+        "not-needed",
+        "unknown"
+      ],
+      "type": "string"
     },
     "TaskCounts": {
       "description": "How many tasks of a workspace are in each state. Counts only, so it is safe to store and show anywhere.",

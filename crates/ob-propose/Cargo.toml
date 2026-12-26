@@ -19,6 +19,7 @@ ob-fs = { path = "../ob-fs" }
 ob-mux = { path = "../ob-mux" }
 ob-recommend = { path = "../ob-recommend" }
 ob-spawn = { path = "../ob-spawn" }
+ob-state = { path = "../ob-state" }
 ob-ws = { path = "../ob-ws" }
 regex.workspace = true
 serde.workspace = true

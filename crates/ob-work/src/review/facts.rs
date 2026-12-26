@@ -108,6 +108,9 @@ fn parsed(raw: &Value) -> Option<Map<String, Value>> {
     if let Some(number) = raw.get("markedAt").filter(|value| value.is_number()) {
         facts.insert("markedAt".to_owned(), whole(number)?);
     }
+    if let Some(steps) = raw.get("steps") {
+        facts.insert("steps".to_owned(), steps.clone());
+    }
 
     Some(facts)
 }
