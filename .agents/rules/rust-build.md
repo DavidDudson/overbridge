@@ -30,7 +30,7 @@ paths:
 - Keep the app version only in `[workspace.package]` of the root `Cargo.toml`: crates inherit it and `flake.nix` reads it. The plugin JSON files carry none. It stays `0.1.0-dev` on `main`; the release workflow writes the real version (`cargo xtask version-set`) on the tagged commit. `just version-check` must pass.
 - Keep the toolchain in `rust-toolchain.toml`; `flake.nix` reads it. Add a Rust crate or dependency without breaking the `rust / nix` job: PRs build the x86_64-linux release package; main adds the test check and aarch64-linux, nightly aarch64-darwin.
 - Build the Nix `rust-clippy` and `rust-test` checks in the `ci` profile, and release dependencies without tests. A test that needs a host tool or locale gets it in `rust-test` (`nativeCheckInputs`, `preCheck`).
-- Leave `just rs-check` and `just rust-nix` to CI. Run one through `overbridge check` only to reproduce its failure.
+- Leave `just rs-check` and `just rust-nix` to CI. Reproduce a `just rs-check` or `just rs-test` failure with the failing gate's own recipe or `cargo test -p <crate>`; run `just rust-nix` through `overbridge check` only to reproduce its failure.
 - Delete `crates/ob-smoke` once real crates cover its dependencies.
 
 - Declare every dependency once in `[workspace.dependencies]` with default features off and the used features named. Crates take it with `dep.workspace = true` and set `[lints] workspace = true`.
