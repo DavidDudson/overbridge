@@ -1,11 +1,13 @@
 use ob_gui_api::{Key, KeyOutcome, Token, key_name};
 use ob_proto::gui::check_queue::{CheckQueue, QueuedCheck};
+use ob_proto::gui::perf::{PerfChip, PerfMarks};
 use serde_json::Value as Json;
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{ViewLine, error_line};
+use crate::perf_narrow::Narrow;
 use crate::slot::Slot;
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
 
@@ -55,6 +57,7 @@ pub struct PerfChecks {
     asking: Option<String>,
     call: Option<ActionCall>,
     failed: Option<String>,
+    pub(crate) narrow: Narrow,
 }
 
 fn duration(ms: u64) -> String {
@@ -138,12 +141,29 @@ impl PerfChecks {
 
     #[must_use]
     pub fn table(&self) -> Option<Table> {
-        let rows: Vec<Row> = (1..)
-            .zip(self.checks())
-            .map(|(order, check)| row(order, check))
-            .collect();
+        let rows = self.narrow.apply(self.rows(), false);
 
         (!rows.is_empty()).then(|| self.table.table(&COLUMNS, rows))
+    }
+
+    /// Each queued check in queue order, with the chip its state matches.
+    pub(crate) fn rows(&self) -> Vec<(Row, PerfMarks)> {
+        (1..)
+            .zip(self.checks())
+            .map(|(order, check)| {
+                let chip = if check.running {
+                    PerfChip::Running
+                } else {
+                    PerfChip::Waiting
+                };
+                let marks = PerfMarks {
+                    problem: None,
+                    chips: vec![chip],
+                };
+
+                (row(order, check), marks)
+            })
+            .collect()
     }
 
     #[must_use]

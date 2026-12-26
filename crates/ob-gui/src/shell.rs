@@ -312,7 +312,7 @@ pub(crate) struct Shell {
     review_diff: ReviewDiff,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
-    perf_scroll: table_view::Scrolls,
+    perf_widgets: perf_view::Widgets,
     /// Opened by `?`, so the shell had the keyboard and keeps it when the sheet closes.
     shortcuts_by_key: bool,
     /// Dropping it stops the watch from reaching the window.
@@ -460,7 +460,7 @@ impl Shell {
             review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
-            perf_scroll: table_view::Scrolls::default(),
+            perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
             shortcuts_by_key: false,
             _theme_task: launch
                 .theme_changes
@@ -2465,6 +2465,7 @@ impl Shell {
         };
         if tab == Tab::Perf && outcome == KeyOutcome::Consumed {
             self.after_perf(window_before, sort_before, cx);
+            self.sync_perf_filter(window, cx);
         }
         if tab == Tab::Work {
             self.after_work(outcome == KeyOutcome::Consumed, window, cx);
@@ -2491,7 +2492,12 @@ impl Shell {
         }
     }
 
-    fn pick_perf(&mut self, pick: &perf_view::Pick, cx: &mut Context<'_, Self>) {
+    fn pick_perf(
+        &mut self,
+        pick: &perf_view::Pick,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let window_before = self.tabs.perf_shown().window();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
@@ -2499,7 +2505,22 @@ impl Shell {
             self.post_tab_call(from, call, cx);
         }
         self.after_perf(window_before, sort_before, cx);
+        self.sync_perf_filter(window, cx);
         cx.notify();
+    }
+
+    /// Shows the pane's filter in the field, which a view change clears.
+    fn sync_perf_filter(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let typed = self.tabs.perf_shown().filter().to_owned();
+        if self.perf_widgets.filter.read(cx).value() != typed {
+            self.perf_widgets
+                .filter
+                .update(cx, |field, cx| field.set_value(typed, window, cx));
+        }
+        if self.tabs.perf().take_filter_focus() {
+            let field = self.perf_widgets.filter.focus_handle(cx);
+            window.focus(&field, cx);
+        }
     }
 
     fn perf_sort(&self) -> Option<TableSort> {
@@ -2514,16 +2535,22 @@ impl Shell {
     ) {
         if let Some(table) = self.tabs.perf_shown().table() {
             if let Some(at) = table.selected {
-                self.perf_scroll
+                self.perf_widgets
+                    .scrolls
                     .list
                     .scroll_to_item(at, ScrollStrategy::Nearest);
             }
             if let Some(sort) = table.sort.filter(|_| table.sort != sort_before) {
-                table_view::reveal_column(&self.perf_scroll.columns, &table.columns, sort.column);
+                table_view::reveal_column(
+                    &self.perf_widgets.scrolls.columns,
+                    &table.columns,
+                    sort.column,
+                );
             }
         }
         if self.tabs.perf_shown().dashboard().is_some() {
-            self.perf_scroll
+            self.perf_widgets
+                .scrolls
                 .rows
                 .scroll_to_item(match self.tabs.perf_shown().section() {
                     0 => 0,
@@ -3286,10 +3313,10 @@ impl Shell {
         perf_view::screen(
             self.tabs.perf_shown(),
             &self.theme,
-            &self.perf_scroll,
-            move |pick, _, cx| {
+            &self.perf_widgets,
+            move |pick, window, cx| {
                 shell
-                    .update(cx, |shell, cx| shell.pick_perf(&pick, cx))
+                    .update(cx, |shell, cx| shell.pick_perf(&pick, window, cx))
                     .unwrap_or_default();
             },
         )
@@ -5648,6 +5675,42 @@ impl Shell {
         field
     }
 
+    fn perf_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter rows"));
+        cx.subscribe_in(&field, window, |shell, field, event, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                let text = field.read(cx).value();
+                shell.tabs.perf().set_filter(&text);
+                cx.notify();
+            }
+        })
+        .detach();
+
+        field
+    }
+
+    /// Escape clears the Perf filter and Enter keeps it; both give the keys back.
+    fn leave_perf_filter(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let typing = self.overlay == Overlay::Tab(Tab::Perf)
+            && self.perf_widgets.filter.focus_handle(cx).is_focused(window);
+        if !typing || !matches!(keystroke.key.as_str(), "escape" | "enter") {
+            return false;
+        }
+        if keystroke.key == "escape" {
+            self.tabs.perf().set_filter("");
+            self.sync_perf_filter(window, cx);
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+
+        true
+    }
+
     fn leave_work_filter(
         &mut self,
         keystroke: &gpui::Keystroke,
@@ -5669,7 +5732,9 @@ impl Shell {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.leave_work_filter(&event.keystroke, window, cx) {
+        if self.leave_work_filter(&event.keystroke, window, cx)
+            || self.leave_perf_filter(&event.keystroke, window, cx)
+        {
             return;
         }
         if !self.focus.is_focused(window) {

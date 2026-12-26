@@ -1,21 +1,25 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, relative, rgb,
 };
+use gpui_component::input::InputState;
 use ob_gui_api::{
     Key, Modifiers, Pane as _, Theme, Token,
     metrics::{size, space, text},
 };
 use ob_gui_views::{
-    CallFilter, FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy,
+    FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy, Toolbar, chip_label,
 };
+use ob_proto::gui::perf::PerfChip;
 
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::segmented_control::SegmentedControl;
+use crate::controls::text_field::TextField;
+use crate::count_badge::count_badge;
 use crate::fonts::Typeset as _;
 use crate::perf_machine;
 use crate::table_view::Scrolls;
@@ -31,7 +35,9 @@ pub(crate) enum Pick {
     ToggleAll,
     Findings(usize),
     Sessions(SessionsBy),
-    Calls(CallFilter),
+    Problems,
+    Chip(PerfChip),
+    ClearFilters,
     Column(usize),
     Row(String),
     Key(&'static str, bool),
@@ -47,7 +53,9 @@ impl Pick {
             Self::ToggleAll => pane.toggle_all(),
             Self::Findings(tab) => pane.pick_findings(*tab),
             Self::Sessions(by) => pane.group_sessions(*by),
-            Self::Calls(filter) => pane.filter_calls(*filter),
+            Self::Problems => pane.toggle_problems(),
+            Self::Chip(chip) => pane.toggle_chip(*chip),
+            Self::ClearFilters => pane.clear_filters(),
             Self::Column(column) => pane.sort_by(*column),
             Self::Sample(graph, sample, entered) => pane.hover(*graph, *sample, *entered),
             Self::Row(id) => pane.select(id),
@@ -95,6 +103,9 @@ fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
                     let pick = Rc::clone(pick);
                     let view = row.view;
                     let on = view == shown;
+                    let problems = pane.problem_count(view);
+                    let badge = (problems > 0)
+                        .then(|| count_badge(problems).text_color(paint(Token::StatusAttention)));
                     let (fill, ink) = if on {
                         (Token::Selected, Token::InkBright)
                     } else {
@@ -111,30 +122,90 @@ fn nav(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
                         .text_color(paint(ink))
                         .clickable_unless(on, theme)
                         .on_click(move |_, window, cx| pick(Pick::View(view), window, cx))
-                        .child(row.label)
+                        .child(div().flex_1().child(row.label))
+                        .children(badge)
                 }))
         }))
         .into_any_element()
 }
 
-fn call_filters(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
-    let selected = CallFilter::ALL
-        .iter()
-        .position(|filter| *filter == pane.call_filter())
-        .unwrap_or_default();
+fn toggle(
+    id: (&'static str, usize),
+    label: String,
+    (picked, on): (Pick, bool),
+    theme: &Theme,
+    pick: &OnPick,
+) -> Button {
     let pick = Rc::clone(pick);
-    SegmentedControl::new(
-        "perf-calls",
-        CallFilter::ALL.map(CallFilter::label),
-        selected,
-        theme,
-    )
-    .on_select(move |index, window, cx| {
-        if let Some(filter) = CallFilter::ALL.get(index) {
-            pick(Pick::Calls(*filter), window, cx);
-        }
-    })
-    .into_any_element()
+    let variant = if on {
+        Variant::Secondary
+    } else {
+        Variant::Ghost
+    };
+
+    Button::new(id, label, theme)
+        .variant(variant)
+        .on_click(move |_, window, cx| pick(picked.clone(), window, cx))
+}
+
+fn filters(bar: &Toolbar, field: &Entity<InputState>, theme: &Theme, pick: &OnPick) -> AnyElement {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let problems = bar.problems.map(|(count, on)| {
+        let label = format!("Problems only {count}");
+        toggle(
+            ("perf-problems", 0),
+            label,
+            (Pick::Problems, on),
+            theme,
+            pick,
+        )
+    });
+    let chips = bar.chips.iter().enumerate().map(|(at, (chip, count, on))| {
+        let label = format!("{} {count}", chip_label(*chip));
+        toggle(
+            ("perf-chip", at),
+            label,
+            (Pick::Chip(*chip), *on),
+            theme,
+            pick,
+        )
+    });
+    let clear = bar.shown.map(|_| {
+        let label = "Clear filters".to_owned();
+        toggle(
+            ("perf-clear", 0),
+            label,
+            (Pick::ClearFilters, false),
+            theme,
+            pick,
+        )
+    });
+    let shown = bar.shown.map(|(shown, held)| {
+        div()
+            .text_color(paint(Token::InkMuted))
+            .child(format!("{shown} of {held}"))
+    });
+
+    div()
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .items_center()
+        .gap(px(f32::from(space::S8)))
+        .p(px(f32::from(space::S8)))
+        .border_b_1()
+        .border_color(paint(Token::Line))
+        .child(div().w(px(f32::from(size::PERF_NAV))).child(TextField::new(
+            field,
+            "Filter rows",
+            theme,
+        )))
+        .children(problems)
+        .children(chips)
+        .children(clear)
+        .child(div().flex_1())
+        .children(shown)
+        .into_any_element()
 }
 
 fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
@@ -193,7 +264,6 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
             }
         })
     });
-    let filtering = (view == PerfView::Calls).then(|| call_filters(pane, theme, pick));
     let reload = {
         let pick = Rc::clone(pick);
         Button::new("perf-reload", "Refresh", theme)
@@ -219,7 +289,6 @@ fn header(pane: &PerfPane, theme: &Theme, pick: &OnPick) -> AnyElement {
         )
         .children(tabs)
         .children(grouping)
-        .children(filtering)
         .children(windows)
         .children(toggle)
         .child(reload)
@@ -266,13 +335,29 @@ fn limits(rows: &[LimitRow], theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+/// What the tab keeps between frames.
+pub(crate) struct Widgets {
+    pub(crate) scrolls: Scrolls,
+    pub(crate) filter: Entity<InputState>,
+}
+
+impl Widgets {
+    pub(crate) fn new(filter: Entity<InputState>) -> Self {
+        Self {
+            scrolls: Scrolls::default(),
+            filter,
+        }
+    }
+}
+
 pub(crate) fn screen(
     pane: &PerfPane,
     theme: &Theme,
-    scrolls: &Scrolls,
+    widgets: &Widgets,
     pick: impl Fn(Pick, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let pick: OnPick = Rc::new(pick);
+    let Widgets { scrolls, filter } = widgets;
     let notes = pane.notes();
     let footer = pane.footer();
     let gauges = pane.limits();
@@ -321,6 +406,10 @@ pub(crate) fn screen(
                 .flex()
                 .flex_col()
                 .child(header(pane, theme, &pick))
+                .children(
+                    pane.toolbar()
+                        .map(|bar| filters(&bar, filter, theme, &pick)),
+                )
                 .children((!notes.is_empty()).then(|| lines_view::listed(&notes, theme)))
                 .children(table)
                 .children(machine)
