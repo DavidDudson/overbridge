@@ -30,7 +30,7 @@ use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfWindow, TableSort, TurnsIntent, ViewLine,
-    cleanup_call, start_call, std_duration,
+    WorklistScope, cleanup_call, start_call, std_duration,
 };
 use ob_proto::gui::{LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -116,7 +116,7 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, level_switch, view_switch, work_bar};
+use crate::work_bar::{group_switch, level_switch, scope_switch, view_switch, work_bar};
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_picks::{PickActions, work_picks};
@@ -1568,6 +1568,11 @@ impl Shell {
             self.review_diff.stale();
             self.tabs.held().stale();
         }
+        // the server names one key for every scope's list
+        let chosen = self.tabs.work().view_key();
+        if *key == ViewKey::Worklist && chosen != ViewKey::Worklist {
+            self.read_view(chosen, cx);
+        }
         let suggested = match (key, &body) {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
             _ => false,
@@ -2118,12 +2123,13 @@ impl Shell {
         cx.notify();
     }
 
-    fn refresh_worklist(&self, cx: &Context<'_, Self>) {
+    fn refresh_worklist(&mut self, force: bool, cx: &Context<'_, Self>) {
+        let scope = self.tabs.work().chosen_scope();
         let daemon = self.daemon.clone().filter(|_| !self.link.down());
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { post_refresh(daemon.as_ref()) })
+                .spawn(async move { post_refresh(daemon.as_ref(), scope, force) })
                 .await;
             this.update(cx, |shell, cx| {
                 shell.tabs.posted(Tab::Work, result.map(|()| String::new()));
@@ -2319,7 +2325,7 @@ impl Shell {
             self.work_scroll
                 .scroll_to_item(self.tabs.work().scroll_row());
             if self.tabs.work().take_refresh() {
-                self.refresh_worklist(cx);
+                self.refresh_worklist(true, cx);
             }
         }
         if self.tabs.work().take_filter_focus() {
@@ -3318,7 +3324,17 @@ impl Shell {
         let viewer = cx.entity().downgrade();
         let grouper = viewer.clone();
         let graph = self.tabs.work().graph_on();
-        let mut switches = vec![
+        let scoper = viewer.clone();
+        let scope = scope_switch(
+            self.tabs.work().scope(),
+            &self.theme,
+            move |scope, _, cx| {
+                let _gone = scoper.update(cx, |shell, cx| shell.show_scope(scope, cx));
+            },
+        );
+        let mut switches = vec![scope.into_any_element()];
+        switches.extend(self.project_picker(cx));
+        switches.push(
             view_switch(graph, &self.theme, move |graph, _, cx| {
                 let _gone = viewer.update(cx, |shell, cx| {
                     shell.tabs.work().set_graph(graph);
@@ -3326,7 +3342,7 @@ impl Shell {
                 });
             })
             .into_any_element(),
-        ];
+        );
         if graph {
             let epic_level = self.tabs.work().epic_level();
             let level = self.work_level(epic_level, cx);
@@ -3430,6 +3446,82 @@ impl Shell {
                 )
                 .into_any_element(),
         )
+    }
+
+    fn show_scope(&mut self, scope: WorklistScope, cx: &mut Context<'_, Self>) {
+        if self.tabs.work().choose_scope(scope) {
+            self.refresh_worklist(false, cx);
+            cx.notify();
+        }
+    }
+
+    fn show_project(&mut self, project: Option<String>, cx: &mut Context<'_, Self>) {
+        self.tabs.work().choose_project(project);
+        cx.notify();
+    }
+
+    fn project_picker(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let chosen = self.tabs.work().project().map(str::to_owned);
+        if chosen.is_none() && self.tabs.work().projects().len() < 2 {
+            return None;
+        }
+        let label = chosen.unwrap_or_else(|| "All projects".to_owned());
+        let shell = cx.entity().downgrade();
+        let button = Button::new("work-project", label, &self.theme)
+            .variant(Variant::Secondary)
+            .icon(Lucide::ChevronDown)
+            .on_click(move |_, window, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.click_projects(window, cx));
+            });
+        let pressed = cx.weak_entity();
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .capture_any_mouse_down(move |_, _, cx| {
+                    let _gone = pressed.update(cx, |shell, _| {
+                        shell.tabs.project_menu.was_open = shell.tabs.project_menu.open.is_some();
+                    });
+                })
+                .child(button)
+                .children(
+                    self.tabs
+                        .project_menu
+                        .open
+                        .as_ref()
+                        .map(|menu| menu.hanging(&self.theme)),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn click_projects(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if std::mem::take(&mut self.tabs.project_menu.was_open) {
+            return;
+        }
+        let shell = cx.entity().downgrade();
+        let entry = |label: String, project: Option<String>| {
+            let shell = shell.clone();
+            Entry::Item(Item::new(label).on_click(move |_, cx| {
+                let _gone = shell.update(cx, |shell, cx| shell.show_project(project.clone(), cx));
+            }))
+        };
+        let entries: Vec<Entry> = std::iter::once(entry("All projects".to_owned(), None))
+            .chain(
+                self.tabs
+                    .work()
+                    .projects()
+                    .into_iter()
+                    .map(|project| entry(project.clone(), Some(project))),
+            )
+            .collect();
+        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
+            shell.tabs.project_menu.open = None;
+            cx.notify();
+        });
+        self.tabs.project_menu.open = Some(menu);
+        cx.notify();
     }
 
     fn click_initiatives(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6170,12 +6262,26 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
 
-fn post_refresh(daemon: Option<&Daemon>) -> Result<(), String> {
+fn refresh_path(scope: Option<WorklistScope>, force: bool) -> String {
+    let query: Vec<String> = force
+        .then(|| "force=1".to_owned())
+        .into_iter()
+        .chain(scope.map(|scope| format!("scope={}", scope.as_str())))
+        .collect();
+
+    format!("/refresh/worklist?{}", query.join("&"))
+}
+
+fn post_refresh(
+    daemon: Option<&Daemon>,
+    scope: Option<WorklistScope>,
+    force: bool,
+) -> Result<(), String> {
     let daemon = daemon.ok_or_else(|| DOWN.to_owned())?;
 
     daemon
         .within(BOARDS_READ_LIMIT)
-        .post("/refresh/worklist?force=1")
+        .post(&refresh_path(scope, force))
         .map_err(|error| format!("Refresh: {error}"))
 }
 
@@ -6409,12 +6515,12 @@ mod tests {
         });
         let daemon = Daemon::new(sock, Duration::from_secs(2));
 
-        assert_eq!(post_refresh(Some(&daemon)), Ok(()));
+        assert_eq!(post_refresh(Some(&daemon), None, true), Ok(()));
         assert_eq!(
             server.join().expect("server").first().map(String::as_str),
             Some("POST /refresh/worklist?force=1 HTTP/1.0")
         );
-        assert_eq!(post_refresh(None), Err(DOWN.to_owned()));
+        assert_eq!(post_refresh(None, None, true), Err(DOWN.to_owned()));
         std::fs::remove_dir_all(&dir).expect("removes");
     }
 
