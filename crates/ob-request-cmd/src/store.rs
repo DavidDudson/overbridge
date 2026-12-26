@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use ob_fs::{Pace, SystemPace, write_atomic_mode};
-use ob_request_policy::{WHY_MAX, argv_problem};
+use ob_request_policy::{CLAIM_MAX, WHY_MAX, argv_problem};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
@@ -540,6 +540,8 @@ pub(crate) struct NewRequest<'a> {
     pub(crate) session: Option<&'a str>,
     pub(crate) turn: Option<&'a str>,
     pub(crate) why: &'a str,
+    pub(crate) reaches: Option<&'a str>,
+    pub(crate) undo: Option<&'a str>,
     pub(crate) taint: &'a [String],
     pub(crate) timeout_ms: i64,
     /// A sudo command: stored to be seen, never run.
@@ -671,6 +673,12 @@ fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<St
     file.insert("timeoutMs".to_owned(), json!(new.timeout_ms));
     file.insert("status".to_owned(), json!(status.name()));
     file.insert("digest".to_owned(), json!(digest_of(&base)));
+
+    for (key, claim) in [("reaches", new.reaches), ("undo", new.undo)] {
+        if let Some(claim) = claim {
+            file.insert(key.to_owned(), json!(clean_text(claim, CLAIM_MAX)));
+        }
+    }
 
     if let Some(session) = new.session.filter(|text| !text.is_empty()) {
         file.insert("session".to_owned(), json!(session));
@@ -938,6 +946,8 @@ mod tests {
             session: None,
             turn: None,
             why: "x",
+            reaches: None,
+            undo: None,
             taint: &[],
             timeout_ms: 120_000,
             manual: false,

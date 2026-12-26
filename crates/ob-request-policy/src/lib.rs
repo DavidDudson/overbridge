@@ -15,6 +15,7 @@ pub const ARGV_ITEM_MAX: usize = 4096;
 const ARGV_TOTAL_MAX: usize = 32768;
 /// The longest reason an agent may give, in UTF-16 units.
 pub const WHY_MAX: usize = 1000;
+pub const CLAIM_MAX: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {

@@ -42,13 +42,25 @@ pub fn gate_rows<Message>(
     gate_of: impl Fn(&str) -> Option<Message>,
     is_gate: impl Fn(&Message, &str) -> bool,
 ) -> Vec<Value> {
+    gate_all(rows, &gate_of, &is_gate)
+}
+
+fn gate_all<Message>(
+    rows: &[Value],
+    gate_of: &dyn Fn(&str) -> Option<Message>,
+    is_gate: &dyn Fn(&Message, &str) -> bool,
+) -> Vec<Value> {
     rows.iter()
         .map(|row| {
             let slug = row.get("repo").and_then(Value::as_str).unwrap_or("");
             let gate = gate_of(slug);
             let test = |name: &str| gate.as_ref().is_some_and(|group| is_gate(group, name));
             let check: &dyn Fn(&str) -> bool = &test;
-            gate_row(row, gate.as_ref().map(|_| check))
+            let mut out = gate_row(row, gate.as_ref().map(|_| check));
+            if let Some(linked) = out.get_mut("linked").and_then(Value::as_array_mut) {
+                *linked = gate_all(linked, gate_of, is_gate);
+            }
+            out
         })
         .collect()
 }

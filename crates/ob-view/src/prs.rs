@@ -29,6 +29,8 @@ pub struct Row {
     pub items: Vec<String>,
     #[serde(default)]
     pub after: Vec<String>,
+    #[serde(default)]
+    pub linked: Vec<change::Linked>,
 }
 
 /// Workspace opened to review a PR, with its findings.

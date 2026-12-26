@@ -11,7 +11,9 @@ mod fetch;
 mod key;
 mod lines;
 mod lists;
+mod perf_history;
 mod perf_pane;
+mod perf_usage;
 mod proposal_diff;
 mod proposals_pane;
 mod prs;
@@ -27,6 +29,7 @@ mod turns;
 mod turns_pane;
 mod work_decor;
 mod work_detail;
+mod work_start;
 mod work_table;
 mod worklist;
 
@@ -42,10 +45,12 @@ pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};
 pub use perf_pane::{FINDINGS, GROUPS, PerfPane, PerfView, ViewRow};
+pub use perf_usage::LimitRow;
 pub use proposals_pane::ProposalsPane;
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
 pub use requests_pane::{RequestButton, RequestSections, RequestsPane};
+pub use reviews::ReviewTarget;
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};
@@ -57,6 +62,7 @@ pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
 pub use work_detail::WorkDetail;
+pub use work_start::StartButton;
 pub use work_table::{TableHead, WorkLine, WorkTable};
 pub use worklist::{
     Chip, ChipState, Query, Ready, Row, Sort, chip_states, epic_text, has_epic, ready_of, row_key,

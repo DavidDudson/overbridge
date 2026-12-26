@@ -75,6 +75,7 @@ mod worklist_facts;
 pub use ci::failed_log;
 pub use decorators_list::decorate_list;
 pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
+pub use pr_thread::proposed::{QuotedThread, post_reply, reply_quote};
 pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
 pub use silence::{silenced_among, toggle_url};
 pub use skills::run as skills_lint;
@@ -281,7 +282,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["turns", rest @ ..] => turns::host::run(env, rest, io),
         ["local-review-pane", rest @ ..] => local_review::run(env, rest, io),
         ["widths", ..] => widths::run(&|name| std::env::var(name).ok()),
-        ["app", rest @ ..] => app::run(env, &app::System, rest, io),
+        ["app", rest @ ..] => app::run(env, &app::System, app::starter(), rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),

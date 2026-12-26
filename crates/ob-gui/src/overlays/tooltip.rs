@@ -33,8 +33,8 @@ pub(crate) fn tip(label: impl Into<SharedString>, key: Option<&str>, theme: &The
     let key = key.map(|key| SharedString::from(key.to_owned()));
     surface(div(), theme, radius::CONTROL)
         .flex_none()
-        .px(px(f32::from(space::S8)))
-        .py(px(f32::from(space::S4)))
+        .px(px(f32::from(space::S12)))
+        .py(px(f32::from(space::S6)))
         .child(content(label.into(), key, theme))
 }
 

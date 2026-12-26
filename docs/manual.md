@@ -614,6 +614,7 @@ Any agent can propose anywhere, since the user approves each change. Outside a w
 | -------------- | ---- |
 | `propose add --why <reason> --diff <unified diff> [--applied]` (`propose_add`) | submit one file's change; `--applied` says it is already in the tree (approve keeps it, deny reverts it) |
 | `propose add-comments <proposals.json>` (`propose_add_comments`) | the comments mode's proposals file, one proposal per comment |
+| `propose reply <thread-id> --body <text> --why <reason>` (`propose_reply`) | propose a reply to a review thread of a claimed PR; approving posts it under your login, and editing it keeps it pending |
 | `propose update <id> --diff <diff>` (`propose_update`) | send the revision the user asked for |
 | `propose review [--timeout-seconds n]` (`propose_review`) | open the review and wait; returns `{done, approved, denied, changed, edited, pending, commit}` |
 | `propose status` / `propose clear` | the same result without waiting; forget decided proposals |
@@ -1465,6 +1466,10 @@ overbridge request --why "clear the stale index.lock" -- rm .bare/app.git/index.
 overbridge request git status --why "..."                                              # same, flags last
 overbridge request wait <id>                                                           # keep waiting for one
 ```
+
+`--reaches <text>` and `--undo <text>` (200 characters each) say what the command touches and how to reverse it. The GUI's
+request card shows them as the agent's unverified words, or "not stated". Its "while you decide" row is worked out from the
+request's kind and the workspace's open tasks.
 
 The agent's exit status is the command's own, or 75 (still pending), 76 (expired), 77 (refused or denied). You answer in a
 terminal outside Claude:

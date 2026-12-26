@@ -164,6 +164,7 @@ fn key_steps_equal_typescript() {
             Action::Deny => "deny",
             Action::Edit => "edit",
             Action::Change(_) => "change",
+            Action::Rewrite(_) => "rewrite",
             Action::Quit => "quit",
         };
 
@@ -179,4 +180,37 @@ fn key_steps_equal_typescript() {
 
         assert_eq!(got.state, state_of(&case["after"]), "{key}");
     }
+}
+
+#[test]
+fn a_long_reply_is_wrapped_so_nothing_to_be_posted_is_hidden() {
+    let batch = batch_of(&json!({"v": 1, "nextId": 2, "proposals": [{
+        "id": 1, "dir": "app", "file": "PRRT_1", "kind": "reply", "why": "w",
+        "diff": "+abcdefghij", "status": "pending", "rev": 0,
+        "reply": {"thread": "PRRT_1", "body": "abcdefghij", "seen": []},
+    }]}));
+    let state = UiState {
+        current: Some(1),
+        ..UiState::initial()
+    };
+    let shown: Vec<String> = screen(&state, &batch, 8, 5)
+        .iter()
+        .map(|line| strip(line))
+        .filter(|line| line.starts_with('+'))
+        .collect();
+
+    assert_eq!(shown, ["+abcd", "+efgh", "+ij"]);
+}
+
+fn strip(line: &str) -> String {
+    line.split('\u{1b}')
+        .enumerate()
+        .map(|(at, part)| {
+            if at == 0 {
+                part
+            } else {
+                part.split_once('m').map_or("", |(_, rest)| rest)
+            }
+        })
+        .collect()
 }

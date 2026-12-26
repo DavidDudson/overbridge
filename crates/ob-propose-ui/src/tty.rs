@@ -1,6 +1,7 @@
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::{self, Write as _};
 
-use ob_propose::{Status, parse_patch, read_batch};
+use ob_propose::{ReplyTarget, Status, parse_patch, read_batch};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::read;
 use rustix::stdio::{stdin, stdout};
@@ -153,9 +154,9 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
             Flow::Stay
         };
     };
-    let (rows, _) = size();
+    let (rows, cols) = size();
     let room = Room {
-        body: body_of(&batch, Some(proposal)).len(),
+        body: body_of(&batch, Some(proposal), cols).len(),
         height: body_height(rows, Some(proposal), &batch),
     };
     let next = step(state, input, room);
@@ -166,12 +167,20 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
         state.notice = None;
     }
 
-    match next.action {
+    let action = match (&next.action, &proposal.reply) {
+        (Action::Edit, Some(reply)) => edited_reply(pane, open, reply).unwrap_or_else(|why| {
+            state.notice = Some(why);
+            Action::None
+        }),
+        (action, _) => action.clone(),
+    };
+
+    match action {
         Action::Quit => return Flow::Close,
         Action::None => {}
-        Action::Approve | Action::Deny | Action::Edit | Action::Change(_) => {
+        Action::Approve | Action::Deny | Action::Edit | Action::Change(_) | Action::Rewrite(_) => {
             // every decision is the daemon's; with no daemon the proposal stays pending
-            let decided = (pane.remote)(proposal.id, proposal.rev, &next.action);
+            let decided = (pane.remote)(proposal.id, proposal.rev, &action);
 
             // the daemon applied the diff; the pane only opens the editor, as it owns this terminal
             // an unanswered request may still have applied, so the batch decides
@@ -181,13 +190,17 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
                     .iter()
                     .any(|item| item.id == proposal.id && item.status == Status::Edited);
 
-            if applied && matches!(next.action, Action::Edit) {
+            if applied && matches!(action, Action::Edit) {
                 let line = parse_patch(&proposal.diff).map_or(1, |parsed| parsed.first_change);
 
                 drop(open(
                     &std::path::Path::new(&proposal.dir).join(&proposal.file),
                     line,
                 ));
+            }
+            if let (Action::Rewrite(_), Some(reply), Ok(())) = (&action, &proposal.reply, &decided)
+            {
+                drop(std::fs::remove_file(draft_of(pane, reply)));
             }
             let after = read_batch(pane.meta, pane.ws);
             // a lost answer may still have decided it, so only an unchanged proposal is reported
@@ -204,6 +217,39 @@ fn handle(pane: &Pane<'_>, open: &Editor<'_>, state: &mut UiState, input: &Input
     }
 
     Flow::Stay
+}
+
+fn draft_of(pane: &Pane<'_>, reply: &ReplyTarget) -> std::path::PathBuf {
+    let mut written = DefaultHasher::new();
+
+    reply.body.hash(&mut written);
+    pane.meta.join("propose").join(format!(
+        "{}.reply-{}-{:x}.md",
+        pane.ws,
+        reply.thread,
+        written.finish()
+    ))
+}
+
+fn edited_reply(pane: &Pane<'_>, open: &Editor<'_>, reply: &ReplyTarget) -> Result<Action, String> {
+    let file = draft_of(pane, reply);
+
+    if !file.exists() {
+        std::fs::write(&file, &reply.body).map_err(|error| error.to_string())?;
+    }
+    if let Some(why) = open(&file, 1) {
+        return Err(why);
+    }
+    let text = std::fs::read_to_string(&file).map_err(|error| error.to_string())?;
+
+    match text.trim() {
+        edited if edited.is_empty() || edited == reply.body => {
+            drop(std::fs::remove_file(&file));
+
+            Ok(Action::None)
+        }
+        edited => Ok(Action::Rewrite(edited.to_owned())),
+    }
 }
 
 /// Returns at once when there is no terminal.

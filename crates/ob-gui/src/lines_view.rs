@@ -17,7 +17,7 @@ use crate::lucide::Lucide;
 const GAP: f32 = 6.0;
 
 pub(crate) fn lines(rows: &[ViewLine], theme: &Theme) -> impl IntoElement {
-    column(rows, theme)
+    column(rows, theme, false)
 }
 
 /// `scroll_to_item` on `scroll` brings a row into view.
@@ -26,7 +26,7 @@ pub(crate) fn scrolled(
     theme: &Theme,
     scroll: &ScrollHandle,
 ) -> impl IntoElement + use<> {
-    column(rows, theme)
+    column(rows, theme, false)
         .id("scrolled-lines")
         .overflow_y_scroll()
         .track_scroll(scroll)
@@ -150,12 +150,29 @@ fn marked(row: &ViewLine, theme: &Theme) -> StyledText {
     StyledText::new(text).with_highlights(highlights)
 }
 
-/// For a parent that scrolls them with what is above.
-pub(crate) fn listed(rows: &[ViewLine], theme: &Theme) -> Div {
-    column(rows, theme).h_auto().flex_none()
+pub(crate) fn flowed(rows: &[ViewLine], theme: &Theme) -> Div {
+    div()
+        .w_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .font_family(fonts::MONO)
+        .children(
+            rows.iter()
+                .map(|row| div().w_full().min_w_0().child(marked(row, theme))),
+        )
 }
 
-fn column(rows: &[ViewLine], theme: &Theme) -> Div {
+/// For a parent that scrolls them with what is above.
+pub(crate) fn listed(rows: &[ViewLine], theme: &Theme) -> Div {
+    column(rows, theme, false).h_auto().flex_none()
+}
+
+pub(crate) fn listed_wrapping(rows: &[ViewLine], theme: &Theme) -> Div {
+    column(rows, theme, true).h_auto().flex_none()
+}
+
+fn column(rows: &[ViewLine], theme: &Theme, wrap: bool) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
 
     div()
@@ -171,23 +188,22 @@ fn column(rows: &[ViewLine], theme: &Theme) -> Div {
                 Token::Deck
             };
 
-            div()
-                .flex()
-                .gap(px(GAP))
-                .whitespace_nowrap()
-                .bg(paint(background))
-                .children(row.spans.iter().map(|span| {
-                    let run = div().text_color(paint(span.token));
+            let line = div().flex().gap(px(GAP)).bg(paint(background));
+            let line = if wrap { line } else { line.whitespace_nowrap() };
 
-                    match span.mark {
-                        Some(Mark::Silenced) => run
-                            .flex()
-                            .items_center()
-                            .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
-                        Some(Mark::Added | Mark::AddedWord | Mark::RemovedWord) | None => {
-                            run.child(span.text.trim_end().to_owned())
-                        }
+            line.children(row.spans.iter().map(|span| {
+                let run = div().text_color(paint(span.token));
+                let run = if wrap { run.min_w_0() } else { run };
+
+                match span.mark {
+                    Some(Mark::Silenced) => run
+                        .flex()
+                        .items_center()
+                        .child(Icon::new(Lucide::BellOff).with_size(px(f32::from(size::ICON)))),
+                    Some(Mark::Added | Mark::AddedWord | Mark::RemovedWord) | None => {
+                        run.child(span.text.trim_end().to_owned())
                     }
-                }))
+                }
+            }))
         }))
 }
