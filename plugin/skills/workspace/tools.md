@@ -124,7 +124,8 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__repo_ls` | `overbridge repo ls` | none | any |
 | `mcp__overbridge__repo_add` | `overbridge repo add` | `name`, `url` | any |
 | `mcp__overbridge__review_hold` | `overbridge review hold` | `dir`, `?summary` | workspace |
-| `mcp__overbridge__gh_issues` | `overbridge gh issues` | `numbers`, `?repo`, `?fields`, `?fresh` | any |
+| `mcp__overbridge__gh_issues` | `overbridge gh issues` | `numbers`, `?repo`, `?fields`, `?comments`, `?fresh` | any |
+| `mcp__overbridge__gh_list` | `overbridge gh list` | `?repo`, `?state`, `?label`, `?assignee`, `?limit`, `?fresh` | any |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
 | `mcp__overbridge__lsp_enable` | `overbridge lsp enable` | `?ws` | workspace |
 | `mcp__overbridge__lsp_disable` | `overbridge lsp disable` | `?ws` | workspace |

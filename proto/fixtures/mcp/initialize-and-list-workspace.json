@@ -2668,7 +2668,11 @@
                       "type": "number"
                     }
                   ],
-                  "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy. Comments are not a field: item_brief returns an item's newest comments [array of strings, or one comma-separated string, e.g. [\"number\",\"title\",\"state\"]]"
+                  "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy, comments, commentCount, assignees, milestone [array of strings, or one comma-separated string, e.g. [\"number\",\"title\",\"state\"]]"
+                },
+                "comments": {
+                  "type": "boolean",
+                  "description": "Also print an issue's newest 30 comments [boolean, e.g. true]"
                 },
                 "fresh": {
                   "type": "boolean",
@@ -2678,6 +2682,44 @@
               "required": [
                 "numbers"
               ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "gh_list",
+            "description": "List a repo's issues, newest update first, filtered by state, label and assignee, from the server's shared cache (says its age).",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "owner/name, such as acme/app. Needed from the orchestrator root, where no repo is the default [string, e.g. \"acme/app\"]"
+                },
+                "state": {
+                  "type": "string",
+                  "description": "open (default), closed or all [string, e.g. \"open\"]"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Only issues with this label [string, e.g. \"bug\"]"
+                },
+                "assignee": {
+                  "type": "string",
+                  "description": "Only issues assigned to this login; @me is you [string, e.g. \"@me\"]"
+                },
+                "limit": {
+                  "type": "string",
+                  "description": "Most to return; default 30 [string, e.g. \"30\"]"
+                },
+                "fresh": {
+                  "type": "boolean",
+                  "description": "Read live [boolean, e.g. true]"
+                }
+              },
+              "required": [],
               "additionalProperties": false
             },
             "annotations": {

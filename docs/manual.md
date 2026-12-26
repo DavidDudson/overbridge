@@ -2474,10 +2474,12 @@ overbridge gh linked 2818                                  # the PRs that close 
 overbridge gh prs --head feat/a --head feat/b              # the PRs of several branches, one query
 overbridge gh prs --search "2818 OR 2819" --state all      # a search of PRs in the repo
 overbridge gh search "label:bug crash" --type issues       # any search, across repos with no --repo
+overbridge gh list --label bug --assignee @me              # a repo's issues, newest update first; --state open|closed|all
+overbridge gh issues 2818 --comments                       # the issue, then its newest 30 comments
 ```
 
 Output is one line per item, or `--json` with stable field names (`--fields` picks them; `number kind repo title state url labels author
-updatedAt closedAt mergedAt body`, and for PRs `isDraft head base headSha mergeable mergeStateStatus reviewDecision checks unresolved closes`).
+updatedAt closedAt mergedAt body`, for issues `comments commentCount assignees milestone`, and for PRs `isDraft head base headSha mergeable mergeStateStatus reviewDecision checks unresolved closes`).
 Bodies are never printed unless `--body`. `--repo` is `owner/name`; with none the directory's repo, else the workspace's only one. An item
 ref may carry its own repo (`owner/name#12`): each repo is one request. A number GitHub does not have prints `not found`. With no server
 the same request runs once in the CLI, uncached.

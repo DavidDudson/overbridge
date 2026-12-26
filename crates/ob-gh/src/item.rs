@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// Newest comments an issue read keeps; the cache holds them, so a hit must stay cheap.
-pub(crate) const COMMENTS_KEPT: usize = 10;
+pub(crate) const COMMENTS_KEPT: usize = 30;
 
 /// Issue or PR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,7 +36,7 @@ pub struct ItemComment {
     /// When it was written.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub at: Option<String>,
-    /// The text, cut at 2000 characters.
+    /// The text, cut at 8000 characters.
     pub body: String,
 }
 
@@ -123,6 +123,12 @@ pub struct GhItem {
     /// Issue: how many comments it has.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub comment_count: Option<u64>,
+    /// Issue: assigned logins.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub assignees: Option<Vec<String>>,
+    /// Issue: milestone title.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub milestone: Option<String>,
     /// Whether this came from the full query; a seed from the claimed-PR batch is not.
     pub complete: bool,
 }
@@ -151,7 +157,7 @@ impl GhItem {
 }
 
 /// Fields a caller may pick with `--fields`; every item has the first group, PRs the second.
-pub(crate) const ITEM_FIELDS: [&str; 12] = [
+pub(crate) const ITEM_FIELDS: [&str; 16] = [
     "number",
     "kind",
     "repo",
@@ -164,6 +170,10 @@ pub(crate) const ITEM_FIELDS: [&str; 12] = [
     "closedAt",
     "mergedAt",
     "body",
+    "comments",
+    "commentCount",
+    "assignees",
+    "milestone",
 ];
 /// PR-only fields.
 pub(crate) const PR_ONLY_FIELDS: [&str; 10] = [

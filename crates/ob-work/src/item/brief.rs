@@ -449,7 +449,8 @@ fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
         "comments".to_owned(),
         json!({
             "total": issue.and_then(|item| item.comment_count).unwrap_or(0),
-            "shown": issue.and_then(|item| item.comments.clone()).unwrap_or_default(),
+            // the cache keeps more than the brief shows
+            "shown": issue.and_then(|item| item.comments.as_deref()).map_or_default(|all| all.get(all.len().saturating_sub(10)..).unwrap_or_default().to_vec()),
         }),
     );
     out.insert("lineage".to_owned(), json!(parts.lineage));

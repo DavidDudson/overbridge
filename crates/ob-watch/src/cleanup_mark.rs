@@ -182,6 +182,8 @@ mod tests {
             closed_by: None,
             comments: None,
             comment_count: None,
+            assignees: None,
+            milestone: None,
             complete: true,
         }
     }

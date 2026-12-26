@@ -19,7 +19,9 @@ pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>.
        overbridge gh linked <n>... [--repo r] [--json]                               PRs that close an issue / issues a PR closes
        overbridge gh prs [--head <branch>... | --search <text>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
        overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
-Reads come from the server's shared cache and say how old they are; --fresh reads live. Use gh for writes and comment bodies.";
+       overbridge gh list [--state open|closed|all] [--label l]... [--assignee u] [--repo r] [--limit n] [--json] [--fresh]   issues, newest update first
+       --comments (issues): the newest 30 comments under each issue
+Reads come from the server's shared cache and say how old they are; --fresh reads live. Write issues with overbridge item, PRs with gh.";
 
 /// The workspace's claimed PR, for `pr-state` with no number.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,7 +189,7 @@ pub(crate) fn render_items(
         .map(|node| {
             items.get(node).map_or_else(
                 || format!("#{node} not read"),
-                |read| text_line(*node, read, state),
+                |read| text_block(*node, read, state, fields),
             )
         })
         .collect()
@@ -198,6 +200,40 @@ fn text_line(node: u64, read: &ItemRead, state: bool) -> String {
         || format!("#{node} not found  ({})", seen(read)),
         |item| format!("{}  ({})", item_line(item, state), seen(read)),
     )
+}
+
+/// The item's line, then its kept comments when `fields` asks for them.
+fn text_block(node: u64, read: &ItemRead, state: bool, fields: &[String]) -> String {
+    let line = text_line(node, read, state);
+    match &read.item {
+        Some(item) if fields.iter().any(|field| field == "comments") => {
+            format!("{line}\n{}", comment_lines(item).join("\n"))
+        }
+        _ => line,
+    }
+}
+
+fn comment_lines(item: &GhItem) -> Vec<String> {
+    let Some(comments) = &item.comments else {
+        return vec!["no comments read: PR threads come from overbridge pr context".into()];
+    };
+    let total = item.comment_count.unwrap_or_default();
+    let shown = u64::try_from(comments.len()).unwrap_or(u64::MAX);
+    let note = match total {
+        0 => Some("no comments".to_owned()),
+        all if all > shown => Some(format!("{all} comments, showing the newest {shown}")),
+        _ => None,
+    };
+    note.into_iter()
+        .chain(comments.iter().map(|comment| {
+            format!(
+                "--- {} {}\n{}",
+                comment.author.as_deref().unwrap_or("(deleted)"),
+                comment.at.as_deref().unwrap_or_default(),
+                comment.body
+            )
+        }))
+        .collect()
 }
 
 fn unreachable_item() -> &'static GhItem {
@@ -229,6 +265,8 @@ fn unreachable_item() -> &'static GhItem {
         closed_by: None,
         comments: None,
         comment_count: None,
+        assignees: None,
+        milestone: None,
         complete: true,
     })
 }
@@ -275,11 +313,20 @@ fn list_lines(
     lines
 }
 
+/// What an item read prints besides its line.
+#[derive(Default, Clone, Copy)]
+struct Print {
+    body: bool,
+    comments: bool,
+}
+
 #[derive(Default)]
 struct Flags {
     repo: Option<String>,
     fields: Option<String>,
-    body: bool,
+    print: Print,
+    labels: Vec<String>,
+    assignee: Option<String>,
     json: bool,
     fresh: bool,
     head: Vec<String>,
@@ -304,19 +351,21 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
             None => (flag, None),
         };
         match name {
-            "body" | "json" | "fresh" => {
+            "body" | "comments" | "json" | "fresh" => {
                 if inline.is_some() {
                     return Err(usage(format!(
                         "Option '--{name}' does not take an argument"
                     )));
                 }
                 match name {
-                    "body" => flags.body = true,
+                    "body" => flags.print.body = true,
+                    "comments" => flags.print.comments = true,
                     "json" => flags.json = true,
                     _ => flags.fresh = true,
                 }
             }
-            "repo" | "fields" | "head" | "search" | "state" | "type" | "limit" => {
+            "repo" | "fields" | "head" | "search" | "state" | "type" | "limit" | "label"
+            | "assignee" => {
                 let value = match inline {
                     Some(value) => value,
                     None => it.next().cloned().ok_or_else(|| {
@@ -330,6 +379,8 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
                     "search" => flags.search = Some(value),
                     "state" => flags.state = Some(value),
                     "type" => flags.kind = Some(value),
+                    "label" => flags.labels.push(value),
+                    "assignee" => flags.assignee = Some(value),
                     _ => flags.limit = Some(value),
                 }
             }
@@ -369,7 +420,8 @@ impl<Deps: GhDeps> Run<'_, Deps> {
                 numbers: numbers.clone(),
                 need,
                 fresh: self.flags.fresh,
-                body: self.flags.body,
+                // only a full read holds comments, as it does the body
+                body: self.flags.print.body || self.flags.print.comments,
                 links: false,
                 heads: BTreeMap::new(),
             };
@@ -454,6 +506,7 @@ enum PlanError {
     NoClaim,
     NoRepo,
     Type,
+    State,
     Other(String),
 }
 
@@ -474,6 +527,7 @@ impl From<PlanError> for String {
             PlanError::NoClaim => "no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...".into(),
             PlanError::NoRepo => "no repo: pass --repo owner/name, or run inside a repo".into(),
             PlanError::Type => "--type takes issues or prs".into(),
+            PlanError::State => "--state takes open, closed or all".into(),
             PlanError::Other(message) => message,
         }
     }
@@ -499,11 +553,64 @@ fn plan_issues(positionals: &[String], flags: &Flags) -> Result<Plan, PlanError>
     if positionals.is_empty() {
         return Err(PlanError::Usage);
     }
+    let mut fields = fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, flags.print.body)?;
+    if flags.print.comments {
+        fields.extend(["comments", "commentCount"].map(str::to_owned));
+    }
     Ok(Plan::Items {
         tokens: positionals.to_vec(),
         need: Need::Meta,
-        fields: fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, flags.body)?,
+        fields,
     })
+}
+
+/// A value safe inside a search qualifier.
+fn qualifier(name: &str, value: &str) -> Result<String, PlanError> {
+    if value.is_empty() || value.contains(['"', '\n']) {
+        return Err(PlanError::Other(format!("bad --{name} '{value}'")));
+    }
+    Ok(format!("{name}:\"{value}\""))
+}
+
+fn plan_list<Deps: GhDeps>(
+    positionals: &[String],
+    run: &Run<'_, Deps>,
+    limit: usize,
+) -> Result<Plan, PlanError> {
+    let flags = &run.flags;
+    if !positionals.is_empty() {
+        return Err(PlanError::Usage);
+    }
+    let Some(repo) = &run.repo else {
+        return Err(PlanError::NoRepo);
+    };
+    let state = flags.state.as_deref().unwrap_or("open");
+    if !["open", "closed", "all"].contains(&state) {
+        return Err(PlanError::State);
+    }
+    let terms = flags
+        .labels
+        .iter()
+        .map(|label| qualifier("label", label))
+        .chain(flags.assignee.iter().map(|who| qualifier("assignee", who)))
+        .chain(std::iter::once(Ok("sort:updated-desc".to_owned())))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(" ");
+    let request = GhRequest::Search {
+        query: search_text(Some(repo), Some(ItemKind::Issue), Some(state), Some(&terms)),
+        limit,
+        fresh: flags.fresh,
+    };
+    let defaults: Vec<&str> = DEFAULT_FIELDS
+        .iter()
+        .copied()
+        .chain(["assignees", "milestone"])
+        .collect();
+    let show = Show::List {
+        fields: fields_of(flags.fields.as_deref(), &defaults, false)?,
+        total: true,
+    };
+    Ok(Plan::One { request, show })
 }
 
 fn plan_pr_state<Deps: GhDeps>(
@@ -662,6 +769,7 @@ fn plan<Deps: GhDeps>(
         "linked" => plan_linked(positionals, run),
         "prs" => plan_prs(run, limit),
         "search" => plan_search(positionals, &run.flags, limit),
+        "list" => plan_list(positionals, run, limit),
         _ => Err(PlanError::Usage),
     }
 }
