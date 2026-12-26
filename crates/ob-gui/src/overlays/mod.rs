@@ -5,7 +5,6 @@ pub(crate) mod context_menu;
 pub(crate) mod dialog;
 pub(crate) mod hover_card;
 pub(crate) mod key_hint;
-pub(crate) mod notification;
 pub(crate) mod shortcuts;
 pub(crate) mod tooltip;
 

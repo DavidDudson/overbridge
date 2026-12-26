@@ -12,7 +12,6 @@ use ob_gui_views::{
 };
 use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
-use crate::changes::{Change, States};
 use crate::more_menu::{More, item_url};
 use crate::pr_header::HeaderAction;
 use crate::screens::Screen;
@@ -142,7 +141,6 @@ pub(crate) struct Controller {
     workspaces: Workspaces,
     latest: Vec<Card>,
     /// So a notice tells only a change.
-    states: States,
     /// The hovered card as it was on entry, so it keeps its place until the pointer leaves.
     held: Option<Card>,
     peek: Peek,
@@ -185,7 +183,6 @@ impl Controller {
         Self {
             workspaces: sidebar::first_open().fold(workspaces, Workspaces::with_open),
             latest: Vec::new(),
-            states: States::default(),
             held: None,
             peek: Peek::Off,
             held_decor: None,
@@ -465,8 +462,8 @@ impl Controller {
     }
 
     /// A body that is not a sidebar leaves the list as it was and says why. Tabs of gone workspaces close. Returns whether any
-    /// card or server fact changed, and the notices since the last body.
-    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<(bool, Vec<Change>), String> {
+    /// card or server fact changed.
+    pub(crate) fn apply_sidebar(&mut self, body: &str) -> Result<bool, String> {
         let sidebar: Sidebar = serde_json::from_str(body).map_err(|error| error.to_string())?;
         let server = sidebar::server_facts(&sidebar);
         let moved = server != *self.workspaces.server();
@@ -487,7 +484,7 @@ impl Controller {
             .take_if(|held| !latest.iter().any(|card| card.ws == held.ws));
         self.arrange();
 
-        Ok((changed, self.states.take_in(&sidebar)))
+        Ok(changed)
     }
 
     pub(crate) const fn needs_you(&self) -> &BTreeSet<String> {
@@ -531,11 +528,6 @@ impl Controller {
         let item = self.suggested.get(number.checked_sub(1)?)?;
 
         Some(Outcome::Act(start_call(&item.repo, &item.id)))
-    }
-
-    /// For a server switch: the new server's first read posts nothing.
-    pub(crate) fn forget_states(&mut self) {
-        self.states = States::default();
     }
 
     /// False when it is gone.
@@ -1367,13 +1359,13 @@ mod tests {
     }
 
     #[test]
-    fn neither_the_first_read_nor_an_unchanged_one_after_a_bad_read_tells_anything() {
+    fn a_bad_read_leaves_the_next_unchanged_one_unchanged() {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         let waiting = read(&[("a", "waiting-for-input")]);
 
-        assert_eq!(controller.apply_sidebar(&waiting), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&waiting), Ok(true));
         assert_eq!(controller.apply_sidebar("not json").is_err(), true);
-        assert_eq!(controller.apply_sidebar(&waiting), Ok((false, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&waiting), Ok(false));
     }
 
     #[test]
@@ -1415,9 +1407,9 @@ mod tests {
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), true);
         let one = read(&[("a", "burning-tokens")]);
 
-        assert_eq!(controller.apply_sidebar(&one), Ok((true, Vec::new())));
-        assert_eq!(controller.apply_sidebar(&one), Ok((false, Vec::new())));
-        assert_eq!(controller.apply_sidebar(&read(&[])), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(&one), Ok(true));
+        assert_eq!(controller.apply_sidebar(&one), Ok(false));
+        assert_eq!(controller.apply_sidebar(&read(&[])), Ok(true));
     }
 
     #[test]
@@ -1615,7 +1607,7 @@ mod tests {
 
         let changed: Vec<_> = [at(0), at(0), at(1), SIDEBAR.to_owned()]
             .iter()
-            .map(|body| controller.apply_sidebar(body).unwrap().0)
+            .map(|body| controller.apply_sidebar(body).unwrap())
             .collect();
 
         assert_eq!(changed, [true, false, true, true]);
@@ -1628,7 +1620,7 @@ mod tests {
         press(&mut controller, "enter", Modifiers::NONE, None);
         assert_eq!(controller.workspaces().tabs(), ["a".to_owned()]);
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
 
         let names: Vec<_> = controller
             .workspaces()
@@ -1644,7 +1636,7 @@ mod tests {
     fn a_sidebar_read_keeps_the_server_version_and_usage_limits() {
         let mut controller = controller();
 
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
 
         let server = controller.workspaces().server();
         assert_eq!(server.version.as_deref(), Some("1.2.3"));
@@ -1658,15 +1650,12 @@ mod tests {
     #[test]
     fn a_read_that_moves_only_the_usage_limits_still_redraws() {
         let mut controller = controller();
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((true, Vec::new())));
-        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok((false, Vec::new())));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(true));
+        assert_eq!(controller.apply_sidebar(SIDEBAR), Ok(false));
 
         let spent_more = SIDEBAR.replace("4000300000000", "4000300000001");
 
-        assert_eq!(
-            controller.apply_sidebar(&spent_more),
-            Ok((true, Vec::new()))
-        );
+        assert_eq!(controller.apply_sidebar(&spent_more), Ok(true));
     }
 
     #[test]

@@ -1063,6 +1063,16 @@ pub struct Ranking {
     pub silenced: bool,
 }
 
+wire_enum! {
+    /// Whose tickets a work list holds.
+    #[derive(Hash)]
+    WorklistScope {
+        Assigned => "assigned",
+        Unassigned => "unassigned",
+        All => "all",
+    }
+}
+
 /// `GET /gui/worklist`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Worklist {
@@ -1072,6 +1082,9 @@ pub struct Worklist {
     pub columns: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub viewers: Vec<String>,
+    /// Left out when the repos differ or a list names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<WorklistScope>,
     /// One line per repo or project that could not be read.
     pub notes: Vec<String>,
 }
@@ -1160,6 +1173,9 @@ pub struct PrRow {
     pub merged: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ci: Option<String>,
+    /// The pending checks are all gates, so `ci` reads as passing though the PR cannot merge yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gated: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failing: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
