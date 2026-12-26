@@ -35,6 +35,7 @@ pub enum Command {
     NewerEdit,
     Files,
     OpenHidden,
+    Threads,
     FullDiff,
     Comment(Side),
     RemoveComment,
@@ -143,6 +144,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("l", false, false) => Command::Files,
         ("d", false, true) => Command::FullDiff,
         ("enter", false, false) => Command::OpenHidden,
+        ("h", false, false) => Command::Threads,
         ("enter", true, false) => Command::Send,
         ("i", false, false) => Command::Comment(Side::New),
         ("i", false, true) => Command::Comment(Side::Old),
@@ -190,8 +192,11 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::ToggleEverything => state.toggle_everything(height),
         Command::OpenHidden => {
-            state.toggle_hidden(height);
+            if !state.toggle_thread(height) {
+                state.toggle_hidden(height);
+            }
         }
+        Command::Threads => state.toggle_threads(height),
         Command::ToggleRelaxed => state.toggle_relaxed(height),
         Command::Select => state.toggle_selection(),
         // the pane holds the scope, turn and file list, so it answers these itself

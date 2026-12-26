@@ -30,6 +30,7 @@ pub(crate) fn rows_text(files: &[FileDiff], rows: &[Row]) -> String {
         match row {
             Row::Note { .. }
             | Row::Loose { .. }
+            | Row::Thread { .. }
             | Row::Hidden { .. }
             | Row::Why { .. }
             | Row::Risk { .. }

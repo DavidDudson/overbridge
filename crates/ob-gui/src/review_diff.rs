@@ -1,15 +1,20 @@
 use ob_action::{DiffView, HeldMark, Tier};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
-use ob_gui_diff::{Findings, PrHead, RepoSection};
+use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
 use ob_gui_views::{Fetch as _, ReviewTarget};
-use ob_proto::gui::{FindingSeverity, HeldReview};
+use ob_proto::gui::{FindingSeverity, HeldReview, PrThreads};
+use serde::de::DeserializeOwned;
 
 use crate::daemon::Daemon;
 use crate::diffs::{focus_of, pane_config};
 
-type Read = (ReviewTarget, Result<DiffView, String>);
+type Read = (
+    ReviewTarget,
+    Result<DiffView, String>,
+    Result<PrThreads, String>,
+);
 
 pub(crate) struct DiffJob {
     ticket: u64,
@@ -40,11 +45,16 @@ fn path_of(target: &ReviewTarget, span: Span) -> String {
     }
 }
 
-fn read(daemon: Option<&Daemon>, target: &ReviewTarget, span: Span) -> Result<DiffView, String> {
+fn threads_path(target: &ReviewTarget) -> String {
+    format!(
+        "/view/pr-threads?repo={}&number={}",
+        target.repo, target.number
+    )
+}
+
+fn read<View: DeserializeOwned>(daemon: Option<&Daemon>, path: &str) -> Result<View, String> {
     let daemon = daemon.ok_or("no obd socket: the diff comes from obd")?;
-    let body = daemon
-        .get(&path_of(target, span))
-        .map_err(|error| error.to_string())?;
+    let body = daemon.get(path).map_err(|error| error.to_string())?;
     serde_json::from_str(&body).map_err(|error| error.to_string())
 }
 
@@ -56,8 +66,9 @@ impl DiffJob {
                 .targets
                 .into_iter()
                 .map(|target| {
-                    let found = read(daemon, &target, self.span);
-                    (target, found)
+                    let found = read(daemon, &path_of(&target, self.span));
+                    let threads = read(daemon, &threads_path(&target));
+                    (target, found, threads)
                 })
                 .collect(),
         }
@@ -118,6 +129,21 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
         .collect();
 
     Findings::new(marks).in_repos(files)
+}
+
+fn threads_key(target: &ReviewTarget) -> String {
+    format!("{}#{}", target.repo, target.number)
+}
+
+fn shortfall(threads: &Result<PrThreads, String>) -> Option<String> {
+    match threads {
+        Ok(found) => found
+            .error
+            .as_ref()
+            .map(|error| format!("threads: {error}"))
+            .or_else(|| found.cut.then(|| "threads: not all were read".to_owned())),
+        Err(error) => Some(format!("threads: {error}")),
+    }
 }
 
 fn head_of(target: &ReviewTarget) -> PrHead {
@@ -205,7 +231,19 @@ impl ReviewDiff {
         let mut repos = Vec::new();
         let mut read = Vec::new();
         let mut sections = Vec::new();
-        for (target, found) in loaded.reads {
+        let mut threads = Vec::new();
+        let mut thread_repos = Vec::new();
+        for (target, found, said) in loaded.reads {
+            let key = threads_key(&target);
+            let mut short = shortfall(&said);
+            threads.extend(
+                said.into_iter()
+                    .flat_map(|said| said.threads)
+                    .map(|thread| Thread {
+                        repo: key.clone(),
+                        thread,
+                    }),
+            );
             let parts = match found {
                 Ok(view) => view
                     .repos
@@ -222,6 +260,8 @@ impl ReviewDiff {
                 focus.extend(focus_of(&parsed, notes));
                 read.push((diff, error.clone()));
                 sections.push((target.repo.clone(), target.number, parsed.len()));
+                thread_repos.extend(std::iter::repeat_n(key.clone(), parsed.len()));
+                let error = error.or_else(|| short.take());
                 repos.push(RepoSection {
                     name: target.repo.clone(),
                     error,
@@ -246,6 +286,7 @@ impl ReviewDiff {
             pane.set_files(files, focus);
         }
         pane.set_repos(repos);
+        pane.set_threads(Threads::new(threads, thread_repos));
         self.read = read;
         self.sections = sections;
         true
@@ -429,6 +470,12 @@ mod tests {
                 view(r#"{"repos":[]}"#),
                 Err("down".to_owned()),
             ])
+            .zip([
+                Ok(PrThreads::default()),
+                Ok(PrThreads::default()),
+                Ok(PrThreads::default()),
+            ])
+            .map(|((target, found), threads)| (target, found, threads))
             .collect();
 
         let loaded = ReadDiffs {
@@ -454,7 +501,11 @@ mod tests {
 
         let late = ReadDiffs {
             ticket: left.ticket,
-            reads: vec![(target("acme/api", 1, 1), open("acme/api"))],
+            reads: vec![(
+                target("acme/api", 1, 1),
+                open("acme/api"),
+                Ok(PrThreads::default()),
+            )],
         };
 
         assert_eq!(
@@ -469,7 +520,7 @@ mod tests {
             .into_iter()
             .map(|target| {
                 let found = open(&target.repo);
-                (target, found)
+                (target, found, Ok(PrThreads::default()))
             })
             .collect();
         let loaded = ReadDiffs {
@@ -492,6 +543,39 @@ mod tests {
         diff.stale();
         assert!(diff.want(vec![failed]).is_some());
         assert!(diff.pane().is_some());
+    }
+
+    #[test]
+    fn threads_sit_on_their_own_pr_and_h_hides_them() {
+        let mut diff = ReviewDiff::default();
+        let targets = vec![target("acme/api", 1, 1), target("acme/web", 3, 2)];
+        let job = diff.want(targets.clone()).expect("a read is due");
+        let said: PrThreads = serde_json::from_str(include_str!(
+            "../../../proto/fixtures/gui/gui-pr-threads.full.json"
+        ))
+        .expect("fixture");
+        let reads = targets
+            .into_iter()
+            .zip([Ok(PrThreads::default()), Ok(said)])
+            .map(|(target, threads)| {
+                let found = open(&target.repo);
+                (target, found, threads)
+            })
+            .collect();
+
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads,
+            },
+            Theme::darcula()
+        ));
+        let pane = diff.pane().expect("a read diff");
+        let shown = pane.state().layout().len();
+        pane.pick(Pick::Threads);
+        let hidden = pane.state().layout().len();
+
+        assert_eq!((shown - hidden, pane.state().threads_hidden()), (6, true));
     }
 
     #[test]

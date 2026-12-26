@@ -44,6 +44,11 @@ pub enum Row {
     Loose {
         note: Option<usize>,
     },
+    Thread {
+        file: Option<usize>,
+        thread: usize,
+        part: usize,
+    },
     Hidden {
         file: Option<usize>,
     },
@@ -89,6 +94,14 @@ pub enum Row {
 ///
 /// Each entry of `notes` puts a [`Row::Note`] under its file's header, and those of `loose` a [`Row::Loose`] section
 /// above the first file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThreadSpot {
+    pub thread: usize,
+    pub rows: usize,
+    pub line: Option<usize>,
+    pub old: bool,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Extras<'a> {
     pub shown: &'a [Shown],
@@ -97,6 +110,8 @@ pub struct Extras<'a> {
     pub hidden: &'a [usize],
     pub why: &'a [usize],
     pub risks: &'a [Vec<(Option<usize>, usize)>],
+    pub threads: &'a [Vec<ThreadSpot>],
+    pub loose_threads: &'a [ThreadSpot],
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -125,6 +140,8 @@ impl Layout {
             hidden,
             why,
             risks,
+            threads,
+            loose_threads,
         } = extras;
         let mut layout = Self::default();
         if !loose.is_empty() {
@@ -132,6 +149,9 @@ impl Layout {
             layout
                 .rows
                 .extend(loose.iter().map(|&note| Row::Loose { note: Some(note) }));
+        }
+        for spot in loose_threads {
+            layout.rows.extend(thread_rows(None, spot));
         }
         for (file, diff) in files.iter().enumerate() {
             let lines = match shown.get(file) {
@@ -156,6 +176,7 @@ impl Layout {
                     .map(move |&(_, risk)| Row::Risk { file, risk })
             };
             layout.rows.extend(at(None));
+            let top = layout.rows.len();
             let drawn = diff
                 .hunks
                 .iter()
@@ -168,6 +189,9 @@ impl Layout {
                 let header = layout.rows.len().saturating_add(1);
                 push_hunk(&mut layout.rows, id, body, (mode, folded), mask);
                 layout.rows.splice(header..header, at(Some(hunk)));
+            }
+            if let Some(spots) = threads.get(file) {
+                place_threads(&mut layout.rows, top, (file, diff), spots);
             }
         }
         if !hidden.is_empty() {
@@ -209,6 +233,77 @@ impl Layout {
     #[must_use]
     pub fn file_row(&self, file: usize) -> Option<usize> {
         self.file_starts.get(file).copied().flatten()
+    }
+}
+
+fn thread_rows(file: Option<usize>, spot: &ThreadSpot) -> impl Iterator<Item = Row> {
+    let thread = spot.thread;
+    (0..spot.rows).map(move |part| Row::Thread { file, thread, part })
+}
+
+fn holds(file: &FileDiff, row: &Row, line: usize, old: bool) -> bool {
+    let found = |id: HunkId, at: Option<usize>, kind: LineKind| {
+        let text = at.and_then(|at| file.hunks.get(id.hunk)?.lines.get(at));
+        text.is_some_and(|text| text.kind == kind && text.no == line)
+    };
+    match *row {
+        Row::Context {
+            id,
+            line: at,
+            old: was,
+        } => {
+            if old {
+                was == line
+            } else {
+                found(id, Some(at), LineKind::Context)
+            }
+        }
+        Row::Removed { id, line: at } => old && found(id, Some(at), LineKind::Removed),
+        Row::Added { id, line: at } => !old && found(id, Some(at), LineKind::Added),
+        Row::Pair { id, removed, added } => {
+            if old {
+                found(id, removed, LineKind::Removed)
+            } else {
+                found(id, added, LineKind::Added)
+            }
+        }
+        Row::File { .. }
+        | Row::Note { .. }
+        | Row::Loose { .. }
+        | Row::Thread { .. }
+        | Row::Hidden { .. }
+        | Row::Why { .. }
+        | Row::Risk { .. }
+        | Row::Hunk { .. }
+        | Row::Gap { .. } => false,
+    }
+}
+
+fn place_threads(
+    rows: &mut Vec<Row>,
+    top: usize,
+    (file, diff): (usize, &FileDiff),
+    spots: &[ThreadSpot],
+) {
+    let body = rows.split_off(top);
+    let placed: Vec<Option<usize>> = spots
+        .iter()
+        .map(|spot| {
+            let line = spot.line?;
+            body.iter().position(|row| holds(diff, row, line, spot.old))
+        })
+        .collect();
+    let under = |at: Option<usize>| {
+        spots
+            .iter()
+            .zip(&placed)
+            .filter(move |(_, have)| **have == at)
+            .flat_map(move |(spot, _)| thread_rows(Some(file), spot))
+    };
+    rows.extend(under(None));
+    for (at, row) in body.into_iter().enumerate() {
+        rows.push(row);
+        rows.extend(under(Some(at)));
     }
 }
 
@@ -333,6 +428,7 @@ diff --git a/b.rs b/b.rs
             Row::File { file } => format!("F{file}"),
             Row::Note { note, .. } => format!("N{note}"),
             Row::Loose { note } => note.map_or_else(|| "L".to_owned(), |num| format!("L{num}")),
+            Row::Thread { thread, part, .. } => format!("T{thread}.{part}"),
             Row::Hunk { id, folded } => {
                 format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
             }

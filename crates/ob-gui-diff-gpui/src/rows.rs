@@ -112,6 +112,15 @@ pub(crate) fn why_view(state: &DiffState, file: usize) -> Option<RowView> {
     })
 }
 
+pub(crate) fn thread_view(state: &DiffState, thread: usize, part: usize) -> Option<RowView> {
+    let lines = state.threads().lines(thread, state.thread_open(thread));
+    Some(RowView::Thread {
+        head: part == 0,
+        resolved: state.threads().get(thread)?.resolved,
+        text: lines.into_iter().nth(part)?,
+    })
+}
+
 pub(crate) fn risk_view(state: &DiffState, index: usize) -> Option<RowView> {
     let risk = state.risks().get(index)?;
     let lines = match risk.lines {
@@ -157,6 +166,11 @@ pub enum RowView {
     Note {
         flag: Flag,
         /// Line, tier and summary.
+        text: String,
+    },
+    Thread {
+        head: bool,
+        resolved: bool,
         text: String,
     },
     Hunk {
@@ -363,6 +377,7 @@ fn flagged(mut view: RowView, file: usize, path: &str, findings: &Findings) -> R
         | RowView::Hunk { .. }
         | RowView::Gap { .. }
         | RowView::Note { .. }
+        | RowView::Thread { .. }
         | RowView::Hidden { .. }
         | RowView::Why { .. }
         | RowView::Risk { .. }
@@ -411,7 +426,9 @@ pub fn row_view(
 ) -> Option<RowView> {
     let file = match *row {
         Row::Note { note: at, .. } => return findings.get(at).map(|held| note(held, "")),
-        Row::Hidden { .. } | Row::Why { .. } | Row::Risk { .. } => return None,
+        Row::Hidden { .. } | Row::Why { .. } | Row::Risk { .. } | Row::Thread { .. } => {
+            return None;
+        }
         Row::Loose { note: None } => return Some(RowView::Outside),
         Row::Loose { note: Some(at) } => {
             return findings
@@ -432,7 +449,8 @@ pub fn row_view(
         | Row::Loose { .. }
         | Row::Hidden { .. }
         | Row::Why { .. }
-        | Row::Risk { .. } => return None,
+        | Row::Risk { .. }
+        | Row::Thread { .. } => return None,
         Row::File { file } => file_header(files.get(file)?),
         Row::Hunk { id, folded } => RowView::Hunk {
             header: files.get(id.file)?.hunks.get(id.hunk)?.header.clone(),
@@ -573,6 +591,7 @@ mod tests {
                 | RowView::Hunk { .. }
                 | RowView::Note { .. }
                 | RowView::Outside
+                | RowView::Thread { .. }
                 | RowView::Split { .. }
                 | RowView::Hidden { .. }
                 | RowView::Why { .. }
@@ -678,6 +697,7 @@ mod tests {
             RowView::File { kept, off, .. } => Some((*kept, *off)),
             RowView::Note { .. }
             | RowView::Outside
+            | RowView::Thread { .. }
             | RowView::Hunk { .. }
             | RowView::Line { .. }
             | RowView::Gap { .. }
@@ -692,6 +712,7 @@ mod tests {
                 RowView::Note { text, .. } => Some(text.as_str()),
                 RowView::File { .. }
                 | RowView::Outside
+                | RowView::Thread { .. }
                 | RowView::Hunk { .. }
                 | RowView::Line { .. }
                 | RowView::Gap { .. }
@@ -711,6 +732,7 @@ mod tests {
                 RowView::File { .. }
                 | RowView::Note { .. }
                 | RowView::Outside
+                | RowView::Thread { .. }
                 | RowView::Hunk { .. }
                 | RowView::Line { .. }
                 | RowView::Gap { .. }
