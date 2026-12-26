@@ -1,11 +1,12 @@
 //! ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk, LimitWindow, MainCi,
-    MainState, Priority, Progress, ServerFacts, Target,
+    Activity, Card, CheckResult, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk,
+    LimitWindow, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Target,
 };
 use ob_proto::gui::{
-    MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow, Top,
+    MainCheckResult, MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator,
+    SidebarRow, Top,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -70,6 +71,31 @@ fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
     Some(MainCi {
         repo: read.repo.clone(),
         state,
+        branch: read.branch.clone(),
+        head: read.head.clone(),
+        url: read.url.clone(),
+        at: read.at,
+        checks: read.checks.iter().filter_map(main_check).collect(),
+        unread: read.unread.unwrap_or_default(),
+    })
+}
+
+fn main_check(read: &ob_proto::gui::MainCheck) -> Option<MainCheck> {
+    let result = match read.result {
+        MainCheckResult::Passed => CheckResult::Passed,
+        MainCheckResult::Failed => CheckResult::Failed,
+        MainCheckResult::Running => CheckResult::Running,
+        MainCheckResult::Skipped => CheckResult::Skipped,
+        MainCheckResult::Unknown => return None,
+    };
+
+    Some(MainCheck {
+        name: read.name.clone(),
+        workflow: read.workflow.clone(),
+        result,
+        started_at: read.started_at,
+        completed_at: read.completed_at,
+        url: read.url.clone(),
     })
 }
 

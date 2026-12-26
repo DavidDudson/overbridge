@@ -38,6 +38,7 @@ fn stream(sock: &Path, waker: &Waker, key: &str) {
     let link = Settings {
         headers: "",
         idle: STREAM_IDLE,
+        cut: None,
     };
 
     loop {

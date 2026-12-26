@@ -2,15 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom};
 use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, ContextUse, RecentTool, RequestRow, RequestScript, SidebarDecorator,
+    BrowserCard, Component, Components, ContextUse, Figure, RecentTool, RequestRow, RequestScript,
+    SidebarDecorator,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
 use ob_state::{Registry, StateSection};
@@ -19,8 +21,8 @@ use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, facts, find, held, progress, proposals, prs, reading, requests, script, state as card,
-    tasks, top, turns, worklist,
+    caches, components, facts, find, held, progress, proposals, prs, reading, requests, script,
+    state as card, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -66,6 +68,79 @@ pub fn pid_alive(pid: u32) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct BuildRecord {
+    pid: Option<u32>,
+    version: Option<String>,
+    build_time: Option<Figure>,
+}
+
+impl BuildRecord {
+    fn read(path: &Path) -> Option<Self> {
+        serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+    }
+
+    fn named(self, name: &str) -> Component {
+        Component {
+            name: name.to_owned(),
+            version: self.version,
+            build_time: self.build_time,
+            started_at_ms: None,
+        }
+    }
+}
+
+fn files_with<'a>(dir: &Path, extension: &'a str) -> impl Iterator<Item = (String, PathBuf)> + 'a {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(move |entry| {
+            let path = entry.path();
+            let stem = path.file_stem()?.to_str()?.to_owned();
+            (path.extension()?.to_str()? == extension).then_some((stem, path))
+        })
+}
+
+/// A datagram connect tells a bound stream socket from a stale file without attaching to it.
+fn listening(sock: &Path) -> bool {
+    let gone = [ErrorKind::ConnectionRefused, ErrorKind::NotFound];
+    UnixDatagram::unbound().is_ok_and(|probe| {
+        probe
+            .connect(sock)
+            .map_or_else(|error| !gone.contains(&error.kind()), |()| true)
+    })
+}
+
+/// A record with no version comes from a build that wrote none.
+#[must_use]
+pub fn components(meta: &Path, server: Component, alive: &dyn Fn(u32) -> bool) -> Components {
+    let live = |record: &BuildRecord| record.pid.is_some_and(alive);
+    let mcp = files_with(&meta.join("agent"), "mcp")
+        .filter_map(|(ws, path)| {
+            BuildRecord::read(&path)
+                .filter(live)
+                .map(|record| record.named(&ws))
+        })
+        .collect();
+    let dir = meta.join("holders");
+    let holders = files_with(&dir, "id")
+        .filter_map(|(stem, path)| {
+            let session = fs::read_to_string(path).ok()?;
+            BuildRecord::read(&dir.join(format!("{stem}.ver"))).map_or_else(
+                || {
+                    listening(&dir.join(format!("{stem}.sock")))
+                        .then(|| BuildRecord::default().named(&session))
+                },
+                |record| live(&record).then(|| record.named(&session)),
+            )
+        })
+        .collect();
+
+    components::components(server, mcp, holders)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -366,7 +441,7 @@ fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
 fn state(meta: &Path) -> Result<Value, ViewError> {
     match fs::read_to_string(meta.join("state.json")) {
         Ok(body) => serde_json::from_str(&body).map_err(|err| ViewError::State(err.to_string())),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+        Err(err) if err.kind() == ErrorKind::NotFound => {
             Ok(json!({ "version": 1, "workspaces": {} }))
         }
         Err(err) => Err(ViewError::State(err.to_string())),
