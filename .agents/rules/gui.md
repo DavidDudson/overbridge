@@ -31,7 +31,7 @@ paths:
 - Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
 - Size the shell's columns in `layout.rs` from the window's size, never a fixed width in an element builder. What a narrow window drops stays reachable by key.
 - Add a work list column as one `TicketColumn` in `crates/ob-gui-views/src/work_table.rs`; the sort keys, the heads and the drawing in `work_table.rs` of `ob-gui` follow from it.
-- Lay out the work graph in `crates/ob-gui-views/src/work_graph.rs` (nodes, edges, placement) and hold pan and zoom in `graph_view.rs`; `ob-gui` only draws them. A new node fact is an entry in `facts`, a new edge kind an `EdgeKind` variant.
+- Lay out the work graph in `crates/ob-gui-views/src/work_graph.rs` (nodes, edges, placement) and hold pan and zoom in `graph_view.rs`; `ob-gui` only draws them. A new node fact is an entry in `facts`, a new edge kind an `EdgeKind` variant. The epic graph builds the same `WorkGraph` in `epic_graph.rs`.
 - Add a field to the selected ticket's panel as a line in `crates/ob-gui-views/src/work_detail.rs`; `ob-gui` only draws the lines.
 - Choose the "Pick up next" suggestions and word their reasons only in `crates/ob-gui-views/src/work_picks.rs`; a new rank reason is a case of `clause`. `ob-gui` only draws them.
 - Mount a data pane in the shell as a host module (`TopHost`, `RequestsHost`, `TurnsHost`) that takes a read and a key and returns lines or an intent. Alt-T and Alt-N hand the keyboard to the top pane and the turns drawer. Alt-M (and the palette entries `Tab: @<name>`) shows an orchestration tab (`tabs.rs`) over the pane; add each tab to `Tab::ALL`.

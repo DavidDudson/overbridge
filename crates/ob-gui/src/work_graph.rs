@@ -6,12 +6,12 @@ use gpui::{
     ParentElement as _, PathBuilder, Pixels, Point, ScrollEvent, StatefulInteractiveElement as _,
     Styled as _, Window, canvas, div, point, px, rgb,
 };
-use ob_gui_api::metrics::graph::{
-    DASH, FADED, NODE_H, NODE_W, PAD, RADIUS, STROKE, WHEEL_LINE, ZOOM_STEP,
-};
+use ob_gui_api::metrics::graph::{DASH, FADED, PAD, RADIUS, STROKE, WHEEL_LINE, ZOOM_STEP};
 use ob_gui_api::metrics::{TextStyle, space, text};
 use ob_gui_api::{Theme, Token};
-use ob_gui_views::{EdgeKind, GraphEdge, GraphNode, GraphView, WorkGraph, wheel_factor};
+use ob_gui_views::{
+    EdgeKind, GraphEdge, GraphFrame, GraphNode, GraphView, WorkGraph, wheel_factor,
+};
 
 use crate::controls::button::{Button, Variant};
 
@@ -74,8 +74,8 @@ fn paint_edge(
             px(down.mul_add(zoom, pan.1 + origin.1)),
         )
     };
-    let start = (from.left + NODE_W, from.top + NODE_H / 2.0);
-    let end = (to.left, to.top + NODE_H / 2.0);
+    let start = (from.left + graph.node.0, from.top + graph.node.1 / 2.0);
+    let end = (to.left, to.top + graph.node.1 / 2.0);
     let bend = ((end.0 - start.0) / 2.0).abs().max(PAD * 4.0);
     let mut path = stroke(edge.kind);
     path.move_to(place(start.0, start.1));
@@ -140,7 +140,7 @@ fn fact(label: &'static str, value: &str, token: Token, theme: &Theme, zoom: f32
         )
 }
 
-fn card(node: &GraphNode, theme: &Theme, view: &GraphView) -> Div {
+fn card(node: &GraphNode, size: (f32, f32), theme: &Theme, view: &GraphView) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let (zoom, pan) = (view.zoom(), view.pan());
     let border = if node.selected {
@@ -191,8 +191,8 @@ fn card(node: &GraphNode, theme: &Theme, view: &GraphView) -> Div {
         .absolute()
         .left(px(node.left.mul_add(zoom, pan.0)))
         .top(px(node.top.mul_add(zoom, pan.1)))
-        .w(px(NODE_W * zoom))
-        .h(px(NODE_H * zoom))
+        .w(px(size.0 * zoom))
+        .h(px(size.1 * zoom))
         .flex()
         .flex_col()
         .gap(px(f32::from(space::S2) * zoom))
@@ -224,8 +224,8 @@ fn cards(graph: &WorkGraph, theme: &Theme, view: &GraphView, input: &OnInput) ->
         room.0 <= 0.0
             || (left < room.0
                 && top < room.1
-                && NODE_W.mul_add(zoom, left) > 0.0
-                && NODE_H.mul_add(zoom, top) > 0.0)
+                && graph.node.0.mul_add(zoom, left) > 0.0
+                && graph.node.1.mul_add(zoom, top) > 0.0)
     };
 
     graph
@@ -235,12 +235,36 @@ fn cards(graph: &WorkGraph, theme: &Theme, view: &GraphView, input: &OnInput) ->
         .filter(|(_, node)| shown(node))
         .map(|(index, node)| {
             let input = Rc::clone(input);
-            card(node, theme, view)
+            card(node, graph.node, theme, view)
                 .id(("work-node", index))
                 .on_click(move |_, window, cx| input(GraphInput::Pick(index), window, cx))
                 .into_any_element()
         })
         .collect()
+}
+
+fn frame(frame: &GraphFrame, theme: &Theme, view: &GraphView) -> Div {
+    let paint = |token: Token| rgb(theme.color(token).hex());
+    let (zoom, pan) = (view.zoom(), view.pan());
+
+    div()
+        .absolute()
+        .left(px(frame.left.mul_add(zoom, pan.0)))
+        .top(px(frame.top.mul_add(zoom, pan.1)))
+        .w(px(frame.width * zoom))
+        .h(px(frame.height * zoom))
+        .border_1()
+        .border_color(paint(Token::Line))
+        .child(
+            scaled(div(), text::LABEL_STRONG, zoom)
+                .px(px(PAD * zoom))
+                .py(px(PAD / 2.0 * zoom))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .text_color(paint(Token::InkBright))
+                .child(frame.title.clone()),
+        )
 }
 
 fn legend(theme: &Theme) -> Div {
@@ -316,6 +340,11 @@ pub(crate) fn work_graph(
 ) -> AnyElement {
     let graph = Rc::new(graph);
     let origin = Rc::new(Cell::new((0.0_f32, 0.0_f32)));
+    let frames: Vec<Div> = graph
+        .frames
+        .iter()
+        .map(|found| frame(found, theme, &view))
+        .collect();
     let nodes = cards(&graph, theme, &view, input);
     let lines = edges(
         Rc::clone(&graph),
@@ -356,6 +385,7 @@ pub(crate) fn work_graph(
             };
             wheel(send, window, cx);
         })
+        .children(frames)
         .child(lines)
         .children(nodes)
         .child(legend(theme))

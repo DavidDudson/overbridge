@@ -60,6 +60,8 @@ const WORK: &[Row] = &[
     row(&["v"], "Switch between list and graph"),
     row(&["+", "=", "-"], "Zoom the graph"),
     row(&["0"], "Fit the graph"),
+    row(&["t"], "Switch the graph between tasks and epics"),
+    row(&["g"], "Show the next initiative"),
     row(&["z"], "Fold or reopen the epic"),
     row(&["Z"], "Fold or unfold all epics"),
     row(&["/"], "Filter"),
@@ -534,6 +536,7 @@ mod tests {
                 taken(true, |key| {
                     let mut graph = WorklistPane::new();
                     graph.set_graph(true);
+                    graph.set_epic_level(true);
                     WorklistPane::new().key(key) == KeyOutcome::Consumed
                         || graph.key(key) == KeyOutcome::Consumed
                 }),

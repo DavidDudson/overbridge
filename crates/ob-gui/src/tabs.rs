@@ -9,6 +9,7 @@ use ob_gui_views::{
 };
 
 use crate::daemon::Daemon;
+use crate::overlays::context_menu::Dropped;
 use crate::terminals::ORCHESTRATOR;
 use crate::top_host::Prefetched;
 
@@ -105,9 +106,16 @@ impl Reader {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct InitiativeMenu {
+    pub(crate) open: Option<Dropped>,
+    pub(crate) was_open: bool,
+}
+
 /// Tabs that only read.
 #[derive(Default)]
 pub(crate) struct Tabs {
+    pub(crate) initiative_menu: InitiativeMenu,
     work: WorklistPane,
     prs: PrsPane,
     held: HeldPane,
