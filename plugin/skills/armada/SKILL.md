@@ -41,4 +41,4 @@ Write it in your scratch folder, then run `overbridge armada create <name> --mod
 
 ## 5. Afterwards
 
-`overbridge armada status <name>` shows where each item is. `armada add|drop|dep` change the list, `armada retry` restarts a stalled item, `armada pause` holds new starts. The watch drives it; `overbridge armada tick <name>` runs one pass now.
+`overbridge armada status <name>` shows where each item is. `armada add|drop|dep` change the list, `armada retry` restarts a stalled item, `armada pause` holds new starts and `armada resume` releases them. The watch drives it; `overbridge armada tick <name>` runs one pass now.

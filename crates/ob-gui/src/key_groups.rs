@@ -82,7 +82,12 @@ const REVIEWS: &[Row] = &[
     row(&["x"], "Silence or un-silence"),
     row(&["o"], "Open on GitHub"),
     row(&["D"], "Full diff of the review"),
+    row(&["b"], "Since your review or the whole diff"),
     row(&["f"], "Move to or from the findings"),
+    row(
+        &["F"],
+        "Finish the review: comment, approve, changes or dismiss",
+    ),
     row(&[" "], "Turn a finding on or off"),
     row(&["a"], "Turn every finding on or off"),
     row(&["escape"], "Leave the findings"),
@@ -103,8 +108,15 @@ const PERF: &[Row] = &[
     row(&[" "], "Open or close a process group"),
     row(&["t"], "Open or close all process groups"),
     row(&["b"], "By workspace or repo"),
+    row(&["K"], "Move the check up"),
+    row(&["J"], "Move the check down"),
+    row(&["T"], "Move the check to the top"),
+    row(&["B"], "Move the check to the bottom"),
+    row(&["d"], "Kill the check"),
+    row(&["y"], "Confirm the kill"),
+    row(&["n"], "Keep the check"),
     row(&["r"], "Reload"),
-    row(&["tab"], "Next findings table"),
+    row(&["tab"], "Next findings table or call filter"),
     CLOSE,
 ];
 const REQUESTS: &[Row] = &[
@@ -453,8 +465,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        Fetch, FetchError, HeldPane, PerfPane, ProposalsPane, PrsPane, RequestsPane, TopPane,
-        TurnsPane, WorklistPane,
+        Fetch, FetchError, HeldPane, PerfPane, PerfView, ProposalsPane, PrsPane, RequestsPane,
+        TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -547,6 +559,7 @@ mod tests {
                     PrsPane::default().key(key) == KeyOutcome::Consumed
                         || held_takes(key)
                         || (key.name == "d" && key.modifiers == Modifiers::SHIFT)
+                        || (key.name == "b" && key.modifiers == Modifiers::NONE)
                 }),
             ),
             (
@@ -561,7 +574,18 @@ mod tests {
             ),
             (
                 Place::Perf,
-                taken(true, consumes(|| Box::new(PerfPane::default()))),
+                taken(true, consumes(|| Box::new(PerfPane::default())))
+                    .into_iter()
+                    .chain(taken(
+                        false,
+                        consumes(|| {
+                            let mut pane = PerfPane::default();
+                            pane.show(PerfView::Checks);
+                            Box::new(pane)
+                        }),
+                    ))
+                    .chain(["y", "n"].map(str::to_owned))
+                    .collect(),
             ),
             (
                 Place::Top,

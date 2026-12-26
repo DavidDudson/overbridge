@@ -6,7 +6,6 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::path::Path;
 
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -363,32 +362,36 @@ struct Json<'a> {
 ///
 /// Returns an error when the JSON report cannot be serialised.
 pub fn report(
-    meta: &Path,
+    logs: &dyn store::Logs,
     ws: Option<&str>,
     since: f64,
     json: bool,
 ) -> Result<String, HistoryError> {
-    let history = meta.join("history");
-    let timing = meta.join("hook-timing");
     let timing_names = ws.map_or_else(
-        || store::workspaces(&timing),
+        || logs.workspaces("hook-timing"),
         |weight| vec![weight.to_owned()],
     );
     let history_names = ws.map_or_else(
-        || store::workspaces(&history),
+        || logs.workspaces("history"),
         |weight| vec![weight.to_owned()],
     );
 
     let mut acc = RunAcc::default();
     for name in &timing_names {
-        store::for_each(&timing, name, since, Some("\"hook\""), |last| {
-            acc.push(name, last);
-        });
+        store::for_each_in(
+            logs,
+            ("hook-timing", name),
+            since,
+            Some("\"hook\""),
+            |last| {
+                acc.push(name, last);
+            },
+        );
     }
     let mut missing = MissingPre::default();
     for name in &history_names {
         let mut part = MissingAcc::default();
-        store::for_each(&history, name, since, Some("\"claude\""), |last| {
+        store::for_each_in(logs, ("history", name), since, Some("\"claude\""), |last| {
             part.push(last, since);
         });
         let part = part.finish();

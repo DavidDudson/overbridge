@@ -1997,7 +1997,8 @@ impl Shell {
     }
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
-            Reply::Posted(tab) => self.tabs.posted(tab, result.map(drop)),
+            Reply::Posted(tab) => self.tabs.posted(tab, result),
+            Reply::Review(ws) => self.tabs.finished(&ws, &result),
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
@@ -2027,7 +2028,7 @@ impl Shell {
                 .spawn(async move { post_refresh(daemon.as_ref()) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.tabs.posted(Tab::Work, result);
+                shell.tabs.posted(Tab::Work, result.map(|()| String::new()));
                 shell.read_tab(Tab::Work, cx);
                 cx.notify();
             })
@@ -2205,6 +2206,9 @@ impl Shell {
         let window_before = self.tabs.perf_shown().window();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
         self.after_perf(window_before, sort_before, cx);
         cx.notify();
     }
@@ -2292,7 +2296,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_)), body) => {
+            Event::Read(key @ (ViewKey::Stats | ViewKey::Prs(_) | ViewKey::Checks), body) => {
                 if key == ViewKey::Stats && self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
                 }
@@ -2972,6 +2976,7 @@ impl Shell {
                 .unwrap_or_default();
         });
         let status = self.review_diff.status();
+        let scope = self.review_diff.scope();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -2995,7 +3000,12 @@ impl Shell {
         let body = pane.view_picking(&on_pick);
         full_diff::frame(
             &self.theme,
-            div().px(px(f32::from(space::S8))).child(hint),
+            div()
+                .px(px(f32::from(space::S8)))
+                .flex()
+                .gap(px(f32::from(space::S8)))
+                .children(scope)
+                .child(hint),
             full_diff::Column {
                 width: diff_files(width),
                 count,
@@ -5738,6 +5748,7 @@ impl Shell {
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Posted(Tab),
+    Review(String),
     Bound,
     Started { repo: String, id: String },
 }
@@ -5747,6 +5758,9 @@ impl Reply {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
             ("binding-run", ..) => Self::Bound,
+            ("review-send" | "review-dismiss", ..) if word("workspace").is_some() => {
+                Self::Review(word("workspace").unwrap_or_default().to_owned())
+            }
             ("start", Some(repo), Some(id)) => Self::Started {
                 repo: repo.to_owned(),
                 id: id.to_owned(),

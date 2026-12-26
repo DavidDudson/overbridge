@@ -160,7 +160,9 @@ impl Tabs {
         };
 
         match key {
-            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs => self.perf.refresh(&fetch, key),
+            ViewKey::Stats | ViewKey::Perf(_) | ViewKey::Procs | ViewKey::Checks => {
+                self.perf.refresh(&fetch, key)
+            }
             ViewKey::Worklist => self.work.refresh(&fetch),
             ViewKey::Bindings => self.work.refresh_bindings(&fetch),
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
@@ -184,6 +186,9 @@ impl Tabs {
             return Some((Tab::Work, call));
         }
 
+        if let Some(call) = self.perf.checks_mut().take_call() {
+            return Some((Tab::Perf, call));
+        }
         self.held
             .take_call()
             .or_else(|| self.prs.take_call())
@@ -210,17 +215,22 @@ impl Tabs {
         self.prs.waiting()
     }
 
-    pub(crate) fn posted(&mut self, tab: Tab, result: Result<(), String>) {
+    pub(crate) fn posted(&mut self, tab: Tab, result: Result<String, String>) {
         match tab {
             Tab::Prs => {
                 self.held.posted(&result);
-                self.prs.posted(result);
+                self.prs.posted(result.map(drop));
             }
-            Tab::Work | Tab::Requests | Tab::Running | Tab::Perf | Tab::Orchestrator => {
-                self.work.posted(result);
+            Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
+            Tab::Work | Tab::Requests | Tab::Running | Tab::Orchestrator => {
+                self.work.posted(result.map(drop));
             }
         }
     }
+    pub(crate) fn finished(&mut self, ws: &str, result: &Result<String, String>) {
+        self.held.finished(ws, result);
+    }
+
     pub(crate) fn key(&mut self, tab: Tab, key: &Key) -> KeyOutcome {
         match tab {
             Tab::Work => self.work.key(key),

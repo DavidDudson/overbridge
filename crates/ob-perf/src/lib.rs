@@ -1,5 +1,6 @@
 //! The views of the @perf Stats pane. Each view is pure: rows and a screen description in, screen rows out.
 
+mod calls;
 mod commands;
 mod dash_builder;
 mod dash_rows;
@@ -23,6 +24,7 @@ mod usage;
 mod views;
 mod whole;
 
+pub use calls::CallRow;
 pub use commands::{
     COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, CommandRow, CommandSource, FilterNote,
     list_commands, render_commands,

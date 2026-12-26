@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_api::Token;
 use ob_gui_api::metrics::graph::{GAP_X, GAP_Y, MARGIN, NODE_H, NODE_W};
-use ob_proto::gui::{WorkStatus, Worklist};
+use ob_proto::gui::{FinishedBlocker, WorkStatus, Worklist};
 use ob_worklist::{key_of, row_priority};
 
 use crate::lines::Span;
@@ -80,17 +80,34 @@ fn offset(index: usize, size: f32, gap: f32) -> f32 {
     steps.mul_add(size + gap, MARGIN)
 }
 
-fn links(rows: &[Row<'_>]) -> Vec<GraphEdge> {
+fn unlisted_finished<'model>(rows: &[Row<'model>]) -> Vec<&'model FinishedBlocker> {
+    let mut seen: BTreeSet<String> = rows.iter().map(|row| key_of(row.work)).collect();
+
+    rows.iter()
+        .flat_map(|row| &row.work.finished_blockers)
+        .filter(|blocker| seen.insert(blocker.id.clone()))
+        .collect()
+}
+
+fn links(rows: &[Row<'_>], finished: &[&FinishedBlocker]) -> Vec<GraphEdge> {
     let at: BTreeMap<String, usize> = rows
         .iter()
+        .map(|row| key_of(row.work))
+        .chain(finished.iter().map(|blocker| blocker.id.clone()))
         .enumerate()
-        .map(|(index, row)| (key_of(row.work), index))
+        .map(|(index, key)| (key, index))
         .collect();
     let mut seen = BTreeSet::new();
     let mut edges = Vec::new();
 
     for (to, row) in rows.iter().enumerate() {
-        let blockers = row.work.blocked_by.iter().map(|key| (key, false));
+        let finished = row.work.finished_blockers.iter().map(|blocker| &blocker.id);
+        let blockers = row
+            .work
+            .blocked_by
+            .iter()
+            .chain(finished)
+            .map(|key| (key, false));
         let guesses = row.work.guesses.iter().map(|guess| (&guess.id, true));
         for (key, guessed) in blockers.chain(guesses) {
             let Some(&from) = at.get(key) else {
@@ -101,7 +118,7 @@ fn links(rows: &[Row<'_>]) -> Vec<GraphEdge> {
             }
             let done = rows
                 .get(from)
-                .is_some_and(|blocker| matches!(blocker.work.status, WorkStatus::Done));
+                .is_none_or(|blocker| matches!(blocker.work.status, WorkStatus::Done));
             let kind = match (guessed, done) {
                 (true, _) => EdgeKind::Guess,
                 (false, true) => EdgeKind::Finished,
@@ -252,18 +269,6 @@ pub(crate) fn mark_chain(edges: &mut [GraphEdge], count: usize, selected: usize)
     }
 }
 
-fn progress(list: &Worklist, key: &str) -> Option<String> {
-    let children: Vec<bool> = list
-        .rows
-        .iter()
-        .filter(|row| row.parent.as_deref() == Some(key))
-        .map(|row| matches!(row.status, WorkStatus::Done))
-        .collect();
-    let done = children.iter().filter(|done| **done).count();
-
-    (!children.is_empty()).then(|| format!("{done}/{}", children.len()))
-}
-
 fn or_else(span: Span, empty: &str) -> Span {
     if span.text.is_empty() {
         Span::new(empty, Token::InkMuted)
@@ -291,7 +296,9 @@ fn node(list: &Worklist, row: &Row<'_>, place: (f32, f32), selected: bool) -> Gr
                 or_else(reviewer_span(work, &list.viewers), "No reviewer"),
             ),
         ],
-        progress: progress(list, &key_of(work)),
+        progress: work
+            .subtask_progress
+            .map(|progress| format!("{}/{}", progress.done, progress.total)),
         bar: Vec::new(),
         faded: matches!(work.status, WorkStatus::Done),
         selected,
@@ -300,16 +307,43 @@ fn node(list: &Worklist, row: &Row<'_>, place: (f32, f32), selected: bool) -> Gr
     }
 }
 
+fn finished_node(blocker: &FinishedBlocker, place: (f32, f32)) -> GraphNode {
+    let id = blocker
+        .id
+        .rsplit_once('#')
+        .map_or(blocker.id.as_str(), |(_, number)| number);
+
+    GraphNode {
+        id: id.to_owned(),
+        title: blocker.title.clone(),
+        state: Span::new("Done", Token::InkMuted),
+        priority: None,
+        facts: Vec::new(),
+        progress: None,
+        bar: Vec::new(),
+        faded: true,
+        selected: false,
+        left: place.0,
+        top: place.1,
+    }
+}
+
 pub(crate) fn graph(list: &Worklist, rows: &[Row<'_>], selected: usize) -> WorkGraph {
-    let mut edges = links(rows);
-    let places = places(&edges, rows.len(), (NODE_W, NODE_H));
-    mark_chain(&mut edges, rows.len(), selected);
-    let nodes: Vec<GraphNode> = rows
+    let finished = unlisted_finished(rows);
+    let count = rows.len().saturating_add(finished.len());
+    let mut edges = links(rows, &finished);
+    let places = places(&edges, count, (NODE_W, NODE_H));
+    mark_chain(&mut edges, count, selected);
+    let listed = rows
         .iter()
-        .zip(places)
+        .zip(&places)
         .enumerate()
-        .map(|(index, (row, place))| node(list, row, place, index == selected))
-        .collect();
+        .map(|(index, (row, &place))| node(list, row, place, index == selected));
+    let done = finished
+        .iter()
+        .zip(places.iter().skip(rows.len()))
+        .map(|(blocker, &place)| finished_node(blocker, place));
+    let nodes: Vec<GraphNode> = listed.chain(done).collect();
     let width = nodes
         .iter()
         .fold(0.0_f32, |most, node| most.max(node.left + NODE_W + MARGIN));
@@ -439,10 +473,40 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_blocker_with_no_row_is_one_faded_node() {
+        let done = json!([{"id": "app#9", "title": "Schema", "url": "u9"}]);
+        let mut first = row("1", "todo", &[]);
+        first["finishedBlockers"] = done.clone();
+        let mut second = row("2", "todo", &[]);
+        second["finishedBlockers"] = done;
+
+        let got = drawn(&[first, second], 0);
+
+        let extra: Vec<_> = got
+            .nodes
+            .iter()
+            .skip(2)
+            .map(|node| (node.id.as_str(), node.title.as_str(), node.faded))
+            .collect();
+        let edges: Vec<_> = got
+            .edges
+            .iter()
+            .map(|edge| (edge.from, edge.to, edge.kind))
+            .collect();
+
+        assert_eq!(extra, [("9", "Schema", true)]);
+        assert_eq!(
+            edges,
+            [(2, 0, EdgeKind::Finished), (2, 1, EdgeKind::Finished)]
+        );
+    }
+
+    #[test]
     fn a_node_shows_priority_people_pr_and_subtask_progress() {
         let mut parent = row("1", "todo", &[]);
         parent["priority"] = json!(1);
         parent["owner"] = json!("dana");
+        parent["subtaskProgress"] = json!({"done": 3, "total": 4});
         let mut first = row("2", "done", &[]);
         first["parent"] = json!("app#1");
         let mut second = row("3", "todo", &[]);
@@ -468,7 +532,7 @@ mod tests {
                 ("Reviewer", "No reviewer")
             ]
         );
-        assert_eq!(node.progress.as_deref(), Some("1/2"));
+        assert_eq!(node.progress.as_deref(), Some("3/4"));
         assert_eq!(got.nodes[1].progress, None);
     }
 }

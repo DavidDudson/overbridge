@@ -7,6 +7,10 @@
 //!
 //! No folder given is a usage error. A local folder may name only the built-in personas in the given folders.
 
+mod commands;
+mod refs;
+mod rules;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -134,6 +138,17 @@ fn re(pattern: &str) -> Pat {
 impl Pat {
     fn is_match(&self, text: &str) -> bool {
         self.0.as_ref().is_some_and(|result| result.is_match(text))
+    }
+
+    fn strip(&self, text: &str) -> String {
+        self.0.as_ref().map_or_else(
+            || text.to_owned(),
+            |found| found.replace_all(text, "").into_owned(),
+        )
+    }
+
+    fn end(&self, text: &str) -> Option<usize> {
+        self.0.as_ref()?.find(text).map(|found| found.end())
     }
 
     fn captures<'t>(&self, text: &'t str) -> Option<regex::Captures<'t>> {
@@ -292,9 +307,9 @@ fn skill_dir_of(path: &str) -> Option<String> {
         .map(|msg| msg.as_str().to_owned())
 }
 
-fn steps_by_dir(input: &Input<'_>) -> HashMap<String, HashSet<u64>> {
-    let heading = re(r"(?im)^#{1,6}\s+(?:Step\s+)?([0-9]+)\b");
-    let mut out: HashMap<String, HashSet<u64>> = HashMap::new();
+fn steps_by_dir(input: &Input<'_>) -> HashMap<String, HashSet<(String, u64)>> {
+    let heading = re(r"(?im)^#{1,6}\s+(?:(Step|Phase)\s+)?([0-9]+)\b");
+    let mut out: HashMap<String, HashSet<(String, u64)>> = HashMap::new();
 
     for (path, text) in input.files.iter() {
         let Some(dir) = skill_dir_of(path) else {
@@ -303,8 +318,10 @@ fn steps_by_dir(input: &Input<'_>) -> HashMap<String, HashSet<u64>> {
         let steps = out.entry(dir).or_default();
 
         for msg in heading.all(text) {
-            if let Some(number) = msg.get(1).and_then(|data| data.as_str().parse().ok()) {
-                steps.insert(number);
+            if let Some(number) = msg.get(2).and_then(|data| data.as_str().parse().ok()) {
+                let kind = msg.get(1).map_or("Step", |found| found.as_str());
+
+                steps.insert((kind.to_ascii_lowercase(), number));
             }
         }
     }
@@ -318,7 +335,7 @@ fn last_segment(dir: &str) -> &str {
 
 fn step_problems(
     input: &Input<'_>,
-    steps: &HashMap<String, HashSet<u64>>,
+    steps: &HashMap<String, HashSet<(String, u64)>>,
     file: &str,
     text: &str,
 ) -> Vec<Problem> {
@@ -336,13 +353,13 @@ fn step_problems(
         .map(|data| last_segment(&data).to_owned())
         .filter(|name| name != own)
         .collect();
-    let step = re(r"\bStep\s+([0-9]+)\b");
+    let step = re(r"\b(Step|Phase)\s+([0-9]+)\b");
     let of_in = re(r"^\s+(?:of|in)\b");
     let mut out = Vec::new();
 
     for (number, line) in prose_lines(text) {
         for msg in step.all(line) {
-            let (Some(whole), Some(digits)) = (msg.get(0), msg.get(1)) else {
+            let (Some(whole), Some(digits)) = (msg.get(0), msg.get(2)) else {
                 continue;
             };
 
@@ -362,11 +379,13 @@ fn step_problems(
                 continue;
             };
 
-            if !defined.contains(&num) {
+            let kind = msg.get(1).map_or("Step", |found| found.as_str());
+
+            if !defined.contains(&(kind.to_ascii_lowercase(), num)) {
                 out.push(Problem::at(
                     file,
                     number,
-                    format!("Step {num} is not defined in this skill (no \"## Step {num}\" or \"## {num}.\" heading)"),
+                    format!("{kind} {num} is not defined in this skill (no \"## {kind} {num}\" or \"## {num}.\" heading)"),
                 ));
             }
         }
@@ -579,15 +598,6 @@ fn persona_problems(
     let mut out = Vec::new();
     let front = frontmatter(text);
 
-    match get(&front, "name") {
-        Some(name) if name == folder => {}
-        found => out.push(Problem::at(
-            file,
-            2,
-            format!("name must be {folder}, found {}", found.unwrap_or("none")),
-        )),
-    }
-
     if get(&front, "disable-model-invocation") != Some("true") {
         out.push(Problem::at(
             file,
@@ -695,14 +705,6 @@ fn section_problems(file: &str, text: &str, folder: &str) -> Vec<Problem> {
     out
 }
 
-/// The line without inline code spans and quoted text, which name a phrase rather than use it.
-fn unquoted(spans: &Pat, line: &str) -> String {
-    spans.0.as_ref().map_or_else(
-        || line.to_owned(),
-        |found| found.replace_all(line, "").into_owned(),
-    )
-}
-
 /// An ALL-CAPS directive or a written-reasoning prompt in prose.
 fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
     let shouting = re(r"\b(NEVER|MUST|ALWAYS|IMPORTANT|CRITICAL)\b");
@@ -713,7 +715,7 @@ fn prompt_problems(file: &str, text: &str) -> Vec<Problem> {
     let mut out = Vec::new();
 
     for (number, line) in prose_lines(text) {
-        let bare = unquoted(&spans, line);
+        let bare = spans.strip(line);
 
         if shouting.is_match(&bare) {
             out.push(Problem::at(
@@ -748,9 +750,12 @@ fn lint(input: &Input<'_>) -> Vec<Problem> {
     let panel = panel_file.zip(rows.as_deref());
     let steps = steps_by_dir(input);
     let retired = re(r"\bci wait\b");
-    let mut out = Vec::new();
+    let known = commands::Commands::load();
+    let mut out = rules::problems(input);
 
     for (file, text) in input.files.iter() {
+        out.extend(commands::problems(&known, file, text));
+        out.extend(refs::problems(input, file, text));
         out.extend(link_problems(input, file, text));
         out.extend(step_problems(input, &steps, file, text));
         out.extend(persona_problems(input, file, text, panel));

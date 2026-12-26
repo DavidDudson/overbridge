@@ -220,6 +220,7 @@ mod tests {
             via: None,
             bots: None,
             silenced: None,
+            reapproval: None,
             review: None,
             change: Vec::new(),
         }

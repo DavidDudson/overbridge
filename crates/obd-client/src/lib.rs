@@ -25,6 +25,7 @@ use obd::files::{meta_dir, socket_path};
 use obd::version::BuildId;
 
 pub use obd::handler::{BUILD_HEADER, Reply, VERSION_HEADER};
+pub use obd::history_run::ROUTE as HISTORY_ROUTE;
 pub use obd::upstream::START_LOCK;
 pub use obd::version::Relation;
 

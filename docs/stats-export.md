@@ -296,4 +296,4 @@ The lifecycle fields come from one `gh pr view` and one events read per PR at ex
 
 ## What is not in version 1
 
-Lines changed per turn. Usage, compaction, subagent and lifecycle data exist only for history recorded after they were added; the export does not guess older values.
+The single tool calls of the Perf calls view. Lines changed per turn. Usage, compaction, subagent and lifecycle data exist only for history recorded after they were added; the export does not guess older values.

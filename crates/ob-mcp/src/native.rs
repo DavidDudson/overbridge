@@ -31,7 +31,10 @@ pub struct InProcess {
     commands: Vec<String>,
     fallback: Box<dyn Exec>,
     env: Option<Env>,
+    history: ServeHistory,
 }
+
+pub type ServeHistory = fn(&[String], &std::path::Path) -> ob_history_native::Served;
 
 impl InProcess {
     #[must_use]
@@ -41,7 +44,14 @@ impl InProcess {
             commands,
             fallback,
             env: Env::from_process(),
+            history: ob_history_native::serve_cli,
         }
+    }
+
+    #[must_use]
+    pub fn with_history(mut self, history: ServeHistory) -> Self {
+        self.history = history;
+        self
     }
 
     /// Without it, `status`, `config get` and `repo ls` go to the child.
@@ -251,9 +261,7 @@ impl InProcess {
     /// The reply to a command this process serves; none hands it to the fallback.
     fn here(&self, argv: &[String]) -> Option<Ran> {
         match argv.first().map(String::as_str) {
-            Some("history") if self.on("history") => {
-                Some(self.served(argv, ob_history_native::serve_cli))
-            }
+            Some("history") if self.on("history") => Some(self.served(argv, self.history)),
             Some("status") if self.on("status") => self.cli(argv),
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),

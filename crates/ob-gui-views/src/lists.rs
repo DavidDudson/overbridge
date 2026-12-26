@@ -415,14 +415,16 @@ impl WorklistPane {
     }
 
     pub fn pick_node(&mut self, index: usize) {
-        if !self.epic_level() {
-            self.select(index);
-            return;
-        }
         let Some(list) = self.slot.model() else {
             return;
         };
         let shown = self.shown(list);
+        if !self.epic_level() {
+            if index < shown.len() {
+                self.select(index);
+            }
+            return;
+        }
         let Some(key) = epic_graph::keys(list, &shown, self.initiative())
             .into_iter()
             .nth(index)
@@ -1533,6 +1535,17 @@ mod tests {
             [pane.take_filter_focus(), pane.take_filter_focus()],
             [true, false]
         );
+    }
+
+    #[test]
+    fn a_click_on_a_node_with_no_row_keeps_the_selection() {
+        let mut pane = WorklistPane::new();
+        pane.refresh(&listing(&MIXED));
+        pane.pick_node(1);
+
+        pane.pick_node(9);
+
+        assert_eq!(pane.cursor(), 1);
     }
 
     #[test]

@@ -15,7 +15,7 @@ use crate::pr_automerge::{self, Candidate, GitCheckout};
 use crate::{Exit, Io};
 
 /// How long one `gh` call may run.
-const LIMIT: Duration = Duration::from_mins(15);
+pub(crate) const LIMIT: Duration = Duration::from_mins(15);
 const SETTINGS_TTL_MS: i64 = 60 * 60_000;
 const ACTIONS: [&str; 8] = [
     "merge",
@@ -50,6 +50,7 @@ pub(crate) trait Gh {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GhProc<'cwd> {
     pub cwd: &'cwd std::path::Path,
+    pub limit: Duration,
 }
 
 impl Gh for GhProc<'_> {
@@ -71,14 +72,14 @@ impl Gh for GhProc<'_> {
         };
         let out = drain(child.stdout.take());
         let err = drain(child.stderr.take());
-        let status = ob_spawn::wait_within(&mut child, LIMIT);
+        let status = ob_spawn::wait_within(&mut child, self.limit);
         let (stdout, stderr) = (
             out.join().unwrap_or_default(),
             err.join().unwrap_or_default(),
         );
 
         status.map_or_else(
-            || failed(124, format!("gh timed out after {}s", LIMIT.as_secs())),
+            || failed(124, format!("gh timed out after {}s", self.limit.as_secs())),
             |done| Reply {
                 code: done.code().unwrap_or(1),
                 stdout,
