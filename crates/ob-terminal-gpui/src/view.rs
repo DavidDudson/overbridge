@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::time::Duration;
 
 use gpui::{
     App, Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
@@ -8,7 +9,7 @@ use gpui::{
     Styled as _, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, px,
     rgb,
 };
-use ob_gui_api::metrics::space;
+use ob_gui_api::metrics::{motion, radius, space, text};
 use ob_terminal::{
     CellPoint, CellSide, Cursor, CursorShape, Intensity, KeyEvent, KeyKind, Modifiers,
     MouseButton as TermButton, Paint, Run, Snapshot, Style,
@@ -16,7 +17,8 @@ use ob_terminal::{
 
 use crate::boxdraw;
 use crate::grid::{Metrics, advance_cells};
-use crate::keys::key_event;
+use crate::hint::Hint;
+use crate::keys::{Shortcut, key_event, shortcut};
 use crate::palette::Palette;
 
 #[derive(Debug, Clone)]
@@ -66,6 +68,10 @@ pub enum TerminalEvent {
     Key(KeyEvent),
     /// Committed by the input method; write as typed text.
     Text(String),
+    /// From the clipboard; encode with `ob_terminal::encode_paste`.
+    Paste(String),
+    /// Copy the selection, if there is one.
+    Copy,
     Resize {
         columns: u16,
         rows: u16,
@@ -139,6 +145,11 @@ pub struct TerminalView {
     preedit: String,
     /// So a move inside the same half cell is not reported again.
     last_drag: Option<(CellPoint, CellSide)>,
+    /// Shift as held at the press, for the whole gesture: letting go early still ends a selection.
+    pressed_shift: bool,
+    /// A left press here has not been released yet.
+    pressed: bool,
+    hint: Hint,
     sink: Sink,
 }
 
@@ -172,6 +183,9 @@ impl TerminalView {
             grid: (0, 0),
             preedit: String::new(),
             last_drag: None,
+            pressed_shift: false,
+            pressed: false,
+            hint: Hint::default(),
             sink: Box::new(sink),
         }
     }
@@ -189,6 +203,27 @@ impl TerminalView {
     pub fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<'_, Self>) {
         self.snapshot = snapshot;
         cx.notify();
+    }
+
+    /// Shows the "Copied" hint for a moment.
+    pub fn copied(&mut self, cx: &mut Context<'_, Self>) {
+        let ticket = self.hint.flash();
+        cx.spawn(async move |view, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(u64::from(motion::COPIED_MS)))
+                .await;
+            // the pane may be gone by now
+            view.update(cx, |view, cx| view.expire_hint(ticket, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn expire_hint(&mut self, ticket: u64, cx: &mut Context<'_, Self>) {
+        if self.hint.expire(ticket) {
+            cx.notify();
+        }
     }
 
     fn emit(&mut self, event: TerminalEvent) {
@@ -234,11 +269,28 @@ impl TerminalView {
     }
 
     /// False when the terminal has no use for the key.
-    fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind) -> bool {
+    fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind, cx: &App) -> bool {
+        if let Some(chord) = shortcut(keystroke) {
+            if kind != KeyKind::Release {
+                self.chord(chord, cx);
+            }
+            return true;
+        }
         key_event(keystroke, kind).is_some_and(|event| {
             self.emit(TerminalEvent::Key(event));
             true
         })
+    }
+
+    fn chord(&mut self, chord: Shortcut, cx: &App) {
+        match chord {
+            Shortcut::Copy => self.emit(TerminalEvent::Copy),
+            Shortcut::Paste => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.emit(TerminalEvent::Paste(text));
+                }
+            }
+        }
     }
 
     fn pointer(
@@ -260,6 +312,16 @@ impl TerminalView {
         } else {
             self.last_drag = None;
         }
+        if phase == PointerPhase::Down {
+            self.pressed_shift = modifiers.shift;
+        }
+        if button == TermButton::Left {
+            self.pressed = phase != PointerPhase::Up;
+        }
+        let modifiers = gpui::Modifiers {
+            shift: self.pressed_shift,
+            ..modifiers
+        };
         self.emit(TerminalEvent::Pointer {
             phase,
             button,
@@ -297,6 +359,18 @@ impl TerminalView {
             event.modifiers,
             event.click_count,
         );
+    }
+
+    /// Ends a drag that left the terminal before the button came up.
+    fn mouse_up_out(
+        &mut self,
+        event: &MouseUpEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.pressed {
+            self.mouse_up(event, window, cx);
+        }
     }
 
     fn mouse_move(
@@ -594,6 +668,7 @@ impl Render for TerminalView {
         let view = cx.entity();
         let paint_view = view.clone();
         div()
+            .relative()
             .size_full()
             .px(px(f32::from(space::S12)))
             .py(px(f32::from(space::S8)))
@@ -606,12 +681,12 @@ impl Render for TerminalView {
                 } else {
                     KeyKind::Press
                 };
-                if this.key(&event.keystroke, kind) {
+                if this.key(&event.keystroke, kind, cx) {
                     cx.stop_propagation();
                 }
             }))
             .on_key_up(cx.listener(|this, event: &KeyUpEvent, _window, cx| {
-                if this.key(&event.keystroke, KeyKind::Release) {
+                if this.key(&event.keystroke, KeyKind::Release, cx) {
                     cx.stop_propagation();
                 }
             }))
@@ -621,6 +696,7 @@ impl Render for TerminalView {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up(MouseButton::Middle, cx.listener(Self::mouse_up))
             .on_mouse_up(MouseButton::Right, cx.listener(Self::mouse_up))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up_out))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_scroll(cx.listener(Self::scroll))
             .child(
@@ -640,7 +716,24 @@ impl Render for TerminalView {
                 )
                 .size_full(),
             )
+            .children(self.hint.shown().then(|| copied_hint(&self.config.palette)))
     }
+}
+
+/// Over the top right corner; takes neither focus nor room from the grid.
+fn copied_hint(palette: &Palette) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(px(f32::from(space::S8)))
+        .right(px(f32::from(space::S12)))
+        .px(px(f32::from(space::S8)))
+        .py(px(f32::from(space::S4)))
+        .rounded(px(f32::from(radius::CONTROL)))
+        .bg(rgb(palette.selection))
+        .text_color(rgb(palette.foreground))
+        .text_size(px(f32::from(text::CAPTION.size)))
+        .line_height(px(f32::from(text::CAPTION.line_height)))
+        .child("Copied")
 }
 
 fn utf16_len(text: &str) -> usize {
