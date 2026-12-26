@@ -9,10 +9,12 @@ use ob_cli::stack::{containing, read_stacks};
 use ob_cli::{Env, Git};
 use ob_config::Approvals;
 use ob_spawn::wait_within;
+use ob_state::StepRecord;
 use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::Value;
 
 use super::prepare::{Lookup, Plain, Run, Said, prepare};
+use super::record::{base_of, ship_facts};
 use crate::item::{Proc, Provider, Refusal, Settings};
 
 /// How long one `git` or `gh` call may run.
@@ -169,6 +171,35 @@ impl Real<'_> {
         on && (orgs.is_empty() || owner.is_some_and(|name| orgs.contains(&name)))
     }
 
+    /// Keep what was read for the step list; only a claimed branch says anything of this workspace's work.
+    fn note(&self, prepared: &Value) {
+        let claimed = prepared.get("claimed").and_then(Value::as_bool) == Some(true);
+        let (Some(ws), Some(base)) = (
+            self.env.name.as_deref().filter(|_| claimed),
+            base_of(prepared),
+        ) else {
+            return;
+        };
+        // the working tree counts too: `ship prepare` runs before the commit
+        let changed = self.git(&["diff", "--name-only", "--merge-base", &base]);
+        let new = self.git(&["ls-files", "--others", "--exclude-standard"]);
+        let Some(repo) = prepared.get("repo").and_then(Value::as_str) else {
+            return;
+        };
+
+        if !changed.ok || !new.ok {
+            return;
+        }
+        let ship = ship_facts(prepared, &format!("{}\n{}", changed.stdout, new.stdout));
+
+        ob_fs::update_progress(&self.env.meta(), ws, |facts| {
+            StepRecord::update_in(facts, repo, |held| StepRecord {
+                ship: Some(ship),
+                ..held
+            });
+        });
+    }
+
     fn plain(&self) -> Plain {
         Plain {
             repo: self.repo.clone(),
@@ -306,7 +337,10 @@ pub(super) fn document(env: &Env, git: &dyn Git) -> Result<String, Refusal> {
         provider,
     };
 
-    Ok(prepare(&real, &real, &real.plain()).to_string())
+    let prepared = prepare(&real, &real, &real.plain());
+
+    real.note(&prepared);
+    Ok(prepared.to_string())
 }
 
 #[cfg(test)]

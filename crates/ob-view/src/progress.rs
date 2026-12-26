@@ -9,13 +9,13 @@ use std::path::Path;
 use ob_proto::gui::{PrStatus, StateBarCell, StateProgress, TopLink};
 use ob_state::{
     CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus as BarStatus,
-    Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, bar,
-    least_advanced, progress_of,
+    Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState,
+    StepFacts, bar, least_advanced, progress_of, steps_of,
 };
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::caches;
+use crate::{caches, steps};
 
 /// Version of `<meta>/progress/<ws>.json` whose checks are read.
 const LOCAL_FACTS_VERSION: u64 = 2;
@@ -187,8 +187,9 @@ fn name_of<Named: Serialize>(named: &Named) -> String {
         .unwrap_or_default()
 }
 
-fn model(progress: &Progress) -> StateProgress {
+fn model(progress: &Progress, facts: &StepFacts) -> StateProgress {
     StateProgress {
+        steps: Some(steps::wire(&steps_of(progress, facts))),
         cells: progress.cells.iter().map(name_of).collect(),
         current: name_of(&progress.current),
         mergeable: progress.mergeable,
@@ -207,7 +208,13 @@ fn model(progress: &Progress) -> StateProgress {
 /// The least advanced claimed PR, else pre-PR work; a merged cache is done. `busy` turns a failed current cell into a
 /// running one.
 #[must_use]
-pub(crate) fn of(meta: &Path, ws: &str, held: Option<&Value>, busy: bool) -> StateProgress {
+pub(crate) fn of(
+    meta: &Path,
+    ws: &str,
+    held: Option<&Value>,
+    busy: bool,
+    facts: &StepFacts,
+) -> StateProgress {
     let cache = caches::top(held, ws).cache;
     let merged = !cache.merged.is_empty();
     let base = ProgressFacts {
@@ -220,7 +227,7 @@ pub(crate) fn of(meta: &Path, ws: &str, held: Option<&Value>, busy: bool) -> Sta
     let prs: Vec<ProgressPr> = cache.links.iter().filter_map(pr_of).collect();
 
     if merged || prs.is_empty() {
-        return model(&progress_of(&ProgressFacts { merged, ..base }));
+        return model(&progress_of(&ProgressFacts { merged, ..base }), facts);
     }
 
     let each: Vec<Progress> = prs
@@ -244,5 +251,6 @@ pub(crate) fn of(meta: &Path, ws: &str, held: Option<&Value>, busy: bool) -> Sta
         &least_advanced(&each)
             .cloned()
             .unwrap_or_else(|| progress_of(&base)),
+        facts,
     )
 }

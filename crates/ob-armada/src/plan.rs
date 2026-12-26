@@ -7,6 +7,8 @@ use crate::{Armada, Base, Item, Linked, Mode, Stacking, Status};
 pub struct Limits<'repo> {
     /// The most items with an agent working at once.
     pub max_parallel: usize,
+    /// How many more items the machine takes now.
+    pub open: usize,
     /// A repo's stacking and its most layers, `0` for no cap.
     pub repo: &'repo dyn Fn(&str) -> (Stacking, u32),
 }
@@ -15,6 +17,7 @@ impl std::fmt::Debug for Limits<'_> {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.debug_struct("Limits")
             .field("max_parallel", &self.max_parallel)
+            .field("open", &self.open)
             .finish_non_exhaustive()
     }
 }
@@ -89,7 +92,9 @@ pub fn plan(armada: &Armada, limits: Limits<'_>) -> Vec<Action> {
             })
         });
 
-    actions.extend(ready.take(limits.max_parallel.saturating_sub(working)));
+    let free = limits.max_parallel.saturating_sub(working).min(limits.open);
+
+    actions.extend(ready.take(free));
 
     actions
 }
@@ -236,6 +241,7 @@ mod tests {
         let repo = move |_: &str| (stacking, max_depth);
         let limits = Limits {
             max_parallel,
+            open: usize::MAX,
             repo: &repo,
         };
 
@@ -283,6 +289,25 @@ mod tests {
         }
 
         assert_eq!(run(&fleet, Stacking::Branch, 0, 4), want);
+    }
+
+    #[rstest]
+    #[case::a_full_machine_takes_none(0, &[])]
+    #[case::the_machine_takes_one(1, &["start app#2"])]
+    #[case::a_roomy_machine_leaves_the_armada_limit(9, &["start app#2", "start app#3"])]
+    fn the_machine_caps_what_starts(#[case] open: usize, #[case] want: &[&str]) {
+        let mut fleet = armada(Mode::Merge, DIAMOND);
+        put(&mut fleet, "1", Merged);
+        let repo = |_: &str| (Stacking::Branch, 0);
+        let limits = Limits {
+            max_parallel: 4,
+            open,
+            repo: &repo,
+        };
+
+        let got: Vec<String> = plan(&fleet, limits).iter().map(word).collect();
+
+        assert_eq!(got, want);
     }
 
     #[rstest]

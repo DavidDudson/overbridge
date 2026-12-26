@@ -348,6 +348,33 @@ pub fn run_hosted(
     Ok(Some(attach_loop(api, &id, term, wait)))
 }
 
+/// Shows session `id` in `term` when the host or a holder already runs it.
+///
+/// Returns its exit code once it ends for good, or `None` when nothing runs it.
+pub(crate) fn join_running(
+    api: &dyn SessionApi,
+    id: &str,
+    term: &mut dyn Terminal,
+    wait: &dyn Fn(),
+) -> Option<i32> {
+    let listed = session_running(api, id);
+    if listed != Some(true) && !api.held(id) {
+        return None;
+    }
+    term.attached();
+    if listed.is_none() {
+        term.write(b"overbridge: this agent still runs. Waiting for the server (overbridge server start)\r\n");
+        // a size sent to a server that is away is lost
+        while !term.closed() && api.held(id) && session_running(api, id).is_none() {
+            revive_and_wait(api, wait);
+        }
+    }
+    // the session may have been started without a size, and a signal only says it changed
+    resize_session(api, id, term.size());
+
+    Some(attach_loop(api, id, term, wait))
+}
+
 /// Type `bytes` into the session: the keystrokes of the caller's terminal.
 pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
     input_session(api, &ob_pty::agent_id(ws), bytes)
@@ -675,6 +702,34 @@ mod tests {
     }
 
     #[test]
+    fn a_held_session_is_sized_once_the_host_is_back() {
+        let mut fake = Fake::default();
+        fake.replies.borrow_mut().extend([None, None]);
+        fake = fake
+            .reply(200, r#"{"sessions":[]}"#)
+            .reply(200, "{}")
+            .reply(200, r#"{"sessions":[]}"#)
+            .stream(frame(1, r#"{"code":0,"signal":null}"#));
+        let api = Held {
+            inner: fake,
+            ..Held::default()
+        };
+        let joined = join_running(&api, "orchestration-root", &mut Screen::default(), &|| {});
+        let paths = api.inner.paths();
+
+        assert_eq!((joined, api.revived.get()), (Some(0), 1));
+        assert_eq!(
+            paths[..4],
+            [
+                "GET /session",
+                "GET /session",
+                "GET /session",
+                "POST /session/orchestration-root/resize",
+            ]
+        );
+    }
+
+    #[test]
     fn a_held_agent_the_host_refuses_says_why_and_is_not_started() {
         let api = Held {
             inner: Fake::default().reply(409, "old build"),
@@ -846,6 +901,40 @@ mod tests {
 
         assert_eq!(run(&fake, true).0, None);
         assert!(fake.calls.borrow().is_empty());
+    }
+
+    #[rstest]
+    #[case::running(
+        r#"{"sessions":[{"id":"orchestration-root","running":true}]}"#,
+        Some(0),
+        "hi"
+    )]
+    #[case::ended(
+        r#"{"sessions":[{"id":"orchestration-root","running":false}]}"#,
+        None,
+        ""
+    )]
+    #[case::absent(r#"{"sessions":[]}"#, None, "")]
+    fn only_a_running_session_is_joined(
+        #[case] list: &str,
+        #[case] code: Option<i32>,
+        #[case] shown: &str,
+    ) {
+        let output = [frame(0, "hi"), frame(1, r#"{"code":0,"signal":null}"#)].concat();
+        let fake = Fake::default()
+            .reply(200, list)
+            .reply(200, "{}")
+            .reply(200, r#"{"sessions":[]}"#)
+            .stream(output);
+        let mut screen = Screen::default();
+        let joined = join_running(&fake, "orchestration-root", &mut screen, &|| {});
+
+        assert_eq!((joined, screen.out), (code, shown.as_bytes().to_vec()));
+        assert_eq!(
+            fake.paths()
+                .contains(&"POST /session/orchestration-root/resize".to_owned()),
+            code.is_some()
+        );
     }
 
     #[test]

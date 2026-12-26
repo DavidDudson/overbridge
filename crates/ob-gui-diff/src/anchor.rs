@@ -11,6 +11,7 @@ pub(crate) enum Anchor {
     Hidden(Option<usize>),
     Why(usize),
     Risk(usize, usize),
+    Item(usize, usize),
     Thread(Option<usize>, usize, usize),
     Hunk(HunkId),
     Line(HunkId, usize),
@@ -26,7 +27,8 @@ pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
         | Row::Thread { .. }
         | Row::Hidden { .. }
         | Row::Why { .. }
-        | Row::Risk { .. } => None,
+        | Row::Risk { .. }
+        | Row::Item { .. } => None,
         Row::Hunk { id, .. }
         | Row::Context { id, .. }
         | Row::Removed { id, .. }
@@ -47,7 +49,9 @@ pub(crate) const fn anchor_of(row: &Row) -> Anchor {
         Row::Why { file } => Anchor::Why(*file),
         Row::Thread { file, thread, part } => Anchor::Thread(*file, *thread, *part),
         Row::Risk { file, risk } => Anchor::Risk(*file, *risk),
-        Row::Hunk { id, .. } | Row::Gap { id, .. } => Anchor::Hunk(*id),
+        Row::Item { file, item } => Anchor::Item(*file, *item),
+        Row::Hunk { id, .. } => Anchor::Hunk(*id),
+        Row::Gap { id, from, .. } => Anchor::Line(*id, *from),
         Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
             Anchor::Line(*id, *line)
         }
@@ -75,6 +79,13 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
                 file: in_file,
                 risk: have,
             },
+        )
+        | (
+            Anchor::Item(file, item),
+            Row::Item {
+                file: in_file,
+                item: have,
+            },
         ) => file == *in_file && item == *have,
         (Anchor::Loose(note), Row::Loose { note: have }) => note == *have,
         (
@@ -87,6 +98,14 @@ fn holds(row: &Row, anchor: Anchor) -> bool {
         ) => thread == *have && part == *at,
         (Anchor::Hidden(file), Row::Hidden { file: have }) => file == *have,
         (Anchor::Hunk(id), Row::Hunk { id: have, .. }) => id == *have,
+        (
+            Anchor::Line(id, line),
+            Row::Gap {
+                id: have,
+                from,
+                lines,
+            },
+        ) => id == *have && (*from..from.saturating_add(*lines)).contains(&line),
         (
             Anchor::Line(id, line),
             Row::Context {
@@ -112,9 +131,11 @@ impl Anchor {
     pub(crate) const fn file(self) -> Option<usize> {
         match self {
             Self::Line(id, _) | Self::Hunk(id) => Some(id.file),
-            Self::Note(file, _) | Self::File(file) | Self::Why(file) | Self::Risk(file, _) => {
-                Some(file)
-            }
+            Self::Note(file, _)
+            | Self::File(file)
+            | Self::Why(file)
+            | Self::Risk(file, _)
+            | Self::Item(file, _) => Some(file),
             Self::Hidden(file) | Self::Thread(file, _, _) => file,
             Self::Loose(_) => None,
         }
@@ -128,7 +149,9 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
     position(anchor)
         .or_else(|| match anchor {
             Anchor::Line(id, _) => position(Anchor::Hunk(id)),
-            Anchor::Note(file, _) | Anchor::Risk(file, _) => position(Anchor::File(file)),
+            Anchor::Note(file, _) | Anchor::Risk(file, _) | Anchor::Item(file, _) => {
+                position(Anchor::File(file))
+            }
             Anchor::Why(file) => {
                 position(Anchor::Hidden(Some(file))).or_else(|| position(Anchor::File(file)))
             }
@@ -142,6 +165,7 @@ pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
             Anchor::File(_)
             | Anchor::Note(..)
             | Anchor::Risk(..)
+            | Anchor::Item(..)
             | Anchor::Loose(_)
             | Anchor::Hidden(_)
             | Anchor::Why(_)

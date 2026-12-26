@@ -23,10 +23,11 @@ pub(crate) fn named(path: &str) -> Option<&str> {
 
 /// The session a name runs in: `agent-<ws>`, and `orchestration-<tab>` for an orchestration tab, which no `agent-<ws>` id can equal.
 fn session_id(name: &str) -> String {
-    name.strip_prefix('@').map_or_else(
-        || ob_pty::agent_id(name),
-        |tab| format!("orchestration-{tab}"),
-    )
+    if name.starts_with('@') {
+        ob_pty::orchestration_id(name)
+    } else {
+        ob_pty::agent_id(name)
+    }
 }
 
 fn failure(status: u16, why: &str) -> Reply {

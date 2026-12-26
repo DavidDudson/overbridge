@@ -1,6 +1,8 @@
 use ob_gui_api::Token;
-use ob_proto::gui::perf::{Perf, PerfLimit, PerfUsage};
+use ob_proto::gui::perf::{Perf, PerfLimit, PerfMarks, PerfUsage};
 
+use crate::perf_fmt::duration;
+use crate::perf_history::now;
 use crate::table::{Cell, Column, Kind, Row, Value};
 
 const fn number(title: &'static str) -> Column {
@@ -30,10 +32,14 @@ pub struct LimitRow {
     pub label: &'static str,
     pub used_pct: Option<u64>,
     pub text: String,
+    pub outlook: Option<String>,
 }
 
-pub(crate) fn rows(perf: &Perf) -> Vec<Row> {
-    perf.usage.iter().map(row).collect()
+pub(crate) fn rows(perf: &Perf) -> Vec<(Row, PerfMarks)> {
+    perf.usage
+        .iter()
+        .map(|found| (row(found), found.marks.clone()))
+        .collect()
 }
 
 pub(crate) fn limits(perf: &Perf) -> Vec<LimitRow> {
@@ -45,17 +51,43 @@ pub(crate) fn limits(perf: &Perf) -> Vec<LimitRow> {
     };
 
     vec![
-        limit("5-hour limit", limits.five_hour),
-        limit("Weekly limit", limits.weekly),
+        limit("5-hour limit", limits.five_hour, now(perf)),
+        limit("Weekly limit", limits.weekly, now(perf)),
     ]
 }
 
-fn limit(label: &'static str, found: Option<PerfLimit>) -> LimitRow {
+fn outlook(found: PerfLimit, now: i64) -> Option<String> {
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "epoch milliseconds keep their whole part in f64"
+    )]
+    let left = found.resets_at?.get().mul_add(1000.0, -(now as f64));
+    if left <= 0.0 {
+        return None;
+    }
+    let reach = found
+        .projected_pct
+        .filter(|_| found.last_pct.get() < 100.0)
+        .map_or_else(String::new, |pct| {
+            let pct = pct.get();
+            if pct > 100.0 {
+                " At this rate you hit the limit before then.".to_owned()
+            } else {
+                format!(" At this rate you reach {:.0}% by then.", pct.round())
+            }
+        });
+
+    Some(format!("Resets in {}.{reach}", duration(left)))
+}
+
+fn limit(label: &'static str, found: Option<PerfLimit>, now: i64) -> LimitRow {
     let Some(found) = found else {
         return LimitRow {
             label,
             used_pct: None,
             text: "No samples".to_owned(),
+            outlook: None,
         };
     };
     let burn = found
@@ -70,6 +102,7 @@ fn limit(label: &'static str, found: Option<PerfLimit>) -> LimitRow {
             found.last_pct.get().round(),
             found.pct.max.get().round()
         ),
+        outlook: outlook(found, now),
     }
 }
 
@@ -133,6 +166,7 @@ fn percent(share: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::gui::Figure;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -147,6 +181,7 @@ mod tests {
     #[test]
     fn a_workspace_row_reads_memory_then_cpu() {
         let first: Vec<String> = rows(&perf())[0]
+            .0
             .cells
             .iter()
             .map(|cell| cell.text.clone())
@@ -166,7 +201,13 @@ mod tests {
         perf.usage[0].ws = "a\u{1}".to_owned();
         perf.usage[1].ws = "a".to_owned();
 
-        let ids: Vec<String> = rows(&perf).into_iter().map(|row| row.id).collect();
+        let ids: Vec<String> = rows(&perf)
+            .into_iter()
+            .map(|(row, _)| row)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|row| row.id)
+            .collect();
 
         assert_eq!(ids, ["a\u{1}", "a"]);
     }
@@ -189,6 +230,43 @@ mod tests {
                 ("Weekly limit", None, "No samples".to_owned()),
             ]
         );
+    }
+
+    #[rstest]
+    #[case::on_track(
+        48.0,
+        80.0,
+        7800,
+        Some("Resets in 2h10m. At this rate you reach 80% by then.")
+    )]
+    #[case::runs_out(
+        48.0,
+        130.0,
+        7800,
+        Some("Resets in 2h10m. At this rate you hit the limit before then.")
+    )]
+    #[case::just_short(
+        48.0,
+        99.6,
+        7800,
+        Some("Resets in 2h10m. At this rate you reach 100% by then.")
+    )]
+    #[case::already_full(100.0, 130.0, 7800, Some("Resets in 2h10m."))]
+    #[case::closed(48.0, 80.0, -1, None)]
+    fn a_limit_says_when_it_resets_and_where_this_rate_puts_it(
+        #[case] used: f64,
+        #[case] projected: f64,
+        #[case] left_secs: i32,
+        #[case] want: Option<&str>,
+    ) {
+        let mut perf = perf();
+        perf.at = Some(Figure::from(1_000_000.0));
+        let limit = perf.limits.as_mut().unwrap().five_hour.as_mut().unwrap();
+        limit.last_pct = Figure::from(used);
+        limit.projected_pct = Some(Figure::from(projected));
+        limit.resets_at = Some(Figure::from(f64::from(left_secs) + 1000.0));
+
+        assert_eq!(limits(&perf)[0].outlook.as_deref(), want);
     }
 
     #[test]

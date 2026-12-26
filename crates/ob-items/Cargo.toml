@@ -1,0 +1,23 @@
+[package]
+name = "ob-items"
+description = "Items of a source file (functions, types) by syntax, and which of them a diff added, removed, changed, renamed or moved"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-units = { path = "../ob-units" }
+tree-sitter.workspace = true
+tree-sitter-rust.workspace = true
+tree-sitter-typescript.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

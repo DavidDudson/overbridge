@@ -1,5 +1,6 @@
 //! The files behind `GET /view/<path>`, read into the inputs of the builders; the clock and pid probe are injected.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom};
@@ -15,14 +16,15 @@ use ob_proto::gui::{
     SidebarDecorator,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
-use ob_state::{Registry, StateSection};
+use ob_section::Section as _;
+use ob_state::{KindWords, Registry, StateSection, StepFacts};
 use serde::Deserialize as _;
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
     caches, components, facts, find, held, progress, proposals, prs, reading, requests, script,
-    state as card, tasks, top, turns, worklist,
+    state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -462,11 +464,29 @@ struct Draw<'a> {
     meta: &'a Path,
     now: u64,
     tops: &'a Tops,
+    work: Option<&'a Value>,
+    kinds: &'a [KindWords],
+    /// `state.json`, read once for every card.
+    state: OnceCell<Value>,
 }
 
 impl Draw<'_> {
     fn held(&self, ws: &str) -> Option<&Value> {
         self.tops.get(ws).map(Arc::as_ref)
+    }
+
+    fn step_facts(&self, ws: &str) -> StepFacts {
+        steps::Sources {
+            meta: self.meta,
+            ws,
+            top: self.held(ws),
+            work: self.work,
+            state: self
+                .state
+                .get_or_init(|| state(self.meta).unwrap_or_default()),
+            kinds: self.kinds,
+        }
+        .facts()
     }
 }
 
@@ -479,7 +499,13 @@ fn card_of(
     let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
     let mut drawn = card::card(seen, draw.now, draw.look);
 
-    drawn.progress = Some(progress::of(draw.meta, ws, draw.held(ws), busy));
+    drawn.progress = Some(progress::of(
+        draw.meta,
+        ws,
+        draw.held(ws),
+        busy,
+        &draw.step_facts(ws),
+    ));
     drawn
 }
 
@@ -908,6 +934,8 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 #[derive(Debug, Default)]
 pub struct Settings {
     pub look: Registry,
+    /// The root config's extra words for each kind of work.
+    pub kinds: Vec<KindWords>,
     pub decorators: Vec<SidebarDecorator>,
     pub review_env: Option<bool>,
     pub worklist: Option<Arc<Value>>,
@@ -929,6 +957,7 @@ impl Settings {
     pub fn of(root: &Value) -> Self {
         Self {
             look: look(root),
+            kinds: StateSection::load(root).map_or_default(|section| section.kinds),
             decorators: decorators(root),
             review_env: Some(root.pointer("/review-env/enabled") == Some(&Value::Bool(true))),
             worklist: None,
@@ -1072,6 +1101,9 @@ pub fn view_with(
         meta,
         now: probe.now_ms,
         tops: &settings.tops,
+        work: settings.worklist.as_deref(),
+        kinds: &settings.kinds,
+        state: OnceCell::new(),
     };
 
     if extra.is_some() {

@@ -21,6 +21,12 @@ pub fn agent_id(ws: &str) -> String {
     format!("agent-{ws}")
 }
 
+/// The session of orchestration tab `tab` (`@root`), which no `agent-<ws>` id can equal.
+#[must_use]
+pub fn orchestration_id(tab: &str) -> String {
+    format!("orchestration-{}", tab.strip_prefix('@').unwrap_or(tab))
+}
+
 /// The propose pane obd hosts; its presence tells a waiting `propose review` the pane is open.
 #[must_use]
 pub fn propose_id(ws: &str) -> String {

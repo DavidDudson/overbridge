@@ -90,6 +90,7 @@ Reload: hot. Set from: the root config.yml only.
 | key | type | default | description |
 |---|---|---|---|
 | `state.rows` | array | `[]` | One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused. |
+| `state.kinds` | array | `[]` | More labels and title types that make an item a spike, performance or bug item, which sets its step list. |
 
 ## gui-views
 

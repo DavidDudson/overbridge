@@ -138,6 +138,8 @@ lsp:
 state:
   # One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.
   rows: []
+  # More labels and title types that make an item a spike, performance or bug item, which sets its step list.
+  kinds: []
 
 # How the GUI shell reads and refreshes the data views.
 gui-views:

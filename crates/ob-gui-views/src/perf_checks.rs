@@ -1,11 +1,13 @@
 use ob_gui_api::{Key, KeyOutcome, Token, key_name};
 use ob_proto::gui::check_queue::{CheckQueue, QueuedCheck};
+use ob_proto::gui::perf::{PerfChip, PerfMarks};
 use serde_json::Value as Json;
 
 use crate::call::ActionCall;
 use crate::fetch::Fetch;
 use crate::key::ViewKey;
 use crate::lines::{ViewLine, error_line};
+use crate::perf_narrow::{NO_MATCH, Narrow, PROBLEM};
 use crate::slot::Slot;
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
 
@@ -55,6 +57,7 @@ pub struct PerfChecks {
     asking: Option<String>,
     call: Option<ActionCall>,
     failed: Option<String>,
+    pub(crate) narrow: Narrow,
 }
 
 fn duration(ms: u64) -> String {
@@ -138,12 +141,44 @@ impl PerfChecks {
 
     #[must_use]
     pub fn table(&self) -> Option<Table> {
-        let rows: Vec<Row> = (1..)
-            .zip(self.checks())
-            .map(|(order, check)| row(order, check))
-            .collect();
+        let rows = self.narrow.apply(self.rows(), true);
+        let columns: Vec<Column> = COLUMNS.into_iter().chain([PROBLEM]).collect();
 
-        (!rows.is_empty()).then(|| self.table.table(&COLUMNS, rows))
+        (!rows.is_empty()).then(|| self.table.table(&columns, rows))
+    }
+
+    /// The check, unless the filter hides it: no key acts on a row out of sight.
+    fn in_sight(&self, id: &str) -> Option<&QueuedCheck> {
+        self.find(id).filter(|_| {
+            self.narrow
+                .apply(self.rows(), false)
+                .iter()
+                .any(|row| row.id == id)
+        })
+    }
+
+    /// Each queued check in queue order, with the chip its state matches.
+    pub(crate) fn rows(&self) -> Vec<(Row, PerfMarks)> {
+        (1..)
+            .zip(self.checks())
+            .map(|(order, check)| {
+                let chip = if check.running {
+                    PerfChip::Running
+                } else {
+                    PerfChip::Waiting
+                };
+                let late = check.running
+                    && check
+                        .estimate_ms
+                        .is_some_and(|estimate| check.elapsed_ms > estimate);
+                let marks = PerfMarks {
+                    problem: late.then(|| "Past its estimate".to_owned()),
+                    chips: vec![chip],
+                };
+
+                (row(order, check), marks)
+            })
+            .collect()
     }
 
     #[must_use]
@@ -168,6 +203,9 @@ impl PerfChecks {
             )
         };
         out.push(ViewLine::plain(summary, Token::InkMuted));
+        if !queue.checks.is_empty() && self.table().is_none() {
+            out.push(ViewLine::plain(NO_MATCH, Token::InkMuted));
+        }
 
         out
     }
@@ -175,7 +213,7 @@ impl PerfChecks {
     #[must_use]
     pub fn picked(&self) -> Option<PickedCheck> {
         let id = self.asking.as_deref().or(self.selected.as_deref())?;
-        let check = self.find(id)?;
+        let check = self.in_sight(id)?;
         let state = if check.running {
             format!("Running for {}", duration(check.elapsed_ms))
         } else {
@@ -223,17 +261,23 @@ impl PerfChecks {
     }
 
     fn in_queue_order(&self) -> bool {
-        self.table
-            .sort()
-            .is_none_or(|sort| sort.column == 0 && !sort.descending)
+        !self.narrow.is_on()
+            && self
+                .table
+                .sort()
+                .is_none_or(|sort| sort.column == 0 && !sort.descending)
     }
 
     fn move_picked(&mut self, to: &str) {
-        let Some(id) = self.selected.clone() else {
+        let Some(id) = self
+            .selected
+            .clone()
+            .filter(|id| self.in_sight(id).is_some())
+        else {
             return;
         };
         if !self.in_queue_order() {
-            self.failed = Some("Sort by Order to move a check".to_owned());
+            self.failed = Some("Clear filters and sort by Order to move a check".to_owned());
         } else if self.find(&id).is_some_and(|check| !check.running) {
             self.post(CHECK_MOVE, &[("id", &id), ("to", to)]);
         }
@@ -259,7 +303,10 @@ impl PerfChecks {
             "T" => self.move_picked("top"),
             "B" => self.move_picked("bottom"),
             "d" => {
-                self.asking = self.selected.clone().filter(|id| self.find(id).is_some());
+                self.asking = self
+                    .selected
+                    .clone()
+                    .filter(|id| self.in_sight(id).is_some());
             }
             _ => {
                 let Some(shown) = self.table() else {

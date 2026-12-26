@@ -216,6 +216,10 @@ fn a_torn_line_does_not_hide_the_stored_findings() {
 fn review_fact_keeps_the_marked_time() {
     let dir = tempfile::tempdir().expect("dir");
 
+    let file = facts::path(dir.path(), "w");
+    std::fs::create_dir_all(file.parent().expect("parent")).expect("folder");
+    std::fs::write(&file, r#"{"v":2,"steps":{"proposedAt":1}}"#).expect("seed");
+
     assert!(facts::record_marked(dir.path(), "w", 5));
     assert!(facts::record_review(dir.path(), "w", 3, 9));
 
@@ -223,6 +227,11 @@ fn review_fact_keeps_the_marked_time() {
 
     assert_eq!(
         serde_json::from_str::<Value>(&raw).expect("json"),
-        json!({ "v": 2, "markedAt": 5, "review": { "at": 9, "findings": 3 } })
+        json!({
+            "v": 2,
+            "markedAt": 5,
+            "review": { "at": 9, "findings": 3 },
+            "steps": { "proposedAt": 1 }
+        })
     );
 }
