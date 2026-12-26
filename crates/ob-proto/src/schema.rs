@@ -55,6 +55,10 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("gui-stats", schema_of::<gui::Stats>()),
         ("gui-perf", schema_of::<gui::perf::Perf>()),
         ("gui-procs", schema_of::<gui::perf::Procs>()),
+        (
+            "gui-check-queue",
+            schema_of::<gui::check_queue::CheckQueue>(),
+        ),
         ("gui-turns", schema_of::<gui::Turns>()),
         ("gui-requests", schema_of::<gui::Requests>()),
         ("gui-proposals", schema_of::<gui::Proposals>()),
@@ -103,6 +107,7 @@ mod tests {
                 "gui-stats",
                 "gui-perf",
                 "gui-procs",
+                "gui-check-queue",
                 "gui-turns",
                 "gui-requests",
                 "gui-proposals",
