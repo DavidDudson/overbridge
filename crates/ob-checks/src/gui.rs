@@ -196,10 +196,7 @@ fn calls(
 ) -> Checks {
     let window = window.unwrap_or("1h");
     let found = source.calls(tool, since(window, now), now);
-    let retried: BTreeSet<String> = filtered(&found, &RETRIED)
-        .iter()
-        .map(call_key)
-        .collect();
+    let retried: BTreeSet<String> = filtered(&found, &RETRIED).iter().map(call_key).collect();
     let all = tool == Tool::All;
     let shown = call_columns(all);
 

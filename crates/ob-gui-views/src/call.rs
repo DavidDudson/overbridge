@@ -95,10 +95,7 @@ pub(crate) fn binding_run_call(
 
 #[must_use]
 pub fn check_move_call(ticket: &str, step: &str) -> ActionCall {
-    ActionCall::new(
-        CHECK_MOVE,
-        [("id", ticket.into()), ("to", step.into())],
-    )
+    ActionCall::new(CHECK_MOVE, [("id", ticket.into()), ("to", step.into())])
 }
 
 #[must_use]

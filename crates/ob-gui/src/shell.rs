@@ -1370,7 +1370,7 @@ impl Shell {
     }
 
     fn read_view(&self, view: ViewKey, cx: &Context<'_, Self>) {
-        if matches!(view, ViewKey::Checks(_)) && !self.tabs.checks_gate.begin() {
+        if matches!(view, ViewKey::CheckViews(_)) && !self.tabs.checks_gate.begin() {
             return;
         }
         let reader = Reader::new(view, self.daemon.clone());
@@ -1389,7 +1389,7 @@ impl Shell {
     }
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
-        if matches!(key, ViewKey::Checks(_))
+        if matches!(key, ViewKey::CheckViews(_))
             && self.tabs.checks_gate.finish()
             && self.open_tab() == Some(Tab::Checks)
         {
@@ -3006,7 +3006,6 @@ impl Shell {
         self.review_diff.mark(self.tabs.held().model());
         let held = self.tabs.held().view();
         let width = f32::from(window.viewport_size().width);
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
         let beside = review_list(width);
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close (D)", cx);
