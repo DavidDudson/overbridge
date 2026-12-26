@@ -2693,7 +2693,9 @@ impl Shell {
         self.focus_top(false);
         self.focus_turns(false);
         self.sync_top(cx);
-        self.focus_tab(window, cx);
+        if self.controller.prompt().is_none() {
+            self.focus_tab(window, cx);
+        }
         cx.notify();
     }
 
@@ -5808,12 +5810,7 @@ impl Shell {
 
     /// A glyph stands for the error or note the full sidebar spells out.
     fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
-        let shell = cx.entity().downgrade();
-        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.go_to(ws, window, cx);
-            });
-        });
+        let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
         let error = match &self.list_state {
             ListState::Failed(error) => Some(error),
             ListState::Loading | ListState::Ready => None,
@@ -5846,8 +5843,8 @@ impl Shell {
             .child(div().flex_1().min_h_0().w_full().child(rail::plates(
                 self.controller.workspaces(),
                 &self.theme,
-                &pick,
-                &list_pointer(cx, self.listed_pull_requests(), self.link.state()),
+                &pointer.open,
+                &pointer,
                 self.controller.restore(),
             )))
             .child(self.sidebar_toggle(cx))
@@ -6254,9 +6251,15 @@ fn list_pointer(
     let clicked = cx.entity().downgrade();
     let hovered = clicked.clone();
     let chosen = clicked.clone();
+    let opened = clicked.clone();
 
     workspace_list::Pointer {
         server,
+        open: Rc::new(move |ws, window, cx| {
+            let _gone = opened.update(cx, |shell, cx| {
+                shell.go_to(ws, window, cx);
+            });
+        }),
         toggle: Rc::new(move |block, _, cx| {
             let _gone = clicked.update(cx, |shell, cx| {
                 shell.controller.toggle_block(block);
@@ -6814,6 +6817,158 @@ mod tests {
             gpui_component::Root::new(shell, window, cx)
         });
         (made.expect("a shell"), cx)
+    }
+
+    #[gpui::test]
+    fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+            shell.controller.apply_sidebar(one).expect("reads");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let focused = |shell: &Shell| shell.controller.workspaces().focused().map(str::to_owned);
+
+        let full = cx.debug_bounds("card-work").expect("a card");
+        cx.simulate_mouse_down(
+            full.center(),
+            gpui::MouseButton::Right,
+            gpui::Modifiers::default(),
+        );
+        cx.simulate_mouse_up(
+            full.center(),
+            gpui::MouseButton::Right,
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+        let after_right = shell.read_with(cx, |shell, _| focused(shell));
+        cx.simulate_keystrokes("escape");
+
+        let seen: Vec<_> = [false, true]
+            .into_iter()
+            .map(|compact| {
+                if compact {
+                    shell.update(cx, |shell, cx| {
+                        shell.controller.close_tab();
+                        cx.notify();
+                    });
+                    cx.update(|window, cx| {
+                        shell.update(cx, |shell, cx| shell.replay("v", window, cx));
+                    });
+                }
+                shell.update(cx, |shell, cx| {
+                    shell.overlay = Overlay::Tab(Tab::Work);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                // The Work screen starts with the sidebar collapsed.
+                shell.update(cx, |shell, cx| {
+                    shell.controller.toggle_sidebar();
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                let card = cx.debug_bounds("card-work").expect("a card");
+                cx.simulate_click(card.center(), gpui::Modifiers::default());
+                cx.run_until_parked();
+                shell.read_with(cx, |shell, _| {
+                    (focused(shell), shell.open_tab(), shell.controller.compact())
+                })
+            })
+            .collect();
+
+        let work = Some("work".to_owned());
+        assert_eq!(after_right, None);
+        assert_eq!(seen, [(work.clone(), None, false), (work, None, true)]);
+    }
+
+    #[gpui::test]
+    #[expect(clippy::arithmetic_side_effects, reason = "a point inside the card")]
+    fn a_toasts_button_chooses_its_workspace_once(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let chosen = Rc::new(Cell::new(0_u32));
+        let _counting = cx.update(|_, cx| {
+            let chosen = Rc::clone(&chosen);
+            let notices = shell.read(cx).notices.clone();
+            cx.subscribe(&notices, move |_, _: &Chosen, _| {
+                chosen.set(chosen.get().saturating_add(1));
+            })
+        });
+        shell.update(cx, |shell, cx| {
+            shell.notices.update(cx, |stack, cx| {
+                stack.post(
+                    ob_gui_api::Notice {
+                        kind: ob_gui_api::NoticeKind::NeedsYou,
+                        title: "work needs you".to_owned(),
+                        detail: "a question".to_owned(),
+                        action: Some("Open".to_owned()),
+                        target: Some("work".to_owned()),
+                    },
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+        let card = cx.debug_bounds("notice").expect("a notice");
+
+        // The button sits just left of Dismiss.
+        cx.simulate_click(
+            gpui::point(card.right() - px(70.0), card.center().y),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+
+        assert_eq!(chosen.get(), 1);
+    }
+
+    #[gpui::test]
+    #[expect(clippy::arithmetic_side_effects, reason = "a point inside the card")]
+    fn a_left_click_on_a_toast_opens_its_workspace_and_dismiss_does_not(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            shell.controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            cx.notify();
+        });
+        let mut clicked = |from_right: bool| {
+            shell.update(cx, |shell, cx| {
+                shell.controller.close_tab();
+                shell.notices.update(cx, |stack, cx| {
+                    stack.post(
+                        ob_gui_api::Notice {
+                            kind: ob_gui_api::NoticeKind::NeedsYou,
+                            title: "work needs you".to_owned(),
+                            detail: "a question".to_owned(),
+                            action: Some("Open".to_owned()),
+                            target: Some("work".to_owned()),
+                        },
+                        cx,
+                    );
+                });
+            });
+            cx.run_until_parked();
+            let card = cx.debug_bounds("notice").expect("a notice");
+            let across = if from_right {
+                card.right() - px(20.0)
+            } else {
+                card.left() + px(20.0)
+            };
+            cx.simulate_click(
+                gpui::point(across, card.center().y),
+                gpui::Modifiers::default(),
+            );
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| {
+                shell.controller.workspaces().focused().map(str::to_owned)
+            })
+        };
+
+        // Dismiss is the last thing in the card.
+        let seen = [clicked(true), clicked(false)];
+
+        assert_eq!(seen, [None, Some("work".to_owned())]);
     }
 
     #[gpui::test]
