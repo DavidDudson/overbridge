@@ -5025,6 +5025,7 @@ impl Shell {
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
+            self.ask_thread_write(window, cx);
             cx.notify();
             return;
         }

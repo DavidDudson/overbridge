@@ -1018,7 +1018,6 @@ impl DiffPane {
     fn thread_row(&self, wide: Div, token: Token, text: &str) -> Div {
         wide.whitespace_nowrap()
             .pl(px(f32::from(space::S8)))
-            .bg(self.colour(Token::Deck))
             .text_color(self.colour(token))
             .child(display(text))
     }
