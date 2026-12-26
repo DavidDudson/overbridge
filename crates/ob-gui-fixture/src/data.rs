@@ -590,6 +590,7 @@ mod tests {
                 "/view/perf/all",
                 "/view/perf/checks",
                 "/view/pr-diff",
+                "/view/pr-threads",
                 "/view/procs",
                 "/view/proposals",
                 "/view/prs/prs",
