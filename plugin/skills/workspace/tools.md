@@ -63,6 +63,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
 | `mcp__overbridge__pr_receipts` | `overbridge pr receipts` | `repo`, `manifest`, `?pr`, `?check` | workspace |
 | `mcp__overbridge__pr_body` | `overbridge pr body` | `?check`, `?type`, `?body` | any |
+| `mcp__overbridge__pr_request_reviews` | `overbridge pr request-reviews` | `?repo`, `?pr` | workspace |
 | `mcp__overbridge__plan_page` | `overbridge plan page` | `manifest`, `?check` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
 | `mcp__overbridge__item_brief` | `overbridge item brief` | `id`, `?fresh` | any |

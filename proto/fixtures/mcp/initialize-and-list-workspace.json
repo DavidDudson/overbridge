@@ -1038,6 +1038,35 @@
             }
           },
           {
+            "name": "pr_request_reviews",
+            "description": "Ask Copilot, and CodeRabbit on a draft it has not answered, to review the PR, never twice; returns what was requested or why not.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "Repo in this workspace [string, e.g. \"app\"]"
+                },
+                "pr": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Another layer's PR number (default: the claimed PR) [number or numeric string, e.g. 7]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "plan_page",
             "description": "Check a plan manifest is ready to approve (designs, example contracts, benchmark baselines, a short essence), then render it beside the manifest as plan.html for the artifact tool to publish.",
             "inputSchema": {

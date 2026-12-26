@@ -215,6 +215,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]   check a PR's evidence, publish it as its artifact and body; audited
   overbridge plan page <plan.json> [--check]                           check a plan is ready to approve, render it as one page
   overbridge pr resolve <thread-id>             resolve such a thread
+  overbridge pr body --check [--type t] [--body b | --body-file f|-]   validate a PR body against the ship-pr template
+  overbridge pr request-reviews [repo] [--pr n] ask Copilot, and CodeRabbit on an unanswered draft, once; says what was requested or why not
   overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
                                         failing checks with a log tail, conflict facts) from the server's cache, with its age;
                                         read-only, --fresh reads GitHub again
@@ -238,6 +240,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
                                         (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge sync-main --check                  report status, onlyMine, staleBase and safeToForce without merging
   overbridge propose add|add-comments|update|status|review|clear   human approval for rules, docs, markdown and comment changes: submit each as a diff; the user steps through them (y approve, n deny, c change, e edit) in the diff pane; review returns what to commit
   overbridge propose-ui [--ws name] [--pane]    the review pane (opened by propose review; do not type it)
   overbridge stack verify [--fix] [--below a,b] align lower stack branches with origin and check a push drops nothing; exit 1 if not

@@ -1,0 +1,428 @@
+use std::path::Path;
+use std::time::Duration;
+
+use jiff::{SignedDuration, Timestamp};
+use ob_cli::{Env, Git};
+use ob_prlist::{
+    CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
+    classify,
+};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::pr_act::{Gh, GhProc, Reply};
+use crate::pr_target::{Refusal, Target, parse_flags, resolve};
+use crate::{Exit, Io, Server};
+
+const LIMIT: Duration = Duration::from_secs(60);
+const COPILOT_BOT: &str = "copilot-pull-request-reviewer[bot]";
+const ASK: &str = "@coderabbitai review";
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Verdict {
+    requested: bool,
+    why: String,
+}
+
+#[derive(Debug, Serialize)]
+struct Report {
+    ok: bool,
+    pr: u64,
+    copilot: Verdict,
+    coderabbit: Verdict,
+}
+
+fn asked(why: impl Into<String>) -> Verdict {
+    Verdict {
+        requested: true,
+        why: why.into(),
+    }
+}
+
+fn skipped(why: impl Into<String>) -> Verdict {
+    Verdict {
+        requested: false,
+        why: why.into(),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Repo {
+    configured: bool,
+    drafts: bool,
+    pending: SignedDuration,
+}
+
+fn call(gh: &dyn Gh, args: &[&str]) -> Reply {
+    gh.run(&args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>())
+}
+
+fn why_failed(reply: &Reply) -> String {
+    [&reply.stderr, &reply.stdout]
+        .into_iter()
+        .find_map(|text| text.lines().next())
+        .map_or_else(|| format!("exit {}", reply.code), str::to_owned)
+}
+
+fn text<'a>(node: &'a Value, pointer: &str) -> &'a str {
+    node.pointer(pointer).and_then(Value::as_str).unwrap_or("")
+}
+
+fn list<'a>(node: &'a Value, key: &str) -> &'a [Value] {
+    node.get(key)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+fn by(node: &Value, who: &str) -> bool {
+    text(node, "/author/login").to_ascii_lowercase().contains(who)
+}
+
+fn copilot_events(gh: &dyn Gh, target: &Target) -> Result<bool, String> {
+    let path = format!("repos/{}/issues/{}/timeline", target.slug, target.pr);
+    let reply = call(
+        gh,
+        &[
+            "api",
+            "--paginate",
+            &path,
+            "--jq",
+            ".[] | select(.event == \"review_requested\") | .requested_reviewer.login",
+        ],
+    );
+
+    if reply.code != 0 {
+        return Err(why_failed(&reply));
+    }
+
+    Ok(reply.stdout.to_ascii_lowercase().contains("copilot"))
+}
+
+fn copilot_seen(view: &Value) -> Option<&'static str> {
+    if list(view, "reviews").iter().any(|node| by(node, "copilot")) {
+        return Some("already reviewed");
+    }
+    let waiting = list(view, "reviewRequests").iter().any(|node| {
+        text(node, "/login").to_ascii_lowercase().contains("copilot")
+    });
+
+    waiting.then_some("already requested")
+}
+
+fn refused_copilot(reply: &Reply) -> Verdict {
+    let said = format!("{} {}", reply.stdout, reply.stderr);
+
+    if said.contains("404") || said.contains("may only be requested from collaborators") {
+        return skipped("Copilot review is not enabled for this repo");
+    }
+
+    skipped(format!("request failed: {}", why_failed(reply)))
+}
+
+fn post_copilot(gh: &dyn Gh, target: &Target) -> Verdict {
+    let path = format!(
+        "repos/{}/pulls/{}/requested_reviewers",
+        target.slug, target.pr
+    );
+    let field = format!("reviewers[]={COPILOT_BOT}");
+    let reply = call(gh, &["api", "-X", "POST", &path, "-f", &field]);
+
+    if reply.code != 0 {
+        return refused_copilot(&reply);
+    }
+    match copilot_events(gh, target) {
+        Ok(false) => asked("requested, but the timeline shows no request: the quota may be spent"),
+        _ => asked("requested"),
+    }
+}
+
+fn copilot(gh: &dyn Gh, target: &Target, view: &Value) -> Verdict {
+    if let Some(why) = copilot_seen(view) {
+        return skipped(why);
+    }
+    match copilot_events(gh, target) {
+        Ok(true) => skipped("already requested"),
+        Ok(false) => post_copilot(gh, target),
+        Err(why) => skipped(format!("timeline not read, so not requested: {why}")),
+    }
+}
+
+fn comments(view: &Value) -> Vec<(&str, &str)> {
+    let mut found: Vec<(&str, &str)> = list(view, "comments")
+        .iter()
+        .filter(|node| by(node, "coderabbit"))
+        .map(|node| (text(node, "/body"), text(node, "/createdAt")))
+        .collect();
+
+    found.sort_by_key(|(_, at)| *at);
+    found
+}
+
+fn rabbit_check(checks: &[Value]) -> Option<&Value> {
+    checks.iter().find(|node| {
+        text(node, "/name")
+            .to_ascii_lowercase()
+            .contains("coderabbit")
+    })
+}
+
+struct Signals<'a> {
+    comments: Vec<(&'a str, &'a str)>,
+    reviewed: bool,
+    check: Option<&'a Value>,
+}
+
+impl<'a> Signals<'a> {
+    fn of(view: &'a Value, checks: &'a [Value]) -> Self {
+        Self {
+            comments: comments(view),
+            reviewed: list(view, "reviews")
+                .iter()
+                .any(|node| by(node, "coderabbit")),
+            check: rabbit_check(checks),
+        }
+    }
+
+    const fn present(&self) -> bool {
+        self.reviewed || self.check.is_some() || !self.comments.is_empty()
+    }
+
+    fn description(&self) -> String {
+        self.check
+            .map(|node| text(node, "/description").to_ascii_lowercase())
+            .unwrap_or_default()
+    }
+
+    fn state(&self, now: Timestamp, pending: SignedDuration) -> CodeRabbitState {
+        let rows: Vec<RabbitComment<'_>> = self
+            .comments
+            .iter()
+            .map(|&(body, created_at)| RabbitComment { body, created_at })
+            .collect();
+        let reviews: Vec<RabbitReview<'_>> = Vec::new();
+        let check = self.check.map(|node| RabbitCheck {
+            status: "",
+            conclusion: "",
+            state: text(node, "/state"),
+            started_at: text(node, "/startedAt"),
+        });
+
+        classify(
+            &RabbitSignals {
+                comments: &rows,
+                reviews: &reviews,
+                check,
+            },
+            now,
+            pending,
+        )
+    }
+
+    fn skip_notice(&self) -> bool {
+        self.comments.iter().any(|(body, _)| {
+            let body = body.to_ascii_lowercase();
+
+            body.contains("review skipped") && !body.contains("draft")
+        })
+    }
+}
+
+fn blocked(signals: &Signals<'_>, now: Timestamp, pending: SignedDuration) -> Option<&'static str> {
+    let described = signals.description();
+
+    if described.contains("rate limit") {
+        return Some("out of quota");
+    }
+    if described.contains("paused") {
+        return Some("reviews are paused");
+    }
+    match signals.state(now, pending) {
+        CodeRabbitState::RateLimited { .. } => Some("out of quota"),
+        CodeRabbitState::Paused => Some("reviews are paused"),
+        CodeRabbitState::Failed => Some("the review failed"),
+        CodeRabbitState::Pending => Some("its check is still running"),
+        CodeRabbitState::Reviewed { .. } if !described.contains("skipped") => {
+            Some("already reviewed")
+        }
+        _ => signals.skip_notice().then_some("it skipped the review"),
+    }
+}
+
+fn already(view: &Value, signals: &Signals<'_>) -> Option<&'static str> {
+    if signals.reviewed {
+        return Some("already reviewed");
+    }
+    let asked = list(view, "comments")
+        .iter()
+        .any(|node| !by(node, "coderabbit") && text(node, "/body").contains(ASK));
+
+    asked.then_some("already requested")
+}
+
+fn ineligible(view: &Value, repo: Repo, signals: &Signals<'_>) -> Option<&'static str> {
+    if !repo.configured && !signals.present() {
+        return Some("the repo shows no CodeRabbit config, comment or check");
+    }
+    if let Some(why) = already(view, signals) {
+        return Some(why);
+    }
+    if view.get("isDraft").and_then(Value::as_bool) != Some(true) {
+        return Some("a ready PR is reviewed without asking");
+    }
+
+    repo.drafts
+        .then_some("its config reviews drafts without asking")
+}
+
+fn coderabbit(
+    gh: &dyn Gh,
+    target: &Target,
+    view: &Value,
+    repo: Repo,
+    now: Timestamp,
+) -> Verdict {
+    let pr = target.pr.to_string();
+    let found = call(
+        gh,
+        &[
+            "pr",
+            "checks",
+            &pr,
+            "-R",
+            &target.slug,
+            "--json",
+            "name,state,description,startedAt",
+        ],
+    );
+    let checks: Vec<Value> = serde_json::from_str(&found.stdout).unwrap_or_default();
+    let signals = Signals::of(view, &checks);
+
+    if let Some(why) =
+        ineligible(view, repo, &signals).or_else(|| blocked(&signals, now, repo.pending))
+    {
+        return skipped(why);
+    }
+    let reply = call(
+        gh,
+        &["pr", "comment", &pr, "-R", &target.slug, "--body", ASK],
+    );
+
+    if reply.code == 0 {
+        asked("commented on the draft")
+    } else {
+        skipped(format!("comment failed: {}", why_failed(&reply)))
+    }
+}
+
+fn report(gh: &dyn Gh, target: &Target, repo: Repo, now: Timestamp) -> Result<Report, String> {
+    let pr = target.pr.to_string();
+    let reply = call(
+        gh,
+        &[
+            "pr",
+            "view",
+            &pr,
+            "-R",
+            &target.slug,
+            "--json",
+            "isDraft,comments,reviews,reviewRequests",
+        ],
+    );
+
+    if reply.code != 0 {
+        return Err(format!("PR #{pr} not read: {}", why_failed(&reply)));
+    }
+    let view: Value = serde_json::from_str(&reply.stdout)
+        .map_err(|fault| format!("PR #{pr} not read: {fault}"))?;
+
+    Ok(Report {
+        ok: true,
+        pr: target.pr,
+        copilot: copilot(gh, target, &view),
+        coderabbit: coderabbit(gh, target, &view, repo, now),
+    })
+}
+
+fn drafts_reviewed(dir: &Path) -> Result<Option<bool>, String> {
+    for name in [".coderabbit.yaml", ".coderabbit.yml"] {
+        let file = dir.join(name);
+        let Ok(body) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let parsed = ob_cli::parse_yaml(&body, &file.display().to_string())
+            .map_err(|fault| fault.to_string())?;
+        let drafts = parsed
+            .pointer("/reviews/auto_review/drafts")
+            .and_then(Value::as_bool);
+
+        return Ok(Some(drafts == Some(true)));
+    }
+
+    Ok(None)
+}
+
+fn pending_of(env: &Env, target: &Target) -> Option<SignedDuration> {
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+    let repo = ob_cli::env::repo_of(&env.root, &target.dir);
+    let config = ob_config::load_config_file(
+        &target.dir.join("overbridge.yml"),
+        repo.as_deref(),
+        &layers,
+        target.slug.split('/').next(),
+    )
+    .ok()?;
+    let seconds = config
+        .pointer("/review/coderabbit/pending-seconds")
+        .and_then(Value::as_i64)?;
+
+    Some(SignedDuration::from_secs(seconds))
+}
+
+fn repo_of_target(env: &Env, target: &Target) -> Result<Repo, String> {
+    let drafts = drafts_reviewed(&target.dir)?;
+
+    Ok(Repo {
+        configured: drafts.is_some(),
+        drafts: drafts == Some(true),
+        pending: pending_of(env, target).unwrap_or(DEFAULT_PENDING),
+    })
+}
+
+fn answer(env: &Env, git: &dyn Git, args: &[&str], now: Timestamp) -> Result<Report, String> {
+    let flags = parse_flags(args, &[]).map_err(|Refusal(message)| message)?;
+    let target = resolve(env, git, &flags).map_err(|Refusal(message)| message)?;
+    let repo = repo_of_target(env, &target)?;
+    let gh = GhProc {
+        cwd: &target.dir,
+        limit: LIMIT,
+    };
+
+    report(&gh, &target, repo, now)
+}
+
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn Git,
+    server: &dyn Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
+    let done = answer(env, git, args, Timestamp::now()).and_then(|report| {
+        if report.copilot.requested || report.coderabbit.requested {
+            let ws = env.name.as_deref().unwrap_or_default();
+            let path = format!("/gh/invalidate?ws={ws}&numbers={}", report.pr);
+
+            drop(server.post(&path, ""));
+        }
+        serde_json::to_string(&report).map_err(|fault| fault.to_string())
+    });
+    let written = match &done {
+        Ok(line) => writeln!(io.out, "{line}"),
+        Err(why) => writeln!(io.err, "overbridge: {why}"),
+    };
+
+    Exit::Code(i32::from(done.is_err() || written.is_err()))
+}
+
+#[cfg(test)]
+mod tests;

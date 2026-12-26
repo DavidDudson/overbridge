@@ -717,6 +717,7 @@ fn every_route_has_a_golden_case() {
             // `pr receipts` is pinned by the unit tests in src/pr_receipts/tests.rs
             "receipts",
             "body",
+            "request-reviews",
             "page",
             // `item view|from-branch|branch|assigned|brief` replay tests/golden/item in src/item/tests.rs;
             // `item create|edit|close` are pinned command by command in src/item/write_tests.rs

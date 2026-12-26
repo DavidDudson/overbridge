@@ -1328,6 +1328,32 @@
     {
       "positionals": [
         {
+          "name": "repo",
+          "description": "Repo in this workspace",
+          "required": false,
+          "example": "app"
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "Another layer's PR number (default: the claimed PR)",
+          "type": "number",
+          "example": 7
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "pr_request_reviews",
+      "cli": [
+        "pr",
+        "request-reviews"
+      ],
+      "description": "Ask Copilot, and CodeRabbit on a draft it has not answered, to review the PR, never twice; returns what was requested or why not."
+    },
+    {
+      "positionals": [
+        {
           "name": "manifest",
           "description": "Path to the plan JSON manifest",
           "required": true,
