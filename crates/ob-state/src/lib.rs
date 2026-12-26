@@ -18,6 +18,7 @@ pub mod natural;
 mod progress;
 mod registry;
 mod step;
+mod steps;
 
 pub use adapt::{
     AgentFacts, CheckFacts, Derived, Facts, Marks, PhaseFacts, PrFacts, WatchFacts, derive, replay,
@@ -47,3 +48,7 @@ pub use progress::{
 };
 pub use registry::{Class, Override, Registry, Row};
 pub use step::{Illegal, Region, step};
+pub use steps::{
+    BenchmarkFacts, EndMark, Evidence, KindWords, ReceiptFacts, ShipFacts, Step, StepFacts,
+    StepKey, StepRecord, StepState, Steps, UserReview, WorkKind, steps_of,
+};

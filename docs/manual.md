@@ -1900,6 +1900,18 @@ The format is versioned and documented in [docs/stats-export.md](stats-export.md
 - `overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title t] [file|-]`: register content that has no file of its own (the `ship-pr` skill registers each PR body). A title with no heading in the text is added as one.
 - `overbridge artifacts viewer [--ws name | --all]`: the overlay a sidebar's `A` opens: a list on the left, the chosen artifact rendered on the right. `j/k`, space/`b` and the wheel scroll, `n/p` pick another, `w` flips between this workspace and all of them, `r` refreshes, `q` closes. On an orchestration tab `A` opens it over every workspace.
 
+### Workspace steps
+
+Each workspace's step list follows the kind of its item: spike, performance, bug or feature, read from the item's labels and
+the type of its title (`perf(x): …`). A spike ends at its posted outcome and filed follow-ups; a performance item owes a
+before and an after benchmark. The root `config.yml` adds more words per kind:
+
+```yaml
+state:
+  kinds:
+    - { kind: performance, words: [speed] }
+```
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with:
