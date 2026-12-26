@@ -1371,6 +1371,7 @@ impl Shell {
         if listed {
             self.running.follow();
         }
+        let used = *key == ViewKey::AppsUsage && self.running.model.apply_usage(body);
         let changed = self.apps.apply(key, body);
         let focused = self.controller.workspaces().focused();
         let headed = *key == ViewKey::Procs
@@ -1387,7 +1388,7 @@ impl Shell {
             self.read_view(ViewKey::Procs, cx);
         }
 
-        changed || counted || headed || listed
+        changed || counted || headed || listed || used
     }
 
     fn running_area(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
@@ -2214,6 +2215,12 @@ impl Shell {
             Event::Read(ViewKey::Worklist, body) => {
                 self.tab_read(&ViewKey::Worklist, body.clone(), cx);
                 return Some(Event::Read(ViewKey::Worklist, body));
+            }
+            Event::Stale(key) => {
+                if self.open_tab() == Some(Tab::Running) {
+                    self.read_view(key, cx);
+                }
+                false
             }
             other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };

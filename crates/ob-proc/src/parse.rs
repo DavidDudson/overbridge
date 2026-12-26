@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{EnvProc, GroupProc, Proc, ProcInfo};
+use crate::model::{EnvProc, GroupProc, GroupSample, Proc, ProcInfo};
 
 const CLOCK_TICKS: f64 = 100.0;
 
@@ -352,6 +352,38 @@ pub fn proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<Proc
         env,
         cwd: None,
         proc_state,
+    })
+}
+
+#[must_use]
+pub fn group_sample_line(line: &str) -> Option<GroupSample> {
+    let mut words = line.split_whitespace();
+    let (id, group, state) = (words.next()?, words.next()?, words.next()?);
+    let (rss, time) = (words.next()?, words.next()?);
+    if words.next().is_some() || state.starts_with('Z') {
+        return None;
+    }
+    Some(GroupSample {
+        pid: id.parse().ok()?,
+        pgid: group.parse().ok()?,
+        rss_kb: rss.parse().ok()?,
+        cpu_seconds: cpu_time(time)?,
+    })
+}
+
+#[must_use]
+pub fn group_sample_stat(pid: u32, stat: &str, page_kb: u64) -> Option<GroupSample> {
+    let group = group_stat(stat)?;
+    if group.state.starts_with('Z') {
+        return None;
+    }
+    let (_, fields) = stat_fields(stat)?;
+    let pages: u64 = fields.get(21)?.parse().ok()?;
+    Some(GroupSample {
+        pid,
+        pgid: group.pgid,
+        rss_kb: pages.saturating_mul(page_kb),
+        cpu_seconds: group.cpu_seconds,
     })
 }
 

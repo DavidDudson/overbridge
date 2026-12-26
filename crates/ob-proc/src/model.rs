@@ -19,6 +19,14 @@ pub struct GroupProc {
     pub cpu_seconds: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroupSample {
+    pub pid: u32,
+    pub pgid: u32,
+    pub rss_kb: u64,
+    pub cpu_seconds: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnvProc {
     pub pid: u32,

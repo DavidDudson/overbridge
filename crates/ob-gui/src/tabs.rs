@@ -68,7 +68,7 @@ impl Tab {
             Self::Work => vec![ViewKey::Worklist, ViewKey::Bindings],
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
-            Self::Running => vec![ViewKey::Apps],
+            Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
             Self::Perf | Self::Orchestrator => Vec::new(),
         }
     }
@@ -157,6 +157,7 @@ impl Tabs {
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Sidebar
             | ViewKey::Apps
+            | ViewKey::AppsUsage
             | ViewKey::Agent(_)
             | ViewKey::Top(_)
             | ViewKey::Turns(_)

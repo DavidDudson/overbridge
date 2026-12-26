@@ -1,0 +1,11 @@
+{
+  "rows": [
+    {
+      "workspace": "w1",
+      "repo": "web",
+      "id": "site",
+      "memoryKb": 2048,
+      "upSeconds": 600
+    }
+  ]
+}

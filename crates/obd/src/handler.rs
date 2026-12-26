@@ -12,6 +12,7 @@ use tokio::sync::Notify;
 
 use crate::action_run::ActionHandle;
 use crate::analytics_run::{AnalyticsHandle, ROUTE as ANALYTICS};
+use crate::apps_usage::UsageLease;
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
 use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
@@ -73,6 +74,7 @@ pub struct Core {
     top: OnceLock<TopHandle>,
     perf: OnceLock<PerfHandle>,
     usage: UsageStore,
+    apps_usage: UsageLease,
     worklist_store: WorklistStore,
     prlists: PrListStore,
     machine: Arc<MachineStore>,
@@ -130,6 +132,7 @@ impl Core {
             top: OnceLock::new(),
             perf: OnceLock::new(),
             usage: UsageStore::default(),
+            apps_usage: UsageLease::default(),
             worklist_store: WorklistStore::default(),
             prlists: PrListStore::default(),
             machine: Arc::default(),
@@ -288,6 +291,11 @@ impl Core {
     #[must_use]
     pub(crate) fn top(&self) -> Option<&TopHandle> {
         self.top.get()
+    }
+
+    #[must_use]
+    pub(crate) const fn apps_usage(&self) -> &UsageLease {
+        &self.apps_usage
     }
 
     #[must_use]
