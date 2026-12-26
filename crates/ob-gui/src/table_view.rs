@@ -3,7 +3,8 @@ use std::rc::Rc;
 use crate::controls::clickable::Clickable as _;
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, point, px, rgb,
+    SharedString, StatefulInteractiveElement as _, Styled, UniformListScrollHandle, Window, div,
+    point, px, rgb, uniform_list,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -33,6 +34,7 @@ fn cell(kind: Kind) -> gpui::Div {
 #[derive(Default)]
 pub(crate) struct Scrolls {
     pub(crate) rows: ScrollHandle,
+    pub(crate) list: UniformListScrollHandle,
     pub(crate) columns: ScrollHandle,
 }
 
@@ -61,13 +63,13 @@ pub(crate) fn reveal_column(scroll: &ScrollHandle, columns: &[Column], at: usize
     scroll.set_offset(point(px(-panned), offset.y));
 }
 
-fn one_axis(mut scrolled: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+fn one_axis<E: Styled>(mut scrolled: E) -> E {
     scrolled.style().restrict_scroll_to_axis = Some(true);
     scrolled
 }
 
 pub(crate) fn table(
-    table: &Table,
+    table: &Rc<Table>,
     theme: &Theme,
     scrolls: &Scrolls,
     on_column: impl Fn(usize, &mut Window, &mut App) + 'static,
@@ -92,31 +94,44 @@ pub(crate) fn table(
                 .on_click(move |_, window, cx| on_column(at, window, cx))
                 .child(heading(*column, at, table))
         }));
-    let rows = table.rows.iter().enumerate().map(|(at, row)| {
-        let on_row = Rc::clone(&on_row);
-        let id = row.id.clone();
-        let selected = table.selected == Some(at);
-        let fill = paint(if selected {
-            Token::Selected
-        } else {
-            Token::Deck
-        });
-        div()
-            .id(SharedString::from(format!("table-row-{}", row.id)))
-            .flex()
-            .flex_none()
-            .h(px(f32::from(size::ROW)))
-            .items_center()
-            .bg(fill)
-            .clickable_unless(selected, theme)
-            .on_click(move |_, window, cx| on_row(&id, window, cx))
-            .children(row.cells.iter().zip(&table.columns).map(|(value, column)| {
-                cell(column.kind)
-                    .whitespace_nowrap()
-                    .text_color(paint(value.token))
-                    .child(value.text.clone())
-            }))
-    });
+    let columns = table.columns.clone();
+    let fills = (paint(Token::Deck), paint(Token::Selected));
+    let theme = theme.clone();
+    let shown = Rc::clone(table);
+    let rows = uniform_list("table-rows", table.rows.len(), move |range, _, _| {
+        shown
+            .rows
+            .iter()
+            .enumerate()
+            .skip(range.start)
+            .take(range.len())
+            .map(|(at, row)| {
+                let on_row = Rc::clone(&on_row);
+                let id = row.id.clone();
+                let selected = shown.selected == Some(at);
+                div()
+                    .id(SharedString::from(format!("table-row-{}", row.id)))
+                    .debug_selector(|| format!("table-row-{at}"))
+                    .flex()
+                    .flex_none()
+                    .w_full()
+                    .h(px(f32::from(size::ROW)))
+                    .items_center()
+                    .bg(if selected { fills.1 } else { fills.0 })
+                    .clickable_unless(selected, &theme)
+                    .on_click(move |_, window, cx| on_row(&id, window, cx))
+                    .children(row.cells.iter().zip(&columns).map(|(value, column)| {
+                        cell(column.kind)
+                            .whitespace_nowrap()
+                            .text_color(rgb(theme.color(value.token).hex()))
+                            .child(value.text.clone())
+                    }))
+            })
+            .collect()
+    })
+    .flex_1()
+    .min_h_0()
+    .track_scroll(&scrolls.list);
 
     let body = div()
         .flex()
@@ -124,17 +139,7 @@ pub(crate) fn table(
         .size_full()
         .min_w(px(min_width(&table.columns)))
         .child(head)
-        .child(one_axis(
-            div()
-                .id("table-rows")
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&scrolls.rows)
-                .children(rows),
-        ));
+        .child(one_axis(rows));
 
     one_axis(
         div()
@@ -151,7 +156,40 @@ pub(crate) fn table(
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Context, IntoElement, Render, TestAppContext};
+    use ob_gui_views::{TableRow, TableState};
+
     use super::*;
+
+    struct Host(Rc<Table>, Scrolls);
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+            div().flex().flex_col().h(px(200.0)).child(table(
+                &self.0,
+                &Theme::darcula(),
+                &self.1,
+                |_, _, _| {},
+                |_, _, _| {},
+            ))
+        }
+    }
+
+    #[gpui::test]
+    fn only_the_rows_in_view_are_built(cx: &mut TestAppContext) {
+        let rows = (0..500)
+            .map(|at| TableRow {
+                id: at.to_string(),
+                cells: Vec::new(),
+            })
+            .collect();
+        let shown = Rc::new(TableState::default().table(&[], rows));
+        let (_, cx) = cx.add_window_view(|_, _| Host(shown, Scrolls::default()));
+
+        let built = ["table-row-0", "table-row-499"].map(|row| cx.debug_bounds(row).is_some());
+
+        assert_eq!(built, [true, false]);
+    }
 
     #[test]
     fn a_column_off_either_edge_is_panned_into_view() {

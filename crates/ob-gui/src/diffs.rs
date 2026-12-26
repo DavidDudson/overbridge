@@ -488,6 +488,7 @@ pub(crate) fn pane_config() -> DiffConfig {
         font_family: crate::fonts::MONO.into(),
         font_size: f32::from(text::CODE.size),
         row_height: text::CODE.line_height,
+        number_width: 56.0,
         ligatures: true,
         ..DiffConfig::default()
     }
@@ -768,9 +769,10 @@ mod tests {
                 config.font_family.as_ref(),
                 config.font_size,
                 config.row_height,
+                config.number_width,
                 config.ligatures
             ),
-            ("Fira Code", 13.0, 20, true)
+            ("Fira Code", 16.0, 24, 56.0, true)
         );
     }
 

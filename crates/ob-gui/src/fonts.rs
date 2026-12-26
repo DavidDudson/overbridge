@@ -6,14 +6,14 @@ use std::borrow::Cow;
 use gpui::{FontWeight, Styled, TextSystem, px};
 use ob_gui_api::metrics::{Family, TextStyle};
 
-pub(crate) const UI: &str = "Inter";
+pub(crate) const UI: &str = "IBM Plex Sans";
 /// The terminal and diff panes.
 pub(crate) const MONO: &str = "Fira Code";
 
 const FACES: [&[u8]; 6] = [
-    include_bytes!("../assets/fonts/Inter-Regular.ttf"),
-    include_bytes!("../assets/fonts/Inter-Medium.ttf"),
-    include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf"),
+    include_bytes!("../assets/fonts/IBMPlexSans-Medium.ttf"),
+    include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf"),
     include_bytes!("../assets/fonts/FiraCode-Regular.ttf"),
     include_bytes!("../assets/fonts/FiraCode-Medium.ttf"),
     include_bytes!("../assets/fonts/FiraCode-SemiBold.ttf"),

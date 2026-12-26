@@ -2,7 +2,7 @@
 
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{
-    Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle,
+    MAX_ROWS, Perf, PerfCall, PerfCheckGroup, PerfCommand, PerfCompaction, PerfCost, PerfCycle,
     PerfDashboard, PerfDenial, PerfError, PerfErrorOp, PerfHour, PerfHuman, PerfIdle, PerfLimit,
     PerfLimits, PerfMachine, PerfPr, PerfPressure, PerfProc, PerfProcGroup, PerfReclaim, PerfRepo,
     PerfRepoGroup, PerfSkill, PerfStage, PerfStat, PerfSubagent, PerfSubagents, PerfSummary,
@@ -59,6 +59,11 @@ fn opt(value: Option<f64>) -> Option<Figure> {
 
 fn all<Row, Out>(rows: &[Row], make: impl Fn(&Row) -> Out) -> Vec<Out> {
     rows.iter().map(make).collect()
+}
+
+/// The first rows in the ranking, so a reply stays under the window's size limit.
+fn capped<Row, Out>(rows: &[Row], make: impl Fn(&Row) -> Out) -> Vec<Out> {
+    rows.iter().take(MAX_ROWS).map(make).collect()
 }
 
 fn tally((name, found): &(String, Tally)) -> PerfTally {
@@ -533,16 +538,16 @@ pub fn perf_of(window: &str, views: &Views, problem: Option<String>) -> Perf {
             &list_sessions(&data.workspaces, Some(WORKSPACE_DEFAULT)),
             workspace,
         ),
-        repos: all(&list_repos(&data.repos, Some(REPO_DEFAULT)), repo),
-        commands: all(
+        repos: capped(&list_repos(&data.repos, Some(REPO_DEFAULT)), repo),
+        commands: capped(
             &list_commands(&data.commands, CommandSource::All, None),
             command,
         ),
-        denials: all(&list_denials(&data.denials, None), denial),
-        usage: all(&list_usage(&data.usage, None), usage),
+        denials: capped(&list_denials(&data.denials, None), denial),
+        usage: capped(&list_usage(&data.usage, None), usage),
         limits: data.limits.map(limits),
         machine: data.machine.as_ref().map(machine),
-        errors: all(&list_errors(&data.errors, None), error),
+        errors: capped(&list_errors(&data.errors, None), error),
         calls: data.calls.iter().map(call).collect(),
         window: window.to_owned(),
     }
