@@ -1,5 +1,6 @@
 //! Recents show before typing, the first result is selected, and a query nothing matches offers to start a thread with it.
 
+use gpui::prelude::FluentBuilder as _;
 use std::ops::Range;
 
 use gpui::{
@@ -202,7 +203,9 @@ fn item(row: &Row, query: &str, theme: &Theme) -> CommandItem {
     CommandItem::new()
         .label(label)
         .disabled(disabled)
-        .child(move |_, _| content(&row, &query, &theme))
+        .child(move |_, _| {
+            content(&row, &query, &theme).when(!disabled, gpui::Styled::cursor_pointer)
+        })
 }
 
 pub(crate) struct CommandPalette {

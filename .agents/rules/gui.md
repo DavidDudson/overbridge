@@ -24,6 +24,7 @@ paths:
 - Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
 - Take colours from a `Theme` token, never a literal: `repo_guards.rs` fails on one outside `theme.rs`. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 text, statuses, diffs and terminal text; 3:1 outlines, the prompt mark, syntax, ANSI) on its surface.
 - Pick a token by its job (its doc in `theme.rs`). Draw every background `deck`, `hull` only under the pointer, and divide panes with `line`.
+- Give every clickable element `clickable` or `clickable_unless` (`crates/ob-gui/src/controls/clickable.rs`), and no other element a pointer cursor or a hover fill.
 - Take type, size, radius, spacing and motion values from `ob_gui_api::metrics`, and add a new one there. Set ligatures by surface: on in the diff and editor, off in the window root, terminal, tool output and approvals. Draw state changes at once; only the running glyph and a focused terminal cursor move.
 - Keep `crates/ob-gui-api/src/keys.rs` in step with `crates/ob-life/src/keys.rs`. A test fails on one key bound to two actions.
 - Keep the window's workspace chords as tmux's (`crates/ob-mux/src/conf.rs`). Alt-1..9 and Alt-comma / Alt-period reach every workspace in list order, opening its tab. Iceboxed cards take no number. Alt-[ and Alt-] cycle opened tabs only.

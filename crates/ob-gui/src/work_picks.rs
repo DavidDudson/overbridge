@@ -9,6 +9,7 @@ use ob_gui_api::{Theme, Token};
 use ob_gui_views::Picks;
 
 use crate::controls::button::Button;
+use crate::controls::clickable::Clickable as _;
 
 pub(crate) struct PickActions<O, S> {
     pub(crate) open: O,
@@ -58,9 +59,8 @@ pub(crate) fn work_picks(
             .w(relative(0.3))
             .flex_none()
             .truncate()
-            .cursor_pointer()
+            .clickable(theme)
             .text_color(paint(Token::InkBright))
-            .hover(|style| style.bg(paint(Token::Hull)))
             .on_click(move |_, window, cx| open(&key, window, cx))
             .child(pick.title);
         let buttons = pick.start.into_iter().map(|offer| {

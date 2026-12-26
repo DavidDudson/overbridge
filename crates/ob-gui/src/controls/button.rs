@@ -1,3 +1,4 @@
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, ElementId, FocusHandle, FontWeight, IntoElement, ParentElement as _,
     RenderOnce, SharedString, Styled as _, Window, div, px,
@@ -222,6 +223,7 @@ impl RenderOnce for Button {
             .rounded(px(f32::from(radius::CONTROL)))
             .border_1()
             .border_color(colour(look.border))
+            .when(!self.disabled, gpui::Styled::cursor_pointer)
             .bg(colour(look.fill))
             .text_color(label)
             .child(content);

@@ -12,6 +12,7 @@ use ob_proto::gui::Restore;
 use ob_state::Block;
 
 use crate::card_menu::{choices, pull_request};
+use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
 use crate::count_badge::count_badge;
 use crate::fonts::Typeset as _;
@@ -120,7 +121,6 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
     } else {
         Lucide::ChevronRight
     };
-    let hull = ink(theme, Token::Hull);
     let tail = if head.open {
         div()
             .text_color(ink(theme, Token::InkMuted))
@@ -146,7 +146,7 @@ pub(crate) fn head(head: &Head<'_>, theme: &Theme) -> gpui::Stateful<gpui::Div> 
         .py(px(f32::from(space::S4)))
         .rounded(px(f32::from(radius::PANE)))
         .bg(ink(theme, Token::Deck))
-        .hover(move |style| style.bg(hull))
+        .clickable(theme)
         .child(
             Icon::new(chevron)
                 .with_size(px(f32::from(size::ICON)))

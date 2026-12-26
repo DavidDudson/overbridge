@@ -13,6 +13,7 @@ use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 
@@ -252,9 +253,11 @@ impl ToolCall {
             .child(count(Token::StatusDone, format!("+{added}")))
             .child(count(Token::StatusFailed, format!("\u{2212}{removed}")))
             .when_some(on_diff, |button, handler| {
+                let hover = paint(&self.theme, Some(Token::Hull));
                 button
                     .tab_index(0)
-                    .hover(move |style| style.border_color(edge))
+                    .cursor_pointer()
+                    .hover(move |style| style.border_color(edge).bg(hover))
                     .focus_visible(move |style| style.border_color(focus))
                     .on_click(move |event, window, cx| {
                         cx.stop_propagation();
@@ -298,7 +301,6 @@ impl ToolCall {
                     .truncate()
                     .child(self.argument.clone()),
             );
-        let hull = paint(&self.theme, Some(Token::Hull));
         let ink = paint(&self.theme, Some(self.outcome.look().0));
         let focus = paint(&self.theme, Some(Token::Focus));
         let open = self.outcome.open(self.open);
@@ -311,7 +313,6 @@ impl ToolCall {
             .px(px(f32::from(space::S12)))
             .border_1()
             .border_color(paint(&self.theme, None))
-            .hover(move |style| style.bg(hull))
             .child(
                 self.muted()
                     .flex_none()
@@ -329,7 +330,8 @@ impl ToolCall {
             .children(changed)
             .children(stop)
             .when_some(self.on_toggle.take(), |row, handler| {
-                row.tab_index(0)
+                row.clickable(&self.theme)
+                    .tab_index(0)
                     .focus_visible(move |style| style.border_color(focus))
                     .on_click(move |_, window, cx| handler(!open, window, cx))
             })

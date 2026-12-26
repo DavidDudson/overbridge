@@ -8,6 +8,7 @@ use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
 use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
@@ -56,7 +57,7 @@ fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
             let on_intent = Rc::clone(on_intent);
             let head = ink(Token::InkMuted, label, theme)
                 .id(("running-head", at))
-                .cursor_pointer()
+                .clickable(theme)
                 .on_click(move |_, window, cx| on_intent(Intent::Sort(at), window, cx));
 
             div().child(head)
@@ -187,6 +188,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
         figures.map(|figure| ink(Token::Ink, figure, theme)),
     )
     .id(("running-row", index))
+    .clickable_unless(Some(index) == cursor, theme)
     .on_click(select)
     .bg(paint(
         theme,

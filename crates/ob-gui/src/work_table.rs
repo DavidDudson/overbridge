@@ -10,6 +10,7 @@ use ob_gui_api::metrics::{size, space};
 use ob_gui_api::{Theme, Token};
 use ob_gui_views::{EpicHead, Mark, Span, TableHead, WorkLine, WorkTable};
 
+use crate::controls::clickable::Clickable as _;
 use crate::lines_view;
 use crate::lucide::Lucide;
 
@@ -56,7 +57,7 @@ fn epic_heading(head: &EpicHead, theme: &Theme, fold: OnFold) -> AnyElement {
         .px(px(f32::from(space::S6)))
         .border_b_1()
         .border_color(paint(Token::Line))
-        .hover(|style| style.bg(paint(Token::Hull)))
+        .clickable(theme)
         .on_click(move |_, window, cx| fold(&key, window, cx))
         .child(
             Icon::new(chevron)
@@ -126,7 +127,7 @@ fn head_row(
                     cell(*share)
                         .id(SharedString::from(format!("work-head-{index}")))
                         .text_color(paint(ink))
-                        .hover(|style| style.bg(paint(Token::Hull)))
+                        .clickable(theme)
                         .on_click(move |_, window, cx| sort(id, window, cx))
                         .child(title(head))
                 }),

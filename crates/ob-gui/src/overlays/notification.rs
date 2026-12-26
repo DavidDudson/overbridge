@@ -14,6 +14,7 @@ use ob_gui_api::{Notice, NoticeKind, Notices, Posted, Theme, Token};
 
 use super::surface;
 use crate::controls::button::Button;
+use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
@@ -182,7 +183,7 @@ impl NoticeStack {
             Box::new(on_dismiss),
         )
         .when_some(on_body, |card, on_body| {
-            card.cursor_pointer().on_click(on_body)
+            card.clickable(&self.theme).on_click(on_body)
         })
         .debug_selector(|| "notice".to_owned())
         // A click on a notice reaches nothing under it, so the keyboard stays where it was.

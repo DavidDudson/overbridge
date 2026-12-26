@@ -7,6 +7,7 @@ use ob_gui_api::{Activity, Card, Priority, Theme, Token};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use crate::context_gauge::hot;
+use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
 use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
@@ -297,7 +298,6 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
 
 pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> AnyElement {
     let group = SharedString::from(format!("workspace-card-{ws}"));
-    let hull = ink(theme, Token::Hull);
     let tall = look.ask.is_some();
     let height = if marks.compact {
         size::CARD_COMPACT
@@ -328,9 +328,9 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
                 face.bg(ink(theme, Token::Selected))
             } else {
                 face.bg(ink(theme, Token::Deck))
-                    .hover(move |style| style.bg(hull))
             }
         })
+        .clickable_unless(marks.selected, theme)
         .child(if attaching {
             StatePlate::new(theme, plate).icon(Lucide::Ellipsis)
         } else {
