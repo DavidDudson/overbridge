@@ -179,6 +179,11 @@ impl Folder {
             Kind::Perf => Evidence::Perf {
                 setup: receipt.setup.as_deref().unwrap_or_default(),
                 metrics: &receipt.metrics,
+                chart: receipt
+                    .chart
+                    .as_deref()
+                    .map(|path| self.text(path, MAX_TEXT))
+                    .transpose()?,
             },
             Kind::Screenshot | Kind::Recording => Evidence::Media {
                 before: before

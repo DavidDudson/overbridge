@@ -25,6 +25,7 @@ pub(super) enum Evidence<'doc> {
     Perf {
         setup: &'doc str,
         metrics: &'doc [Metric],
+        chart: Option<String>,
     },
     /// The contents of the files.
     Text {
@@ -112,28 +113,54 @@ fn row(metric: &Metric) -> String {
     )
 }
 
-fn chart(metric: &Metric) -> String {
-    let before = median(&metric.before).unwrap_or_default();
-    let after = median(&metric.after).unwrap_or_default();
-    let top = before.max(after) * 1.1;
+const MIN_CHARTED: usize = 3;
 
-    format!(
-        "```mermaid\nxychart-beta\n  title \"{} ({})\"\n  x-axis [before, after]\n  y-axis 0 --> {}\n  bar [{}, {}]\n```",
-        metric.name,
-        metric.unit,
+fn ratios(metrics: &[Metric]) -> Option<String> {
+    let better = metrics.first()?.better;
+    if metrics.len() < MIN_CHARTED || metrics.iter().any(|metric| metric.better != better) {
+        return None;
+    }
+    let mut bars = metrics
+        .iter()
+        .map(|metric| {
+            let before = median(&metric.before).filter(|before| *before > 0.0)?;
+            let percent = median(&metric.after)? / before * 100.0;
+
+            Some((metric.name.replace('"', "'"), percent))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    bars.sort_by(|left, right| left.1.total_cmp(&right.1));
+
+    let names = bars
+        .iter()
+        .map(|(name, _)| format!("\"{name}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let values = bars
+        .iter()
+        .map(|(_, percent)| number(*percent))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let top = bars.iter().map(|(_, percent)| *percent).fold(100.0, f64::max) * 1.1;
+    let direction = match better {
+        Better::Lower => "lower",
+        Better::Higher => "higher",
+    };
+
+    Some(format!(
+        "```mermaid\nxychart-beta horizontal\n  title \"After as % of before ({direction} is better)\"\n  x-axis [{names}]\n  y-axis 0 --> {}\n  bar [{values}]\n```",
         number(top),
-        number(before),
-        number(after),
-    )
+    ))
 }
 
-fn perf(setup: &str, metrics: &[Metric]) -> String {
+fn perf(setup: &str, metrics: &[Metric], chart: Option<&str>) -> String {
     let rows = metrics.iter().map(row).collect::<Vec<_>>().join("\n");
-    let charts = metrics.iter().map(chart).collect::<Vec<_>>().join("\n\n");
+    let table = format!(
+        "{setup}\n\n| Metric | Target | Before (median) | Before runs | After (median) | After runs | Change |\n| --- | --- | --- | --- | --- | --- | --- |\n{rows}"
+    );
+    let chart = chart.map_or_else(|| ratios(metrics), |own| Some(fenced(own, "mermaid")));
 
-    format!(
-        "{setup}\n\n| Metric | Target | Before (median) | Before runs | After (median) | After runs | Change |\n| --- | --- | --- | --- | --- | --- | --- |\n{rows}\n\n{charts}"
-    )
+    chart.map_or_else(|| table.clone(), |chart| format!("{table}\n\n{chart}"))
 }
 
 /// A fence longer than any run of backticks in `text`.
@@ -170,7 +197,11 @@ fn text(kind: Kind, before: Option<&str>, after: &str) -> String {
 fn section(item: &Section<'_>) -> String {
     let body = match &item.evidence {
         Evidence::Media { before, after } => media(item.title, before.as_ref(), after),
-        Evidence::Perf { setup, metrics } => perf(setup, metrics),
+        Evidence::Perf {
+            setup,
+            metrics,
+            chart,
+        } => perf(setup, metrics, chart.as_deref()),
         Evidence::Text { before, after } => text(item.kind, before.as_deref(), after),
     };
 

@@ -33,7 +33,7 @@ One entry per thing to prove, usually one per acceptance criterion with somethin
 ]}
 ```
 
-The command computes medians, changes, charts and the report: write raw runs, never a table of your own. Put each benchmark run's number in the manifest as the tool printed it.
+The command computes medians, changes, charts and the report: write raw runs, never a table of your own. Before adding a chart anywhere, pick its form from `charts.md`; the default is no chart. Put each benchmark run's number in the manifest as the tool printed it.
 
 ## Capture
 
