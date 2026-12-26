@@ -61,6 +61,7 @@ mod pr_log;
 mod pr_merge;
 mod proposals_host;
 mod rail;
+mod recent;
 mod removal;
 mod removal_view;
 mod requests_host;

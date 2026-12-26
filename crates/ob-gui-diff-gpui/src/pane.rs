@@ -348,6 +348,12 @@ impl DiffPane {
         self.listing.map(|at| at.min(last))
     }
 
+    /// True while it holds a comment or reply that only this pane has.
+    #[must_use]
+    pub fn has_drafts(&self) -> bool {
+        self.writing() || !self.state.comments().items().is_empty()
+    }
+
     #[must_use]
     pub const fn writing(&self) -> bool {
         self.draft.is_some() || self.reply.is_some()
@@ -1677,9 +1683,11 @@ mod tests {
         let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
         press(&mut pane, "n", none);
         press(&mut pane, "j", none);
+        let clean = pane.has_drafts();
         press(&mut pane, "i", none);
         typed(&mut pane, "why");
         press(&mut pane, "enter", none);
+        assert_eq!((clean, pane.has_drafts()), (false, true));
         press(&mut pane, "t", none);
         pane.show(Scope::Uncommitted, vec![file("b.rs", "two")], Vec::new());
         press(&mut pane, "X", ob_gui_api::Modifiers::SHIFT);

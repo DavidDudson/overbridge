@@ -406,6 +406,7 @@ impl Shell {
             .as_ref()
             .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
         terminals.configure(&section, launch.settings.sock.as_deref());
+        let pane_cap = section.pane_cap;
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -457,7 +458,11 @@ impl Shell {
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
-            diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
+            diffs: {
+                let mut diffs = Diffs::new(root.clone(), launch.theme.clone(), daemon.clone());
+                diffs.set_cap(pane_cap);
+                diffs
+            },
             actions: Actions::new(root.clone(), daemon.clone()),
             root,
             daemon,
@@ -790,6 +795,7 @@ impl Shell {
     }
 
     fn load_column(&mut self, cx: &Context<'_, Self>) {
+        self.reopen_evicted_diff();
         let Some(workspace) = self
             .diff_on_screen()
             .filter(|ws| self.placement(ws) == Placement::Column)
@@ -803,6 +809,21 @@ impl Shell {
         self.diff_column.read = Some(workspace.clone());
         self.diffs.ensure(&workspace);
         self.reload_diff(workspace, cx);
+    }
+
+    /// A full pane left open on a workspace whose diff the cap dropped. A failed load is not tried again.
+    fn reopen_evicted_diff(&mut self) {
+        let Some(workspace) = self.diff_on_screen().filter(|workspace| {
+            self.placement(workspace) == Placement::Full
+                && !self.diffs.has(workspace)
+                && self
+                    .diff_error
+                    .as_ref()
+                    .is_none_or(|(failed, _)| failed != workspace)
+        }) else {
+            return;
+        };
+        self.open_diff(&workspace);
     }
 
     fn reload_diff(&mut self, workspace: String, cx: &Context<'_, Self>) {
@@ -949,6 +970,12 @@ impl Shell {
         }
     }
 
+    /// None once the pane is gone or no longer follows.
+    fn follow_source(&mut self, workspace: &str) -> Option<Loader> {
+        let following = self.diffs.get(workspace)?.following();
+        following.then(|| self.diffs.loader(workspace))
+    }
+
     /// As the pane's follow mode says.
     fn set_follow(&mut self, workspace: &str, cx: &Context<'_, Self>) {
         let Some(interval) = self
@@ -965,7 +992,8 @@ impl Shell {
             let mut alive = true;
             while alive {
                 cx.background_executor().timer(interval).await;
-                let source = this.update(cx, |shell, _| shell.diffs.loader(&name)).ok();
+                let source = this.update(cx, |shell, _| shell.follow_source(&name));
+                let source = source.ok().flatten();
                 let loaded = load_task(source, cx).await;
                 alive = show_loaded(&this, &name, loaded, cx);
             }
@@ -2705,10 +2733,32 @@ impl Shell {
             .map_err(|error| format!("bad workspace list: {error}"))?;
         self.tell(notices, cx);
         if changed {
+            self.forget_unlisted();
             cx.notify();
         }
 
         Ok(())
+    }
+
+    /// Drops what is held for a workspace the list no longer names.
+    fn forget_unlisted(&mut self) {
+        let listed: HashSet<String> = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .map(|card| card.ws.clone())
+            .collect();
+        let listed = |workspace: &str| listed.contains(workspace);
+        self.terminals.retain(listed);
+        self.diffs.retain(listed);
+        self.diff_column.retain(listed);
+        self.composers
+            .retain(|workspace, _| workspace == ORCHESTRATOR || listed(workspace));
+        self.shells.retain(|workspace| listed(workspace));
+        self.editors.retain(|workspace, _| listed(workspace));
+        self.follows.retain(|workspace, _| listed(workspace));
+        self.over.back.retain(|workspace, _| listed(workspace));
     }
 
     fn set_list_state(&mut self, state: ListState, cx: &mut Context<'_, Self>) {
@@ -6940,6 +6990,31 @@ mod tests {
         let seen = [clicked(true), clicked(false)];
 
         assert_eq!(seen, [None, Some("work".to_owned())]);
+    }
+
+    #[gpui::test]
+    fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let (shell, cx) = bare_shell(cx);
+
+        let held = shell.update(cx, |shell, cx| {
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            let listed = shell.controller.workspaces().cards()[0].ws.clone();
+            for ws in [listed.as_str(), "gone"] {
+                shell.shells.insert(ws.to_owned());
+                shell.diffs.ensure(ws);
+            }
+            shell.root_composer();
+            shell.forget_unlisted();
+
+            (
+                [listed.as_str(), "gone"]
+                    .map(|ws| (shell.shells.contains(ws), shell.diffs.has(ws))),
+                shell.composers.contains_key(ORCHESTRATOR),
+            )
+        });
+
+        assert_eq!(held, ([(true, true), (false, false)], true));
     }
 
     #[gpui::test]
