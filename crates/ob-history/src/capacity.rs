@@ -92,7 +92,8 @@ fn steady(mut pools: Vec<Pool>, mut next: Pool) -> Vec<Pool> {
     pools
 }
 
-/// The last count before the wait reaches `bound_ms`. A bound never reached does not lower the limit below the cold start.
+/// The last count before the wait reaches `bound_ms`. A bound never reached, or one pool alone, which shows no rise
+/// with the count, does not lower the limit below the cold start.
 fn ceiling(pools: &[Pool], bound_ms: f64) -> usize {
     let good = pools
         .iter()
@@ -103,7 +104,7 @@ fn ceiling(pools: &[Pool], bound_ms: f64) -> usize {
         .and_then(|at| pools.get(at))
         .map(|(count, _)| *count);
 
-    if good < pools.len() {
+    if good < pools.len() && pools.len() > 1 {
         last.unwrap_or(1)
     } else {
         last.unwrap_or(COLD_START).max(COLD_START)
@@ -392,6 +393,7 @@ mod tests {
     #[case::never_slow_keeps_the_highest_count_seen(&[(9, 0), (15, 2)], 15, 15)]
     #[case::little_load_does_not_lower_the_cold_start(&[(1, 0), (3, 0)], 8, 8)]
     #[case::a_slow_count_under_fast_busier_ones_is_noise(&[(1, 40), (8, 0)], 8, 8)]
+    #[case::one_slow_pool_shows_no_rise(&[(17, 33)], 8, 8)]
     #[case::slow_from_the_first_count(&[(2, 45), (3, 60)], 1, 1)]
     fn limits_are_the_last_counts_under_the_wait_bounds(
         #[case] levels: &[(u32, u32)],
@@ -423,7 +425,7 @@ mod tests {
         assert_eq!(
             lines(&compute(&all, NOW)),
             [
-                "app: ideal 1, max 1 (3 half-hour windows)",
+                "app: ideal 8, max 8 (3 half-hour windows)",
                 "  up to 2 workspace(s): wait 40s (3 windows)",
                 "lib: ideal 8, max 8 (3 half-hour windows)",
                 "  up to 2 workspace(s): wait 0ms (3 windows)",
