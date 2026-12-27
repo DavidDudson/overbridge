@@ -63,7 +63,7 @@ pub(crate) fn reveal_column(scroll: &ScrollHandle, columns: &[Column], at: usize
     scroll.set_offset(point(px(-panned), offset.y));
 }
 
-fn one_axis<E: Styled>(mut scrolled: E) -> E {
+pub(crate) fn one_axis<E: Styled>(mut scrolled: E) -> E {
     scrolled.style().restrict_scroll_to_axis = Some(true);
     scrolled
 }

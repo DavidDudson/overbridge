@@ -1,0 +1,94 @@
+//! What the `@checks` screen draws, decided without a toolkit.
+
+use ob_gui_api::Token;
+
+use crate::perf_machine::Graph;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckAct {
+    Top,
+    Up,
+    Down,
+    Bottom,
+    Kill,
+}
+
+impl CheckAct {
+    pub const MOVES: [Self; 4] = [Self::Top, Self::Up, Self::Down, Self::Bottom];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Top => "Top",
+            Self::Up => "Up",
+            Self::Down => "Down",
+            Self::Bottom => "Bottom",
+            Self::Kill => "Kill",
+        }
+    }
+
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Top => "T",
+            Self::Up => "K",
+            Self::Down => "J",
+            Self::Bottom => "B",
+            Self::Kill => "d",
+        }
+    }
+}
+
+/// The buttons a row offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowActs {
+    None,
+    Kill,
+    MoveAndKill,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckTile {
+    pub label: &'static str,
+    pub value: String,
+    pub token: Token,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckHead {
+    pub title: String,
+    pub numeric: bool,
+    /// Whether descending, when the table is sorted by this column.
+    pub sorted: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckLine {
+    pub id: String,
+    pub cells: Vec<String>,
+    pub token: Token,
+    pub selected: bool,
+    pub acts: RowActs,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChecksScreen {
+    pub tabs: [&'static str; 5],
+    pub tab: usize,
+    /// The window picked, on a view that has one.
+    pub window: Option<usize>,
+    /// Each filter's name and whether it applies.
+    pub filters: Vec<(&'static str, bool)>,
+    /// The threshold button's words, on a filter that has one.
+    pub threshold: Option<String>,
+    pub status: String,
+    pub message: String,
+    pub fault: Option<String>,
+    /// The kill that waits for an answer.
+    pub confirming: Option<String>,
+    pub tiles: Vec<CheckTile>,
+    pub graphs: Option<[Graph; 4]>,
+    pub columns: Vec<CheckHead>,
+    pub rows: Vec<CheckLine>,
+    /// Said in place of the rows.
+    pub empty: Option<String>,
+}
