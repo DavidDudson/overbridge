@@ -169,17 +169,14 @@ fn failed_button(repo: &str, url: String, theme: &Theme) -> Div {
     let id = format!("repos-failed-{repo}");
     let selector = id.clone();
 
-    div()
-        .flex_none()
-        .debug_selector(move || selector)
-        .child(
-            Button::new(SharedString::from(id), "Open the failed run", theme).on_click(
-                move |_, _, cx| {
-                    cx.stop_propagation();
-                    cx.open_url(&url);
-                },
-            ),
-        )
+    div().flex_none().debug_selector(move || selector).child(
+        Button::new(SharedString::from(id), "Open the failed run", theme).on_click(
+            move |_, _, cx| {
+                cx.stop_propagation();
+                cx.open_url(&url);
+            },
+        ),
+    )
 }
 
 fn all_row(picked: bool, theme: &Theme, on_pick: &OnPick) -> impl IntoElement + use<> {
@@ -312,9 +309,8 @@ pub(crate) fn screen(
         Some([]) => Some("No repo is registered"),
         Some(_) => None,
     };
-    let said = |value: &'static str| {
-        ink(Token::InkMuted, value, theme).p(px(f32::from(space::S12)))
-    };
+    let said =
+        |value: &'static str| ink(Token::InkMuted, value, theme).p(px(f32::from(space::S12)));
     let list = repos.unwrap_or_default().iter().map(|row| {
         let here = picked == Some(row.repo.as_str());
         list_row(row, count(&row.repo), here, theme, on_pick)

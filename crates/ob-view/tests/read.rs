@@ -538,7 +538,10 @@ fn every_registered_repo_is_listed_and_only_a_fresh_read_passes() -> Res {
     .map_err(|err| err.to_string())?;
     let states = || -> Result<Vec<(Value, Value)>, String> {
         let view = get(&meta, "repos").map_err(|err| err.to_string())?;
-        let rows = field(&view, "repos")?.as_array().cloned().unwrap_or_default();
+        let rows = field(&view, "repos")?
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
 
         Ok(rows
             .iter()
