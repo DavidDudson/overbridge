@@ -5242,6 +5242,7 @@ name = "ob-checkq"
 version = "0.1.0-dev"
 dependencies = [
  "ob-fs",
+ "ob-proc",
  "ob-section",
  "ob-shellview",
  "ob-spawn",

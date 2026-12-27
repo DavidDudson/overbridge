@@ -12,6 +12,8 @@ use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
 use ob_checkq::cgroup::Usage;
+use ob_checkq::run::Compiles;
+use ob_checkq::sccache;
 use ob_proto::history::NxStats;
 
 const DAEMON_ENV: &str = "NX_DAEMON";
@@ -287,6 +289,11 @@ impl Session<'_, '_> {
                 nx_profile::env_value(&self.profile_file()),
             ));
         }
+        let sccache = self.sccache_env(&env);
+        let compiles = sccache
+            .as_ref()
+            .map_or(Compiles::InGroup, |_| Compiles::InServer);
+        env.extend(sccache.into_iter().flatten());
         let view = has_view(self.ctx.parsed);
         let spec = Launch {
             cmd: plan.inv.cmd.clone(),
@@ -297,6 +304,7 @@ impl Session<'_, '_> {
             silent: view,
             keep_output: view,
             usage_report: self.usage_report(),
+            compiles,
             jobs: shared_jobs(
                 plan.caps.job_budget,
                 plan.heavy && uses_cargo(&plan.inv.cmd),
@@ -321,6 +329,26 @@ impl Session<'_, '_> {
         };
 
         (spec, limits)
+    }
+
+    /// The variables that put a cargo run on sccache, when `check-queue.sccache` is on and its server answers.
+    fn sccache_env(&self, env: &[(String, String)]) -> Option<Vec<(String, String)>> {
+        let plan = self.ctx.plan;
+        let var = |key: &str| {
+            let inline = env.iter().rev().find(|(name, _)| name == key);
+
+            inline
+                .map(|(_, value)| value.clone())
+                .or_else(|| (self.ctx.vars)(key))
+        };
+
+        (plan.sccache && uses_cargo(&plan.inv.cmd))
+            .then(|| {
+                let lock = self.ctx.meta.join("sccache.lock");
+
+                sccache::prepare(Some(&plan.inv.cwd), env, &var, &lock)
+            })
+            .flatten()
     }
 
     fn usage_report(&self) -> Option<PathBuf> {

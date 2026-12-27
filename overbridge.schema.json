@@ -391,6 +391,10 @@
           "type": "integer",
           "minimum": 0
         },
+        "sccache": {
+          "description": "Run queued cargo and just checks with sccache (on PATH) as RUSTC_WRAPPER. Its server is started outside the check's scope. build.incremental is left alone. Skipped when the caller sets a rustc wrapper or CARGO_INCREMENTAL, or no server answers. Linux only. Read only from the root config. Default false.",
+          "type": "boolean"
+        },
         "skip-queue-seconds": {
           "description": "A check starts at once, skipping the queue and the CPU and load gates, when the median of its last passing runs (at least 3 of the exact command) is under this long. 0 queues every check. Default 10.",
           "type": "integer",

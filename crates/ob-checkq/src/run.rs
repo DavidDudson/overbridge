@@ -15,6 +15,7 @@ use thiserror::Error;
 
 use crate::cgroup::{self, Scope, Usage};
 use crate::jobserver::{Broker, Jobs};
+use crate::sccache;
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
 use crate::watch::{StopReason, Watchdog, advance, exit_for};
 
@@ -337,6 +338,26 @@ pub struct Launch {
     pub usage_report: Option<PathBuf>,
     /// The job budget the run shares with the other checks.
     pub jobs: Option<Jobs>,
+    pub compiles: Compiles,
+}
+
+/// Where a run's compile work burns CPU, which the stall detector counts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Compiles {
+    /// In the run's own process group.
+    #[default]
+    InGroup,
+    /// Also in the sccache server, outside it.
+    InServer,
+}
+
+fn run_cpu_ms(group: i64, compiles: Compiles) -> u64 {
+    let server = match compiles {
+        Compiles::InGroup => 0,
+        Compiles::InServer => sccache::server_cpu_ms(),
+    };
+
+    group_cpu_ms(group).saturating_add(server)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -543,7 +564,7 @@ pub fn supervise(
             clock(),
             limits.timeout_seconds,
             limits.stall_seconds,
-            || group_cpu_ms(group),
+            || run_cpu_ms(group, spec.compiles),
         );
         if verdict.is_some() {
             kill_group(group, limits.kill_grace_ms);
