@@ -227,15 +227,19 @@ fn advance(
             (&item.claim.ws, &item.claim.repo, &item.id)
                 == (&held.claim.ws, &held.claim.repo, &held.id)
         });
-        let shared = next
+        // a claim not yet visited holds the issue as much as one already in the next ledger
+        let holders = ledger
             .values()
-            .any(|other| (&other.slug, &other.id) == (&held.slug, &held.id));
+            .filter(|other| still_claimed(&other.claim))
+            .chain(next.values());
+        let holder = holding(holders.filter(|other| other.claim != held.claim), held);
         let kept = if off {
             None
         } else if still_claimed(&held.claim) {
             Some(held.clone())
-        } else if shared {
-            None
+        } else if let Some(owned) = holder {
+            // kept while no other holder knows obd added the assignee, so it still comes off
+            (!owned && held.assigned == Some(true) && !held.claim.pr).then(|| held.clone())
         } else {
             let_go(held, now_ms, effects)
         };
@@ -243,6 +247,14 @@ fn advance(
     }
 
     next
+}
+
+/// Whether another entry holds the issue of `held`, and if so whether one of them records the added assignee.
+fn holding<'ledger>(others: impl Iterator<Item = &'ledger Entry>, held: &Entry) -> Option<bool> {
+    others
+        .filter(|other| (&other.slug, &other.id) == (&held.slug, &held.id))
+        .map(|other| other.assigned == Some(true))
+        .reduce(|one, two| one || two)
 }
 
 fn waiting(entry: &Entry, now_ms: u64) -> bool {
@@ -673,9 +685,13 @@ mod tests {
         let held = advance(&both, &claimed, &Ledger::new(), 0, &mut effects);
         effects.calls.clear();
 
-        advance(&both[1..], &claimed[1..], &held, 0, &mut effects);
+        let kept = advance(&both[1..], &claimed[1..], &held, 0, &mut effects);
 
         assert_eq!(effects.calls, Vec::<String>::new());
+
+        advance(&[], &[], &kept, 0, &mut effects);
+
+        assert_eq!(effects.calls, ["unassign", "status Todo"]);
     }
 
     #[test]
