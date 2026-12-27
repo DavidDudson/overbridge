@@ -40,17 +40,17 @@ mod other {
     use super::Jobs;
 
     /// Shared job budgets need FIFO jobservers, which are only set up on Linux.
-    #[derive(Debug)]
+    #[derive(Debug, Clone, Copy)]
     pub struct Broker;
 
     impl Broker {
         #[must_use]
-        pub fn start(_: &Jobs) -> Option<Self> {
+        pub const fn start(_: &Jobs) -> Option<Self> {
             None
         }
 
         #[must_use]
-        pub fn env(&self) -> (String, String) {
+        pub const fn env(&self) -> (String, String) {
             (String::new(), String::new())
         }
     }
