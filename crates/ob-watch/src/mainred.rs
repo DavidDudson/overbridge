@@ -267,21 +267,25 @@ fn result_of_commit(rollup: &Value) -> CheckResult {
         .and_then(Value::as_u64)
         .is_some_and(|total| total > u64::try_from(nodes.len()).unwrap_or(u64::MAX));
     let cancelled = |node: &&Value| text(node, "conclusion").as_deref() == Some("CANCELLED");
-    let only_cancelled = nodes.iter().any(cancelled)
+    let only_cancelled = !cut
+        && nodes.iter().any(cancelled)
         && !nodes
             .iter()
             .any(|node| !cancelled(node) && result_of(node) == CheckResult::Failed);
-    let all_skipped = !nodes.is_empty()
-        && nodes
-            .iter()
-            .all(|node| result_of(node) == CheckResult::Skipped);
+    let none_passed = !nodes.is_empty()
+        && !nodes.iter().any(|node| {
+            result_of(node) == CheckResult::Passed
+                && !text(node, "name")
+                    .or_else(|| text(node, "context"))
+                    .is_some_and(|name| is_rabbit_check(&name))
+        });
 
     match status {
         MainStatus::Running => CheckResult::Running,
         MainStatus::Failing if only_cancelled => CheckResult::Skipped,
         MainStatus::Failing => CheckResult::Failed,
         MainStatus::Passing
-            if all_skipped
+            if none_passed
                 || (cut
                     && matches!(text(rollup, "state").as_deref(), Some("FAILURE" | "ERROR"))) =>
         {
@@ -666,6 +670,8 @@ mod tests {
     #[rstest]
     #[case::cancelled_only(run_of("FAILURE", 1, &[("test", "CANCELLED")]), CheckResult::Skipped)]
     #[case::cancelled_and_failed(run_of("FAILURE", 2, &[("test", "CANCELLED"), ("lint", "FAILURE")]), CheckResult::Failed)]
+    #[case::cancelled_and_failed_bot(run_of("FAILURE", 2, &[("test", "CANCELLED"), ("CodeRabbit", "FAILURE")]), CheckResult::Skipped)]
+    #[case::cancelled_in_a_cut_list(run_of("FAILURE", 90, &[("test", "CANCELLED")]), CheckResult::Failed)]
     #[case::all_skipped(run_of("SUCCESS", 1, &[("test", "SKIPPED")]), CheckResult::Skipped)]
     #[case::muted_bot(run_of("FAILURE", 2, &[("test", "SUCCESS"), ("CodeRabbit", "FAILURE")]), CheckResult::Passed)]
     #[case::muted_bot_cut_list(run_of("FAILURE", 90, &[("test", "SUCCESS"), ("CodeRabbit", "FAILURE")]), CheckResult::Skipped)]
