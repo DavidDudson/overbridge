@@ -69,9 +69,6 @@ fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
     };
     pred.unknown_keys(block, SYNC_KEYS, path);
 
-    if name == Some("jira") {
-        pred.add(path, "only the github tracker can be synced");
-    }
     let assign = match def(block, "assign") {
         None => false,
         Some(Value::Bool(on)) => *on,
@@ -81,7 +78,8 @@ fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
         }
     };
 
-    assign.then(|| json!({"assign": true}))
+    // ignored, not refused: a jira repo inherits this block from root defaults
+    (assign && name != Some("jira")).then(|| json!({"assign": true}))
 }
 
 pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {

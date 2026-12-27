@@ -1,15 +1,16 @@
 //! The tracker pass: it runs off the tick, so a slow `gh` never delays the other passes.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::runtime::Handle;
 
 use crate::handler::Core;
+use crate::ticker::BusyGuard;
 
-static RUNNING: AtomicBool = AtomicBool::new(false);
+static RUNNING: LazyLock<Arc<AtomicBool>> = LazyLock::new(Arc::default);
 
 /// Sync the tracker in the background unless the last sync still runs.
 pub(crate) fn start(root: &Path, rt: &Handle, core: &Arc<Core>) {
@@ -18,6 +19,7 @@ pub(crate) fn start(root: &Path, rt: &Handle, core: &Arc<Core>) {
     }
     let (root, core) = (root.to_path_buf(), Arc::clone(core));
     let handle = rt.clone();
+    let guard = BusyGuard(Arc::clone(&RUNNING));
 
     rt.spawn_blocking(move || {
         let now_ms = SystemTime::now()
@@ -30,6 +32,6 @@ pub(crate) fn start(root: &Path, rt: &Handle, core: &Arc<Core>) {
                 handle.block_on(crate::gh_run::answer_invalidate(gh, Some(&query)));
             }
         }
-        RUNNING.store(false, Ordering::Release);
+        drop(guard);
     });
 }

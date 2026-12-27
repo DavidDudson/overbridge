@@ -1065,7 +1065,7 @@
     "kind": "repo",
     "yaml": "project-management:\n  name: jira\n  project: ENG\n  sync:\n    assign: yes please\n",
     "expect": {
-      "err": "f.yml:\n  project-management.sync: only the github tracker can be synced\n  project-management.sync.assign: expected true or false"
+      "err": "f.yml:\n  project-management.sync.assign: expected true or false"
     }
   },
   {
