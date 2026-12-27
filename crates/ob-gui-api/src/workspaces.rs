@@ -53,6 +53,8 @@ pub struct Claim {
     pub repo: String,
     pub branch: Option<String>,
     pub pr: Option<u64>,
+    /// Every PR of the stack, bottom first; empty when unstacked.
+    pub stack: Vec<u64>,
     pub ci: Option<Ci>,
     pub failing: Vec<String>,
     pub jobs: Option<ClaimJobs>,

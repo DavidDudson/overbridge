@@ -445,6 +445,15 @@
         },
         "repo": {
           "type": "string"
+        },
+        "stack": {
+          "description": "Every PR of the claim's stack, bottom first; empty when unstacked or the top cache does not know.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         }
       },
       "required": [
