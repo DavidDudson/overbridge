@@ -1578,11 +1578,20 @@ impl DiffState {
                 id,
                 line,
                 match self.mode {
-                    Mode::Inline | Mode::Words => columns.line,
+                    Mode::Inline => columns.line,
+                    Mode::Words => columns.words,
                     Mode::Split => columns.half,
                 },
             ),
-            Row::Removed { id, line } | Row::Added { id, line } => code(id, line, columns.line),
+            Row::Removed { id, line } | Row::Added { id, line } => code(
+                id,
+                line,
+                if self.mode == Mode::Words {
+                    columns.words
+                } else {
+                    columns.line
+                },
+            ),
             Row::Pair {
                 id,
                 removed: Some(removed),
@@ -1592,7 +1601,7 @@ impl DiffState {
                 .map_or(1, |(old, new)| {
                     let (left, right) = word_spans(&old.text, &new.text);
                     let (text, _) = merge_spans(&old.text, &new.text, &left, &right);
-                    line_count(&text, columns.line)
+                    line_count(&text, columns.words)
                 }),
             Row::Pair { id, removed, added } => [removed, added]
                 .into_iter()
@@ -1863,6 +1872,7 @@ diff --git a/b.rs b/b.rs
             Some(Columns {
                 line: 4,
                 half: 4,
+                words: 4,
                 note: 4,
             }),
             4,
@@ -2089,6 +2099,7 @@ diff --git a/b.rs b/b.rs
             Some(Columns {
                 line: 5,
                 half: 5,
+                words: 5,
                 note: 40,
             }),
             20,

@@ -15,6 +15,8 @@ pub struct Columns {
     pub line: usize,
     /// One side of a split line, after its sign.
     pub half: usize,
+    /// A word-diff code row, after both numbers and its sign.
+    pub words: usize,
     /// A finding, risk, reason or thread row.
     pub note: usize,
 }

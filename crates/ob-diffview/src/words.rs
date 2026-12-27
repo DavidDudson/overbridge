@@ -136,13 +136,17 @@ pub fn merge_spans(old: &str, new: &str, left: &[Span], right: &[Span]) -> (Stri
     let mut added = right.iter().peekable();
     // Bytes of the current unchanged span already written, per side.
     let (mut used_old, mut used_new) = (0_usize, 0_usize);
+    let blank = |part: Option<&str>| part.is_some_and(|part| part.chars().all(char::is_whitespace));
     loop {
-        while let Some(span) = removed.next_if(|span| span.changed) {
-            push(old.get(span.start..span.end), Change::Removed);
+        let gone = removed.next_if(|span| span.changed);
+        let came = added.next_if(|span| span.changed);
+        let gone = gone.and_then(|span| old.get(span.start..span.end));
+        let came = came.and_then(|span| new.get(span.start..span.end));
+        // A re-indented line keeps its new whitespace alone, or it would be drawn twice as deep.
+        if !(blank(gone) && blank(came)) {
+            push(gone, Change::Removed);
         }
-        while let Some(span) = added.next_if(|span| span.changed) {
-            push(new.get(span.start..span.end), Change::Added);
-        }
+        push(came, Change::Added);
         let (Some(was), Some(now)) = (removed.peek(), added.peek()) else {
             break;
         };
@@ -256,7 +260,8 @@ mod tests {
         use Change::{Added, Removed, Same};
 
         type Case<'a> = (&'a str, &'a str, &'a [(&'a str, Change)]);
-        let cases: [Case<'_>; 3] = [
+        let cases: [Case<'_>; 4] = [
+            ("  x", "    x", &[("    ", Added), ("x", Same)]),
             (
                 "let x = 1;",
                 "let y = 1;",

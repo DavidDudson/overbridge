@@ -91,6 +91,11 @@ fn first_changed(old: &[FileDiff], new: &[FileDiff]) -> Option<usize> {
     new.iter().position(|file| !old.contains(file))
 }
 
+/// Whether a row has a number to comment on for each side.
+fn two_sided(view: &RowView, mode: Mode) -> bool {
+    mode == Mode::Words || matches!(view, RowView::Split { .. })
+}
+
 /// Fill of a cell and of its changed words. A removed line has none: muted text and its sign tell it apart.
 const fn grounds(tone: Tone) -> (Token, Token) {
     match tone {
@@ -1071,6 +1076,28 @@ impl DiffPane {
         self.clickable(column, Pick::Comment(gutter.index, side), on_pick)
     }
 
+    /// One of a word-diff row's two numbers; blank where the line is on the other side only.
+    fn side_number(
+        &self,
+        number: Option<usize>,
+        cell: &Cell,
+        marked: bool,
+        (side, gutter): (Side, Gutter<'_>),
+    ) -> Div {
+        number.map_or_else(
+            || div().w(px(self.config.number_width)).flex_none(),
+            |number| {
+                let cell = Cell {
+                    number,
+                    tone: cell.tone,
+                    segments: Vec::new(),
+                    finding: cell.finding.filter(|_| side == Side::New),
+                };
+                self.number(&cell, marked, side, gutter)
+            },
+        )
+    }
+
     fn piece(&self, tone: Tone, segment: &Segment) -> Div {
         let piece = div().child(display(&segment.text));
         let piece = match segment.tone {
@@ -1160,6 +1187,7 @@ impl DiffPane {
         Columns {
             line: code(inner),
             half: code(inner / 2.0),
+            words: code(inner - self.config.number_width),
             note: fit(inner - f32::from(space::S8)),
         }
     }
@@ -1269,6 +1297,10 @@ impl DiffPane {
                 .text_color(self.colour(Token::InkBright))
                 .child(display(&format!("Hidden ({})", self.state.hidden_count()))),
             RowView::Hidden { file: Some(file) } => self.hidden_row(wide, file),
+            RowView::Line { old, new, cell } if self.state.mode() == Mode::Words => wide
+                .child(self.side_number(*old, cell, marked, (Side::Old, gutter)))
+                .child(self.side_number(*new, cell, marked, (Side::New, gutter)))
+                .child(self.text(cell, self.state.columns().map(|columns| columns.words))),
             RowView::Line { cell, .. } => wide
                 .child(self.number(cell, marked, Side::New, gutter))
                 .child(self.text(cell, self.state.columns().map(|columns| columns.line))),
@@ -1666,7 +1698,7 @@ impl DiffPane {
             .enumerate()
             .map(|(offset, (view, mark))| {
                 let index = top.saturating_add(offset);
-                let split = matches!(view, RowView::Split { .. });
+                let split = two_sided(view, self.state.mode());
                 let has = |side| noted.contains(&(index, side));
                 let gutter = Gutter {
                     index,
@@ -2621,6 +2653,7 @@ Binary files a/i.png and b/i.png differ
             Columns {
                 line: 92,
                 half: 42,
+                words: 86,
                 note: 98,
             }
         );
