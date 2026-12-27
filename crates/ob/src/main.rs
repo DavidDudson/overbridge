@@ -1559,7 +1559,6 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
         now_ms: epoch_ms(),
     };
 
-    // the installed release's `migrate` then announces only the entries this binary does not have
     if words.first().is_some_and(|word| word == "upgrade")
         && !ctx.under_claude
         && let Err(why) = ob_migrate::remember(&ctx.root, ob_migrate::changelog::ENTRIES)

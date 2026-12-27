@@ -52,7 +52,7 @@ fn migrate(root: &Path, entries: &[(&str, &str)], under_agent: bool, args: &[&st
 fn every_entry_in_the_repo_is_valid() {
     let broken: Vec<_> = ENTRIES
         .iter()
-        .filter_map(|(id, source)| parse(source).err().map(|why| (id, why)))
+        .filter_map(|(id, source)| parse(source).err().map(|why| (id, why.to_string())))
         .collect();
 
     assert_eq!(broken, []);

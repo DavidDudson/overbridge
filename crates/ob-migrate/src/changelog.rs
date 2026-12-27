@@ -21,6 +21,10 @@ pub enum Group {
     Security,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(transparent)]
+pub struct Date(Datetime);
+
 /// The front matter of an entry, in the shape Zola reads it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,7 +32,7 @@ pub struct Entry {
     pub title: String,
     /// What changed for the user and why it matters.
     pub description: String,
-    pub date: Datetime,
+    pub date: Date,
     pub extra: Extra,
 }
 
@@ -46,22 +50,34 @@ pub struct Extra {
     pub version: Option<String>,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum EntryError {
+    #[error("no +++ front matter")]
+    NoFrontMatter,
+    #[error("front matter: {0}")]
+    Toml(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("title and description must not be empty")]
+    Blank,
+    #[error("date must be YYYY-MM-DD")]
+    NoDate,
+}
+
 /// # Errors
 /// What is wrong with the front matter.
-pub fn parse(source: &str) -> Result<Entry, String> {
+pub fn parse(source: &str) -> Result<Entry, EntryError> {
     let front = source
         .strip_prefix("+++\n")
         .and_then(|rest| rest.split_once("\n+++"))
         .map(|(front, _)| front)
-        .ok_or("no +++ front matter")?;
-    let entry: Entry = toml::from_str(front).map_err(|why| why.to_string())?;
+        .ok_or(EntryError::NoFrontMatter)?;
+    let entry: Entry = toml::from_str(front).map_err(|why| EntryError::Toml(Box::new(why)))?;
     let blank = entry.title.trim().is_empty() || entry.description.trim().is_empty();
 
     if blank {
-        return Err("title and description must not be empty".to_owned());
+        return Err(EntryError::Blank);
     }
-    if entry.date.date.is_none() {
-        return Err("date must be YYYY-MM-DD".to_owned());
+    if entry.date.0.date.is_none() {
+        return Err(EntryError::NoDate);
     }
 
     Ok(entry)
@@ -80,7 +96,7 @@ pub fn news(entries: &[(&str, &str)], seen: &[String]) -> Vec<String> {
     if new.is_empty() {
         return Vec::new();
     }
-    new.sort_by_key(|entry| std::cmp::Reverse(entry.date.to_string()));
+    new.sort_by_key(|entry| std::cmp::Reverse(entry.date.0.to_string()));
 
     std::iter::once("What's new:".to_owned())
         .chain(new.iter().map(|entry| {
