@@ -380,6 +380,8 @@ fn is_idle(row: &WorkspaceSummary) -> bool {
     found.turns == 0.0
         && found.turn_ms == 0.0
         && found.tool_calls == 0.0
+        && found.blocked_ms == 0.0
+        && found.tools.is_empty()
         && found.checks.is_empty()
         && row.stages.is_empty()
 }

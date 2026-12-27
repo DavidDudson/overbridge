@@ -69,6 +69,26 @@ fn a_long_history_fits_the_windows_reply_limit() {
 }
 
 #[test]
+fn a_workspace_in_its_first_turn_is_listed() {
+    let views = Views::parse(
+        r#"{"windows":{"7d":{"workspaces":[
+            {"ws":"tooling","summary":{"tools":{"Read":{"count":1,"ms":5}}},"stages":[]},
+            {"ws":"waiting","summary":{"blockedMs":5},"stages":[]},
+            {"ws":"quiet","summary":{},"stages":[]}
+        ]}}}"#,
+    )
+    .unwrap();
+
+    let shown: Vec<String> = perf_of("7d", &views, None, &[])
+        .workspaces
+        .into_iter()
+        .map(|row| row.ws)
+        .collect();
+
+    assert_eq!(shown, ["tooling", "waiting"]);
+}
+
+#[test]
 fn a_dashboard_list_that_grows_with_workspaces_is_cut_to_500_rows() {
     let tasks: Vec<String> = (0..501)
         .map(|at| {
