@@ -36,6 +36,7 @@ use crate::controls::segmented_control::SegmentedControl;
 use crate::controls::select::Select;
 use crate::controls::switch::Switch;
 use crate::controls::text_field::TextField;
+use crate::controls::view_header::{Control, ViewHeader, segments_width};
 use crate::daemon;
 use crate::diffs;
 use crate::fleet::{Project, Thread};
@@ -88,7 +89,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 38] = [
+const WIDGETS: [Widget; 39] = [
     ("Button", buttons),
     ("Clickable", clickables),
     ("IconButton", icon_buttons),
@@ -96,6 +97,7 @@ const WIDGETS: [Widget; 38] = [
     ("Checkbox", checkboxes),
     ("Switch", switches),
     ("SegmentedControl", segmented_controls),
+    ("ViewHeader", view_headers),
     ("TextField", text_fields),
     ("Select", selects),
     ("Tag", tags),
@@ -247,6 +249,32 @@ fn switches(theme: &Theme) -> Vec<AnyElement> {
             .disabled(true)
             .into_any_element(),
     ]
+}
+
+/// Every control inline, then the narrowest header with them moved into its menu.
+fn view_headers(theme: &Theme) -> Vec<AnyElement> {
+    let header = |width: f32| {
+        let labels = ["Branch", "Uncommitted"];
+        let switch = SegmentedControl::new("gallery-header-scope", labels, 0, theme)
+            .in_bar()
+            .into_any_element();
+        ViewHeader {
+            controls: vec![Control {
+                width: segments_width(&labels),
+                inline: switch,
+                entries: vec![Entry::Item(Item::new("Branch").checked(true))],
+            }],
+            hint: Some("2 files hidden".to_owned()),
+            ..ViewHeader::default()
+        }
+        .draw(theme, width, |_| {
+            IconButton::new("gallery-header-more", Lucide::Ellipsis, "More", theme)
+                .into_any_element()
+        })
+        .w(px(width))
+        .into_any_element()
+    };
+    vec![header(480.0), header(f32::from(size::SPLIT_DIFF_MIN) / 2.0)]
 }
 
 fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
@@ -861,6 +889,8 @@ fn menu_entries() -> Vec<Entry> {
         Entry::Header("#4119 Waiting".into()),
         Entry::Item(Item::new("Open in editor").on_click(|_, _| {})),
         Entry::Item(Item::new("Open PR")),
+        Entry::Item(Item::new("Follow edits").checked(true)),
+        Entry::Item(Item::new("Show threads").checked(false)),
         Entry::Separator,
         Entry::Item(Item::new("Thaw").disabled("not iceboxed")),
         Entry::Separator,

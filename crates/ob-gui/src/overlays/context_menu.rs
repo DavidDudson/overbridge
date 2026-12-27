@@ -10,12 +10,14 @@ use gpui::{
     px,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
+use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{Theme, Token};
 
 use super::surface;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::lucide::Lucide;
 
 const WIDTH: f32 = 276.0;
 
@@ -26,6 +28,8 @@ pub(crate) struct Item {
     label: SharedString,
     reason: Option<SharedString>,
     destructive: bool,
+    /// Set on a setting's entry, which draws a tick while it is on.
+    checked: Option<bool>,
     on_click: Option<OnClick>,
 }
 
@@ -35,6 +39,7 @@ impl Item {
             label: label.into(),
             reason: None,
             destructive: false,
+            checked: None,
             on_click: None,
         }
     }
@@ -42,6 +47,11 @@ impl Item {
     /// It stays in the menu so the others do not move.
     pub(crate) fn disabled(mut self, reason: impl Into<SharedString>) -> Self {
         self.reason = Some(reason.into());
+        self
+    }
+
+    pub(crate) const fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
         self
     }
 
@@ -82,6 +92,11 @@ fn row(item: &Item, theme: &Theme) -> Div {
         .h(px(f32::from(size::ROW)))
         .typeset(text::LABEL)
         .text_color(paint(theme, Some(colour)))
+        .children(item.checked.map(|checked| {
+            div().w(px(f32::from(size::ICON))).flex_none().children(
+                checked.then(|| Icon::new(Lucide::Check).with_size(px(f32::from(size::ICON)))),
+            )
+        }))
         .child(item.label.clone())
         .children(item.reason.clone().map(|reason| {
             div()
@@ -104,6 +119,11 @@ fn entry(item: Item, theme: Theme) -> PopupMenuItem {
         || item.label.clone(),
         |reason| SharedString::from(format!("{}, {reason}", item.label)),
     );
+    let spoken = match item.checked {
+        Some(true) => SharedString::from(format!("{spoken}, on")),
+        Some(false) => SharedString::from(format!("{spoken}, off")),
+        None => spoken,
+    };
     PopupMenuItem::element(move |_, _| {
         row(&item, &theme).when(!disabled, gpui::Styled::cursor_pointer)
     })

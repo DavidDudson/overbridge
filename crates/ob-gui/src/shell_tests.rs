@@ -395,6 +395,50 @@ fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_narrow_diff_header_keeps_one_row_and_its_menu_takes_the_rest(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-header-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+    // The divider dragged all the way leaves the column its minimum.
+    cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.split = Split::dragged(0.0, 10_000.0);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+
+    let width = shell.update(cx, |shell, _| shell.diff_column.px);
+    let header = cx.debug_bounds("view-header").expect("a header");
+    let more = cx.debug_bounds("diff-more").expect("a menu button");
+    assert_eq!(
+        (
+            width,
+            f32::from(header.size.height),
+            cx.debug_bounds("diff-scope").is_some(),
+            cx.debug_bounds("diff-view").is_some(),
+            more.right() <= header.right(),
+        ),
+        (320.0, 40.0, true, false, true)
+    );
+
+    // The view switch moved into the menu: its second entry is Everything.
+    cx.simulate_click(more.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    let shown = shell.update(cx, |shell, _| {
+        let pane = shell.diffs.get("work").expect("a pane");
+        (
+            pane.state().everything(),
+            shell.diff_header.prefs.everything,
+        )
+    });
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert_eq!(shown, (true, true));
+}
+
+#[gpui::test]
 fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("obg-open-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
