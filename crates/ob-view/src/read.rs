@@ -3,7 +3,7 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom};
+use std::io::{ErrorKind, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
-    BrowserCard, Component, Components, ContextUse, Figure, RecentTool, RequestRow, RequestScript,
+    BrowserCard, Component, Components, ContextUse, Figure, RequestRow, RequestScript,
     SidebarDecorator,
 };
 use ob_request::{Kind, Record, Status, Store, shown};
@@ -351,61 +351,6 @@ fn history_since(meta: &Path, ws: &str, since: Option<u64>) -> Vec<Value> {
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|record| record["at"].as_u64().is_some_and(|at| at >= since))
         .collect()
-}
-
-/// How much of the end of a history file is searched for recent tool calls.
-const TOOL_TAIL: u64 = 64 * 1024;
-/// How many recent tool calls a workspace shows.
-const TOOL_COUNT: usize = 3;
-
-/// The last tool calls of `ws` that the guard let through, newest first; none without a history file.
-fn recent_tools(meta: &Path, ws: &str) -> Vec<RecentTool> {
-    let Ok(tail) = tail_of(&ob_turn::timeline::history_file(meta, ws), TOOL_TAIL) else {
-        return Vec::new();
-    };
-    let mut calls = Vec::new();
-    // the guard records its refusal just before the refused call's own record
-    let mut refused = None;
-
-    for record in tail
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-    {
-        let Some(tool) = record.get("tool").and_then(Value::as_str) else {
-            continue;
-        };
-        let is = |key, value| record.get(key).and_then(Value::as_str) == Some(value);
-
-        if is("kind", "denial") && is("source", "guard") {
-            refused = Some(tool.to_owned());
-        } else if is("event", "PreToolUse")
-            && refused.take_if(|name| name.as_str() == tool).is_none()
-        {
-            calls.push(RecentTool {
-                tool: tool.to_owned(),
-                label: record
-                    .get("label")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            });
-        }
-    }
-    calls.reverse();
-    calls.truncate(TOOL_COUNT);
-
-    calls
-}
-
-/// The last `limit` bytes of `file`. A line cut at the start does not parse, so it drops out.
-fn tail_of(file: &Path, limit: u64) -> std::io::Result<String> {
-    let mut open = fs::File::open(file)?;
-    let skip = open.metadata()?.len().saturating_sub(limit);
-    let mut bytes = Vec::new();
-
-    open.seek(SeekFrom::Start(skip))?;
-    open.take(limit).read_to_end(&mut bytes)?;
-
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The last turn's receipt, only its numeric keys.
@@ -998,10 +943,6 @@ fn sidebar_view(
         .map(|ws| (ws.clone(), ob_fs::inbox::stuck_count(meta, ws)))
         .filter(|(_, stuck)| *stuck > 0)
         .collect();
-    let tools = names
-        .iter()
-        .map(|ws| (ws.clone(), recent_tools(meta, ws)))
-        .collect();
 
     let waiting = waiting_requests(meta, probe.now_ms);
     let mut marks = settings.marks.clone();
@@ -1049,7 +990,6 @@ fn sidebar_view(
         checks: caches::sidebar_checks(meta, settings.lists.get("prs")),
         inbox,
         stuck,
-        tools,
         marks,
         holds,
         cards,
