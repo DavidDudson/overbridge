@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
 
-use super::{Exit, Sources, refused, run_plain, stopped};
+use super::{Exit, Sources, enforced_full_suite, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
 use crate::changed::{ChangedPlan, DEFAULT_TARGETS, cargo, check_changed};
@@ -387,6 +387,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         cargo,
         changed,
         reach: reach_of(&target.config),
+        full_suite: enforced_full_suite(&target.config),
     };
     let runner = Runner {
         env,

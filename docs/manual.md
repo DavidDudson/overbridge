@@ -761,7 +761,7 @@ defaults:
 | `check [repo] --assertions [--base ref]` | fail tests with no assertion, lowered coverage thresholds and new snapshot files; warn on skipped or weakened tests. Also run first by `--changed` |
 | `check [repo] --pre-commit [--base ref] [--force]` | run the repo's replacement for its pre-commit hook over the branch |
 
-- `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite).
+- `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite). Where `commands.<target>` runs a `check-scope.full-suite-recipes` recipe under `enforce`, `--changed` never runs it for a `cargo` target: it covers the reached packages with their dependents, or only those the changed files sit in or map to when that would be all of them, and leaves the rest to CI.
 - `check-defer` (in `overbridge.yml`): command prefixes such as `cargo clippy` that `check` refuses while the task list has an implementation task not yet started. `--force` runs one anyway.
 - `check-assertions` (root only): `mode` (`warn` default, `fail`, `off`) and `helpers`.
 - **Pre-commit.** When `pre-commit.run` is set, or the hook only runs lint-staged (12.5.0+) or is a pre-commit framework hook, agent commits skip it and it runs once before each push. Other hooks always run; your own commits are unaffected. `pre-commit.skip: false` turns it off.
