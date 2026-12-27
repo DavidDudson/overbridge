@@ -6,6 +6,7 @@
 mod error;
 mod github;
 mod id;
+mod item;
 mod path;
 mod rules;
 
@@ -14,4 +15,5 @@ pub use github::{
     GithubName, GithubOwner, GithubRepo, GithubTarget, GithubUrl, GithubUrlError, WatchKeys,
 };
 pub use id::{BranchName, IssueNumber, PrNumber, RepoName, SessionId, WorkspaceName};
+pub use item::{is_jira_key, is_jira_project};
 pub use path::{AbsPath, PathError, RelPath};

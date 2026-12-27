@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use ob_ids::is_jira_key;
 use ob_proto::gui::LevelNames;
 use serde_json::{Map, Value, json};
 
@@ -194,19 +195,6 @@ pub fn status_from_column(column: Option<&str>, columns: &Columns) -> &'static s
     } else {
         "todo"
     }
-}
-
-/// `/^[A-Z][A-Z0-9_]*-\d+$/`.
-fn is_jira_key(id: &str) -> bool {
-    let Some((head, tail)) = id.rsplit_once('-') else {
-        return false;
-    };
-    let mut chars = head.chars();
-
-    chars.next().is_some_and(|ch| ch.is_ascii_uppercase())
-        && chars.all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-        && !tail.is_empty()
-        && tail.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 #[must_use]

@@ -1,4 +1,6 @@
-use ob_config::Json;
+use ob_ids::is_jira_project;
+
+use crate::js::Json;
 
 const GITHUB_ID_DIGITS: usize = 7;
 
@@ -89,12 +91,36 @@ fn jira_id(key: &str, branch: &str) -> Option<String> {
         })
 }
 
-#[must_use]
-pub fn is_jira_key(key: &str) -> bool {
-    let mut chars = key.chars();
+/// The tracker a `projectManagement` block names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Tracker {
+    Github,
+    /// The upper-cased project key.
+    Jira(String),
+}
 
-    chars.next().is_some_and(|first| first.is_ascii_uppercase())
-        && chars.all(|found| found.is_ascii_uppercase() || found.is_ascii_digit() || found == '_')
+/// None for another provider, a bad project or a GitHub branch template with no place for the id.
+#[must_use]
+pub fn tracker(pm: &Json) -> Option<Tracker> {
+    let text = |key: &str| pm.get(key).and_then(Json::as_str);
+    let project = text("project").unwrap_or_default();
+
+    match text("name") {
+        Some("github") => {
+            let fine = (is_owner_repo(project)
+                || (!project.is_empty() && project.bytes().all(|found| found.is_ascii_digit())))
+                && text("branch")
+                    .is_none_or(|template| template.is_empty() || template_fits(template));
+
+            fine.then_some(Tracker::Github)
+        }
+        Some("jira") => {
+            let key = project.to_ascii_uppercase();
+
+            is_jira_project(&key).then_some(Tracker::Jira(key))
+        }
+        _ => None,
+    }
 }
 
 /// The work item id in `branch`; empty without a provider, with unusable settings or no item.
@@ -105,23 +131,10 @@ pub fn item_id_of(pm: Option<&Json>, branch: Option<&str>) -> String {
     let (Some(pm), Some(branch)) = (pm, branch.filter(|name| !name.is_empty())) else {
         return String::new();
     };
-    let text = |key: &str| pm.get(key).and_then(Json::as_str);
-    let project = text("project").unwrap_or_default();
-    let found = match text("name") {
-        Some("github") => {
-            let fine = (is_owner_repo(project)
-                || (!project.is_empty() && project.bytes().all(|found| found.is_ascii_digit())))
-                && text("branch")
-                    .is_none_or(|template| template.is_empty() || template_fits(template));
-
-            fine.then(|| github_id(branch)).flatten()
-        }
-        Some("jira") => {
-            let key = project.to_ascii_uppercase();
-
-            is_jira_key(&key).then(|| jira_id(&key, branch)).flatten()
-        }
-        _ => None,
+    let found = match tracker(pm) {
+        Some(Tracker::Github) => github_id(branch),
+        Some(Tracker::Jira(key)) => jira_id(&key, branch),
+        None => None,
     };
 
     found.unwrap_or_default()
