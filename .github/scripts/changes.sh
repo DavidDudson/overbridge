@@ -40,6 +40,8 @@ while IFS= read -r p || [ -n "$p" ]; do
     # The skills reference page is built from each skill's front matter.
     plugin/skills/*|plugin-review/skills/*) rust=true site=true ;;
     plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
+    # The binary embeds the changelog entries.
+    changelog/*) rust=true nix=true site=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.

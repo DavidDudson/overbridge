@@ -6,7 +6,7 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 use std::sync::Barrier;
 
-use ob_migrate::{Change, Gates, Io, MigrateError, Migration, Paths, auto, run};
+use ob_migrate::{Change, Gates, Io, MigrateError, Migration, Paths, Release, auto, run};
 use pretty_assertions::assert_eq;
 
 fn row(id: &'static str, plan: fn(&Paths) -> Result<Vec<Change>, MigrateError>) -> Migration {
@@ -77,7 +77,10 @@ fn migrate(root: &Path, list: &[Migration], gates: Gates, args: &[&str]) -> (i32
     };
     let code = run(
         &paths,
-        list,
+        Release {
+            migrations: list,
+            entries: &[],
+        },
         gates,
         &Io {
             out: &line,

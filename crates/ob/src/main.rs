@@ -1504,7 +1504,10 @@ fn migrate(args: &[std::ffi::OsString]) -> Option<i32> {
             root: env.root,
             home: home.into(),
         },
-        ob_migrate::MIGRATIONS,
+        ob_migrate::Release {
+            migrations: ob_migrate::MIGRATIONS,
+            entries: ob_migrate::changelog::ENTRIES,
+        },
         ob_migrate::Gates {
             next_major: ob_proc::next_major(),
             under_agent: ob_proc::under_agent(),
@@ -1555,6 +1558,13 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         now_ms: epoch_ms(),
     };
+
+    if words.first().is_some_and(|word| word == "upgrade")
+        && !ctx.under_claude
+        && let Err(why) = ob_migrate::remember(&ctx.root, ob_migrate::changelog::ENTRIES)
+    {
+        err(&format!("overbridge: changelog not recorded: {why}"));
+    }
 
     Some(ob_mods::run(
         &ctx,

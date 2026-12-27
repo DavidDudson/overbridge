@@ -2,6 +2,7 @@
 //! A migration only plans [`Change`]s; this crate previews or applies them, all of one migration or none of it.
 
 mod apply;
+pub mod changelog;
 mod error;
 mod registry;
 mod unread_keys;
@@ -49,6 +50,14 @@ pub struct Paths {
     pub home: PathBuf,
 }
 
+/// What this binary ships that `migrate` compares a user's record with.
+#[derive(Debug, Clone, Copy)]
+pub struct Release<'release> {
+    pub migrations: &'release [Migration],
+    /// Changelog entries as `(id, source)`.
+    pub entries: &'release [(&'release str, &'release str)],
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Gates {
     pub next_major: bool,
@@ -70,13 +79,16 @@ impl std::fmt::Debug for Io<'_> {
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Record {
     applied: Vec<String>,
+    /// Changelog entries already announced; absent before the first run that knew of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seen: Option<Vec<String>>,
 }
 
 #[must_use]
 /// `words` start with `migrate`; returns the exit code.
 pub fn run(
     paths: &Paths,
-    migrations: &[Migration],
+    release: Release<'_>,
     gates: Gates,
     io: &Io<'_>,
     words: &[String],
@@ -88,7 +100,7 @@ pub fn run(
     };
 
     dry_run
-        .and_then(|dry| migrate(paths, migrations, gates, io, dry))
+        .and_then(|dry| migrate(paths, release, gates, io, dry))
         .map_or_else(
             |fail| {
                 (io.err)(&format!("overbridge: {fail}"));
@@ -149,28 +161,44 @@ fn read(file: &Path) -> Result<Record, MigrateError> {
 
 fn migrate(
     paths: &Paths,
-    migrations: &[Migration],
+    release: Release<'_>,
     gates: Gates,
     io: &Io<'_>,
     dry_run: bool,
 ) -> Result<(), MigrateError> {
+    let Release {
+        migrations,
+        entries,
+    } = release;
     let meta = MetaDir::open(&paths.root)?;
     let record = read(&meta.as_ref().join("migrations.json"))?;
     let mut waiting = pending(migrations, gates.next_major, &record).peekable();
 
-    if waiting.peek().is_none() {
+    let idle = waiting.peek().is_none();
+    let unchanged = dry_run || gates.under_agent || !unrecorded(&record, entries);
+
+    if idle && unchanged {
         (io.out)("nothing to migrate");
+        announce(&record, entries, io);
 
         return Ok(());
     }
     if dry_run {
-        return waiting.try_for_each(|one| preview(paths, one, io));
+        waiting.try_for_each(|one| preview(paths, one, io))?;
+        announce(&record, entries, io);
+
+        return Ok(());
     }
     if gates.under_agent {
         return Err(MigrateError::AgentRefused);
     }
 
-    apply_pending(paths, migrations, gates.next_major, Manual::Print, io)
+    apply_pending(paths, migrations, gates.next_major, Manual::Print, io)?;
+    if idle {
+        (io.out)("nothing to migrate");
+    }
+
+    record_news(&paths.root, entries, io)
 }
 
 /// What to do with a migration that has a manual step.
@@ -195,6 +223,7 @@ fn apply_pending(
     let found = read(&file)?;
     let mut record = Record {
         applied: found.applied.clone(),
+        seen: found.seen.clone(),
     };
 
     for one in pending(migrations, next_major, &found) {
@@ -219,6 +248,63 @@ fn apply_pending(
                 (io.out)(&manual(one, step));
             }
         }
+    }
+
+    Ok(())
+}
+
+fn announce(record: &Record, entries: &[(&str, &str)], io: &Io<'_>) {
+    record
+        .seen
+        .iter()
+        .flat_map(|seen| changelog::news(entries, seen))
+        .for_each(|line| (io.out)(&line));
+}
+
+fn unrecorded(record: &Record, entries: &[(&str, &str)]) -> bool {
+    record.seen.as_ref().is_none_or(|seen| {
+        entries
+            .iter()
+            .any(|(id, _)| !seen.iter().any(|one| one == id))
+    })
+}
+
+/// Announces the entries not yet seen, then records them.
+fn record_news(root: &Path, entries: &[(&str, &str)], io: &Io<'_>) -> Result<(), MigrateError> {
+    let meta = MetaDir::open(root)?;
+    let file = meta.as_ref().join("migrations.json");
+    let _lock = StateLock::acquire(&meta.state_lock(), LockPolicy::default(), &SystemPace)?;
+    let mut record = read(&file)?;
+
+    announce(&record, entries, io);
+    if unrecorded(&record, entries) {
+        // kept ids outlive their files, so a downgrade and upgrade announces nothing twice
+        let seen = record.seen.get_or_insert_default();
+        for (id, _) in entries {
+            if !seen.iter().any(|one| one == id) {
+                seen.push((*id).to_owned());
+            }
+        }
+        ob_fs::write_json(&file, &record)?;
+    }
+
+    Ok(())
+}
+
+/// Records this binary's entries as seen when none are recorded, so the release `upgrade` installs announces only its
+/// own.
+///
+/// # Errors
+/// When the record cannot be read or written.
+pub fn remember(root: &Path, entries: &[(&str, &str)]) -> Result<(), MigrateError> {
+    let meta = MetaDir::open(root)?;
+    let file = meta.as_ref().join("migrations.json");
+    let _lock = StateLock::acquire(&meta.state_lock(), LockPolicy::default(), &SystemPace)?;
+    let mut record = read(&file)?;
+
+    if record.seen.is_none() {
+        record.seen = Some(entries.iter().map(|(id, _)| (*id).to_owned()).collect());
+        ob_fs::write_json(&file, &record)?;
     }
 
     Ok(())
