@@ -340,6 +340,7 @@ fn a_check_wait_whose_removal_does_not_start_stays_iceboxed() -> Res<()> {
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(after["workspaces"]["w1"].get("removing"), None);
     assert_eq!(after["workspaces"]["w1"]["iceboxed"], mark);
+    assert_eq!(after["workspaces"]["w1"].get("markedForRemoval"), None);
 
     Ok(())
 }

@@ -409,6 +409,7 @@ fn restore_check_waits(ctx: &mut Ctx<'_>, lifted: &[(String, Value)], started: &
                 .and_then(Value::as_object_mut)
                 && !record.contains_key("iceboxed")
             {
+                record.shift_remove("markedForRemoval");
                 record.insert("iceboxed".to_owned(), mark.clone());
             }
         }
