@@ -6,7 +6,9 @@
 
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
+use std::collections::HashSet;
 
+use crate::attempts;
 use crate::num::{js_str, num, to_i64};
 use crate::pressure::{Span, wait_facts};
 use crate::prices::Prices;
@@ -344,6 +346,17 @@ struct Run<'a> {
     span: Span<'a>,
 }
 
+/// What the history says about a check run beyond its own record.
+#[derive(Debug, Clone, Copy)]
+struct Facts {
+    /// Queue depth and the wait split, when the run waited.
+    wait: Option<(f64, Option<f64>, Option<f64>)>,
+    /// It came after a failed run of the same command.
+    rerun: bool,
+    /// Its command both failed and passed on its tree.
+    flaky: bool,
+}
+
 /// CTRF's status for a check run: a killed run, or one the queue gave up on, is neither a pass nor a failure of the command.
 fn ctrf_status(row: &Check) -> &'static str {
     if row.killed == Some(true) || check_gave_up(row) {
@@ -355,13 +368,7 @@ fn ctrf_status(row: &Check) -> &'static str {
     }
 }
 
-fn ctrf_report(
-    ws: &str,
-    row: &Check,
-    now: f64,
-    full: bool,
-    wait: Option<(f64, Option<f64>, Option<f64>)>,
-) -> Value {
+fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, facts: Facts) -> Value {
     let status = ctrf_status(row);
     let start = row.at - row.run_ms;
     let mut extra = Map::new();
@@ -375,7 +382,7 @@ fn ctrf_report(
     extra.insert("exit".to_owned(), num(row.exit));
     extra.insert("queue_ms".to_owned(), num(row.queued_ms));
     extra.insert("killed".to_owned(), Value::Bool(row.killed == Some(true)));
-    if let Some((depth, cap, gate)) = wait {
+    if let Some((depth, cap, gate)) = facts.wait {
         extra.insert("queue_depth".to_owned(), num(depth));
         if let Some(ch) = cap {
             extra.insert("cap_wait_ms".to_owned(), num(ch));
@@ -394,6 +401,21 @@ fn ctrf_report(
         if let Some(data) = nx.daemon {
             extra.insert("nx_daemon".to_owned(), Value::Bool(data));
         }
+    }
+    if facts.rerun {
+        extra.insert("rerun".to_owned(), Value::Bool(true));
+    }
+    let mut test = json!({
+        "name": row.group.as_deref().unwrap_or(&row.command),
+        "status": status,
+        "duration": num(row.run_ms),
+        "suite": row.repo,
+        "extra": Value::Object(extra),
+    });
+    if facts.flaky
+        && let Some(test) = test.as_object_mut()
+    {
+        test.insert("flaky".to_owned(), Value::Bool(true));
     }
     let hours = hex(
         &format!("{ws}|check|{}|{}|{}", js_str(row.at), row.repo, row.command),
@@ -425,13 +447,7 @@ fn ctrf_report(
                 "start": num(start),
                 "stop": num(row.at),
             },
-            "tests": [{
-                "name": row.group.as_deref().unwrap_or(&row.command),
-                "status": status,
-                "duration": num(row.run_ms),
-                "suite": row.repo,
-                "extra": Value::Object(extra),
-            }],
+            "tests": [test],
             "extra": {"workspace": ws, "repo": row.repo, "queue_ms": num(row.queued_ms)},
         },
     })
@@ -850,8 +866,20 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
         })
         .collect();
 
+    let flaky = attempts::flaky(
+        input
+            .workspaces
+            .iter()
+            .flat_map(|ws| attempts::runs(ws.all)),
+    );
+
     for (ws, records) in &windows {
         lines.extend(trace_lines(ws, records, prices));
+        let reruns: HashSet<*const Check> =
+            attempts::reruns(&attempts::runs(ws.all), attempts::command_key)
+                .into_iter()
+                .map(std::ptr::from_ref)
+                .collect();
         for rc in records {
             let Record::Check(ch) = rc else { continue };
             let run_start = ch.at - ch.run_ms;
@@ -866,7 +894,18 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
                 let (depth, waited, cap) = wait_facts(&spans, idx, run, input.max_parallel);
                 Some((depth, cap, cap.map(|ch| (waited - ch).max(0.0))))
             });
-            lines.push(ctrf_report(ws.ws, ch, input.now, input.full_commands, wait));
+            let facts = Facts {
+                wait,
+                rerun: reruns.contains(&std::ptr::from_ref(&**ch)),
+                flaky: attempts::tree_key(ch).is_some_and(|key| flaky.contains(&key)),
+            };
+            lines.push(ctrf_report(
+                ws.ws,
+                ch,
+                input.now,
+                input.full_commands,
+                facts,
+            ));
         }
         lines.extend(review_lines(ws.ws, records, prices));
         let whole: Vec<&Record> = ws.all.iter().collect();

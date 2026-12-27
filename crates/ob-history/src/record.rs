@@ -258,6 +258,8 @@ pub struct Check {
     #[serde(rename = "limitS")]
     pub limit_s: Option<f64>,
     pub nx: Option<Nx>,
+    pub tree: Option<String>,
+    pub dir: Option<String>,
 }
 
 /// A check answered from the pass or failure store.

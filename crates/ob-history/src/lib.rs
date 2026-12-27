@@ -6,6 +6,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 mod asks;
+mod attempts;
 mod blocked;
 mod cache;
 mod call_text;
@@ -19,6 +20,7 @@ pub use error::{HistoryError, PlanError};
 pub mod export;
 mod faults;
 pub mod filter;
+mod flaky;
 pub mod hooks;
 mod human;
 mod jobs;
