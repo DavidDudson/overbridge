@@ -29,8 +29,12 @@ static PYTEST: LazyLock<Regex> = LazyLock::new(|| {
 static BUN: LazyLock<Regex> = LazyLock::new(|| js::re(r"^(\d+) (pass|fail|skip)$", ""));
 static BUN_TIME: LazyLock<Regex> =
     LazyLock::new(|| js::re(r"^Ran \d+ tests? across .*\[([\d.]+)(ms|s)\]$", ""));
-static RUSTC_WARNINGS: LazyLock<Regex> =
-    LazyLock::new(|| js::re(r"^warning: .* generated (\d+) warnings?\b", ""));
+static RUSTC_WARNINGS: LazyLock<Regex> = LazyLock::new(|| {
+    js::re(
+        r"^warning: .* generated (\d+) warnings?\b(?: \((\d+) duplicates?\))?",
+        "",
+    )
+});
 static RUSTC_ERRORS: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
         r"^error: could not compile .* due to (\d+) previous errors?\b",
@@ -41,7 +45,7 @@ static ESLINT: LazyLock<Regex> =
     LazyLock::new(|| js::re(r"^✖ \d+ problems? \((\d+) errors?, (\d+) warnings?\)", ""));
 static TALLY: LazyLock<Regex> = LazyLock::new(|| {
     js::re(
-        r"(\d+) (passed|failed|skipped|ignored|todo|errors?|warnings?)\b",
+        r"(\d+) (passed|failed|timed out|exec failed|skipped|ignored|todo|errors?|warnings?)\b",
         "g",
     )
 });
@@ -134,7 +138,7 @@ impl Tally {
                         passed: count,
                         ..Self::default()
                     },
-                    Some("failed") => Self {
+                    Some("failed" | "timed out" | "exec failed") => Self {
                         failed: count,
                         ..Self::default()
                     },
@@ -202,7 +206,8 @@ fn read(format: Format, line: &str) -> Option<Tally> {
         }),
         Format::Rustc => groups(&RUSTC_WARNINGS, line)
             .map(|group| Tally {
-                warnings: number(group(1)),
+                warnings: number(group(1))
+                    .map(|all| all.saturating_sub(number(group(2)).unwrap_or(0))),
                 ..Tally::default()
             })
             .or_else(|| {
@@ -246,7 +251,16 @@ fn read(format: Format, line: &str) -> Option<Tally> {
 #[must_use]
 pub(crate) fn counts_of(tool: &str, output: &str) -> Option<CheckCounts> {
     let formats = formats(tool);
-    let total = strip_ansi(output)
+    let text = strip_ansi(output);
+    // nextest echoes a failed test's own libtest summary, which would count it again
+    let nextest = formats.contains(&Format::Nextest)
+        && text.lines().any(|line| NEXTEST.find(line.trim()).is_some());
+    let formats: Vec<Format> = formats
+        .iter()
+        .copied()
+        .filter(|format| !(nextest && *format == Format::Libtest))
+        .collect();
+    let total = text
         .lines()
         .filter_map(|line| {
             let line = line.trim();
@@ -290,6 +304,21 @@ mod tests {
         "cargo clippy",
         "warning: `a` (lib) generated 3 warnings\nerror: could not compile `b` (lib) due to 2 previous errors",
         [None, None, None, Some(2), Some(3), None]
+    )]
+    #[case::clippy_duplicates(
+        "cargo clippy",
+        "warning: `a` (lib) generated 3 warnings\nwarning: `a` (lib test) generated 3 warnings (3 duplicates)",
+        [None, None, None, None, Some(3), None]
+    )]
+    #[case::nextest_timeout(
+        "cargo nextest",
+        "Summary [ 60.1s] 6 tests run: 5 passed, 1 timed out, 0 skipped",
+        [Some(5), Some(1), Some(0), None, None, Some(60100)]
+    )]
+    #[case::nextest_under_a_runner(
+        "just rs-test",
+        "test result: FAILED. 0 passed; 1 failed; 0 ignored;\nSummary [ 1s] 2 tests run: 1 passed, 1 failed, 0 skipped",
+        [Some(1), Some(1), Some(0), None, None, Some(1000)]
     )]
     #[case::vitest(
         "vitest",

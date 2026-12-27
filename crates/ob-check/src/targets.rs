@@ -1,6 +1,6 @@
 //! The tool a check command runs and what it targets, read with the shell parser. Only plain names are kept.
 
-use ob_shellview::{Invocation, command_invocations};
+use ob_shellview::{Invocation, command_invocations, redact_command};
 
 const MAX_TARGETS: usize = 32;
 const MAX_NAME: usize = 120;
@@ -15,8 +15,19 @@ const CARGO_VALUE_FLAGS: [&str; 6] = [
 ];
 /// Programs whose plain arguments name spec files.
 const SPEC_RUNNERS: [&str; 4] = ["vitest", "jest", "pytest", "bun test"];
-const SPEC_VALUE_FLAGS: [&str; 8] = [
+const SPEC_VALUE_FLAGS: [&str; 19] = [
     "-c",
+    "-k",
+    "-m",
+    "-p",
+    "-t",
+    "--changed",
+    "--deselect",
+    "--environment",
+    "--ignore",
+    "--project",
+    "--reporter",
+    "--testNamePattern",
     "--config",
     "--root",
     "--dir",
@@ -89,6 +100,30 @@ fn cargo(args: &[String]) -> (String, Vec<String>) {
     (format!("cargo {sub}"), packages)
 }
 
+/// Every word each of `flags` takes, up to the next flag or `--`, split on commas.
+fn lists(args: &[String], flags: &[&str]) -> Vec<String> {
+    let own = args.split(|word| word == "--").next().unwrap_or_default();
+
+    own.iter()
+        .enumerate()
+        .flat_map(|(at, word)| {
+            let (flag, inline) = word
+                .split_once('=')
+                .map_or((word.as_str(), None), |(flag, value)| (flag, Some(value)));
+            let listed = flags.contains(&flag);
+            let rest = own
+                .iter()
+                .skip(at.saturating_add(1))
+                .take_while(move |next| listed && inline.is_none() && !next.starts_with('-'))
+                .map(String::as_str);
+
+            inline.filter(|_| listed).into_iter().chain(rest)
+        })
+        .flat_map(|value| value.split(','))
+        .filter_map(name)
+        .collect()
+}
+
 fn nx(args: &[String]) -> (String, Vec<String>) {
     let words = positionals(
         args,
@@ -99,17 +134,17 @@ fn nx(args: &[String]) -> (String, Vec<String>) {
             "-p",
             "--projects",
             "-c",
+            "--configuration",
             "--base",
             "--head",
+            "--exclude",
+            "--parallel",
+            "--maxParallel",
+            "--output-style",
+            "--outputStyle",
         ],
     );
     let first = words.first().copied().unwrap_or_default();
-    let listed = |flags: &[&str]| -> Vec<String> {
-        values(args, flags)
-            .flat_map(|value| value.split(','))
-            .filter_map(name)
-            .collect()
-    };
     let (task, projects) = match first {
         "run" => {
             let mut parts = words.get(1).copied().unwrap_or_default().split(':');
@@ -121,8 +156,8 @@ fn nx(args: &[String]) -> (String, Vec<String>) {
             )
         }
         "run-many" | "affected" => (
-            listed(&["-t", "--target", "--targets"]).join(","),
-            listed(&["-p", "--projects"]),
+            lists(args, &["-t", "--target", "--targets"]).join("+"),
+            lists(args, &["-p", "--projects"]),
         ),
         task => (
             task.to_owned(),
@@ -142,9 +177,8 @@ fn spec_file(word: &str) -> Option<String> {
         .rsplit_once('.')
         .is_some_and(|(_, extension)| SPEC_EXTENSIONS.contains(&extension));
 
-    (is_source || file.contains('/'))
-        .then(|| name(file))
-        .flatten()
+    // a bare folder reads like any other value, a secret included
+    is_source.then(|| name(file)).flatten()
 }
 
 fn of(call: &Invocation) -> (String, Vec<String>) {
@@ -178,7 +212,7 @@ fn of(call: &Invocation) -> (String, Vec<String>) {
 /// The tool and targets of the first program `command` runs; none when it has no plain name.
 #[must_use]
 pub(crate) fn targets_of(command: &str) -> Option<Targets> {
-    let call = command_invocations(command)
+    let call = command_invocations(&redact_command(command))
         .into_iter()
         .find(|call| !SKIPPED_PROGRAMS.contains(&call.program.as_str()))?;
     let (tool, found) = of(&call);
@@ -216,6 +250,12 @@ mod tests {
     #[case::nx_run("nx run web:test:ci", "nx test", &["web"])]
     #[case::nx_short("pnpm nx lint web --fix", "nx lint", &["web"])]
     #[case::nx_many("nx run-many -t lint -p web,api", "nx lint", &["web", "api"])]
+    #[case::nx_words("nx run-many -t test -p web api", "nx test", &["web", "api"])]
+    #[case::nx_tasks("nx affected -t lint test", "nx lint+test", &[])]
+    #[case::nx_configuration("nx build --configuration production web", "nx build", &["web"])]
+    #[case::changed_base("vitest run --changed origin/main", "vitest", &[])]
+    #[case::excluded("pytest --ignore tests/slow.py -k api/users tests/a.py", "pytest", &["tests/a.py"])]
+    #[case::no_opaque_values("pytest --password ab/Cd9 tests/a.py", "pytest", &["tests/a.py"])]
     #[case::nx_affected("nx affected -t test --base=origin/main", "nx test", &[])]
     #[case::vitest("vitest run src/a.spec.ts ./b.test.ts:12 -t name --config vite.config.ts", "vitest", &["src/a.spec.ts", "b.test.ts"])]
     #[case::pytest("pytest tests/test_a.py::test_one -k x", "pytest", &["tests/test_a.py"])]

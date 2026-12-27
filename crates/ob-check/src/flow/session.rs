@@ -502,6 +502,10 @@ impl Session<'_, '_> {
 
     /// What the tool counted in the output this run kept.
     fn counts(&self, output: &str) -> Option<Box<CheckCounts>> {
+        // a full buffer has dropped its start, so its sums would be low
+        if output.len() >= self.ctx.plan.checkq.output.keep_bytes() {
+            return None;
+        }
         let tool = targets_of(&self.me.command)?.tool;
 
         counts_of(&tool, output).map(Box::new)
