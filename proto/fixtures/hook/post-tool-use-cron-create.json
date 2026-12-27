@@ -1,0 +1,28 @@
+{
+  "name": "post-tool-use-cron-create",
+  "input": {
+    "hook_event_name": "PostToolUse",
+    "tool_name": "CronCreate",
+    "tool_input": {
+      "cron": "*/5 * * * *",
+      "prompt": "check the build"
+    },
+    "tool_response": {
+      "id": "ab12cd34",
+      "recurring": true
+    },
+    "tool_use_id": "t9",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>}",
+      "automation/events.0000000001.jsonl": "{\"at\":<ms>,\"id\":\"<id>\",\"trigger\":\"agent\",\"action\":\"cron-create\",\"outcome\":\"done\",\"ws\":\"ws1\",\"target\":\"ab12cd34\",\"reason\":\"*/5 * * * *, recurring\"}\n",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUse\",\"tool\":\"CronCreate\",\"id\":\"t9\",\"out\":8,\"lines\":1}\n",
+      "server.start": "",
+      "top-refresh/ws1": ""
+    }
+  }
+}

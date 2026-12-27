@@ -128,7 +128,7 @@ mod tests {
         log(root, root).page(&Query::default()).entries
     }
 
-    fn call(root: &Path, tool: &str, tool_input: Value, response: Value) {
+    fn call(root: &Path, tool: &str, tool_input: &Value, response: &Value) {
         let input = json!({"tool_name": tool, "tool_input": tool_input, "tool_response": response});
 
         record_call(root, root, "w", &input);
@@ -173,7 +173,7 @@ mod tests {
     ) {
         let root = tempfile::tempdir().unwrap();
 
-        call(root.path(), tool, tool_input, response);
+        call(root.path(), tool, &tool_input, &response);
 
         let found = entries(root.path());
         let got: Vec<_> = found
@@ -196,8 +196,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let created = json!({"cron": "0 9 * * *", "prompt": "p"});
 
-        call(root.path(), "CronCreate", created, json!({"id": "ab12"}));
-        call(root.path(), "CronDelete", json!({"id": "ab12"}), json!({}));
+        call(root.path(), "CronCreate", &created, &json!({"id": "ab12"}));
+        call(root.path(), "CronDelete", &json!({"id": "ab12"}), &json!({}));
 
         let found = entries(root.path());
         let deleted = found.iter().find(|entry| entry.action == "cron-delete");
