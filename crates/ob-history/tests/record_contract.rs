@@ -1,5 +1,6 @@
-//! Joins the writers' `ob_proto::history` records to the reader's [`Record`]: each is written as a
-//! struct literal, so a renamed or retyped field fails here and not as data a view silently drops.
+//! Joins the `ob_proto::history` records to the reader's [`Record`]: each is written as a struct
+//! literal, so a renamed or retyped field fails here and not as data a view silently drops. A
+//! writer that builds its line as raw JSON instead is not covered.
 
 #![expect(
     clippy::float_cmp,
@@ -19,9 +20,9 @@ use ob_proto::gui::TaskCounts;
 use ob_proto::history::{
     AuditAction, AuditRecord, CheckCounts, CheckRecord, CheckReuseRecord, CheckRunMode,
     ClaudeEvent, ClaudeRecord, CommandClass, CompactionNote, ContextCall, ContextLoad,
-    ContextRecord, DenialRecord, DenialSource, EngineErrorRecord, FailReason, FindingOutcome,
-    FindingRecord, HistoryRecord, HookImpl, HookName, HookOutcome, HookRecord, JobOutcome,
-    JobRecord, LimitPoint, LimitSampleRecord, LoadKind, MachineSampleRecord, NxStats,
+    ContextRecord, DenialRecord, DenialSource, EngineErrorOp, EngineErrorRecord, FailReason,
+    FindingOutcome, FindingRecord, HistoryRecord, HookImpl, HookName, HookOutcome, HookRecord,
+    JobOutcome, JobRecord, LimitPoint, LimitSampleRecord, LoadKind, MachineSampleRecord, NxStats,
     ReclaimRecord, RequestHistoryRecord, ReuseOutcome, ReviewOutcomeItem, ReviewOutcomeRecord,
     ReviewRecord, ReviewRunStatus, ReviewTrigger, ReviewerTally, ScriptProfile, SeverityCounts,
     SkippedWhy, StageRecord, SubagentRecord, TasksRecord, TokenTotals, TurnContext, TurnRecord,
@@ -275,14 +276,14 @@ fn turn_usage() -> TurnUsage {
             "opus".to_owned(),
             TokenTotals {
                 input: 14,
-                output: 0,
-                cache_create: 0,
-                cache_create1h: 0,
-                cache_read: 0,
-                thinking: 0,
-                calls: 0,
-                web_search: 0,
-                web_fetch: 0,
+                output: 17,
+                cache_create: 18,
+                cache_create1h: 19,
+                cache_read: 20,
+                thinking: 21,
+                calls: 22,
+                web_search: 23,
+                web_fetch: 24,
                 extra: Extra::new(),
             },
         )])),
@@ -323,7 +324,23 @@ fn assert_usage(usage: &ob_history::record::Usage) {
         [11.0, 12.0, 13.0]
     );
     let by_model = usage.by_model.as_ref().and_then(|map| map.get("opus"));
-    assert_eq!(by_model.map(|model| model.input), Some(14.0));
+    let by_model = by_model.map(|model| {
+        [
+            model.input,
+            model.output,
+            model.cache_create,
+            model.cache_create_1h,
+            model.cache_read,
+            model.thinking,
+            model.calls,
+            model.web_search,
+            model.web_fetch,
+        ]
+    });
+    assert_eq!(
+        by_model,
+        Some([14.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0])
+    );
     let note = usage
         .compactions
         .iter()
@@ -780,7 +797,14 @@ fn engine_error() {
             stack: text("stack"),
             count: 2,
             ws: text("ws"),
-            op: None,
+            op: Some(EngineErrorOp {
+                cmd: text("git"),
+                argv: None,
+                exit: None,
+                ms: None,
+                timeout: None,
+                extra: Extra::new(),
+            }),
             build: text("build"),
             fatal: Some(true),
             extra: Extra::new(),
@@ -798,6 +822,8 @@ fn engine_error() {
         ["frame", "stack", "ws", "build"].map(Some)
     );
     assert_eq!(row.fatal, Some(true));
+    let op = row.op.as_ref().expect("an op");
+    assert_eq!(op["cmd"], "git");
 }
 
 #[test]
