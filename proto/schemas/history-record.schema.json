@@ -197,6 +197,13 @@
           "format": "int64",
           "type": "integer"
         },
+        "failedTests": {
+          "description": "How many tests failed, when the output said.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "full": {
           "description": "The whole command line, secrets blanked.",
           "type": [
@@ -256,6 +263,17 @@
         },
         "queuedMs": {
           "type": "number"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FailReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set on a run that failed; absent on a pass and on records from before reasons."
         },
         "repo": {
           "type": "string"
@@ -858,6 +876,18 @@
         "count"
       ],
       "type": "object"
+    },
+    "FailReason": {
+      "examples": [
+        "compile",
+        "test",
+        "lint",
+        "budget",
+        "environment",
+        "empty",
+        "unknown"
+      ],
+      "type": "string"
     },
     "FindingOutcome": {
       "examples": [

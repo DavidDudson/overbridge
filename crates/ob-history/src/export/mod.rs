@@ -384,6 +384,12 @@ fn ctrf_report(
             extra.insert("gate_wait_ms".to_owned(), num(grp));
         }
     }
+    if let Some(reason) = &row.reason {
+        extra.insert("reason".to_owned(), text(reason));
+    }
+    if let Some(count) = row.failed_tests {
+        extra.insert("failed_tests".to_owned(), num(f64::from(count)));
+    }
     if let Some(nx) = &row.nx {
         extra.insert("nx_hit".to_owned(), num(nx.hit));
         extra.insert("nx_miss".to_owned(), num(nx.miss));

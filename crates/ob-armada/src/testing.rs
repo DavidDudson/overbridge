@@ -8,6 +8,7 @@ pub(crate) fn armada(mode: Mode, items: &[(&str, &[&str])]) -> Armada {
         name: "fleet".to_owned(),
         mode,
         paused: false,
+        focus: None,
         items: items
             .iter()
             .map(|(id, after)| Item {

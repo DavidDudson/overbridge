@@ -12,9 +12,11 @@ use crate::args::js_relative;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
+use crate::reason::{self, Failure};
 use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
+use ob_checkq::watch::{Outcome as Verdict, outcome_of};
 use ob_proto::history::NxStats;
 use ob_turn::snapshot::{Options, worktree_tree};
 use std::cell::OnceCell;
@@ -268,6 +270,7 @@ impl Session<'_, '_> {
                 ended: Ended::Exited {
                     nx: None,
                     limit_seconds: None,
+                    failure: None,
                 },
                 usage: None,
                 tree: None,
@@ -466,7 +469,18 @@ impl Session<'_, '_> {
         }
         // rustc ran in the server, so the scope's figures would understate the next run's peak
         let usage = usage.filter(|_| spec.compiles == Compiles::InGroup);
-        self.record((started, ended), code, nx, usage);
+        let failure = (outcome_of(code, false) == Verdict::Failed).then(|| {
+            let seen = output.as_deref().filter(|text| !text.is_empty());
+
+            let text = reason::with_stdout(self.ctx.stdout_file, seen.unwrap_or(&tail));
+            let failure = reason::classify(&plan.command, code, &text);
+
+            match seen {
+                Some(_) => failure,
+                None => failure.from_tail(&plan.command),
+            }
+        });
+        self.record((started, ended), (code, failure), nx, usage);
 
         Ok(Outcome {
             code,
@@ -479,7 +493,7 @@ impl Session<'_, '_> {
     fn record(
         &self,
         (started, ended): (i64, i64),
-        code: i32,
+        (code, failure): (i32, Option<Failure>),
         nx: Option<Box<NxStats>>,
         usage: Option<Usage>,
     ) {
@@ -498,6 +512,7 @@ impl Session<'_, '_> {
                 ended: Ended::Exited {
                     nx,
                     limit_seconds: Some(plan.timeout_seconds),
+                    failure,
                 },
                 usage,
                 tree: self.tree.get().map(String::as_str),

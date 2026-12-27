@@ -453,6 +453,11 @@
           "description": "merge: a blocker must merge. pr: an open PR is enough, and work is based on its branch",
           "type": "string",
           "example": "pr"
+        },
+        {
+          "name": "focus",
+          "description": "Item to finish first: repo#id, or the id when only one repo has it",
+          "type": "string"
         }
       ],
       "readOnly": false,
@@ -561,6 +566,29 @@
         "drop"
       ],
       "description": "Take an item out of an armada; its workspace stays."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Armada name",
+          "required": true
+        },
+        {
+          "name": "item",
+          "description": "Item to finish first: repo#id, or the id when only one repo has it; none clears it",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "armada_focus",
+      "cli": [
+        "armada",
+        "focus"
+      ],
+      "description": "Set or clear an armada's focus: until it lands, only it and what it waits on start or thaw, unless none of them can move."
     },
     {
       "positionals": [
