@@ -14,6 +14,7 @@ out="$root/site/content/docs"
 gh="https://github.com/DavidDudson/overbridge/blob/main"
 mkdir -p "$out/reference" "$out/guides"
 
+# A source ending in /** is a folder, matched by the same glob in pages.yml.
 note() { printf '<div class="callout" role="note"><p>Generated from <a href="%s/%s"><code>%s</code></a>. Edit that file, not this page.</p></div>\n\n' "$gh" "${1%/\*\*}" "${1%/\*\*}"; }
 head_of() { # title weight source
   printf '+++\ntitle = "%s"\nweight = %s\n\n[extra]\nsource = "%s"\n+++\n\n' "$1" "$2" "$3"
@@ -92,7 +93,7 @@ head_of() { # title weight source
 } > "$out/reference/keys.md"
 
 # Skills: each plugin's skills, named and described by their front matter.
-skill_rows() { # plugin folder
+skill_rows() { # folder plugin-name
   printf '## `%s`\n\n| skill | use |\n|---|---|\n' "$2"
   for f in "$root/$1"/skills/*/SKILL.md; do
     awk -v plugin="$2" '
@@ -128,7 +129,7 @@ skill_rows() { # plugin folder
 # Manual: the long reference (every key, pane and command), links to repo files pointed at GitHub.
 {
   head_of "Full manual" 10 "docs/manual.md"
-  tail -n +2 "$root/docs/manual.md" | sed -e "s#](stats-export.md)#](@/docs/guides/stats-export.md)#g" -e "s#](\.\./\([A-Za-z.-]*\))#]($gh/\1)#g" -e "s/#root-configyml/#root-config-yml/g"
+  tail -n +2 "$root/docs/manual.md" | sed -e "s#](stats-export.md)#](@/docs/guides/stats-export.md)#g" -e "s#](\.\./\([A-Za-z.-]*\))#]($gh/\1)#g" -e "s#](config-sections-reference.md#](@/docs/reference/configuration.md#g" -e "s/#root-configyml/#root-config-yml/g"
 } > "$out/reference/manual.md"
 
 # Changelog: the latest GitHub releases. Offline or unauthenticated builds get a link instead, so the build never fails on the network.

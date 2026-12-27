@@ -3,7 +3,7 @@ title = "Skills and plugin"
 weight = 6
 +++
 
-Every workspace and orchestrator Claude loads two plugins: `overbridge` (`plugin/`) and `overbridge-review` (`plugin-review/`). You don't install them. Run a skill as a slash command, or ask for it in your own words. [Skills](@/docs/reference/skills.md) describes each one.
+Every workspace and orchestrator Claude loads two plugins: `overbridge` (`plugin/`) and `overbridge-review` (`plugin-review/`). You don't install them. Run a skill as a slash command. Most also run when you ask in your own words. [Skills](@/docs/reference/skills.md) describes each one.
 
 ## `overbridge`
 
