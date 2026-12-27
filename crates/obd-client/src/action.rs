@@ -65,7 +65,7 @@ pub fn send_human_action(
 #[must_use]
 pub fn human_token(client: &Client) -> Option<String> {
     let text = std::fs::read_to_string(
-        obd::files::meta_dir(&client.root).join(ob_action::HUMAN_TOKEN_FILE),
+        ob_daemon_proto::files::meta_dir(&client.root).join(ob_action::HUMAN_TOKEN_FILE),
     )
     .ok()?;
 

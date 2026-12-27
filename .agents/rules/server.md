@@ -2,6 +2,7 @@
 paths:
   - "crates/obd/src/**"
   - "crates/obd-cmd/**"
+  - "crates/ob-daemon-proto/**"
   - "crates/ob/src/lib.rs"
   - "crates/obd/**"
   - "proto/fixtures/webhook/**"

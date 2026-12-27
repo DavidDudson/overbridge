@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use obd::version::{BuildId, PROTOCOL, Relation, relation};
+use ob_daemon_proto::handshake::{BuildId, PROTOCOL, Relation, relation};
 
 /// What `GET /v1/hello` says of the server.
 #[derive(Debug, Clone, PartialEq)]

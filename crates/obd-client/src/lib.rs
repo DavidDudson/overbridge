@@ -21,13 +21,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use obd::files::{meta_dir, socket_path};
-use obd::version::BuildId;
+use ob_daemon_proto::files::{meta_dir, socket_path};
+use ob_daemon_proto::handshake::BuildId;
 
-pub use obd::handler::{BUILD_HEADER, Reply, VERSION_HEADER};
-pub use obd::history_run::ROUTE as HISTORY_ROUTE;
-pub use obd::upstream::START_LOCK;
-pub use obd::version::Relation;
+pub use ob_daemon_proto::handshake::Relation;
+pub use ob_daemon_proto::wire::HISTORY_ROUTE;
+pub use ob_daemon_proto::wire::START_LOCK;
+pub use ob_daemon_proto::wire::{BUILD_HEADER, Reply, VERSION_HEADER};
 
 mod hello;
 pub use hello::{Handshake, Hello};
@@ -82,7 +82,7 @@ impl Client {
             runtime_dir: env("XDG_RUNTIME_DIR")
                 .filter(|item| !item.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
-            id: obd::version::resolve_id(
+            id: ob_daemon_proto::handshake::resolve_id(
                 env("OVERBRIDGE_VERSION").as_deref(),
                 env("OVERBRIDGE_BUILD_TIME").as_deref(),
             ),
@@ -145,7 +145,7 @@ impl Client {
     pub fn hello(&self) -> Option<Hello> {
         let reply = self.call(
             "GET",
-            obd::handler::HELLO,
+            ob_daemon_proto::wire::HELLO,
             &CallOptions {
                 timeout: Some(Duration::from_millis(500)),
                 body: None,

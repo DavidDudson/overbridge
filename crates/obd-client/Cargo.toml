@@ -11,14 +11,15 @@ publish.workspace = true
 
 [dependencies]
 ob-action = { path = "../ob-action" }
+ob-daemon-proto = { path = "../ob-daemon-proto" }
 ob-fs = { path = "../ob-fs" }
 ob-spawn = { path = "../ob-spawn" }
-obd = { path = "../obd" }
 percent-encoding.workspace = true
 rustix.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+obd = { path = "../obd" }
 pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
