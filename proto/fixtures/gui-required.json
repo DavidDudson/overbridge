@@ -41,6 +41,8 @@
   "FileNote": ["hidden", "hunks", "path"],
   "FindingSeverity": [],
   "FindingsStats": ["categories", "crossSource", "reasons", "reviewers", "sources", "total"],
+  "Release": ["at", "body", "tag", "url"],
+  "Releases": ["releases"],
   "Automation": ["actions", "rows", "workspaces"],
   "AutomationOutcome": [],
   "AutomationRow": ["action", "at", "id", "outcome", "reason", "trigger"],

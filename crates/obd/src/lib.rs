@@ -68,6 +68,7 @@ pub mod reap_run;
 pub mod reclaim;
 pub mod reclaim_pass;
 pub mod reclaim_run;
+mod releases;
 pub mod session_route;
 pub mod session_run;
 pub mod silence_run;

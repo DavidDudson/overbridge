@@ -24,7 +24,8 @@ use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
     armadas, automation, caches, components, facts, find, finished, held, inbox, progress,
-    proposals, prs, reading, requests, script, state as card, steps, tasks, top, turns, worklist,
+    proposals, prs, reading, releases, requests, script, state as card, steps, tasks, top, turns,
+    worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -387,6 +388,15 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
 }
 
 /// An unreadable record is left out of the list, as any bad row is.
+fn releases_view(meta: &Path) -> Result<Value, ViewError> {
+    let held = fs::read_to_string(meta.join("releases.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+
+    model(&releases::releases(held))
+}
+
 fn automation_view(
     meta: &Path,
     limits: ob_automation::AutomationSection,
@@ -1277,6 +1287,7 @@ pub fn view_with(
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("releases", None) => releases_view(meta),
         ("automation", arg) => {
             let query =
                 automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;

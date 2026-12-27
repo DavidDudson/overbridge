@@ -1,0 +1,17 @@
+{
+  "readAt": 1798400000000,
+  "releases": [
+    {
+      "tag": "v2026.12.52",
+      "at": "2026-12-28T09:00:00Z",
+      "url": "https://example.test/releases/v2026.12.52",
+      "body": "## What's Changed\n* feat(gui): add an Audit tab by @dev in #3184"
+    },
+    {
+      "tag": "v2026.12.51",
+      "at": "2026-12-27T18:00:00Z",
+      "url": "https://example.test/releases/v2026.12.51",
+      "body": "## What's Changed\n* refactor: keep one git runner by @dev in #3151"
+    }
+  ]
+}

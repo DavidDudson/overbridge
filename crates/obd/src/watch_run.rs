@@ -276,6 +276,20 @@ impl Port<'_> {
         }
     }
 
+    fn refresh_releases(&self) {
+        let read =
+            crate::releases::refresh(&self.run.meta, epoch_ms(), |query| self.graphql(query));
+
+        if let Some(read) = read {
+            let why = if read {
+                "read the releases"
+            } else {
+                "the read failed, so the last releases stay"
+            };
+            self.record(&Note::idle(("watch", "releases"), why));
+        }
+    }
+
     /// Run an effect whose failure only costs this beat that extra: it is logged and the tick goes on.
     fn soft(&self, kind: &'static str, what: &str) {
         if let Err(err) = self.effect(kind, &json!({}), EXTRA_MS) {
@@ -788,6 +802,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         run.machine
             .keep_watch(status_of(&port.state(), &report, epoch_ms()));
         port.refresh_main_ci();
+        port.refresh_releases();
         report
     });
     port.soft("blockers", "the PR blocker pass");
