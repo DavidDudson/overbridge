@@ -63,7 +63,12 @@ pub fn settings_for(
     let Some(layers) = layers else {
         return Settings::defaults();
     };
-    let owner = crate::repos::owner_of(env, layers, repo).flatten();
+    let owner = crate::repos::owner_of(env, layers, repo)
+        .flatten()
+        .or_else(|| {
+            repo.split_once('/')
+                .map(|(owner, _)| owner.to_ascii_lowercase())
+        });
 
     ob_config::load_config_file(
         &dir.join("overbridge.yml"),

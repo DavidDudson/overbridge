@@ -1,5 +1,6 @@
 //! A workspace's usage as the agent header shows it: a chip per measure, and the popover's graphs and process list.
 
+use ob_gui_api::Resource;
 use ob_proto::gui::perf::{PerfProc, PerfProcGroup, PerfProcPoint};
 
 use crate::perf_procs::{cpu_text, memory_text};
@@ -22,6 +23,16 @@ pub enum Measure {
 }
 
 impl Measure {
+    /// `None` for the process count, which is no machine resource.
+    #[must_use]
+    pub const fn resource(self) -> Option<Resource> {
+        match self {
+            Self::Cpu => Some(Resource::Cpu),
+            Self::Memory => Some(Resource::Memory),
+            Self::Procs => None,
+        }
+    }
+
     /// Where `attention` and `high` start: CPU in percent of one core, memory in KB, processes by count.
     const fn levels(self) -> (f64, f64) {
         const GIB: f64 = 1024.0 * 1024.0;

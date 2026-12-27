@@ -134,11 +134,23 @@ fn opened(ws: &str, name: &str, id: &str, turn: u32, row: &Claude) -> Call {
         start: row.at,
         end: None,
         failed: false,
-        cls: row.cls.as_deref().filter(|value| !value.is_empty()).map(str::to_owned),
-        label: row.label.as_deref().filter(|value| !value.is_empty()).map(str::to_owned),
+        cls: row
+            .cls
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
+        label: row
+            .label
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
         id: id.to_owned(),
         turn,
-        pattern: row.pattern.as_deref().filter(|value| !value.is_empty()).map(str::to_owned),
+        pattern: row
+            .pattern
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned),
         out: None,
         err: None,
         fail: None,

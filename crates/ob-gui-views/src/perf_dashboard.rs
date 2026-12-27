@@ -1,3 +1,4 @@
+use ob_gui_api::Resource;
 use ob_proto::gui::perf::{
     Perf, PerfCommand, PerfDashboard, PerfPressure, PerfStage, PerfSummary, PerfTally,
 };
@@ -29,6 +30,8 @@ pub struct DashItem {
     pub failed: String,
     pub share: Option<u8>,
     pub muted: bool,
+    /// Figures drawn ahead of `detail`, each after its resource's icon.
+    pub used: Vec<(Resource, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -608,16 +611,17 @@ fn reclaims(found: &PerfDashboard) -> Vec<DashItem> {
             }
             parts.push(format!("last: {}", row.last));
 
-            item(
-                &row.ws,
-                counted(row.count.get(), "reclaim"),
-                format!(
-                    "{} cpu, {} memory · {}",
-                    number(row.cpu.get()),
-                    number(row.memory.get()),
-                    parts.join(" · ")
-                ),
-            )
+            DashItem {
+                used: vec![
+                    (Resource::Cpu, number(row.cpu.get())),
+                    (Resource::Memory, number(row.memory.get())),
+                ],
+                ..item(
+                    &row.ws,
+                    counted(row.count.get(), "reclaim"),
+                    parts.join(" · "),
+                )
+            }
         })
         .collect()
 }
@@ -946,6 +950,22 @@ mod tests {
                 ..DashItem::default()
             })
         );
+    }
+
+    #[test]
+    fn a_reclaim_row_names_cpu_and_memory_by_resource() {
+        let used: Vec<(Resource, String)> = built(FULL)
+            .sections
+            .into_iter()
+            .filter(|section| section.title.starts_with("Reclaimed"))
+            .flat_map(|section| section.items)
+            .take(1)
+            .flat_map(|item| item.used)
+            .collect();
+
+        let resources: Vec<Resource> = used.iter().map(|(resource, _)| *resource).collect();
+
+        assert_eq!(resources, [Resource::Cpu, Resource::Memory]);
     }
 
     #[test]

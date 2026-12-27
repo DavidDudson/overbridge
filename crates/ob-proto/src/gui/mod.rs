@@ -137,7 +137,7 @@ wire_enum! {
 }
 
 /// The version of every model and event in this module.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// What a GUI built for `SCHEMA_VERSION` makes of a server's version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -666,15 +666,6 @@ pub struct TaskCounts {
     pub acs_open: u64,
 }
 
-/// One tool call an agent made, newest first in a list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct RecentTool {
-    pub tool: String,
-    /// The program and subcommand of a shell call, or the skill; absent for other tools.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RowAgent {
@@ -799,9 +790,6 @@ pub struct SidebarRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub inbox_stuck: Option<u64>,
-    /// The last few tool calls, newest first.
-    #[serde(default, rename = "recentTools", skip_serializing_if = "Vec::is_empty")]
-    pub recent_tools: Vec<RecentTool>,
     /// What the root config's decorators last said of it; absent when none gave a sort or a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decor: Option<RowDecor>,
@@ -2473,9 +2461,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case::same(1, Compat::Match)]
-    #[case::newer(2, Compat::ServerNewer)]
-    #[case::older(0, Compat::ServerOlder)]
+    #[case::same(2, Compat::Match)]
+    #[case::newer(3, Compat::ServerNewer)]
+    #[case::older(1, Compat::ServerOlder)]
     fn version_mismatch_is_named(#[case] server: u32, #[case] want: Compat) {
         assert_eq!(compat(server), want);
     }
@@ -2486,6 +2474,6 @@ mod tests {
             schema_version: SCHEMA_VERSION,
         })
         .unwrap();
-        assert_eq!(text, r#"{"schemaVersion":1}"#);
+        assert_eq!(text, r#"{"schemaVersion":2}"#);
     }
 }

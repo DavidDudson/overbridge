@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::AnalyticsError;
 
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
 "
 CREATE TABLE cursor (
     source TEXT PRIMARY KEY,
@@ -113,6 +113,7 @@ CREATE TRIGGER record_daily AFTER INSERT ON record BEGIN
     ON CONFLICT (day, kind, name) DO UPDATE SET count = count + 1;
 END;
 ",
+    "DROP INDEX record_ts;",
 ];
 
 pub(crate) fn create_private(path: &Path) -> std::io::Result<()> {
@@ -178,5 +179,30 @@ mod tests {
             )
             .unwrap();
         assert_eq!(rolled, (3600, 2, 1, 11.0, 9.0));
+    }
+
+    #[test]
+    fn an_older_database_drops_the_index_every_ingest_rewrote_and_keeps_its_rows() {
+        let mut db = Connection::open_in_memory().unwrap();
+        for step in &MIGRATIONS[..3] {
+            db.execute_batch(step).unwrap();
+        }
+        db.pragma_update(None, "user_version", 3).unwrap();
+        db.execute_batch(
+            "INSERT INTO record (ts, dir, ws, kind, line) VALUES (1, 'history', 'a', 'hook', '{}')",
+        )
+        .unwrap();
+
+        migrate(&mut db).unwrap();
+
+        let kept: (String, i64) = db
+            .query_row(
+                "SELECT (SELECT group_concat(name) FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'record'),
+                    (SELECT count(*) FROM record)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, ("record_source".to_owned(), 1));
     }
 }

@@ -1,3 +1,4 @@
+use ob_gui_api::Resource;
 use ob_gui_api::metrics::{size, text};
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfGraph, PerfMachine, PerfStat, PerfThresholdKind};
@@ -16,6 +17,7 @@ pub struct Level {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Graph {
     pub name: &'static str,
+    pub resource: Option<Resource>,
     pub latest: String,
     pub ago: Option<String>,
     pub cursor: Option<f32>,
@@ -31,6 +33,7 @@ pub(crate) type Hovered = Option<(usize, usize)>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineFigure {
     pub label: &'static str,
+    pub resource: Option<Resource>,
     pub text: String,
 }
 
@@ -132,6 +135,11 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
 
     Graph {
         name,
+        resource: match graph {
+            PerfGraph::Cpu => Some(Resource::Cpu),
+            PerfGraph::Memory | PerfGraph::Pressure => Some(Resource::Memory),
+            PerfGraph::Load | PerfGraph::Unknown => None,
+        },
         latest: latest(shown, show),
         ago: picked.and_then(|sample| sample_age(found, now, sample, series.len())),
         cursor: picked.map(|sample| sample as f32 / steps),
@@ -221,6 +229,7 @@ fn figures(found: &PerfMachine, now: i64) -> [MachineFigure; 4] {
     [
         MachineFigure {
             label: "Swap used",
+            resource: Some(Resource::Memory),
             text: format!(
                 "avg {}, max {}",
                 whole(found.swap_used_pct.avg.get()),
@@ -229,6 +238,7 @@ fn figures(found: &PerfMachine, now: i64) -> [MachineFigure; 4] {
         },
         MachineFigure {
             label: "Lowest available memory",
+            resource: Some(Resource::Memory),
             text: format!(
                 "{} of {}",
                 size(found.mem_avail_min_kb.get()),
@@ -237,10 +247,12 @@ fn figures(found: &PerfMachine, now: i64) -> [MachineFigure; 4] {
         },
         MachineFigure {
             label: "Time under pressure",
+            resource: None,
             text: format!("{} ({share} of covered time)", duration(pressure)),
         },
         MachineFigure {
             label: "Samples covered",
+            resource: None,
             text: format!(
                 "{} ({} samples), last {} ago",
                 duration(covered),
@@ -339,6 +351,26 @@ mod tests {
 
     fn series(values: [Option<f64>; 5]) -> [Option<Figure>; 5] {
         values.map(|value| value.map(Figure::from))
+    }
+
+    #[test]
+    fn each_machine_graph_is_tagged_with_its_resource() {
+        let tags: Vec<Option<Resource>> = panel(&perf(), None)
+            .unwrap()
+            .graphs
+            .into_iter()
+            .map(|graph| graph.resource)
+            .collect();
+
+        assert_eq!(
+            tags,
+            [
+                Some(Resource::Cpu),
+                Some(Resource::Memory),
+                None,
+                Some(Resource::Memory)
+            ]
+        );
     }
 
     #[test]

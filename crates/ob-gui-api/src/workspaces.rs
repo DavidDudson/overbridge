@@ -130,8 +130,6 @@ pub struct Face {
     /// None with no task to count.
     pub task_tally: Option<TaskTally>,
     pub tallies: Tallies,
-    /// Newest first, one line each.
-    pub tools: Vec<String>,
     /// None for a running workspace, or from a server that predates it.
     pub hold: Option<HoldFace>,
 }
