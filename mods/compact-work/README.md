@@ -14,6 +14,9 @@ prompt and no status line entry.
   tool row, or a read whose range or content differs, ends the run. Like the update fold, the first row shows the count when it next renders.
 - The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
   request, not enforcement: a call made with no text before it still shows its row.
+- It also tells Claude to keep tables and other must-read text out of the gap between a tool result and the next call. Claude Code can
+  show text written there as a one-line `· summary` and keep nothing else, with or without the mod, so no render hook can bring it back.
+  Such text goes in the reply that ends the turn, or as plain text in `AskUserQuestion` option descriptions.
 - The same instruction covers polling (Code Mode's `Poll`, `sleep`, re-reading an output file, any wait loop): each poll gets its line of
   why, naming what Claude waits for, and polling that may last more than 1 minute in total waits on the user's permission, asked with
   `AskUserQuestion`. Since `Poll` rows are hidden, that line is often the only trace of the wait.
