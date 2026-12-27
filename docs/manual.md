@@ -1131,6 +1131,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 - **Cost** needs root `prices`: `{<model or prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}` in USD per million tokens (`input` and `output` required). Unpriced turns show `n/a`.
 - `--idle` lists claims with no turn in `perf.idle-days` (7) days.
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
+- `overbridge history --by type` groups check time, queue wait, failures, tokens and cost by work type: the linked item's title prefix (`feat(x):`), else a label `perf.work-types` maps (`{ debt: [tech-debt] }`, none built in), else the PR title's prefix, else `unknown`.
 
 The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees, `s` sorts.
 

@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::ordered::Ordered;
 use crate::prices::Prices;
+use crate::work_type::Labels;
 
 /// One claimed workspace, for the idle list.
 #[derive(Debug, Clone, Deserialize)]
@@ -35,4 +36,7 @@ pub struct Deps {
     pub idle_days: f64,
     #[serde(default)]
     pub claims: Vec<Claim>,
+    /// `perf.work-types`: the labels that name each work type, for `--by type`.
+    #[serde(rename = "workTypes", default)]
+    pub work_types: Labels,
 }
