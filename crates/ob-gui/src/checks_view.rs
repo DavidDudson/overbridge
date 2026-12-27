@@ -401,7 +401,7 @@ fn line(
                 base.flex()
                     .items_center()
                     .gap(px(f32::from(space::S6)))
-                    .child(check_icon(cell, row.icon, theme))
+                    .child(check_icon(cell, size::CHECK_ICON, row.icon, theme))
                     .child(
                         div()
                             .min_w_0()

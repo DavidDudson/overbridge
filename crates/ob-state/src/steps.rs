@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::progress::{Cell, LocalFacts, Progress, Stage, check_fix_detail};
+use crate::progress::{
+    Cell, LocalCheck, LocalFacts, Progress, Stage, check_fix_detail, recorded_checks,
+};
 
 /// What kind of work the item is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -362,6 +364,8 @@ impl Evidence {
 pub struct StepNotes {
     /// The checks still failing, such as `lint, test`.
     pub failing_checks: String,
+    /// Every recorded check command, the failing ones first.
+    pub checks: Vec<LocalCheck>,
     /// Review findings neither fixed nor skipped.
     pub open_findings: u32,
 }
@@ -371,6 +375,7 @@ impl StepNotes {
     pub fn of(local: &LocalFacts) -> Self {
         Self {
             failing_checks: check_fix_detail(local),
+            checks: recorded_checks(local),
             open_findings: local.review.map_or(0, |review| {
                 review
                     .findings

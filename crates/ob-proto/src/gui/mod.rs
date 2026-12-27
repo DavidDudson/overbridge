@@ -559,6 +559,16 @@ pub struct StateStep {
     /// Why it is skipped, not needed or failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The local checks recorded for the checks step, the failing ones first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<StepCheck>,
+}
+
+/// A local check command and its last outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StepCheck {
+    pub command: String,
+    pub passed: bool,
 }
 
 /// The steps this kind of work owes and how far along it is.

@@ -207,6 +207,36 @@ fn cases() -> Vec<Case> {
 }
 
 #[test]
+fn the_checks_step_lists_each_recorded_command_the_failing_ones_first() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    put(
+        meta,
+        "progress/ws1.json",
+        &json!({"v": 2, "checks": {
+            "app\tcargo clippy -p a": {"okAt": 1},
+            "app\tcargo test -p a": {"failAt": 2},
+            "web\tcargo test -p a": {"okAt": 1}
+        }}),
+    )?;
+
+    let got = progress_of(meta, None)?;
+    let checks = got["steps"]["list"]
+        .as_array()
+        .and_then(|steps| steps.iter().find(|step| step["key"] == "checks"))
+        .map(|step| step["checks"].clone());
+
+    assert_eq!(
+        checks,
+        Some(json!([
+            {"command": "cargo test -p a", "passed": false},
+            {"command": "cargo clippy -p a", "passed": true}
+        ]))
+    );
+    Ok(())
+}
+
+#[test]
 fn the_card_carries_the_bar_the_files_compute() -> Res {
     for case in cases() {
         let dir = temp_dir()?;

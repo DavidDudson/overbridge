@@ -1,6 +1,6 @@
 //! The wire's step list, cut to the steps the work owes and stripped of control characters.
 
-use ob_gui_api::{StepList, StepMark, StepRow};
+use ob_gui_api::{StepCheck, StepList, StepMark, StepRow};
 use ob_proto::gui::{StateSteps, StepStatus};
 
 use crate::key::plain;
@@ -29,6 +29,14 @@ pub fn step_list(steps: &StateSteps) -> StepList {
                     label: plain(&step.label),
                     mark: mark(step.state)?,
                     detail: step.reason.as_deref().map(plain),
+                    checks: step
+                        .checks
+                        .iter()
+                        .map(|check| StepCheck {
+                            command: plain(&check.command),
+                            passed: check.passed,
+                        })
+                        .collect(),
                 })
             })
             .collect(),
@@ -48,7 +56,8 @@ mod tests {
             "list": [
                 {"key": "plan", "label": "plan", "state": "done"},
                 {"key": "baseline", "label": "baseline benchmark", "state": "not-needed", "reason": "none owed"},
-                {"key": "checks", "label": "checks", "state": "failed", "reason": "failing\nlint"}
+                {"key": "checks", "label": "checks", "state": "failed", "reason": "failing\nlint",
+                 "checks": [{"command": "cargo\nclippy", "passed": false}]}
             ]
         }))
         .expect("steps parse");
@@ -60,6 +69,13 @@ mod tests {
             .map(|row| (row.label.as_str(), row.mark, row.detail.as_deref()))
             .collect();
 
+        assert_eq!(
+            list.rows[1].checks,
+            [StepCheck {
+                command: "cargoclippy".to_owned(),
+                passed: false
+            }]
+        );
         assert_eq!(
             (list.count().as_str(), rows),
             (

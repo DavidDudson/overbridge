@@ -189,7 +189,7 @@ fn name_of<Named: Serialize>(named: &Named) -> String {
 
 fn model(progress: &Progress, facts: &StepFacts) -> StateProgress {
     StateProgress {
-        steps: Some(steps::wire(&steps_of(progress, facts))),
+        steps: Some(steps::wire(&steps_of(progress, facts), &facts.notes)),
         cells: progress.cells.iter().map(name_of).collect(),
         current: name_of(&progress.current),
         mergeable: progress.mergeable,
