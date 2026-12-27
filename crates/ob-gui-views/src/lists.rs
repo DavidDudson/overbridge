@@ -8,7 +8,7 @@ use ob_gui_api::{Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{LevelMapping, PrRow, Prs, Worklist, WorklistScope};
 use ob_worklist::{SortState, age_since};
 
-use crate::bound::Bound;
+use crate::bound::{Bound, Chorded};
 use crate::call::{
     ActionCall, guess_decide_call, level_mapping_call, loop_start_call, loop_stop_call,
     silence_toggle_call,
@@ -269,6 +269,18 @@ impl WorklistPane {
     #[must_use]
     pub fn bound_keys(&self) -> Vec<(String, String)> {
         self.bound.keys()
+    }
+
+    /// The config's window chords as (chord, label).
+    #[must_use]
+    pub fn window_keys(&self) -> Vec<(String, String)> {
+        self.bound.window_keys()
+    }
+
+    /// None when the config binds nothing to `chord`.
+    #[must_use]
+    pub fn chord(&self, chord: &str, ws: Option<&str>) -> Option<Chorded> {
+        self.bound.chord(chord, ws)
     }
 
     /// Every ticket read, whatever the filter shows.

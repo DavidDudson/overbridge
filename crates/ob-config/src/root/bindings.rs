@@ -2,9 +2,12 @@ use crate::js::{Obj, def, js_keys};
 use crate::problems::Problems;
 use serde_json::Value;
 
-const BINDING_PANES: &[&str] = &["sidebar", "tickets", "prs"];
+const BINDING_PANES: &[&str] = &["sidebar", "tickets", "prs", "gui"];
 
 const BINDING_FIELDS: &[&str] = &["label", "run", "send", "prompt", "to"];
+
+/// The window has no line to prompt in, and alone can press its own chords.
+const WINDOW_FIELDS: &[&str] = &["label", "run", "send", "press", "to"];
 
 /// One printable ASCII character, not a space.
 fn is_binding_key(key: &str) -> bool {
@@ -13,29 +16,49 @@ fn is_binding_key(key: &str) -> bool {
     matches!((chars.next(), chars.next()), (Some(ch), None) if ch.is_ascii_graphic())
 }
 
-/// `{ label, run | send, prompt?, to? }`; `None` when unusable, with a problem recorded.
-fn parse_binding(pred: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
-    pred.unknown_keys(spec, BINDING_FIELDS, here);
+/// `{ label, run | send, prompt?, to? }`, or for the window `{ label, run | send | press, to? }`; `None` when
+/// unusable, with a problem recorded.
+fn parse_binding(pred: &mut Problems, spec: &Obj, here: &str, window: bool) -> Option<Value> {
+    let fields = if window {
+        WINDOW_FIELDS
+    } else {
+        BINDING_FIELDS
+    };
+    pred.unknown_keys(spec, fields, here);
     let label = pred.string(spec, "label", here, true);
     let run = pred.string(spec, "run", here, false);
     let send = pred.string(spec, "send", here, false);
-    let prompt = pred.string(spec, "prompt", here, false);
+    let prompt = fields
+        .contains(&"prompt")
+        .then(|| pred.string(spec, "prompt", here, false))
+        .flatten();
+    let press = window
+        .then(|| pred.string(spec, "press", here, false))
+        .flatten();
     let to = pred.string(spec, "to", here, false);
 
-    check_binding_action(pred, spec, here, run.as_ref(), send.as_ref());
+    check_binding_action(pred, spec, here, window, (run.as_ref(), send.as_ref()));
     check_binding_target(pred, here, send.as_ref(), to.as_ref());
+    check_press(pred, here, press.as_deref());
 
     let label = label?;
 
-    if run.is_some() == send.is_some() {
+    let actions = [run.is_some(), send.is_some(), press.is_some()];
+    if actions.iter().filter(|set| **set).count() != 1 {
         return None;
     }
 
     let mut binding = Obj::new();
     binding.insert("label".into(), label.into());
 
-    // Exactly one of run and send is set here.
-    for (key, value) in [("run", run), ("send", send), ("prompt", prompt), ("to", to)] {
+    // Exactly one of run, send and press is set here.
+    for (key, value) in [
+        ("run", run),
+        ("send", send),
+        ("press", press),
+        ("prompt", prompt),
+        ("to", to),
+    ] {
         if let Some(text) = value {
             binding.insert(key.into(), text.into());
         }
@@ -49,13 +72,28 @@ fn check_binding_action(
     pred: &mut Problems,
     spec: &Obj,
     here: &str,
-    run: Option<&String>,
-    send: Option<&String>,
+    window: bool,
+    (run, send): (Option<&String>, Option<&String>),
 ) {
-    if run.is_some() && send.is_some() {
+    let named: &[&str] = if window {
+        &["run", "send", "press"]
+    } else {
+        &["run", "send"]
+    };
+    let set = named.iter().filter(|key| def(spec, key).is_some()).count();
+    if set > 1 && window {
+        pred.add(here, "set one of run, send and press");
+    } else if run.is_some() && send.is_some() {
         pred.add(here, "set run or send, not both");
-    } else if def(spec, "run").is_none() && def(spec, "send").is_none() {
-        pred.add(here, "needs run or send");
+    } else if set == 0 {
+        pred.add(
+            here,
+            if window {
+                "needs run, send or press"
+            } else {
+                "needs run or send"
+            },
+        );
     }
 
     // A leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees.
@@ -63,6 +101,20 @@ fn check_binding_action(
         pred.add(
             &format!("{here}.send"),
             "may not start with '!': it would run a shell command outside the guard",
+        );
+    }
+}
+
+/// A `press` names one of the window's own chords.
+fn check_press(pred: &mut Problems, here: &str, press: Option<&str>) {
+    if press.is_some_and(|chord| {
+        !crate::window_keys::PRESSABLE
+            .iter()
+            .any(|(own, _)| *own == chord)
+    }) {
+        pred.add(
+            &format!("{here}.press"),
+            "expected one of the window's own chords, such as alt-w",
         );
     }
 }
@@ -84,7 +136,8 @@ fn check_binding_target(
     }
 }
 
-/// Per pane, a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
+/// Per pane, a key of one printable character mapped to `{ label, run | send, prompt?, to? }`; under `gui` a chord
+/// mapped to `{ label, run | send | press, to? }`.
 ///
 /// Only the shape is checked; the panes check clashes with their own keys. `None` when absent or binding nothing.
 pub(super) fn parse_bindings(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
@@ -116,10 +169,20 @@ pub(super) fn parse_bindings(pred: &mut Problems, raw: Option<&Value>) -> Option
         };
         let mut table = Obj::new();
 
+        let window = *pane == "gui";
+
         for key in js_keys(keys) {
             let here = format!("{at}.{key}");
 
-            if !is_binding_key(key) {
+            if window && !crate::window_keys::is_window_chord(key) {
+                pred.add(
+                    &here,
+                    "a key is a chord with ctrl, alt or super, such as alt-g",
+                );
+
+                continue;
+            }
+            if !window && !is_binding_key(key) {
                 pred.add(&here, "a key is one printable character, such as N");
 
                 continue;
@@ -131,7 +194,7 @@ pub(super) fn parse_bindings(pred: &mut Problems, raw: Option<&Value>) -> Option
                 continue;
             };
 
-            if let Some(binding) = parse_binding(pred, spec, &here) {
+            if let Some(binding) = parse_binding(pred, spec, &here, window) {
                 table.insert(key.clone(), binding);
             }
         }

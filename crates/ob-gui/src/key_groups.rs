@@ -511,18 +511,23 @@ fn list() -> Group {
     }
 }
 
-/// The Work screen's keys from the config, listed after Work's own.
-pub(crate) fn configured(bound: &[(String, String)]) -> Option<Group> {
-    let rows: Vec<Binding> = bound
-        .iter()
-        .map(|(key, label)| binding(key, shown(key), label))
-        .collect();
-
-    (!rows.is_empty()).then_some(Group {
-        place: Place::Work,
-        title: "Work · from config",
-        rows,
+/// The config's keys: the Work screen's, listed after Work's own, and the window's chords, after the built-in ones.
+pub(crate) fn configured(work: &[(String, String)], chords: &[(String, String)]) -> Vec<Group> {
+    [
+        (Place::Work, "Work · from config", work),
+        (Place::Chords, "Chords · from config", chords),
+    ]
+    .into_iter()
+    .filter(|(_, _, bound)| !bound.is_empty())
+    .map(|(place, title, bound)| Group {
+        place,
+        title,
+        rows: bound
+            .iter()
+            .map(|(key, label)| binding(key, shown(key), label))
+            .collect(),
     })
+    .collect()
 }
 
 /// The group for `here` is first, the rest in fixed order. `leader` is the button chord, when one is set.
@@ -785,14 +790,18 @@ mod tests {
     #[test]
     fn configured_keys_make_a_group_only_when_there_are_some() {
         let bound = [("T".to_owned(), "Triage".to_owned())];
-        let rows = configured(&bound)
+        let rows = configured(&bound, &[])
             .into_iter()
             .flat_map(|group| group.rows)
             .map(|row| (row.keys, row.does))
             .collect::<Vec<_>>();
 
         assert_eq!(rows, [("T".to_owned(), "Triage".to_owned())]);
-        assert!(configured(&[]).is_none());
+        assert!(configured(&[], &[]).is_empty());
+        assert_eq!(
+            configured(&[], &bound).first().map(|group| group.place),
+            Some(Place::Chords)
+        );
     }
 
     #[test]

@@ -2,11 +2,14 @@
 
 use serde_json::Value;
 
+use crate::window_keys::{PRESSABLE, RESERVED};
+
 /// In the order conflicts are listed.
-const PANES: [(&str, &str); 3] = [
+const PANES: [(&str, &str); 4] = [
     ("sidebar", "sidebar"),
     ("tickets", "Work pane"),
     ("prs", "PRs pane"),
+    ("gui", "window"),
 ];
 
 const SIDEBAR_KEYS: &[(&str, &str)] = &[
@@ -82,6 +85,13 @@ const PR_KEYS: &[(&str, &str)] = &[
 /// None when a binding may take `key`; digits and the pane's own keys are taken.
 #[must_use]
 pub fn key_owner(pane: &str, key: &str) -> Option<&'static str> {
+    if pane == "gui" {
+        return PRESSABLE
+            .iter()
+            .chain(RESERVED)
+            .find(|(owned, _)| *owned == key)
+            .map(|(_, what)| *what);
+    }
     if key.len() == 1 && key.bytes().all(|byte| byte.is_ascii_digit()) {
         return Some("a number key");
     }

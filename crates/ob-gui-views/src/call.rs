@@ -50,6 +50,22 @@ pub enum Verdict {
 }
 
 #[must_use]
+/// A window chord acts on the focused workspace, if any.
+pub(crate) fn window_run_call(binding: &BindingRow, ws: Option<&str>) -> ActionCall {
+    let mut call = ActionCall::new(
+        Action::BindingRun,
+        [
+            ("key", binding.key.as_str().into()),
+            ("digest", binding.digest.as_str().into()),
+        ],
+    );
+    if let Some(ws) = ws {
+        call.args.insert("ws".to_owned(), ws.into());
+    }
+
+    call
+}
+
 pub(crate) fn binding_run_call(
     binding: &BindingRow,
     row: &WorkRow,

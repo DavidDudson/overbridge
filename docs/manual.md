@@ -1024,8 +1024,29 @@ bindings:
 | Pane | `run` variables (plus `OVERBRIDGE_ROOT`, `OVERBRIDGE_SELF`) |
 | --- | --- |
 | sidebar | `OVERBRIDGE_NAME`, `OVERBRIDGE_ITEM` |
+| gui | `OVERBRIDGE_NAME` (the focused workspace) |
 | tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, `OVERBRIDGE_NAME` |
 | prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO`, `OVERBRIDGE_NAME` |
+
+#### Desktop window chords
+
+`bindings.gui` adds chords to the desktop window. They work wherever the keyboard is, terminals included, which is what a `bind -n` line in `tmux-conf` does in tmux.
+
+```yaml
+bindings:
+  gui:
+    alt-g: { label: note, run: 'my-notes open "$OVERBRIDGE_NAME"' }
+    alt-u: { label: ticket sync, send: /ticket-sync, to: "@root" }
+    alt-j: { label: next waiting, press: alt-w }
+```
+
+| Field | Meaning |
+| --- | --- |
+| key | `ctrl-`, `alt-`, `shift-`, `super-` in that order, with at least one of ctrl, alt or super, then a lower-case key (`alt-g`, `ctrl-alt-f10`) |
+| `run`, `send` | as above, for the focused workspace |
+| `press` | a second chord for one of the window's own, such as `alt-w` |
+
+`config check` on the root file refuses a chord the window already takes; if `[keys] leader` is another chord, the leader wins. There is no `prompt`. The window reads the chords when it starts, when `@work` opens and after a chord runs.
 
 One binding runs per pane at a time. `overbridge keys` lists them. The block is reread on refresh, help or an unbound key.
 

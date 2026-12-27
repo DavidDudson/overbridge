@@ -2791,12 +2791,18 @@ pub struct BindingRow {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
+    /// A window chord that presses one of the window's own; the window does that itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<String>,
     pub digest: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Bindings {
     pub bindings: Vec<BindingRow>,
+    /// The desktop window's chords, `bindings.gui`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub window: Vec<BindingRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fault: Option<String>,
 }

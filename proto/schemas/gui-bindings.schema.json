@@ -11,6 +11,13 @@
         "label": {
           "type": "string"
         },
+        "press": {
+          "description": "A window chord that presses one of the window's own; the window does that itself.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "prompt": {
           "type": [
             "string",
@@ -39,6 +46,13 @@
         "string",
         "null"
       ]
+    },
+    "window": {
+      "description": "The desktop window's chords, `bindings.gui`.",
+      "items": {
+        "$ref": "#/$defs/BindingRow"
+      },
+      "type": "array"
     }
   },
   "required": [

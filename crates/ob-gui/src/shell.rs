@@ -173,6 +173,8 @@ mod armada_host;
 mod artifacts_host;
 #[path = "changelog_host.rs"]
 mod changelog_host;
+#[path = "chords_host.rs"]
+mod chords_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
@@ -2695,7 +2697,10 @@ impl Shell {
                 self.controller.leader_name(),
                 &self.shortcuts_scroll,
             )
-            .configured(crate::key_groups::configured(&self.tabs.bound_keys()))
+            .configured(crate::key_groups::configured(
+                &self.tabs.bound_keys(),
+                &self.tabs.window_keys(),
+            ))
             .on_close(move |_, window, cx| {
                 let _gone = shell.update(cx, |shell, cx| shell.toggle_shortcuts(window, cx));
             })
@@ -3269,7 +3274,7 @@ impl Shell {
                 self.tail_log(cx);
                 false
             }
-            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks), body) => {
+            Event::Read(key @ (ViewKey::Prs(_) | ViewKey::Checks | ViewKey::Bindings), body) => {
                 self.tab_read(&key, body, cx);
                 false
             }
@@ -6862,6 +6867,7 @@ impl Shell {
                     || this.on_palette_key(event, window, cx)
                     || this.on_shortcuts(event, window, cx)
                     || this.on_leader(event, window, cx)
+                    || chords_host::on_chord(this, event, window, cx)
                     || this.on_pane_chord(event, window, cx)
                     || this.on_tab_chord(event, window, cx)
                 {

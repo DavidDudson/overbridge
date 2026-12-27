@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Alt+J, a chord from the config, opens and closes the proposals, and the shortcuts sheet lists the chords the config adds."
+width = 1280
+height = 720
+video = "gui-key-bindings-8189a19f.mp4"
+video_sha256 = "8189a19fc504299aae53e1a517ed3b0cbebbfc35c0c680a0b84cf0734ff9f78f"
+poster = "gui-key-bindings-13ef01a9.png"
+poster_sha256 = "13ef01a98921f81a8135ee0ee93c660547834e4c594454ba4e01161fffd570be"

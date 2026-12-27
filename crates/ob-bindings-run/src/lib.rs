@@ -85,6 +85,7 @@ pub fn digest(binding: &KeyBinding) -> String {
         binding.send,
         binding.prompt,
         binding.to,
+        binding.press,
     ]);
 
     Sha1::digest(parts.to_string().as_bytes())
@@ -316,6 +317,7 @@ mod tests {
             label: "sync".to_owned(),
             run: run.map(str::to_owned),
             send: send.map(str::to_owned),
+            press: None,
             prompt: None,
             to: to.map(str::to_owned),
         }

@@ -645,7 +645,7 @@ fn tab_strips(theme: &Theme) -> Vec<AnyElement> {
 }
 
 fn shortcut_sheets(theme: &Theme) -> Vec<AnyElement> {
-    vec![Shortcuts::card(theme, Place::List, None, None).into_any_element()]
+    vec![Shortcuts::card(theme, Place::List, None, Vec::new()).into_any_element()]
 }
 
 fn title_bars(theme: &Theme) -> Vec<AnyElement> {

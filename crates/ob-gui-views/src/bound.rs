@@ -1,11 +1,20 @@
 use ob_gui_api::{Key, Modifiers, Token, key_name};
 use ob_proto::gui::{BindingRow, Bindings, WorkRow};
 
-use crate::call::{ActionCall, binding_run_call};
+use crate::call::{ActionCall, binding_run_call, window_run_call};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::{Span, ViewLine, error_line};
 use crate::slot::Slot;
+
+/// What a window chord from the config does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Chorded {
+    /// Press this one of the window's own chords.
+    Press(String),
+    /// Ask the server to run or send it.
+    Call(ActionCall),
+}
 
 #[derive(Debug)]
 struct Prompt {
@@ -46,6 +55,28 @@ impl Bound {
             .flat_map(|model| &model.bindings)
             .map(|binding| (binding.key.clone(), plain(&binding.label)))
             .collect()
+    }
+
+    fn window(&self) -> impl Iterator<Item = &BindingRow> {
+        self.slot
+            .model()
+            .into_iter()
+            .flat_map(|model| &model.window)
+    }
+
+    pub(crate) fn window_keys(&self) -> Vec<(String, String)> {
+        self.window()
+            .map(|binding| (binding.key.clone(), plain(&binding.label)))
+            .collect()
+    }
+
+    pub(crate) fn chord(&self, chord: &str, ws: Option<&str>) -> Option<Chorded> {
+        let binding = self.window().find(|binding| binding.key == chord)?;
+
+        Some(binding.press.as_ref().map_or_else(
+            || Chorded::Call(window_run_call(binding, ws)),
+            |press| Chorded::Press(press.clone()),
+        ))
     }
 
     pub(crate) fn takes(&self, name: &str) -> bool {
@@ -201,6 +232,29 @@ mod tests {
         let mut bound = Bound::default();
         bound.refresh(&Served);
         bound
+    }
+
+    #[test]
+    fn a_window_chord_presses_or_runs_for_the_focused_workspace() {
+        let bound = loaded();
+        let call = |ws| match bound.chord("alt-g", ws) {
+            Some(Chorded::Call(call)) => Some(args(call)),
+            _other => None,
+        };
+
+        assert_eq!(
+            call(Some("w1")),
+            Some(json!({"key": "alt-g", "digest": "77aa10", "ws": "w1"}))
+        );
+        assert_eq!(
+            call(None),
+            Some(json!({"key": "alt-g", "digest": "77aa10"}))
+        );
+        assert_eq!(
+            bound.chord("alt-j", None),
+            Some(Chorded::Press("alt-w".to_owned()))
+        );
+        assert_eq!(bound.chord("alt-y", None), None);
     }
 
     #[test]

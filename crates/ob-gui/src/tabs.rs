@@ -225,6 +225,11 @@ impl Tabs {
         self.work.bound_keys()
     }
 
+    /// The window chords the config adds, as (chord, label).
+    pub(crate) fn window_keys(&self) -> Vec<(String, String)> {
+        self.work.window_keys()
+    }
+
     pub(crate) const fn work(&mut self) -> &mut WorklistPane {
         &mut self.work
     }
