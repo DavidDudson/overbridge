@@ -383,6 +383,8 @@ enum Drag {
 /// The right drawer and where the window's layout is kept.
 struct Drawers {
     right: Right,
+    /// The right drawer was reopened at start and has not been given the keyboard.
+    idle: bool,
     drag: Drag,
 }
 
@@ -516,6 +518,7 @@ fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
     };
     let drawers = Drawers {
         right: saved.right,
+        idle: false,
         drag: Drag::Idle,
     };
 
@@ -2476,6 +2479,7 @@ impl Shell {
     }
 
     fn take_panel_keyboard(&mut self) {
+        self.drawers.idle = false;
         self.focus_top(false);
         self.focus_turns(false);
         self.diff_column.blur();
@@ -4929,6 +4933,7 @@ impl Shell {
         };
 
         let handle = self.right_handle(width, cx);
+        let least = if whole { default } else { 0.0 };
         Some(
             div()
                 .id("right-drawer")
@@ -4936,11 +4941,12 @@ impl Shell {
                 .flex()
                 .relative()
                 .on_drag_move(
-                    cx.listener(|shell, moved: &DragMoveEvent<RightDrag>, _, cx| {
+                    cx.listener(move |shell, moved: &DragMoveEvent<RightDrag>, _, cx| {
                         let right = f32::from(moved.bounds.right());
                         let pointer = f32::from(moved.event.position.x);
                         let area = f32::from(moved.bounds.size.width);
-                        shell.drawers.right = shell.drawers.right.dragged(right - pointer, area);
+                        let width = (right - pointer).max(least);
+                        shell.drawers.right = shell.drawers.right.dragged(width, area);
                         shell.drawers.drag = Drag::Held;
                         cx.notify();
                     }),
@@ -5056,12 +5062,16 @@ impl Shell {
                 .border_l_1()
                 .border_color(rgb(self.theme.color(Token::Line).hex()))
                 .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
+                    shell.drawers.idle = false;
                     shell.focus_top(false);
                     shell.focus_turns(false);
                     window.focus(&shell.focus, cx);
                     cx.notify();
                 }))
-                .child(PaneFrame::new(&self.theme, title.to_owned(), content).keyboard(keyboard))
+                .child(
+                    PaneFrame::new(&self.theme, title.to_owned(), content)
+                        .keyboard(keyboard && !self.drawers.idle),
+                )
                 .into_any_element(),
         )
     }
@@ -5346,6 +5356,11 @@ impl Shell {
             Some(RightPanel::Proposals) => self.toggle_proposals(window, cx),
             None => {}
         }
+        self.drawers.idle = self.overlay.is_panel();
+    }
+
+    const fn panel_idle(&self) -> bool {
+        self.overlay.is_panel() && self.drawers.idle
     }
 
     /// A screen that covers the drawer leaves what it holds.
@@ -6739,7 +6754,7 @@ impl Shell {
     }
 
     fn panel_left(&self) -> bool {
-        self.overlay.is_panel() && (self.top_focused || self.turns_focused())
+        self.overlay.is_panel() && (self.top_focused || self.turns_focused()) || self.panel_idle()
     }
 
     fn panel_wants_escape(&self) -> bool {
@@ -7379,7 +7394,7 @@ impl Shell {
         self.focus.is_focused(window)
             && !self.top_focused
             && !self.turns_focused()
-            && self.overlay == Overlay::None
+            && (self.overlay == Overlay::None || self.panel_idle())
             && self.cover == Cover::None
     }
 
@@ -9945,6 +9960,7 @@ mod tests {
             });
         });
         let reopened = right_edge(cx);
+        let left_on_list = shell.read_with(cx, |shell, _| shell.panel_left());
         let handle = cx.debug_bounds("right-handle").expect("a handle").center();
         for click_count in [2, 2] {
             cx.simulate_event(gpui::MouseDownEvent {
@@ -9962,6 +9978,7 @@ mod tests {
         }
         let reset = right_edge(cx);
 
+        assert!(left_on_list);
         assert_eq!(
             (before, dragged, saved.right.shows, shut, reopened, reset),
             (432.0, 600.0, Some(RightPanel::Requests), None, 600.0, 432.0)
