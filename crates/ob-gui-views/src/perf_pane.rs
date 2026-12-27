@@ -111,7 +111,10 @@ impl PerfView {
 
     #[must_use]
     pub const fn windowed(self) -> bool {
-        !matches!(self, Self::Procs | Self::Checks | Self::Findings)
+        !matches!(
+            self,
+            Self::Procs | Self::Checks | Self::Findings | Self::Idle
+        )
     }
 
     fn next(self) -> Self {
@@ -734,6 +737,10 @@ impl PerfPane {
             PerfView::Usage => perf.usage.len(),
             PerfView::Sessions if self.by == SessionsBy::Repo => perf.repos.len(),
             PerfView::Sessions | PerfView::Tokens => perf.workspaces.len(),
+            PerfView::Prs => perf.dashboard.prs.len(),
+            PerfView::Cycles => perf.dashboard.cycles.len(),
+            PerfView::Reclaimed => perf.dashboard.reclaims.len(),
+            PerfView::Idle => perf.dashboard.idle.len(),
             PerfView::Dashboard
             | PerfView::Machine
             | PerfView::Procs
@@ -741,11 +748,7 @@ impl PerfPane {
             | PerfView::CheckRuns
             | PerfView::Calls
             | PerfView::Stages
-            | PerfView::Cycles
-            | PerfView::Prs
             | PerfView::Skills
-            | PerfView::Reclaimed
-            | PerfView::Idle
             | PerfView::QueueHours
             | PerfView::Findings => 0,
         };
@@ -1239,12 +1242,16 @@ mod tests {
     }
 
     #[rstest::rstest]
-    #[case::denials("denials", PerfView::Denials)]
-    #[case::workspaces("workspaces", PerfView::Sessions)]
+    #[case::denials("/denials", PerfView::Denials)]
+    #[case::workspaces("/workspaces", PerfView::Sessions)]
+    #[case::prs("/dashboard/prs", PerfView::Prs)]
+    #[case::cycles("/dashboard/cycles", PerfView::Cycles)]
+    #[case::reclaims("/dashboard/reclaims", PerfView::Reclaimed)]
+    #[case::idle("/dashboard/idle", PerfView::Idle)]
     fn a_list_the_server_cut_says_so(#[case] list: &str, #[case] view: PerfView) {
         let mut perf: serde_json::Value = serde_json::from_str(PERF).expect("json");
-        let row = perf[list][0].clone();
-        perf[list] = vec![row; 500].into();
+        let held = perf.pointer_mut(list).expect(list);
+        *held = vec![held[0].clone(); 500].into();
         let mut pane = PerfPane::default();
         pane.show(view);
         pane.refresh(&Canned(perf.to_string()), &ViewKey::Perf(pane.window()));

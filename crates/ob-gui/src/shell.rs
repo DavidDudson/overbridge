@@ -35,8 +35,9 @@ use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration, thaw_call,
+    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfView, PerfWindow, TableSort,
+    TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
+    thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -3071,6 +3072,7 @@ impl Shell {
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
+        let view_before = self.tabs.perf_shown().view_shown();
         let sort_before = self.perf_sort();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
@@ -3088,7 +3090,7 @@ impl Shell {
             outcome
         };
         if tab == Tab::Perf && outcome == KeyOutcome::Consumed {
-            self.after_perf(window_before, sort_before, cx);
+            self.after_perf(window_before, view_before, sort_before, cx);
             self.sync_perf_filter(window, cx);
         }
         if tab == Tab::Work {
@@ -3123,12 +3125,13 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         let window_before = self.tabs.perf_shown().window();
+        let view_before = self.tabs.perf_shown().view_shown();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
-        self.after_perf(window_before, sort_before, cx);
+        self.after_perf(window_before, view_before, sort_before, cx);
         self.sync_perf_filter(window, cx);
         cx.notify();
     }
@@ -3154,9 +3157,14 @@ impl Shell {
     fn after_perf(
         &mut self,
         window_before: PerfWindow,
+        view_before: PerfView,
         sort_before: Option<TableSort>,
         cx: &Context<'_, Self>,
     ) {
+        let moved = self.tabs.perf_shown().view_shown() != view_before;
+        if moved {
+            self.perf_widgets.scrolls.rewind();
+        }
         if let Some(table) = self.tabs.perf_shown().table() {
             if let Some(at) = table.selected {
                 self.perf_widgets
@@ -3164,7 +3172,7 @@ impl Shell {
                     .list
                     .scroll_to_item(at, ScrollStrategy::Nearest);
             }
-            if let Some(sort) = table.sort.filter(|_| table.sort != sort_before) {
+            if let Some(sort) = table.sort.filter(|_| moved || table.sort != sort_before) {
                 table_view::reveal_column(
                     &self.perf_widgets.scrolls.columns,
                     &table.columns,
