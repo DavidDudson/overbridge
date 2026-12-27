@@ -13,7 +13,7 @@ use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
 use crate::lines_view;
-use crate::running::{Entry, Intent, Running, starter_name};
+use crate::running::{Destination, Entry, Intent, Running, starter_name};
 use crate::running_panel_view::{self, Panel};
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
@@ -140,7 +140,10 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
     let go = entry.goes_to.clone().map(|ws| {
         button(
             ("running-go", index),
-            "Go to workspace",
+            match ws {
+                Destination::Workspace(_) => "Go to workspace",
+                Destination::Repo(_) => "Go to repo",
+            },
             Intent::GoTo(ws),
             theme,
             on_intent,

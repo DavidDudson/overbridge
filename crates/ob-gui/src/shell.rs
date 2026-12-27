@@ -102,12 +102,12 @@ use crate::proposals_host::{self, ProposalsHost};
 use crate::rail;
 use crate::removal;
 use crate::removal_view;
-use crate::repos_view;
+use crate::repos_view::{self, ReposScreen};
 use crate::requests_host::{Job, RequestsHost};
 use crate::requests_view;
 use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
 use crate::review_host::{self, ReviewHost};
-use crate::running;
+use crate::running::{self, Destination};
 use crate::running_view::{self, RunningScreen};
 use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
@@ -412,6 +412,7 @@ pub(crate) struct Shell {
     running_apps: Option<u32>,
     components: Option<Rc<Components>>,
     running: RunningScreen,
+    repos: ReposScreen,
     list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
@@ -494,7 +495,6 @@ impl Shell {
             .as_ref()
             .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
         terminals.configure(&section, launch.settings.sock.as_deref());
-        let pane_cap = section.pane_cap;
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
@@ -520,6 +520,7 @@ impl Shell {
             running_apps: None,
             components: None,
             running: RunningScreen::default(),
+            repos: ReposScreen::default(),
             list,
             started: launch.started,
             stub: launch.stub,
@@ -546,7 +547,7 @@ impl Shell {
             thread: OrchestratorThread::default(),
             chat: chat_section(launch.settings.sock.as_deref()),
             composers: HashMap::new(),
-            diffs: capped_diffs(&root, &launch.theme, daemon.clone(), pane_cap),
+            diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
             actions: Actions::new(root.clone(), daemon.clone()),
             root,
             daemon,
@@ -1481,6 +1482,7 @@ impl Shell {
             return;
         }
         self.overlay = target;
+        self.repos.marked = None;
         self.running.model.opened();
         window.focus(&self.focus, cx);
         if tab == Tab::Orchestrator {
@@ -1738,7 +1740,8 @@ impl Shell {
                 self.running.model.pressed(&row);
             }
             running::Intent::Log(path) => cx.open_with_system(&path),
-            running::Intent::GoTo(ws) => self.go_to(&ws, window, cx),
+            running::Intent::GoTo(Destination::Workspace(ws)) => self.go_to(&ws, window, cx),
+            running::Intent::GoTo(Destination::Repo(repo)) => self.go_to_repo(repo, window, cx),
             running::Intent::Filter(chip) => {
                 self.running.model.filter(chip);
                 self.running.follow();
@@ -1858,6 +1861,18 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+
+    fn go_to_repo(&mut self, repo: String, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Repos) else {
+            return;
+        };
+        self.show_screen(row, window, cx);
+        let mains = &self.controller.workspaces().server().mains;
+        self.repos
+            .scroll
+            .scroll_to_item(repos_view::row_of(mains, &repo));
+        self.repos.marked = Some(repo);
     }
 
     fn pick_screen(&mut self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -3729,7 +3744,9 @@ impl Shell {
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
             Overlay::Tab(Tab::Repos) => {
                 let mains = &self.controller.workspaces().server().mains;
-                return Some(repos_view::screen(mains, &self.theme).into_any_element());
+                return Some(
+                    repos_view::screen(mains, &self.repos, &self.theme).into_any_element(),
+                );
             }
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
@@ -8506,6 +8523,29 @@ mod tests {
 
         let open = shell.update(cx, |shell, _| shell.open_tab());
         assert_eq!(open, Some(Tab::Running));
+    }
+
+    #[gpui::test]
+    fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let apps = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
+        shell.update_in(cx, |shell, window, cx| {
+            shell.toggle_tab(Tab::Running, window, cx);
+            assert!(shell.running.model.apply(&Ok(apps.to_owned())));
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("j j j j j g");
+        cx.run_until_parked();
+
+        let (open, marked) = shell.update(cx, |shell, _| {
+            (shell.open_tab(), shell.repos.marked.clone())
+        });
+        let listed = cx.debug_bounds("repos-web").is_some();
+        assert_eq!(
+            (open, marked.as_deref(), listed),
+            (Some(Tab::Repos), Some("web"), true)
+        );
     }
 
     #[gpui::test]
