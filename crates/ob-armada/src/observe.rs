@@ -53,6 +53,14 @@ pub fn observe(armada: &mut Armada, facts: &[(String, Fact)]) -> Vec<String> {
             lines.push(format!("{key} is {}{why}", item.status.word()));
         }
     }
+    if let Some(key) = armada.focus.take_if(|key| {
+        armada
+            .items
+            .iter()
+            .any(|item| item.key() == *key && item.status.landed())
+    }) {
+        lines.push(format!("{key} landed, so it is no longer the focus"));
+    }
 
     lines
 }
@@ -230,6 +238,19 @@ mod tests {
         }
 
         assert_eq!(fleet.item("app#1").map(|item| item.status), Some(want));
+    }
+
+    #[rstest]
+    #[case::open(PrState::Open, Some("app#1"))]
+    #[case::landed(PrState::Merged, None)]
+    fn a_landed_focus_is_cleared(#[case] state: PrState, #[case] want: Option<&str>) {
+        let mut fleet = armada(Mode::Merge, &[("1", &[])]);
+        put(&mut fleet, "1", Status::Running);
+        fleet.focus = Some("app#1".to_owned());
+
+        observe(&mut fleet, &[("app#1".to_owned(), pr(state))]);
+
+        assert_eq!(fleet.focus.as_deref(), want);
     }
 
     #[test]

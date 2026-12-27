@@ -143,6 +143,9 @@ pub struct Armada {
     pub name: String,
     pub mode: Mode,
     pub paused: bool,
+    /// The key of the item to finish first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
     pub items: Vec<Item>,
 }
 
