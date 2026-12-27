@@ -21,7 +21,7 @@ pub(crate) struct Layout {
 const DIFF_FILES: f32 = 372.0;
 
 impl Layout {
-    /// The diff column at the user's split. A narrow window keeps none.
+    /// The diff column at the user's split, none when both sides do not fit.
     pub(crate) fn with_split(self, split: Split, width: f32) -> Self {
         let main = width - self.sidebar;
         let column = |split_at: f32| match split.shows {
@@ -174,7 +174,7 @@ pub(crate) fn layout(
     Layout {
         sidebar,
         top: f32::from(top_height).min(height * TOP_SHARE),
-        diff: (!narrow).then(|| f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0)),
+        diff: Split::default().diff_width(width - sidebar),
         panel: f32::from(size::DIFF_PANEL).min((width - sidebar) / 2.0),
         wide: f32::from(size::DIFF_PANEL * 2).min((width - sidebar) * 2.0 / 3.0),
         detail: (!narrow).then(|| f32::from(size::DETAIL_PANEL).min((width - sidebar) / 3.0)),
@@ -234,7 +234,7 @@ mod tests {
             ),
             (
                 (1100.0, 800.0, 360, 300),
-                (272.0, 300.0, None, 414.0, 552.0, None),
+                (272.0, 300.0, Some(414.0), 414.0, 552.0, None),
             ),
             (
                 (800.0, 500.0, 360, 300),
@@ -261,6 +261,19 @@ mod tests {
                 expected,
                 "{width}x{height}"
             );
+        }
+    }
+
+    #[test]
+    fn the_split_shows_wherever_both_minimum_widths_fit_beside_the_sidebar() {
+        let cases = [
+            (952.0, false, Some(320.0)),
+            (951.0, false, None),
+            (800.0, true, Some(374.0)),
+        ];
+        for (width, collapsed, want) in cases {
+            let diff = layout(width, 800.0, 360, 300, collapsed).diff;
+            assert_eq!((width, collapsed, diff), (width, collapsed, want));
         }
     }
 
