@@ -2,7 +2,7 @@
 
 use crate::entry::Outcome;
 
-/// What [`Log::note`] records: a [`Record`] whose names are still text. A name that is not valid is left out.
+/// What [`crate::Log::note`] records: a [`crate::Record`] whose names are still text. A name that is not valid is left out.
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct Note<'a> {

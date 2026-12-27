@@ -7613,13 +7613,13 @@
           "not a slug",
           "o2/b.c"
         ],
-        "query": "query{rateLimit{cost remaining resetAt} r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid url statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}} r1:repository(owner:\"o2\",name:\"b.c\"){defaultBranchRef{name target{...on Commit{oid url statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}}"
+        "query": "query{rateLimit{cost remaining resetAt} r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid url messageHeadline associatedPullRequests(first:1){nodes{number}} statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}} r1:repository(owner:\"o2\",name:\"b.c\"){defaultBranchRef{name target{...on Commit{oid url messageHeadline associatedPullRequests(first:1){nodes{number}} statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}}"
       },
       {
         "slugs": [
           "o/a"
         ],
-        "query": "query{rateLimit{cost remaining resetAt} r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid url statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}}"
+        "query": "query{rateLimit{cost remaining resetAt} r0:repository(owner:\"o\",name:\"a\"){defaultBranchRef{name target{...on Commit{oid url messageHeadline associatedPullRequests(first:1){nodes{number}} statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}}"
       },
       {
         "slugs": [],

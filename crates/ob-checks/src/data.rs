@@ -107,25 +107,72 @@ impl Disk {
         self.meta.join("check-queue")
     }
 
-    fn history(&self, since_ms: i64) -> impl Iterator<Item = (String, String, Vec<Record>)> {
+    fn history(&self, ws: &str, since_ms: i64) -> (String, Vec<Record>) {
         let since = ob_history::num::to_f64(since_ms);
+        let bytes = self.logs.as_ref().map_or_else(
+            || Files(&self.meta).lines(HISTORY, ws),
+            |logs| logs.lines_since(HISTORY, ws, since_ms),
+        );
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let records = text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Record>(line.trim_end()).ok())
+            .filter(|record| record.at() >= since)
+            .collect();
 
+        (text, records)
+    }
+}
+
+/// History rows one workspace at a time, so a holder re-reads only the logs that changed and no
+/// read holds every workspace's records at once.
+pub trait PerWorkspace {
+    /// The workspaces with history, in name order.
+    fn history_workspaces(&self) -> Vec<String>;
+
+    /// Every run of `ws` since `since_ms`, in file order.
+    fn checks_of(&mut self, ws: &str, since_ms: i64) -> Vec<RecentCheck>;
+
+    /// The newest calls of `ws` since `since_ms`, newest first, as many as a table lists.
+    fn calls_of(&mut self, ws: &str, tool: Tool, since_ms: i64, now_ms: i64) -> Vec<Call>;
+}
+
+/// Every workspace's runs as one list, newest first.
+#[must_use]
+pub fn merged_runs(per_ws: impl IntoIterator<Item = RecentCheck>) -> Vec<RecentCheck> {
+    let mut runs: Vec<RecentCheck> = per_ws.into_iter().collect();
+    runs.sort_by_key(|run| std::cmp::Reverse(run.record.at));
+
+    runs
+}
+
+/// Every workspace's calls as one table, newest first.
+#[must_use]
+pub fn merged_calls(per_ws: impl IntoIterator<Item = Call>) -> Vec<Call> {
+    let mut calls: Vec<Call> = per_ws.into_iter().collect();
+    calls.sort_by(|first, second| second.start.total_cmp(&first.start));
+    calls.truncate(LIMIT);
+
+    calls
+}
+
+impl PerWorkspace for Disk {
+    fn history_workspaces(&self) -> Vec<String> {
         workspaces(&self.meta.join(HISTORY))
-            .into_iter()
-            .map(move |ws| {
-                let bytes = self.logs.as_ref().map_or_else(
-                    || Files(&self.meta).lines(HISTORY, &ws),
-                    |logs| logs.lines_since(HISTORY, &ws, since_ms),
-                );
-                let text = String::from_utf8_lossy(&bytes).into_owned();
-                let records = text
-                    .lines()
-                    .filter_map(|line| serde_json::from_str::<Record>(line.trim_end()).ok())
-                    .filter(|record| record.at() >= since)
-                    .collect();
+    }
 
-                (ws, text, records)
-            })
+    fn checks_of(&mut self, ws: &str, since_ms: i64) -> Vec<RecentCheck> {
+        let (text, records) = self.history(ws, since_ms);
+
+        check_runs(ws, &text, records, since_ms)
+    }
+
+    fn calls_of(&mut self, ws: &str, tool: Tool, since_ms: i64, now_ms: i64) -> Vec<Call> {
+        let (_text, records) = self.history(ws, since_ms);
+        let mut calls = recent([(ws, &records)], tool, ob_history::num::to_f64(now_ms));
+        calls.truncate(LIMIT);
+
+        calls
     }
 }
 
@@ -231,27 +278,18 @@ impl Source for Disk {
     }
 
     fn checks(&mut self, since_ms: i64, _now_ms: i64) -> Vec<RecentCheck> {
-        let mut runs: Vec<RecentCheck> = self
-            .history(since_ms)
-            .flat_map(|(ws, text, records)| check_runs(&ws, &text, records, since_ms))
-            .collect();
-        runs.sort_by_key(|run| std::cmp::Reverse(run.record.at));
+        let names = self.history_workspaces();
 
-        runs
+        merged_runs(names.iter().flat_map(|ws| self.checks_of(ws, since_ms)))
     }
 
     fn calls(&mut self, tool: Tool, since_ms: i64, now_ms: i64) -> Vec<Call> {
-        let all: Vec<(String, Vec<Record>)> = self
-            .history(since_ms)
-            .map(|(ws, _text, records)| (ws, records))
-            .collect();
-        let mut calls = recent(
-            all.iter().map(|(ws, records)| (ws.as_str(), records)),
-            tool,
-            ob_history::num::to_f64(now_ms),
-        );
-        calls.truncate(LIMIT);
+        let names = self.history_workspaces();
 
-        calls
+        merged_calls(
+            names
+                .iter()
+                .flat_map(|ws| self.calls_of(ws, tool, since_ms, now_ms)),
+        )
     }
 }

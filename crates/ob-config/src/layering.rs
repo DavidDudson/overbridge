@@ -20,6 +20,7 @@ const ROOT_ONLY_QUEUE_KEYS: &[&str] = &[
     "heavy-memory-floor-mb",
     "job-budget",
     "heavy-skip-queue-seconds",
+    "sccache",
 ];
 
 /// Mappings merge key by key, anything else (lists included) replaces, and a `null` in `over` removes the key.

@@ -8,19 +8,22 @@ use super::refresh;
 
 fn state() -> State {
     serde_json::from_value(json!({ "version": 1, "workspaces": {
-        "w1": { "repos": { "app": { "branch": "a" }, "gone": { "branch": "b" } } },
-        "w2": { "repos": { "app": { "branch": "c" } } },
+        "w1": { "repos": { "app": { "branch": "a" } } },
     } }))
     .expect("state")
 }
 
 fn slugs() -> BTreeMap<String, Option<String>> {
-    BTreeMap::from([("app".to_owned(), Some("o/app".to_owned()))])
+    BTreeMap::from([
+        ("app".to_owned(), Some("o/app".to_owned())),
+        ("local".to_owned(), None),
+        ("idle".to_owned(), Some("o/idle".to_owned())),
+    ])
 }
 
-fn reply() -> String {
+fn reply(state: &str) -> String {
     json!({ "data": { "r0": { "defaultBranchRef": { "name": "main", "target": { "statusCheckRollup": {
-        "state": "PENDING",
+        "state": state,
         "contexts": { "nodes": [] },
     } } } } } })
     .to_string()
@@ -32,17 +35,19 @@ fn stored(meta: &std::path::Path) -> Value {
 }
 
 #[test]
-fn claimed_repos_are_stored_once_and_read_again_only_after_five_minutes() {
+fn github_repos_are_stored_once_and_read_again_only_after_five_minutes() {
     let meta = tempfile::tempdir().expect("dir");
 
-    refresh(meta.path(), 1_000_000, &state(), &slugs(), |_| reply());
+    refresh(meta.path(), 1_000_000, &state(), &slugs(), |_| {
+        reply("PENDING")
+    });
     refresh(meta.path(), 1_299_999, &state(), &slugs(), |_| {
         panic!("still fresh")
     });
 
     assert_eq!(
         stored(meta.path()),
-        json!({ "at": 1_000_000, "tried": 1_000_000, "repos": [{ "repo": "app", "state": "running", "branch": "main", "checks": [] }] })
+        json!({ "at": 1_000_000, "tried": 1_000_000, "repos": [{ "repo": "app", "slug": "o/app", "state": "running", "branch": "main", "checks": [] }], "others": [] })
     );
 
     refresh(meta.path(), 1_300_000, &state(), &slugs(), |_| {
@@ -58,4 +63,25 @@ fn claimed_repos_are_stored_once_and_read_again_only_after_five_minutes() {
     refresh(meta.path(), 1_599_999, &state(), &slugs(), |_| {
         panic!("a failed read waits too")
     });
+}
+
+#[test]
+fn a_red_main_keeps_the_time_it_broke_until_it_passes() {
+    let meta = tempfile::tempdir().expect("dir");
+    let mut seen = Vec::new();
+
+    for (now, rollup) in [
+        (1_000_000, "FAILURE"),
+        (1_300_000, "PENDING"),
+        (1_600_000, "FAILURE"),
+        (1_900_000, "SUCCESS"),
+    ] {
+        refresh(meta.path(), now, &state(), &slugs(), |_| reply(rollup));
+        seen.push(stored(meta.path())["repos"][0]["since"].as_u64());
+    }
+
+    assert_eq!(
+        seen,
+        [Some(1_000_000), Some(1_000_000), Some(1_000_000), None]
+    );
 }

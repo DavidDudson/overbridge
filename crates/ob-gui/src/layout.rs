@@ -63,8 +63,9 @@ pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
 }
 
-pub(crate) fn review_list(width: f32) -> Option<f32> {
-    (width > f32::from(size::NARROW)).then(|| f32::from(size::REVIEW_LIST).min(width * 0.4))
+pub(crate) fn review_list(width: f32, sidebar: f32) -> Option<f32> {
+    (width > f32::from(size::NARROW))
+        .then(|| f32::from(size::REVIEW_LIST).min((width - sidebar) * 0.4))
 }
 
 pub(crate) fn drawer_budget(height: f32, top: f32, cap: f32, header: u16) -> f32 {
@@ -124,7 +125,8 @@ pub(crate) fn layout(
     } else if narrow {
         f32::from(list_width.min(size::SIDEBAR_NARROW))
     } else {
-        f32::from(list_width)
+        let split = f32::from(size::SPLIT_AGENT_MIN + size::SPLIT_DIFF_MIN);
+        f32::from(list_width).min(width - split)
     };
 
     Layout {
@@ -151,15 +153,29 @@ mod tests {
 
     #[test]
     fn the_review_diff_sits_beside_the_list_only_in_a_wide_window() {
-        assert_eq!(review_list(1100.0), None);
-        assert!(review_list(1101.0).is_some());
+        assert_eq!(review_list(1100.0, 52.0), None);
+        assert!(review_list(1101.0, 52.0).is_some());
     }
 
     #[test]
-    fn the_review_list_takes_a_share_of_the_window_up_to_its_width() {
-        let cases = [(1200.0, 480.0), (1400.0, 560.0), (2000.0, 560.0)];
-        for (width, expected) in cases {
-            assert_eq!((width, review_list(width)), (width, Some(expected)));
+    fn the_review_list_takes_a_share_of_the_room_beside_the_sidebar_up_to_its_width() {
+        let cases = [
+            (1252.0, 52.0, 480.0),
+            (1400.0, 400.0, 400.0),
+            (2000.0, 52.0, 560.0),
+        ];
+        for (width, sidebar, expected) in cases {
+            let list = review_list(width, sidebar);
+            assert_eq!((width, sidebar, list), (width, sidebar, Some(expected)));
+        }
+    }
+
+    #[test]
+    fn a_wide_list_width_leaves_room_for_both_sides_of_the_split() {
+        let cases = [(500, 500.0), (600, 600.0), (2000, 600.0)];
+        for (list, expected) in cases {
+            let sidebar = layout(1280.0, 800.0, list, 300, false).sidebar;
+            assert_eq!((list, sidebar), (list, expected));
         }
     }
 
