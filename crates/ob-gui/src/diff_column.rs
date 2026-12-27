@@ -124,6 +124,10 @@ impl DiffColumn {
         true
     }
 
+    pub(crate) fn loading(&self, ws: &str) -> bool {
+        self.loading.as_deref() == Some(ws)
+    }
+
     pub(crate) fn run(&mut self, task: gpui::Task<()>) {
         self.task = Some(task);
     }
@@ -131,11 +135,6 @@ impl DiffColumn {
     pub(crate) fn end_load(&mut self) -> bool {
         self.loading = None;
         std::mem::take(&mut self.again)
-    }
-
-    pub(crate) fn cancel_load(&mut self) {
-        self.task = None;
-        self.end_load();
     }
 
     pub(crate) fn load_failed(&mut self, ws: &str) {

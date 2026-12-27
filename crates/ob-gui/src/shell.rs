@@ -32,6 +32,7 @@ use ob_gui_api::{
     Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
+use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
@@ -65,7 +66,7 @@ use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
-use crate::diffs::{Diffs, Loaded, Loader};
+use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
 use crate::error_log::ErrorLog;
@@ -1272,21 +1273,12 @@ impl Shell {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
-                    self.switch_error = None;
-                    self.diff_column.cancel_load();
-                    self.diff_error = self
-                        .diffs
-                        .apply(workspace, action, &patch)
-                        .err()
-                        .map(|message| (workspace.to_owned(), message));
+                    self.apply_patch(workspace, action, &patch, cx);
                 }
-                Effect::Scope(scope) => self.switch_scope(workspace, scope),
+                Effect::Scope(scope) => self.switch_scope(workspace, scope, cx),
                 Effect::Turn(at) => {
-                    self.switch_error = self
-                        .diffs
-                        .switch(workspace, Scope::Turn, Some(at))
-                        .err()
-                        .map(|message| (workspace.to_owned(), message));
+                    let loader = self.diffs.switch_loader(workspace, Scope::Turn, Some(at));
+                    self.start_switch(workspace.to_owned(), loader, None, cx);
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
@@ -1325,12 +1317,87 @@ impl Shell {
         }
     }
 
-    fn switch_scope(&mut self, workspace: &str, scope: Scope) {
-        self.switch_error = self
-            .diffs
-            .switch(workspace, scope, None)
-            .err()
-            .map(|message| (workspace.to_owned(), message));
+    fn switch_scope(&mut self, workspace: &str, scope: Scope, cx: &Context<'_, Self>) {
+        let loader = self.diffs.switch_loader(workspace, scope, None);
+        self.start_switch(workspace.to_owned(), loader, None, cx);
+    }
+
+    /// Reads off the UI thread and then shows it. A newer switch of the workspace drops this one.
+    fn start_switch(
+        &mut self,
+        ws: String,
+        loader: Loader,
+        file: Option<(String, String)>,
+        cx: &Context<'_, Self>,
+    ) {
+        if let Some(pane) = self.diffs.get(&ws) {
+            pane.expect_scope(Some(loader.scope()));
+        }
+        let (read, name, at) = (loader.clone(), ws.clone(), file.clone());
+        let task = cx.spawn(async move |this, cx| {
+            let read = load_task(Some(read), cx).await;
+            this.update(cx, |shell, cx| {
+                shell.switched(name, at.as_ref(), read, cx);
+            })
+            .unwrap_or_default();
+        });
+        let switch = Switch {
+            loader,
+            file,
+            _task: task,
+        };
+        self.over.switches.insert(ws, switch);
+    }
+
+    fn apply_patch(
+        &mut self,
+        workspace: &str,
+        action: PatchAction,
+        patch: &str,
+        cx: &Context<'_, Self>,
+    ) {
+        self.switch_error = None;
+        self.diff_error = None;
+        let job = match self.diffs.prepare_patch(workspace, action, patch) {
+            Ok(job) => job,
+            Err(message) => return self.report(format!("{workspace}: {message}")),
+        };
+        let ws = workspace.to_owned();
+        // Detached: dropping the task could cancel the post.
+        cx.spawn(async move |this, cx| {
+            let patched = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            this.update(cx, |shell, cx| shell.patch_done(ws, patched, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// A refusal is reported, so no later read clears it. A read in flight may predate the patch, so it is asked for
+    /// again.
+    fn patch_done(&mut self, ws: String, patched: Patched, cx: &mut Context<'_, Self>) {
+        let left = self.diffs.left_scope(&ws, &patched);
+        if let Err(message) = self.diffs.patched(&ws, patched) {
+            self.report(format!("{ws}: {message}"));
+        }
+        let pending = self.drop_switch(&ws);
+        let stale = self.diff_column.loading(&ws) || (left && pending.is_none());
+        if let Some(switch) = pending {
+            self.start_switch(ws.clone(), switch.loader, switch.file, cx);
+        }
+        if stale {
+            self.reload_diff(ws, cx);
+        }
+        cx.notify();
+    }
+
+    fn drop_switch(&mut self, ws: &str) -> Option<Switch> {
+        if let Some(pane) = self.diffs.get(ws) {
+            pane.expect_scope(None);
+        }
+        self.over.switches.remove(ws)
     }
 
     /// Redraws only on a change.
@@ -1606,12 +1673,12 @@ impl Shell {
             TurnsIntent::Diff(target) => {
                 let file = (target.repo.as_str(), target.path.as_str());
                 self.focus_turns(false);
-                self.show_turn_diff(&target.ws, target.turn_at, Some(file));
+                self.show_turn_diff(&target.ws, target.turn_at, Some(file), cx);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Turn { ws, turn_at } => {
                 self.focus_turns(false);
-                self.show_turn_diff(&ws, turn_at, None);
+                self.show_turn_diff(&ws, turn_at, None, cx);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Follow { ws, turn_at, file } => {
@@ -1665,7 +1732,7 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
-        self.over.turn_follow = None;
+        self.drop_switch(ws);
         if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
             return;
         }
@@ -1678,38 +1745,38 @@ impl Shell {
             }
             return;
         };
-        let ws = ws.to_owned();
         let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
-        self.over.turn_follow = Some(cx.spawn(async move |this, cx| {
-            let read = load_task(Some(loader), cx).await;
-            this.update(cx, |shell, cx| {
-                shell.turn_followed(ws, file.as_ref(), read, cx);
-            })
-            .unwrap_or_default();
-        }));
+        self.start_switch(ws.to_owned(), loader, file, cx);
     }
 
-    fn turn_followed(
+    fn switched(
         &mut self,
         ws: String,
         file: Option<&(String, String)>,
         read: Option<Result<Loaded, String>>,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(read) = read else {
+        self.drop_switch(&ws);
+        let Some(read) = read.filter(|_| self.diffs.has(&ws)) else {
             return;
         };
         let file = file.map(|(repo, path)| (repo.as_str(), path.as_str()));
-        self.switch_error = read
-            .and_then(|loaded| self.diffs.show_followed(&ws, loaded, file))
-            .err()
-            .map(|message| (ws, message));
+        match read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file)) {
+            Ok(()) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
+            Err(message) => self.switch_error = Some((ws, message)),
+        }
         cx.notify();
     }
 
     /// Only when the focused tab is that workspace's.
-    fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
-        self.over.turn_follow = None;
+    fn show_turn_diff(
+        &mut self,
+        ws: &str,
+        turn_at: u64,
+        file: Option<(&str, &str)>,
+        cx: &Context<'_, Self>,
+    ) {
+        self.drop_switch(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
@@ -1725,11 +1792,9 @@ impl Shell {
         if self.diff_on_screen().as_deref() == Some(ws) {
             self.diff_column.focus(ws);
             self.diffs.ensure(ws);
-            self.switch_error = self
-                .diffs
-                .show_turn(ws, turn_at, file)
-                .err()
-                .map(|message| (ws.to_owned(), message));
+            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
+            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+            self.start_switch(ws.to_owned(), loader, file, cx);
         }
     }
 
@@ -3567,6 +3632,7 @@ impl Shell {
         self.shells.retain(|workspace| listed(workspace));
         self.editors.retain(|workspace, _| listed(workspace));
         self.follows.retain(|workspace, _| listed(workspace));
+        self.over.switches.retain(|workspace, _| listed(workspace));
         self.over.back.retain(|workspace, _| listed(workspace));
     }
 
@@ -4768,7 +4834,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.switch_scope(workspace, scope);
+        self.switch_scope(workspace, scope, cx);
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.focus, cx);
@@ -8207,8 +8273,14 @@ struct DiffOver {
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
     peek: Panel,
-    /// The diff read for the drawer's selection.
-    turn_follow: Option<Task<()>>,
+    /// The scope and turn reads in flight, by workspace.
+    switches: HashMap<String, Switch>,
+}
+
+struct Switch {
+    loader: Loader,
+    file: Option<(String, String)>,
+    _task: Task<()>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -9635,7 +9707,7 @@ mod tests {
         let seen = shell.update_in(cx, |shell, window, cx| {
             shell.leader_shell(window, cx);
             let flagged = shell.shells.contains("ws1");
-            shell.show_turn_diff("ws1", 1, None);
+            shell.show_turn_diff("ws1", 1, None, cx);
             (flagged, shell.full_diff().map(str::to_owned))
         });
 
@@ -10438,10 +10510,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_workspace_tab_loads_its_column_and_a_new_agent_view_reloads_it(cx: &mut TestAppContext) {
+    fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut TestAppContext) {
         const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
         let dir = PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
-        let (daemon, _) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
+        let (daemon, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
@@ -10494,9 +10566,45 @@ mod tests {
         });
         cx.run_until_parked();
         let reloaded = shell.update(cx, |shell, _| files(shell));
+
+        let scope = |shell: &mut Shell| shell.diffs.scope(&ws);
+        let asked = shell.update(cx, |shell, cx| {
+            shell.switch_scope(&ws, Scope::Uncommitted, cx);
+            scope(shell)
+        });
+        cx.run_until_parked();
+        let switched = shell.update(cx, |shell, _| scope(shell));
+
+        let kept = shell.update(cx, |shell, cx| {
+            shell.switch_error = Some(("other".to_owned(), "failed".to_owned()));
+            shell.switch_scope(&ws, Scope::Uncommitted, cx);
+            cx.notify();
+            shell.switch_error.clone()
+        });
+        cx.run_until_parked();
+        let still = shell.update(cx, |shell, _| shell.switch_error.take());
+
+        let turn_asked = shell.update(cx, |shell, cx| {
+            shell.show_turn_diff(&ws, 1, None, cx);
+            scope(shell)
+        });
+        cx.run_until_parked();
+        let turn_shown = shell.update(cx, |shell, _| scope(shell));
+
+        let posts = || posted.lock().expect("lock").len();
+        let posting = shell.update(cx, |shell, cx| {
+            shell.apply_patch(&ws, PatchAction::Stage, "patch", cx);
+            posts()
+        });
+        cx.run_until_parked();
+        let landed = posts();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
         assert_eq!((loaded, reloaded), (Some(1), Some(1)));
+        assert_eq!((asked, switched), (Scope::Branch, Scope::Uncommitted));
+        assert_eq!((turn_asked, turn_shown), (Scope::Uncommitted, Scope::Turn));
+        assert_eq!((posting, landed), (0, 1));
+        assert_eq!(still, kept);
     }
 
     #[gpui::test]
