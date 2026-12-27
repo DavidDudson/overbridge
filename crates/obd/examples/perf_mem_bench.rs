@@ -10,6 +10,7 @@ use ob_history::record::Record;
 use ob_history::store::{Files, Logs, Stamp};
 use ob_history_native::{Parts, fold_perf_held};
 
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[global_allocator]
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
