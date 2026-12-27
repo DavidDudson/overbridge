@@ -454,7 +454,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         &cfg.root,
     );
     core.set_batch(batch.clone());
-    core.set_pr_diff(PrDiffHandle::new(gh.for_caller("pr diff")));
+    core.set_pr_diff(PrDiffHandle::new(gh.for_caller("pr diff"), cfg.root.clone()));
     core.set_top(TopHandle::live(
         &cfg.root,
         Arc::clone(&gate),

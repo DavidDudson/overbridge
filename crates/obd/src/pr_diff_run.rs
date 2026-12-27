@@ -1,9 +1,13 @@
+use std::path::{Path, PathBuf};
+
 use ob_action::{DiffView, RepoDiff};
-use ob_cli::diff_settings::Settings;
+use ob_cli::diff_settings::{Settings, settings_for};
 use ob_gh::{DiffCache, GhClient, GhError, open_pr_diff};
 
 use crate::diff_notes::notes_of;
+use crate::diff_run::env_of;
 use crate::handler::Reply;
+use crate::watch_stacks::repo_slugs;
 
 pub(crate) const PATH: &str = "/view/pr-diff";
 
@@ -11,13 +15,15 @@ pub(crate) const PATH: &str = "/view/pr-diff";
 pub(crate) struct PrDiffHandle {
     gh: GhClient,
     cache: DiffCache,
+    root: PathBuf,
 }
 
 impl PrDiffHandle {
-    pub(crate) fn new(gh: GhClient) -> Self {
+    pub(crate) fn new(gh: GhClient, root: PathBuf) -> Self {
         Self {
             gh,
             cache: DiffCache::default(),
+            root,
         }
     }
 
@@ -37,13 +43,32 @@ pub(crate) fn named(query: Option<&str>) -> Option<(&str, u64, Option<&str>)> {
     Some((pair("repo")?, pair("number")?.parse().ok()?, pair("since")))
 }
 
-fn view_of(repo: &str, read: Result<Option<String>, GhError>) -> DiffView {
+/// The diff settings of the registered repo whose GitHub slug is `slug`, read from the root config
+/// each time, as a PR under review has no worktree.
+fn settings_of(root: &Path, slug: &str) -> Settings {
+    let name = repo_slugs(root)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|(_, held)| {
+            held.as_deref()
+                .is_some_and(|held| held.eq_ignore_ascii_case(slug))
+        })
+        .map_or_else(|| slug.to_owned(), |(name, _)| name);
+    let layers = ob_config::load_root_layers(&root.join("config.yml")).ok();
+
+    // `diff` is root-only, so the meta folder, which holds no repo file, stands for the checkout.
+    let dir = crate::files::meta_dir(root);
+
+    settings_for(&env_of(root), layers.as_ref(), &dir, &name)
+}
+
+fn view_of(repo: &str, read: Result<Option<String>, GhError>, settings: Settings) -> DiffView {
     let (diff, error) = match read {
         Ok(None) => return DiffView::default(),
         Ok(Some(diff)) => (diff, None),
         Err(error) => (String::new(), Some(error.to_string())),
     };
-    let notes = notes_of(&diff, Settings::defaults());
+    let notes = notes_of(&diff, settings);
     DiffView {
         repos: vec![RepoDiff {
             repo: repo.to_owned(),
@@ -57,6 +82,10 @@ fn view_of(repo: &str, read: Result<Option<String>, GhError>) -> DiffView {
     }
 }
 
+fn view_in(root: &Path, repo: &str, read: Result<Option<String>, GhError>) -> DiffView {
+    view_of(repo, read, settings_of(root, repo))
+}
+
 pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply {
     let Some((repo, number, since)) = named(query) else {
         return Reply::json(
@@ -65,11 +94,11 @@ pub(crate) async fn answer(handle: &PrDiffHandle, query: Option<&str>) -> Reply 
         );
     };
     let read = open_pr_diff(&handle.gh, &handle.cache, repo, number, since).await;
-    let repo = repo.to_owned();
+    let (repo, root) = (repo.to_owned(), handle.root.clone());
     tokio::task::spawn_blocking(move || {
         Reply::json(
             200,
-            &serde_json::to_value(view_of(&repo, read)).unwrap_or_default(),
+            &serde_json::to_value(view_in(&root, &repo, read)).unwrap_or_default(),
         )
     })
     .await
@@ -97,8 +126,42 @@ mod tests {
     }
 
     #[test]
+    fn the_repos_diff_settings_shape_the_notes() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |name: &str, text: &str| std::fs::write(root.path().join(name), text).unwrap();
+        write(
+            "repos.toml",
+            "[repos.app]\nurl = \"git@github.com:Acme/App.git\"\n",
+        );
+        write(
+            "config.yml",
+            "repos:\n  app:\n    diff:\n      generated: [\"gen/**\"]\n      context: 4\n      relaxed-context: 6\n",
+        );
+        let diff = ["gen/a.rs", "src/b.rs"]
+            .map(|path| {
+                format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-let a = 1;\n+let a = 2;\n")
+            })
+            .concat();
+
+        let view = view_in(root.path(), "acme/app", Ok(Some(diff)));
+
+        let notes = view.repos[0].notes.as_ref().unwrap();
+        let hidden: Vec<(&str, bool)> = notes
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.hidden))
+            .collect();
+        assert_eq!((notes.context, notes.relaxed_context), (4, 6));
+        assert_eq!(hidden, [("gen/a.rs", true), ("src/b.rs", false)]);
+    }
+
+    #[test]
     fn a_failed_read_keeps_its_repo_and_a_closed_pr_has_none() {
-        let failed = view_of("acme/app", Err(GhError::Transport("down".to_owned())));
+        let failed = view_of(
+            "acme/app",
+            Err(GhError::Transport("down".to_owned())),
+            Settings::defaults(),
+        );
         let said: Vec<(&str, Option<&str>)> = failed
             .repos
             .iter()
@@ -106,6 +169,9 @@ mod tests {
             .collect();
 
         assert_eq!(said, [("acme/app", Some("GitHub request failed: down"))]);
-        assert_eq!(view_of("acme/app", Ok(None)), DiffView::default());
+        assert_eq!(
+            view_of("acme/app", Ok(None), Settings::defaults()),
+            DiffView::default()
+        );
     }
 }
