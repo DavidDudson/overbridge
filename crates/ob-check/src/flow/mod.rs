@@ -317,6 +317,8 @@ struct Plan {
     class: Option<Class>,
     timeout_seconds: u64,
     stall_seconds: u64,
+    /// `check-queue.sccache`.
+    sccache: bool,
     wait_seconds: u64,
     gate: gate::Settings,
     caps: Caps,
@@ -514,6 +516,10 @@ fn plan(
     Ok(Plan {
         timeout_seconds: parsed.timeout_seconds.unwrap_or(limit.seconds),
         stall_seconds: cq_u64(config, "stallSeconds", 60),
+        sccache: config
+            .pointer("/checkQueue/sccache")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         wait_seconds: cq_u64(config, "waitSeconds", 900),
         gate: gate_settings(config, &checkq),
         caps: Caps {

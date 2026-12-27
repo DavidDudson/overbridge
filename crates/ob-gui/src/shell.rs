@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
+use crate::hold_banner;
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
     DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent,
@@ -26,14 +27,14 @@ use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{
-    Activity, Card, Header, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target, Theme, Token,
-    key_name,
+    Activity, Card, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
+    Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
+    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -3615,7 +3616,15 @@ impl Shell {
         }
         self.review_diff.mark(self.tabs.held().model());
         let width = f32::from(window.viewport_size().width);
-        let beside = review_list(width);
+        let sidebar = layout(
+            width,
+            f32::from(window.viewport_size().height),
+            self.section.list_width,
+            self.section.top_height,
+            self.controller.collapsed(),
+        )
+        .sidebar;
+        let beside = review_list(width, sidebar);
         let place = beside.and_then(|_| self.review_diff.place());
         self.tabs.held().look_at(place);
         let ask = self.ask_box(cx);
@@ -3727,6 +3736,7 @@ impl Shell {
         });
         let status = self.review_diff.status();
         let scope = self.review_diff.scope();
+        let beside = !self.review_diff.full();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -3741,6 +3751,7 @@ impl Shell {
                 .saturating_sub(u32::from(size::TITLE_BAR))
                 .saturating_sub(u32::from(size::PANE_HEADER)),
         });
+        pane.fit_mode(beside);
         let count = read_label(
             pane.state().files().len(),
             pane.hidden().0,
@@ -4455,6 +4466,11 @@ impl Shell {
         if let Some(pane) = self.diffs.get(workspace) {
             pane.pick(pick);
         }
+        // The wheel reads; only a click takes the keyboard.
+        if matches!(pick, Pick::Wheel(_) | Pick::ColumnWheel(_)) {
+            cx.notify();
+            return;
+        }
         self.run_diff_effects(workspace, cx);
         self.focus_top(false);
         self.focus_turns(false);
@@ -4508,7 +4524,7 @@ impl Shell {
     }
 
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let (header, body) = self.diff_parts(workspace, cx)?;
+        let (header, body) = self.diff_parts(workspace, true, cx)?;
         Some(
             div()
                 .size_full()
@@ -4522,7 +4538,7 @@ impl Shell {
 
     fn full_diff_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let workspace = self.full_diff()?.to_owned();
-        let (header, body) = self.diff_parts(&workspace, cx)?;
+        let (header, body) = self.diff_parts(&workspace, false, cx)?;
         let picker = cx.weak_entity();
         let diff_of = workspace.clone();
         let on_pick: OnPick = Rc::new(move |pick, window, cx| {
@@ -4567,8 +4583,14 @@ impl Shell {
         ))
     }
 
-    fn diff_parts(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<(Div, AnyElement)> {
+    fn diff_parts(
+        &mut self,
+        workspace: &str,
+        narrow: bool,
+        cx: &Context<'_, Self>,
+    ) -> Option<(Div, AnyElement)> {
         let pane = self.diffs.get(workspace)?;
+        pane.fit_mode(narrow);
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
@@ -7080,6 +7102,46 @@ impl Shell {
         Some(top_view::top(view, around, scroll, &self.theme).into_any_element())
     }
 
+    fn hold_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let ws = self.controller.panel_workspace()?;
+        let card = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == ws)?;
+        let hold = card.face.hold.as_ref()?;
+        let link = |wait: &HoldWait| {
+            (wait.url.is_some() || wait.ws.is_some() || wait.checks)
+                .then(|| Self::wait_click(wait.clone(), cx))
+        };
+        let thaw = hold.thaw.then(|| {
+            let call = thaw_call(ws);
+            let click: hold_banner::Click = Box::new(cx.listener(move |this, _, window, cx| {
+                this.carry_out(Outcome::Act(call.clone()), window, cx);
+            }));
+
+            click
+        });
+
+        Some(
+            hold_banner::banner(hold, status_bar::epoch_ms(), &link, thaw, &self.theme)
+                .into_any_element(),
+        )
+    }
+
+    fn wait_click(wait: HoldWait, cx: &Context<'_, Self>) -> hold_banner::Click {
+        Box::new(cx.listener(move |this, _, window, cx| {
+            if let Some(url) = &wait.url {
+                cx.open_url(url);
+            } else if let Some(ws) = &wait.ws {
+                this.go_to(ws, window, cx);
+            } else if let Some(row) = SCREENS.iter().find(|row| row.screen == Screen::Checks) {
+                this.show_screen(row, window, cx);
+            }
+        }))
+    }
+
     fn body(&mut self, window: &Window, cx: &Context<'_, Self>) -> Div {
         let orchestrating = self.overlay == Overlay::Tab(Tab::Orchestrator);
         let header = self.header_bar(cx);
@@ -7170,6 +7232,7 @@ impl Shell {
                     )
                     .children(orchestrating.then(|| self.list_status()).flatten())
                     .children(turns)
+                    .children((!orchestrating).then(|| self.hold_banner(cx)).flatten())
                     .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
                     .children(orchestrating.then(|| self.prompt_line()).flatten())
                     .children(orchestrating.then(|| self.list_note()).flatten()),

@@ -1,11 +1,11 @@
 //! Pure state over [`ReviewList`]: keys go in, [`Effect`]s come out for the shell to run and report back. The shell draws [`ReviewView`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gui_api::{Action, Key, KeyOutcome, Pane, Size, key_name, resolve};
 use ob_proto::gui::ReviewRow;
 
-use crate::review::{Chunk, ChunkKind, Outbound, ReviewList, notes_in, risk_of};
+use crate::review::{Chunk, ChunkKind, ChunkNote, Outbound, ReviewList, notes_in, risk_of};
 use crate::state::Move;
 
 /// In legend order.
@@ -107,7 +107,9 @@ struct Open {
     at: usize,
     top: usize,
     input: Option<String>,
-    notes: BTreeMap<String, String>,
+    notes: BTreeMap<String, ChunkNote>,
+    /// Noted chunks the loaded diff no longer has, listed after its own.
+    gone: BTreeSet<String>,
 }
 
 impl Open {
@@ -117,13 +119,14 @@ impl Open {
 
     /// An empty one clears it.
     fn set_note(&mut self, text: &str) {
-        let Some(key) = self.chunk().map(Chunk::key) else {
+        let Some(chunk) = self.chunk().cloned() else {
             return;
         };
         if text.is_empty() {
-            self.notes.remove(&key);
+            self.notes.remove(&chunk.key());
         } else {
-            self.notes.insert(key, text.to_owned());
+            let note = text.to_owned();
+            self.notes.insert(chunk.key(), ChunkNote { chunk, note });
         }
     }
 
@@ -177,8 +180,22 @@ impl ReviewPane {
         open.loading = false;
         open.at = 0;
         open.top = 0;
+        open.gone.clear();
         match chunks {
-            Ok(found) => {
+            Ok(mut found) => {
+                let present: BTreeSet<String> = found.iter().map(Chunk::key).collect();
+                let lost = open.notes.iter().filter(|(key, _)| !present.contains(*key));
+                let (gone, kept): (BTreeSet<String>, Vec<Chunk>) = lost
+                    .map(|(key, ask)| (key.clone(), ask.chunk.clone()))
+                    .unzip();
+                if !gone.is_empty() {
+                    self.notice = format!(
+                        "{} on changed chunks, listed last: send or clear",
+                        plural(gone.len(), "note")
+                    );
+                }
+                found.extend(kept);
+                open.gone = gone;
                 open.chunks = found;
                 open.failed = None;
             }
@@ -275,6 +292,7 @@ impl ReviewPane {
             at: 0,
             top: 0,
             input: None,
+            gone: BTreeSet::new(),
         });
     }
 
@@ -485,7 +503,10 @@ impl ReviewPane {
             return;
         };
         match open.chunk().map(Chunk::key) {
-            Some(key) => open.input = Some(open.notes.get(&key).cloned().unwrap_or_default()),
+            Some(key) => {
+                let kept = open.notes.get(&key).map(|ask| ask.note.clone());
+                open.input = Some(kept.unwrap_or_default());
+            }
             None => {
                 self.say("A note needs a chunk of the diff, not a failed load: refresh the review");
             }
@@ -561,14 +582,22 @@ impl ReviewPane {
             summary,
             counts,
             place: chunk.map_or_else(String::new, |found| {
-                safe(&format!("{}/{} {}", found.repo, found.file, found.header))
+                let changed = if open.gone.contains(&found.key()) {
+                    " (changed since your note)"
+                } else {
+                    ""
+                };
+                safe(&format!(
+                    "{}/{} {}{changed}",
+                    found.repo, found.file, found.header
+                ))
             }),
             risk: chunk
                 .and_then(|found| risk_of(found, self.risks_of(&open.ws)))
                 .map(|risk| safe(&risk.why)),
             note: chunk
                 .and_then(|found| open.notes.get(&found.key()))
-                .map(|note| safe(note)),
+                .map(|ask| safe(&ask.note)),
             body,
             editing: open.input.clone(),
             notice: self.notice.clone(),
@@ -751,6 +780,35 @@ mod tests {
                 notice: "Approved: w1 runs /ship-pr".to_owned(),
             }
         );
+    }
+
+    #[test]
+    fn a_note_on_a_hunk_that_changed_still_blocks_approval_and_is_sent() {
+        let mut pane = opened(vec![row("w1", "t1", false, Vec::new())]);
+        press(&mut pane, &["c", "f", "i", "x", "enter", "r"]);
+        pane.take_effects();
+        let moved = DIFF.replace("@@ -1,3 +1,4 @@", "@@ -1,3 +1,5 @@");
+        pane.loaded(
+            "w1",
+            Ok(chunks_of("repo", &parse_diff(&moved).unwrap_or_default())),
+        );
+        assert_eq!(counts(&mut pane), "chunk 1 of 3 · 0 risky · 1 note");
+
+        press(&mut pane, &["y"]);
+        assert_eq!(pane.take_effects(), Vec::new());
+        press(&mut pane, &["G"]);
+        let ReviewView::Chunk(chunk) = pane.view() else {
+            panic!("the review closed");
+        };
+        assert_eq!(
+            (chunk.place.as_str(), chunk.note.as_deref()),
+            (
+                "repo/a.rs @@ -1,3 +1,4 @@ (changed since your note)",
+                Some("fix")
+            )
+        );
+        press(&mut pane, &["s"]);
+        assert_eq!(pane.take_effects().len(), 1);
     }
 
     #[test]

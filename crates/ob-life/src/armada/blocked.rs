@@ -51,6 +51,15 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
     let stacking = tick::stackings(ctx, &armada)?;
     let repo = |repo: &str| stacking.get(repo).copied().unwrap_or((Stacking::Off, 0));
     let record = read_workspace(ctx, &ws)?;
+    let on_url = armada
+        .items
+        .iter()
+        .find(|item| item.key() == on && item.id.parse::<u64>().is_ok())
+        .and_then(|item| {
+            let slug = tick::slug_of(ctx, &item.repo).ok()?;
+
+            Some(format!("https://github.com/{slug}/issues/{}", item.id))
+        });
 
     let ctx_now = ctx.now_ms;
 
@@ -79,7 +88,7 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
         &record,
         &Freezing {
             reason: "blocked",
-            blocked: Some(json!({"armada": name, "item": key})),
+            blocked: Some(json!({"armada": name, "item": key, "onItem": on, "onUrl": on_url})),
             next: &next,
             reclaim: Reclaim::default(),
             keeps_commits: false,

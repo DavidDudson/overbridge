@@ -117,7 +117,7 @@ fn ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured, S
         .map_err(|fault| fault.to_string())
 }
 
-fn slug_of(ctx: &Ctx<'_>, repo: &str) -> Result<String, Failure> {
+pub(super) fn slug_of(ctx: &Ctx<'_>, repo: &str) -> Result<String, Failure> {
     let spec = get_repo(ctx, repo)?;
 
     spec.url
