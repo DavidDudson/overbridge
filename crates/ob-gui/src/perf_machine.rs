@@ -3,13 +3,13 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, InteractiveElement as _, IntoElement as _, ParentElement as _,
     PathBuilder, Pixels, Point, Rgba, StatefulInteractiveElement as _, Styled as _, Window, canvas,
-    div, point, px, relative, rgb,
+    div, fill, point, px, relative, rgb, size as size_of,
 };
 use ob_gui_api::{
     Theme, Token,
     metrics::{perf_graph, size, space, text},
 };
-use ob_gui_views::{Graph, Level, MachinePanel};
+use ob_gui_views::{Bar, Graph, Level, MachinePanel};
 
 use crate::fonts::Typeset as _;
 use crate::resource_icon::resource_label;
@@ -74,10 +74,20 @@ fn rule(
     }
 }
 
-fn columns(at: usize, samples: usize, on_hover: &OnHover) -> impl Iterator<Item = AnyElement> {
+fn count_of(count: usize) -> f32 {
+    f32::from(u16::try_from(count.max(1)).unwrap_or(u16::MAX))
+}
+
+/// Bars fill equal slots; a line's first and last samples sit on the edges, so theirs are halves.
+fn columns(
+    at: usize,
+    samples: usize,
+    bars: bool,
+    on_hover: &OnHover,
+) -> impl Iterator<Item = AnyElement> {
     let on_hover = Rc::clone(on_hover);
     let last = samples.saturating_sub(1);
-    let step = f32::from(u16::try_from(last.max(1)).unwrap_or(u16::MAX)).recip();
+    let step = count_of(if bars { samples } else { last }).recip();
 
     (0..samples).map(move |sample| {
         let on_hover = Rc::clone(&on_hover);
@@ -87,7 +97,7 @@ fn columns(at: usize, samples: usize, on_hover: &OnHover) -> impl Iterator<Item 
                 at.saturating_mul(samples).saturating_add(sample),
             ))
             .flex_none()
-            .w(relative(if sample == 0 || sample == last {
+            .w(relative(if !bars && (sample == 0 || sample == last) {
                 step / 2.0
             } else {
                 step
@@ -96,6 +106,26 @@ fn columns(at: usize, samples: usize, on_hover: &OnHover) -> impl Iterator<Item 
             .on_hover(move |entered, window, cx| on_hover(at, sample, *entered, window, cx))
             .into_any_element()
     })
+}
+
+/// One segment, with a gap to the next bar and, when it is tall enough, to the segment below.
+fn bar(bounds: Bounds<Pixels>, found: &Bar, samples: usize, colour: Rgba, window: &mut Window) {
+    let slot = f32::from(bounds.size.width) / count_of(samples);
+    let height = f32::from(bounds.size.height);
+    let left = f32::from(u16::try_from(found.at).unwrap_or(u16::MAX))
+        .mul_add(slot, f32::from(bounds.origin.x));
+    let bottom = f32::from(bounds.origin.y) + height;
+    let top = found.to.mul_add(-height, bottom);
+    let tall = (found.to - found.from) * height;
+    let tall = if tall > 2.0 { tall - 1.0 } else { tall };
+
+    window.paint_quad(fill(
+        Bounds::new(
+            point(px(left), px(top)),
+            size_of(px((slot - 1.0).max(1.0)), px(tall)),
+        ),
+        colour,
+    ));
 }
 
 fn level(found: &Level, theme: &Theme) -> AnyElement {
@@ -123,6 +153,13 @@ pub(crate) fn graph(
     let runs = found.runs.clone();
     let levels: Vec<f32> = found.levels.iter().map(|level| level.up).collect();
     let cursor = found.cursor;
+    let samples = found.samples;
+    let bars: Vec<(Bar, Rgba)> = found
+        .bars
+        .iter()
+        .map(|bar| (*bar, paint(bar.token)))
+        .collect();
+    let split = !bars.is_empty();
 
     div()
         .flex_1()
@@ -175,6 +212,9 @@ pub(crate) fn graph(
                             if let Some(across) = cursor {
                                 rule(bounds, [(across, 0.0), (across, 1.0)], line, false, window);
                             }
+                            for (found, colour) in &bars {
+                                bar(bounds, found, samples, *colour, window);
+                            }
                             for run in &runs {
                                 trace(bounds, run, ink, window);
                             }
@@ -186,6 +226,7 @@ pub(crate) fn graph(
                 .child(div().absolute().inset_0().flex().children(columns(
                     at,
                     found.samples,
+                    split,
                     on_hover,
                 ))),
         )
