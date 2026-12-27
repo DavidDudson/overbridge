@@ -1,6 +1,6 @@
 //! A workspace's usage as the agent header shows it: a chip per measure, and the popover's graphs and process list.
 
-use ob_proto::gui::perf::{PerfProc, PerfProcGroup};
+use ob_proto::gui::perf::{PerfProc, PerfProcGroup, PerfProcPoint};
 
 use crate::perf_procs::{cpu_text, memory_text};
 
@@ -148,8 +148,15 @@ fn processes<'a>(found: &'a [PerfProc], depth: u16) -> Box<dyn Iterator<Item = P
 
 #[must_use]
 pub fn usage_detail(group: &PerfProcGroup) -> UsageDetail {
-    let cpu: Vec<f64> = group.series.iter().map(|at| at.cpu_pct.get()).collect();
-    let memory: Vec<f64> = group.series.iter().map(|at| at.rss_kb.get()).collect();
+    let samples = |of: fn(&PerfProcPoint) -> f64, now: f64| -> Vec<f64> {
+        if group.series.is_empty() {
+            vec![now]
+        } else {
+            group.series.iter().map(of).collect()
+        }
+    };
+    let cpu = samples(|at| at.cpu_pct.get(), group.cpu_pct.get());
+    let memory = samples(|at| at.rss_kb.get(), group.rss_kb.get());
     let all: Vec<ProcessLine> = processes(&group.roots, 0).collect();
     let more = all.len().saturating_sub(MOST_ROWS);
 

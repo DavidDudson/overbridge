@@ -3,9 +3,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
-    Pixels, RenderOnce, StatefulInteractiveElement as _, Styled as _, Window, canvas, deferred,
-    div, px, rgb,
+    AnyElement, App, Bounds, Entity, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, Pixels, RenderOnce, StatefulInteractiveElement as _, Styled as _, Window,
+    canvas, deferred, div, px, rgb,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -117,7 +117,7 @@ fn panel(
     detail: &UsageDetail,
     theme: &Theme,
     on_usage: &OnUsage,
-    chips: Bounds<Pixels>,
+    chips: Entity<Bounds<Pixels>>,
     room: f32,
 ) -> AnyElement {
     let muted = rgb(theme.color(Token::InkMuted).hex());
@@ -175,7 +175,7 @@ fn panel(
         .on_hover(move |entered, window, cx| over(UsageInput::OverPanel(*entered), window, cx))
         .on_mouse_down_out(move |event, window, cx| {
             // a press on the chips is `Press`'s
-            if !chips.contains(&event.position) {
+            if !chips.read(cx).contains(&event.position) {
                 away(UsageInput::Away, window, cx);
             }
         })
@@ -219,19 +219,21 @@ impl RenderOnce for UsageChips {
             on_usage,
         } = self;
         let bounds = window.use_keyed_state("agent-usage-bounds", cx, |_, _| Bounds::default());
-        let chips_at: Bounds<Pixels> = *bounds.read(cx);
+        let chips_bottom = bounds.read(cx).bottom();
         // the popover scrolls in what is left of the window under the header
         let room = f32::from(window.viewport_size().height)
-            - f32::from(chips_at.bottom())
+            - f32::from(chips_bottom)
             - f32::from(space::S8);
         let over = Rc::clone(&on_usage);
         let press = Rc::clone(&on_usage);
         let open = detail.map(|detail| {
-            div()
-                .absolute()
-                .top_full()
-                .right_0()
-                .child(deferred(panel(&detail, &theme, &on_usage, chips_at, room)))
+            div().absolute().top_full().right_0().child(deferred(panel(
+                &detail,
+                &theme,
+                &on_usage,
+                bounds.clone(),
+                room,
+            )))
         });
 
         div()

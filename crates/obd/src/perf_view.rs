@@ -49,7 +49,7 @@ impl UsageStore {
             let mut series = before.remove(&group.name).unwrap_or_default();
             series.push_back(PerfProcPoint {
                 cpu_pct: Figure::from(group.cpu_percent),
-                rss_kb: Figure::from(f64::from(u32::try_from(group.rss_kb).unwrap_or(u32::MAX))),
+                rss_kb: Figure::from(kb(group.rss_kb)),
             });
             if series.len() > SERIES {
                 series.pop_front();
@@ -67,8 +67,15 @@ impl UsageStore {
             .clone()
     }
 
-    fn add_series(&self, procs: &mut Procs) {
+    /// The last sample and the series that end with it, read together.
+    fn procs(&self) -> Procs {
         let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let seen: Option<UsageSnapshot> = kept
+            .last
+            .as_deref()
+            .and_then(|snapshot| serde_json::to_value(snapshot).ok())
+            .and_then(|value| serde_json::from_value(value).ok());
+        let mut procs = procs_of(seen.as_ref(), None);
         for group in &mut procs.groups {
             if group.kind == ProcKind::Workspace
                 && let Some(series) = kept.series.get(&group.name)
@@ -76,7 +83,18 @@ impl UsageStore {
                 group.series = series.iter().copied().collect();
             }
         }
+
+        procs
     }
+}
+
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_precision_loss,
+    reason = "a size in KB is far below 2^53"
+)]
+const fn kb(value: u64) -> f64 {
+    value as f64
 }
 
 #[derive(Debug, Default, Clone)]
@@ -231,17 +249,7 @@ pub(crate) fn claims(rest: &str) -> bool {
 
 pub(crate) fn sample_reply(usage: &UsageStore, rest: &str) -> Option<Reply> {
     match rest {
-        PROCS => {
-            let seen: Option<UsageSnapshot> = usage
-                .last()
-                .and_then(|snapshot| serde_json::to_value(&*snapshot).ok())
-                .and_then(|value| serde_json::from_value(value).ok());
-
-            let mut procs = procs_of(seen.as_ref(), None);
-            usage.add_series(&mut procs);
-
-            Some(model(&procs))
-        }
+        PROCS => Some(model(&usage.procs())),
         USAGE => Some(model(&usage.last().as_deref())),
         _ => None,
     }
