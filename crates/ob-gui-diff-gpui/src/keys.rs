@@ -199,7 +199,8 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         Command::ToggleMode => {
             let other = match state.mode() {
                 Mode::Split => Mode::Inline,
-                Mode::Inline => Mode::Split,
+                Mode::Inline => Mode::Words,
+                Mode::Words => Mode::Split,
             };
             state.set_mode(other, height);
         }
@@ -314,12 +315,14 @@ mod tests {
         let hunk_row = diff.cursor();
         apply(&mut diff, Command::ToggleMode, 20);
         let inline = diff.mode();
+        apply(&mut diff, Command::ToggleMode, 20);
+        let words = diff.mode();
         apply(&mut diff, Command::Bottom, 20);
         let bottom = diff.cursor();
         apply(&mut diff, Command::Top, 20);
         assert_eq!(
-            (hunk_row, inline, bottom > hunk_row, diff.cursor()),
-            (1, Mode::Inline, true, 0)
+            (hunk_row, inline, words, bottom > hunk_row, diff.cursor()),
+            (1, Mode::Inline, Mode::Words, true, 0)
         );
         apply(&mut diff, Command::Down, 20);
         assert_eq!(

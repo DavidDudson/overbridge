@@ -206,6 +206,11 @@ missing_copy_implementations = "deny"
 unused_crate_dependencies = "deny"      # a declared dependency no target uses; machete misses test-only targets
 let_underscore_drop = "deny"            # a dropped guard or handle is released at once, not held
 
+# Cargo's own lint, so an unused dependency fails before it costs more build time. It skips dev-dependencies; rustc's
+# `unused_crate_dependencies` above covers those.
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"

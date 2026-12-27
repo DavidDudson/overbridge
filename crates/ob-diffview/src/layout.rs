@@ -29,6 +29,8 @@ pub enum Mode {
     #[default]
     Split,
     Inline,
+    /// As `Inline`, with each removed/added pair, matched by position, on one [`Row::Pair`].
+    Words,
 }
 
 /// Line fields index `FileDiff::hunks[..].lines`; resolve them with [`line_of`].
@@ -447,6 +449,31 @@ fn flush(
             rows.extend(removed.iter().map(|&line| Row::Removed { id, line }));
             rows.extend(added.iter().map(|&line| Row::Added { id, line }));
         }
+        Mode::Words => {
+            let paired = removed.len().min(added.len());
+            rows.extend(
+                removed
+                    .iter()
+                    .zip(added.iter())
+                    .map(|(&old, &new)| Row::Pair {
+                        id,
+                        removed: Some(old),
+                        added: Some(new),
+                    }),
+            );
+            rows.extend(
+                removed
+                    .iter()
+                    .skip(paired)
+                    .map(|&line| Row::Removed { id, line }),
+            );
+            rows.extend(
+                added
+                    .iter()
+                    .skip(paired)
+                    .map(|&line| Row::Added { id, line }),
+            );
+        }
     }
     removed.clear();
     added.clear();
@@ -533,6 +560,15 @@ diff --git a/b.rs b/b.rs
         assert_eq!(
             tags(&layout)[..9],
             ["F0", "H0.0", "C0/1", "-1", "-2", "+3", "+4", "+5", "C6/4"]
+        );
+    }
+
+    #[test]
+    fn words_merges_pairs_and_leaves_the_rest_unified() {
+        let layout = Layout::build(&files(), Mode::Words, &Folds::new());
+        assert_eq!(
+            tags(&layout)[..7],
+            ["F0", "H0.0", "C0/1", "P1:3", "P2:4", "+5", "C6/4"]
         );
     }
 
