@@ -52,7 +52,7 @@ pub(crate) fn limits(perf: &Perf) -> Vec<LimitRow> {
 
     vec![
         limit("5-hour limit", limits.five_hour, now(perf)),
-        limit("Weekly limit", limits.weekly, now(perf)),
+        limit("7-day limit", limits.weekly, now(perf)),
     ]
 }
 
@@ -227,7 +227,7 @@ mod tests {
                     Some(48),
                     "48% used · peak 100% · 16.0%/h".to_owned()
                 ),
-                ("Weekly limit", None, "No samples".to_owned()),
+                ("7-day limit", None, "No samples".to_owned()),
             ]
         );
     }
