@@ -14,6 +14,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::layout::{own_command, tab_spec};
 use crate::order::pid_alive;
+use crate::session_agent::{self, Ensured};
 
 /// How long to wait before each retry of a tab tmux refused to open.
 const RETRY_DELAYS_MS: [u64; 2] = [250, 500];
@@ -62,12 +63,7 @@ pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxRe
     } = *opening;
 
     if !ctx.mux.in_session() {
-        log(
-            ctx,
-            &format!("{ws} has no tab outside tmux. Run `overbridge up` to open it"),
-        );
-
-        return Ok(MuxResult::OK);
+        return Ok(without_tmux(ctx, opening));
     }
     let spec = tab_spec(ctx, ws, record, (role, prompt), resume)?;
     let mut result = ctx.tabs.open_tab(&spec, focus);
@@ -95,6 +91,45 @@ pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxRe
     }
 
     Ok(result)
+}
+
+/// With no tmux there is no tab: obd runs the agent. Only an implementer can start there.
+fn without_tmux(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> MuxResult {
+    let Opening {
+        ws,
+        prompt,
+        resume,
+        role,
+        ..
+    } = *opening;
+    let Some(api) = ctx.obd.filter(|_| role == LaunchRole::Implementer) else {
+        log(
+            ctx,
+            &format!("{ws} has no tab outside tmux. Run `overbridge up` to open it"),
+        );
+
+        return MuxResult::OK;
+    };
+    let pause = |delay| SystemPace.pause(delay);
+
+    match session_agent::ensure(api, &pause, ws, (prompt, resume)) {
+        Ok(Ensured::Started) => log(ctx, &format!("{ws}: its agent runs on the server")),
+        Ok(Ensured::Running) if prompt.is_some_and(|text| !text.is_empty()) => {
+            log(
+                ctx,
+                &format!("{ws} already runs its agent. Prompt not sent"),
+            );
+        }
+        Ok(Ensured::Running) => {}
+        Err(why) => {
+            return MuxResult {
+                ok: false,
+                error: Some(why),
+            };
+        }
+    }
+
+    MuxResult::OK
 }
 
 /// After a tab opened, make sure the agent really runs; open its pane again when it did not.

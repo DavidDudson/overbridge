@@ -87,6 +87,7 @@ mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
 mod send;
+mod session_agent;
 mod spawn_spec;
 mod start;
 mod start_agent;
