@@ -877,4 +877,41 @@ mod tests {
 
         assert_eq!(seen, ["agent:ws1"]);
     }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_artifact_in_a_folder_made_after_the_watch_started_is_published() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(meta.join("state.json"), r#"{"workspaces":{"w1":{}}}"#).expect("state");
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let tx = std::sync::Mutex::new(tx);
+        let watch = start(
+            &meta,
+            Arc::new(move |key: &str| {
+                let _sent = tx.lock().map(|tx| tx.send(key.to_owned()));
+            }),
+        );
+
+        let folder = meta.join("artifacts").join("w1");
+        let mut published = false;
+
+        for attempt in 0..100 {
+            std::fs::create_dir_all(&folder).expect("folder");
+            std::fs::write(folder.join(format!("{attempt}~plan-a.md")), "# A").expect("write");
+            while let Ok(key) = rx.recv_timeout(Duration::from_millis(100)) {
+                published |= key == "artifacts:w1";
+                if published {
+                    break;
+                }
+            }
+            if published {
+                break;
+            }
+        }
+        drop(watch);
+
+        assert!(published);
+    }
 }
