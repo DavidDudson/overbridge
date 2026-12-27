@@ -28,4 +28,5 @@ paths:
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
 - Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
+- Draw a workspace's inbox, task and acceptance criteria state only with `indicators_view.rs`, what it says decided in `indicators`. Its popover reads `/view/inbox/<ws>` and `/view/tasks/<ws>` only while open, and reading marks nothing.
 - Draw a workspace's steps only with `step_list.rs` (the card's meter, the hover card's and ticket pane's rows); a state is a shape as well as a colour. A card with steps draws no stage track. List no step the work does not owe.

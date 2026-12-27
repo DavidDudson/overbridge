@@ -68,6 +68,8 @@ use crate::finished_view;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
+use crate::indicators;
+use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{
@@ -1203,6 +1205,7 @@ impl Shell {
             } else if self.top.is_some() {
                 self.focus_top(false);
                 self.focus_turns(false);
+                self.close_peek();
                 self.parked = self.top.take();
             }
             self.top_focused = false;
@@ -1231,6 +1234,7 @@ impl Shell {
             shown: None,
             details_open: false,
             over_details: false,
+            indicators: indicators::Watch::default(),
             log: None,
             link,
             _listen: listen,
@@ -1641,7 +1645,8 @@ impl Shell {
     }
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
-        if self.tabs.gates.finish(key) && self.tabs.wants(key, self.open_tab()) {
+        let peeked = self.peeked_view().as_ref() == Some(key);
+        if self.tabs.gates.finish(key) && (peeked || self.tabs.wants(key, self.open_tab())) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -1759,6 +1764,12 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
+        if (self.top.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
+            if let Err(why) = &body {
+                self.report(why.to_string());
+            }
+            cx.notify();
+        }
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.review_diff.stale();
             self.tabs.held().stale();
@@ -2870,6 +2881,7 @@ impl Shell {
             if failure.is_none() {
                 self.sync_top(cx);
                 self.revive_agent(cx);
+                self.reread_peek(cx);
             }
             self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
             self.suggest_when_empty(cx);
@@ -5529,6 +5541,7 @@ impl Shell {
             return;
         }
         let url = pr_header::lead(&header).map(|pr| pr.url.clone());
+        self.close_peek();
         if matches!(
             action,
             HeaderAction::Details | HeaderAction::Merge | HeaderAction::FailedLog
@@ -5773,8 +5786,53 @@ impl Shell {
             }
             Press::App(row) => self.press_app(&row, cx),
             Press::AppLog(row) => self.show_app_log(&row, cx),
+            Press::Indicator(act) => self.peek_indicator(act, cx),
         }
         cx.notify();
+    }
+
+    /// The view the open indicator popover lists.
+    fn peeked_view(&self) -> Option<ViewKey> {
+        self.top.as_ref()?.indicators.wanted()
+    }
+
+    /// True when a popover was showing.
+    fn close_peek(&mut self) -> bool {
+        let open = self.peeked_view().is_some();
+        if let Some(top) = self.top.as_mut() {
+            top.indicators = indicators::Watch::default();
+        }
+
+        open
+    }
+
+    fn reread_peek(&self, cx: &Context<'_, Self>) {
+        if let Some(key) = self.peeked_view() {
+            self.read_view(key, cx);
+        }
+    }
+
+    fn peek_indicator(&mut self, act: indicators_view::Act, cx: &Context<'_, Self>) {
+        let Some(top) = self.top.as_mut() else {
+            return;
+        };
+        let ws = top.host.ws().to_owned();
+        if matches!(act, indicators_view::Act::Press(_)) {
+            top.details_open = false;
+            top.log = None;
+            self.apps.close_from_outside();
+        }
+        let before = top.indicators.wanted();
+        top.indicators = std::mem::take(&mut top.indicators).changed(&ws, |peek| match act {
+            indicators_view::Act::Press(kind) => peek.pressed(kind),
+            indicators_view::Act::OverButton(kind, over) => peek.over_button(kind, over),
+            indicators_view::Act::OverPanel(over) => peek.over_panel(over),
+            indicators_view::Act::PressedOutside => peek.pressed_outside(),
+        });
+        let after = top.indicators.wanted();
+        if let Some(key) = after.filter(|key| before.as_ref() != Some(key)) {
+            self.read_view(key, cx);
+        }
     }
 
     fn header_bar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -5800,7 +5858,17 @@ impl Shell {
         let menu = self.apps.menu(workspace);
         let uses = self.apps.uses(workspace);
         let fallback = top.host.headline().unwrap_or_else(|| workspace.to_owned());
+        let face = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == workspace)
+            .map_or_default(|card| card.face.clone());
+        let peek = top.indicators.shown(workspace);
         let bar = Bar {
+            indicators: indicators::indicators(&face),
+            peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
             open: top.details_open,
             collapsed: self.context.fold == Fold::Folded,
             fallback: Some(&fallback),
@@ -5857,7 +5925,9 @@ impl Shell {
             && self.cover == Cover::None
             && self.full_diff().is_none()
             && key_of(&event.keystroke).name == "escape"
-            && (self.apps.close_for(self.controller.workspaces().focused()) || self.close_log())
+            && (self.close_peek()
+                || self.apps.close_for(self.controller.workspaces().focused())
+                || self.close_log())
     }
 
     fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {

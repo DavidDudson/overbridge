@@ -23,8 +23,8 @@ use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    caches, components, facts, find, finished, held, progress, proposals, prs, reading, requests,
-    script, state as card, steps, tasks, top, turns, worklist,
+    caches, components, facts, find, finished, held, inbox, progress, proposals, prs, reading,
+    requests, script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -935,6 +935,21 @@ fn tasks_view(meta: &Path, ws: String) -> Result<Value, ViewError> {
     model(&tasks::tasks(&tasks::Input { ws, tasks }))
 }
 
+fn inbox_view(meta: &Path, ws: String, now_ms: u64) -> Result<Value, ViewError> {
+    let events = ob_fs::inbox::read(meta, &ws)
+        .into_iter()
+        .map(|event| inbox::EventIn {
+            category: event.category().to_owned(),
+            summary: event.summary,
+            at_ms: event.at_ms,
+            read_at_ms: event.read_at_ms,
+            gave_up_at_ms: event.gave_up_at_ms,
+        })
+        .collect();
+
+    model(&inbox::inbox(&inbox::Input { ws, now_ms, events }))
+}
+
 fn sidebar_view(
     meta: &Path,
     probe: Probe<'_>,
@@ -961,6 +976,11 @@ fn sidebar_view(
         .iter()
         .map(|ws| (ws.clone(), ob_fs::inbox::unread_count(meta, ws)))
         .filter(|(_, unread)| *unread > 0)
+        .collect();
+    let stuck = names
+        .iter()
+        .map(|ws| (ws.clone(), ob_fs::inbox::stuck_count(meta, ws)))
+        .filter(|(_, stuck)| *stuck > 0)
         .collect();
     let tools = names
         .iter()
@@ -1010,6 +1030,7 @@ fn sidebar_view(
         turns,
         checks: caches::sidebar_checks(meta, settings.lists.get("prs")),
         inbox,
+        stuck,
         tools,
         marks,
         cards,
@@ -1271,6 +1292,7 @@ pub fn view_with(
             }))
         }
         ("tasks", _) => tasks_view(meta, for_ws()?),
+        ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
         ("finished", None) => finished_list(meta),

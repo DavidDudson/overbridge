@@ -13,6 +13,8 @@ use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::fonts::Typeset as _;
+use crate::indicators::{Body, Indicator, Kind};
+use crate::indicators_view::{self, Act, OnAct};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
@@ -35,6 +37,7 @@ pub(crate) enum Press {
     OverApps(bool),
     AppLog(Row),
     App(Row),
+    Indicator(Act),
 }
 
 pub(crate) type OnPress = Rc<dyn Fn(Press, &mut Window, &mut App)>;
@@ -63,6 +66,9 @@ pub(crate) struct Bar<'a> {
     pub(crate) failed_log: bool,
     pub(crate) log: Option<&'a PrLog>,
     pub(crate) apps: AppsBar<'a>,
+    pub(crate) indicators: [Indicator; 3],
+    /// The open indicator popover.
+    pub(crate) peek: Option<(Kind, &'a Body)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -170,6 +176,7 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
                 }),
         )
         .children(log)
+        .child(marks(bar.indicators, theme, on_press))
         .child(apps_button(bar.apps, theme, on_press))
         .children(merge)
         .children(details)
@@ -332,6 +339,16 @@ fn log_panel(log: &PrLog, theme: &Theme, on_press: &OnPress) -> impl IntoElement
         )
 }
 
+fn marks(all: [Indicator; 3], theme: &Theme, on_press: &OnPress) -> impl IntoElement {
+    indicators_view::buttons(all, ROW, theme, &on_act(on_press))
+}
+
+fn on_act(on_press: &OnPress) -> OnAct {
+    let press = Rc::clone(on_press);
+
+    Rc::new(move |act, window, cx| press(Press::Indicator(act), window, cx))
+}
+
 pub(crate) fn header(
     header: &Header,
     bar: Bar<'_>,
@@ -381,6 +398,21 @@ pub(crate) fn header(
         )
     });
 
+    let peek = bar.peek.map(|(kind, body)| {
+        deferred(
+            div()
+                .absolute()
+                .top(px(f32::from(ROW)))
+                .right(px(f32::from(space::S8)))
+                .child(indicators_view::popover(
+                    kind,
+                    body,
+                    theme,
+                    &on_act(on_press),
+                )),
+        )
+    });
+
     div()
         .relative()
         .flex_none()
@@ -394,5 +426,6 @@ pub(crate) fn header(
         .children(popover)
         .children(panel)
         .children(apps)
+        .children(peek)
         .into_any_element()
 }

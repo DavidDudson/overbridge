@@ -38,6 +38,8 @@ mod gallery;
 mod gui_log;
 mod hatch;
 mod icon;
+mod indicators;
+mod indicators_view;
 mod key_groups;
 mod kit;
 mod launch;

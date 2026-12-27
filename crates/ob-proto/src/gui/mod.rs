@@ -774,6 +774,13 @@ pub struct SidebarRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub inbox_unread: Option<u64>,
+    /// Unread events delivery gave up on; zero is left out.
+    #[serde(
+        default,
+        rename = "inboxStuck",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub inbox_stuck: Option<u64>,
     /// The last few tool calls, newest first.
     #[serde(default, rename = "recentTools", skip_serializing_if = "Vec::is_empty")]
     pub recent_tools: Vec<RecentTool>,
@@ -1742,6 +1749,24 @@ pub struct TaskStatus {
     pub left: Vec<TaskLeft>,
     pub blocked: Vec<TaskNoted>,
     pub acs: TaskAcs,
+}
+
+/// `GET /view/inbox/<ws>`: the workspace's events, unread first, newest first in each. Reading it marks nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Inbox {
+    pub ws: String,
+    pub events: Vec<InboxRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxRow {
+    pub category: String,
+    pub summary: String,
+    pub age_secs: u64,
+    pub read: bool,
+    /// Delivery gave up on it and nobody has read it.
+    pub stuck: bool,
 }
 
 /// `GET /gui/turns/<ws>`: the turns, oldest first.

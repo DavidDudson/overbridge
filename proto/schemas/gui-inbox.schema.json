@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "InboxRow": {
+      "properties": {
+        "ageSecs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "category": {
+          "type": "string"
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "stuck": {
+          "description": "Delivery gave up on it and nobody has read it.",
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "summary",
+        "ageSecs",
+        "read",
+        "stuck"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/inbox/<ws>`: the workspace's events, unread first, newest first in each. Reading it marks nothing.",
+  "properties": {
+    "events": {
+      "items": {
+        "$ref": "#/$defs/InboxRow"
+      },
+      "type": "array"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "events"
+  ],
+  "title": "Inbox",
+  "type": "object"
+}
