@@ -3,11 +3,12 @@
 //!
 //! Reviews: `review_rows.rs`. Both use [`GraphQl`], so tests inject the transport.
 
+use std::collections::{HashMap, HashSet};
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::Poll;
 
-use ob_prlist::split_reuse;
+use ob_prlist::{Listed, split_reuse};
 use serde_json::{Value, json};
 
 use crate::GhError;
@@ -54,7 +55,7 @@ pub fn search_graphql(page_size: usize) -> String {
 #[must_use]
 pub fn detail_graphql() -> String {
     format!(
-        "query($ids:[ID!]!){{rateLimit{{cost remaining resetAt}} nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
+        "query($ids:[ID!]!){{rateLimit{{cost remaining resetAt}} nodes(ids:$ids){{...on PullRequest{{...F baseRef{{associatedPullRequests(first:1,orderBy:{{field:CREATED_AT,direction:DESC}}){{nodes{{number state baseRefName headRefOid}}}} target{{oid}} branchProtectionRule{{id}} rules{{totalCount}}}} number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner defaultBranchRef{{name}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
     )
 }
 
@@ -188,13 +189,82 @@ pub async fn read_my_prs<Gql: GraphQl>(
     now: u64,
     forced: bool,
 ) -> Result<Vec<Value>, String> {
+    let read = MyRead {
+        orgs,
+        page_size,
+        now,
+        forced,
+    };
+    read_moved_prs(gql, read, &[], Vec::new()).await
+}
+
+/// What one read of your PRs asks.
+#[derive(Clone, Copy)]
+struct MyRead<'a> {
+    orgs: &'a [String],
+    page_size: usize,
+    now: u64,
+    forced: bool,
+}
+
+/// The held rows that still stand: all but a PR stacked on one that left the list, whose parent may have merged.
+fn still_stacked(kept: Vec<Value>, old: &[Value], listed: &[Listed]) -> Vec<Value> {
+    let open: HashSet<&str> = listed.iter().map(|pull| pull.url.as_str()).collect();
+    let gone: HashSet<(&str, &str)> = old
+        .iter()
+        .filter(|row| !open.contains(text_of(row, "url")))
+        .map(|row| (text_of(row, "repo"), text_of(row, "branch")))
+        .collect();
+
+    kept.into_iter()
+        .filter(|row| !gone.contains(&(text_of(row, "repo"), text_of(row, "base"))))
+        .collect()
+}
+
+fn text_of<'row>(row: &'row Value, key: &str) -> &'row str {
+    row.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+/// `read_my_prs`, reading details only for the PRs not among `kept`, which stand in for theirs.
+async fn read_moved_prs<Gql: GraphQl>(
+    gql: &Gql,
+    read: MyRead<'_>,
+    listed: &[Listed],
+    kept: Vec<Value>,
+) -> Result<Vec<Value>, String> {
+    let MyRead {
+        orgs,
+        page_size,
+        now,
+        forced,
+    } = read;
     let vars = json!({ "q": search_query(orgs), "m": merged_query(orgs, now) });
     let reply = gql
         .query(&search_graphql(page_size), &vars, forced)
         .await
         .map_err(|err| format!("gh api graphql failed: {err} (search)"))?;
     let Search { ids, merged } = search_from_reply(&reply).map_err(|err| err.to_string())?;
-    let calls: Vec<&[String]> = ids.chunks(PRS_PER_CALL).collect();
+    // a PR that merged since the probe is no longer found: its held row goes with it
+    let found: HashSet<&str> = listed
+        .iter()
+        .filter(|pull| ids.contains(&pull.id))
+        .map(|pull| pull.url.as_str())
+        .collect();
+    let kept: Vec<Value> = kept
+        .into_iter()
+        .filter(|row| found.contains(text_of(row, "url")))
+        .collect();
+    let held: HashSet<&str> = kept.iter().map(|row| text_of(row, "url")).collect();
+    let stands: HashSet<&str> = listed
+        .iter()
+        .filter(|pull| held.contains(pull.url.as_str()))
+        .map(|pull| pull.id.as_str())
+        .collect();
+    let moved: Vec<String> = ids
+        .into_iter()
+        .filter(|id| !stands.contains(id.as_str()))
+        .collect();
+    let calls: Vec<&[String]> = moved.chunks(PRS_PER_CALL).collect();
     let mut rows = Vec::new();
     for wave in calls.chunks(PARALLEL_CALLS) {
         let replies = join_all(
@@ -207,6 +277,14 @@ pub async fn read_my_prs<Gql: GraphQl>(
             rows.extend(part?);
         }
     }
+    rows.extend(kept);
+    // the search's order; one the probe did not list is newer than the probe
+    let order: HashMap<&str, usize> = listed
+        .iter()
+        .enumerate()
+        .map(|(at, pull)| (pull.url.as_str(), at))
+        .collect();
+    rows.sort_by_key(|row| order.get(text_of(row, "url")).copied().unwrap_or(0));
     rows.extend(merged);
     Ok(rows)
 }
@@ -222,7 +300,15 @@ pub async fn read_full_rows<Gql: GraphQl>(
     let rows = match req.kind {
         PrListKind::Prs => {
             let size = req.page_sizes.first().copied().unwrap_or(MAX_PAGE_SIZE);
-            read_my_prs(gql, req.orgs, size, req.now, req.forced).await?
+            let reuse = split_reuse(req.listed, req.signature, req.old_rows);
+            let kept = still_stacked(reuse.kept, req.old_rows, req.listed);
+            let read = MyRead {
+                orgs: req.orgs,
+                page_size: size,
+                now: req.now,
+                forced: req.forced,
+            };
+            read_moved_prs(gql, read, req.listed, kept).await?
         }
         PrListKind::Reviews => {
             let login = req.login.ok_or("the reviews list needs your login")?;

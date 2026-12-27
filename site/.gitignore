@@ -1,7 +1,8 @@
 public/
 links.toml
 data/
-content/changelog.md
+content/changelog/*.md
+!content/changelog/_index.md
 content/docs/reference/cli.md
 content/docs/reference/tools.md
 content/docs/reference/configuration.md

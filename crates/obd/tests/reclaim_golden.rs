@@ -395,6 +395,7 @@ fn cargo_trees_are_heavy_and_a_just_recipe_is_not_by_itself() {
         cpu_percent: 0.0,
         rss_kb: 0,
         elapsed_seconds: 0.0,
+        gpu_percent: None,
         children: Vec::new(),
     };
 

@@ -220,6 +220,7 @@ impl InputsDeps for OnePath {
 #[case::ci_script(".github/scripts/docs-allowlist.sh", [true, true, true, true])]
 #[case::site_script("site/scripts/gen-reference.sh", [true, true, true, true])]
 #[case::new_folder("brand-new/thing.txt", [true, true, true, true])]
+#[case::changelog_entry("changelog/armadas.md", [true, true, true, true])]
 #[case::readme("README.md", [true, false, false, false])]
 #[case::manual("docs/manual.md", [true, false, false, false])]
 #[case::site_page("site/content/_index.md", [false, false, false, false])]
@@ -291,6 +292,104 @@ fn run_script(
     ))
 }
 
+#[rstest]
+#[case::not_breaking("feat: x", "", "", 0)]
+#[case::bang_without_entry("feat(cli)!: x", "", "", 1)]
+#[case::footer_without_entry("feat: x", "BREAKING CHANGE: y", "", 1)]
+#[case::entry_not_marked_breaking("feat!: x", "", "breaking = false\n", 1)]
+#[case::breaking_entry("feat!: x", "", "breaking = true\n", 0)]
+fn a_breaking_pr_needs_a_breaking_entry(
+    #[case] title: &str,
+    #[case] body: &str,
+    #[case] entry: &str,
+    #[case] code: i32,
+) -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let added = if entry.is_empty() {
+        String::new()
+    } else {
+        let path = dir.path().join("x.md");
+        fs::write(&path, entry).map_err(|error| error.to_string())?;
+        path.display().to_string()
+    };
+    let env = [("PR_TITLE", title), ("PR_BODY", body)];
+    let (got, _, stderr) = run_script("breaking-entry.sh", &[], &added, &env)?;
+
+    assert_eq!(got, code, "{stderr}");
+    Ok(())
+}
+
+/// A release is the first tag holding the entry's file.
+#[test]
+fn a_changelog_entry_carries_its_first_release() -> Result<(), String> {
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let root = dir.path();
+    let ran = |program: &str, args: &[&str]| -> Result<(), String> {
+        let out = Command::new(program)
+            .args(args)
+            .current_dir(root)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@example.test")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@example.test")
+            .output()
+            .map_err(|error| error.to_string())?;
+
+        out.status
+            .success()
+            .then_some(())
+            .ok_or_else(|| String::from_utf8_lossy(&out.stderr).into_owned())
+    };
+    let entry = |name: &str, extra: &str| -> Result<(), String> {
+        fs::create_dir_all(root.join("changelog")).map_err(|error| error.to_string())?;
+        fs::write(
+            root.join("changelog").join(name),
+            format!("+++\ndescription = \"Say \\\"hi\\\".\"\n[extra]\n{extra}+++\n"),
+        )
+        .map_err(|error| error.to_string())
+    };
+    let commit = |tag: Option<&str>| -> Result<(), String> {
+        ran("git", &["add", "-A"])?;
+        ran("git", &["commit", "-qm", "c"])?;
+        tag.map_or(Ok(()), |tag| ran("git", &["tag", tag]))
+    };
+
+    ran("git", &["init", "-q"])?;
+    entry("old.md", "")?;
+    entry("backfilled.md", "version = \"0.9.0\"\n")?;
+    commit(Some("v1.0.0-nightly.1"))?;
+    ran("git", &["commit", "-qm", "c", "--allow-empty"])?;
+    ran("git", &["tag", "v1.0.0"])?;
+    entry("new.md", "")?;
+    commit(None)?;
+    ran(
+        "bash",
+        &[
+            &repo()
+                .join("site/scripts/changelog-pages.sh")
+                .display()
+                .to_string(),
+            ".",
+            "out",
+            "releases.json",
+        ],
+    )?;
+
+    let page = |name: &str| fs::read_to_string(root.join("out").join(name)).unwrap_or_default();
+    assert_eq!(
+        page("old.md"),
+        "+++\ndescription = \"Say \\\"hi\\\".\"\n[extra]\nversion = \"1.0.0\"\n+++\n"
+    );
+    assert!(page("new.md").contains("version = \"unreleased\""));
+    assert_eq!(page("backfilled.md").matches("version = ").count(), 1);
+    assert_eq!(
+        fs::read_to_string(root.join("releases.json")).unwrap_or_default(),
+        "[\"unreleased\",\"1.0.0\",\"0.9.0\"]\n"
+    );
+    Ok(())
+}
+
 /// Returns `rust`, `nix` and `gui`.
 fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
     let (_, out, _) = run_script("changes.sh", &[], &paths.join("\n"), env)?;
@@ -318,6 +417,7 @@ fn areas(paths: &[&str], env: &[(&str, &str)]) -> Result<[String; 3], String> {
 #[case::workflow_runs_all(&[".github/workflows/ci.yml"], ["true", "true", "true"])]
 #[case::unknown_path_runs_all(&["something/new.bin"], ["true", "true", "true"])]
 #[case::empty_diff_runs_all(&[], ["true", "true", "true"])]
+#[case::embedded_changelog(&["changelog/armadas.md"], ["true", "true", "false"])]
 fn changes_decides_areas(#[case] paths: &[&str], #[case] want: [&str; 3]) -> Result<(), String> {
     assert_eq!(areas(paths, &[("CI_PR", "true")])?, want);
     Ok(())

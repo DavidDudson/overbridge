@@ -43,6 +43,7 @@ mod worklist_detail;
 pub mod worklist_guess;
 pub mod worklist_jira;
 mod worklist_join;
+pub mod worklist_levels;
 pub mod worklist_link;
 mod worklist_merged;
 mod worklist_pr;
@@ -63,6 +64,7 @@ pub const PORTED: &[&[&str]] = &[
     &["config"],
     &["ext"],
     &["worklist", "guess"],
+    &["worklist", "levels"],
     &["logs"],
     &["automation"],
     &["help"],
@@ -117,6 +119,10 @@ pub fn run_with_sections(
             let runner = worklist_board::CommandRunner;
 
             return worklist_guess::run(&env.meta(), rest, ob_proc::under_agent(), &runner)
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
+        }
+        ["worklist", "levels", rest @ ..] => {
+            return worklist_levels::run(&env.meta(), rest)
                 .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["automation", rest @ ..] => {

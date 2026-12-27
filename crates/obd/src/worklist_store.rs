@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use ob_cli::worklist_board::Scope;
 use ob_cli::worklist_guess;
+use ob_cli::worklist_levels;
 use ob_cli::worklist_refresh::{Read, merge};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -176,7 +177,16 @@ impl WorklistStore {
         };
 
         Some(match meta {
-            Some(meta) => Arc::new(worklist_guess::apply(&doc, &worklist_guess::read(&meta))),
+            Some(meta) => {
+                let mut served = worklist_guess::apply(&doc, &worklist_guess::read(&meta));
+                let levels = worklist_levels::read(&meta);
+
+                if let Some(fields) = served.as_object_mut().filter(|_| !levels.is_empty()) {
+                    fields.insert("levels".to_owned(), json!(levels));
+                }
+
+                Arc::new(served)
+            }
             None => doc,
         })
     }

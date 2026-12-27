@@ -6,8 +6,8 @@ use ob_proto::gui::checks::{
     ViewName as ChecksViewName,
 };
 use ob_table::{
-    CALL_KINDS, CHECK_KINDS, CallFilter, Cell, Column, FilterKind, Kind, SortState, duration_text,
-    flip_direction, natural_desc, sort_rows, step_column,
+    CALL_KINDS, CHECK_KINDS, CallFilter, Cell, Column, FilterKind, Kind, Outcome, SortState,
+    duration_text, flip_direction, natural_desc, pass_pct, sort_rows, step_column,
 };
 
 use crate::call::{ActionCall, check_kill_call, check_move_call};
@@ -91,12 +91,21 @@ fn waited_ms(row: &ChecksRow) -> Option<f64> {
     }
 }
 
+fn outcome_of(row: &ChecksRow) -> Option<Outcome> {
+    let name = row.outcome?.as_str();
+
+    Outcome::ALL
+        .into_iter()
+        .find(|outcome| outcome.name() == name)
+}
+
 fn kept(row: &ChecksRow, filter: CallFilter) -> bool {
     match filter.kind {
         FilterKind::All => true,
         FilterKind::Slow => row.ms.is_some_and(|ms| ms > filter.slow_ms),
         FilterKind::Failed => row.failed,
         FilterKind::Retried => row.retried,
+        FilterKind::Outcome => outcome_of(row) == Some(filter.outcome),
         FilterKind::Large => row.chars.is_some_and(|chars| {
             chars.get() > f64::from(u32::try_from(filter.large_chars).unwrap_or(u32::MAX))
         }),
@@ -305,7 +314,8 @@ impl ChecksPane {
         } else if let Some(next) = self.filter.next_threshold() {
             self.filter = next;
         } else {
-            "Only the slow and large filters have a threshold".clone_into(&mut self.message);
+            "t sets the threshold of the slow, large and outcome filters"
+                .clone_into(&mut self.message);
         }
         self.top();
     }
@@ -646,8 +656,11 @@ impl ChecksPane {
         let totals = if self.view == ChecksViewName::Runs {
             let waited: f64 = rows.iter().filter_map(waited_ms).sum();
 
+            let rate = pass_pct(rows.iter().filter_map(outcome_of))
+                .map_or_else(String::new, |pct| format!(" · {pct}% passed"));
+
             format!(
-                "{} runs · {failed} not ok · ran {ran} · waited {}",
+                "{} runs{rate} · {failed} not ok · ran {ran} · waited {}",
                 rows.len(),
                 duration_text(format!("{waited:.0}").parse().unwrap_or(0))
             )
@@ -713,6 +726,7 @@ const fn filter_label(kind: FilterKind) -> &'static str {
         FilterKind::Failed => "Failed",
         FilterKind::Retried => "Retried",
         FilterKind::Large => "Large",
+        FilterKind::Outcome => "Outcome",
     }
 }
 

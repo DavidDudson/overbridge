@@ -522,6 +522,10 @@ pub(crate) struct Summary {
     pub checks: Keyed<CheckTally>,
     /// Check runs by group.
     pub groups: Keyed<GroupTally>,
+    /// Check runs by run mode.
+    pub check_modes: Keyed<CheckTally>,
+    /// Check runs by the category of the turn that asked for them.
+    pub check_categories: Keyed<CheckTally>,
     /// Token totals.
     pub tokens: TokenTotals,
     /// Cost of the turns' tokens.
@@ -537,7 +541,7 @@ pub(crate) struct Summary {
 impl Summary {
     #[must_use]
     pub(crate) fn to_json(&self) -> Value {
-        obj([
+        let mut value = obj([
             ("sessions", num(self.sessions)),
             ("turns", num(self.turns)),
             ("turnMs", num(self.turn_ms)),
@@ -570,7 +574,35 @@ impl Summary {
                 "skillTokens",
                 self.skill_tokens.to_json(|item| item.to_json()),
             ),
-        ])
+        ]);
+
+        // written only when recorded, so a history from before these fields reads as it did
+        if let Value::Object(fields) = &mut value {
+            let splits = [
+                ("checkModes", &self.check_modes),
+                ("checkCategories", &self.check_categories),
+            ];
+
+            fields.extend(
+                splits
+                    .into_iter()
+                    .filter(|(_, split)| !split.is_empty())
+                    .map(|(name, split)| (name.to_owned(), split.to_json(|item| item.to_json()))),
+            );
+        }
+        value
+    }
+}
+
+fn merge_checks(into: &mut Keyed<CheckTally>, from: &Keyed<CheckTally>) {
+    for (key_x, item) in from.iter() {
+        add_tally(into, key_x, item, |first, second| {
+            first.tally.count += second.tally.count;
+            first.tally.ms += second.tally.ms;
+            first.failed += second.failed;
+            first.gave_up += second.gave_up;
+            first.queued_ms += second.queued_ms;
+        });
     }
 }
 
@@ -716,14 +748,12 @@ pub(crate) fn merge(list: &[&Summary]) -> Summary {
                 first.ctx_n += second.ctx_n;
             });
         }
-        for (key_x, item) in text.checks.iter() {
-            add_tally(&mut out.checks, key_x, item, |first, second| {
-                first.tally.count += second.tally.count;
-                first.tally.ms += second.tally.ms;
-                first.failed += second.failed;
-                first.gave_up += second.gave_up;
-                first.queued_ms += second.queued_ms;
-            });
+        for (into, from) in [
+            (&mut out.checks, &text.checks),
+            (&mut out.check_modes, &text.check_modes),
+            (&mut out.check_categories, &text.check_categories),
+        ] {
+            merge_checks(into, from);
         }
         for (key_x, grp) in text.groups.iter() {
             add_tally(&mut out.groups, key_x, grp, |first, second| {
@@ -862,7 +892,7 @@ mod tests {
     fn a_group_keeps_its_three_newest_distinct_command_lines() {
         let run = |at: u64, full: &str, exit: u64, killed: bool| {
             json!({"kind": "check", "at": at, "repo": "r", "command": "just", "group": "check", "full": full,
-                   "cls": "test", "queuedMs": 5, "runMs": 100, "exit": exit, "killed": killed})
+                   "cls": "test", "classifier": 1, "queuedMs": 5, "runMs": 100, "exit": exit, "killed": killed})
         };
         let text = summary(&[
             run(1, "a", 0, false),
@@ -939,6 +969,60 @@ mod tests {
         assert_eq!(
             merged["tools"].to_string(),
             r#"{"Read":{"count":1,"ms":7},"Bash":{"count":2,"ms":3},"Edit":{"count":1,"ms":3}}"#
+        );
+    }
+
+    #[test]
+    fn checks_split_by_run_mode_and_by_the_turn_that_asked() {
+        let check = |at: u32, exit: u8, extra: Value| {
+            let mut line = json!({"kind": "check", "at": at, "repo": "r", "command": "t", "cls": "test",
+                "queuedMs": 100, "runMs": 100, "exit": exit});
+            line.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            line
+        };
+        let text = summary(&[
+            json!({"kind": "turn", "at": 2000, "startedAt": 1000, "category": "implementing"}),
+            json!({"kind": "turn", "at": 3000, "startedAt": 1000, "category": "fixing CI"}),
+            // asked at 2500, ends long after its turn
+            check(
+                9000,
+                1,
+                json!({"mode": "changed", "detached": true, "queuedMs": 6400}),
+            ),
+            check(2000, 0, json!({"mode": "single"})),
+            // asked between turns
+            check(5000, 0, json!({})),
+        ]);
+        let split = |name: &str| {
+            text[name]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(key, tally)| {
+                    (
+                        key.as_str(),
+                        tally["count"].as_u64(),
+                        tally["failed"].as_u64(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            split("checkModes"),
+            [
+                ("single", Some(1), Some(0)),
+                ("changed+detached", Some(1), Some(1))
+            ]
+        );
+        assert_eq!(
+            split("checkCategories"),
+            [
+                ("fixing CI", Some(2), Some(1)),
+                ("unknown", Some(1), Some(0))
+            ]
         );
     }
 }

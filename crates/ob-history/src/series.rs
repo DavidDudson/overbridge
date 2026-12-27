@@ -410,22 +410,26 @@ pub fn usage_rows(series: &Series, from: f64, to: f64, gap_ms: f64) -> Value {
             .iter()
             .fold(f64::NEG_INFINITY, |meta, row| meta.max(row.procs));
         let samples = to_f64(rows_in.len());
-        rows.push((
-            last.rss_kb,
-            ws,
-            obj(vec![
-                ("ws", Value::String(ws.clone())),
-                ("samples", num(samples)),
-                ("coveredMs", num(sum_w(&mem))),
-                ("memKb", mem_stat.to_json()),
-                ("cpu", cpu_stat.to_json()),
-                ("procsMax", num(procs_max)),
-                ("lastAt", num(last.at)),
-                ("lastMemKb", num(last.rss_kb)),
-                ("lastCpu", num(last.cpu)),
-                ("lastProcs", num(last.procs)),
-            ]),
-        ));
+        let mut row = obj(vec![
+            ("ws", Value::String(ws.clone())),
+            ("samples", num(samples)),
+            ("coveredMs", num(sum_w(&mem))),
+            ("memKb", mem_stat.to_json()),
+            ("cpu", cpu_stat.to_json()),
+            ("procsMax", num(procs_max)),
+            ("lastAt", num(last.at)),
+            ("lastMemKb", num(last.rss_kb)),
+            ("lastCpu", num(last.cpu)),
+            ("lastProcs", num(last.procs)),
+        ]);
+        if let (Value::Object(fields), Some(gpu)) = (
+            &mut row,
+            stat_of(&weigh(&rows_in, |row| row.gpu, to, gap_ms)),
+        ) {
+            fields.insert("gpu".to_owned(), gpu.to_json());
+            fields.extend(last.gpu.map(|gpu| ("lastGpu".to_owned(), num(gpu))));
+        }
+        rows.push((last.rss_kb, ws, row));
     }
     rows.sort_by(|lhs, second| {
         second
@@ -481,6 +485,10 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
     if let Some(string) = load1 {
         stats.insert("load1".to_owned(), string.to_json());
     }
+    let gpu = stat_of(&weigh(&rows, |row| row.gpu, to, gap_ms));
+    if let Some(string) = &gpu {
+        stats.insert("gpu".to_owned(), string.to_json());
+    }
     stats.insert("memUsedPercent".to_owned(), mem_stat.to_json());
     stats.insert("swapUsedPercent".to_owned(), swap.to_json());
     stats.insert(
@@ -512,7 +520,9 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
             SERIES_BUCKETS,
         ))
     };
-    Some(obj(vec![
+    // a machine with no readable GPU gets no `gpu` key at all
+    let gpu_cells = gpu.map(|_| ("gpu", cells(|row| row.gpu)));
+    Some(obj([
         ("stats", Value::Object(stats)),
         ("from", num(start)),
         ("to", num(to)),
@@ -520,7 +530,10 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
         ("mem", cells(|row| Some(row.mem_used_percent))),
         ("load", cells(|row| row.load1)),
         ("stall", cells(|row| row.psi_memory)),
-    ]))
+    ]
+    .into_iter()
+    .chain(gpu_cells)
+    .collect()))
 }
 
 #[derive(Deserialize)]
@@ -917,6 +930,23 @@ mod tests {
         meta.psi_memory = Some(1.0);
         meta.psi_io = Some(50.0);
         assert!(pressured(&meta));
+    }
+
+    #[test]
+    fn the_machine_view_names_a_gpu_only_when_a_sample_read_one() {
+        let view = |gpu: Value| {
+            let row = json!({"at":1,"memUsedPercent":1,"memAvailKb":1,"memTotalKb":2,"swapUsedPercent":0,"gpu":gpu});
+            let series = Series {
+                machine: vec![serde_json::from_value(row).unwrap()].into(),
+                ..Series::default()
+            };
+            machine_view(&series, 0.0, 10.0, 10.0).unwrap()
+        };
+
+        assert_eq!(view(json!(7))["stats"]["gpu"]["max"], json!(7));
+        assert_eq!(view(json!(7))["gpu"][0], json!(7));
+        assert_eq!(view(Value::Null).get("gpu"), None);
+        assert_eq!(view(Value::Null)["stats"].get("gpu"), None);
     }
 
     #[test]

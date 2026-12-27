@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use ob_prlist::{JobState, is_rabbit_check, job_counts};
+use ob_prlist::{JobState, is_rabbit_check, job_counts, merged_parent};
 
 use crate::gates::{ci_of_checks, failing_checks, pending_checks};
 use crate::query::{nodes_of, obj_of, str_of};
@@ -259,6 +259,12 @@ pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     put("botThreads", count(view.bot_unresolved));
     put("branch", text(&own(node, "headRefName")));
     put("base", text(&own(node, "baseRefName")));
+    put(
+        "parentMerged",
+        node.as_object()
+            .and_then(merged_parent)
+            .map(|parent| json!(parent)),
+    );
     put("crossRepo", flag(is_true(node, "isCrossRepository")));
     put(
         "reviewRequested",

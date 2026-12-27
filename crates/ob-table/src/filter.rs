@@ -1,3 +1,5 @@
+use crate::Outcome;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilterKind {
     All,
@@ -5,6 +7,8 @@ pub enum FilterKind {
     Failed,
     Retried,
     Large,
+    /// Check runs that ended one way; the threshold key steps which.
+    Outcome,
 }
 
 pub const CALL_KINDS: &[FilterKind] = &[
@@ -20,6 +24,7 @@ pub const CHECK_KINDS: &[FilterKind] = &[
     FilterKind::Slow,
     FilterKind::Failed,
     FilterKind::Retried,
+    FilterKind::Outcome,
 ];
 
 const SLOW_STEPS: [u64; 4] = [10_000, 30_000, 60_000, 300_000];
@@ -30,6 +35,7 @@ pub struct CallFilter {
     pub kind: FilterKind,
     pub slow_ms: u64,
     pub large_chars: u64,
+    pub outcome: Outcome,
 }
 
 impl Default for CallFilter {
@@ -38,6 +44,7 @@ impl Default for CallFilter {
             kind: FilterKind::All,
             slow_ms: 60_000,
             large_chars: 50_000,
+            outcome: Outcome::Passed,
         }
     }
 }
@@ -92,6 +99,10 @@ impl CallFilter {
                 large_chars: step_after(&LARGE_STEPS, self.large_chars),
                 ..self
             }),
+            FilterKind::Outcome => Some(Self {
+                outcome: self.outcome.next(),
+                ..self
+            }),
             FilterKind::All | FilterKind::Failed | FilterKind::Retried => None,
         }
     }
@@ -103,6 +114,7 @@ impl CallFilter {
             FilterKind::Slow => format!("slow > {}", duration_text(self.slow_ms)),
             FilterKind::Failed => "failed".to_owned(),
             FilterKind::Retried => "retried".to_owned(),
+            FilterKind::Outcome => format!("outcome {}", self.outcome.name()),
             FilterKind::Large => format!(
                 "output > {}k chars",
                 self.large_chars.saturating_add(500) / 1000

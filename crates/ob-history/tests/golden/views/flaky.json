@@ -1,0 +1,30 @@
+{
+  "reruns": 4,
+  "rerunMs": 2018050,
+  "commands": [
+    {
+      "repo": "app",
+      "command": "bun test --quiet",
+      "runs": 11,
+      "reruns": 2,
+      "rerunMs": 981134,
+      "flakyTrees": 0
+    },
+    {
+      "repo": "overbridge",
+      "command": "cargo clippy --quiet",
+      "runs": 6,
+      "reruns": 1,
+      "rerunMs": 574621,
+      "flakyTrees": 0
+    },
+    {
+      "repo": "overbridge",
+      "command": "bun test --quiet",
+      "runs": 8,
+      "reruns": 1,
+      "rerunMs": 462295,
+      "flakyTrees": 0
+    }
+  ]
+}

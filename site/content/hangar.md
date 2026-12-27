@@ -59,7 +59,7 @@ The binaries are in `target/release`. Keep the checkout, which holds the plugins
 
 ## Upgrading
 
-Run `overbridge upgrade`, then restart running Claude sessions. It updates a release archive in place or runs `brew upgrade overbridge`, then applies any pending [migrations](https://github.com/DavidDudson/overbridge/blob/main/docs/manual.md#upgrade-and-migrate). On Nix, run `nix profile upgrade overbridge` (or update your flake input and rebuild), then `overbridge migrate`. For a source build, pull, rebuild and run `overbridge migrate`.
+Run `overbridge upgrade`, then restart running Claude sessions. It updates a release archive in place or runs `brew upgrade overbridge`, then applies any pending [migrations](https://github.com/DavidDudson/overbridge/blob/main/docs/manual.md#upgrade-and-migrate). On Nix, run `nix profile upgrade overbridge` (or update your flake input and rebuild). For a source build, pull and rebuild. After either, your next `overbridge` command applies pending migrations, and the flake's `homeManagerModules.default` applies them at activation.
 
 ## Check the install
 

@@ -542,13 +542,32 @@ overbridge migrate [--dry-run]   # apply what is pending; --dry-run lists it
 | --- | --- |
 | release archive | downloads, checks the `.sha256` and swaps the files (needs `curl` and `tar`) |
 | Homebrew | `brew upgrade overbridge` (latest only) |
-| Nix, source build | changes nothing; rebuild, then `overbridge migrate` |
+| Nix, source build | changes nothing; rebuild, and the next command migrates |
 
-It then updates Claude's plugin marketplace, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions. `migrate` runs each step once (recorded in `<meta>/migrations.json`); a failed one changes nothing, and under Claude only `--dry-run` runs.
+It then updates Claude's plugin marketplace, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions. `migrate` runs each step once (recorded in `<meta>/migrations.json`); a failed one changes nothing, and under Claude only `--dry-run` runs. It also lists the [changelog](https://daviddudson.github.io/overbridge/changelog/) entries that are new since its last run.
+
+After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpacked archive), the first command you run in a terminal, `overbridge serve` included, applies what is pending and reports it on stderr. Agent hooks, `guard`, commands run under an agent and runs with no terminal never do. A migration with a step for you stays pending, with a note to run `overbridge migrate`. A migration that fails changes nothing, is reported, and is tried again.
 
 ### Nix
 
 `packages.<system>.default` installs `ob`, `obd`, `ob-hook` and an `overbridge` wrapper.
+
+`homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
+
+```nix
+{
+  imports = [ inputs.overbridge.homeManagerModules.default ];
+  programs.overbridge.enable = true;
+}
+```
+
+| Option | Default | |
+| --- | --- | --- |
+| `programs.overbridge.enable` | `false` | install overbridge and migrate at activation |
+| `programs.overbridge.package` | this flake's `default` package | the package to install |
+| `programs.overbridge.root` | `~/workspaces` | the workspaces root to migrate (`OVERBRIDGE_ROOT`) |
+
+A failed migration only warns; the rest of the activation runs.
 
 ### Releases
 
@@ -697,6 +716,14 @@ check-inputs:
   "bun install": [package.json, bun.lock]
 ```
 
+**Kinds.** Each check is recorded as `test`, `lint`, `typecheck`, `format`, `build`, `budget`, `deps`, `visual`, `docs`, `codegen`, `git` or `other`, from the program and subcommand it runs. `check-kinds` in `overbridge.yml` names what your own recipes check: a key is the command's leading words (`just check`) or a task name, and the longest match wins.
+
+```yaml
+check-kinds:
+  "just check": lint
+  gui-shots: visual
+```
+
 **Scope.** `overbridge check` refuses:
 
 - `nx run-many` without `-p`, over `max-projects`, or with a `*` or `tag:` pattern; `nx affected --all`
@@ -734,7 +761,8 @@ defaults:
 | `check [repo] --assertions [--base ref]` | fail tests with no assertion, lowered coverage thresholds and new snapshot files; warn on skipped or weakened tests. Also run first by `--changed` |
 | `check [repo] --pre-commit [--base ref] [--force]` | run the repo's replacement for its pre-commit hook over the branch |
 
-- `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`) and `cargo` (per-target command with `{packages}`, or `false`).
+- `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite).
+- `check-defer` (in `overbridge.yml`): command prefixes such as `cargo clippy` that `check` refuses while the task list has an implementation task not yet started. `--force` runs one anyway.
 - `check-assertions` (root only): `mode` (`warn` default, `fail`, `off`) and `helpers`.
 - **Pre-commit.** When `pre-commit.run` is set, or the hook only runs lint-staged (12.5.0+) or is a pre-commit framework hook, agent commits skip it and it runs once before each push. Other hooks always run; your own commits are unaffected. `pre-commit.skip: false` turns it off.
 
@@ -753,7 +781,7 @@ defaults:
 
 **CPU priority.** Every 20 seconds the server renices processes: interface 1, server 2, orchestrator 3, workspace agents by class (4, 8, 12, ... or the class's `nice`), their subprocesses agent + 2. `background: true` uses Darwin background on macOS. A raised class needs a restart (only root can lower nice). `overbridge priority` shows the last pass, `priority apply` runs one, `cpu-priority: false` stops them.
 
-**Queue view** (`@perf`, `v`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. Perf also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output), `t` for the threshold and `w` for the window (1h, 24h, 7d, all).
+**Queue view** (`@perf`, `v`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. Perf also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output, and on check runs one outcome), `t` for the threshold or outcome and `w` for the window (1h, 24h, 7d, all). A check run ends passed, failed, never ran (exit 75), timed out (124), stalled (137), killed, missing tool (127), reused or replayed; the pass rate counts only passed, failed, timed out, stalled and missing tool.
 
 ### Keys and defaults
 
@@ -773,6 +801,7 @@ defaults:
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that `@work` lists. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
 | `project-management.sync.assign` | `false` | GitHub only: obd assigns the open issue a workspace claims to you, once per claim; writes are in the automation log |
+| `project-management.sync.status` | — | GitHub only: `project` (`<owner>/<number>`) and the Status option per stage, `in-progress`, `in-review`, `done`, `todo`. obd writes only when the stage changes, from the claim and its PR state, so a Status set by hand stands until then. A release with no PR sets `todo` and removes the assignee obd added. A workspace removed while its PR is open gets no `done` write from obd: enable the board's "Item closed" workflow for that. Needs the `project` scope (`gh auth refresh -s project`) |
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
 | `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |
@@ -787,6 +816,7 @@ defaults:
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | the skills' change checks |
 | `shell` | none | see [Dev shells](#dev-shells) |
 | `check-inputs` | none | see [Check queue](#check-queue) |
+| `check-kinds` | none | see [Check queue](#check-queue) |
 | `check-changed` | see above | see [Check queue](#check-queue) |
 | `check-queue.max-load-percent` | `300` | start another only under this 1-minute load per core |
 | `check-queue.max-cpu-percent` | `75` | start another only under this CPU use; over 100 off |
@@ -835,6 +865,8 @@ defaults:
 | `ide.link` | per editor | link template with `{path}`, `{line}`, `{relpath}`, `{owner}`, `{repo}`, `{sha}`; needs `{path}` or `{relpath}` |
 | `ide.github` | `true` | add a GitHub permalink |
 | `reclaim` | on | root only; see [the server](#the-server): `enabled`, `cpu-percent` 80, `memory-percent` 80, `samples` 3, `grace-seconds` 5, and `machine` (`enabled`, `dry-run`, `cpu-limit` 90, `memory-percent` 92, `memory-critical` 97, `swap-rate` 500, `psi-memory` 25, `psi-cpu` 0, `samples` 3, `clear-samples` 4, `cooldown-seconds` 60, `sleep-max-seconds` 600, `pause` true, `pause-die-seconds` 3600, `min-share` 3, `protect`; `machine: false`) |
+
+In the GUI, **Change levels** (in **Levels and matches**) edits which Jira and GitHub issue types count as each level and which labels mean P0 to P3. A listed name wins over the built-in rule; an empty field keeps it. A priority label applies only where the ticket has no priority of its own, on Jira and GitHub alike. It is saved per machine in `level-mapping.json` under the meta folder.
 
 GitHub items are read with `gh`, Jira with [jira-cli](https://github.com/ankitpokhrel/jira-cli), so no token goes in config. A branch names its item when it contains the id.
 
@@ -1124,6 +1156,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | --- | --- |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
+| `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
 | `patterns`, `output`, `retries`, `repl`, `chains`, `failures`, `scripts` | how agents used tools |
 | `usage`, `machine`, `jobs`, `hooks`, `gh`, `lsp`, `context` | resource, server and context cost |
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |

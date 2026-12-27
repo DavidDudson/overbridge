@@ -489,7 +489,7 @@ impl PerfPane {
         let columns: &[Column] = History::of(self.view).map_or_else(
             || match self.view {
                 PerfView::Sessions => self.by.columns(),
-                PerfView::Usage => &perf_usage::COLUMNS,
+                PerfView::Usage => perf_usage::columns(self.perf.model()),
                 PerfView::Dashboard
                 | PerfView::Machine
                 | PerfView::Procs
@@ -576,7 +576,7 @@ impl PerfPane {
         }
         if self.view == PerfView::Usage {
             return Some(Sheet {
-                columns: &perf_usage::COLUMNS,
+                columns: perf_usage::columns(self.perf.model()),
                 rows: perf_usage::rows(self.perf.model()?),
             });
         }

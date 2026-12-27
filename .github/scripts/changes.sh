@@ -15,7 +15,7 @@ while IFS= read -r p || [ -n "$p" ]; do
   n=$((n + 1))
   case "$p" in
     # A Rust test reads it for the generated pages' sources.
-    site/scripts/gen-reference.sh) rust=true site=true ;;
+    site/scripts/gen-reference.sh|site/scripts/changelog-pages.sh) rust=true site=true ;;
     site/*) site=true ;;
     .github/*|justfile) rust=true nix=true gui=true site=true budget=true ;;
     # Read by xtask/tests/guide.rs, so it is Rust input, not prose.
@@ -40,6 +40,8 @@ while IFS= read -r p || [ -n "$p" ]; do
     # The skills reference page is built from each skill's front matter.
     plugin/skills/*|plugin-review/skills/*) rust=true site=true ;;
     plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
+    # The binary embeds the changelog entries.
+    changelog/*) rust=true nix=true site=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
     # The formula template: checked by .github/workflows/homebrew.yml, not by a Rust gate.

@@ -8,7 +8,7 @@
 #   reference/gui-keys.md       crates/ob-gui/tests/fixtures/gui-keys.json
 #   reference/skills.md         the front matter of plugin*/skills/*/SKILL.md
 #   guides/stats-export.md      docs/stats-export.md
-#   changelog.md                the latest GitHub releases
+#   changelog/*.md              changelog/*.md, stamped by changelog-pages.sh
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="$root/site/content/docs"
@@ -145,13 +145,6 @@ skill_rows() { # folder plugin-name
   tail -n +2 "$root/docs/manual.md" | sed -e "s#](stats-export.md)#](@/docs/guides/stats-export.md)#g" -e "s#](\.\./\([A-Za-z.-]*\))#]($gh/\1)#g" -e "s#](config-sections-reference.md#](@/docs/reference/configuration.md#g" -e "s/#root-configyml/#root-config-yml/g"
 } > "$out/reference/manual.md"
 
-# Changelog: the latest GitHub releases. Offline or unauthenticated builds get a link instead, so the build never fails on the network.
-{
-  printf '+++\ntitle = "Changelog"\ntemplate = "page.html"\n+++\n\n'
-  if releases=$(gh api --paginate "repos/DavidDudson/overbridge/releases?per_page=100" 2>/dev/null); then
-    jq -rs '[add[] | select((.draft or .prerelease) | not)][:30][] | "## \(.tag_name)\n\n*\(.published_at[:10])*\n\n" + ((.body // "") | gsub("\\r"; "") | gsub("\\{\\{"; "{ {") | gsub("\\{%"; "{ %") | gsub("^#+ "; "### ")) + "\n"' <<<"$releases"
-  else
-    printf 'Release notes are on the [releases page](https://github.com/DavidDudson/overbridge/releases).\n'
-  fi
-} > "$root/site/content/changelog.md"
+mkdir -p "$root/site/data"
+bash "$root/site/scripts/changelog-pages.sh" "$root" "$root/site/content/changelog" "$root/site/data/changelog.json"
 echo "gen-reference: ok"

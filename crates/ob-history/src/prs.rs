@@ -3,15 +3,13 @@
 //! The links snapshot is read as JSON. Its times are ISO strings in the form `toISOString` writes; any other form counts
 //! as unknown.
 
-use std::collections::HashMap;
-
 use serde_json::{Map, Value};
 
+use crate::attempts;
 use crate::num::num;
 use crate::prices::Prices;
 use crate::record::{Linked, Record};
 use crate::stages;
-use crate::summary::check_gave_up;
 use crate::time::parse_iso;
 
 /// The string at `key` of a JSON object.
@@ -85,31 +83,12 @@ fn owner(cands: &[Cand<'_>], idx: &[usize], at: f64) -> Option<usize> {
 
 /// Runs of a check command that came after a failed run of the same command in the same repo: when, and the repo.
 fn check_reruns<'a>(records: &[&'a Record]) -> Vec<(f64, &'a str)> {
-    let mut runs: Vec<_> = records
-        .iter()
-        .filter_map(|rec| {
-            if let Record::Check(ch) = rec {
-                Some(ch)
-            } else {
-                None
-            }
-        })
-        .collect();
-    runs.sort_by(|left, second| left.at.total_cmp(&second.at));
-    let mut failed: HashMap<(&str, &str), bool> = HashMap::new();
-    let mut out = Vec::new();
-    for rec in runs {
-        // a stop from the check queue view is neither a rerun nor a pass or failure: what came before still stands
-        if rec.killed == Some(true) || check_gave_up(rec) {
-            continue;
-        }
-        let key = (rec.repo.as_str(), rec.command.as_str());
-        if failed.get(&key) == Some(&true) {
-            out.push((rec.at, rec.repo.as_str()));
-        }
-        failed.insert(key, rec.exit != 0.0);
-    }
-    out
+    attempts::reruns(&attempts::runs(records.iter().copied()), |run| {
+        (run.repo.as_str(), run.command.as_str())
+    })
+    .into_iter()
+    .map(|run| (run.at, run.repo.as_str()))
+    .collect()
 }
 
 /// What a workspace's turns and check reruns add to its PR rows, apart from the links.

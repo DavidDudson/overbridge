@@ -3,7 +3,7 @@
 //! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]:
 //! the refresh writes nothing. A reply of the wrong shape is a failed read (`shape()`).
 
-use ob_prlist::{JobState, Listed, is_rabbit_check, job_counts};
+use ob_prlist::{JobState, Listed, is_rabbit_check, job_counts, merged_parent};
 use serde_json::{Map, Value, json};
 
 use crate::prlist_status::{
@@ -42,7 +42,7 @@ reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1
 commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
 
 /// The search the probe runs.
-const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt mergeable commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
 /// The fields read of each review request.
 const REVIEW_FIELDS: &str = "
@@ -126,7 +126,7 @@ pub fn search_command(orgs: &[String], page_size: usize, now: i64) -> Option<Vec
 #[must_use]
 pub fn detail_command(ids: &[String]) -> Vec<String> {
     let query = format!(
-        "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
+        "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F baseRef{{associatedPullRequests(first:1,orderBy:{{field:CREATED_AT,direction:DESC}}){{nodes{{number state baseRefName headRefOid}}}} target{{oid}} branchProtectionRule{{id}} rules{{totalCount}}}} number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner defaultBranchRef{{name}}}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
     );
     let mut args = Vec::new();
 
@@ -616,6 +616,10 @@ fn insert_ref_fields(row: &mut Obj, node: &Obj, module: &Mapped) {
         }
     }
 
+    if let Some(parent) = merged_parent(node) {
+        row.insert("parentMerged".into(), json!(parent));
+    }
+
     if node.get("isCrossRepository") == Some(&Value::Bool(true)) {
         row.insert("crossRepo".into(), json!(true));
     }
@@ -834,11 +838,16 @@ pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
         .filter_map(|name_n| {
             let url = text(name_n, "url")?;
             let state = probe_rollup(name_n).unwrap_or_default();
+            // a base that moves turns a PR conflicting with no new update time
+            let mergeable = text(name_n, "mergeable").unwrap_or("");
 
             Some(Listed {
                 id: owned(name_n, "id").unwrap_or_default(),
                 url: url.to_owned(),
-                line: format!("{url} {} {state}", text(name_n, "updatedAt").unwrap_or("")),
+                line: format!(
+                    "{url} {} {state} {mergeable}",
+                    text(name_n, "updatedAt").unwrap_or("")
+                ),
             })
         })
         .collect();

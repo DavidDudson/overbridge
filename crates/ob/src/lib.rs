@@ -128,6 +128,17 @@ pub const MODS: &[Ported] = ob_mods::ROUTES;
 /// Run with stdout, stderr and exit code.
 pub const MIGRATE: &[Ported] = ob_migrate::ROUTES;
 
+/// Whether pending migrations are applied before `args` run. Never a hook's command, which must stay fast and change
+/// nothing, nor one that runs the migrations itself.
+#[must_use]
+pub fn migrates_first(args: &[OsString]) -> bool {
+    !args.first().is_some_and(|first| {
+        ["hook", "guard", "migrate", "upgrade"]
+            .iter()
+            .any(|word| first == word)
+    })
+}
+
 /// The daemon-owned commands, run with stdout, stderr and exit code: `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
@@ -319,6 +330,18 @@ mod tests {
     #[case(&["migrated"], Route::External)]
     fn migrate_is_served_by_ob_migrate(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(MIGRATE, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&[], true)]
+    #[case(&["status"], true)]
+    #[case(&["serve"], true)]
+    #[case(&["hook", "PreToolUse"], false)]
+    #[case(&["guard", "--record"], false)]
+    #[case(&["migrate", "--dry-run"], false)]
+    #[case(&["upgrade"], false)]
+    fn an_ordinary_command_migrates_first(#[case] words: &[&str], #[case] want: bool) {
+        assert_eq!(migrates_first(&args(words)), want);
     }
 
     #[rstest]

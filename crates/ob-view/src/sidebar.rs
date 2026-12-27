@@ -16,6 +16,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::Ordered;
+use crate::armadas;
 use crate::hold::{Holds, hold_of};
 
 const MAINS_FRESH_MS: u64 = 1_800_000;
@@ -269,6 +270,9 @@ pub struct Input {
     pub records: BTreeMap<String, DecorRecordIn>,
     #[serde(default)]
     pub holds: Holds,
+    /// Each armada file, by name.
+    #[serde(default)]
+    pub armadas: Vec<armadas::Stored>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -529,6 +533,8 @@ fn decor_of(input: &Input, ws: &str) -> Option<RowDecor> {
 /// In `state.json` order.
 #[must_use]
 pub fn sidebar(input: &Input) -> Sidebar {
+    let members = armadas::membership(&input.armadas);
+
     Sidebar {
         restore: None,
         limits: usage(input),
@@ -553,6 +559,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                 let (title, item) = top.map_or((None, None), |top| named(ws, &top.head));
 
                 SidebarRow {
+                    armada: members.get(ws).cloned(),
                     title,
                     item_url: top
                         .zip(item.as_deref())

@@ -43,6 +43,7 @@ const fn name(measure: Measure) -> &'static str {
     match measure {
         Measure::Cpu => "CPU",
         Measure::Memory => "Memory",
+        Measure::Gpu => "GPU",
         Measure::Procs => "Processes",
     }
 }
@@ -282,12 +283,14 @@ mod tests {
             };
 
             let detail = UsageDetail {
-                graphs: [Measure::Cpu, Measure::Memory].map(|measure| UsageGraph {
-                    measure,
-                    text: "0".to_owned(),
-                    heat: Heat::Normal,
-                    points: Vec::new(),
-                }),
+                graphs: [Measure::Cpu, Measure::Memory]
+                    .map(|measure| UsageGraph {
+                        measure,
+                        text: "0".to_owned(),
+                        heat: Heat::Normal,
+                        points: Vec::new(),
+                    })
+                    .to_vec(),
                 processes: Vec::new(),
                 more: 0,
                 subagents: Vec::new(),

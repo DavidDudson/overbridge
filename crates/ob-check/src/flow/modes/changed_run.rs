@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ob_checkq::run::system_clock_ms;
 use ob_cli::Env;
+use ob_proto::history::CheckRunMode;
 use serde_json::Value;
 
 use crate::args::Parsed;
@@ -77,6 +78,7 @@ impl Deps for Runner<'_> {
             tail: None,
             grep: None,
             command: cmd.to_vec(),
+            mode: CheckRunMode::Changed,
             ..self.at.clone()
         };
         let mut held: Vec<String> = Vec::new();

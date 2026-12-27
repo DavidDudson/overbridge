@@ -21,6 +21,8 @@ pub struct MachineLast {
     pub cpu: Option<f64>,
     #[serde(default)]
     pub load1: Option<f64>,
+    #[serde(default)]
+    pub gpu: Option<f64>,
     #[serde(rename = "memUsedPercent", default)]
     pub mem_used_percent: Option<f64>,
     #[serde(rename = "psiMemory", default)]
@@ -38,6 +40,8 @@ pub struct MachineStats {
     pub pressure_ms: f64,
     pub cpu: Option<Stat>,
     pub load1: Option<Stat>,
+    #[serde(default)]
+    pub gpu: Option<Stat>,
     #[serde(rename = "memUsedPercent")]
     pub mem_used_percent: Stat,
     #[serde(rename = "swapUsedPercent")]
@@ -59,6 +63,9 @@ pub struct MachineView {
     pub mem: Vec<Option<f64>>,
     pub load: Vec<Option<f64>>,
     pub stall: Vec<Option<f64>>,
+    /// Empty when no GPU could be read in the window.
+    #[serde(default)]
+    pub gpu: Vec<Option<f64>>,
 }
 
 #[derive(Debug, Clone)]
@@ -164,7 +171,15 @@ fn machine_lines(view: &MachineView, cells: usize, now: i64) -> Vec<String> {
         .flatten()
         .fold(0.0, |top: f64, value| top.max(*value));
 
-    vec![
+    let gpu = stats.gpu.map(|found| {
+        line(
+            "gpu",
+            &stat_text(Some(found), whole_percent),
+            &view.gpu,
+            100.0,
+        )
+    });
+    let mut lines = vec![
         line(
             "cpu",
             &stat_text(stats.cpu, whole_percent),
@@ -211,7 +226,11 @@ fn machine_lines(view: &MachineView, cells: usize, now: i64) -> Vec<String> {
             js_str(to_f64(stats.samples)),
             ago(now.saturating_sub(stats.last.at))
         ),
-    ]
+    ];
+    if let Some(row) = gpu {
+        lines.insert(2, row);
+    }
+    lines
 }
 
 #[must_use]

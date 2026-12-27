@@ -74,6 +74,7 @@ fn a_plain_check_reads_every_flag() {
             tail: Some(20),
             grep: Some("err(or)?".to_owned()),
             command: argv(&["nx", "test", "--", "-x"]),
+            mode: CheckRunMode::Single,
         }))
     );
 }
@@ -95,6 +96,7 @@ fn a_bare_command_has_no_repo_and_no_flags() {
             tail: None,
             grep: None,
             command: argv(&["just", "lint"]),
+            mode: CheckRunMode::Single,
         }))
     );
 }
@@ -382,7 +384,8 @@ fn a_lone_dash_and_an_inline_dash_value_are_taken() {
             quiet: false,
             tail: None,
             grep: None,
-            command: argv(&["x"])
+            command: argv(&["x"]),
+            mode: CheckRunMode::Single,
         }))
     );
     assert_eq!(
@@ -397,7 +400,8 @@ fn a_lone_dash_and_an_inline_dash_value_are_taken() {
             quiet: false,
             tail: None,
             grep: None,
-            command: argv(&["y"])
+            command: argv(&["y"]),
+            mode: CheckRunMode::Single,
         }))
     );
 }
@@ -762,6 +766,7 @@ fn plain(repo: Option<&str>) -> Parsed {
         tail: None,
         grep: None,
         command: argv(&["x"]),
+        mode: CheckRunMode::Single,
     }
 }
 

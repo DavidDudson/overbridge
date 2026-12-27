@@ -32,6 +32,7 @@ mod export_run;
 mod export_status;
 pub mod files;
 pub mod gh_run;
+mod gpu;
 pub mod gui_watch;
 pub mod handler;
 pub mod history_run;

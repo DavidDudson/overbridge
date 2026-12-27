@@ -1,6 +1,6 @@
 use super::{
-    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, Problems, SYNC_KEYS, Value, WORKLIST_SCOPES,
-    WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json, present, put,
+    BRANCH_PLACEHOLDERS, Obj, PM_KEYS, PM_NAMES, Problems, SYNC_KEYS, SYNC_STATUSES, Value,
+    WORKLIST_SCOPES, WORKSPACE_PLACEHOLDERS, def, is_worklist_project, js_keys, json, present, put,
     template_problems,
 };
 
@@ -59,6 +59,35 @@ fn check_worklist_project(pred: &mut Problems, value: Option<&String>) {
     }
 }
 
+/// The `sync.status` block: the board and the option each stage writes.
+fn sync_status(pred: &mut Problems, block: &Obj) -> Option<Value> {
+    let path = "project-management.sync.status";
+    let Value::Object(status) = def(block, "status")? else {
+        pred.add(path, "expected a mapping with project and status names");
+
+        return None;
+    };
+    let keys: Vec<&str> = std::iter::once("project")
+        .chain(SYNC_STATUSES.iter().map(|(key, _)| *key))
+        .collect();
+    pred.unknown_keys(status, &keys, path);
+    let project = pred.string(status, "project", path, true)?;
+
+    if !project.contains('/') || !is_worklist_project(&project) {
+        pred.add(&format!("{path}.project"), "expected <owner>/<number>");
+    }
+    let names = SYNC_STATUSES.iter().filter_map(|(key, name)| {
+        let option = pred.string(status, key, path, false)?;
+
+        Some(((*name).to_owned(), Value::from(option)))
+    });
+    let out: Obj = std::iter::once(("project".to_owned(), Value::from(project)))
+        .chain(names.collect::<Vec<_>>())
+        .collect();
+
+    Some(Value::Object(out))
+}
+
 /// The `sync` block in its resolved form; none when it turns nothing on.
 fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
     let path = "project-management.sync";
@@ -78,8 +107,16 @@ fn sync(pred: &mut Problems, pm: &Obj, name: Option<&str>) -> Option<Value> {
         }
     };
 
+    let on: Obj = [
+        ("assign", assign.then(|| Value::from(true))),
+        ("status", sync_status(pred, block)),
+    ]
+    .into_iter()
+    .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+    .collect();
+
     // ignored, not refused: a jira repo inherits this block from root defaults
-    (assign && name != Some("jira")).then(|| json!({"assign": true}))
+    (!on.is_empty() && name != Some("jira")).then_some(Value::Object(on))
 }
 
 pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {

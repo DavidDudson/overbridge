@@ -1,5 +1,20 @@
 {
   "$defs": {
+    "CheckOutcome": {
+      "examples": [
+        "passed",
+        "failed",
+        "never-ran",
+        "timed-out",
+        "stalled",
+        "killed",
+        "missing-tool",
+        "reused",
+        "replayed",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "Column": {
       "properties": {
         "label": {
@@ -46,6 +61,17 @@
             "integer",
             "null"
           ]
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a finished check ended; other rows have none."
         },
         "retried": {
           "type": "boolean"

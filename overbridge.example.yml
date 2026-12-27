@@ -16,7 +16,14 @@ project-management:
   # worklist-jql: "sprint in openSprints()"   # Jira only: narrows the @work list; default: open sprint or in progress; "" lists all
   # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you
   # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done
-  # sync: { assign: true }               # GitHub only: assign a claimed open issue to you; default: nothing is written
+  # sync:                                # GitHub only, written by obd; default: nothing is written
+  #   assign: true                       # assign a claimed open issue to you
+  #   status:                            # a Projects board Status that follows the workspace
+  #     project: acme/3
+  #     todo: Todo                       # released with no PR
+  #     in-progress: In Progress
+  #     in-review: In Review
+  #     done: Done
   # worklist-join: true                  # false: GitHub issues and PRs naming a Jira key are not joined into that ticket; default: true
 
 # GitHub Projects v2 only: maps the board's Status column to the @work list. Needs `gh auth refresh -s read:project`.
@@ -82,6 +89,16 @@ shell: direnv exec .
 #   cargo:                    # a Cargo repo scopes typecheck and test to the packages the branch reaches; replace a command here, or set false to run commands.<target> as it is
 #     typecheck: cargo clippy {packages} --all-targets -- -D warnings
 #     test: cargo test {packages}
+#   reach:                    # a file outside every package reaches these; an unmatched one runs the whole suite
+#     "docs/**": [docs-tool]
+# check-defer:                # refused while a task of the workspace's list is still to start (--force runs it)
+#   - cargo clippy
+# What your own recipes check, when the program and recipe name don't say. A key is the command's leading words or a
+# task name; kinds: test, lint, typecheck, format, build, budget, deps, visual, docs, codegen, git, other.
+# check-kinds:
+#   "just check": lint
+#   gui-shots: visual
+
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]

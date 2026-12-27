@@ -36,11 +36,11 @@ use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, PerfView, PerfWindow,
-    TableSort, TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call,
-    std_duration, thaw_call,
+    ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, LEVEL_FIELDS, LevelField,
+    PerfView, PerfWindow, TableSort, TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call,
+    start_call, std_duration, thaw_call,
 };
-use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
+use ob_proto::gui::{AgentSettings, Components, LevelMapping, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -85,7 +85,7 @@ use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_hei
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
-use crate::matches_panel::matches_panel;
+use crate::matches_panel::{LevelsPress, LevelsView, matches_panel};
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
@@ -502,6 +502,8 @@ pub(crate) struct Shell {
     daemon: Option<Daemon>,
     tabs: Tabs,
     work_filter: Entity<InputState>,
+    /// The level mapping's fields while it is being edited.
+    levels_fields: Option<Vec<Entity<InputState>>>,
     context: ContextPanel,
     work_scroll: ScrollHandle,
     tab_actions: Arc<Mutex<Actions>>,
@@ -580,11 +582,7 @@ impl Shell {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
-        let section = launch
-            .settings
-            .sock
-            .as_ref()
-            .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
+        let section = views_section(&launch.settings);
         terminals.configure(&section, launch.settings.sock.as_deref());
         let daemon = request_daemon(&launch.settings);
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
@@ -595,6 +593,7 @@ impl Shell {
         Self {
             needed: needed::Menu::default(),
             work_filter: Self::work_filter_field(window, cx),
+            levels_fields: None,
             context: ContextPanel {
                 filter: Self::top_filter_field(window, cx),
                 fold: Fold::of(drawers.bottom.open),
@@ -2819,12 +2818,14 @@ impl Shell {
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         let reply = Reply::of(tab, &call);
+        let saved_levels = call.action == "level-mapping";
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move { actions::run_off_thread(&actions, &call) })
                 .await;
             this.update(cx, |shell, cx| {
+                shell.reread_mapped(saved_levels && result.is_ok(), cx);
                 shell.tab_answered(reply, result);
                 shell.reread_checks(cx);
                 cx.notify();
@@ -2833,6 +2834,15 @@ impl Shell {
         })
         .detach();
     }
+    /// A saved level mapping closes its fields; the boards apply it only when they are read again.
+    /// A failed save keeps what was typed.
+    fn reread_mapped(&mut self, saved: bool, cx: &Context<'_, Self>) {
+        if saved {
+            self.levels_fields = None;
+            self.refresh_worklist(true, cx);
+        }
+    }
+
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
@@ -4833,20 +4843,88 @@ impl Shell {
         cx.notify();
     }
 
+    fn press_levels(
+        &mut self,
+        press: LevelsPress,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match press {
+            LevelsPress::Change => {
+                let mapping = self.tabs.work().levels();
+                let fields: Vec<_> = LEVEL_FIELDS
+                    .iter()
+                    .map(|field| level_field(field, &mapping, window, cx))
+                    .collect();
+                if let Some(first) = fields.first() {
+                    window.focus(&first.focus_handle(cx), cx);
+                }
+                self.levels_fields = Some(fields);
+            }
+            LevelsPress::Save => {
+                let texts: Vec<String> = self
+                    .levels_fields
+                    .iter()
+                    .flatten()
+                    .map(|field| field.read(cx).value().to_string())
+                    .collect();
+                if !texts.is_empty() {
+                    self.tabs.work().save_levels(&texts);
+                }
+                if let Some((from, call)) = self.tabs.take_call() {
+                    self.post_tab_call(from, call, cx);
+                }
+                window.focus(&self.focus, cx);
+            }
+            LevelsPress::Cancel => {
+                self.levels_fields = None;
+                window.focus(&self.focus, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Escape cancels an open edit, also after a failed save left no field focused.
+    fn leave_levels(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let editing = self.overlay == Overlay::Tab(Tab::Work)
+            && self.levels_fields.is_some()
+            && self.tabs.work().matches().is_some();
+        if !editing || keystroke.key != "escape" {
+            return false;
+        }
+        self.press_levels(LevelsPress::Cancel, window, cx);
+
+        true
+    }
+
     fn work_panel(&mut self, width: Option<f32>, cx: &Context<'_, Self>) -> Option<AnyElement> {
         if let Some(matches) = self.tabs.work().matches() {
             let answering = cx.entity().downgrade();
+            let pressing = cx.entity().downgrade();
 
             return Some(matches_panel(
                 matches,
                 width,
                 &self.theme,
+                &LevelsView {
+                    editing: self.levels_fields.as_deref(),
+                    press: Rc::new(move |press, window, cx| {
+                        let _gone =
+                            pressing.update(cx, |shell, cx| shell.press_levels(press, window, cx));
+                    }),
+                },
                 move |guess, link, _, cx| {
                     let _gone =
                         answering.update(cx, |shell, cx| shell.answer_guess(guess, link, cx));
                 },
             ));
         }
+        self.levels_fields = None;
         let width = width?;
         let detail = self.tabs.work().detail()?;
         let jumper = cx.entity().downgrade();
@@ -7265,6 +7343,7 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         self.leave_work_filter(keystroke, window, cx)
+            || self.leave_levels(keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || self.leave_top_filter(keystroke, window, cx)
     }
@@ -9005,6 +9084,28 @@ impl Render for Shell {
 
         element
     }
+}
+
+fn level_field(
+    field: &LevelField,
+    mapping: &LevelMapping,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> Entity<InputState> {
+    let text = field.text(mapping);
+
+    cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(field.built_in)
+            .default_value(text)
+    })
+}
+
+fn views_section(settings: &Settings) -> GuiViewsSection {
+    settings
+        .sock
+        .as_ref()
+        .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock))
 }
 
 fn request_daemon(settings: &Settings) -> Option<Daemon> {
@@ -10866,6 +10967,63 @@ mod tests {
             (
                 (Some(Tab::Orchestrator), Some(Tab::Prs)),
                 (Some(Tab::Orchestrator), None)
+            )
+        );
+    }
+
+    #[gpui::test]
+    fn change_levels_edits_the_mapping_until_saved_or_escaped(cx: &mut TestAppContext) {
+        let sock = PathBuf::from("/tmp").join(format!("obg-levels-{}.sock", std::process::id()));
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
+        let (shell, cx) = bare_shell(cx);
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+                shell.toggle_tab(Tab::Work, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("m");
+        cx.run_until_parked();
+        let press = |cx: &mut VisualTestContext, press| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| shell.press_levels(press, window, cx));
+            });
+            cx.run_until_parked();
+        };
+        let editing = |cx: &mut VisualTestContext| {
+            shell.update(cx, |shell, cx| {
+                shell
+                    .levels_fields
+                    .as_ref()
+                    .map(|fields| fields[2].read(cx).value().to_string())
+            })
+        };
+
+        press(cx, LevelsPress::Change);
+        let opened = editing(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let escaped = editing(cx);
+        press(cx, LevelsPress::Change);
+        press(cx, LevelsPress::Save);
+        let refused = editing(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let left = editing(cx);
+        press(cx, LevelsPress::Change);
+        shell.update(cx, |shell, cx| shell.reread_mapped(true, cx));
+        let saved = editing(cx);
+        std::fs::remove_file(&sock).unwrap_or_default();
+
+        assert_eq!(
+            (opened, escaped, refused, left, saved),
+            (
+                Some("Feature".to_owned()),
+                None,
+                Some("Feature".to_owned()),
+                None,
+                None
             )
         );
     }

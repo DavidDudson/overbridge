@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "Armada": {
+      "description": "One armada, its items in the order it lists them.",
+      "properties": {
+        "focus": {
+          "description": "The key of the item to finish first.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ArmadaItem"
+          },
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/ArmadaMode"
+        },
+        "name": {
+          "type": "string"
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "mode",
+        "paused",
+        "items"
+      ],
+      "type": "object"
+    },
+    "ArmadaItem": {
+      "description": "One work item of an armada.",
+      "properties": {
+        "after": {
+          "description": "The keys of the items this one waits on: the dependency edges.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "held": {
+          "description": "Blocked by its agent, with its workspace frozen.",
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "key": {
+          "description": "`<repo>#<id>`, what `after` and `focus` name.",
+          "type": "string"
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why it is stalled, blocked or being retried.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ArmadaStatus"
+        },
+        "title": {
+          "type": "string"
+        },
+        "waiting": {
+          "description": "Its workspace waits on the user or is iceboxed.",
+          "type": "boolean"
+        },
+        "workspace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "repo",
+        "id",
+        "title",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ArmadaMode": {
+      "examples": [
+        "merge",
+        "pr",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "ArmadaStatus": {
+      "examples": [
+        "pending",
+        "running",
+        "pr-open",
+        "merged",
+        "dropped",
+        "stalled",
+        "unknown"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /view/armadas`: every armada, by name.",
+  "properties": {
+    "armadas": {
+      "items": {
+        "$ref": "#/$defs/Armada"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "armadas"
+  ],
+  "title": "Armadas",
+  "type": "object"
+}

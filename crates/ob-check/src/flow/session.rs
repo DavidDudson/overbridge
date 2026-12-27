@@ -16,8 +16,8 @@ use crate::reason;
 use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
-use ob_checkq::watch::{Outcome as Verdict, outcome_of};
 use ob_proto::history::{CheckCounts, NxStats};
+use ob_table::Outcome as Verdict;
 use ob_turn::snapshot::{Options, worktree_tree};
 use std::cell::OnceCell;
 
@@ -167,6 +167,8 @@ impl Session<'_, '_> {
             self.ctx.meta,
             &Run {
                 ticket: &self.me,
+                recipes: &self.ctx.plan.target.check_kinds(),
+                mode: self.ctx.run_mode(),
                 started_ms: started.unwrap_or(now),
                 ended_ms: started.map(|_| now),
                 exit: i64::from(exit),
@@ -265,6 +267,8 @@ impl Session<'_, '_> {
             meta,
             &Run {
                 ticket: &self.me,
+                recipes: &self.ctx.plan.target.check_kinds(),
+                mode: self.ctx.run_mode(),
                 started_ms: system_clock_ms(),
                 ended_ms: None,
                 exit: i64::from(GAVE_UP),
@@ -473,11 +477,15 @@ impl Session<'_, '_> {
         }
         // rustc ran in the server, so the scope's figures would understate the next run's peak
         let usage = usage.filter(|_| spec.compiles == Compiles::InGroup);
-        let failure = (outcome_of(code, false) == Verdict::Failed).then(|| {
+        let failure = matches!(
+            Verdict::of(i64::from(code), false),
+            Verdict::Failed | Verdict::MissingTool
+        )
+        .then(|| {
             let seen = output.as_deref().filter(|text| !text.is_empty());
 
             let text = reason::with_stdout(self.ctx.stdout_file, seen.unwrap_or(&tail));
-            let failure = reason::classify(&plan.command, code, &text);
+            let failure = reason::classify(&plan.command, code, &text, &plan.target.check_kinds());
 
             match seen {
                 Some(_) => failure,
@@ -526,6 +534,8 @@ impl Session<'_, '_> {
             meta,
             &Run {
                 ticket: &self.me,
+                recipes: &self.ctx.plan.target.check_kinds(),
+                mode: self.ctx.run_mode(),
                 started_ms: started,
                 ended_ms: Some(ended),
                 exit: i64::from(code),

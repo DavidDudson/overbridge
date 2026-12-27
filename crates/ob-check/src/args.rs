@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
+use ob_shellview::CheckKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Parse {
@@ -53,11 +54,13 @@ pub struct Parsed {
     pub grep: Option<String>,
     /// Everything after the first `--`.
     pub command: Vec<String>,
+    pub mode: CheckRunMode,
 }
 
 pub use crate::args_error::{GrepError, USAGE};
 pub use ob_devshell::{CaptureError, Stop};
 use ob_devshell::{is_index, resolve};
+use ob_proto::history::CheckRunMode;
 
 #[path = "args_flags.rs"]
 mod flags;
@@ -220,6 +223,7 @@ pub fn parse(args: &[String]) -> Parse {
         tail,
         grep: flags.grep,
         command: command.to_vec(),
+        mode: CheckRunMode::Single,
     }))
 }
 
@@ -256,6 +260,7 @@ pub fn parse_shell(args: &[String]) -> Parse {
         tail: None,
         grep: None,
         command: command.to_vec(),
+        mode: CheckRunMode::Single,
     }))
 }
 
@@ -466,6 +471,18 @@ impl Target {
     #[must_use]
     pub fn shell_spec(&self) -> Option<shell::Spec> {
         shell::Spec::from_config(&self.config)
+    }
+
+    /// The repo's `check-kinds`: command words or a task name, and the kind they name.
+    #[must_use]
+    pub fn check_kinds(&self) -> Vec<(String, CheckKind)> {
+        self.config
+            .get("checkKinds")
+            .and_then(Json::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(key, kind)| Some((key.clone(), CheckKind::from_name(kind.as_str()?)?)))
+            .collect()
     }
 }
 

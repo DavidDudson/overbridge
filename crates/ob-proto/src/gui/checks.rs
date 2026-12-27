@@ -24,6 +24,20 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    CheckOutcome {
+        Passed => "passed",
+        Failed => "failed",
+        NeverRan => "never-ran",
+        TimedOut => "timed-out",
+        Stalled => "stalled",
+        Killed => "killed",
+        MissingTool => "missing-tool",
+        Reused => "reused",
+        Replayed => "replayed",
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Column {
@@ -53,6 +67,9 @@ pub struct Row {
     pub ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chars: Option<Figure>,
+    /// How a finished check ended; other rows have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<CheckOutcome>,
 }
 
 /// Finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.

@@ -40,6 +40,9 @@ pub struct ProcNode {
     pub cpu_percent: f64,
     pub rss_kb: u64,
     pub elapsed_seconds: f64,
+    /// Share of the GPUs, only where processes can be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_percent: Option<f64>,
     pub children: Vec<Self>,
 }
 
@@ -50,6 +53,8 @@ pub struct Group {
     pub kind: GroupKind,
     pub cpu_percent: f64,
     pub rss_kb: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_percent: Option<f64>,
     pub procs: usize,
     pub roots: Vec<ProcNode>,
     pub subagents: Vec<SubagentNode>,
@@ -76,6 +81,8 @@ pub struct Input<'a> {
     pub subagents: &'a dyn Fn(&str) -> Vec<SubagentNode>,
     /// For CPU shares from the CPU seconds used since.
     pub previous: Option<&'a Snapshot>,
+    /// GPU share by pid; none where it cannot be read.
+    pub gpu: Option<&'a BTreeMap<u32, f64>>,
     pub now: f64,
 }
 
@@ -276,6 +283,7 @@ fn node_of(
     members: &HashSet<u32>,
     kids: &HashMap<u32, Vec<&ProcInfo>>,
     shares: &HashMap<u32, f64>,
+    gpu: Option<&BTreeMap<u32, f64>>,
 ) -> ProcNode {
     ProcNode {
         pid: proc.pid,
@@ -284,10 +292,11 @@ fn node_of(
         cpu_percent: shares.get(&proc.pid).copied().unwrap_or(0.0),
         rss_kb: proc.rss_kb,
         elapsed_seconds: proc.elapsed_seconds,
+        gpu_percent: gpu.map(|shares| shares.get(&proc.pid).copied().unwrap_or(0.0)),
         children: kids.get(&proc.pid).map_or_default(|list| {
             list.iter()
                 .filter(|ch| members.contains(&ch.pid))
-                .map(|ch| node_of(ch, members, kids, shares))
+                .map(|ch| node_of(ch, members, kids, shares, gpu))
                 .collect()
         }),
     }
@@ -345,11 +354,16 @@ pub fn snapshot(input: &Input<'_>) -> Snapshot {
                     text + shares.get(&proc.pid).copied().unwrap_or(0.0)
                 }),
                 rss_kb: procs.iter().map(|proc| proc.rss_kb).sum(),
+                gpu_percent: input.gpu.map(|shares| {
+                    procs.iter().fold(0.0, |sum, proc| {
+                        sum + shares.get(&proc.pid).copied().unwrap_or(0.0)
+                    })
+                }),
                 procs: procs.len(),
                 roots: procs
                     .iter()
                     .filter(|proc| !members.contains(&proc.ppid))
-                    .map(|proc| node_of(proc, &members, &kids, &shares))
+                    .map(|proc| node_of(proc, &members, &kids, &shares, input.gpu))
                     .collect(),
                 subagents: if kind == GroupKind::Workspace {
                     (input.subagents)(&name)

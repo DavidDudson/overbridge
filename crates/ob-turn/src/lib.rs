@@ -1,6 +1,7 @@
 //! What the hook keeps for a turn.
 
 pub mod category;
+pub mod closed;
 pub mod context;
 pub mod diffcache;
 mod gitexec;
