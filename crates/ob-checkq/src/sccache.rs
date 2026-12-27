@@ -60,9 +60,9 @@ fn configured_wrapper(cwd: Option<&Path>, vars: &dyn Fn(&str) -> Option<String>)
         .flat_map(|dir| [dir.join("config.toml"), dir.join("config")])
         .filter_map(|file| std::fs::read_to_string(file).ok())
         .any(|text| {
-            text.lines().map(str::trim_start).any(|line| {
-                line.starts_with("rustc-wrapper") || line.starts_with("build.rustc-wrapper")
-            })
+            text.lines()
+                .filter_map(|line| line.split('#').next())
+                .any(|code| code.contains("rustc-wrapper"))
         })
 }
 
@@ -308,6 +308,7 @@ mod tests {
     #[rstest]
     #[case::repo("repo/.cargo/config.toml", "[build]\nrustc-wrapper = \"w\"", true)]
     #[case::home("home/config", "build.rustc-wrapper = \"w\"", true)]
+    #[case::inline("repo/.cargo/config.toml", "build = { rustc-wrapper = \"w\" }", true)]
     #[case::commented("repo/.cargo/config.toml", "# rustc-wrapper = \"w\"", false)]
     fn a_wrapper_set_in_cargo_config_is_kept(
         #[case] file: &str,
