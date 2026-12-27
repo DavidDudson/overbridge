@@ -41,7 +41,8 @@ pub struct Spot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Writing {
     Question,
-    Comment(Spot),
+    /// The line, and the PR head of the diff it is on.
+    Comment(Spot, Option<String>),
     /// The finding's id, and the time of the hold it was read from.
     FromFinding(u64, String),
     Edit(u64),
@@ -176,6 +177,15 @@ impl HeldPane {
     /// A comment from the picked finding, else on the diff's line.
     fn comment(&mut self) -> bool {
         if let Some(found) = self.picked_finding() {
+            let written = self
+                .drafts()
+                .iter()
+                .find(|draft| draft.finding == Some(found.id));
+            if let Some((id, body)) = written.map(|draft| (draft.id, draft.body.clone())) {
+                self.open(Writing::Edit(id), body);
+
+                return true;
+            }
             let text = [found.summary.as_str(), found.suggestion.as_str()]
                 .into_iter()
                 .filter(|part| !part.is_empty())
@@ -191,7 +201,8 @@ impl HeldPane {
                 .quote
                 .as_ref()
                 .map_or_else(String::new, |quote| format!("> {quote}\n\n"));
-            self.open(Writing::Comment(spot), text);
+            let head = self.review.model().and_then(|review| review.current_head.clone());
+            self.open(Writing::Comment(spot, head), text);
         } else {
             return false;
         }
@@ -344,6 +355,15 @@ impl HeldPane {
         if text.is_empty() && *writing != Writing::Summary {
             return;
         }
+        // A thread's quote alone says nothing of the user's.
+        if matches!(writing, Writing::Comment(..)) && text.lines().all(|line| line.starts_with('>')) {
+            return;
+        }
+        // The panel's own summary left as it was must not outlive the hold it belongs to.
+        let panel = self.review.model().is_some_and(|review| {
+            let held = review.held.as_ref();
+            review.summary.is_none() && held.is_some_and(|held| held.summary.trim() == text)
+        });
         let body = ("body", Value::from(text));
         let call = match writing {
             Writing::Question => {
@@ -353,21 +373,26 @@ impl HeldPane {
                     .map(|(file, line)| (file.as_str(), *line));
                 review_ask_call(ws, text, place)
             }
-            Writing::Comment(spot) => review_draft_call(
-                ws,
-                [
-                    ("file", spot.file.as_str().into()),
-                    ("line", spot.line.into()),
-                    ("left", spot.left.into()),
-                    body,
-                ],
-            ),
+            Writing::Comment(spot, head) => {
+                let mut call = review_draft_call(
+                    ws,
+                    [
+                        ("file", spot.file.as_str().into()),
+                        ("line", spot.line.into()),
+                        ("left", spot.left.into()),
+                        body,
+                    ],
+                );
+                call.args
+                    .extend(head.clone().map(|head| ("head".to_owned(), head.into())));
+                call
+            }
             Writing::FromFinding(id, at) => review_draft_call(
                 ws,
                 [("finding", (*id).into()), ("at", at.as_str().into()), body],
             ),
             Writing::Edit(id) => review_draft_call(ws, [("id", (*id).into()), body]),
-            Writing::Summary => review_summary_call(ws, Some(text)),
+            Writing::Summary => review_summary_call(ws, Some(if panel { "" } else { text })),
         };
         self.send(call, Sent::Text);
     }
@@ -397,7 +422,7 @@ impl HeldPane {
 
                 format!("About {file}{at}")
             }
-            Writing::Comment(spot) => format!("Comment on {}:{}", spot.file, spot.line),
+            Writing::Comment(spot, _) => format!("Comment on {}:{}", spot.file, spot.line),
             Writing::FromFinding(..) => "Your comment, sent instead of the finding".to_owned(),
             Writing::Edit(_) => "Editing your comment".to_owned(),
             Writing::Summary => "Overall comment".to_owned(),
@@ -731,7 +756,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::from_finding(&["f", "c", "enter"], review_draft_call(WS, [("finding", 0.into()), ("at", "2026-01-04T00:00:00.000Z".into()), ("body", "off by one. use <=".into())]))]
+    #[case::from_finding(&["f", "j", "c", "enter"], review_draft_call(WS, [("finding", 1.into()), ("at", "2026-01-04T00:00:00.000Z".into()), ("body", "name".into())]))]
+    #[case::commented_finding(&["f", "c", "!", "enter"], review_draft_call(WS, [("id", 1.into()), ("body", "Read the last row too.!".into())]))]
     #[case::edit(&["f", "j", "j", "e", "!", "enter"], review_draft_call(WS, [("id", 1.into()), ("body", "Read the last row too.!".into())]))]
     #[case::discard(&["f", "j", "j", "j", "d"], review_draft_call(WS, [("id", 2.into()), ("discard", true.into())]))]
     #[case::overall(&["m", "!", "enter"], review_summary_call(WS, Some("Fix the loop before merging.!")))]
@@ -748,6 +774,33 @@ mod tests {
         }
 
         assert_eq!(pane.take_call(), Some(want));
+    }
+
+    #[test]
+    fn a_quote_alone_is_not_a_comment() {
+        let mut pane = shown(HELD);
+        pane.comment_at(Some(Spot {
+            file: "src/a.ts".to_owned(),
+            line: 3,
+            left: false,
+            quote: Some("why?".to_owned()),
+        }));
+
+        press(&mut pane, "c");
+        pane.write("enter", None);
+
+        assert_eq!(pane.take_call(), None);
+    }
+
+    #[test]
+    fn the_panels_summary_left_as_it_was_is_not_kept() {
+        let body = edited(|review| review["summary"] = Value::Null);
+        let mut pane = shown(&body);
+
+        press(&mut pane, "m");
+        pane.write("enter", None);
+
+        assert_eq!(pane.take_call(), Some(review_summary_call(WS, Some(""))));
     }
 
     #[test]
@@ -773,6 +826,7 @@ mod tests {
                     ("line", 3.into()),
                     ("left", true.into()),
                     ("body", "> why?\n\nx".into()),
+                    ("head", "bbb222".into()),
                 ],
             ))
         );

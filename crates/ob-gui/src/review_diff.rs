@@ -144,7 +144,7 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
         line: usize::try_from(draft.line).unwrap_or(0),
         severity: Tier::Nit,
         keep: true,
-        stale: draft.stale || draft.left,
+        stale: draft.stale || draft.left || review.new_commits == Some(true),
         summary: format!("Your comment: {}", draft.body),
     });
     let marks = found.chain(own).collect();
@@ -387,6 +387,15 @@ impl ReviewDiff {
             return None;
         }
         let thread = state.thread_at_cursor().map(|found| &found.thread);
+        let left = thread.map_or_else(|| state.on_removed(), |thread| thread.old);
+        // Removed lines of the diff since an approval count from that commit, not from the PR's base.
+        let since = self.span == Span::SinceApproval
+            && self.targets.iter().any(|target| {
+                target.repo == *repo && target.number == *number && target.since.is_some()
+            });
+        if left && since {
+            return None;
+        }
         let quote = thread
             .and_then(|thread| thread.comments.first())
             .and_then(|comment| comment.body.lines().next())
@@ -395,7 +404,7 @@ impl ReviewDiff {
         Some(Spot {
             file: path.clone(),
             line: u64::try_from(line?).ok()?,
-            left: thread.map_or_else(|| state.on_removed(), |thread| thread.old),
+            left,
             quote,
         })
     }
