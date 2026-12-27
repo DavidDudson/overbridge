@@ -30,7 +30,7 @@ fn placed(bounds: Bounds<Pixels>) -> impl Fn((f32, f32)) -> Point<Pixels> {
     }
 }
 
-fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut Window) {
+pub(crate) fn trace(bounds: Bounds<Pixels>, run: &[(f32, f32)], colour: Rgba, window: &mut Window) {
     let at = placed(bounds);
     let Some((first, rest)) = run.split_first() else {
         return;

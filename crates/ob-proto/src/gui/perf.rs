@@ -746,6 +746,17 @@ pub struct PerfProcGroup {
     pub rss_kb: Figure,
     pub roots: Vec<PerfProc>,
     pub subagents: Vec<PerfSubagent>,
+    /// A workspace's recent samples, oldest first, ending with this one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub series: Vec<PerfProcPoint>,
+}
+
+/// One past sample of a group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PerfProcPoint {
+    pub cpu_pct: Figure,
+    pub rss_kb: Figure,
 }
 
 /// `GET /view/procs`: the latest process sample, taken `at`; absent before the first.

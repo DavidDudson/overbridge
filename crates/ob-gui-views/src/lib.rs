@@ -46,6 +46,7 @@ mod top;
 mod top_pane;
 mod turns;
 mod turns_pane;
+mod usage_chips;
 mod work_decor;
 mod work_detail;
 mod work_graph;
@@ -100,6 +101,9 @@ pub use top::{
 pub use top_pane::{ButtonView, Extent, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
+pub use usage_chips::{
+    Heat, Measure, ProcessLine, UsageChip, UsageDetail, UsageGraph, usage_chips, usage_detail,
+};
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_picks::{Pick, Picks};

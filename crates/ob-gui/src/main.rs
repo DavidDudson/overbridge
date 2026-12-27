@@ -9,6 +9,7 @@ mod agent_heading;
 mod agent_picker;
 mod agent_picker_view;
 mod agent_status;
+mod agent_usage_view;
 mod app_log;
 mod apps_menu;
 mod apps_menu_view;

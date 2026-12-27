@@ -57,7 +57,7 @@ const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usag
 const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
 const FINISHED_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
-const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
+const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
 pub(crate) const ACTION_PATH: &str = "/v1/action";
 pub(crate) const LOG_PATH: &str = "/ci/logs";
 pub(crate) const ENSURE_ROOT_PATH: &str = "/agent/ensure/@root";
@@ -403,16 +403,7 @@ fn serve(views: &Views) -> Table {
     put("/view/worklist".to_owned(), &views.worklist);
     put("/view/bindings".to_owned(), &load(BINDINGS));
     put("/view/prs/prs".to_owned(), &views.prs);
-    let mut reviews = views.prs.clone();
-    set(&mut reviews, "kind", json!("reviews"));
-    if let Some(first) = reviews.pointer_mut("/rows/0") {
-        set(
-            first,
-            "review",
-            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2, "look": 1}),
-        );
-    }
-    put("/view/prs/reviews".to_owned(), &reviews);
+    put("/view/prs/reviews".to_owned(), &reviews_of(&views.prs));
     put(format!("/view/held/{REVIEW_WS}"), &held_review());
     put(
         "/view/pr-diff".to_owned(),
@@ -492,6 +483,20 @@ fn serve(views: &Views) -> Table {
         );
     }
     table
+}
+
+/// The PR list as the Reviews screen reads it, its first row held for review.
+fn reviews_of(prs: &Value) -> Value {
+    let mut reviews = prs.clone();
+    set(&mut reviews, "kind", json!("reviews"));
+    if let Some(first) = reviews.pointer_mut("/rows/0") {
+        set(
+            first,
+            "review",
+            json!({"ws": REVIEW_WS, "status": "ready", "kept": 1, "held": 2, "look": 1}),
+        );
+    }
+    reviews
 }
 
 fn review_threads() -> Value {
