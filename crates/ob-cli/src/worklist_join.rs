@@ -643,6 +643,16 @@ mod tests {
     }
 
     #[test]
+    fn a_ticket_takes_the_priority_its_issue_has() {
+        let rows = vec![
+            json!({"repo":"ENG","id":"ENG-1"}),
+            json!({"repo":"app","id":"5","title":"ENG-1 fix","priority":0}),
+        ];
+
+        assert_eq!(join_rows(rows, &[])[0]["priority"], 0);
+    }
+
+    #[test]
     fn a_failed_repo_keeps_what_it_gave_the_ticket() {
         let held = json!({"id":"ENG-1","links":[{"kind":"issue","id":"app#5","url":"u"}],"blockedBy":["ENG-2"]});
         let mut rows = vec![json!({"id":"ENG-1","blockedBy":[]})];
