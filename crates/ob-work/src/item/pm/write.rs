@@ -245,8 +245,8 @@ impl Provider<'_> {
         }
     }
 
-    /// Add `login` to the open GitHub issue `id` unless they hold it; the `owner/name` when this call added them.
-    pub(crate) fn assign_issue(&self, id: &str, login: &str) -> Result<Option<String>, Refusal> {
+    /// Add `login` to the open GitHub issue `id` unless they hold it; whether this call added them.
+    pub(crate) fn assign_issue(&self, id: &str, login: &str) -> Result<bool, Refusal> {
         let number = self.normalize(id);
         let repo = self.repo()?;
         let what = format!("github: reading #{number} failed");
@@ -276,14 +276,14 @@ impl Provider<'_> {
         let open = issue.get("state").and_then(serde_json::Value::as_str) == Some("OPEN");
 
         if held || !open {
-            return Ok(None);
+            return Ok(false);
         }
         let edit = Edit {
             add_assignees: vec!["@me".to_owned()],
             ..Edit::default()
         };
 
-        self.edit_issue(id, &edit).map(|()| Some(repo))
+        self.edit_issue(id, &edit).map(|()| true)
     }
 
     fn edit_issue(&self, id: &str, edit: &Edit) -> Result<(), Refusal> {

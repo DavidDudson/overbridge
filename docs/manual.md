@@ -773,6 +773,7 @@ defaults:
 | `project-management.worklist-project` | none | GitHub Projects v2 board (`owner/number`) that `@work` lists. Needs `gh auth refresh -s project` |
 | `project-management.worklist-statuses` | all but Done | board statuses to list |
 | `project-management.sync.assign` | `false` | GitHub only: obd assigns the open issue a workspace claims to you, once per claim; writes are in the automation log |
+| `project-management.sync.status` | — | GitHub only: `project` (`<owner>/<number>`) and the Status option per stage, `in-progress`, `in-review`, `done`, `todo`. obd writes only when the stage changes, from the claim and its PR state, so a Status set by hand stands until then. A release with no PR sets `todo` and removes the assignee obd added. Needs the `project` scope (`gh auth refresh -s project`) |
 | `project-management.worklist-join` | `true` | join a GitHub issue or PR naming a Jira key into that ticket's row |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira filter; `""` lists all open tickets |
 | `project-management.worklist-scope` | `assigned` | GitHub: `assigned`, `unassigned` or `all`. The GUI Work list hides blocked tickets until **Show blocked** is on; the graph always draws them |

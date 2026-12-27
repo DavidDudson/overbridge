@@ -1,52 +1,105 @@
-//! Keep the tracker in step with what workspaces claim: a claimed issue is assigned to the user.
+//! Keep the tracker in step with what workspaces claim: a claimed issue is assigned to the user, and its board Status
+//! follows the claim and its PRs. Only a change of stage writes, so a Status a person sets by hand stands.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use ob_automation::Note;
+use ob_automation::{Log, Note};
 use ob_cli::gh_facts;
 use ob_cli::worklist_values::Values;
 use ob_cli::{Env, GitCli};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::pm::{Cli, Proc, Provider, Settings};
+use super::pm::{Edit, Proc, Provider, Settings, set_status};
 
 /// How long a claim whose write failed waits before the next try.
 const RETRY_MS: u64 = 60 * 60 * 1000;
 
-/// What overbridge did for one claim, kept in `<meta>/tracker.json`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Where a claimed issue stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Stage {
+    InProgress,
+    InReview,
+    Done,
+}
+
+impl Stage {
+    /// The `sync.status` key that names this stage's option.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::InProgress => "inProgress",
+            Self::InReview => "inReview",
+            Self::Done => "done",
+        }
+    }
+}
+
+/// The stage the claim's PR facts show; none when they cannot say, which leaves the Status alone.
+fn stage_of(top: Option<&Value>, repo: &str, has_pr: bool) -> Option<Stage> {
+    let flag = |key: &str| top.and_then(|top| top.get(key)) == Some(&Value::Bool(true));
+    let merged = top
+        .and_then(|top| top.get("merged"))
+        .is_some_and(|heads| heads.get(repo).is_some());
+
+    match (merged, has_pr, flag("draftOnly"), flag("prsOpen")) {
+        (true, ..) => Some(Stage::Done),
+        (false, false, ..) | (false, true, true, _) => Some(Stage::InProgress),
+        (false, true, false, true) => Some(Stage::InReview),
+        (false, true, false, false) => None,
+    }
+}
+
+/// A repo a workspace holds on a branch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+struct Claim {
+    ws: String,
+    repo: String,
+    branch: String,
+    /// A PR is recorded for the branch.
+    #[serde(default)]
+    pr: bool,
+}
+
+/// A claim whose repo asks for something to be written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Wanted {
+    claim: Claim,
+    id: String,
+    assign: bool,
+    /// The resolved `sync.status` block.
+    board: Option<Value>,
+    stage: Option<Stage>,
+}
+
+/// What overbridge did for one claim, kept in `<meta>/tracker.json`. It holds all a release needs, since the worktree is
+/// gone by then.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Entry {
-    /// overbridge added the assignee, so it may take it off again.
-    assigned_by_us: bool,
+    claim: Claim,
+    id: String,
+    /// The issue's `owner/name`.
+    slug: Option<String>,
+    board: Option<Value>,
+    /// Whether overbridge added the assignee, so may take it off; none until assignment was tried.
+    assigned: Option<bool>,
+    /// The stage last written.
+    stage: Option<Stage>,
     /// The write failed; try again from this time.
-    #[serde(skip_serializing_if = "Option::is_none")]
     retry_at: Option<u64>,
 }
 
 type Ledger = BTreeMap<String, Entry>;
 
-/// A repo a workspace holds on a branch.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Claim {
-    ws: String,
-    repo: String,
-    branch: String,
-}
-
-/// A claim whose repo asks for its issue to be assigned.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Wanted {
-    claim: Claim,
-    id: String,
-}
-
-impl Wanted {
-    fn key(&self) -> String {
-        format!("{}/{}#{}", self.claim.ws, self.claim.repo, self.id)
-    }
+/// The writes, behind a port; `None` is a failure the implementation has logged.
+trait Effects {
+    fn slug(&mut self, entry: &Entry) -> Option<String>;
+    /// Assign the user; whether this call added them.
+    fn assign(&mut self, entry: &Entry) -> Option<bool>;
+    fn unassign(&mut self, entry: &Entry) -> Option<()>;
+    fn status(&mut self, entry: &Entry, option: &str) -> Option<()>;
 }
 
 /// The issue a write changed, for the caller to drop from the GitHub cache.
@@ -56,31 +109,149 @@ pub struct Written {
     pub number: String,
 }
 
-/// The claims of every workspace that does its own work: admin, review, iceboxed and leaving ones are skipped.
-fn claims(state: &Value) -> impl Iterator<Item = Claim> {
+fn option<'board>(entry: &'board Entry, key: &str) -> Option<&'board str> {
+    entry.board.as_ref()?.get(key)?.as_str()
+}
+
+/// Bring one claim's entry up to date; false when a write failed.
+fn apply(entry: &mut Entry, wanted: &Wanted, effects: &mut impl Effects) -> bool {
+    if entry.slug.is_none() {
+        entry.slug = effects.slug(entry);
+    }
+
+    if entry.slug.is_none() {
+        return false;
+    }
+
+    if wanted.assign && entry.assigned.is_none() {
+        entry.assigned = effects.assign(entry);
+
+        if entry.assigned.is_none() {
+            return false;
+        }
+    }
+    let Some(stage) = wanted.stage.filter(|stage| entry.stage != Some(*stage)) else {
+        return true;
+    };
+    let Some(name) = option(entry, stage.key()).map(str::to_owned) else {
+        return true;
+    };
+    let wrote = effects.status(entry, &name).is_some();
+
+    if wrote {
+        entry.stage = Some(stage);
+    }
+
+    wrote
+}
+
+/// Undo what overbridge wrote for a claim released without a PR; false when a write failed.
+fn release(entry: &mut Entry, effects: &mut impl Effects) -> bool {
+    if entry.assigned == Some(true) {
+        if effects.unassign(entry).is_none() {
+            return false;
+        }
+        entry.assigned = Some(false);
+    }
+
+    match option(entry, "todo").map(str::to_owned) {
+        Some(todo) if entry.stage == Some(Stage::InProgress) => {
+            effects.status(entry, &todo).is_some()
+        }
+        _ => true,
+    }
+}
+
+/// The next ledger. `claimed` is every claim of every workspace, so one that is merely skipped keeps its entry.
+fn advance(
+    wanted: &[Wanted],
+    claimed: &[Claim],
+    ledger: &Ledger,
+    now_ms: u64,
+    effects: &mut impl Effects,
+) -> Ledger {
+    let retry = Some(now_ms.saturating_add(RETRY_MS));
+    let waiting = |entry: &Entry| entry.retry_at.is_some_and(|at| now_ms < at);
+    let still_claimed = |held: &Claim| {
+        claimed.iter().any(|claim| {
+            (&claim.ws, &claim.repo, &claim.branch) == (&held.ws, &held.repo, &held.branch)
+        })
+    };
+    let mut next: Ledger = BTreeMap::new();
+
+    for item in wanted {
+        let key = format!("{}/{}#{}", item.claim.ws, item.claim.repo, item.id);
+        let mut entry = ledger.get(&key).cloned().unwrap_or_default();
+        entry.id.clone_from(&item.id);
+        entry.board.clone_from(&item.board);
+        // a PR once recorded stays one: a release after it is not "without a PR"
+        entry.claim = Claim {
+            pr: entry.claim.pr || item.claim.pr,
+            ..item.claim.clone()
+        };
+
+        if !waiting(&entry) {
+            entry.retry_at = if apply(&mut entry, item, effects) {
+                None
+            } else {
+                retry
+            };
+        }
+        next.insert(key, entry);
+    }
+
+    for (key, held) in ledger {
+        if next.contains_key(key) {
+            continue;
+        }
+        let moved = wanted
+            .iter()
+            .any(|item| item.claim.repo == held.claim.repo && item.id == held.id);
+        let mut entry = held.clone();
+        let keep = if still_claimed(&held.claim) {
+            true
+        } else if moved || held.claim.pr {
+            false
+        } else if waiting(held) {
+            true
+        } else {
+            entry.retry_at = retry;
+            !release(&mut entry, effects)
+        };
+
+        if keep {
+            next.insert(key.clone(), entry);
+        }
+    }
+
+    next
+}
+
+/// Every claim of every workspace, and whether that workspace does its own work: admin, review, iceboxed and leaving ones
+/// are written for by no one.
+fn claims(state: &Value) -> impl Iterator<Item = (Claim, bool)> {
     state
         .get("workspaces")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
-        .filter(|(_, record)| {
-            ["admin", "review", "iceboxed", "removing"]
+        .flat_map(|(ws, record)| {
+            let working = ["admin", "review", "iceboxed", "removing"]
                 .iter()
                 .all(|flag| {
                     matches!(
                         record.get(*flag),
                         None | Some(Value::Null | Value::Bool(false))
                     )
-                })
-        })
-        .flat_map(|(ws, record)| {
+                });
+
             record
                 .get("repos")
                 .and_then(Value::as_object)
                 .into_iter()
                 .flatten()
                 .filter_map(move |(repo, held)| {
-                    Some(Claim {
+                    let claim = Claim {
                         ws: ws.clone(),
                         repo: repo.clone(),
                         branch: held
@@ -88,74 +259,175 @@ fn claims(state: &Value) -> impl Iterator<Item = Claim> {
                             .and_then(Value::as_str)
                             .filter(|name| !name.is_empty())?
                             .to_owned(),
-                    })
+                        pr: held.get("pr").and_then(Value::as_u64).is_some(),
+                    };
+
+                    Some((claim, working))
                 })
         })
 }
 
-/// The next ledger: `assign` runs once per claim (again after a failure's wait), and a claim that is gone is forgotten.
-fn advance(
-    wanted: &[Wanted],
-    ledger: &Ledger,
-    now_ms: u64,
-    mut assign: impl FnMut(&Wanted) -> Option<bool>,
-) -> Ledger {
-    wanted
-        .iter()
-        .map(|item| {
-            let key = item.key();
-            let entry = match ledger.get(&key) {
-                Some(done) if done.retry_at.is_none_or(|at| now_ms < at) => *done,
-                _ => {
-                    let answer = assign(item);
-
-                    Entry {
-                        assigned_by_us: answer == Some(true),
-                        retry_at: answer.is_none().then(|| now_ms.saturating_add(RETRY_MS)),
-                    }
-                }
-            };
-
-            (key, entry)
-        })
-        .collect()
-}
-
-/// The claim's item, when its repo's resolved config turns assignment on.
-fn wanted(env: &Env, claim: Claim) -> Option<(Wanted, Value)> {
+/// The claim's item, when its repo's resolved config turns syncing on.
+fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
     let dir = env.root.join(&claim.ws).join(&claim.repo);
     let config = dir
         .is_dir()
         .then(|| ob_cli::config_get::resolve(env, &GitCli, Some(&dir.to_string_lossy())))
         .flatten()?;
     let block = config.get("projectManagement")?;
-
-    if block.pointer("/sync/assign") != Some(&Value::Bool(true)) {
-        return None;
-    }
+    let sync = block.get("sync")?;
     let id = ob_ws::item_id_of(Some(block), Some(&claim.branch));
 
-    (!id.is_empty()).then(|| (Wanted { claim, id }, block.clone()))
+    (!id.is_empty()).then(|| Wanted {
+        assign: sync.get("assign") == Some(&Value::Bool(true)),
+        board: sync.get("status").cloned(),
+        stage: stage_of(top, &claim.repo, claim.pr),
+        claim,
+        id,
+    })
 }
 
-fn assign(
-    cli: &dyn Cli,
-    block: &Value,
-    item: &Wanted,
-    login: impl FnOnce() -> Option<String>,
-) -> Result<Option<String>, String> {
-    let settings = Settings::from_json(block).ok_or("project-management names no tracker")?;
-    let provider = Provider::new(settings, cli).map_err(|refusal| refusal.0)?;
-    let login = login().ok_or("cannot read your GitHub login")?;
-
-    provider
-        .assign_issue(&item.id, &login)
-        .map_err(|refusal| refusal.0)
+/// The real writes: `gh` in the claim's worktree, or at the root once that is gone.
+struct Gh<'run> {
+    env: &'run Env,
+    log: Log,
+    now_ms: u64,
+    written: Vec<Written>,
 }
 
-/// Assign every newly claimed issue of the root at `root`. Every write and failure goes to the automation log.
+impl Gh<'_> {
+    fn note(entry: &Entry, note: Note<'_>, log: &Log) {
+        let target = format!("#{}", entry.id);
+        log.note(
+            &note
+                .ws(&entry.claim.ws)
+                .repo(&entry.claim.repo)
+                .target(&target),
+        );
+    }
+
+    /// Run `work` on the entry's provider and log how it went; `done` gives the reason to log when it wrote.
+    fn with<Out>(
+        &mut self,
+        entry: &Entry,
+        action: &'static str,
+        work: impl FnOnce(&Provider<'_>, &Proc<'_>) -> Result<Out, String>,
+        done: impl FnOnce(&Out) -> Option<String>,
+    ) -> Option<Out> {
+        let worktree = self.env.root.join(&entry.claim.ws).join(&entry.claim.repo);
+        let dir = if worktree.is_dir() {
+            worktree
+        } else {
+            self.env.root.clone()
+        };
+        let proc = Proc(&dir);
+        // without a slug yet, the repo is read from the worktree's own config and remote
+        let block = entry.slug.as_ref().map_or_else(
+            || {
+                ob_cli::config_get::resolve(self.env, &GitCli, Some(&dir.to_string_lossy()))
+                    .and_then(|config| config.get("projectManagement").cloned())
+                    .unwrap_or(Value::Null)
+            },
+            |slug| json!({"name": "github", "project": slug}),
+        );
+        let answer = Settings::from_json(&block)
+            .ok_or_else(|| "project-management names no tracker".to_owned())
+            .and_then(|settings| Provider::new(settings, &proc).map_err(|refusal| refusal.0))
+            .and_then(|provider| work(&provider, &proc));
+
+        match answer {
+            Ok(out) => {
+                if let Some(reason) = done(&out) {
+                    Self::note(entry, Note::done(("tracker", action), &reason), &self.log);
+                    self.written.extend(entry.slug.clone().map(|repo| Written {
+                        repo,
+                        number: entry.id.clone(),
+                    }));
+                }
+                Some(out)
+            }
+            Err(why) => {
+                Self::note(entry, Note::idle(("tracker", action), &why), &self.log);
+                None
+            }
+        }
+    }
+}
+
+impl Effects for Gh<'_> {
+    fn slug(&mut self, entry: &Entry) -> Option<String> {
+        self.with(
+            entry,
+            "read",
+            |provider, _| provider.repo().map_err(|refusal| refusal.0),
+            |_| None,
+        )
+    }
+
+    fn assign(&mut self, entry: &Entry) -> Option<bool> {
+        let meta = self.env.meta();
+        let now = i64::try_from(self.now_ms).unwrap_or(i64::MAX);
+
+        self.with(
+            entry,
+            "assign",
+            |provider, proc| {
+                let login = gh_facts::login(
+                    &Values::new(&meta),
+                    &|key: &str| std::env::var(key).ok(),
+                    now,
+                    |args| {
+                        let said = super::pm::Cli::run(proc, "gh", args);
+                        said.ok.then_some(said.stdout)
+                    },
+                )
+                .ok_or("cannot read your GitHub login")?;
+
+                provider
+                    .assign_issue(&entry.id, &login)
+                    .map_err(|refusal| refusal.0)
+            },
+            |added| added.then(|| "a workspace claimed it".to_owned()),
+        )
+    }
+
+    fn unassign(&mut self, entry: &Entry) -> Option<()> {
+        let edit = Edit {
+            remove_assignees: vec!["@me".to_owned()],
+            ..Edit::default()
+        };
+
+        self.with(
+            entry,
+            "unassign",
+            |provider, _| {
+                provider
+                    .edit_item(&entry.id, &edit)
+                    .map_err(|refusal| refusal.0)
+            },
+            |()| Some("released without a PR".to_owned()),
+        )
+    }
+
+    fn status(&mut self, entry: &Entry, option: &str) -> Option<()> {
+        let board = entry.board.as_ref()?.get("project")?.as_str()?.to_owned();
+        let reason = format!("set the status to {option}");
+
+        self.with(
+            entry,
+            "status",
+            |provider, _| {
+                set_status(provider, &entry.id, &board, option).map_err(|refusal| refusal.0)
+            },
+            |()| Some(reason),
+        )
+    }
+}
+
+/// Write what the claims of the root at `root` changed since last time; `top` is a workspace's held top cache. Every
+/// write and failure goes to the automation log.
 #[must_use]
-pub fn sync_tracker(root: &Path, now_ms: u64) -> Vec<Written> {
+pub fn sync_tracker(root: &Path, now_ms: u64, top: &dyn Fn(&str) -> Option<Value>) -> Vec<Written> {
     let env = Env {
         root: root.to_path_buf(),
         cwd: root.to_path_buf(),
@@ -170,63 +442,30 @@ pub fn sync_tracker(root: &Path, now_ms: u64) -> Vec<Written> {
     let ledger: Ledger = read("tracker.json")
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
-    let (wanted, blocks): (Vec<_>, Vec<_>) = claims(&state)
-        .filter_map(|claim| wanted(&env, claim))
-        .unzip();
-    let log = ob_cli::automation_log(root, &meta);
-    let mut written = Vec::new();
-    let next = advance(&wanted, &ledger, now_ms, |item| {
-        let block = wanted
-            .iter()
-            .position(|other| other == item)
-            .and_then(|at| blocks.get(at))?;
-        let dir = env.root.join(&item.claim.ws).join(&item.claim.repo);
-        let proc = Proc(&dir);
-        let login = || {
-            gh_facts::login(
-                &Values::new(&meta),
-                &|key: &str| std::env::var(key).ok(),
-                i64::try_from(now_ms).unwrap_or(i64::MAX),
-                |args| {
-                    let said = proc.run("gh", args);
-                    said.ok.then_some(said.stdout)
-                },
-            )
-        };
-        let target = format!("#{}", item.id);
-        let note = |note: Note<'_>| {
-            log.note(
-                &note
-                    .ws(&item.claim.ws)
-                    .repo(&item.claim.repo)
-                    .target(&target),
-            );
-        };
-
-        match assign(&proc, block, item, login) {
-            Ok(Some(repo)) => {
-                note(Note::done(("tracker", "assign"), "a workspace claimed it"));
-                written.push(Written {
-                    repo,
-                    number: item.id.clone(),
-                });
-                Some(true)
-            }
-            Ok(None) => Some(false),
-            Err(why) => {
-                note(Note::idle(("tracker", "assign"), &why));
-                None
-            }
-        }
-    });
+    let (claimed, working): (Vec<Claim>, Vec<bool>) = claims(&state).unzip();
+    let wanted: Vec<Wanted> = claimed
+        .iter()
+        .zip(working)
+        .filter(|(_, working)| *working)
+        .filter_map(|(claim, _)| wanted(&env, claim.clone(), top(&claim.ws).as_ref()))
+        .collect();
+    let mut effects = Gh {
+        env: &env,
+        log: ob_cli::automation_log(root, &meta),
+        now_ms,
+        written: Vec::new(),
+    };
+    let next = advance(&wanted, &claimed, &ledger, now_ms, &mut effects);
 
     if next != ledger
         && let Err(err) = ob_fs::write_json(&meta.join("tracker.json"), &next)
     {
-        log.note(&Note::idle(("tracker", "assign"), &err.to_string()));
+        effects
+            .log
+            .note(&Note::idle(("tracker", "ledger"), &err.to_string()));
     }
 
-    written
+    effects.written
 }
 
 #[cfg(test)]
@@ -237,76 +476,140 @@ mod tests {
 
     use super::*;
 
-    fn wanted_item() -> Wanted {
-        Wanted {
-            claim: Claim {
-                ws: "w".into(),
-                repo: "app".into(),
-                branch: "7-fix".into(),
-            },
-            id: "7".into(),
+    /// Records each write; `fail` makes every write fail.
+    #[derive(Default)]
+    struct Fake {
+        calls: Vec<String>,
+        fail: bool,
+    }
+
+    impl Fake {
+        fn call<Out>(&mut self, what: String, out: Out) -> Option<Out> {
+            self.calls.push(what);
+            (!self.fail).then_some(out)
         }
     }
 
-    fn entry(assigned_by_us: bool, retry_at: Option<u64>) -> Entry {
-        Entry {
-            assigned_by_us,
-            retry_at,
+    impl Effects for Fake {
+        fn slug(&mut self, _: &Entry) -> Option<String> {
+            Some("acme/app".to_owned())
         }
+        fn assign(&mut self, _: &Entry) -> Option<bool> {
+            self.call("assign".into(), true)
+        }
+        fn unassign(&mut self, _: &Entry) -> Option<()> {
+            self.call("unassign".into(), ())
+        }
+        fn status(&mut self, _: &Entry, option: &str) -> Option<()> {
+            self.call(format!("status {option}"), ())
+        }
+    }
+
+    fn claim(pr: bool) -> Claim {
+        Claim {
+            ws: "w".into(),
+            repo: "app".into(),
+            branch: "7-fix".into(),
+            pr,
+        }
+    }
+
+    fn item(stage: Option<Stage>, pr: bool) -> Wanted {
+        Wanted {
+            claim: claim(pr),
+            id: "7".into(),
+            assign: true,
+            board: Some(
+                json!({"project": "acme/1", "todo": "Todo", "inProgress": "Doing", "inReview": "Review"}),
+            ),
+            stage,
+        }
+    }
+
+    /// One pass per step over the same ledger; each step is the claimed item, or none once released.
+    fn run(steps: &[Option<Wanted>], effects: &mut Fake) -> Ledger {
+        steps.iter().fold(Ledger::new(), |ledger, step| {
+            let claimed: Vec<Claim> = step.iter().map(|item| item.claim.clone()).collect();
+            let wanted: Vec<Wanted> = step.iter().cloned().collect();
+
+            advance(&wanted, &claimed, &ledger, 0, effects)
+        })
     }
 
     #[rstest]
-    #[case::new_claim(None, Some(true), 1, entry(true, None))]
-    #[case::already_held(None, Some(false), 1, entry(false, None))]
-    #[case::failure_waits_an_hour(None, None, 1, entry(false, Some(3_601_000)))]
-    #[case::done_is_left_alone(Some(entry(false, None)), Some(true), 0, entry(false, None))]
-    #[case::waiting(
-        Some(entry(false, Some(2_000))),
-        Some(true),
-        0,
-        entry(false, Some(2_000))
-    )]
-    #[case::wait_over(Some(entry(false, Some(1_000))), Some(true), 1, entry(true, None))]
-    fn a_claim_is_assigned_once(
-        #[case] before: Option<Entry>,
-        #[case] answer: Option<bool>,
-        #[case] calls: usize,
-        #[case] after: Entry,
+    #[case::claimed_once(&[item(Some(Stage::InProgress), false), item(Some(Stage::InProgress), false)].map(Some), &["assign", "status Doing"])]
+    #[case::to_review(&[item(Some(Stage::InProgress), false), item(Some(Stage::InReview), true)].map(Some), &["assign", "status Doing", "status Review"])]
+    #[case::unknown_facts(&[item(Some(Stage::InReview), true), item(None, true)].map(Some), &["assign", "status Review"])]
+    #[case::unnamed_stage(&[item(Some(Stage::Done), true)].map(Some), &["assign"])]
+    #[case::released_without_a_pr(&[Some(item(Some(Stage::InProgress), false)), None], &["assign", "status Doing", "unassign", "status Todo"])]
+    #[case::released_with_a_pr(&[Some(item(Some(Stage::InReview), true)), None], &["assign", "status Review"])]
+    fn writes_only_what_changed(#[case] steps: &[Option<Wanted>], #[case] calls: &[&str]) {
+        let mut effects = Fake::default();
+
+        run(steps, &mut effects);
+
+        assert_eq!(effects.calls, calls);
+    }
+
+    #[test]
+    fn a_failed_write_waits_an_hour() {
+        let mut effects = Fake {
+            fail: true,
+            ..Fake::default()
+        };
+        let wanted = [item(Some(Stage::InProgress), false)];
+        let claimed = [claim(false)];
+
+        let first = advance(&wanted, &claimed, &Ledger::new(), 0, &mut effects);
+        let early = advance(&wanted, &claimed, &first, 3_599_999, &mut effects);
+        advance(&wanted, &claimed, &early, 3_600_000, &mut effects);
+
+        assert_eq!(effects.calls, ["assign", "assign"]);
+    }
+
+    #[test]
+    fn a_skipped_workspace_keeps_its_entry() {
+        let mut effects = Fake::default();
+        let held = run(&[Some(item(Some(Stage::InProgress), false))], &mut effects);
+
+        let next = advance(&[], &[claim(false)], &held, 0, &mut effects);
+
+        assert_eq!((next, effects.calls.len()), (held, 2));
+    }
+
+    #[rstest]
+    #[case::no_pr(json!({}), false, Some(Stage::InProgress))]
+    #[case::open(json!({"prsOpen": true}), true, Some(Stage::InReview))]
+    #[case::draft(json!({"prsOpen": true, "draftOnly": true}), true, Some(Stage::InProgress))]
+    #[case::merged(json!({"prsOpen": false, "merged": {"app": "abc"}}), true, Some(Stage::Done))]
+    #[case::unread(json!({"prsOpen": false}), true, None)]
+    fn the_stage_follows_the_pr_facts(
+        #[case] top: Value,
+        #[case] pr: bool,
+        #[case] stage: Option<Stage>,
     ) {
-        let ledger: Ledger = before
-            .into_iter()
-            .map(|held| ("w/app#7".to_owned(), held))
-            .collect();
-        let mut asked = 0_usize;
-
-        let next = advance(&[wanted_item()], &ledger, 1_000, |_| {
-            asked = asked.saturating_add(1);
-            answer
-        });
-
-        assert_eq!((asked, next.get("w/app#7")), (calls, Some(&after)));
+        assert_eq!(stage_of(Some(&top), "app", pr), stage);
     }
 
     #[test]
-    fn a_released_claim_is_forgotten() {
-        let ledger = Ledger::from([("w/app#7".to_owned(), entry(true, None))]);
-
-        assert_eq!(advance(&[], &ledger, 0, |_| None), Ledger::new());
-    }
-
-    #[test]
-    fn only_working_workspaces_claim() {
+    fn claims_say_which_workspaces_work() {
         let state = json!({"workspaces": {
-            "a": {"repos": {"app": {"branch": "7-fix"}, "lib": {}}},
+            "a": {"repos": {"app": {"branch": "7-fix", "pr": 3}, "lib": {}}},
             "b": {"admin": true, "repos": {"app": {"branch": "8-x"}}},
-            "c": {"review": {"pr": 1}, "repos": {"app": {"branch": "9-x"}}},
             "d": {"iceboxed": "2026-01-01", "repos": {"app": {"branch": "10-x"}}},
         }});
 
         let held: Vec<_> = claims(&state)
-            .map(|claim| (claim.ws, claim.branch))
+            .map(|(claim, working)| (claim.ws, claim.pr, working))
             .collect();
 
-        assert_eq!(held, [("a".to_owned(), "7-fix".to_owned())]);
+        assert_eq!(
+            held,
+            [
+                ("a".to_owned(), true, true),
+                ("b".to_owned(), false, false),
+                ("d".to_owned(), false, false)
+            ]
+        );
     }
 }

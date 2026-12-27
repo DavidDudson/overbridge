@@ -14,12 +14,14 @@ use ob_spawn::wait_within;
 use super::Refusal;
 use serde_json::{Value, json};
 
+mod board;
 mod facts;
 mod lifecycle;
 mod write;
 pub use facts::ItemFacts;
 pub(crate) use facts::facts;
 
+pub(super) use board::set_status;
 pub(super) use lifecycle::{
     add_comment, close_item, comment_item, find_by_body, is_done, parent_of, reopen_item,
 };
@@ -266,7 +268,7 @@ impl<'run> Provider<'run> {
     }
 
     /// `owner/repo`: the project itself, or the repo `gh` says the folder belongs to.
-    fn repo(&self) -> Result<String, Refusal> {
+    pub(crate) fn repo(&self) -> Result<String, Refusal> {
         if let Some(found) = self.repo.get() {
             return Ok(found.clone());
         }
