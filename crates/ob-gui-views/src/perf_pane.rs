@@ -675,8 +675,8 @@ impl PerfPane {
             PerfView::Errors => perf.errors.len(),
             PerfView::Usage => perf.usage.len(),
             PerfView::Sessions if self.by == SessionsBy::Repo => perf.repos.len(),
+            PerfView::Sessions => perf.workspaces.len(),
             PerfView::Dashboard
-            | PerfView::Sessions
             | PerfView::Machine
             | PerfView::Procs
             | PerfView::Checks
