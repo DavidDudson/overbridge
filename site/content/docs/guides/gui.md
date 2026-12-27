@@ -17,38 +17,13 @@ The default Nix package, Homebrew and the release archives do not include `ob-gu
 
 ## Screens
 
-The title bar lists the screens. A bare function key opens one.
-
-| Key | Screen | Shows |
-|---|---|---|
-| F1 | Orchestrator | the orchestrator's thread |
-| F2 | Fleet | your workspaces |
-| F3 | Reviews | your pull requests and reviews asked of you |
-| F4 | Work | tickets, as a list or graph |
-| F5 | Repos | each repo and its default branch CI |
-| F6 | Running | apps |
-| F7 | Checks | the check queue and call history |
-| F8 | Finished | removed workspaces and what became of each step |
-| F9 | Perf | timings, resources and failures |
+The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list or graph), Repos (each repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step) and Perf (timings, resources and failures). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. An entry that can't run says why.
 
 ## Panes
 
-| Key | Does |
-|---|---|
-| `Alt-1` to `Alt-9` | workspace by number |
-| `Alt-.`, `Alt-,` | next, previous workspace |
-| `Alt-]`, `Alt-[`, `Alt-X` | next, previous, close tab |
-| `Alt-W` | next waiting workspace |
-| `Alt-S` | agent or shell |
-| `Alt-D`, `Alt-Shift-D` | diff, full diff |
-| `Alt-A`, `Alt-Z` | agent side, maximize or restore a side |
-| `Alt-T`, `Alt-N` | top pane, turns drawer |
-| `Alt-L`, `Alt-P`, `Alt-R` | local review, proposals, requests |
-| `Alt-Escape` | from a terminal back to the list |
-
-In the workspace list, `enter` opens a workspace, `n` makes one, `o` opens it in the browser, `z` iceboxes or thaws it and `R` restarts its agent.
+Alt chords move between workspaces and tabs and show each side pane. [Panes and tabs](@/docs/reference/gui-keys.md#panes-and-tabs) lists them, and [Workspace list](@/docs/reference/gui-keys.md#workspace-list) has the list's own keys.
 
 ## Checks, Perf and Running
 

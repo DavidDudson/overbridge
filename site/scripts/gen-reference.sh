@@ -5,6 +5,7 @@
 #   reference/configuration.md  docs/config-sections-reference.md
 #   reference/manual.md         docs/manual.md
 #   reference/keys.md           crates/ob-life/tests/fixtures/key-owners.json
+#   reference/gui-keys.md       crates/ob-gui/tests/fixtures/gui-keys.json
 #   reference/skills.md         the front matter of plugin*/skills/*/SKILL.md
 #   guides/stats-export.md      docs/stats-export.md
 #   changelog.md                the latest GitHub releases
@@ -91,6 +92,18 @@ head_of() { # title weight source
     pane("Pull Requests tab"; .owners.prs)
   ' "$root/crates/ob-life/tests/fixtures/key-owners.json"
 } > "$out/reference/keys.md"
+
+# GUI keys: the window's shortcuts sheet, from the data its test pins.
+{
+  head_of "GUI keys" 7 "crates/ob-gui/tests/fixtures/gui-keys.json"
+  printf 'The keys of the [native window](@/docs/guides/gui.md), as its `?` sheet lists them with the default leader, `Ctrl-Space`. `[keys] leader` in `repos.toml` changes it. The Work screen also lists the keys your config binds.\n\n'
+  jq -r '
+    def code: split(" ") | map("`" + gsub("\\|"; "\\|") + "`") | join(" ");
+    .[] |
+    "## \(.title)\n\n| key | does |\n|---|---|\n" +
+    (.rows | map("| \(.[0] | code) | \(.[1] | gsub("\\|"; "\\|")) |") | join("\n")) + "\n"
+  ' "$root/crates/ob-gui/tests/fixtures/gui-keys.json"
+} > "$out/reference/gui-keys.md"
 
 # Skills: each plugin's skills, named and described by their front matter.
 skill_rows() { # folder plugin-name

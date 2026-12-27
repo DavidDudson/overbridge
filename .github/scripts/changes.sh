@@ -24,6 +24,7 @@ while IFS= read -r p || [ -n "$p" ]; do
     docs/manual.md) rust=true site=true ;;
     docs/config-sections-reference.md|docs/stats-export.md) site=true ;;
     # Rust test data that generated docs pages are also built from.
+    crates/ob-gui/tests/fixtures/gui-keys.json) rust=true gui=true site=true ;;
     proto/native-tools.json|crates/ob-cli/tests/golden/help.txt|crates/ob-life/tests/fixtures/key-owners.json) rust=true site=true ;;
     # proto/ (fixtures) and the config schemas are Rust input.
     proto/*|config.schema.json|overbridge.schema.json|overbridge.example.yml|overbridge.yml) rust=true ;;

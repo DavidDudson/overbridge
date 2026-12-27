@@ -720,6 +720,26 @@ mod tests {
     }
 
     #[test]
+    fn the_sheet_is_the_one_the_docs_page_is_built_from() {
+        let sheet: Vec<_> = groups(Place::Window, Some("ctrl-space"))
+            .into_iter()
+            .map(|group| {
+                let rows: Vec<_> = group
+                    .rows
+                    .into_iter()
+                    .map(|row| serde_json::json!([row.keys, row.does]))
+                    .collect();
+                serde_json::json!({ "title": group.title, "rows": rows })
+            })
+            .collect();
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/gui-keys.json"))
+                .expect("the fixture is JSON");
+
+        assert_eq!(serde_json::Value::Array(sheet), fixture);
+    }
+
+    #[test]
     fn the_place_with_the_keyboard_leads_and_the_rest_keep_their_order() {
         let titles = |here| {
             groups(here, None)

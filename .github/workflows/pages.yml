@@ -10,6 +10,7 @@ on:
       - "site/**"
       - "crates/ob-cli/tests/golden/help.txt"
       - "crates/ob-life/tests/fixtures/key-owners.json"
+      - "crates/ob-gui/tests/fixtures/gui-keys.json"
       - "proto/native-tools.json"
       - "plugin/skills/**"
       - "plugin-review/skills/**"

@@ -12,6 +12,10 @@ weight = 2
 
 The [GUI](@/docs/guides/gui.md) has its own keys for these.
 
+## Review requests
+
+With `review-env.enabled: true` in the root `config.yml`, each pull request that asks you directly for review gets its own workspace. Its agent reviews and holds the findings, posting nothing. In the PRs tab, `v` reads them beside the diff, `P` picks which to post, `A` approves and `X` dismisses the request. See [review environments](@/docs/reference/manual.md#review-environments).
+
 ## Review feedback
 
 The [watch](@/docs/concepts/watch.md) brings a workspace back when a review bot comments, a conflict appears or CI fails. To act on feedback yourself, run `/pickup` in the workspace, or give it a pull request URL or number. It resolves bot threads only.
