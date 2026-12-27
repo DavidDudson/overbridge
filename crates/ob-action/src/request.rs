@@ -62,6 +62,8 @@ pub enum Action {
     ReviewToggle,
     ReviewSend,
     ReviewDismiss,
+    /// A question to the review workspace's agent about the change under review.
+    ReviewAsk,
     /// Records the rows a pane needs, then fits every panel height.
     FitHeights,
     /// Brings every tab's widths back to the layout.
@@ -77,7 +79,7 @@ pub enum Action {
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 48] = [
+const ALL: [Action; 49] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -117,6 +119,7 @@ const ALL: [Action; 48] = [
     Action::ReviewToggle,
     Action::ReviewSend,
     Action::ReviewDismiss,
+    Action::ReviewAsk,
     Action::FitHeights,
     Action::FitWidths,
     Action::DiffPanelClose,
@@ -177,6 +180,7 @@ impl Action {
             Self::ReviewToggle => "review-toggle",
             Self::ReviewSend => "review-send",
             Self::ReviewDismiss => "review-dismiss",
+            Self::ReviewAsk => "review-ask",
             Self::FitHeights => "fit-heights",
             Self::FitWidths => "fit-widths",
             Self::DiffPanelClose => "diff-panel-close",
@@ -213,6 +217,7 @@ impl Action {
                 | Self::ReviewToggle
                 | Self::ReviewSend
                 | Self::ReviewDismiss
+                | Self::ReviewAsk
         )
     }
 }
@@ -556,6 +561,7 @@ fn top_args(
         | Action::ReviewToggle
         | Action::ReviewSend
         | Action::ReviewDismiss
+        | Action::ReviewAsk
         | Action::FitHeights
         | Action::FitWidths
         | Action::DiffPanelClose
@@ -586,6 +592,22 @@ fn review_toggle_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Resu
 fn review_dismiss_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(args, &["workspace"])?;
     line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    Ok(())
+}
+
+fn review_ask_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "question", "file", "line"])?;
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+    if args.contains_key("file") {
+        line.extend(["--file".to_owned(), free_text(args, "file")?.to_owned()]);
+    }
+    if let Some(at) = args.get("line") {
+        let Some(at) = at.as_u64() else {
+            return Err(refused(400, "args.line must be a whole number".to_owned()));
+        };
+        line.extend(["--line".to_owned(), at.to_string()]);
+    }
+    line.extend(["--".to_owned(), free_text(args, "question")?.to_owned()]);
     Ok(())
 }
 
@@ -835,6 +857,7 @@ fn command_words(action: Action) -> Vec<String> {
         Action::ReviewToggle => vec!["review".to_owned(), "toggle".to_owned()],
         Action::ReviewSend => vec!["review".to_owned()],
         Action::ReviewDismiss => vec!["review".to_owned(), "dismiss".to_owned()],
+        Action::ReviewAsk => vec!["review".to_owned(), "ask".to_owned()],
         Action::FitHeights => vec!["layout".to_owned(), "fit".to_owned()],
         Action::FitWidths => vec!["widths".to_owned()],
         Action::DiffPanelClose | Action::DiffPanelTouch => panel_command(action),
@@ -942,6 +965,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ReviewToggle => review_toggle_args(args, &mut line)?,
         Action::ReviewSend => review_send_args(args, &mut line)?,
         Action::ReviewDismiss => review_dismiss_args(args, &mut line)?,
+        Action::ReviewAsk => review_ask_args(args, &mut line)?,
         Action::CiRerun => ci_rerun_args(args, &mut line)?,
         Action::Icebox => {
             only(args, &["workspace", "prune", "dropWorktree"])?;
@@ -1322,6 +1346,8 @@ mod tests {
     #[case("review-dismiss", json!({"workspace": "w1"}), &["review", "dismiss", "--ws", "w1"])]
     #[case("review-toggle", json!({"workspace": "w1", "id": "3", "keep": false, "at": "2026-12-01T10:00:00Z"}), &["review", "toggle", "3", "--drop", "--ws", "w1", "--at", "2026-12-01T10:00:00Z"])]
     #[case("review-toggle", json!({"workspace": "w1", "id": "all", "keep": true, "at": "2026-12-01T10:00:00Z"}), &["review", "toggle", "all", "--keep", "--ws", "w1", "--at", "2026-12-01T10:00:00Z"])]
+    #[case("review-ask", json!({"workspace": "w1", "question": "-why?"}), &["review", "ask", "--ws", "w1", "--", "-why?"])]
+    #[case("review-ask", json!({"workspace": "w1", "question": "why", "file": "a b.rs", "line": 3}), &["review", "ask", "--ws", "w1", "--file", "a b.rs", "--line", "3", "--", "why"])]
     #[case("fit-heights", json!({"pane": "%7", "rows": 12}), &["layout", "fit", "%7", "12"])]
     #[case("fit-widths", json!({}), &["widths"])]
     #[case("check-move", json!({"id": "000000000000001-2.json", "to": "top"}), &["check-queue", "move", "000000000000001-2.json", "top"])]
@@ -1410,6 +1436,8 @@ mod tests {
     #[case("fit-heights", json!({"pane": "%7", "rows": "3"}), 400)]
     #[case("fit-widths", json!({"rows": 3}), 400)]
     #[case("diff-panel-close", json!({"workspace": "-x"}), 400)]
+    #[case("review-ask", json!({"workspace": "w1", "question": " "}), 400)]
+    #[case("review-ask", json!({"workspace": "w1", "question": "why", "line": "3"}), 400)]
     #[case("review-toggle", json!({"workspace": "w1", "id": "1", "at": "t"}), 400)]
     #[case("review-send", json!({"workspace": "w1", "event": "merge", "at": "t"}), 400)]
     #[case("review-send", json!({"workspace": "w1", "event": "comment"}), 400)]

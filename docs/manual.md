@@ -513,6 +513,7 @@ Skills call commands for the panel's deterministic parts and keep only the judge
   - whether this tree was `alreadyReviewed`
   - the panel (`review.personas`, `review.exclude` and guards applied; unmatched names are errors). `judge` personas still decide from the hunks whether they have work.
   - `size`, the changed lines; its `split` is true from 400 lines, where proposing a stack split is worthwhile
+- `overbridge review ask --ws <ws> [--file <path>] [--line <n>] -- <question>` asks a review workspace's agent about the change. Only you can run it: the window's "Ask about this change" box does. It refuses an iceboxed workspace. The agent answers with `overbridge review answer <id> --body <text>`, and the Reviews screen shows the answer beside the diff. The 20 newest questions of a workspace are kept in `<meta>/review-asks/<ws>.json`.
 - `overbridge review coderabbit <dir>` runs `coderabbit review --agent` over the diff `review plan` scoped: the branch's commits since the merge base (`--committed --base-commit`), or the working tree if nothing is committed.
   - It needs CodeRabbit CLI 0.9 or later; install with `curl -fsSL https://cli.coderabbit.ai/install.sh | sh` or `brew install coderabbit`, then `coderabbit auth login`. overbridge does not install it; without it, the reviewer shows a skip.
   - It blocks until the review ends or `review.coderabbit.timeout-seconds` (default 300: the panel never waits long on an advisory reviewer), so `mob-review` starts it in the same message as the personas.

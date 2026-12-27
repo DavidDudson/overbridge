@@ -2803,6 +2803,30 @@
             }
           },
           {
+            "name": "review_answer",
+            "description": "Answer the user's question about the change under review.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The question's number, from the inbox message [string, e.g. \"123\"]"
+                },
+                "body": {
+                  "type": "string",
+                  "description": "The answer, in a few plain sentences [string, e.g. \"The server names how long to wait.\"]"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "gh_issues",
             "description": "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live.",
             "inputSchema": {

@@ -12,6 +12,7 @@ const SHIP_REQUEST: &str = "ship-request";
 const PROPOSAL_DECIDE: &str = "proposal-decide";
 const REVIEW_APPROVE: &str = "review-approve";
 const REVIEW_TOGGLE: &str = "review-toggle";
+const REVIEW_ASK: &str = "review-ask";
 const REVIEW_SEND: &str = "review-send";
 const REVIEW_DISMISS: &str = "review-dismiss";
 
@@ -192,6 +193,28 @@ pub fn review_send_call(workspace: &str, event: &str, at: &str, force: bool) -> 
             ("force", force.into()),
         ],
     )
+}
+
+/// A question to the agent of review workspace `workspace`, with the file and line in view.
+#[must_use]
+pub fn review_ask_call(
+    workspace: &str,
+    question: &str,
+    place: Option<(&str, Option<u64>)>,
+) -> ActionCall {
+    let mut call = ActionCall::new(
+        REVIEW_ASK,
+        [
+            ("workspace", workspace.into()),
+            ("question", question.into()),
+        ],
+    );
+    if let Some((file, line)) = place {
+        call.args.insert("file".to_owned(), file.into());
+        call.args
+            .extend(line.map(|line| ("line".to_owned(), line.into())));
+    }
+    call
 }
 
 #[must_use]

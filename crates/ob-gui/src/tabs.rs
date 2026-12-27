@@ -350,6 +350,10 @@ impl Tabs {
         &mut self.held
     }
 
+    pub(crate) const fn asking(&self) -> bool {
+        self.held.asking()
+    }
+
     pub(crate) const fn prs(&self) -> &PrsPane {
         &self.prs
     }

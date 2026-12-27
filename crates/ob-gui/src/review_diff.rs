@@ -320,6 +320,25 @@ impl ReviewDiff {
         }
     }
 
+    /// The file and line under the diff's cursor, with the PR named when the change has several.
+    pub(crate) fn place(&self) -> Option<(String, Option<u64>)> {
+        let state = self.pane.as_ref()?.state();
+        let (file, line) = state.cursor_target()?;
+        let path = &state.files().get(file)?.path;
+        let mut left = file;
+        let section = self.sections.iter().find(|(_, _, files)| {
+            let here = left < *files;
+            left = left.saturating_sub(*files);
+            here
+        });
+        let named = section.filter(|_| self.targets.len() > 1).map_or_else(
+            || path.clone(),
+            |(repo, number, _)| format!("{repo}#{number} {path}"),
+        );
+
+        Some((named, line.and_then(|line| u64::try_from(line).ok())))
+    }
+
     pub(crate) const fn pane(&mut self) -> Option<&mut DiffPane> {
         self.pane.as_mut()
     }
@@ -725,6 +744,25 @@ mod tests {
             (
                 Some("/view/pr-diff?repo=acme/api&number=1&since=ab12"),
                 Some("/view/pr-diff?repo=acme/api&number=1")
+            )
+        );
+    }
+
+    #[test]
+    fn the_place_names_the_file_under_the_cursor_and_its_pr_in_a_change() {
+        let mut one = ReviewDiff::default();
+        shown(&mut one, vec![target("acme/api", 1, 1)]);
+        let mut two = ReviewDiff::default();
+        shown(
+            &mut two,
+            vec![target("acme/api", 1, 1), target("acme/web", 3, 2)],
+        );
+
+        assert_eq!(
+            (one.place(), two.place().map(|(file, _)| file)),
+            (
+                Some(("a.rs".to_owned(), None)),
+                Some("acme/api#1 a.rs".to_owned())
             )
         );
     }

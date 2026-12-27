@@ -1037,6 +1037,11 @@ fn a_review_workspace_reads_its_held_findings_and_the_listed_base() -> Res {
     )?;
     put(
         meta,
+        "review-asks/app-review-7.json",
+        &json!({"asks": field(&input, "asks")?}),
+    )?;
+    put(
+        meta,
         "prlist-reviews.json",
         &json!({"at": field(listed, "at")?, "rows": [
             {"repo": "Acme/App", "number": 7, "head": field(listed, "head")?, "base": field(listed, "base")?}
