@@ -100,11 +100,13 @@ impl ChecksCache {
             .get(&key)
             .cloned()
             .unwrap_or_default();
+        // every stamp before the first read: that read catches the database up for all workspaces,
+        // so a line written after it must still look new next time
+        let stamps: Vec<Stamp> = names.iter().map(|ws| stamp(meta, ws)).collect();
         let next: Vec<(String, (Stamp, Rows))> = names
             .into_iter()
-            .map(|ws| {
-                // stamped before the read, so a line written during it is read next time
-                let at = stamp(meta, &ws);
+            .zip(stamps)
+            .map(|(ws, at)| {
                 let rows = held
                     .get(&ws)
                     .filter(|(held_at, _)| *held_at == at)

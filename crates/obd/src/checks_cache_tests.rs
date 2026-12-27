@@ -145,6 +145,34 @@ fn only_a_workspace_whose_log_changed_is_read_again() {
 }
 
 #[test]
+fn a_line_written_during_another_workspaces_read_is_read_next_time() {
+    let root = tempfile::tempdir().unwrap();
+    let meta = root.path();
+    let cache = ChecksCache::default();
+    append_to(meta, "ws1", "a", NOW);
+    append_to(meta, "ws2", "b", NOW);
+    let read = |appending: bool| {
+        let mut read = Vec::new();
+        cache.rows(
+            (Shown::Bash, HOUR),
+            meta,
+            ["ws1", "ws2"].map(str::to_owned).to_vec(),
+            |ws| {
+                if appending && ws == "ws1" {
+                    append_to(meta, "ws2", "c", NOW);
+                }
+                read.push(ws.to_owned());
+                Rows::Calls(Vec::new().into())
+            },
+        );
+        read
+    };
+    read(true);
+
+    assert_eq!(read(false), ["ws2"]);
+}
+
+#[test]
 fn the_database_serves_the_window() {
     let root = tempfile::tempdir().unwrap();
     let analytics = AnalyticsHandle::new(root.path());
