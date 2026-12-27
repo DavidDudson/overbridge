@@ -49,3 +49,4 @@ mod summary;
 pub mod time;
 mod usage_view;
 pub mod views;
+pub mod work_type;

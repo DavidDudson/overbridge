@@ -23,7 +23,12 @@ const TIMEOUT_KEYS: &[&str] = &[
     "query-seconds",
 ];
 
-const PERF_KEYS: &[&str] = &["idle-days", "live-export", "usage-interval-seconds"];
+const PERF_KEYS: &[&str] = &[
+    "idle-days",
+    "live-export",
+    "usage-interval-seconds",
+    "work-types",
+];
 
 const GH_BULK_KEYS: &[&str] = &[
     "enabled",
@@ -239,8 +244,33 @@ pub(super) fn parse_perf(pred: &mut Problems, raw: &Obj) -> Value {
             .unwrap_or(60)
             .into(),
     );
+    if let Some(types) = work_types(pred, perf) {
+        put(&mut out, "workTypes", types);
+    }
 
     out
+}
+
+/// `perf.work-types`: the item labels that name each work type.
+fn work_types(pred: &mut Problems, perf: &Obj) -> Option<Value> {
+    let Value::Object(types) = def(perf, "work-types")? else {
+        pred.add(
+            "perf.work-types",
+            "expected a mapping of work type to a list of labels",
+        );
+
+        return None;
+    };
+    let types = types
+        .keys()
+        .filter_map(|kind| {
+            let labels = pred.string_list(types, kind, "perf.work-types")?;
+
+            Some((kind.clone(), json!(labels)))
+        })
+        .collect::<Obj>();
+
+    Some(Value::Object(types))
 }
 
 pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {

@@ -74,6 +74,18 @@ pub(crate) struct Issue {
     pub state: String,
     pub url: String,
     pub pull: bool,
+    pub labels: Vec<String>,
+}
+
+/// The strings of a label list.
+fn names(labels: Option<&Value>) -> Vec<String> {
+    labels
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// What the item store says of one number.
@@ -120,6 +132,7 @@ pub(crate) fn item(shared: Shared<'_>, repo: &str, number: u64, fresh: bool) -> 
             state,
             url,
             pull: kind == "pr",
+            labels: names(held.and_then(|item| item.get("labels"))),
         }),
         _ => Item::Unread,
     }

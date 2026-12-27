@@ -64,6 +64,7 @@ pub fn block(
         item.status = Status::Pending;
         item.held = true;
         item.frozen = false;
+        item.waiting = false;
         item.blocks = item.blocks.saturating_add(1);
     }
     *armada = next;
