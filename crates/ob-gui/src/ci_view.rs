@@ -47,6 +47,21 @@ fn icon((drawn, token): (Lucide, Token), theme: &Theme) -> Icon {
         .text_color(paint(theme, Some(token)))
 }
 
+/// The mark in words, for its tooltip.
+pub(crate) fn words(mark: CiMark) -> String {
+    let state = match mark.state {
+        CiState::Running => "CI running",
+        CiState::Waiting => "waiting on checks",
+        CiState::Passed => "CI passed",
+        CiState::Failed => "CI failed",
+    };
+
+    mark.label().map_or_else(
+        || state.to_owned(),
+        |count| format!("{state}, {count} jobs done"),
+    )
+}
+
 pub(crate) fn mark(mark: CiMark, theme: &Theme) -> Div {
     let drawn = state_icon(mark.state);
 

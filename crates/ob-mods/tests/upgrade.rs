@@ -264,8 +264,18 @@ fn homebrew_upgrades_and_runs_the_linked_binary() {
     );
 }
 
+#[test]
+fn a_homebrew_head_install_fetches_head() {
+    let case = Case::new("Cellar/overbridge/HEAD-abc1234/libexec/ob");
+
+    lay_out(&case.at("opt/libexec"), "new");
+    let seen = case.upgrade(&[]);
+
+    assert_eq!(seen.ran[0], "brew upgrade --fetch-HEAD overbridge");
+}
+
 #[rstest]
-#[case::nix("/nix/store/abc-overbridge/bin/ob", &[], "nix flake update")]
+#[case::nix("/nix/store/abc-overbridge/bin/ob", &[], "nix profile upgrade overbridge")]
 #[case::npm("lib/node_modules/overbridge/ob", &[], "no longer published to npm")]
 #[case::source_build("target/release/ob", &[], "was not installed from a release")]
 #[case::homebrew_version("Cellar/overbridge/1.0.0/libexec/ob", &["2.0.0"], "only the latest")]

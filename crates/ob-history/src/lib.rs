@@ -5,6 +5,7 @@
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
+mod asked;
 mod asks;
 mod blocked;
 mod cache;
@@ -49,3 +50,4 @@ mod summary;
 pub mod time;
 mod usage_view;
 pub mod views;
+pub mod work_type;

@@ -147,3 +147,45 @@ fn the_export_matches_typescript(
     assert!(got == want, "{name}: byte difference");
     Ok(())
 }
+
+#[test]
+fn a_reused_check_exports_as_other_with_its_outcome() -> anyhow::Result<()> {
+    let all = vec![serde_json::from_value::<ob_history::record::Record>(
+        serde_json::json!({
+            "kind": "check-reuse", "at": NOW, "repo": "web", "command": "test",
+            "full": "test --token x", "cls": "test", "outcome": "replayed",
+        }),
+    )?];
+    let lines = export::build(&Input {
+        workspaces: vec![Workspace {
+            ws: "a",
+            all: &all,
+            links: None,
+            idle: export::idle_of(&all, None, NOW, 1.0, false),
+        }],
+        prices: None,
+        max_parallel: None,
+        now: NOW,
+        since: None,
+        generator: None,
+        full_commands: false,
+        usage: None,
+        errors: None,
+    });
+    let test = lines
+        .iter()
+        .find_map(|line| line.pointer("/results/tests/0"));
+
+    assert_eq!(
+        test.map(|test| (&test["status"], &test["extra"])),
+        Some((
+            &serde_json::json!("other"),
+            &serde_json::json!({
+                "cls": "test", "command": "test", "exit": 1, "outcome": "replayed",
+                "queue_ms": 0, "killed": false
+            })
+        ))
+    );
+
+    Ok(())
+}

@@ -17,6 +17,19 @@ open_enum! {
 }
 
 open_enum! {
+    /// Why a failed check failed. A category only, never output text.
+    FailReason {
+        Compile => "compile",
+        Test => "test",
+        Lint => "lint",
+        Budget => "budget",
+        Environment => "environment",
+        Empty => "empty",
+        Unknown => "unknown",
+    }
+}
+
+open_enum! {
     /// An audited privileged command.
     AuditAction {
         RepoUnlock => "repo-unlock",
@@ -90,6 +103,37 @@ pub struct NxStats {
     pub extra: Extra,
 }
 
+/// Test and lint counts a check's tool printed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckCounts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errors: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<u64>,
+    /// The duration the tool says it took.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_ms: Option<Number>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+open_enum! {
+    /// What asked `overbridge check` to run its command.
+    CheckRunMode {
+        Single => "single",
+        Changed => "changed",
+        PreCommit => "pre-commit",
+        GraphBuild => "graph-build",
+    }
+}
+
 /// One `overbridge check` run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -125,6 +169,44 @@ pub struct CheckRecord {
     pub peak_bytes: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_ms: Option<Number>,
+    /// Set on a run that failed; absent on a pass and on records from before reasons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<FailReason>,
+    /// How many tests failed, when the output said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_tests: Option<Number>,
+    /// The git tree of the worktree the command ran on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+    /// The folder of the worktree it ran in; none at the root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    /// The program and subcommand the check ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// Cargo packages, Nx projects or spec files it named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targets: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<CheckCounts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<CheckRunMode>,
+    /// Run by a holder after the asking call gave up waiting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detached: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The category of a turn that ended. A later line with the same `startedAt` replaces an earlier one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnRecord {
+    /// Epoch ms when the agent stopped.
+    pub at: u64,
+    /// Epoch ms when the turn started.
+    pub started_at: u64,
+    pub category: String,
     #[serde(flatten)]
     pub extra: Extra,
 }

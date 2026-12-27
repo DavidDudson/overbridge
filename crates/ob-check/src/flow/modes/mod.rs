@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use ob_cli::Env;
 use ob_git::{GitFailure, RepoSpec};
+use ob_proto::history::CheckRunMode;
 use serde_json::Value;
 
 use ob_checkq::run::system_clock_ms;
@@ -178,6 +179,7 @@ impl Steps for Plain<'_> {
             grep: None,
             force: self.at.force || stdout.is_some(),
             command: cmd.to_vec(),
+            mode: CheckRunMode::GraphBuild,
             ..self.at.clone()
         };
 

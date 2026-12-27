@@ -323,11 +323,6 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
         .and_then(Value::as_object);
     let mut names: Vec<&String> = all.map_or_else(Vec::new, js_key_order);
 
-    if names.is_empty() {
-        return Err(Failure::say(
-            "no workspaces yet. Create one with `overbridge new`",
-        ));
-    }
     names.sort_by(|left, right| ob_cli::natural::compare(left, right));
 
     let mut out = Vec::new();

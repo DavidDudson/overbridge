@@ -3,8 +3,10 @@
 use std::cmp::Ordering;
 
 mod filter;
+mod outcome;
 
 pub use filter::{CALL_KINDS, CHECK_KINDS, CallFilter, FilterKind, duration_text};
+pub use outcome::{Outcome, pass_pct};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {

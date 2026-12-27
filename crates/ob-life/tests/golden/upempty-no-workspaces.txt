@@ -1,5 +1,10 @@
-exit 1
-overbridge: no workspaces yet. Create one with `overbridge new`
+exit 0
+
 --- state
 {"version": 1, "workspaces": {}}
 --- scaffolded
+--- file .overbridge/launch.log
+<at> tmux ob-golden-none create pid=<pid> ppid=<ppid>
+--- file tmux.log
+has-session -t =ob-golden-none
+-f @ROOT@/.overbridge/tmux.conf start-server ; source-file @ROOT@/.overbridge/layout.tmux ; attach-session -t =ob-golden-none

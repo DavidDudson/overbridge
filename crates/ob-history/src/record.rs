@@ -258,13 +258,34 @@ pub struct Check {
     #[serde(rename = "limitS")]
     pub limit_s: Option<f64>,
     pub nx: Option<Nx>,
+    pub reason: Option<Box<str>>,
+    #[serde(rename = "failedTests")]
+    pub failed_tests: Option<u32>,
+    pub mode: Option<String>,
+    pub detached: Option<bool>,
+}
+
+/// The category of a turn that ended.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TurnCategory {
+    /// Epoch ms the turn ended.
+    pub at: f64,
+    #[serde(rename = "startedAt")]
+    pub started_at: f64,
+    pub category: String,
 }
 
 /// A check answered from the pass or failure store.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CheckReuse {
     pub at: f64,
+    #[serde(default)]
+    pub repo: String,
     pub command: String,
+    pub full: Option<String>,
+    pub group: Option<String>,
+    #[serde(default)]
+    pub cls: String,
     /// `reused` (a pass) or `replayed` (a failure).
     pub outcome: String,
 }
@@ -686,6 +707,8 @@ pub enum Record {
     Stage(Stage),
     #[serde(rename = "tasks")]
     Tasks(Tasks),
+    #[serde(rename = "turn")]
+    Turn(TurnCategory),
     #[serde(rename = "reclaim")]
     Reclaim(Box<Reclaim>),
     #[serde(rename = "denial")]
@@ -723,6 +746,7 @@ impl Record {
             Self::ReviewOutcome(row) => row.at,
             Self::Stage(row) => row.at,
             Self::Tasks(row) => row.at,
+            Self::Turn(row) => row.at,
             Self::Reclaim(row) => row.at,
             Self::Denial(row) => row.at,
             Self::Audit(row) | Self::Hook(row) => row.at,

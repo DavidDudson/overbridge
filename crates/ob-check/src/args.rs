@@ -53,11 +53,13 @@ pub struct Parsed {
     pub grep: Option<String>,
     /// Everything after the first `--`.
     pub command: Vec<String>,
+    pub mode: CheckRunMode,
 }
 
 pub use crate::args_error::{GrepError, USAGE};
 pub use ob_devshell::{CaptureError, Stop};
 use ob_devshell::{is_index, resolve};
+use ob_proto::history::CheckRunMode;
 
 #[path = "args_flags.rs"]
 mod flags;
@@ -220,6 +222,7 @@ pub fn parse(args: &[String]) -> Parse {
         tail,
         grep: flags.grep,
         command: command.to_vec(),
+        mode: CheckRunMode::Single,
     }))
 }
 
@@ -256,6 +259,7 @@ pub fn parse_shell(args: &[String]) -> Parse {
         tail: None,
         grep: None,
         command: command.to_vec(),
+        mode: CheckRunMode::Single,
     }))
 }
 

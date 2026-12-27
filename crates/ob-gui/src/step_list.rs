@@ -6,11 +6,13 @@ use gpui::{
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{size, space};
-use ob_gui_api::{StepCheck, StepList, StepMark, StepRow, Theme, Token};
+use ob_gui_api::{CiMark, StepCheck, StepList, StepMark, StepRow, Theme, Token};
 use ob_gui_views::CheckIcon;
 
 use crate::check_icon::check_icon;
+use crate::ci_view;
 use crate::lucide::Lucide;
+use crate::overlays::tooltip::Tooltip;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
@@ -141,7 +143,18 @@ fn checks(step: &StepRow, theme: &Theme) -> Option<Div> {
     })
 }
 
-fn row(step: &StepRow, theme: &Theme) -> impl IntoElement {
+fn ci_mark(step: &StepRow, ci: Option<CiMark>, theme: &Theme) -> Option<Tooltip> {
+    ci.filter(|_| step.ci).map(|mark| {
+        Tooltip::new(
+            "step-ci",
+            ci_view::words(mark),
+            ci_view::mark(mark, theme),
+            theme,
+        )
+    })
+}
+
+fn row(step: &StepRow, ci: Option<CiMark>, theme: &Theme) -> impl IntoElement {
     div()
         .flex()
         .items_center()
@@ -154,6 +167,7 @@ fn row(step: &StepRow, theme: &Theme) -> impl IntoElement {
                 .child(step.label.clone()),
         )
         .children(checks(step, theme))
+        .children(ci_mark(step, ci, theme))
         .child(
             div()
                 .flex_1()
@@ -168,12 +182,12 @@ fn row(step: &StepRow, theme: &Theme) -> impl IntoElement {
         )
 }
 
-/// Every step on its own line.
-pub(crate) fn rows(steps: &StepList, theme: &Theme) -> Div {
+/// Every step on its own line; `ci` is drawn on the CI step.
+pub(crate) fn rows(steps: &StepList, ci: Option<CiMark>, theme: &Theme) -> Div {
     div()
         .flex()
         .flex_col()
-        .children(steps.rows.iter().map(|step| row(step, theme)))
+        .children(steps.rows.iter().map(|step| row(step, ci, theme)))
 }
 
 #[cfg(test)]

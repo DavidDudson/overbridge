@@ -245,6 +245,59 @@ impl Provider<'_> {
         }
     }
 
+    /// Add `login` to the open GitHub issue `id` unless they hold it; whether this call added them.
+    /// The issue's `assignees` and `state`.
+    fn read_issue(&self, id: &str) -> Result<serde_json::Value, Refusal> {
+        let number = self.normalize(id);
+        let repo = self.repo()?;
+        let what = format!("github: reading #{number} failed");
+        let said = self.cli.run(
+            "gh",
+            &[
+                "issue",
+                "view",
+                &number,
+                "-R",
+                &repo,
+                "--json",
+                "assignees,state",
+            ],
+        );
+
+        serde_json::from_str(&said.stdout)
+            .ok()
+            .filter(|_| said.ok)
+            .ok_or(Refusal(what))
+    }
+
+    pub(crate) fn is_open(&self, id: &str) -> Result<bool, Refusal> {
+        let issue = self.read_issue(id)?;
+
+        Ok(issue.get("state").and_then(serde_json::Value::as_str) == Some("OPEN"))
+    }
+
+    pub(crate) fn assign_issue(&self, id: &str, login: &str) -> Result<bool, Refusal> {
+        let issue = self.read_issue(id)?;
+        let held = issue
+            .get("assignees")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|who| who.get("login")?.as_str())
+            .any(|name| name.eq_ignore_ascii_case(login));
+        let open = issue.get("state").and_then(serde_json::Value::as_str) == Some("OPEN");
+
+        if held || !open {
+            return Ok(false);
+        }
+        let edit = Edit {
+            add_assignees: vec!["@me".to_owned()],
+            ..Edit::default()
+        };
+
+        self.edit_issue(id, &edit).map(|()| true)
+    }
+
     fn edit_issue(&self, id: &str, edit: &Edit) -> Result<(), Refusal> {
         let number = self.normalize(id);
         let repo = self.repo()?;

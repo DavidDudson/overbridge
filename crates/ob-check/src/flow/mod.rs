@@ -53,7 +53,7 @@ use crate::progress_facts::{self, check_key};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, workspace_class};
 use nested::run_nested;
-use ob_proto::history::ReuseOutcome;
+use ob_proto::history::{CheckRunMode, ReuseOutcome};
 use ob_proto::state::Task;
 use ob_shellview::redact_command;
 use session::queued;
@@ -854,6 +854,16 @@ struct Ctx<'a> {
     wait_seconds: u64,
     /// The stamp of the worktree now.
     current: &'a dyn Fn() -> Option<String>,
+}
+
+impl Ctx<'_> {
+    /// A detached holder reruns a plain `check`, so its stamp carries what really asked.
+    fn run_mode(&self) -> CheckRunMode {
+        self.hold
+            .and_then(|held| held.mode.clone())
+            .and_then(|text| serde_json::from_value(Value::String(text)).ok())
+            .unwrap_or_else(|| self.parsed.mode.clone())
+    }
 }
 
 const fn has_view(pred: &Parsed) -> bool {

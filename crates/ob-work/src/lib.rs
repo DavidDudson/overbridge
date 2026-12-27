@@ -78,7 +78,7 @@ mod worklist_facts;
 
 pub use ci::failed_log;
 pub use decorators_list::decorate_list;
-pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
+pub use item::{ItemFacts, ItemNames, NameFault, TrackerWrite, branch_stamp, sync_tracker};
 pub use pr_thread::proposed::{QuotedThread, post_reply, reply_quote};
 pub use prs_triage::{Claim as PrClaim, claims_of as pr_claims};
 pub use silence::{silenced_among, toggle_url};
