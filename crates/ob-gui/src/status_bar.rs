@@ -274,7 +274,7 @@ fn tip_body(lines: &[TipLine], theme: &Theme) -> Div {
                     .text_color(paint(theme, Some(Token::InkMuted)))
                     .child(SharedString::from(text.clone())),
                 TipLine::Check { icon, token, text } => row(space::S6)
-                    .child(check_icon::drawn(*icon, *token, theme))
+                    .child(check_icon::drawn(*icon, size::CHECK_ICON, *token, theme))
                     .child(SharedString::from(text.clone())),
             }
         }))

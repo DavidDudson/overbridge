@@ -12,6 +12,8 @@ pub enum CheckKind {
     GraphBuild,
     PreCommit,
     Assertions,
+    /// Too broad to run.
+    Refused,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +165,12 @@ fn scope_of(words: &[&str]) -> CheckScope {
 }
 
 impl CheckIcon {
+    /// Nothing was checked, so it has no scope.
+    pub const REFUSED: Self = Self {
+        kind: CheckKind::Refused,
+        scope: CheckScope::Unknown,
+    };
+
     #[must_use]
     pub fn of(command: &str) -> Self {
         let words = words(command);
@@ -204,6 +212,7 @@ impl CheckIcon {
     #[must_use]
     pub fn words(self) -> String {
         let kind = match self.kind {
+            CheckKind::Refused => return "Refused: too broad to run".to_owned(),
             CheckKind::Test => "Test",
             CheckKind::Lint => "Lint",
             CheckKind::Typecheck => "Typecheck",
@@ -248,6 +257,11 @@ mod tests {
             let scope = CheckScope::Unknown;
             assert_eq!(CheckIcon::of_job(name), CheckIcon { kind, scope }, "{name}");
         }
+    }
+
+    #[test]
+    fn a_refused_run_says_only_why_nothing_was_checked() {
+        assert_eq!(CheckIcon::REFUSED.words(), "Refused: too broad to run");
     }
 
     #[test]

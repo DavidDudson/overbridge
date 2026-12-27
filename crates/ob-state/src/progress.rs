@@ -4,7 +4,7 @@
 //! facts; [`progress_of`] turns them into cells, the current stage and a line of text; [`bar`]
 //! draws the cells.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::value::{Error, StrDeserializer};
 use serde::{Deserialize, Serialize};
@@ -869,6 +869,38 @@ fn when(cell: Cell, want: Cell, text: &str) -> String {
     } else {
         String::new()
     }
+}
+
+/// A recorded check command and whether its last outcome stands as a pass.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalCheck {
+    pub command: String,
+    pub passed: bool,
+}
+
+/// Every recorded command, the failing ones first. A command that fails in any repo is failed. A failure a later run
+/// covers is left out, since that command itself never passed.
+pub(crate) fn recorded_checks(local: &LocalFacts) -> Vec<LocalCheck> {
+    let failing: BTreeSet<&str> = failing_groups(local).into_iter().collect();
+    let commands: BTreeMap<&str, bool> = local
+        .checks
+        .iter()
+        .filter(|(key, outcome)| failing.contains(key.as_str()) || outcome.ok_at > outcome.fail_at)
+        .fold(BTreeMap::new(), |mut commands, (key, _)| {
+            let command = key.split_once('\t').map_or(key.as_str(), |(_, rest)| rest);
+            let passed = commands.entry(command).or_insert(true);
+            *passed &= !failing.contains(key.as_str());
+            commands
+        });
+    let mut checks: Vec<LocalCheck> = commands
+        .into_iter()
+        .map(|(command, passed)| LocalCheck {
+            command: command.to_owned(),
+            passed,
+        })
+        .collect();
+    checks.sort_by_key(|check| check.passed);
+    checks
 }
 
 pub(crate) fn check_fix_detail(local: &LocalFacts) -> String {

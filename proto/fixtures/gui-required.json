@@ -168,6 +168,7 @@
   "StateLine": ["class", "color", "glyph", "key", "text"],
   "StatePending": ["count", "kind", "since"],
   "StateProgress": ["bar", "cells", "closed", "current", "mergeable", "text"],
+  "StepCheck": ["command", "passed"],
   "StateStep": ["key", "label", "state"],
   "StateSteps": ["done", "headline", "list", "total"],
   "Stats": ["at", "findings", "idle", "idleDays"],

@@ -488,6 +488,7 @@ fn an_unsettled_step_says_what_is_left_of_it() {
     let notes = StepNotes {
         failing_checks: "lint".to_owned(),
         open_findings: 2,
+        ..StepNotes::default()
     };
     let facts = StepFacts {
         notes,

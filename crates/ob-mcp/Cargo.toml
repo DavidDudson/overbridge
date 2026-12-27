@@ -28,6 +28,7 @@ ob-job = { path = "../ob-job" }
 ob-localreview = { path = "../ob-localreview" }
 ob-proto = { path = "../ob-proto" }
 ob-view = { path = "../ob-view" }
+ob-proc = { path = "../ob-proc" }
 ob-recommend = { path = "../ob-recommend" }
 ob-spawn = { path = "../ob-spawn" }
 ob-units = { path = "../ob-units" }

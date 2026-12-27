@@ -533,6 +533,42 @@ fn check_case(name: &str) -> Res<()> {
 }
 
 #[rstest::rstest]
+#[case::gui("guirun", "gui", 1)]
+#[case::up("upguirun", "up", 1)]
+#[case::disabled("guioff", "gui", 0)]
+fn the_step_before_the_window_runs_only_when_one_opens(
+    #[case] variant: &str,
+    #[case] command: &str,
+    #[case] runs: u32,
+) -> Res<()> {
+    let world = world(variant)?;
+    let home = world.root.join("home").to_string_lossy().into_owned();
+    let path = format!(
+        "{}:{}",
+        world.root.join("bin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let ran = std::cell::Cell::new(0_u32);
+    let count = || ran.set(ran.get().saturating_add(1));
+
+    drive_with(
+        &world,
+        None,
+        &[command.to_owned()],
+        &Client::new(NoTmux, Options::default()),
+        Opts {
+            extra: &[("HOME", &home), ("PATH", &path)],
+            before_window: Some(&count),
+            ..Opts::default()
+        },
+    )?;
+
+    assert_eq!(ran.get(), runs);
+
+    Ok(())
+}
+
+#[rstest::rstest]
 fn every_case_prints_and_writes_what_the_golden_says(
     #[files("tests/golden/*.txt")]
     #[exclude("cases\\.txt$")]

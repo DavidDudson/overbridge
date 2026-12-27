@@ -5898,6 +5898,7 @@ dependencies = [
  "ob-history-native",
  "ob-job",
  "ob-localreview",
+ "ob-proc",
  "ob-proto",
  "ob-recommend",
  "ob-spawn",

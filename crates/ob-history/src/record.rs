@@ -262,6 +262,9 @@ pub struct Check {
     pub nx: Option<Nx>,
     /// Which classifier set `cls`; a record without it is classified from `full` as it is read.
     pub classifier: Option<u8>,
+    pub reason: Option<Box<str>>,
+    #[serde(rename = "failedTests")]
+    pub failed_tests: Option<u32>,
 }
 
 /// How many distinct commands [`class_of`] keeps before starting over.

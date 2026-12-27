@@ -17,6 +17,8 @@ use ob_shellview::{CheckKind, check_kind, redact_command};
 use regress::Regex;
 use serde_json::{Map, Number, Value};
 
+use crate::reason::Failure;
+
 /// A history file is cut to its newest half past this many bytes.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -241,6 +243,8 @@ pub enum Ended {
         nx: Option<Box<NxStats>>,
         /// The time limit the run had, in seconds.
         limit_seconds: Option<u64>,
+        /// Why it failed; none for a pass, a timeout or a queue give-up.
+        failure: Option<Failure>,
     },
     /// Someone stopped it.
     Killed,
@@ -292,13 +296,18 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
             WaitCause::Overhead
         },
     );
-    let (nx, limit_s, killed) = match &run.ended {
-        Ended::Exited { nx, limit_seconds } => (
+    let (nx, limit_s, killed, failure) = match &run.ended {
+        Ended::Exited {
+            nx,
+            limit_seconds,
+            failure,
+        } => (
             nx.as_deref().cloned(),
             limit_seconds.map(Number::from),
             None,
+            failure.clone(),
         ),
-        Ended::Killed => (None, None, Some(true)),
+        Ended::Killed => (None, None, Some(true), None),
     };
 
     CheckRecord {
@@ -323,11 +332,16 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         nx,
         peak_bytes: run.usage.map(|used| Number::from(used.peak_bytes)),
         cpu_ms: run.usage.map(|used| Number::from(used.cpu_ms)),
+        failed_tests: failure
+            .as_ref()
+            .and_then(|found| found.failed_tests)
+            .map(Number::from),
+        reason: failure.map(|found| found.reason),
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 18] = [
+const RECORD_ORDER: [&str; 20] = [
     "kind",
     "at",
     "repo",
@@ -346,6 +360,8 @@ const RECORD_ORDER: [&str; 18] = [
     "heavy",
     "peakBytes",
     "cpuMs",
+    "reason",
+    "failedTests",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {
