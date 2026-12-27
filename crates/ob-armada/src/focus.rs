@@ -27,7 +27,7 @@ pub fn chain(armada: &Armada) -> BTreeSet<String> {
     seen
 }
 
-/// Why nothing in the chain can move: the stalled and blocked items. `None` while any can, or with no focus.
+/// Why nothing in the chain can move: the stalled, blocked and waiting items. `None` while any can, or with no focus.
 #[must_use]
 pub fn stuck(armada: &Armada, limits: Limits<'_>) -> Option<Vec<String>> {
     let chain = chain(armada);
@@ -39,7 +39,7 @@ pub fn stuck(armada: &Armada, limits: Limits<'_>) -> Option<Vec<String>> {
     };
     // a start backing off, or with no free slot, still moves
     let moves = |item: &Item| match item.status {
-        Status::Running | Status::PrOpen => true,
+        Status::Running | Status::PrOpen => !item.waiting,
         Status::Pending => ground(armada, item, limits) != Ground::Blocked,
         Status::Merged | Status::Dropped | Status::Stalled => false,
     };
@@ -53,6 +53,7 @@ pub fn stuck(armada: &Armada, limits: Limits<'_>) -> Option<Vec<String>> {
             .filter_map(|item| match (item.status, item.held) {
                 (Status::Stalled, _) => Some(format!("{} stalled", item.key())),
                 (_, true) => Some(format!("{} blocked", item.key())),
+                (_, false) if item.waiting => Some(format!("{} waiting", item.key())),
                 (_, false) => None,
             })
             .collect(),
@@ -117,6 +118,29 @@ mod tests {
         assert_eq!(
             got,
             want.map(|why| why.into_iter().map(str::to_owned).collect())
+        );
+    }
+
+    #[rstest]
+    #[case::its_agent(Status::Running)]
+    #[case::its_pr_workspace(Status::PrOpen)]
+    fn a_chain_waiting_on_a_person_is_stuck(#[case] status: Status) {
+        let repo = |_: &str| (Stacking::Off, 0);
+        let limits = Limits {
+            max_parallel: 4,
+            open: usize::MAX,
+            now_ms: 0,
+            repo: &repo,
+        };
+        let mut fleet = focused("3", &[("1", status)]);
+
+        if let Some(item) = fleet.item_mut("app#1") {
+            item.waiting = true;
+        }
+
+        assert_eq!(
+            stuck(&fleet, limits),
+            Some(vec!["app#1 waiting".to_owned()])
         );
     }
 }

@@ -31,6 +31,8 @@ pub enum Fact {
     WorkspaceGone,
     /// Whether the workspace of a held item is iceboxed.
     Iceboxed(bool),
+    /// Whether the workspace of an item not held waits on the user or is iceboxed.
+    Waiting(bool),
 }
 
 /// Apply `facts`, keyed by item: a line for each item that changed status.
@@ -128,7 +130,9 @@ fn apply(item: &mut Item, fact: &Fact) {
                 settle(item, Status::Running);
             }
         }
+        Fact::Waiting(waiting) => item.waiting = *waiting,
         Fact::WorkspaceGone => {
+            item.waiting = false;
             if item.status == Status::Running || item.held {
                 item.held = false;
                 item.workspace = None;

@@ -148,6 +148,40 @@ fn a_focus_holds_other_items_until_cleared() -> Res<()> {
 }
 
 #[test]
+fn a_focus_whose_agent_asks_is_reported_stuck() -> Res<()> {
+    let server = Server::start("armada-asks");
+    let world = fixture()?;
+    std::fs::write(world.root.join("as-w1"), "")?;
+    std::fs::write(
+        world.root.join("list.json"),
+        r#"{"repo":"app","items":[{"id":5},{"id":6}]}"#,
+    )?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(
+        &world,
+        &server,
+        &["create", "epic", "--file", &list, "--focus", "5"],
+    )?;
+    run(&world, &server, &["tick", "epic"])?;
+    std::fs::create_dir_all(world.root.join(".overbridge/agent"))?;
+    std::fs::write(
+        world.root.join(".overbridge/agent/w1.json"),
+        r#"{"state":"waiting"}"#,
+    )?;
+
+    run(&world, &server, &["tick", "epic"])?;
+
+    let status = run(&world, &server, &["status", "epic"])?;
+    assert!(
+        status.out.contains("focus stuck (app#5 waiting)"),
+        "{}",
+        status.out
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
     let server = Server::start("armada-blocked");
     let world = fixture()?;

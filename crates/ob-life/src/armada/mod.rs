@@ -446,6 +446,7 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
                 item.merged_into = None;
                 item.held = false;
                 item.frozen = false;
+                item.waiting = false;
                 item.linked = Linked::Untried;
 
                 Ok(format!("{key} is pending again"))

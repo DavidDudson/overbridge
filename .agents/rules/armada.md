@@ -10,7 +10,7 @@ paths:
 - Keep every scheduling rule pure in `ob-armada`. `ob-life/src/armada` only reads facts, runs the planned actions and records each as it is done.
 - Settle an item as merged only once its change is on the default branch (`ob-life/src/armada/landing.rs`), never on a `MERGED` state alone.
 - Make a repeated pass with unchanged facts do nothing.
-- While a focus has not landed, start and thaw only its chain (`ob-armada/src/focus.rs`); let other items fill slots only when nothing in the chain can move. Never stop a running workspace for it.
+- While a focus has not landed, start and thaw only its chain (`ob-armada/src/focus.rs`); let other items fill slots only when nothing in the chain can move: stalled, blocked, or its workspace waiting on the user or iceboxed. An open PR awaiting review still counts as moving. Never stop a running workspace for it.
 - Change an armada file only through `armada/store.rs`. Run one pass at a time, under `<meta>/armada/tick.lock`.
 - Start workspaces by running `overbridge start` as a child with `OVERBRIDGE_NAME` unset.
 - Retry a start that failed for a passing reason with backoff (`ob-armada/src/retry.rs`); stall only one that cannot pass.
