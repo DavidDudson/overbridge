@@ -65,6 +65,8 @@ pub(crate) struct Done {
     edit: Option<Edit>,
     decided: bool,
     note: Option<String>,
+    /// The workspace, id and revision of each decision obd did not take.
+    refused: Vec<Decision>,
     body: Result<String, FetchError>,
 }
 
@@ -72,7 +74,11 @@ impl Job {
     pub(crate) fn run(self) -> Done {
         let decided = !self.calls.is_empty();
         let call = self.calls.first().cloned();
-        let note = decided.then(|| post(&self.actions, &self.calls)).flatten();
+        let (note, refused) = if decided {
+            post(&self.actions, &self.calls)
+        } else {
+            (None, Vec::new())
+        };
         let body = self.daemon.as_ref().map_or_else(
             || Err(FetchError::Unavailable("no server socket".to_owned())),
             |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Proposals.path()),
@@ -87,6 +93,7 @@ impl Job {
             edit: self.edit.filter(|_| applied),
             decided,
             note,
+            refused,
             body,
         }
     }
@@ -106,23 +113,40 @@ fn no_longer_open(body: &str, call: &ActionCall) -> bool {
         })
 }
 
-fn post(actions: &Mutex<Actions>, calls: &[ActionCall]) -> Option<String> {
+type Decision = (String, u64, u64);
+
+fn decision_of(call: &ActionCall) -> Option<Decision> {
+    Some((
+        call.args.get("workspace")?.as_str()?.to_owned(),
+        call.args.get("id")?.as_u64()?,
+        call.args.get("rev")?.as_u64()?,
+    ))
+}
+
+fn post(actions: &Mutex<Actions>, calls: &[ActionCall]) -> (Option<String>, Vec<Decision>) {
     let Ok(mut actions) = actions.lock() else {
-        return Some("Actions unavailable: action state lock failed".to_owned());
+        return (
+            Some("Actions unavailable: action state lock failed".to_owned()),
+            calls.iter().filter_map(decision_of).collect(),
+        );
     };
     let many = calls.len() > 1;
-    let refused: Vec<String> = calls
+    let (whys, refused): (Vec<String>, Vec<Option<Decision>>) = calls
         .iter()
         .filter_map(|call| {
             let why = actions.post(call).err()?;
-            Some(match call.args.get("id") {
+            let why = match call.args.get("id") {
                 Some(id) if many => format!("Skipped #{id}: {why}"),
                 _ => why,
-            })
+            };
+            Some((why, decision_of(call)))
         })
-        .collect();
+        .unzip();
 
-    (!refused.is_empty()).then(|| refused.join("; "))
+    (
+        (!whys.is_empty()).then(|| whys.join("; ")),
+        refused.into_iter().flatten().collect(),
+    )
 }
 pub(crate) struct ProposalsHost {
     pane: ProposalsPane,
@@ -246,15 +270,12 @@ impl ProposalsHost {
     }
 
     pub(crate) fn finish(&mut self, done: Done) -> Option<Edit> {
-        let refused = done.decided && done.note.is_some();
         if done.decided {
             self.note = done.note;
         }
+        // Before the read, so line notes that did not arrive are counted if the read drops them.
+        self.pane.refused(&done.refused);
         self.apply(done.body);
-        // After the read, so the line notes of the decisions that did arrive are not counted as dropped.
-        if refused {
-            self.pane.refused();
-        }
 
         done.edit
     }

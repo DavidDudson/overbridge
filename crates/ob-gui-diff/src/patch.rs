@@ -33,6 +33,14 @@ impl PatchRefusal {
     }
 }
 
+impl std::fmt::Display for PatchRefusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.message())
+    }
+}
+
+impl std::error::Error for PatchRefusal {}
+
 /// `None` when [`patch_or_reason`] refuses.
 #[must_use]
 pub fn hunk_patch(file: &FileDiff, hunk: usize) -> Option<String> {

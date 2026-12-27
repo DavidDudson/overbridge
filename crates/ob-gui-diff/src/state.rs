@@ -67,7 +67,7 @@ enum On {
     Hunk(String, usize),
     Line(LineKind, String, usize),
     Thread(String, usize),
-    Item(String),
+    Item(String, u32),
     Note(usize),
     Risk(usize),
 }
@@ -218,7 +218,10 @@ impl DiffState {
                 let hunk = self.files.get(id.file)?.hunks.get(id.hunk)?;
                 On::Hunk(body_of(hunk), hunk.lines.first().map_or(0, |line| line.no))
             }
-            (Row::Item { file, item }, _) => On::Item(self.item(*file, *item)?.name.clone()),
+            (Row::Item { file, item }, _) => {
+                let found = self.item(*file, *item)?;
+                On::Item(found.name.clone(), found.start)
+            }
             (_, Anchor::Note(_, note)) => On::Note(note),
             (_, Anchor::Risk(_, risk)) => On::Risk(risk),
             _ => On::File,
@@ -248,7 +251,7 @@ impl DiffState {
             | On::Hidden
             | On::Hunk(..)
             | On::Line(..)
-            | On::Item(_)
+            | On::Item(..)
             | On::Note(_)
             | On::Risk(_)) => {
                 let rows = self.layout.window(0, self.layout.len());
@@ -287,9 +290,10 @@ impl DiffState {
                     (body_of(found) != *body, first.abs_diff(*no))
                 })
                 .map(|(hunk, _)| Anchor::Hunk(HunkId { file, hunk })),
-            On::Item(name) => (0..)
+            On::Item(name, start) => (0..)
                 .map_while(|item| Some((item, self.item(file, item)?)))
-                .find(|(_, found)| found.name == *name)
+                .filter(|(_, found)| found.name == *name)
+                .min_by_key(|(_, found)| found.start.abs_diff(*start))
                 .map(|(item, _)| Anchor::Item(file, item)),
             On::Note(note) => Some(Anchor::Note(file, *note)),
             On::Risk(risk) => Some(Anchor::Risk(file, *risk)),
@@ -971,7 +975,6 @@ impl DiffState {
     pub fn set_mode(&mut self, mode: Mode, height: usize) {
         if mode != self.mode {
             self.mode = mode;
-            self.mark = None;
             self.relayout(height);
         }
     }

@@ -632,8 +632,10 @@ impl ProposalsPane {
     }
 
     /// obd refused a decision, so its line notes did not arrive.
-    pub fn refused(&mut self) {
-        self.sent.clear();
+    pub fn refused(&mut self, decisions: &[(String, u64, u64)]) {
+        for decision in decisions {
+            self.sent.remove(decision);
+        }
     }
 
     fn finish_note(&mut self) {
@@ -1394,6 +1396,22 @@ mod tests {
         press(&mut pane, &["enter", "enter"]);
 
         assert_eq!(pane.take_call(), []);
+    }
+
+    #[test]
+    fn line_notes_on_a_refused_decision_are_counted_when_dropped() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["j", "n"]);
+        pane.insert("one");
+        press(&mut pane, &["enter", "a", "y"]);
+
+        pane.refused(&[("ws1".to_owned(), 3, 2)]);
+        serve(&mut pane, vec![row("ws1", 3, 3)]);
+
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("! A proposal changed or is gone: dropped 1 line note")
+        );
     }
 
     #[test]
