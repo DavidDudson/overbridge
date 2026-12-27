@@ -2,12 +2,13 @@
 
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::rc::Rc;
 use std::time::Instant;
 
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, Modifiers, Pane as _, Size, Theme};
 use ob_gui_diff::FileFocus;
-use ob_gui_diff_gpui::{DiffConfig, DiffPane};
+use ob_gui_diff_gpui::{DiffConfig, DiffPane, OnPick};
 use ob_proto::gui::{FileNote, HunkNote};
 
 const RUNS: usize = 50;
@@ -91,6 +92,72 @@ fn whole_file(pane: &mut DiffPane) -> Result<f64, Box<dyn std::error::Error>> {
     Ok(p50(times))
 }
 
+/// The lines of a file whose function fold sent it whole, far over the size coloured whole.
+const BIG_LINES: usize = 20_000;
+const MANY_FILES: usize = 3000;
+
+/// Frames of a warm window over a big file that has its text.
+fn big_file(pane: &mut DiffPane) -> Result<f64, Box<dyn std::error::Error>> {
+    let text: Vec<String> = (0..BIG_LINES)
+        .map(|no| format!("let value_{no} = compute(first_{no}, \"text\"); // note"))
+        .collect();
+    let mut diff =
+        "diff --git a/w.rs b/w.rs\n--- a/w.rs\n+++ b/w.rs\n@@ -1,200 +1,200 @@\n".to_owned();
+    for line in text.iter().take(200) {
+        writeln!(diff, " {line}")?;
+    }
+    let note = FileNote {
+        path: "w.rs".to_owned(),
+        hidden: false,
+        reason: None,
+        same_as: None,
+        hunks: vec![HunkNote {
+            blocks: Vec::new(),
+            item: None,
+        }],
+        items: Vec::new(),
+        source: None,
+        text,
+    };
+    let focus = FileFocus {
+        note,
+        context: 3,
+        relaxed_context: 3,
+    };
+    pane.set_files(parse_diff(&diff)?, vec![Some(focus)]);
+    pane.toggle_everything();
+    Ok(repeated(|| {
+        std::hint::black_box(pane.view());
+    }))
+}
+
+/// A frame of the pane and its file column over a diff of many files.
+fn many_files(pane: &mut DiffPane) -> Result<f64, Box<dyn std::error::Error>> {
+    let mut diff = String::new();
+    for file in 0..MANY_FILES {
+        writeln!(
+            diff,
+            "diff --git a/dir/f{file}.rs b/dir/f{file}.rs\n--- a/dir/f{file}.rs\n+++ b/dir/f{file}.rs\n@@ -1 +1 @@\n-a\n+b"
+        )?;
+    }
+    pane.set_files(parse_diff(&diff)?, Vec::new());
+    let on_pick: OnPick = Rc::new(|_, _, _| {});
+    Ok(repeated(|| {
+        std::hint::black_box(pane.view());
+        std::hint::black_box(pane.file_column(&on_pick));
+    }))
+}
+
+fn repeated(mut work: impl FnMut()) -> f64 {
+    p50((0..RUNS)
+        .map(|_| {
+            let start = Instant::now();
+            work();
+            start.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect())
+}
+
 fn p50(mut times: Vec<f64>) -> f64 {
     times.sort_by(f64::total_cmp);
     times.get(times.len() / 2).copied().unwrap_or(f64::NAN)
@@ -133,6 +200,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("view, same window again", p50(warm)),
         ("one key and the view after it", p50(scrolled)),
         ("first view of a 64 KiB file", whole_file(&mut pane)?),
+        ("view of a 20k-line file's text", big_file(&mut pane)?),
+        ("view and column, 3000 files", many_files(&mut pane)?),
     ];
     let mut out = std::io::stdout().lock();
     writeln!(
