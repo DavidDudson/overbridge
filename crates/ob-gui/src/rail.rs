@@ -123,7 +123,7 @@ pub(crate) fn plates(
     pointer: &Pointer,
     marks: Marks<'_>,
 ) -> impl IntoElement {
-    let shown = rail(workspaces.cards());
+    let shown = rail(workspaces.cards(), workspaces.listing());
     let line = ink(theme, Token::Line);
 
     div()

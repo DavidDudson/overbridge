@@ -358,10 +358,6 @@ impl Tabs {
         &self.prs
     }
 
-    pub(crate) fn review_total(&self) -> usize {
-        self.prs.review_total()
-    }
-
     pub(crate) fn work_total(&self) -> usize {
         self.work.total()
     }
@@ -566,10 +562,6 @@ mod tests {
         let mut tabs = Tabs::default();
         let reads = [
             (
-                ViewKey::Prs(PrKind::Reviews),
-                include_str!("../../../proto/fixtures/gui/gui-prs.reviews.json"),
-            ),
-            (
                 ViewKey::Worklist,
                 include_str!("../../../proto/fixtures/gui/gui-worklist.full.json"),
             ),
@@ -583,10 +575,7 @@ mod tests {
             tabs.apply(&key, Ok(body.to_owned()));
         }
 
-        assert_eq!(
-            [tabs.review_total(), tabs.work_total(), tabs.check_total()],
-            [3, 2, 3]
-        );
+        assert_eq!([tabs.work_total(), tabs.check_total()], [2, 3]);
     }
 
     #[test]
