@@ -24,6 +24,7 @@ ob-decor = { path = "../ob-decor" }
 ob-diff = { path = "../ob-diff" }
 ob-glob = { path = "../ob-glob" }
 ob-findings = { path = "../ob-findings" }
+ob-automation = { path = "../ob-automation" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-state = { path = "../ob-state" }

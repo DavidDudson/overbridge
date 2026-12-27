@@ -9,6 +9,7 @@ mod brief_run;
 mod close;
 mod pm;
 mod start_names;
+mod tracker;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -22,6 +23,7 @@ use serde_json::Value;
 
 pub(crate) use pm::{Cli, Proc, Provider, Settings};
 use pm::{Edit, NewItem};
+pub use tracker::{Written as TrackerWrite, sync_tracker};
 pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
 
 use crate::{Exit, Io, Server};

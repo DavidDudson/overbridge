@@ -582,3 +582,29 @@ fn only_a_missing_issue_reads_as_not_found(#[case] stderr: &str, #[case] want: &
 
     assert!(format!("{out}{err}").contains(want), "{out}{err}");
 }
+
+#[rstest]
+#[case::free(
+    r#"{"assignees":[{"login":"lee"}],"state":"OPEN"}"#,
+    Some("acme/app"),
+    &["gh issue view 12 -R acme/app --json assignees,state", "gh issue edit 12 -R acme/app --add-assignee @me"]
+)]
+#[case::already_held(r#"{"assignees":[{"login":"Kim"}],"state":"OPEN"}"#, None, &["gh issue view 12 -R acme/app --json assignees,state"])]
+#[case::closed(r#"{"assignees":[],"state":"CLOSED"}"#, None, &["gh issue view 12 -R acme/app --json assignees,state"])]
+fn assigning_adds_only_a_missing_user_to_an_open_issue(
+    #[case] issue: &'static str,
+    #[case] wrote: Option<&str>,
+    #[case] ran: &[&str],
+) {
+    let cli = Recorder {
+        replies: vec![("gh issue view", said(issue))],
+        calls: RefCell::default(),
+    };
+    let settings = super::Settings::from_json(&serde_json::json!({"name": "github", "project": "acme/app"}));
+    let provider = super::Provider::new(settings.unwrap(), &cli).unwrap();
+
+    let added = provider.assign_issue("12", "kim").unwrap();
+
+    assert_eq!(added.as_deref(), wrote);
+    assert_eq!(cli.calls.into_inner(), ran);
+}
