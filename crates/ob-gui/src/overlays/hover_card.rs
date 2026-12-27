@@ -1,10 +1,12 @@
 //! Takes no pointer input and no focus.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{
-    Activity, Card, Ci, CiMark, CiState, Claim, HeaderJob, LastTurn, StepList, Theme, Token,
+    Activity, Card, Ci, CiMark, CiState, Claim, HeaderJob, HoldFace, LastTurn, StepList, Theme,
+    Token,
 };
 use ob_state::{Group, Segment, StageGroup, segments};
 
@@ -12,6 +14,7 @@ use super::surface;
 use crate::ci_view;
 use crate::context_gauge::ContextGauge;
 use crate::fonts::Typeset as _;
+use crate::hold;
 use crate::indicators::{Indicator, indicators};
 use crate::indicators_view;
 use crate::step_list::rows;
@@ -60,6 +63,7 @@ pub(crate) struct HoverLook {
     turn: Option<String>,
     indicators: [Indicator; 3],
     tools: Vec<String>,
+    hold: Option<HoldFace>,
 }
 
 fn one_line(text: &str) -> String {
@@ -220,6 +224,7 @@ impl HoverLook {
                 .map(|turn| turn_line(turn, card.activity == Activity::Busy)),
             indicators: indicators(face),
             tools: face.tools.iter().map(|line| one_line(line)).collect(),
+            hold: face.hold.clone(),
         }
     }
 }
@@ -293,6 +298,43 @@ fn job_part(graphs: &[(Option<String>, Vec<HeaderJob>)], theme: &Theme) -> Optio
                 .child(ci_view::mini_graph(jobs, now, theme))
         }))
     })
+}
+
+fn hold_part(hold: &HoldFace, theme: &Theme) -> Div {
+    let (mark, token) = hold::icon(hold.kind);
+    let icon = Icon::new(mark)
+        .with_size(px(f32::from(size::PRIORITY_ICON)))
+        .text_color(ink(theme, token));
+    let why = div()
+        .flex()
+        .items_center()
+        .gap(px(f32::from(space::S6)))
+        .child(icon)
+        .child(hold.why);
+    let waits = (!hold.waits.is_empty()).then(|| {
+        let lines = hold.waits.iter().map(|one| {
+            div()
+                .when(one.url.is_some(), |line| {
+                    line.underline().text_color(ink(theme, Token::InkBright))
+                })
+                .child(one.text.clone())
+        });
+
+        labelled("Waits on", div().children(lines), theme)
+    });
+    let since = hold.since.map(|at| {
+        labelled(
+            "Since",
+            hold::since(at, crate::status_bar::epoch_ms()),
+            theme,
+        )
+    });
+
+    part(theme)
+        .child(why)
+        .children(waits)
+        .children(since)
+        .child(labelled("Thaw", hold.thaws, theme))
 }
 
 /// Only a graph widens the card, so long text still wraps or truncates.
@@ -400,6 +442,7 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
                 .child(line)
         }))
         .child(head)
+        .children(look.hold.map(|hold| hold_part(&hold, theme)))
         .children(stages)
         .children(steps)
         .child(facts)

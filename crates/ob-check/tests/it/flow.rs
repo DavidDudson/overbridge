@@ -402,6 +402,50 @@ fn a_cargo_check_runs_under_the_shared_jobserver() {
     assert!(flags.starts_with(&fifos), "{flags}");
 }
 
+#[cfg(target_os = "linux")]
+#[rstest]
+#[case::on(true)]
+#[case::off(false)]
+fn a_cargo_check_uses_sccache_only_when_the_root_turns_it_on(#[case] on: bool) {
+    let path = std::env::var("PATH").unwrap();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port().to_string();
+    let tools = tempfile::tempdir().unwrap();
+    let file = Fixture::new(&format!(
+        "shell:\n  enter: env\n  env: printf 'PATH={}:{path}\\0'\n",
+        tools.path().display()
+    ))
+    .with_var("SCCACHE_SERVER_PORT", &port);
+    let sccache = tools.path().join("sccache");
+    std::fs::write(&sccache, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&sccache, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        file.root().join("config.yml"),
+        format!("defaults:\n  check-queue:\n    sccache: {on}\n"),
+    )
+    .unwrap();
+    let seen = file.root().join("scripts").join("wrapper");
+    let script = counted(
+        &file,
+        "cargo",
+        &format!("printf %s \"$RUSTC_WRAPPER\" > {}", seen.display()),
+    );
+    let runner = file.root().join("scripts").join("cargo");
+    let body = std::fs::read_to_string(&runner).unwrap();
+    std::fs::write(&runner, format!("#!/bin/sh\n{body}")).unwrap();
+    std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let res = file.check(&["--", &script, "build"]);
+
+    assert_eq!(res.exit, Exit::Code(0), "{:?}", res.log);
+    let expected = if on {
+        sccache.to_string_lossy().into_owned()
+    } else {
+        std::env::var("RUSTC_WRAPPER").unwrap_or_default()
+    };
+    assert_eq!(std::fs::read_to_string(&seen).unwrap(), expected);
+}
+
 #[test]
 fn a_waiter_gives_up_with_75_after_wait_seconds() {
     let file = Fixture::new("  wait-seconds: 1\n  max-parallel: 1\n");

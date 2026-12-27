@@ -80,6 +80,7 @@ pub(crate) fn added_file(path: &str, text: &str) -> FileDiff {
             kind: LineKind::Added,
             text: (*row).to_owned(),
             no: at.saturating_add(1),
+            no_newline: false,
         })
         .collect();
 

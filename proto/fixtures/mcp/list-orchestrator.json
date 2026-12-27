@@ -1515,6 +1515,39 @@
             }
           },
           {
+            "name": "main_ci",
+            "description": "Default-branch CI of every registered repo, from what the watch stored: state, how long it has been red, head commit and its PR, each failed check with its job URL; logs=true adds the failing step output. Use instead of `gh run list --branch main`.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "One repo; every registered repo without it [string, e.g. \"app\"]"
+                },
+                "logs": {
+                  "type": "boolean",
+                  "description": "Also the failing step output of each failed check [boolean, e.g. true]"
+                },
+                "tail": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "With logs: lines kept per failing step (default 40) [number or numeric string]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "history",
             "description": "Where this workspace's time went.",
             "inputSchema": {

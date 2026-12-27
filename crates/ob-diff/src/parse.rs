@@ -201,6 +201,12 @@ fn path_header(pred: &Patterns, file: &mut FileDiff, left: &str) -> bool {
     true
 }
 
+fn mark_no_newline(hunk: &mut Hunk) {
+    if let Some(last) = hunk.lines.last_mut() {
+        last.no_newline = true;
+    }
+}
+
 /// Leaves `*idx` past the hunk.
 fn read_hunk(
     pred: &Patterns,
@@ -247,6 +253,7 @@ fn read_hunk(
                     kind: LineKind::Context,
                     text: body,
                     no: new_no,
+                    no_newline: false,
                 });
                 old_no = old_no.saturating_add(1);
                 new_no = new_no.saturating_add(1);
@@ -257,6 +264,7 @@ fn read_hunk(
                     kind: LineKind::Removed,
                     text: body,
                     no: old_no,
+                    no_newline: false,
                 });
                 old_no = old_no.saturating_add(1);
             }
@@ -266,16 +274,18 @@ fn read_hunk(
                     kind: LineKind::Added,
                     text: body,
                     no: new_no,
+                    no_newline: false,
                 });
                 new_no = new_no.saturating_add(1);
             }
-            '\\' => {}
+            '\\' => mark_no_newline(&mut hunk),
             _ => break,
         }
         at = at.saturating_add(1);
     }
 
     if lines.get(at).is_some_and(|num| num.starts_with('\\')) {
+        mark_no_newline(&mut hunk);
         at = at.saturating_add(1);
     }
     *idx = at;

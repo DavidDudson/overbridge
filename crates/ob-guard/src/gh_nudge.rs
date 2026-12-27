@@ -88,6 +88,14 @@ static SEARCH: LazyLock<Regex> = LazyLock::new(|| {
 });
 static SKIP_FLAGS: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?:^|\s)(?:--web|-w|--comments|-c|--watch)(?:\s|$)", ""));
+/// A `gh run list` filtered to a default branch.
+static MAIN_BRANCH: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"\brun\s+list\b[^;&|\n]*\s(?:--branch[= ]|-b\s?)(?:main|master)(?:\s|$)",
+        "",
+    )
+});
+const MAIN_CI_FRESH_MS: u64 = 1_800_000;
 static STATE_FIELDS: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r"\b(?:mergeable|mergeStateStatus|statusCheckRollup|reviewDecision|reviewThreads)\b",
@@ -758,6 +766,43 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String>
     message
 }
 
+/// Whether the watch stored a default-branch read recent enough to send anyone to.
+fn main_ci_is_current(count: &Nudge) -> bool {
+    count
+        .dir
+        .parent()
+        .and_then(|meta| std::fs::read_to_string(meta.join("main-ci.json")).ok())
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|stored| stored.get("at")?.as_u64())
+        .is_some_and(|at| count.now_ms.saturating_sub(at) <= MAIN_CI_FRESH_MS)
+}
+
+/// Answers the first `gh run list` of a default branch within the window once: the watch already stores those runs.
+fn main_run_nudge(view: &str, reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String> {
+    const KEY: &str = "main run list";
+
+    if !reads.iter().any(|read| read.kind == "run list")
+        || !is_match(&MAIN_BRANCH, view)
+        || !main_ci_is_current(count)
+    {
+        return None;
+    }
+    let file = file_of(count, ws);
+    let (stored, mut nudged) = load(&file);
+    let said = nudged
+        .get(KEY)
+        .and_then(Value::as_u64)
+        .is_some_and(|at| count.now_ms.saturating_sub(at) <= count.window_ms);
+
+    if said {
+        return None;
+    }
+    nudged.insert(KEY.to_owned(), json!(count.now_ms));
+    save(&file, &stored, &nudged);
+
+    Some("default-branch CI is already stored: call the `main_ci` tool (`overbridge ci main [repo] --logs`) instead of `gh run list`. If you need exactly that output, run the same gh call again. This is said once".to_owned())
+}
+
 /// `view` is the command with its data dropped; `Some` is the refusal.
 #[must_use]
 pub fn gh_nudge(view: &str, raw: &str, ws: &str, count: &Nudge) -> Option<String> {
@@ -767,7 +812,9 @@ pub fn gh_nudge(view: &str, raw: &str, ws: &str, count: &Nudge) -> Option<String
         return None;
     }
 
-    loop_refusal(&reads).or_else(|| sequential_nudge(&reads, ws, count))
+    main_run_nudge(view, &reads, ws, count)
+        .or_else(|| loop_refusal(&reads))
+        .or_else(|| sequential_nudge(&reads, ws, count))
 }
 
 #[cfg(test)]
@@ -938,6 +985,28 @@ mod tests {
     #[case::loop_after("gh run view 9; for f in a b; do cat $f; done", false)]
     fn only_a_call_the_loop_repeats_is_looped(#[case] cmd: &str, #[case] want: bool) {
         assert_eq!(read(cmd)[0].looped, want);
+    }
+
+    #[rstest]
+    #[case::long("gh run list -R o/r --branch main -L 5", true)]
+    #[case::short("gh run list -b master", true)]
+    #[case::equals("gh run list --branch=main", true)]
+    #[case::feature("gh run list --branch main-fix", false)]
+    fn a_default_branch_run_list_is_sent_to_the_stored_read_once(
+        #[case] cmd: &str,
+        #[case] says: bool,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = dir.path().join("gh-nudge");
+        let ask = |now| gh_nudge(cmd, cmd, "ws1", &nudge(&store, now));
+
+        std::fs::write(dir.path().join("main-ci.json"), r#"{"at":1000}"#).unwrap();
+
+        assert_eq!(
+            ask(1_000).is_some_and(|said| said.contains("main_ci")),
+            says
+        );
+        assert!(ask(2_000).is_none_or(|said| !said.contains("main_ci")));
     }
 
     #[test]

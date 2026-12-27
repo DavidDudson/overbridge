@@ -221,7 +221,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
+pub(crate) fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
