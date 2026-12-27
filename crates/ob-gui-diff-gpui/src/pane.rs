@@ -12,8 +12,8 @@ use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, RepoSection, Risks, Side,
-    Threads, Trail, Typed, head_parts, list_rows, repo_of, type_into,
+    Comment, DiffState, FileFocus, Findings, ListRow, Mark, PatchAction, PatchRefusal, RepoSection,
+    Risks, Side, Threads, Trail, Typed, head_parts, list_rows, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
 
@@ -661,13 +661,23 @@ impl DiffPane {
         }
     }
 
+    /// Forgets where the file column was wheeled to once the current file moves on.
+    fn drop_stale_column(&mut self) {
+        let current = self.state.current_file();
+        self.column_top = self.column_top.filter(|(file, _)| *file == current);
+    }
+
     fn wheel_body(&mut self, pixels: f32) {
         let rows = wheel_rows(&mut self.wheel, pixels, self.config.row_height);
         if rows == 0 {
             return;
         }
         let Some(at) = self.listing() else {
+            let selected = self.state.selection();
             self.scroll(rows);
+            if selected.is_some() && self.state.selection() != selected {
+                self.state.toggle_selection();
+            }
             return;
         };
         let last = self.list().len().saturating_sub(1);
@@ -816,7 +826,7 @@ impl DiffPane {
         if action == PatchAction::Revert && self.state.cursor_hunk_hides_changes() {
             return Some("This hunk has hidden lines: show them before reverting");
         }
-        self.state.cursor_patch().err()
+        self.state.cursor_patch().err().map(PatchRefusal::message)
     }
 
     pub fn goto_file(&mut self, file: usize) {
@@ -1482,6 +1492,7 @@ impl DiffPane {
 
     fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
         self.fit_rows();
+        self.drop_stale_column();
         let strip: Vec<Div> = self
             .strip()
             .into_iter()
@@ -1576,6 +1587,7 @@ impl Pane<AnyElement> for DiffPane {
         {
             return KeyOutcome::Ignored;
         }
+        self.drop_stale_column();
         self.refused = self.refusal(command);
         if self.refused.is_some() {
             return KeyOutcome::Consumed;
@@ -2426,6 +2438,24 @@ Binary files a/i.png and b/i.png differ
         });
 
         assert_eq!(tops, [0, 1, 3, 2]);
+    }
+
+    #[test]
+    fn a_wheel_that_moves_the_cursor_ends_the_selection() {
+        let lines = ["a"; 40];
+        let mut pane = DiffPane::new(
+            vec![numbered("a.rs", &lines)],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        pane.resized(Size {
+            width: 800,
+            height: 200,
+        });
+        key(&mut pane, "v");
+        pane.pick(Pick::Wheel(-400.0));
+
+        assert_eq!(pane.state().selection(), None);
     }
 
     #[test]

@@ -246,13 +246,15 @@ impl ProposalsHost {
     }
 
     pub(crate) fn finish(&mut self, done: Done) -> Option<Edit> {
+        let refused = done.decided && done.note.is_some();
         if done.decided {
-            if done.note.is_some() {
-                self.pane.refused();
-            }
             self.note = done.note;
         }
         self.apply(done.body);
+        // After the read, so the line notes of the decisions that did arrive are not counted as dropped.
+        if refused {
+            self.pane.refused();
+        }
 
         done.edit
     }

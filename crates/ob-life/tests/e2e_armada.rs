@@ -138,7 +138,10 @@ fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
     let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
     assert!(state.contains(r#""armada": "epic""#), "{state}");
     assert!(state.contains(r#""onItem": "app#6""#), "{state}");
-    assert!(state.contains(r#""onUrl": "https://github.com/"#), "{state}");
+    assert!(
+        state.contains(r#""onUrl": "https://github.com/"#),
+        "{state}"
+    );
 
     github(
         &world,

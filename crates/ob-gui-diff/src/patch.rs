@@ -12,10 +12,26 @@ pub enum PatchAction {
     Revert,
 }
 
-pub(crate) const BINARY: &str = "A binary file cannot be patched by hunk";
-pub(crate) const RENAMED: &str = "A renamed file cannot be patched by hunk";
-pub(crate) const NO_HUNK: &str = "Move to a changed hunk to stage or revert";
-const ALTERED: &str = "This hunk has characters the view replaces: use git for it";
+/// Why a hunk has no patch, worded for the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatchRefusal {
+    Binary,
+    Renamed,
+    NoHunk,
+    Altered,
+}
+
+impl PatchRefusal {
+    #[must_use]
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Binary => "A binary file cannot be patched by hunk",
+            Self::Renamed => "A renamed file cannot be patched by hunk",
+            Self::NoHunk => "Move to a changed hunk to stage or revert",
+            Self::Altered => "This hunk has characters the view replaces: use git for it",
+        }
+    }
+}
 
 /// `None` when [`patch_or_reason`] refuses.
 #[must_use]
@@ -24,20 +40,20 @@ pub fn hunk_patch(file: &FileDiff, hunk: usize) -> Option<String> {
 }
 
 /// Refuses a binary file, a missing hunk, a rename (paths differ, so one hunk would not apply as a rename) and a hunk whose text the parser altered, which would write U+FFFD into the file.
-pub(crate) fn patch_or_reason(file: &FileDiff, hunk: usize) -> Result<String, &'static str> {
+pub(crate) fn patch_or_reason(file: &FileDiff, hunk: usize) -> Result<String, PatchRefusal> {
     if file.binary {
-        return Err(BINARY);
+        return Err(PatchRefusal::Binary);
     }
     if file.status == FileStatus::Renamed {
-        return Err(RENAMED);
+        return Err(PatchRefusal::Renamed);
     }
-    let body = file.hunks.get(hunk).ok_or(NO_HUNK)?;
+    let body = file.hunks.get(hunk).ok_or(PatchRefusal::NoHunk)?;
     let altered = |text: &str| text.contains(char::REPLACEMENT_CHARACTER);
     if altered(&file.path)
         || altered(&file.old_path)
         || body.lines.iter().any(|line| altered(&line.text))
     {
-        return Err(ALTERED);
+        return Err(PatchRefusal::Altered);
     }
     let (old, new) = match file.status {
         FileStatus::Added => ("/dev/null".to_owned(), format!("b/{}", file.path)),

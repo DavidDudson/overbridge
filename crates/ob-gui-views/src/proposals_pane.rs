@@ -232,8 +232,10 @@ impl ProposalsPane {
                 self.scroll = found;
                 (picked, Some(found), text)
             }
-            (None, Some((_, _, name))) => (picked, None, format!("{name}: {text}")),
-            (None, None) => (picked, None, text),
+            (None, Some((_, _, name))) if !text.trim().is_empty() => {
+                (picked, None, format!("{name}: {text}"))
+            }
+            (None, _) => (picked, None, text),
         });
     }
 
@@ -1377,6 +1379,21 @@ mod tests {
             sent.first().map(|call| &call.args["note"]),
             Some(&expected.into())
         );
+    }
+
+    #[test]
+    fn an_empty_line_note_whose_line_is_gone_sends_nothing() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["j", "j", "n"]);
+
+        let revised = ProposalRow {
+            diff: "@@ -1 +1,2 @@\n a\n+c".to_owned(),
+            ..row("ws1", 3, 3)
+        };
+        serve(&mut pane, vec![revised]);
+        press(&mut pane, &["enter", "enter"]);
+
+        assert_eq!(pane.take_call(), []);
     }
 
     #[test]

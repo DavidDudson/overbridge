@@ -17,7 +17,7 @@ use crate::focus::{
 use crate::fold::{Own, pad, places};
 use crate::list::{ListRow, RepoSection, list_rows, repo_of};
 use crate::marks::{Mark, gutter, minimap};
-use crate::patch;
+use crate::patch::{self, PatchRefusal};
 use crate::risks::Risks;
 use crate::threads::Thread;
 use crate::threads::{Placed, Threads, toggle_key};
@@ -67,6 +67,9 @@ enum On {
     Hunk(String, usize),
     Line(LineKind, String, usize),
     Thread(String, usize),
+    Item(String),
+    Note(usize),
+    Risk(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -215,6 +218,9 @@ impl DiffState {
                 let hunk = self.files.get(id.file)?.hunks.get(id.hunk)?;
                 On::Hunk(body_of(hunk), hunk.lines.first().map_or(0, |line| line.no))
             }
+            (Row::Item { file, item }, _) => On::Item(self.item(*file, *item)?.name.clone()),
+            (_, Anchor::Note(_, note)) => On::Note(note),
+            (_, Anchor::Risk(_, risk)) => On::Risk(risk),
             _ => On::File,
         };
         Some(Place {
@@ -238,7 +244,13 @@ impl DiffState {
                 self.cursor = self.layout.file_row(file).unwrap_or(self.cursor);
                 self.follow_thread(&id, part, height);
             }
-            on @ (On::File | On::Hidden | On::Hunk(..) | On::Line(..)) => {
+            on @ (On::File
+            | On::Hidden
+            | On::Hunk(..)
+            | On::Line(..)
+            | On::Item(_)
+            | On::Note(_)
+            | On::Risk(_)) => {
                 let rows = self.layout.window(0, self.layout.len());
                 let row = self
                     .anchor_in(file, &on)
@@ -275,6 +287,12 @@ impl DiffState {
                     (body_of(found) != *body, first.abs_diff(*no))
                 })
                 .map(|(hunk, _)| Anchor::Hunk(HunkId { file, hunk })),
+            On::Item(name) => (0..)
+                .map_while(|item| Some((item, self.item(file, item)?)))
+                .find(|(_, found)| found.name == *name)
+                .map(|(item, _)| Anchor::Item(file, item)),
+            On::Note(note) => Some(Anchor::Note(file, *note)),
+            On::Risk(risk) => Some(Anchor::Risk(file, *risk)),
             On::File | On::Hidden | On::Thread(..) => None,
         }
     }
@@ -953,6 +971,7 @@ impl DiffState {
     pub fn set_mode(&mut self, mode: Mode, height: usize) {
         if mode != self.mode {
             self.mode = mode;
+            self.mark = None;
             self.relayout(height);
         }
     }
@@ -1111,20 +1130,20 @@ impl DiffState {
     ///
     /// # Errors
     ///
-    /// A sentence to show the user.
-    pub fn cursor_patch(&self) -> Result<String, &'static str> {
+    /// Why there is none.
+    pub fn cursor_patch(&self) -> Result<String, PatchRefusal> {
         let file = self.current_file().and_then(|file| self.source.get(file));
         if let Some(file) = file {
             if file.binary {
-                return Err(patch::BINARY);
+                return Err(PatchRefusal::Binary);
             }
             if file.status == FileStatus::Renamed {
-                return Err(patch::RENAMED);
+                return Err(PatchRefusal::Renamed);
             }
         }
-        let row = self.layout.row(self.cursor).ok_or(patch::NO_HUNK)?;
-        let id = hunk_of(row).ok_or(patch::NO_HUNK)?;
-        let own = self.own(id).ok_or(patch::NO_HUNK)?;
+        let row = self.layout.row(self.cursor).ok_or(PatchRefusal::NoHunk)?;
+        let id = hunk_of(row).ok_or(PatchRefusal::NoHunk)?;
+        let own = self.own(id).ok_or(PatchRefusal::NoHunk)?;
         let held = |line: Option<usize>| line.is_some_and(|line| own.contains(&line));
         let on_hunk = match *row {
             Row::Context { line, .. } | Row::Removed { line, .. } | Row::Added { line, .. } => {
@@ -1145,7 +1164,7 @@ impl DiffState {
             | Row::Hunk { .. } => true,
         };
         let source = self.source.get(id.file).filter(|_| on_hunk);
-        patch::patch_or_reason(source.ok_or(patch::NO_HUNK)?, id.hunk)
+        patch::patch_or_reason(source.ok_or(PatchRefusal::NoHunk)?, id.hunk)
     }
 
     /// New-file line of a context or added row, first line of a header's hunk, none on a file header. A removed row gives its old number, the nearest place the file still has.
@@ -1610,6 +1629,15 @@ diff --git a/b.rs b/b.rs
         let mut draft = diff.draft_comment(side).expect("a line");
         draft.body = body.to_owned();
         diff.save_comment(draft);
+    }
+
+    #[test]
+    fn a_change_of_layout_ends_the_selection() {
+        let mut shown = state();
+        shown.toggle_selection();
+        shown.set_mode(Mode::Inline, 20);
+
+        assert_eq!(shown.selection(), None);
     }
 
     #[test]
