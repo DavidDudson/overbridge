@@ -24,5 +24,6 @@ paths:
 - The `rust / gui` job runs whenever `.github/scripts/changes.sh` reports `rust`. `gui / nix` runs in `nightly.yml`, never on PRs.
 - Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
 - Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
+- A GPU state that leaves the window black is refused before the window opens (`gpu_check.rs`), with the reason and the way out. A forced Vulkan driver (`VK_DRIVER_FILES`) skips the refusal.
 - Report a GUI failure with `log::warn!` or `log::error!`, never a bare stderr write: `gui_log.rs` keeps them in `<meta>/logs`, which `overbridge logs` lists. Put no prompt or terminal text in a message.
 - Show a failure only behind the status bar's error icon: the side panel and panes draw none. Push an event's failure with `Shell::report`; hand one that stands while drawn to `lines_view::fault`. Keep `notice` for hints.

@@ -40,6 +40,7 @@ mod fonts;
 mod frame_stats;
 mod full_diff;
 mod gallery;
+mod gpu_check;
 mod gui_log;
 mod hatch;
 mod hold;
@@ -242,6 +243,13 @@ fn main() {
         &root.join(".overbridge").join("logs"),
         daemon::own_build().stamp().unwrap_or_default(),
     );
+    let driver_forced = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some());
+    if let Some(reason) = gpu_check::black_window(std::path::Path::new("/"), driver_forced) {
+        log::error!("{reason}");
+        std::process::exit(1);
+    }
     let options = Options::from_lookup(|name| std::env::var(name).ok());
     let theme_file = std::env::var_os("OB_GUI_THEME")
         .filter(|path| !path.is_empty())
