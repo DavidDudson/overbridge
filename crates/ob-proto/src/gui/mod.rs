@@ -804,6 +804,79 @@ pub struct SidebarRow {
     /// What the root config's decorators last said of it; absent when none gave a sort or a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decor: Option<RowDecor>,
+    /// Why it is frozen, paused or stopped; absent when it is none of those.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<Hold>,
+}
+
+wire_enum! {
+    HoldReason {
+        Frozen => "frozen",
+        Blocked => "blocked",
+        Paused => "paused",
+        LocalReview => "local review",
+        CheckWait => "check-wait",
+        InboxWait => "inbox-wait",
+        // the machine-pressure loop stopped its processes; it is not iceboxed
+        Asleep => "asleep",
+    }
+}
+
+/// Why a workspace is held and what it waits on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Hold {
+    pub reason: HoldReason,
+    /// Epoch ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    /// The PR a block waits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<HoldPr>,
+    /// The workspace a block waits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    /// The armada whose item a block waits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armada: Option<String>,
+    /// The armada item it waits on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_url: Option<String>,
+    /// The blocker was removed, lost or closed without merging.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
+    /// The queued or running checks, by program.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<String>,
+    /// What the machine has to drop before the pressure loop resumes it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub machine: Vec<HoldReading>,
+}
+
+/// A PR named by `owner/name` and number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldPr {
+    pub slug: String,
+    pub number: u64,
+}
+
+wire_enum! {
+    HoldMeter {
+        Cpu => "cpu",
+        Memory => "memory",
+    }
+}
+
+/// One machine reading in percent, and the percent it has to be under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldReading {
+    pub meter: HoldMeter,
+    pub pct: u64,
+    pub under: u64,
 }
 
 /// One workspace's decorator sort values and groups, each by decorator id.

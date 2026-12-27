@@ -1,3 +1,4 @@
+use crate::HoldFace;
 use std::collections::BTreeSet;
 
 use crate::ci::{ClaimJobs, HeaderJob};
@@ -131,6 +132,8 @@ pub struct Face {
     pub tallies: Tallies,
     /// Newest first, one line each.
     pub tools: Vec<String>,
+    /// None for a running workspace, or from a server that predates it.
+    pub hold: Option<HoldFace>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

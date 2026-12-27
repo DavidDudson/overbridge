@@ -593,6 +593,7 @@ fn face(row: &SidebarRow) -> Face {
         task_tally: task_tally(row),
         tallies: tallies(row),
         tools: row.recent_tools.iter().map(tool_line).collect(),
+        hold: row.hold.as_ref().map(crate::hold::words),
     }
 }
 
@@ -661,7 +662,8 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
 #[cfg(test)]
 mod tests {
     use ob_gui_api::{
-        Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress, Tallies, TaskTally,
+        Activity, Ci, ContextUse, Face, HoldFace, HoldKind, HoldWait, LastTurn, Priority, Progress,
+        Tallies, TaskTally,
     };
     use ob_gui_api::{Command, Listing, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
@@ -900,6 +902,20 @@ mod tests {
                     ..Tallies::default()
                 },
                 tools: vec!["run  cargo clippy".to_owned(), "edit".to_owned()],
+                hold: Some(HoldFace {
+                    kind: HoldKind::Asleep,
+                    label: "stopped, machine pressure".to_owned(),
+                    why: "Its processes are stopped to relieve the machine.",
+                    waits: vec![HoldWait {
+                        text: "CPU 96%, to drop under 72%".to_owned(),
+                        url: None,
+                        ws: None,
+                        checks: false,
+                    }],
+                    thaws: "Resumes when the machine is calm.",
+                    since: Some(1_759_999_990_000),
+                    thaw: false,
+                }),
                 ..Face::default()
             })
         );

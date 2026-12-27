@@ -309,6 +309,10 @@ const GROUPS: [Row; 15] = [
     ("iceboxed", "idle", "rest.idle", "iceboxed", None),
 ];
 
+fn held(since: u64) -> Value {
+    json!({"reason": "blocked", "since": since, "pr": {"slug": "acme/app", "number": 7}})
+}
+
 fn group_row(number: u64, row: Row) -> Value {
     let (group, agent, key, text, ask) = row;
     let since = 1_759_999_000_000_u64.saturating_add(number);
@@ -326,6 +330,7 @@ fn group_row(number: u64, row: Row) -> Value {
         "agent": {"state": agent, "since": since},
         "repos": [{"repo": "app", "branch": format!("feat/{number}-x"), "pr": number}],
         "iceboxed": group == "iceboxed",
+        "hold": (group == "iceboxed").then(|| held(since)),
         "blocked": false,
         "group": group,
         "waitingSince": since,
