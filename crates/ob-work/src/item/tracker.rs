@@ -37,7 +37,14 @@ impl Stage {
 }
 
 /// The stage the claim's PR facts show; none when they cannot say, which leaves the Status alone.
-fn stage_of(top: Option<&Value>, repo: &str, has_pr: bool) -> Option<Stage> {
+fn stage_of(top: Option<&Value>, repo: &str, branch: &str, has_pr: bool) -> Option<Stage> {
+    // facts read for another branch say nothing about this claim
+    let top = top.filter(|top| {
+        top.get("branches")
+            .and_then(|held| held.get(repo))
+            .and_then(Value::as_str)
+            == Some(branch)
+    });
     let flag = |key: &str| top.and_then(|top| top.get(key)) == Some(&Value::Bool(true));
     let merged = top
         .and_then(|top| top.get("merged"))
@@ -99,6 +106,8 @@ trait Effects {
     /// Assign the user; whether this call added them.
     fn assign(&mut self, entry: &Entry) -> Option<bool>;
     fn unassign(&mut self, entry: &Entry) -> Option<()>;
+    /// Whether the issue is still open.
+    fn open(&mut self, entry: &Entry) -> Option<bool>;
     fn status(&mut self, entry: &Entry, option: &str) -> Option<()>;
 }
 
@@ -123,14 +132,19 @@ fn apply(entry: &mut Entry, wanted: &Wanted, effects: &mut impl Effects) -> bool
         return false;
     }
 
-    if wanted.assign && entry.assigned.is_none() {
+    let assigned = !wanted.assign || entry.assigned.is_some() || {
         entry.assigned = effects.assign(entry);
+        entry.assigned.is_some()
+    };
+    // a refused assignment must not hold back the status
+    let moved = move_status(entry, wanted.stage, effects);
 
-        if entry.assigned.is_none() {
-            return false;
-        }
-    }
-    let Some(stage) = wanted.stage.filter(|stage| entry.stage != Some(*stage)) else {
+    assigned && moved
+}
+
+/// Write the status of a stage not written yet; false when that failed.
+fn move_status(entry: &mut Entry, stage: Option<Stage>, effects: &mut impl Effects) -> bool {
+    let Some(stage) = stage.filter(|stage| entry.stage != Some(*stage)) else {
         return true;
     };
     let Some(name) = option(entry, stage.key()).map(str::to_owned) else {
@@ -145,8 +159,24 @@ fn apply(entry: &mut Entry, wanted: &Wanted, effects: &mut impl Effects) -> bool
     wrote
 }
 
-/// Undo what overbridge wrote for a claim released without a PR; false when a write failed.
+/// Undo what overbridge wrote for a claim released without a PR; false when a write failed. A closed issue is left alone.
 fn release(entry: &mut Entry, effects: &mut impl Effects) -> bool {
+    let todo = option(entry, "todo")
+        .filter(|_| entry.stage == Some(Stage::InProgress))
+        .map(str::to_owned);
+
+    if entry.assigned != Some(true) && todo.is_none() {
+        return true;
+    }
+
+    match effects.open(entry) {
+        None => false,
+        Some(false) => true,
+        Some(true) => undo(entry, todo.as_deref(), effects),
+    }
+}
+
+fn undo(entry: &mut Entry, todo: Option<&str>, effects: &mut impl Effects) -> bool {
     if entry.assigned == Some(true) {
         if effects.unassign(entry).is_none() {
             return false;
@@ -154,12 +184,7 @@ fn release(entry: &mut Entry, effects: &mut impl Effects) -> bool {
         entry.assigned = Some(false);
     }
 
-    match option(entry, "todo").map(str::to_owned) {
-        Some(todo) if entry.stage == Some(Stage::InProgress) => {
-            effects.status(entry, &todo).is_some()
-        }
-        _ => true,
-    }
+    todo.is_none_or(|todo| effects.status(entry, todo).is_some())
 }
 
 /// The next ledger. `claimed` is every claim of every workspace, so one that is merely skipped keeps its entry.
@@ -170,8 +195,6 @@ fn advance(
     now_ms: u64,
     effects: &mut impl Effects,
 ) -> Ledger {
-    let retry = Some(now_ms.saturating_add(RETRY_MS));
-    let waiting = |entry: &Entry| entry.retry_at.is_some_and(|at| now_ms < at);
     let still_claimed = |held: &Claim| {
         claimed.iter().any(|claim| {
             (&claim.ws, &claim.repo, &claim.branch) == (&held.ws, &held.repo, &held.branch)
@@ -179,24 +202,20 @@ fn advance(
     };
     let mut next: Ledger = BTreeMap::new();
 
-    for item in wanted {
+    for item in wanted
+        .iter()
+        .filter(|item| item.assign || item.board.is_some())
+    {
         let key = format!("{}/{}#{}", item.claim.ws, item.claim.repo, item.id);
-        let mut entry = ledger.get(&key).cloned().unwrap_or_default();
-        entry.id.clone_from(&item.id);
-        entry.board.clone_from(&item.board);
-        // a PR once recorded stays one: a release after it is not "without a PR"
-        entry.claim = Claim {
-            pr: entry.claim.pr || item.claim.pr,
-            ..item.claim.clone()
-        };
-
-        if !waiting(&entry) {
-            entry.retry_at = if apply(&mut entry, item, effects) {
-                None
-            } else {
-                retry
-            };
-        }
+        // a claim that moved to another workspace takes what was written for it along
+        let held = ledger.get(&key).or_else(|| {
+            ledger.values().find(|held| {
+                held.claim.repo == item.claim.repo
+                    && held.id == item.id
+                    && !still_claimed(&held.claim)
+            })
+        });
+        let entry = update(held.cloned().unwrap_or_default(), item, now_ms, effects);
         next.insert(key, entry);
     }
 
@@ -204,27 +223,64 @@ fn advance(
         if next.contains_key(key) {
             continue;
         }
-        let moved = wanted
-            .iter()
-            .any(|item| item.claim.repo == held.claim.repo && item.id == held.id);
-        let mut entry = held.clone();
-        let keep = if still_claimed(&held.claim) {
-            true
-        } else if moved || held.claim.pr {
-            false
-        } else if waiting(held) {
-            true
+        let off = wanted.iter().any(|item| {
+            (&item.claim.ws, &item.claim.repo, &item.id)
+                == (&held.claim.ws, &held.claim.repo, &held.id)
+        });
+        let shared = next
+            .values()
+            .any(|other| (&other.slug, &other.id) == (&held.slug, &held.id));
+        let kept = if off {
+            None
+        } else if still_claimed(&held.claim) {
+            Some(held.clone())
+        } else if shared {
+            None
         } else {
-            entry.retry_at = retry;
-            !release(&mut entry, effects)
+            let_go(held, now_ms, effects)
         };
-
-        if keep {
-            next.insert(key.clone(), entry);
-        }
+        next.extend(kept.map(|entry| (key.clone(), entry)));
     }
 
     next
+}
+
+fn waiting(entry: &Entry, now_ms: u64) -> bool {
+    entry.retry_at.is_some_and(|at| now_ms < at)
+}
+
+/// The entry of a claim that asks for writes, brought up to date.
+fn update(mut entry: Entry, item: &Wanted, now_ms: u64, effects: &mut impl Effects) -> Entry {
+    entry.id.clone_from(&item.id);
+    entry.board.clone_from(&item.board);
+    entry.assigned = entry.assigned.filter(|_| item.assign);
+    // a PR once recorded stays one: a release after it is not "without a PR"
+    entry.claim = Claim {
+        pr: entry.claim.pr || item.claim.pr,
+        ..item.claim.clone()
+    };
+
+    if !waiting(&entry, now_ms) {
+        entry.retry_at =
+            (!apply(&mut entry, item, effects)).then(|| now_ms.saturating_add(RETRY_MS));
+    }
+
+    entry
+}
+
+/// What is left of a released claim's entry: none once nothing more is owed.
+fn let_go(held: &Entry, now_ms: u64, effects: &mut impl Effects) -> Option<Entry> {
+    if held.claim.pr {
+        return None;
+    }
+    let mut entry = held.clone();
+
+    if waiting(held, now_ms) {
+        return Some(entry);
+    }
+    entry.retry_at = Some(now_ms.saturating_add(RETRY_MS));
+
+    (!release(&mut entry, effects)).then_some(entry)
 }
 
 /// Every claim of every workspace, and whether that workspace does its own work: admin, review, iceboxed and leaving ones
@@ -267,7 +323,7 @@ fn claims(state: &Value) -> impl Iterator<Item = (Claim, bool)> {
         })
 }
 
-/// The claim's item, when its repo's resolved config turns syncing on.
+/// The claim's item, when its repo's resolved config can be read; with syncing off it asks for no write.
 fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
     let dir = env.root.join(&claim.ws).join(&claim.repo);
     let config = dir
@@ -275,13 +331,13 @@ fn wanted(env: &Env, claim: Claim, top: Option<&Value>) -> Option<Wanted> {
         .then(|| ob_cli::config_get::resolve(env, &GitCli, Some(&dir.to_string_lossy())))
         .flatten()?;
     let block = config.get("projectManagement")?;
-    let sync = block.get("sync")?;
+    let sync = block.get("sync");
     let id = ob_ws::item_id_of(Some(block), Some(&claim.branch));
 
     (!id.is_empty()).then(|| Wanted {
-        assign: sync.get("assign") == Some(&Value::Bool(true)),
-        board: sync.get("status").cloned(),
-        stage: stage_of(top, &claim.repo, claim.pr),
+        assign: sync.and_then(|sync| sync.get("assign")) == Some(&Value::Bool(true)),
+        board: sync.and_then(|sync| sync.get("status")).cloned(),
+        stage: stage_of(top, &claim.repo, &claim.branch, claim.pr),
         claim,
         id,
     })
@@ -391,6 +447,15 @@ impl Effects for Gh<'_> {
         )
     }
 
+    fn open(&mut self, entry: &Entry) -> Option<bool> {
+        self.with(
+            entry,
+            "read",
+            |provider, _| provider.is_open(&entry.id).map_err(|refusal| refusal.0),
+            |_| None,
+        )
+    }
+
     fn unassign(&mut self, entry: &Entry) -> Option<()> {
         let edit = Edit {
             remove_assignees: vec!["@me".to_owned()],
@@ -481,6 +546,8 @@ mod tests {
     struct Fake {
         calls: Vec<String>,
         fail: bool,
+        fail_assign: bool,
+        closed: bool,
     }
 
     impl Fake {
@@ -496,6 +563,10 @@ mod tests {
         }
         fn assign(&mut self, _: &Entry) -> Option<bool> {
             self.call("assign".into(), true)
+                .filter(|_| !self.fail_assign)
+        }
+        fn open(&mut self, _: &Entry) -> Option<bool> {
+            Some(!self.closed)
         }
         fn unassign(&mut self, _: &Entry) -> Option<()> {
             self.call("unassign".into(), ())
@@ -526,6 +597,20 @@ mod tests {
         }
     }
 
+    fn off() -> Wanted {
+        Wanted {
+            assign: false,
+            board: None,
+            ..item(Some(Stage::InProgress), false)
+        }
+    }
+
+    fn moved() -> Wanted {
+        let mut item = item(Some(Stage::InProgress), false);
+        item.claim.ws = "x".into();
+        item
+    }
+
     /// One pass per step over the same ledger; each step is the claimed item, or none once released.
     fn run(steps: &[Option<Wanted>], effects: &mut Fake) -> Ledger {
         steps.iter().fold(Ledger::new(), |ledger, step| {
@@ -543,12 +628,54 @@ mod tests {
     #[case::unnamed_stage(&[item(Some(Stage::Done), true)].map(Some), &["assign"])]
     #[case::released_without_a_pr(&[Some(item(Some(Stage::InProgress), false)), None], &["assign", "status Doing", "unassign", "status Todo"])]
     #[case::released_with_a_pr(&[Some(item(Some(Stage::InReview), true)), None], &["assign", "status Review"])]
+    #[case::turned_off(&[Some(item(Some(Stage::InProgress), false)), Some(off()), None], &["assign", "status Doing"])]
+    #[case::moved_workspace(&[Some(item(Some(Stage::InProgress), false)), Some(moved()), None], &["assign", "status Doing", "unassign", "status Todo"])]
     fn writes_only_what_changed(#[case] steps: &[Option<Wanted>], #[case] calls: &[&str]) {
         let mut effects = Fake::default();
 
         run(steps, &mut effects);
 
         assert_eq!(effects.calls, calls);
+    }
+
+    #[test]
+    fn a_closed_issue_is_left_alone() {
+        let mut effects = Fake {
+            closed: true,
+            ..Fake::default()
+        };
+
+        run(
+            &[Some(item(Some(Stage::InProgress), false)), None],
+            &mut effects,
+        );
+
+        assert_eq!(effects.calls, ["assign", "status Doing"]);
+    }
+
+    #[test]
+    fn a_refused_assignment_still_moves_the_status() {
+        let mut effects = Fake {
+            fail_assign: true,
+            ..Fake::default()
+        };
+
+        run(&[Some(item(Some(Stage::InProgress), false))], &mut effects);
+
+        assert_eq!(effects.calls, ["assign", "status Doing"]);
+    }
+
+    #[test]
+    fn an_issue_another_claim_holds_is_not_undone() {
+        let mut effects = Fake::default();
+        let both = [item(Some(Stage::InProgress), false), moved()];
+        let claimed = both.clone().map(|item| item.claim);
+        let held = advance(&both, &claimed, &Ledger::new(), 0, &mut effects);
+        effects.calls.clear();
+
+        advance(&both[1..], &claimed[1..], &held, 0, &mut effects);
+
+        assert_eq!(effects.calls, Vec::<String>::new());
     }
 
     #[test]
@@ -564,7 +691,10 @@ mod tests {
         let early = advance(&wanted, &claimed, &first, 3_599_999, &mut effects);
         advance(&wanted, &claimed, &early, 3_600_000, &mut effects);
 
-        assert_eq!(effects.calls, ["assign", "assign"]);
+        assert_eq!(
+            effects.calls,
+            ["assign", "status Doing", "assign", "status Doing"]
+        );
     }
 
     #[test]
@@ -583,12 +713,19 @@ mod tests {
     #[case::draft(json!({"prsOpen": true, "draftOnly": true}), true, Some(Stage::InProgress))]
     #[case::merged(json!({"prsOpen": false, "merged": {"app": "abc"}}), true, Some(Stage::Done))]
     #[case::unread(json!({"prsOpen": false}), true, None)]
+    #[case::another_branch(json!({"branches": {"app": "6-old"}, "merged": {"app": "abc"}}), false, Some(Stage::InProgress))]
     fn the_stage_follows_the_pr_facts(
         #[case] top: Value,
         #[case] pr: bool,
         #[case] stage: Option<Stage>,
     ) {
-        assert_eq!(stage_of(Some(&top), "app", pr), stage);
+        let mut facts = json!({"branches": {"app": "7-fix"}});
+        facts
+            .as_object_mut()
+            .into_iter()
+            .for_each(|facts| facts.extend(top.as_object().cloned().unwrap_or_default()));
+
+        assert_eq!(stage_of(Some(&facts), "app", "7-fix", pr), stage);
     }
 
     #[test]

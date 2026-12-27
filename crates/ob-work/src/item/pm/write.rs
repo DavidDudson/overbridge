@@ -246,7 +246,8 @@ impl Provider<'_> {
     }
 
     /// Add `login` to the open GitHub issue `id` unless they hold it; whether this call added them.
-    pub(crate) fn assign_issue(&self, id: &str, login: &str) -> Result<bool, Refusal> {
+    /// The issue's `assignees` and `state`.
+    fn read_issue(&self, id: &str) -> Result<serde_json::Value, Refusal> {
         let number = self.normalize(id);
         let repo = self.repo()?;
         let what = format!("github: reading #{number} failed");
@@ -262,10 +263,21 @@ impl Provider<'_> {
                 "assignees,state",
             ],
         );
-        let issue: serde_json::Value = serde_json::from_str(&said.stdout)
+
+        serde_json::from_str(&said.stdout)
             .ok()
             .filter(|_| said.ok)
-            .ok_or(Refusal(what))?;
+            .ok_or(Refusal(what))
+    }
+
+    pub(crate) fn is_open(&self, id: &str) -> Result<bool, Refusal> {
+        let issue = self.read_issue(id)?;
+
+        Ok(issue.get("state").and_then(serde_json::Value::as_str) == Some("OPEN"))
+    }
+
+    pub(crate) fn assign_issue(&self, id: &str, login: &str) -> Result<bool, Refusal> {
+        let issue = self.read_issue(id)?;
         let held = issue
             .get("assignees")
             .and_then(serde_json::Value::as_array)

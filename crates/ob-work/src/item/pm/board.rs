@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use super::write::said;
 use super::{Provider, Refusal};
 
 const READ: &str = "query($owner:String!,$name:String!,$number:Int!,$board:String!,$boardNumber:Int!){repository(owner:$owner,name:$name){issue(number:$number){id projectItems(first:20){nodes{id project{id}}}}} repositoryOwner(login:$board){... on ProjectV2Owner{projectV2(number:$boardNumber){id field(name:\"Status\"){... on ProjectV2SingleSelectField{id options{id name}}}}}}}";
@@ -22,14 +23,12 @@ fn graphql(
         .into_iter()
         .chain(fields.iter().flat_map(|(flag, field)| [*flag, *field]))
         .collect();
-    let said = provider.cli.run("gh", &args);
+    let ran = provider.cli.run("gh", &args);
 
-    serde_json::from_str(&said.stdout)
+    serde_json::from_str(&ran.stdout)
         .ok()
-        .filter(|_| said.ok)
-        .ok_or_else(|| {
-            Refusal("github: the board call failed (is the project scope granted?)".to_owned())
-        })
+        .filter(|_| ran.ok)
+        .ok_or_else(|| Refusal(format!("github: the board call failed: {}", said(&ran))))
 }
 
 /// Set the Status of issue `id` on `board` (`owner/number`) to the option named `status`.
