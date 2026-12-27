@@ -5707,6 +5707,7 @@ name = "ob-hook"
 version = "0.1.0-dev"
 dependencies = [
  "assert_cmd",
+ "ob-automation",
  "ob-checkq",
  "ob-comments",
  "ob-config",

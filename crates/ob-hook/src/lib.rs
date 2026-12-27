@@ -34,6 +34,7 @@ pub mod refresh;
 mod repl_chain;
 mod run;
 mod sandbox;
+mod schedule;
 mod session;
 mod state;
 mod stop;
