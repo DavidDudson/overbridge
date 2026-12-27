@@ -53,6 +53,8 @@ pub(crate) const fn starter_name(starter: Option<AppStarter>) -> Option<&'static
 pub(crate) struct Figures {
     pub(crate) cpu: String,
     pub(crate) memory: String,
+    /// Empty where it is not read.
+    pub(crate) gpu: String,
     pub(crate) up: String,
 }
 
@@ -77,6 +79,9 @@ fn figures(used: &AppUsage) -> Figures {
             .cpu_pct
             .map_or_else(String::new, |cpu| format!("{:.0}%", cpu.get())),
         memory: memory(used.memory_kb),
+        gpu: used
+            .gpu_pct
+            .map_or_else(String::new, |gpu| format!("{:.0}%", gpu.get())),
         up: match used.up_seconds {
             0..60 => "<1m".to_owned(),
             seconds => fleet::age(seconds),
@@ -160,7 +165,15 @@ impl Entry {
                     cpu => format!("{cpu} CPU, "),
                 };
 
-                format!("{}, {cpu}{}, up {}", self.app.state, used.memory, used.up)
+                let gpu = match used.gpu.as_str() {
+                    "" => String::new(),
+                    gpu => format!("{gpu} GPU, "),
+                };
+
+                format!(
+                    "{}, {cpu}{gpu}{}, up {}",
+                    self.app.state, used.memory, used.up
+                )
             },
         );
         let mut facts = vec![
@@ -355,7 +368,15 @@ impl Running {
         })
     }
 
-    pub(crate) fn headings(&self) -> [(usize, String); 10] {
+    /// Whether any app's GPU use is read, which draws the column.
+    pub(crate) fn reads_gpu(&self) -> bool {
+        self.all().iter().any(|entry| {
+            self.used(&entry.app)
+                .is_some_and(|used| used.gpu_pct.is_some())
+        })
+    }
+
+    pub(crate) fn headings(&self) -> [(usize, String); 11] {
         running_list::headings(&self.sort)
     }
 
@@ -521,7 +542,8 @@ impl Running {
         }
         if sorts {
             self.pin();
-            running_list::sort_key(&mut self.sort, key);
+            let gpu = self.reads_gpu();
+            running_list::sort_key(&mut self.sort, key, gpu);
 
             return (KeyOutcome::Consumed, None);
         }

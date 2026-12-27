@@ -410,22 +410,26 @@ pub fn usage_rows(series: &Series, from: f64, to: f64, gap_ms: f64) -> Value {
             .iter()
             .fold(f64::NEG_INFINITY, |meta, row| meta.max(row.procs));
         let samples = to_f64(rows_in.len());
-        rows.push((
-            last.rss_kb,
-            ws,
-            obj(vec![
-                ("ws", Value::String(ws.clone())),
-                ("samples", num(samples)),
-                ("coveredMs", num(sum_w(&mem))),
-                ("memKb", mem_stat.to_json()),
-                ("cpu", cpu_stat.to_json()),
-                ("procsMax", num(procs_max)),
-                ("lastAt", num(last.at)),
-                ("lastMemKb", num(last.rss_kb)),
-                ("lastCpu", num(last.cpu)),
-                ("lastProcs", num(last.procs)),
-            ]),
-        ));
+        let mut row = obj(vec![
+            ("ws", Value::String(ws.clone())),
+            ("samples", num(samples)),
+            ("coveredMs", num(sum_w(&mem))),
+            ("memKb", mem_stat.to_json()),
+            ("cpu", cpu_stat.to_json()),
+            ("procsMax", num(procs_max)),
+            ("lastAt", num(last.at)),
+            ("lastMemKb", num(last.rss_kb)),
+            ("lastCpu", num(last.cpu)),
+            ("lastProcs", num(last.procs)),
+        ]);
+        if let (Value::Object(fields), Some(gpu)) = (
+            &mut row,
+            stat_of(&weigh(&rows_in, |row| row.gpu, to, gap_ms)),
+        ) {
+            fields.insert("gpu".to_owned(), gpu.to_json());
+            fields.extend(last.gpu.map(|gpu| ("lastGpu".to_owned(), num(gpu))));
+        }
+        rows.push((last.rss_kb, ws, row));
     }
     rows.sort_by(|lhs, second| {
         second

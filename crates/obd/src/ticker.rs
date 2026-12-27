@@ -113,8 +113,17 @@ impl SystemDeps {
                 let now = now_ms();
                 let previous = self.core.usage().last();
                 let measured = reclaim_run::measured(previous.as_deref(), now);
-                let snapshot =
-                    usage_pass::sample(&self.root, &self.meta, procs, now, previous.as_deref());
+                let gpu = usage_record::sample_processes();
+                let snapshot = usage_pass::sample(
+                    &self.root,
+                    &self.meta,
+                    procs,
+                    now,
+                    usage_pass::Against {
+                        previous: previous.as_deref(),
+                        gpu: gpu.as_ref(),
+                    },
+                );
                 self.taken = Some(Taken {
                     snapshot: snapshot.clone(),
                     measured,

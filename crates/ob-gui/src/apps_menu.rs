@@ -151,6 +151,9 @@ pub(crate) fn uses(procs: &Procs, ws: &str) -> Option<String> {
     };
     let cpu = group.cpu_pct.get();
     let gigabytes = group.rss_kb.get() / 1024.0 / 1024.0;
+    let gpu = group
+        .gpu_pct
+        .map_or_else(String::new, |share| format!(", {:.0}% GPU", share.get()));
     let noun = if group.procs == 1 {
         "process"
     } else {
@@ -158,7 +161,7 @@ pub(crate) fn uses(procs: &Procs, ws: &str) -> Option<String> {
     };
 
     Some(format!(
-        "Using {cpu:.0}% CPU and {gigabytes:.1} GB, in {} {noun}",
+        "Using {cpu:.0}% CPU{gpu} and {gigabytes:.1} GB, in {} {noun}",
         group.procs
     ))
 }

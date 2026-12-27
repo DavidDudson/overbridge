@@ -660,6 +660,7 @@ pub struct UsageSample {
     pub rss_kb: f64,
     pub cpu: f64,
     pub procs: f64,
+    pub gpu: Option<f64>,
 }
 
 /// `MachineSampleRecord`: the whole machine at one moment.

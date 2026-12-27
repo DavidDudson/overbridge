@@ -16,6 +16,7 @@ fn node(pid: u32, label: &str, cpu_percent: f64, rss_kb: u64, children: Vec<Proc
         cpu_percent,
         rss_kb,
         elapsed_seconds: 600.0,
+        gpu_percent: None,
         children,
     }
 }
@@ -26,6 +27,7 @@ fn group(roots: Vec<ProcNode>) -> Group {
         kind: GroupKind::Workspace,
         cpu_percent: 0.0,
         rss_kb: 0,
+        gpu_percent: None,
         procs: roots.len(),
         roots,
         subagents: Vec::new(),

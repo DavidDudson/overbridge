@@ -110,6 +110,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         known: &known,
         subagents: &none,
         previous: None,
+        gpu: None,
         now: 10_000.0,
     };
     writeln!(
