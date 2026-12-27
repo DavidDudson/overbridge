@@ -1849,19 +1849,15 @@ diff --git a/b.rs b/b.rs
     }
 
     #[test]
-    fn comment_rows_go_with_a_removed_sent_outdated_or_renamed_comment() {
+    fn comment_rows_go_with_a_removed_sent_or_renamed_comment() {
         type Change = fn(&mut DiffState);
-        let changes: [(&str, Change); 4] = [
+        let changes: [(&str, Change); 3] = [
             ("removed", |diff| {
                 diff.remove_comment();
             }),
             ("sent", |diff| {
                 let sent = diff.comments().items().to_vec();
                 diff.remove_sent_comments(&sent);
-            }),
-            ("outdated", |diff| {
-                *diff = diff.replaced(Vec::new(), Vec::new());
-                diff.drop_outdated_comments();
             }),
             ("renamed", |diff| {
                 diff.set_repos(vec![RepoSection {
@@ -1881,6 +1877,20 @@ diff --git a/b.rs b/b.rs
             change(&mut diff);
             assert_eq!(diff.comment_rows(), [], "{name}");
         }
+    }
+
+    #[test]
+    fn dropping_an_outdated_comment_renumbers_the_rows() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(4), 20);
+        let mut gone = diff.draft_comment(Side::New).expect("a line");
+        gone.path = "gone.rs".to_owned();
+        gone.body = "old".to_owned();
+        diff.save_comment(gone);
+        comment(&mut diff, Side::New, "why");
+        assert_eq!(diff.comment_rows(), [(4, 1)]);
+        diff.drop_outdated_comments();
+        assert_eq!(diff.comment_rows(), [(4, 0)]);
     }
 
     #[test]
