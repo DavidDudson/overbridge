@@ -5,7 +5,9 @@ use std::ops::{Range, RangeInclusive};
 
 use ob_action::HunkIndex;
 use ob_diff::{FileDiff, FileStatus, Hunk, LineKind};
-use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
+use ob_diffview::{
+    Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of, merge_spans, word_spans,
+};
 use ob_proto::gui::{ItemNote, ItemStatus};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
@@ -1577,10 +1579,30 @@ impl DiffState {
                 line,
                 match self.mode {
                     Mode::Inline => columns.line,
+                    Mode::Words => columns.words,
                     Mode::Split => columns.half,
                 },
             ),
-            Row::Removed { id, line } | Row::Added { id, line } => code(id, line, columns.line),
+            Row::Removed { id, line } | Row::Added { id, line } => code(
+                id,
+                line,
+                if self.mode == Mode::Words {
+                    columns.words
+                } else {
+                    columns.line
+                },
+            ),
+            Row::Pair {
+                id,
+                removed: Some(removed),
+                added: Some(added),
+            } if self.mode == Mode::Words => line_of(&self.files, id, removed)
+                .zip(line_of(&self.files, id, added))
+                .map_or(1, |(old, new)| {
+                    let (left, right) = word_spans(&old.text, &new.text);
+                    let (text, _) = merge_spans(&old.text, &new.text, &left, &right);
+                    line_count(&text, columns.words)
+                }),
             Row::Pair { id, removed, added } => [removed, added]
                 .into_iter()
                 .flatten()
@@ -1850,6 +1872,7 @@ diff --git a/b.rs b/b.rs
             Some(Columns {
                 line: 4,
                 half: 4,
+                words: 4,
                 note: 4,
             }),
             4,
@@ -2055,6 +2078,33 @@ diff --git a/b.rs b/b.rs
         };
         assert_eq!((only.side, only.text.as_str()), (Side::Old, "three"));
         assert_eq!(diff.comment_rows(), vec![(4, 0)]);
+    }
+
+    #[test]
+    fn a_word_diff_row_takes_comments_on_either_side_and_counts_both_words() {
+        let mut diff = state();
+        diff.set_mode(Mode::Words, 20);
+        diff.move_cursor(Move::Down(4), 20); // the merged pair three -> THREE
+        comment(&mut diff, Side::Old, "why drop it");
+        comment(&mut diff, Side::New, "why add it");
+        let got: Vec<(Side, &str)> = diff
+            .comments()
+            .items()
+            .iter()
+            .map(|held| (held.side, held.text.as_str()))
+            .collect();
+        assert_eq!(got, [(Side::Old, "three"), (Side::New, "THREE")]);
+        // "threeTHREE" wraps twice at five columns; either side alone fits.
+        diff.set_columns(
+            Some(Columns {
+                line: 5,
+                half: 5,
+                words: 5,
+                note: 40,
+            }),
+            20,
+        );
+        assert_eq!(diff.lines(diff.cursor()), 2);
     }
 
     #[test]

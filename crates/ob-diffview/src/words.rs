@@ -99,6 +99,76 @@ fn spans_of<'a, 'b>(
     (left, right)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    Same,
+    Removed,
+    Added,
+}
+
+/// A byte range of the text [`merge_spans`] returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Piece {
+    pub start: usize,
+    pub end: usize,
+    pub change: Change,
+}
+
+/// One copy of a line pair, as wdiff draws it: unchanged text once, then at each change the removed words and the
+/// added ones. `left` and `right` are the pair's [`word_spans`].
+#[must_use]
+pub fn merge_spans(old: &str, new: &str, left: &[Span], right: &[Span]) -> (String, Vec<Piece>) {
+    let mut text = String::new();
+    let mut pieces = Vec::new();
+    let mut push = |part: Option<&str>, change| {
+        let Some(part) = part.filter(|part| !part.is_empty()) else {
+            return;
+        };
+        let start = text.len();
+        text.push_str(part);
+        pieces.push(Piece {
+            start,
+            end: text.len(),
+            change,
+        });
+    };
+    let mut removed = left.iter().peekable();
+    let mut added = right.iter().peekable();
+    // Bytes of the current unchanged span already written, per side.
+    let (mut used_old, mut used_new) = (0_usize, 0_usize);
+    let blank = |part: Option<&str>| part.is_some_and(|part| part.chars().all(char::is_whitespace));
+    loop {
+        let gone = removed.next_if(|span| span.changed);
+        let came = added.next_if(|span| span.changed);
+        let gone = gone.and_then(|span| old.get(span.start..span.end));
+        let came = came.and_then(|span| new.get(span.start..span.end));
+        // A re-indented line keeps its new whitespace alone, or it would be drawn twice as deep.
+        if !(blank(gone) && blank(came)) {
+            push(gone, Change::Removed);
+        }
+        push(came, Change::Added);
+        let (Some(was), Some(now)) = (removed.peek(), added.peek()) else {
+            break;
+        };
+        let from = now.start.saturating_add(used_new);
+        let rest_old = was.end.saturating_sub(was.start).saturating_sub(used_old);
+        let rest_new = now.end.saturating_sub(from);
+        let len = rest_old.min(rest_new);
+        push(new.get(from..from.saturating_add(len)), Change::Same);
+        used_old = used_old.saturating_add(len);
+        used_new = used_new.saturating_add(len);
+        if len == rest_old {
+            removed.next();
+            used_old = 0;
+        }
+        if len == rest_new {
+            added.next();
+            used_new = 0;
+        }
+    }
+    (text, pieces)
+}
+
 /// Keyed by a hash of both lines, so an entry never describes other text after a refresh; empties itself at its cap
 /// instead of evicting one by one.
 #[derive(Debug)]
@@ -183,6 +253,50 @@ mod tests {
             marked("let y = 1;", &right),
             [("let ", false), ("y", true), (" = 1;", false)]
         );
+    }
+
+    #[test]
+    fn merges_a_pair_into_one_copy_of_the_text() {
+        use Change::{Added, Removed, Same};
+
+        type Case<'a> = (&'a str, &'a str, &'a [(&'a str, Change)]);
+        let cases: [Case<'_>; 4] = [
+            ("  x", "    x", &[("    ", Added), ("x", Same)]),
+            (
+                "let x = 1;",
+                "let y = 1;",
+                &[
+                    ("let ", Same),
+                    ("x", Removed),
+                    ("y", Added),
+                    (" = 1;", Same),
+                ],
+            ),
+            (
+                "a c d",
+                "a b c e",
+                &[
+                    ("a ", Same),
+                    ("b ", Added),
+                    ("c ", Same),
+                    ("d", Removed),
+                    ("e", Added),
+                ],
+            ),
+            ("", "new", &[("new", Added)]),
+        ];
+        for (old, new, expected) in cases {
+            let (left, right) = word_spans(old, new);
+            let (text, pieces) = merge_spans(old, new, &left, &right);
+            let got: Vec<(&str, Change)> = pieces
+                .iter()
+                .map(|piece| {
+                    let part = text.get(piece.start..piece.end).unwrap_or("");
+                    (part, piece.change)
+                })
+                .collect();
+            assert_eq!(got, expected, "{old} / {new}");
+        }
     }
 
     #[test]
