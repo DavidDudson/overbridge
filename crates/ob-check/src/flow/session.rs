@@ -450,7 +450,9 @@ impl Session<'_, '_> {
         let failure = (outcome_of(code, false) == Verdict::Failed).then(|| {
             let seen = output.as_deref().filter(|text| !text.is_empty());
 
-            reason::classify(&plan.command, code, seen.unwrap_or(&tail))
+            let seen = reason::with_stdout(self.ctx.stdout_file, seen.unwrap_or(&tail));
+
+            reason::classify(&plan.command, code, &seen)
         });
         self.record((started, ended), (code, failure), nx, usage);
 

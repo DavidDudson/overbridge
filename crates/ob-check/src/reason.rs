@@ -1,5 +1,12 @@
 //! Why a check failed, read from the end of its output. Only the category and a count leave here.
 
+use std::{
+    borrow::Cow,
+    fs::File,
+    io::{self, Read as _, Seek as _, SeekFrom},
+    path::Path,
+};
+
 use ob_proto::history::{CommandClass, FailReason};
 
 use crate::record::classify_command;
@@ -28,7 +35,14 @@ const LINT: [&str; 5] = [
 ];
 const COMPILE: [&str; 3] = ["error: could not compile", "error[E", "error TS"];
 const MISSING_TOOL: [&str; 2] = ["command not found", "not found in PATH"];
-const TESTS_FAILED: [&str; 3] = ["error: test failed", "test result: FAILED", "--- FAIL:"];
+const TESTS_FAILED: [&str; 4] = [
+    "error: test failed",
+    "error: test run failed",
+    "test result: FAILED",
+    "--- FAIL:",
+];
+/// How much of a `--changed` step's stdout file is read for its reason.
+const STDOUT_BYTES: u64 = 64 * 1024;
 
 /// What a failed run is recorded as.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +60,26 @@ impl From<FailReason> for Failure {
     }
 }
 
+/// `seen` behind the end of the stdout file a `--changed` step wrote, when it wrote one.
+#[must_use]
+pub fn with_stdout<'a>(stdout_file: Option<&Path>, seen: &'a str) -> Cow<'a, str> {
+    stdout_file
+        .and_then(|path| file_end(path).ok())
+        .map_or(Cow::Borrowed(seen), |out| {
+            Cow::Owned(format!("{out}\n{seen}"))
+        })
+}
+
+fn file_end(path: &Path) -> io::Result<String> {
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(STDOUT_BYTES)))?;
+    let mut bytes = Vec::new();
+    file.take(STDOUT_BYTES).read_to_end(&mut bytes)?;
+
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// The failure of `command`, which exited `code` with `output` (empty when none was captured).
 #[must_use]
 pub fn classify(command: &str, code: i32, output: &str) -> Failure {
@@ -54,14 +88,11 @@ pub fn classify(command: &str, code: i32, output: &str) -> Failure {
         return FailReason::Environment.into();
     }
     if output.is_empty() {
-        return FailReason::Unknown.into();
+        return by_class(command).into();
     }
     let plain = ob_termtext::strip_ansi(output);
     let has = |marks: &[&str]| marks.iter().any(|mark| plain.contains(mark));
-    let failed = plain
-        .lines()
-        .filter_map(failed_in)
-        .reduce(u64::saturating_add);
+    let failed = failed_count(&plain);
 
     if failed.is_some() || has(&TESTS_FAILED) {
         return Failure {
@@ -109,6 +140,21 @@ fn is_budget_gate(plain: &str) -> bool {
     plain.contains("budget (") && plain.lines().any(|line| line.starts_with("FAIL "))
 }
 
+/// The failed tests of every summary line. Nextest repeats each failure's own `test result:` line,
+/// so its `Summary` lines are the whole count.
+fn failed_count(plain: &str) -> Option<u64> {
+    let total = |lines: &mut dyn Iterator<Item = &str>| {
+        lines.filter_map(failed_in).reduce(u64::saturating_add)
+    };
+
+    total(
+        &mut plain
+            .lines()
+            .filter(|line| line.trim_start().starts_with("Summary [")),
+    )
+    .or_else(|| total(&mut plain.lines()))
+}
+
 /// The failed tests a runner's summary line counts: cargo, nextest, vitest, jest, pytest or bun.
 fn failed_in(line: &str) -> Option<u64> {
     let line = line.trim();
@@ -124,7 +170,8 @@ fn failed_in(line: &str) -> Option<u64> {
         || (line.starts_with("Summary [") && line.contains("tests run"))
         || line.starts_with("Tests ")
         || line.starts_with("Tests:")
-        || (line.starts_with('=') && line.contains(" in "));
+        || (line.starts_with('=') && line.contains(" in "))
+        || is_quiet_pytest(&words, line);
 
     summary
         .then(|| {
@@ -135,6 +182,14 @@ fn failed_in(line: &str) -> Option<u64> {
         })
         .flatten()
         .filter(|count| *count > 0)
+}
+
+/// `pytest -q` ends `2 failed, 3 passed in 0.12s`, with no `=` bars.
+fn is_quiet_pytest(words: &[&str], line: &str) -> bool {
+    matches!(words, [count, "failed", ..] if count.parse::<u64>().is_ok())
+        && line
+            .rsplit_once(" in ")
+            .is_some_and(|(_, time)| time.starts_with(|first: char| first.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -225,7 +280,17 @@ mod tests {
         None
     )]
     #[case::nothing_known("just docs", 2, "boom", Unknown, None)]
-    #[case::not_captured("just lint", 1, "", Unknown, None)]
+    #[case::nextest_repeats_each_failure(
+        "cargo nextest run",
+        100,
+        "test result: FAILED. 0 passed; 1 failed\ntest result: FAILED. 0 passed; 1 failed\n     Summary [   1.2s] 5 tests run: 3 passed, 2 failed, 0 skipped",
+        Test,
+        Some(2)
+    )]
+    #[case::nextest_summary_cut_off("cargo nextest run", 100, "error: test run failed", Test, None)]
+    #[case::pytest_quiet("pytest -q", 1, "2 failed, 3 passed in 0.12s", Test, Some(2))]
+    #[case::not_captured("just lint", 1, "", Lint, None)]
+    #[case::not_captured_other("just docs", 1, "", Unknown, None)]
     fn names_why_a_run_failed(
         #[case] command: &str,
         #[case] code: i32,
@@ -240,5 +305,18 @@ mod tests {
                 failed_tests
             }
         );
+    }
+
+    #[test]
+    fn reads_the_stdout_file_of_a_step_with_its_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("out");
+        std::fs::write(&file, "a.ts(1,1): error TS2322: no\n").unwrap();
+
+        assert_eq!(
+            super::with_stdout(Some(&file), "warning"),
+            "a.ts(1,1): error TS2322: no\n\nwarning"
+        );
+        assert_eq!(super::with_stdout(None, "warning"), "warning");
     }
 }
