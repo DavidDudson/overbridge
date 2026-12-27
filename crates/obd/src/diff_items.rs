@@ -208,28 +208,19 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
     let limit = ob_items::default_limit();
     let sides: Vec<FileText<'_>> = read.iter().map(|(_, text)| *text).collect();
     let lists = ob_items::changes(&sides, limit);
-    let mut outlines: HashMap<(usize, bool), Vec<Item>> = HashMap::new();
     let mut room = MAX_SOURCE;
     for ((at, text), list) in read.iter().zip(lists) {
-        let (Some(list), Some(file), Some(note)) = (list, files.get(*at), notes.get_mut(*at))
+        let (Some(found), Some(file), Some(note)) = (list, files.get(*at), notes.get_mut(*at))
         else {
             continue;
         };
         if note.path != file.path {
             continue;
         }
-        note.items = list.iter().filter_map(item_note).collect();
-        // The same outline fills the source and names the hunks on the new side.
-        let new_items = text
+        note.items = found.changes.iter().filter_map(item_note).collect();
+        note.source = text
             .new
-            .and_then(|new| ob_items::outline(language_of(file)?, new, limit));
-        note.source = new_items
-            .as_deref()
-            .zip(text.new)
-            .and_then(|(items, new)| source_note(file, new, items, room));
-        if let Some(items) = new_items {
-            outlines.insert((*at, false), items);
-        }
+            .and_then(|new| source_note(file, new, &found.new, room));
         room = room.saturating_sub(
             note.source
                 .as_ref()
@@ -239,17 +230,11 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
             let Some((old, line)) = first_change(hunk) else {
                 continue;
             };
-            let (path, source) = if old {
-                (text.old_path, text.old)
+            let (path, items) = if old {
+                (text.old_path, &found.old)
             } else {
-                (text.new_path, text.new)
+                (text.new_path, &found.new)
             };
-            let items = outlines.entry((*at, old)).or_insert_with(|| {
-                Language::for_path(path)
-                    .zip(source)
-                    .and_then(|(language, source)| ob_items::outline(language, source, limit))
-                    .unwrap_or_default()
-            });
             said.item = ob_items::enclosing(items, line).map(|item| full_name(path, item));
         }
     }
