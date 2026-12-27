@@ -4,6 +4,7 @@ use crate::{Change, MigrateError, Paths};
 
 const TIMEOUTS: [&str; 4] = ["pass-seconds", "job-seconds", "gh-seconds", "query-seconds"];
 
+#[expect(clippy::unnecessary_wraps, reason = "the signature of a plan")]
 pub(crate) fn plan(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
     let config: Value = std::fs::read_to_string(paths.root.join("config.yml"))
         .ok()
@@ -19,14 +20,9 @@ pub(crate) fn plan(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
                 .is_some()
         })
         .map(|key| format!("timeouts.{key}"));
-    let found: Vec<String> = logs
-        .into_iter()
-        .chain(timeouts)
-        .chain(browser(&config))
-        .collect();
+    let found = logs.into_iter().chain(timeouts).chain(browser(&config));
 
     Ok(found
-        .into_iter()
         .map(|key| Change::Manual {
             step: format!("remove `{key}` from config.yml and any overbridge.yml that sets it"),
         })
