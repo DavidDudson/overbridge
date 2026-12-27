@@ -138,6 +138,8 @@ mod tests {
             memory: series([Some(2_147_483_648.0), None]),
             waiting: series([None, None]),
             run_ms: series([Some(95_000.0), Some(5_000.0)]),
+            by_kind: Vec::new(),
+            by_workspace: Vec::new(),
         }
     }
 
