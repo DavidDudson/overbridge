@@ -10,7 +10,7 @@ use ob_fs::write_atomic_mode;
 use serde_json::{Map, Value};
 
 use crate::checks::{CheckBucket, Context, newest_per_name, row_of};
-use crate::time::{iso_text, parse_utc};
+use ob_time::{iso_text, parse_utc};
 
 /// The file's name under the meta dir.
 pub const GREEN_FILE: &str = "pr-green.json";

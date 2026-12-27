@@ -105,7 +105,7 @@ pub fn render(handoff: &Handoff<'_>) -> String {
 /// UTC `YYYYMMDD-HHMM`, so file names sort by time.
 #[must_use]
 pub fn stamp(now_ms: u64) -> String {
-    let iso = ob_gh::iso_text(now_ms);
+    let iso = ob_time::iso_text(now_ms);
 
     iso.get(..16)
         .unwrap_or_default()

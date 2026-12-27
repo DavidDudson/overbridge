@@ -54,6 +54,7 @@ ob-gui-chat = { path = "../ob-gui-chat" }
 ob-section = { path = "../ob-section" }
 ob-guard = { path = "../ob-guard" }
 ob-gh = { path = "../ob-gh" }
+ob-time = { path = "../ob-time" }
 ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-history-native = { path = "../ob-history-native" }

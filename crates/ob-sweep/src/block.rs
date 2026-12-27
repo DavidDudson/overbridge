@@ -1,5 +1,5 @@
-use ob_gh::parse_utc;
 use ob_proto::state::{CleanupCause, CleanupOutcome, CleanupRecord, WorkspaceBlocker};
+use ob_time::parse_utc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockerVerdict {

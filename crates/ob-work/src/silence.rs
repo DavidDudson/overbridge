@@ -9,10 +9,10 @@ use std::path::Path;
 use ob_cli::worklist_values::Values;
 use ob_cli::{Env, gh_facts};
 use ob_gh::{
-    ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, parse_utc, scan_mentions,
-    system_clock,
+    ClientConfig, GhClient, NotifSource as _, RateGate, is_github_item, scan_mentions, system_clock,
 };
 use ob_prlist::Lists;
+use ob_time::parse_utc;
 use serde_json::{Map, Value, json};
 
 use crate::{Exit, Io, Server, held_lists, held_worklist};

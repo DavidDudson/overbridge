@@ -10,9 +10,10 @@ use crate::files::pid_alive;
 
 pub(crate) const PREFIX: &str = "checks/";
 
-const VIEWS: [ChecksViewName; 5] = [
+const VIEWS: [ChecksViewName; 6] = [
     ChecksViewName::Queue,
     ChecksViewName::Runs,
+    ChecksViewName::Targets,
     ChecksViewName::Bash,
     ChecksViewName::Repl,
     ChecksViewName::Tools,

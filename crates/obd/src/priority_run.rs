@@ -152,7 +152,7 @@ fn removing(item: &Value, now: u64) -> bool {
     }
     mark.get("since")
         .and_then(Value::as_str)
-        .and_then(ob_gh::parse_utc)
+        .and_then(ob_time::parse_utc)
         .is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 

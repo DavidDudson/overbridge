@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_gh::parse_utc;
 use ob_prlist::is_rabbit_check;
+use ob_time::parse_utc;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;

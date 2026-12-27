@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ob_meter::gh::{Limit, is_every_api, read_limit, write_limit};
 
 use crate::is_rate_limited;
-use crate::time::clock_text;
+use ob_time::clock_text;
 
 /// Pause used until the reset time is known (or when it cannot be read).
 pub(crate) const DEFAULT_PAUSE_MS: u64 = 5 * 60_000;

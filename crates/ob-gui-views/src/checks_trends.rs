@@ -1,6 +1,6 @@
 use ob_gui_api::{Resource, SERIES_COUNT, Token};
 use ob_proto::gui::Figure;
-use ob_proto::gui::checks::{Split, Trends};
+use ob_proto::gui::checks::{Split, TargetSeries, Trends};
 use ob_table::duration_text;
 
 use crate::key::plain;
@@ -67,6 +67,10 @@ fn bytes(value: f64) -> String {
     size(value / 1024.0)
 }
 
+fn percent(value: f64) -> String {
+    format!("{value:.0}%")
+}
+
 fn count(value: f64) -> String {
     format!("{value:.1}")
 }
@@ -120,12 +124,35 @@ fn picked(plot: &Plot<'_>, at: Option<usize>, hovered: Hovered) -> Option<usize>
 }
 
 pub(crate) fn graphs(found: &Trends, by: SplitBy, hovered: Hovered) -> [Graph; 4] {
+    drawn((found.from, found.to), plots(found, by), hovered)
+}
+
+/// The picked target's own graphs.
+pub(crate) fn target_graphs(found: &TargetSeries, hovered: Hovered) -> [Graph; 4] {
+    let plot = |name, series, show: fn(f64) -> String| Plot {
+        name,
+        resource: None,
+        series,
+        parts: Vec::new(),
+        show,
+    };
+    let plots = [
+        plot("Run time", found.run_ms.as_slice(), millis),
+        plot("Failure rate", &found.failed, percent),
+        plot("Runs", &found.runs, count),
+        plot("Tests", &found.tests, count),
+    ];
+
+    drawn((found.from, found.to), plots, hovered)
+}
+
+fn drawn(span: (i64, i64), plots: [Plot<'_>; 4], hovered: Hovered) -> [Graph; 4] {
     let mut places = 0_usize..;
 
-    plots(found, by).map(|plot| {
+    plots.map(|plot| {
         let picked = picked(&plot, places.next(), hovered);
 
-        graph(found, &plot, picked)
+        graph(span, &plot, picked)
     })
 }
 
@@ -196,7 +223,7 @@ fn stacked(plot: &Plot<'_>, top: f64) -> Vec<Bar> {
     clippy::cast_precision_loss,
     reason = "a screen position needs no more than f32, and epoch milliseconds keep their whole part"
 )]
-fn graph(found: &Trends, plot: &Plot<'_>, picked: Option<usize>) -> Graph {
+fn graph((from, to): (i64, i64), plot: &Plot<'_>, picked: Option<usize>) -> Graph {
     let Plot {
         name,
         resource,
@@ -228,12 +255,9 @@ fn graph(found: &Trends, plot: &Plot<'_>, picked: Option<usize>) -> Graph {
         latest: shown.map_or_else(|| "-".to_owned(), |value| show(value.get())),
         ago: picked.map(|at| {
             let share = (at as f64 + 0.5) / samples as f64;
-            let middle = found.to.saturating_sub(found.from) as f64 * share;
+            let middle = to.saturating_sub(from) as f64 * share;
 
-            format!(
-                "{} ago",
-                age(found.to, found.from.saturating_add(middle as i64))
-            )
+            format!("{} ago", age(to, from.saturating_add(middle as i64)))
         }),
         cursor: picked.map(|at| {
             if split {

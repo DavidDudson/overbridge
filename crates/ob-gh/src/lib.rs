@@ -37,7 +37,6 @@ mod review_rows;
 mod reviewers;
 mod rows;
 mod status;
-mod time;
 
 #[cfg(test)]
 mod testkit;
@@ -117,4 +116,3 @@ pub use status::{
     StatusNext, StatusReview, StatusReviews, StatusThread, StatusThreads, WatchState, next_of,
     status_of,
 };
-pub use time::{iso_text, parse_utc};
