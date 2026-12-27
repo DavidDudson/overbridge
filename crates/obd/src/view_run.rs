@@ -378,6 +378,11 @@ pub(crate) async fn answer(
                     let now = Duration::from_millis(probe.now_ms).as_secs_f64() * 1000.0;
 
                     settings.marks = view_marks::marks(from, &finisher, now);
+                    let limits = crate::reclaim_run::load_config(&root).ok();
+                    settings.holds = view_marks::holds(
+                        machine.as_ref(),
+                        limits.as_ref().map(|config| &config.machine),
+                    );
                 }
 
                 view_with(&meta, &rest, probe, &settings, &|rows| {

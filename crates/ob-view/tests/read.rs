@@ -190,6 +190,8 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
     let settings = Settings {
         lists: held(&meta).lists,
         tops: held(&meta).tops,
+        holds: serde_json::from_value(field(&config, "holds")?.clone())
+            .map_err(|err| err.to_string())?,
         ..Settings::of(&config)
     };
     let built = view_with(&meta, "sidebar", probe, &settings, &|_| Facts::default());
@@ -294,6 +296,34 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
     assert_eq!(
         field(&card, "pending")?[0],
         json!({"kind": "plan-approval", "count": 1, "since": NOW})
+    );
+    Ok(())
+}
+
+#[test]
+fn a_workspace_frozen_on_a_check_names_the_queued_program() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}, "iceboxed": {"reason": "check-wait"}}}}),
+    )?;
+    put(
+        meta,
+        "check-queue/1.json",
+        &json!({"pid": 1, "ws": "ws1", "command": "cargo test", "queuedAtMs": 1}),
+    )?;
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| true,
+    };
+    let shown = view(meta, "sidebar", probe).map_err(|err| err.to_string())?;
+
+    assert_eq!(
+        shown["workspaces"][0]["hold"],
+        json!({"reason": "check-wait", "checks": ["cargo"]})
     );
     Ok(())
 }

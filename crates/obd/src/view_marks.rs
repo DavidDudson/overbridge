@@ -7,11 +7,18 @@ use std::sync::{Mutex, PoisonError};
 use ob_finish::{GitFacts, claims_of, default_base};
 use ob_git::CliGit;
 use ob_guard::ship_ask::mark_live;
+use ob_proto::gui::{HoldMeter, HoldReading};
 use ob_sidebar::{read_reap_marks, top_cache_fault};
 use ob_state::{Finish, Finisher};
+use ob_view::hold::Holds;
 use ob_view::read::Tops;
 use ob_view::sidebar::Marks;
+use serde::Deserialize as _;
 use serde_json::Value;
+
+use crate::pressure::MachineConfig;
+use crate::pressure_state::PressureState;
+use crate::usage_record::MachineSample;
 
 fn json_at(file: &Path) -> Value {
     std::fs::read_to_string(file)
@@ -48,6 +55,69 @@ pub(crate) struct Sources<'a> {
     pub meta: &'a Path,
     pub machine: Option<&'a Value>,
     pub tops: &'a Tops,
+}
+
+/// The stopped workspaces and what the machine has to drop, from the machine view.
+pub(crate) fn holds(machine: Option<&Value>, limits: Option<&MachineConfig>) -> Holds {
+    let Some(pressure) = machine
+        .and_then(|view| view.get("pressure"))
+        .and_then(|raw| PressureState::deserialize(raw).ok())
+    else {
+        return Holds::default();
+    };
+
+    Holds {
+        asleep: pressure
+            .asleep
+            .iter()
+            .map(|sleeper| (sleeper.ws.clone(), whole(sleeper.since)))
+            .collect(),
+        machine: limits
+            .zip(pressure.last.as_ref())
+            .map_or_else(Vec::new, |(limits, last)| readings(limits, last)),
+        checks: BTreeMap::new(),
+    }
+}
+
+/// A float as a whole number; a cast saturates, so a negative or unreadable one is 0.
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "percentages and epoch ms"
+)]
+const fn whole(value: f64) -> u64 {
+    value.round() as u64
+}
+
+/// The readings still over what calm asks (`pressure.rs`); all of them when none is.
+fn readings(limits: &MachineConfig, last: &MachineSample) -> Vec<HoldReading> {
+    let of = |meter, pct: f64, under: f64| {
+        (
+            pct >= under,
+            HoldReading {
+                meter,
+                pct: whole(pct),
+                under: whole(under),
+            },
+        )
+    };
+    let all = [
+        last.cpu_percent
+            .map(|cpu| of(HoldMeter::Cpu, cpu, limits.cpu_limit * 0.8)),
+        Some(of(
+            HoldMeter::Memory,
+            last.mem_used_percent,
+            limits.memory_percent - 5.0,
+        )),
+    ];
+    let over = all.iter().flatten().any(|(over, _)| *over);
+
+    all.into_iter()
+        .flatten()
+        .filter(|(is_over, _)| *is_over || !over)
+        .map(|(_, reading)| reading)
+        .collect()
 }
 
 /// The marks of every workspace in `state.json`.
@@ -110,6 +180,36 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn stopped_workspaces_and_the_readings_still_over_calm_are_held() {
+        let machine = json!({ "pressure": {
+            "asleep": [{ "ws": "a", "since": 5.0 }],
+            "last": { "at": 1.0, "cpuPercent": 96.4, "memUsedPercent": 40.0,
+                "memAvailKb": 1.0, "memTotalKb": 2.0, "swapUsedPercent": 0.0 }
+        } });
+        let limits: MachineConfig = serde_json::from_value(json!({
+            "enabled": true, "dryRun": false, "cpuLimit": 90.0, "memoryPercent": 92.0,
+            "memoryCritical": 97.0, "swapRate": 1.0, "psiMemory": 1.0, "psiCpu": 1.0,
+            "samples": 1, "clearSamples": 1, "cooldownSeconds": 1, "sleepMaxSeconds": 1,
+            "pause": true, "pauseDieSeconds": 1, "minShare": 1.0, "protect": []
+        }))
+        .expect("limits");
+
+        let held = holds(Some(&machine), Some(&limits));
+
+        assert_eq!(
+            (held.asleep, held.machine),
+            (
+                BTreeMap::from([("a".to_owned(), 5)]),
+                vec![HoldReading {
+                    meter: HoldMeter::Cpu,
+                    pct: 96,
+                    under: 72,
+                }]
+            )
+        );
+    }
 
     #[test]
     fn the_reapers_unsaved_and_faulted_workspaces_are_marked_while_its_reading_is_fresh() {

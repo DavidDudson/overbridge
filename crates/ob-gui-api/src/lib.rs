@@ -5,6 +5,7 @@ mod geometry;
 mod header;
 mod highlight;
 mod history;
+mod hold;
 mod keys;
 mod layout;
 pub mod metrics;
@@ -20,6 +21,7 @@ pub use header::{
     Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Reviewer,
 };
 pub use highlight::{Colour, Highlight};
+pub use hold::{HoldFace, HoldKind, HoldWait};
 pub use keys::{Action, WORKSPACE_LIST, action_of, key_name, resolve};
 pub use layout::{Layout, LayoutError};
 pub use palette::{Command, Target, action_commands};
