@@ -359,6 +359,20 @@ fn groups(views: &mut Views) {
         .zip(GROUPS)
         .map(|(number, row)| group_row(number, row));
     set(&mut views.sidebar, "workspaces", workspaces.collect());
+    // one card with a long title and a stack over two repos
+    let mut all = rows(&views.sidebar, "workspaces");
+    if let Some(card) = all.get_mut(2) {
+        set(card, "title", json!(LONG_TEXT));
+        set(
+            card,
+            "repos",
+            json!([
+                {"repo": "app", "branch": "feat/3-x", "pr": 8, "stack": [7, 8, 9]},
+                {"repo": "web", "branch": "feat/3-x", "pr": 41},
+            ]),
+        );
+    }
+    set(&mut views.sidebar, "workspaces", Value::Array(all));
 }
 
 fn header_cards(views: &mut Views) {

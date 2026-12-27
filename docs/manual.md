@@ -1942,6 +1942,8 @@ state:
     - { kind: performance, words: [speed] }
 ```
 
+In the GUI, a sidebar card writes its title in full, then its repos and PR numbers. The ticket, else the first PR, sits under
+the state icon, boxed twice with more than one PR; hovering the box lists the ticket and every PR, a stack's bottom first.
 In the GUI, a sidebar card draws the owed steps as a meter with a done/total count. The hover card and the workspace's ticket
 pane list each one with its state as a shape and colour and one line on what is left.
 

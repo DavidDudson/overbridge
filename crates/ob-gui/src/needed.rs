@@ -324,6 +324,7 @@ mod tests {
             ci: None,
             failing: Vec::new(),
             jobs: None,
+            stack: Vec::new(),
             job_list: Vec::new(),
         }];
         card.face.progress = Some(Progress {
