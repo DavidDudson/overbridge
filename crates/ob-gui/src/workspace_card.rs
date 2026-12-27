@@ -237,14 +237,25 @@ impl CardLook {
         .held(face.hold.as_ref())
     }
 
-    /// Marks what `query` finds, and names the branch or workspace it found when no line shows it.
-    pub(crate) fn searched(self, card: &Card, query: &Query) -> Self {
-        let drawn = [
-            Some(self.title.clone()),
-            self.repos.clone(),
-            self.tag.as_ref().map(|tag| tag.label.clone()),
-        ];
+    /// Marks what `query` finds, and names what it found when the card draws it nowhere.
+    pub(crate) fn searched(self, card: &Card, query: &Query, compact: bool) -> Self {
+        let tag = self.tag.as_ref().map(|tag| tag.label.clone());
+        let drawn = if compact {
+            vec![Some(
+                self.item.clone().unwrap_or_else(|| self.title.clone()),
+            )]
+        } else {
+            vec![Some(self.title.clone()), self.repos.clone(), tag.clone()]
+        };
         let drawn: Vec<String> = drawn.into_iter().flatten().collect();
+        let headings = [
+            ("title", Some(self.title.as_str())),
+            ("repo", self.repos.as_deref()),
+            ("PR", tag.as_deref()),
+        ];
+        let headings = headings
+            .into_iter()
+            .filter_map(|(what, text)| Some((what, text?)));
         let missing = query.missing_from(&drawn);
         let branches = card.claims.iter().filter_map(|claim| {
             let branch = claim.branch.as_deref()?;
@@ -252,7 +263,8 @@ impl CardLook {
             Some(("branch", branch))
         });
         let item = card.face.item.as_deref().map(|item| ("ticket", item));
-        let elsewhere = branches
+        let elsewhere = headings
+            .chain(branches)
             .chain([("workspace", card.ws.as_str())])
             .chain(item)
             .find(|(_, text)| !missing.is_empty() && !missing.ranges(text).is_empty())
@@ -388,10 +400,19 @@ fn hold_mark(hold: (Lucide, Token), theme: &Theme) -> Icon {
         .text_color(ink(theme, hold.1))
 }
 
+/// Names what a search found in text the card does not draw.
+fn found_line(look: &CardLook, group: &SharedString, theme: &Theme) -> Option<Div> {
+    look.elsewhere.as_ref().map(|found| {
+        line(group, Token::InkMuted, theme)
+            .truncate()
+            .typeset(text::CAPTION)
+            .child(marked(found.clone(), &look.query))
+    })
+}
+
 fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) -> Div {
-    div()
+    let row = div()
         .flex()
-        .flex_1()
         .min_w_0()
         .items_center()
         .gap(px(f32::from(space::S8)))
@@ -417,7 +438,15 @@ fn compact_body(ws: &str, look: &CardLook, group: &SharedString, theme: &Theme) 
             let id = SharedString::from(format!("ci-{ws}"));
 
             Tooltip::new(id, ci_view::words(mark), ci_view::mark(mark, theme), theme)
-        }))
+        }));
+
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .child(row)
+        .children(found_line(look, group, theme))
 }
 
 /// The meter and its count.
@@ -813,10 +842,25 @@ mod tests {
             ("search ws1", Some("workspace ws1")),
         ];
         for (typed, expect) in cases {
-            let look = CardLook::of(&card).searched(&card, &Query::new(typed));
+            let look = CardLook::of(&card).searched(&card, &Query::new(typed), false);
 
             assert_eq!(look.elsewhere.as_deref(), expect, "{typed:?}");
         }
+        let compact = [("search", None), ("rail", Some("branch topic/rail"))];
+        let ticketed = Card {
+            face: Face {
+                item: Some("ENG-1".to_owned()),
+                ..card.face.clone()
+            },
+            ..card.clone()
+        };
+        for (typed, expect) in compact {
+            let look = CardLook::of(&card).searched(&card, &Query::new(typed), true);
+
+            assert_eq!(look.elsewhere.as_deref(), expect, "compact {typed:?}");
+        }
+        let look = CardLook::of(&ticketed).searched(&ticketed, &Query::new("search"), true);
+        assert_eq!(look.elsewhere.as_deref(), Some("title Add search"));
     }
 
     #[test]

@@ -27,7 +27,7 @@ impl ListSearch {
                 InputEvent::Change => {
                     let typed = field.read(cx).value();
                     shell.controller.search(&typed);
-                    shell.follow_cursor();
+                    shell.scroll_to_cursor();
                 }
                 InputEvent::PressEnter { .. } => open(shell, window, cx),
                 // The cursor is drawn while the field has the keyboard.

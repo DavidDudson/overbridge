@@ -992,7 +992,12 @@ fn the_filter_key_searches_the_list_arrows_move_in_it_and_escape_clears(cx: &mut
     let typed = shell.update(cx, |shell, _| found(shell));
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
-    let moved = shell.update(cx, |shell, _| found(shell).1);
+    let (moved, peeked) = shell.update(cx, |shell, _| {
+        let peeked = shell.controller.peek(true).map(str::to_owned);
+
+        (found(shell).1, peeked)
+    });
+    assert_eq!(peeked.as_deref(), Some("bravo-two"));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     let (cleared, value) = shell.update(cx, |shell, cx| {
@@ -1021,6 +1026,16 @@ fn the_filter_key_searches_the_list_arrows_move_in_it_and_escape_clears(cx: &mut
         (moved.as_deref(), cleared, value.as_str(), opened.as_deref()),
         (Some("bravo-two"), 3, "", Some("bravo-two"))
     );
+
+    let kept = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            window.blur(cx);
+            shell.press_in_list("/", window, cx);
+
+            shell.search.typing(window, cx)
+        })
+    });
+    assert!(kept);
 }
 
 /// Own workspaces in this order, each with its attention group.

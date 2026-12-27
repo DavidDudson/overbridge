@@ -3852,7 +3852,11 @@ impl Shell {
             window,
             cx,
         );
-        if !from_list && self.controller.prompt().is_none() && !self.controller.awaiting_confirm() {
+        if !from_list
+            && !self.search.typing(window, cx)
+            && self.controller.prompt().is_none()
+            && !self.controller.awaiting_confirm()
+        {
             self.focus_pane(window, cx);
         }
     }
@@ -6025,7 +6029,7 @@ impl Shell {
             Dialog::Closed
         };
         more_host::drop_hidden_picker(self);
-        if self.reported && !self.list_has_keyboard(window) {
+        if self.reported && !self.list_has_keyboard(window) && !self.search.typing(window, cx) {
             self.controller.stop_peeking();
         }
         if !self.reported {
@@ -6266,9 +6270,12 @@ impl Shell {
 
     /// Scrolls to the cursor's card so its hover card has a card beside it.
     fn follow_cursor(&self) {
-        if self.controller.peek(true).is_none() {
-            return;
+        if self.controller.peek(true).is_some() {
+            self.scroll_to_cursor();
         }
+    }
+
+    fn scroll_to_cursor(&self) {
         let cursor = self
             .controller
             .workspaces()

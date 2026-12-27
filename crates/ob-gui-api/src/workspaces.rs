@@ -752,12 +752,12 @@ impl Workspaces {
     pub fn select(&mut self, step: Step) {
         let mut stops = self.stops();
         let last = stops.len().saturating_sub(1);
-        let at = self.position(&stops).unwrap_or(0);
-        let to = match step {
-            Step::Next => at.saturating_add(1).min(last),
-            Step::Previous => at.saturating_sub(1),
-            Step::First => 0,
-            Step::Last => last,
+        // A selection that is not listed steps onto the first row.
+        let to = match (step, self.position(&stops)) {
+            (Step::Last, _) => last,
+            (Step::First, _) | (Step::Next | Step::Previous, None) => 0,
+            (Step::Next, Some(at)) => at.saturating_add(1).min(last),
+            (Step::Previous, Some(at)) => at.saturating_sub(1),
         };
 
         self.selected = (to < stops.len()).then(|| stops.swap_remove(to));
@@ -1794,6 +1794,17 @@ mod tests {
             (first.as_deref(), next.as_deref(), selected(&list)),
             (Some("ab-one"), Some("ab-two"), None)
         );
+    }
+
+    #[test]
+    fn a_step_from_a_card_the_search_hides_lands_on_the_first_match() {
+        let mut list = list(&["ab-one", "other", "ab-two"]);
+
+        list.search("ab");
+        list.point_at("other");
+        list.select(Step::Next);
+
+        assert_eq!(selected(&list), Some("ab-one"));
     }
 
     #[test]
