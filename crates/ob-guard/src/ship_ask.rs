@@ -117,7 +117,7 @@ pub fn mark_live(
     root: &Path,
     ws: &str,
 ) -> bool {
-    !heads.is_empty()
+    (!heads.is_empty() || repos.is_empty())
         && heads.iter().all(|(repo, sha)| {
             repos.get(repo).is_some_and(|ch| {
                 ch.get("pr").is_none()

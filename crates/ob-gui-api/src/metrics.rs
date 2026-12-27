@@ -167,6 +167,7 @@ values! {
     USAGE_PANEL = 360,
     USAGE_GRAPH = 48,
     TABLE_NUMBER = 96,
+    TABLE_RESOURCE = 116,
     TABLE_TEXT = 144,
     CHECK_GRAPH = 56,
     CHECK_ROW = 36,
@@ -241,8 +242,8 @@ pub mod running {
     pub const PORT: f32 = 64.0;
     pub const OWNER: f32 = 140.0;
     pub const STARTED: f32 = 72.0;
-    pub const CPU: f32 = 48.0;
-    pub const MEMORY: f32 = 72.0;
+    pub const CPU: f32 = 68.0;
+    pub const MEMORY: f32 = 92.0;
     pub const UP: f32 = 56.0;
     pub const STATUS: f32 = 150.0;
     pub const PROBLEM: f32 = 220.0;

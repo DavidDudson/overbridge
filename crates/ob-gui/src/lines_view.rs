@@ -1,6 +1,6 @@
 //! Every colour is a theme [`Token`].
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
 use gpui::{
@@ -10,7 +10,8 @@ use gpui::{
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::{Theme, Token, metrics::size};
-use ob_gui_views::{Mark, ViewLine};
+use ob_gui_views::{Mark, ViewLine, compat_notice};
+use ob_proto::gui::Compat;
 
 use crate::fonts;
 use crate::lucide::Lucide;
@@ -20,6 +21,20 @@ const GAP: f32 = 6.0;
 thread_local! {
     /// The failures this frame met, for the error log.
     static FAULTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static SERVER_OLDER: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Returns whether it changed.
+pub(crate) fn set_server_older(older: bool) -> bool {
+    SERVER_OLDER.replace(older) != older
+}
+
+/// What to say while the server is an older build than this window.
+pub(crate) fn older_notice() -> Option<&'static str> {
+    SERVER_OLDER
+        .get()
+        .then(|| compat_notice(Compat::ServerOlder))
+        .flatten()
 }
 
 pub(crate) fn fault(message: &str) {
@@ -40,7 +55,7 @@ fn unavailable(rows: &[ViewLine], theme: &Theme) -> Option<Div> {
     (!rows.is_empty() && rows.iter().all(|row| row.failure().is_some())).then(|| {
         div()
             .text_color(rgb(theme.color(Token::InkMuted).hex()))
-            .child("Unavailable")
+            .child(older_notice().unwrap_or("Unavailable"))
     })
 }
 

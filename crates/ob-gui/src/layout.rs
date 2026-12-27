@@ -246,22 +246,32 @@ pub(crate) fn running_panel(width: f32, sidebar: f32) -> PanelPlace {
     }
 }
 
+/// What stands left of the main area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Column {
+    List,
+    Rail,
+    /// The screen has nothing to list.
+    Gone,
+}
+
 /// The configured list width and top pane height are upper limits.
 pub(crate) fn layout(
     width: f32,
     height: f32,
     list_width: u16,
     top_height: u16,
-    collapsed: bool,
+    column: Column,
 ) -> Layout {
     let narrow = width <= f32::from(size::NARROW);
-    let sidebar = if collapsed {
-        f32::from(size::RAIL)
-    } else if narrow {
-        f32::from(list_width.min(size::SIDEBAR_NARROW))
-    } else {
-        let split = f32::from(size::SPLIT_AGENT_MIN + size::SPLIT_DIFF_MIN);
-        f32::from(list_width).min(width - split)
+    let sidebar = match column {
+        Column::Gone => 0.0,
+        Column::Rail => f32::from(size::RAIL),
+        Column::List if narrow => f32::from(list_width.min(size::SIDEBAR_NARROW)),
+        Column::List => {
+            let split = f32::from(size::SPLIT_AGENT_MIN + size::SPLIT_DIFF_MIN);
+            f32::from(list_width).min(width - split)
+        }
     };
 
     Layout {
@@ -309,7 +319,7 @@ mod tests {
     fn a_wide_list_width_leaves_room_for_both_sides_of_the_split() {
         let cases = [(500, 500.0), (600, 600.0), (2000, 600.0)];
         for (list, expected) in cases {
-            let sidebar = layout(1280.0, 800.0, list, 300, false).sidebar;
+            let sidebar = layout(1280.0, 800.0, list, 300, Column::List).sidebar;
             assert_eq!((list, sidebar), (list, expected));
         }
     }
@@ -350,7 +360,7 @@ mod tests {
                 diff,
             };
             assert_eq!(
-                layout(width, height, list, top, false),
+                layout(width, height, list, top, Column::List),
                 expected,
                 "{width}x{height}"
             );
@@ -365,7 +375,12 @@ mod tests {
             (800.0, true, Some(374.0)),
         ];
         for (width, collapsed, want) in cases {
-            let diff = layout(width, 800.0, 360, 300, collapsed).diff;
+            let column = if collapsed {
+                Column::Rail
+            } else {
+                Column::List
+            };
+            let diff = layout(width, 800.0, 360, 300, column).diff;
             assert_eq!((width, collapsed, diff), (width, collapsed, want));
         }
     }
@@ -387,7 +402,7 @@ mod tests {
 
     #[test]
     fn a_diff_alone_fills_the_split_beside_the_rail() {
-        let sizes = layout(1600.0, 900.0, 360, 300, false);
+        let sizes = layout(1600.0, 900.0, 360, 300, Column::List);
         let cases = [
             (Shows::Both, 1600.0, Some(432.0)),
             (Shows::Left, 1600.0, Some(432.0)),
@@ -421,7 +436,7 @@ mod tests {
                 shows,
                 ..Split::default()
             };
-            let sizes = layout(width, 900.0, 360, 300, false).with_split(split, width);
+            let sizes = layout(width, 900.0, 360, 300, Column::List).with_split(split, width);
 
             assert_eq!(
                 (width, shows, sizes.agent_roomy(shows, width)),
@@ -474,7 +489,7 @@ mod tests {
 
     #[test]
     fn a_collapsed_list_takes_the_rail_width() {
-        let sidebar = layout(1280.0, 800.0, 360, 300, true).sidebar;
+        let sidebar = layout(1280.0, 800.0, 360, 300, Column::Rail).sidebar;
         assert!((sidebar - 52.0).abs() < f32::EPSILON, "{sidebar}");
     }
 }

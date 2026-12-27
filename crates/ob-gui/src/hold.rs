@@ -59,7 +59,7 @@ fn blockers(hold: &Hold) -> Vec<HoldWait> {
         HoldWait {
             url: hold.item_url.clone(),
             ..wait(if hold.gone {
-                format!("{named} stalled")
+                format!("{named} stalled or dropped")
             } else {
                 named
             })

@@ -372,6 +372,11 @@ impl Workspaces {
         !self.focus_only || !card.background || self.focus.as_deref() == Some(card.ws.as_str())
     }
 
+    #[must_use]
+    pub const fn listing(&self) -> Listing {
+        self.listing
+    }
+
     pub fn set_listing(&mut self, listing: Listing) {
         let at = self.position(&self.stops()).unwrap_or(0);
 

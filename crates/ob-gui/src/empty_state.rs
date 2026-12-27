@@ -1,4 +1,7 @@
-use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, rgb};
+use gpui::{
+    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div,
+    px, rgb,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_proto::gui::{Restore, WorkRow};
@@ -33,6 +36,14 @@ fn centred(title: &'static str, theme: &Theme, body: impl IntoElement) -> Div {
                 )
                 .child(body),
         )
+}
+
+pub(crate) fn no_reviews(theme: &Theme) -> Div {
+    let body = div()
+        .text_color(ink(theme, Token::InkMuted))
+        .child("Pull requests that ask for your review show here");
+
+    centred("No reviews waiting", theme, body).debug_selector(|| "no-reviews".to_owned())
 }
 
 pub(crate) fn loading(theme: &Theme) -> Div {
