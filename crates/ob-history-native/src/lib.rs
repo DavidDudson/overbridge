@@ -71,6 +71,8 @@ pub(crate) fn parse(argv: &[String]) -> Option<Options> {
                 opts.hours = Some(hours);
             }
             "--json" => opts.json = true,
+            // Every workspace is the default here; `ob mcp` reads the flag.
+            "--all" => {}
             "--idle" => opts.idle = true,
             "--failed" => opts.flags.failed = true,
             "--retried" => opts.flags.retried = true,
