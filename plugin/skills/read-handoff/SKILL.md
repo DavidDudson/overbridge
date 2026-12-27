@@ -11,7 +11,7 @@ A handoff is a markdown file the previous session wrote before it was cleared: w
 
 Extension files can add to this skill without changing it. Call `mcp__overbridge__skill_begin {"skill": "read-handoff", "phase": "write,resume"}` once, first, whether reading or writing a handoff. It also checks prereqs and returns the workspace, claims and config. `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step marked `ext: <phase>` as well as this skill. If `ok` is false, say `error` in one line and carry on without extension text. This departs from the other skills, which stop. `thaw`, `relaunch` and an unblocked workspace start every agent on `read-handoff`, often with nobody watching. So it must not stall on a missing prerequisite. Where the two conflict, the extension wins. Its phases:
 - `write`: handoffs an agent writes; it adds sections and rules to `HANDOFF-FORMAT.md`. It does not cover the ones `icebox` and `relaunch` write.
-- `resume`: reading one; checks or steps once the drift check in Step 3 passes.
+- `resume`: reading one; checks or steps once Step 3 lets you carry on.
 
 A section a `write` extension adds may be missing from a handoff, so treat such sections as optional. Such a handoff was written before the extension, or by `icebox` or `relaunch`.
 

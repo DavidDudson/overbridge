@@ -53,6 +53,7 @@ A PR that changes visible UI or does performance work carries receipts and one t
 - The `<!-- receipts -->` marker, straight after the type block. `overbridge pr receipts` fills it with screenshots, recordings and benchmark tables (`receipts.md`). Never write that block by hand.
 - No manifest → omit the marker. The reason goes in the chat summary to the user, not the body.
 - Performance targets and verdicts stay in the published table, outside every collapsed block.
+- An entry waived without asking (`receipts.md`, Check) gets one `**Not captured:** <what it would show>` line after the marker, or in its place when the marker is omitted. It is the one mention of missing evidence the body carries.
 
 ### Closing and follow-ups
 
