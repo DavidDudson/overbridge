@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
+use ob_automation::{Log, Note};
 use ob_cli::worklist_values::Values;
 use ob_git::RepoSpec;
 use serde_json::Value;
@@ -263,6 +264,38 @@ pub(crate) fn candidates(root: &Path, claims: &[Claim]) -> Vec<(String, Vec<Stri
         .collect()
 }
 
+/// The branches a cull of one repo deleted or could not delete, as log entries.
+fn record_cull(log: &Log, repo: &str, report: &Report) {
+    let what = ("cull", "delete-branch");
+
+    for (local, why) in &report.culled {
+        let why = format!("{}; was {}", word(*why), local.tip);
+        log.note(&Note::done(what, &why).repo(repo).target(&local.name));
+    }
+    for (name, fault) in &report.failed {
+        log.note(&Note::failed(what, &fault.why).repo(repo).target(name));
+    }
+}
+
+/// One scheduled cull of a repo, as log entries; a dry run deletes nothing.
+pub(crate) fn record_run(log: &Log, repo: &str, report: &Report, dry_run: bool) {
+    if !dry_run {
+        record_cull(log, repo, report);
+    }
+    record_cull_scan(log, repo, report, dry_run);
+}
+
+/// The scheduled cull's own entry when it deleted nothing from a repo.
+fn record_cull_scan(log: &Log, repo: &str, report: &Report, dry_run: bool) {
+    let why = match (report.culled.is_empty(), dry_run) {
+        (true, _) if report.failed.is_empty() => "no branch to delete",
+        (false, true) => "dry run: branches left in place",
+        _ => return,
+    };
+
+    log.note(&Note::idle(("cull", "scan"), why).repo(repo));
+}
+
 /// What `rm` said about one repo's branches: each deletion with the tip it can be recovered from, and each kept for unrecoverable work.
 fn say_rm(repo: &str, report: &Report, err: &mut dyn Write) {
     for (local, why) in &report.culled {
@@ -322,7 +355,11 @@ pub(crate) fn cull_after_rm(
         });
 
         match done {
-            Ok(report) => say_rm(repo, &report, err),
+            Ok(report) => {
+                let log = ob_cli::automation_log(&plan.env.root, &plan.env.meta());
+                record_cull(&log, repo, &report);
+                say_rm(repo, &report, err);
+            }
             Err(why) => drop(writeln!(
                 err,
                 "warning: kept {}'s branches in {repo}: {why}",

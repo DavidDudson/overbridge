@@ -68,6 +68,8 @@ pub trait Effects {
     /// Append a record to the workspace's history; best effort.
     fn record(&self, ws: &str, record: &ReclaimRecord);
     fn log(&self, line: &str);
+    /// Stopped processes of `ws` were continued outside a ladder step.
+    fn released(&self, _ws: &str, _why: &'static str) {}
 }
 
 /// One reclaimed workspace.
@@ -250,6 +252,14 @@ pub enum PressureOutcome {
     Ran(Box<PressureReport>),
 }
 
+/// Continue sleepers the ladder's own steps did not resume, saying why.
+fn release_all(os: &dyn Os, fx: &dyn Effects, sleepers: &[Sleeper], why: &'static str) {
+    cont_all(os, sleepers);
+    for sleeper in sleepers {
+        fx.released(&sleeper.ws, why);
+    }
+}
+
 fn cont_all(os: &dyn Os, sleepers: &[Sleeper]) {
     for pid in sleepers.iter().flat_map(|text| text.pids.iter().copied()) {
         os.signal(pid, Sig::Cont);
@@ -262,6 +272,7 @@ fn cont_all(os: &dyn Os, sleepers: &[Sleeper]) {
 fn settle(
     deps: &PressureDeps<'_>,
     os: &dyn Os,
+    fx: &dyn Effects,
     force_dry: bool,
 ) -> Result<PressureState, Box<PressureOutcome>> {
     let reclaim = deps.config;
@@ -270,7 +281,12 @@ fn settle(
     if force_dry || !(!reclaim.enabled || !item.enabled || item.dry_run) {
         return Ok(before);
     }
-    cont_all(os, &before.asleep);
+    release_all(
+        os,
+        fx,
+        &before.asleep,
+        "the machine loop is off or a dry run",
+    );
     if !reclaim.enabled || !item.enabled {
         return Err(Box::new(PressureOutcome::Off(PressureState {
             paused: before.paused,
@@ -288,6 +304,7 @@ fn settle(
 fn no_snapshot(
     deps: &PressureDeps<'_>,
     os: &dyn Os,
+    fx: &dyn Effects,
     live: PressureState,
     raw: MachineRaw,
 ) -> PressureOutcome {
@@ -297,7 +314,7 @@ fn no_snapshot(
         .iter()
         .cloned()
         .partition(|text| deps.now - text.since >= cap);
-    cont_all(os, &expired);
+    release_all(os, fx, &expired, "stopped for the longest time allowed");
     PressureOutcome::NoSnapshot(PressureState {
         asleep: kept,
         prev: Some(raw),
@@ -316,7 +333,7 @@ pub fn pressure_pass(
     let reclaim = deps.config;
     let item: &MachineConfig = &reclaim.machine;
     let dry_run = force_dry || item.dry_run;
-    let state = match settle(deps, os, force_dry) {
+    let state = match settle(deps, os, fx, force_dry) {
         Ok(state) => state,
         Err(done) => return *done,
     };
@@ -336,7 +353,7 @@ pub fn pressure_pass(
     };
 
     let Some(snapshot) = deps.snapshot else {
-        return no_snapshot(deps, os, live, raw);
+        return no_snapshot(deps, os, fx, live, raw);
     };
     // no pause rung: paused workspaces stay recorded and out of the plan, so they cannot hold an
     // episode open
@@ -490,6 +507,7 @@ fn apply(action: &pressure::Action, keep: PressureState, text: &Step<'_>) -> Pre
             rec.command = Some(sleeper.label.clone());
             rec.slept_ms = Some(whole(deps.now - sleeper.since));
             fx.record(&sleeper.ws, &rec);
+            fx.released(&sleeper.ws, why.name());
             fx.log(&format!(
                 "resumed {}: {} ({})",
                 sleeper.ws,

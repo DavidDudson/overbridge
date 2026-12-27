@@ -6,20 +6,20 @@
 use std::path::Path;
 use std::time::Duration;
 
-use serde_json::{Value, json};
-
-use crate::Ctx;
 use crate::add::read_repos;
 use crate::args::{Parsed, parse};
 use crate::branches::{Keep, Report, prune};
 use crate::branches_remote::{Hold, RemoteReport, prune_remote};
 use crate::branches_remote_run::RealRemote;
-use crate::branches_run::{Real, word};
+use crate::branches_run::{Real, record_run, word};
 use crate::cleanup::root_limits;
 use crate::cleanup_rounds::Processes;
 use crate::config::LifeSection;
 use crate::failure::Failure;
 use crate::rm::claimed_by_others;
+use crate::{Ctx, journal};
+use ob_automation::{Log, Note};
+use serde_json::{Value, json};
 
 const USAGE: &str = "usage: overbridge branches prune [--repo <name>] [--dry-run] [--auto]\n       overbridge branches prune --remote [--repo <name>] [--delete] [--keep <glob>]... [--grace-days <n>]";
 
@@ -154,11 +154,18 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
         match prune(&real, None, dry_run) {
             Ok(report) => {
+                if parsed.flag("auto") {
+                    record_run(&journal(ctx), &spec.name, &report, dry_run);
+                }
                 let extra = tidy(&ctx.env.root, &spec.name, limits.git, dry_run);
 
                 all.push_str(&describe(&spec.name, &report, dry_run, &extra));
             }
             Err(why) => {
+                if parsed.flag("auto") {
+                    let note = Note::idle(("cull", "scan"), &why.why);
+                    journal(ctx).note(&note.repo(&spec.name));
+                }
                 all.push_str(&describe_skip(&spec.name, &why.why));
             }
         }
@@ -170,6 +177,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             keep: &section.remote.keep,
             grace_ms: u64::from(ob_units::Millis::from(section.remote.grace)),
             delete: !dry_run,
+            record: true,
         };
 
         all.push_str(&remote_pass(ctx, &job));
@@ -184,6 +192,27 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
 
     Ok(())
+}
+
+/// The automatic cull of one repo's remote branches, as log entries.
+fn record_remote(log: &Log, repo: &str, report: &RemoteReport, delete: bool) {
+    let what = ("cull", "delete-remote-branch");
+
+    for branch in report.deleted.iter().filter(|_| delete) {
+        let why = format!("its PR merged; was {}", branch.tip);
+        log.note(&Note::done(what, &why).repo(repo).target(&branch.name));
+    }
+    for (name, fault) in &report.failed {
+        log.note(&Note::failed(what, &fault.why).repo(repo).target(name));
+    }
+    if report.failed.is_empty() && (report.deleted.is_empty() || !delete) {
+        let why = if report.deleted.is_empty() {
+            "no remote branch to delete"
+        } else {
+            "dry run: remote branches left in place"
+        };
+        log.note(&Note::idle(("cull", "scan"), why).repo(repo));
+    }
 }
 
 /// One repo's remote report as lines: a summary, then each branch deleted with the command that restores it, and each kept for a person to look at.
@@ -242,6 +271,8 @@ struct RemoteJob<'job> {
     keep: &'job [String],
     grace_ms: u64,
     delete: bool,
+    /// The automatic cull: it goes in the automation log.
+    record: bool,
 }
 
 /// Run the remote pass over the repos the job names; the report text, and each deletion logged (with the tip to restore it from).
@@ -285,6 +316,9 @@ fn remote_pass(ctx: &Ctx<'_>, job: &RemoteJob<'_>) -> String {
 
         match prune_remote(&remote, job.keep, job.grace_ms, ctx.now_ms, !job.delete) {
             Ok(report) => {
+                if job.record {
+                    record_remote(&journal(ctx), &spec.name, &report, job.delete);
+                }
                 all.push_str(&describe_remote(&spec.name, &report, job.delete));
                 log.extend(report.deleted.iter().filter(|_| job.delete).map(|branch| {
                     format!(
@@ -293,7 +327,13 @@ fn remote_pass(ctx: &Ctx<'_>, job: &RemoteJob<'_>) -> String {
                     )
                 }));
             }
-            Err(why) => all.push_str(&describe_skip(&spec.name, &why.why)),
+            Err(why) => {
+                if job.record {
+                    let note = Note::idle(("cull", "scan"), &why.why);
+                    journal(ctx).note(&note.repo(&spec.name));
+                }
+                all.push_str(&describe_skip(&spec.name, &why.why));
+            }
         }
     }
 
@@ -323,6 +363,7 @@ fn remote(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
         keep: parsed.all("keep"),
         grace_ms: days.saturating_mul(86_400_000),
         delete: parsed.flag("delete"),
+        record: false,
     };
     let all = remote_pass(ctx, &job);
 
