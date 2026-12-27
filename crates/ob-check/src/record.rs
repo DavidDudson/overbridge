@@ -287,6 +287,10 @@ pub struct Run<'a> {
     /// How it ended.
     pub ended: Ended,
     pub usage: Option<Usage>,
+    /// The worktree's tree when the command started; none when it never ran or git could not say.
+    pub tree: Option<&'a str>,
+    /// The folder of the worktree the command runs in, empty at the root.
+    pub dir: &'a str,
 }
 
 /// `waits` under its record keys; none when nothing waited.
@@ -343,11 +347,13 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         nx,
         peak_bytes: run.usage.map(|used| Number::from(used.peak_bytes)),
         cpu_ms: run.usage.map(|used| Number::from(used.cpu_ms)),
+        tree: run.tree.map(str::to_owned),
+        dir: (!run.dir.is_empty()).then(|| run.dir.to_owned()),
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 18] = [
+const RECORD_ORDER: [&str; 20] = [
     "kind",
     "at",
     "repo",
@@ -366,6 +372,8 @@ const RECORD_ORDER: [&str; 18] = [
     "heavy",
     "peakBytes",
     "cpuMs",
+    "tree",
+    "dir",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {

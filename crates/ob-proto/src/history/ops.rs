@@ -125,6 +125,12 @@ pub struct CheckRecord {
     pub peak_bytes: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_ms: Option<Number>,
+    /// The git tree of the worktree the command ran on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+    /// The folder of the worktree it ran in; none at the root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

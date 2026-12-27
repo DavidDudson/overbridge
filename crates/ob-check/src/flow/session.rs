@@ -8,6 +8,8 @@ use super::{
     record_run_time, record_waits, recorded_for, redact_command, refused, shared_jobs, skips_queue,
     supervise, system_clock_ms, usage_report_path, wait_for_start,
 };
+use crate::args::js_relative;
+use crate::flow_git::worktree_tree;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -15,6 +17,7 @@ use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
 use ob_proto::history::NxStats;
+use std::cell::OnceCell;
 
 const DAEMON_ENV: &str = "NX_DAEMON";
 
@@ -79,6 +82,10 @@ struct Session<'a, 'c> {
     file: PathBuf,
     waits: RefCell<queue::Waited>,
     open: Cell<Option<Open>>,
+    /// The worktree's tree when the command started.
+    tree: OnceCell<String>,
+    /// The folder of the worktree the command runs in, empty at the root.
+    rel_dir: String,
 }
 
 /// `Err(None)` is a stop by signal: the ticket is already gone and the run recorded as killed.
@@ -105,6 +112,8 @@ fn queued_with(
         file,
         waits: RefCell::default(),
         open: Cell::new(None),
+        tree: OnceCell::new(),
+        rel_dir: js_relative(&ctx.plan.target.dir, &ctx.plan.inv.cwd),
     };
 
     if let Some(gave_up) = session.wait_turn(queued_at, log)? {
@@ -160,6 +169,8 @@ impl Session<'_, '_> {
                 head_ms: &head_ms,
                 ended: Ended::Killed,
                 usage,
+                tree: self.tree.get().map(String::as_str),
+                dir: &self.rel_dir,
             },
         );
         queue::leave(self.dir, &self.me);
@@ -259,6 +270,8 @@ impl Session<'_, '_> {
                     limit_seconds: None,
                 },
                 usage: None,
+                tree: None,
+                dir: &self.rel_dir,
             },
         );
         queue::leave(self.dir, &self.me);
@@ -383,6 +396,10 @@ impl Session<'_, '_> {
     fn run(&self, log: &mut dyn FnMut(&str)) -> Result<Outcome, Option<Exit>> {
         let plan = self.ctx.plan;
         let shared = &self.watcher.shared;
+        // read before the clock starts, so it is not counted as run time
+        if let Some(tree) = worktree_tree(&plan.target.dir) {
+            drop(self.tree.set(tree));
+        }
         let started = system_clock_ms();
         let (spec, limits) = self.spec();
         let held = Ticket {
@@ -478,6 +495,8 @@ impl Session<'_, '_> {
                     limit_seconds: Some(plan.timeout_seconds),
                 },
                 usage,
+                tree: self.tree.get().map(String::as_str),
+                dir: &self.rel_dir,
             },
         );
         record_outcome(
