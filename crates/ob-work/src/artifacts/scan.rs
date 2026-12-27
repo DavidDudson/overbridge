@@ -104,6 +104,21 @@ impl Dirs<'_> {
         self.root.join(ws).join(".overbridge").join("handoffs")
     }
 
+    /// Every folder a scan of `ws` reads, existing or not.
+    pub(super) fn folders(&self, ws: &str) -> Vec<PathBuf> {
+        let tmp = self.tmp(ws);
+        let runs = entries(&tmp)
+            .into_iter()
+            .map(|name| tmp.join(name))
+            .filter(|path| path.is_dir());
+        let mut dirs = vec![self.handoffs(ws), self.registered(ws)];
+        dirs.extend(self.plan_dirs(ws));
+        dirs.extend(runs);
+        dirs.push(tmp);
+
+        dirs
+    }
+
     fn state(&self) -> Option<Value> {
         let text = fs::read_to_string(self.meta().join("state.json")).ok()?;
 
@@ -170,7 +185,7 @@ impl Dirs<'_> {
     }
 
     /// Every live workspace in state, after the orchestrator.
-    fn workspaces(&self) -> Vec<String> {
+    pub(super) fn workspaces(&self) -> Vec<String> {
         let live = self
             .state()
             .and_then(|state| state.get("workspaces")?.as_object().cloned())

@@ -1,6 +1,7 @@
 //! `overbridge artifacts ls|view|add|viewer`: list, view and register what a workspace wrote for the user.
 //! A failure is `overbridge: <message>`, exit 1.
 
+mod gui;
 mod markdown;
 mod scan;
 mod text;
@@ -10,6 +11,8 @@ mod tests;
 mod viewer;
 #[cfg(test)]
 mod viewer_tests;
+
+pub use gui::{Wanted, artifact_folders, gui_artifacts};
 
 use std::io::Read as _;
 use std::path::PathBuf;
