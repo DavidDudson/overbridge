@@ -59,7 +59,7 @@ impl Os for SystemOs {
     }
 
     fn alive(&self, pid: u32) -> bool {
-        crate::files::pid_alive(pid)
+        ob_fs::liveness::pid_alive(pid)
     }
 
     fn renice(&self, nice: i32, pids: &[u32]) {

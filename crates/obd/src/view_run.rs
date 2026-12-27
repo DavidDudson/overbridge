@@ -12,10 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, GitCli};
+use ob_fs::liveness::pid_alive;
 use ob_prlist::Lists;
 use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, WorkRow};
 use ob_state::Finisher;
-use ob_view::read::{Probe, Settings, Tops, ViewError, pid_alive, view_with};
+use ob_view::read::{Probe, Settings, Tops, ViewError, view_with};
 use ob_view::worklist::Facts;
 use ob_work::{worklist_decor, worklist_facts};
 use serde_json::{Value, json};
@@ -35,8 +36,9 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 26] = [
+const BUILT: [&str; 27] = [
     "armadas",
+    "automation",
     "finished",
     "apps",
     "apps-usage",
@@ -196,6 +198,8 @@ fn view_settings(root: &Path) -> Settings {
     static OFFSET_MIN: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
     let mut settings = Settings::of(&root_config(root));
+    let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
+    settings.automation = ob_automation::AutomationSection::of_root(root, parse);
     if settings.working_hours.is_some() {
         settings.offset_min = *OFFSET_MIN.get_or_init(ob_history_native::local_offset_min);
     }
@@ -465,6 +469,7 @@ mod tests {
             ViewKey::Review,
             ViewKey::AppsUsage,
             ViewKey::Components,
+            ViewKey::Automation(String::new()),
             ViewKey::Held(ws()),
             ViewKey::Diff(ws()),
             ViewKey::CheckViews("queue".to_owned()),

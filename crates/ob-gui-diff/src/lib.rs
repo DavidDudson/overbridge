@@ -26,11 +26,11 @@ pub use items::item_label;
 pub use list::{ListRow, PrHead, RepoSection, head_parts, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
 pub use ob_action::{FindingSeverity, HeldMark, HunkIndex};
-pub use patch::{PatchAction, PatchRefusal, hunk_patch};
-pub use review::{
-    Chunk, ChunkKind, ChunkNote, Outbound, ReviewList, SHIP_PROMPT, ThawError, change_request,
-    chunks_of, notes_in, risk_of,
+pub use ob_diffview::{
+    Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, change_request, chunks_of, risk_of,
 };
+pub use patch::{PatchAction, PatchRefusal, hunk_patch};
+pub use review::{Outbound, ReviewList, ThawError, notes_in};
 pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
 pub use risks::Risks;
 pub use state::{DiffState, Move};

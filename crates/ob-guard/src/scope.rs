@@ -61,15 +61,15 @@ pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
         .is_some_and(|word| word.contains_key("review"))
 }
 
-/// The `.mcp` marker of `key` names a live process; without `/proc` a marker counts as live.
+/// The `.mcp` marker of `key` names a live process.
 pub(crate) fn mcp_loaded(meta: &Path, key: &str) -> bool {
     let pid = std::fs::read_to_string(meta.join("agent").join(format!("{key}.mcp")))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| value.get("pid").and_then(Value::as_u64));
-    let proc = Path::new("/proc");
 
-    pid.is_some_and(|pid| !proc.exists() || proc.join(pid.to_string()).exists())
+    pid.and_then(|pid| u32::try_from(pid).ok())
+        .is_some_and(ob_fs::liveness::pid_alive)
 }
 
 /// `None` when the state cannot be read.

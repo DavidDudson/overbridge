@@ -49,21 +49,6 @@ pub fn read_pid(file: &Path) -> Option<u32> {
         .filter(|item| *item > 0)
 }
 
-/// Whether a process with this pid exists (one we may not signal still counts).
-#[must_use]
-pub fn pid_alive(pid: u32) -> bool {
-    use rustix::io::Errno;
-    use rustix::process::{Pid, test_kill_process};
-
-    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
-        return false;
-    };
-    match test_kill_process(pid) {
-        Ok(()) => true,
-        Err(err) => err == Errno::PERM,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,11 +88,5 @@ mod tests {
         let deep = format!("/{}", "x".repeat(120));
         let item = socket_path(Path::new(&deep), "server", 0, Path::new("/t"));
         assert_eq!(item, Path::new("/t/overbridge-0-ec74430704e8.sock"));
-    }
-
-    #[test]
-    fn pid_one_is_alive_and_an_absurd_pid_is_not() {
-        assert!(pid_alive(1));
-        assert!(!pid_alive(999_999_999));
     }
 }

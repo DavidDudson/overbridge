@@ -17,8 +17,9 @@ mod cargo_tests;
 #[path = "tests.rs"]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use ob_checkq::scope::{Rule, find_refusal};
 use ob_shellview::split_command;
 
 use summary::{
@@ -56,6 +57,8 @@ pub(crate) struct ChangedPlan {
     pub(crate) changed: Option<Vec<String>>,
     /// `check-changed.reach`: the packages a glob's files reach when they sit in none.
     pub(crate) reach: Vec<(String, Vec<String>)>,
+    /// `check-scope.full-suite-recipes` under `enforce`: a Cargo target whose full command runs one is narrowed instead.
+    pub(crate) full_suite: Vec<String>,
 }
 
 /// One queued check with its output captured.
@@ -424,8 +427,10 @@ fn nx_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
     }
 }
 
-/// How much of the Cargo workspace the plan's changes reach, saying why when it is everything.
-fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
+/// How much of the Cargo workspace the plan's changes reach, saying why when it is everything, and then the packages a
+/// narrowed run covers, when the changes and the workspace could be listed.
+fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> (cargo::Reach, Option<BTreeSet<String>>) {
+    let mut narrowed = None;
     let reach = match plan.changed.as_deref() {
         None => cargo::Reach::All(format!(
             "git could not list the changes since {}",
@@ -437,6 +442,7 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
             let listed = deps.step(&cmd, StepKind::List);
 
             if listed.code == 0 {
+                narrowed = cargo::narrowed(&listed.output, changed, &plan.reach);
                 cargo::reach(&listed.output, changed, &plan.reach)
             } else {
                 cargo::Reach::All(format!("`cargo metadata` exited {}", listed.code))
@@ -448,10 +454,25 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
         say(deps, &format!("not scoping to packages: {why}"));
     }
 
-    reach
+    (reach, narrowed)
 }
 
-/// The command of each target that has one, and whether a target was skipped because nothing changed.
+/// Whether `command` runs a `just` recipe in `full_suite`.
+fn runs_full_suite(command: &str, full_suite: &[String]) -> bool {
+    split_command(command).is_ok_and(|segments| {
+        segments.iter().any(|words| {
+            find_refusal(
+                words,
+                usize::MAX,
+                Some(full_suite),
+                &HashMap::<String, String>::new(),
+            )
+            .is_some_and(|refusal| refusal.rule == Rule::FullSuite)
+        })
+    })
+}
+
+/// The command of each target that has one, and whether a target was skipped.
 fn planned_commands(
     plan: &ChangedPlan,
     deps: &dyn Deps,
@@ -462,11 +483,11 @@ fn planned_commands(
         .any(|target| plan.cargo.contains_key(target));
     let reach = scoped.then(|| cargo_reach(plan, deps));
     let mut planned = Vec::new();
-    let mut skipped_unchanged = false;
+    let mut skipped = false;
 
     for target in &plan.targets {
         let configured = plan.commands.get(target).filter(|text| !text.is_empty());
-        let Some((template, reach)) = plan.cargo.get(target).zip(reach.as_ref()) else {
+        let Some((template, (reach, narrowed))) = plan.cargo.get(target).zip(reach.as_ref()) else {
             match configured {
                 Some(command) => {
                     planned.push((target.clone(), command.clone(), StepKind::Target));
@@ -479,6 +500,31 @@ fn planned_commands(
             continue;
         };
 
+        let narrow = match (reach, narrowed, configured) {
+            (cargo::Reach::All(_), Some(names), Some(command))
+                if runs_full_suite(command, &plan.full_suite) =>
+            {
+                if names.is_empty() {
+                    skipped = true;
+                    say(
+                        deps,
+                        &format!("no changed file is in a package. Left `{target}` to CI"),
+                    );
+                    continue;
+                }
+                say(
+                    deps,
+                    &format!(
+                        "`{command}` is a full-suite recipe: `{target}` runs only the packages below, CI runs the rest"
+                    ),
+                );
+
+                Some(cargo::Reach::Packages(names.clone()))
+            }
+            _ => None,
+        };
+        let reach = narrow.as_ref().unwrap_or(reach);
+
         if let Some(command) = cargo::command(template, reach, configured.map(String::as_str)) {
             let kind = match reach {
                 cargo::Reach::All(_) => StepKind::FullTarget,
@@ -487,7 +533,7 @@ fn planned_commands(
 
             planned.push((target.clone(), command, kind));
         } else {
-            skipped_unchanged = true;
+            skipped = true;
             say(
                 deps,
                 &format!("nothing changed since {}. Skipped `{target}`", plan.base),
@@ -495,11 +541,11 @@ fn planned_commands(
         }
     }
 
-    (planned, skipped_unchanged)
+    (planned, skipped)
 }
 
 fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
-    let (planned, skipped_unchanged) = planned_commands(plan, deps);
+    let (planned, skipped) = planned_commands(plan, deps);
     let mut rows: Vec<Row> = Vec::new();
     let mut failures: Vec<Failure> = Vec::new();
     let mut rerun: Vec<String> = Vec::new();
@@ -534,7 +580,7 @@ fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Summary {
             failures.extend(step_failures(&plan.repo, target, outcome, &result.output));
         }
     }
-    if rows.is_empty() && skipped_unchanged {
+    if rows.is_empty() && skipped {
         return exit_only(0);
     }
     if rows.is_empty() {

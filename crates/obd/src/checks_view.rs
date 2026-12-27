@@ -6,7 +6,7 @@ use ob_checks::{Disk, Source, live_queue, queue_model, ticket_pids};
 use ob_proto::gui::check_queue::CheckQueue;
 use ob_proto::gui::checks::ViewName as ChecksViewName;
 
-use crate::files::pid_alive;
+use ob_fs::liveness::pid_alive;
 
 pub(crate) const PREFIX: &str = "checks/";
 

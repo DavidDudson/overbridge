@@ -2,7 +2,6 @@
 //! the label of a block.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
@@ -77,36 +76,8 @@ fn removing(work: &Map<String, Value>, now: u64, alive: impl FnOnce(u64) -> bool
         .is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 
-/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`.
 fn pid_alive(pid: u64) -> bool {
-    if pid == 0 {
-        return false;
-    }
-    let stat = Path::new("/proc").join(pid.to_string()).join("stat");
-
-    if let Ok(text) = std::fs::read_to_string(&stat) {
-        // the state letter follows the parenthesised command name, which may itself hold parentheses
-        return text
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.trim_start().chars().next())
-            .is_some_and(|state| state != 'Z');
-    }
-
-    if Path::new("/proc/self").exists() {
-        return false;
-    }
-    let Ok(mut running) = Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return false;
-    };
-
-    ob_spawn::wait_within(&mut running, std::time::Duration::from_secs(5))
-        .is_some_and(|status| status.success())
+    u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
 }
 
 /// The cleanup line of the workspace when its mark is live: every repo it names is still at the recorded commit and holds no PR.

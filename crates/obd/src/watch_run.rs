@@ -30,7 +30,6 @@ use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tracing::Level;
 
-use crate::files::pid_alive;
 use crate::handler::Core;
 use crate::reclaim_run::iso;
 use crate::top_store::TopStore;
@@ -44,6 +43,7 @@ use crate::watch_tick::{
     AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchJournal, WatchPrs,
     WatchReport, WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
 };
+use ob_fs::liveness::pid_alive;
 
 /// How long the snapshot, a read or a one-line effect may run.
 const READ_MS: u64 = 60_000;

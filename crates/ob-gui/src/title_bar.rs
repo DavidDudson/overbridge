@@ -124,6 +124,7 @@ impl RenderOnce for TitleBar {
                 div()
                     .flex()
                     .flex_1()
+                    .w_0()
                     .min_w_0()
                     // without it the screens keep their full width and push help and close off a narrow window
                     .w_0()

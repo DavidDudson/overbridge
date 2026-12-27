@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-channel = { path = "../ob-channel" }
+ob-fs = { path = "../ob-fs" }
 serde.workspace = true
 tokio.workspace = true
 

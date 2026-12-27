@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, ArmadaPane, ChecksPane, Fetch as _, FetchError, FinishedPane, Goto, HeldPane,
-    PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey, ViewLine, WorklistPane,
+    ActionCall, ArmadaPane, AuditPane, ChecksPane, Fetch as _, FetchError, FinishedPane, Goto,
+    HeldPane, PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -32,13 +32,15 @@ pub(crate) enum Tab {
     Checks,
     /// The removed workspaces.
     Finished,
+    /// The automation log.
+    Audit,
     /// `@armada`: the armadas and their remaining work.
     Armada,
     Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Work,
         Self::Prs,
         Self::Requests,
@@ -47,6 +49,7 @@ impl Tab {
         Self::Perf,
         Self::Checks,
         Self::Finished,
+        Self::Audit,
         Self::Armada,
         Self::Orchestrator,
     ];
@@ -62,6 +65,7 @@ impl Tab {
             Self::Perf => "@perf",
             Self::Checks => "@checks",
             Self::Finished => "@finished",
+            Self::Audit => "@audit",
             Self::Armada => "@armada",
             Self::Orchestrator => ORCHESTRATOR,
         }
@@ -77,6 +81,7 @@ impl Tab {
             Self::Perf => "Perf",
             Self::Checks => "Checks",
             Self::Finished => "Finished",
+            Self::Audit => "Audit",
             Self::Armada => "Armada",
             Self::Orchestrator => "Orchestrator",
         }
@@ -92,6 +97,7 @@ impl Tab {
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
             Self::Finished => vec![ViewKey::Finished],
+            Self::Audit => vec![ViewKey::Automation(String::new())],
             Self::Armada => vec![ViewKey::Armadas],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
             Self::Perf | Self::Orchestrator | Self::Checks | Self::Repos => Vec::new(),
@@ -147,6 +153,7 @@ pub(crate) struct Tabs {
     perf: PerfPane,
     checks: ChecksPane,
     finished: FinishedPane,
+    audit: AuditPane,
     armada: ArmadaPane,
     pub(crate) gates: ReadGates,
 }
@@ -208,6 +215,14 @@ impl Tabs {
         &self.perf
     }
 
+    pub(crate) const fn audit_pane(&mut self) -> &mut AuditPane {
+        &mut self.audit
+    }
+
+    pub(crate) const fn audit_shown(&self) -> &AuditPane {
+        &self.audit
+    }
+
     pub(crate) const fn armada(&mut self) -> &mut ArmadaPane {
         &mut self.armada
     }
@@ -229,6 +244,7 @@ impl Tabs {
         match key {
             ViewKey::Stats => open == Some(Tab::Perf),
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
+            ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::AppsUsage => open == Some(Tab::Running),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
             ViewKey::CheckViews(_) => match open {
@@ -266,6 +282,7 @@ impl Tabs {
             Tab::Perf => self.perf.view_keys().to_vec(),
             Tab::Checks => vec![self.checks.view_key()],
             Tab::Finished => self.finished.view_keys(),
+            Tab::Audit => self.audit.view_keys(),
             Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
             Tab::Prs
             | Tab::Requests
@@ -320,6 +337,7 @@ impl Tabs {
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
             ViewKey::Finished | ViewKey::FinishedSummary(_) => self.finished.refresh(&fetch, key),
+            ViewKey::Automation(_) => self.audit.refresh(&fetch, key),
             ViewKey::Armadas => self.armada.refresh(&fetch),
             ViewKey::Sidebar
             | ViewKey::Apps
@@ -408,6 +426,7 @@ impl Tabs {
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
+            | Tab::Audit
             | Tab::Orchestrator => {
                 self.work.posted(result.map(drop));
             }
@@ -428,7 +447,9 @@ impl Tabs {
             Tab::Checks => self.checks.key(key),
             Tab::Finished => self.finished.key(key),
             Tab::Armada => self.armada.key(key),
-            Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => KeyOutcome::Ignored,
+            Tab::Requests | Tab::Running | Tab::Repos | Tab::Audit | Tab::Orchestrator => {
+                KeyOutcome::Ignored
+            }
         }
     }
 
@@ -442,6 +463,7 @@ impl Tabs {
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
+            | Tab::Audit
             | Tab::Armada
             | Tab::Orchestrator => Vec::new(),
         }
@@ -478,6 +500,7 @@ mod tests {
                 "Tab: @perf Perf",
                 "Tab: @checks Checks",
                 "Tab: @finished Finished",
+                "Tab: @audit Audit",
                 "Tab: @armada Armada",
                 "Tab: @root Orchestrator",
             ]

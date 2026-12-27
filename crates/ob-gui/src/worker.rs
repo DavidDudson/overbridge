@@ -259,6 +259,7 @@ impl Worker {
             Update::Reload => {
                 self.stale(ViewKey::AppsUsage)
                     && self.stale(ViewKey::Finished)
+                    && self.stale(ViewKey::Automation(String::new()))
                     && self.read_all()
                     && self.checks_stale(true)
                     && self.checks_stale(false)
@@ -273,6 +274,7 @@ impl Worker {
                             | ViewKey::Stats
                             | ViewKey::Held(_)
                             | ViewKey::Finished
+                            | ViewKey::Automation(_)
                             | ViewKey::FinishedSummary(_)
                     )
                 ) =>

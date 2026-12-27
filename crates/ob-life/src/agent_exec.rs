@@ -101,11 +101,7 @@ fn live(entry: &Value, pid: u32) -> bool {
             .is_none_or(|wrote| started == Some(wrote));
     }
 
-    !cfg!(target_os = "linux")
-        && i32::try_from(pid)
-            .ok()
-            .and_then(rustix::process::Pid::from_raw)
-            .is_some_and(|found| rustix::process::test_kill_process(found).is_ok())
+    !cfg!(target_os = "linux") && ob_fs::liveness::pid_alive(pid)
 }
 
 fn registered(sessions: &Path, wanted: &Resumes<'_>, cwd: &Path) -> Option<u32> {

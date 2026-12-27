@@ -18,6 +18,7 @@ paths:
 - Read `timeout-seconds`, `timeout-rules`, `heavy-timeout-seconds`, `timeout-headroom`, `max-timeout-seconds`, `check-scope` and `priority-classes` only from the root config. A `--timeout-seconds` flag may only lower the limit.
 - Add every new scope refusal to `scopeRefusal` (`crates/ob-checkq/src/scope.rs`), never to `check()`, so a checked-out branch cannot loosen it.
 - Let only the cargo and `just` full-suite rules pass a `--changed` step and a detached holder; keep every other scope rule on them.
+- Never let `check --changed` plan a `check-scope.full-suite-recipes` recipe for a Cargo target under `enforce`: narrow to the reached packages. Keep the full run when the changes or packages cannot be listed.
 - Apply `check-defer` only to a direct run, never a `--changed` step or a detached holder; `--force` overrides it (`crates/ob-check/src/flow/defer.rs`).
 - Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrapped_command` in `crates/ob-shellview/src/invocations.rs`; never unwrap `overbridge check`.
 - Refuse `sh -c` scripts that chain commands (`chain_refusal`, `crates/ob-checkq/src/command.rs`).
@@ -64,7 +65,7 @@ paths:
 - Keep the CPU tiers in order: untouched processes, interface, daemon, orchestrator, workspace agents, workspace subprocesses. Only raise a nice value, and treat a process that starts an agent as the agent.
 - Leave a workspace with no class in its top cache without a target.
 - Treat unreadable state as "leave orphans alone" in `reap`. Move a gone workspace's folder aside only when it holds no workspace, and stop its processes first.
-- Keep `ob-proc` free of `unsafe`; ask `/proc` or `ps` for liveness instead of signalling.
+- Keep `ob-proc` free of `unsafe`; ask `/proc` for liveness, else `ob_fs::liveness::pid_alive`, never `ps`.
 - Compare `ob-proc` output against the frozen `crates/ob-proc/tests/fixtures/golden.json` and edit that file only on purpose.
 
 - Run every periodic child, `gh` and `git` call through `bounded`/`watchdog`/`timeoutMs(kind)`.

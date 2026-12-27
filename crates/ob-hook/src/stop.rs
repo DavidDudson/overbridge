@@ -306,12 +306,6 @@ pub fn claude_ancestor(from: u32) -> Option<u32> {
     None
 }
 
-/// Whether process `pid` is running.
-#[must_use]
-pub fn running(pid: u32) -> bool {
-    list_procs().iter().any(|entry| entry.pid == pid)
-}
-
 /// Shells still running under `from`'s Claude session, apart from `from`'s ancestors (the hook's
 /// shell). `parent_only` (`OVERBRIDGE_BG_SESSION=parent`) skips the walk for the `claude` process.
 pub(crate) fn background_shells(procs: &[Proc], from: u32, parent_only: bool) -> Vec<u32> {

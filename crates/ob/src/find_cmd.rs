@@ -2,7 +2,8 @@ use std::io::Write as _;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
-use ob_view::read::{Probe, pid_alive, view};
+use ob_fs::liveness::pid_alive;
+use ob_view::read::{Probe, view};
 
 use super::Handled;
 

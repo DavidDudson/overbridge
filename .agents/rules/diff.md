@@ -18,7 +18,7 @@ paths:
 - Match JS semantics where the goldens do: ASCII `\w`/`\d`, JS `trim` (BOM included), insertion-ordered maps (`js::OrdMap`), `Math.round`. The `regex` crate has no lookaround; use class differences or hand-written checks.
 - `tests/golden.rs` must reproduce `tests/golden/cases.json` byte for byte. A new rule needs a new case there.
 - Keep parse and analysis of a 5,046-line diff under 20 ms p50.
-- `ob-diffview` is pure data: rows hold indices, never text. `word_spans` marks a pair with a line over `MAX_LINE_BYTES` changed whole. `SpanCache` keys by a hash of both lines.
+- `ob-diffview` is pure data: layout rows hold indices, never text. Keep the local review chunk model there (`chunk.rs`); never make the CLI review depend on `ob-gui-diff`. `word_spans` marks a pair with a line over `MAX_LINE_BYTES` changed whole. `SpanCache` keys by a hash of both lines.
 - Keep layout and cold viewport under the 16.7 ms frame (`cargo run --release -p ob-diffview --example bench` fails otherwise).
 
 - Run writes through the `git` CLI under a hard time limit (`CliGit`). Never write through gix.

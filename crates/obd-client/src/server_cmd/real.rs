@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ob_daemon_proto::files::{meta_dir, pid_alive};
+use ob_daemon_proto::files::meta_dir;
+use ob_fs::liveness::pid_alive;
 use ob_fs::{Pace as _, SystemPace};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;

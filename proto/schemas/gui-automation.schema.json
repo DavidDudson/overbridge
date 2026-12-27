@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "AutomationOutcome": {
+      "examples": [
+        "done",
+        "failed",
+        "skipped",
+        "no-op",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "AutomationRow": {
+      "description": "One entry, or a run of identical scans that found nothing.",
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "at": {
+          "description": "Epoch ms; the last time of a run.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "count": {
+          "description": "How many scans a run holds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first": {
+          "description": "The first time of a run.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "live": {
+          "default": false,
+          "description": "The workspace still exists.",
+          "type": "boolean"
+        },
+        "outcome": {
+          "$ref": "#/$defs/AutomationOutcome"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger": {
+          "type": "string"
+        },
+        "url": {
+          "description": "The PR the target names.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "trigger",
+        "action",
+        "outcome",
+        "reason"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One page of the automation log, newest first.",
+  "properties": {
+    "actions": {
+      "description": "The actions the newest entries name, to filter by.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "next": {
+      "description": "Where the next, older page starts; absent on the last one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/AutomationRow"
+      },
+      "type": "array"
+    },
+    "workspaces": {
+      "description": "The workspaces the newest entries name, to filter by.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows",
+    "workspaces",
+    "actions"
+  ],
+  "title": "Automation",
+  "type": "object"
+}

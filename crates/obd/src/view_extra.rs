@@ -16,7 +16,7 @@ use ob_stacks::worktree_path;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::files::pid_alive;
+use ob_fs::liveness::pid_alive;
 
 /// A pane trusts `perf.json` this young.
 pub(crate) const PERF_MAX_AGE_MS: u64 = 30_000;

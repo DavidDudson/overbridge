@@ -1,7 +1,7 @@
 //! The chunk review of the local review pane, pure: the keys and the screen.
 use std::collections::BTreeMap;
 
-use ob_gui_diff::{Chunk, ChunkKind, ChunkNote, risk_of};
+use ob_diffview::{Chunk, ChunkKind, ChunkNote, risk_of};
 use ob_proto::gui::Risk;
 use ob_termtext::{Color, bold, colorize, dim, plural};
 

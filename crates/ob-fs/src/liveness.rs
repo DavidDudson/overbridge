@@ -2,6 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use rustix::io::Errno;
+use rustix::process::{Pid, WaitId, WaitIdOptions, test_kill_process, waitid};
 use serde_json::Value;
 
 /// A running-subagent marker older than this is a leak.
@@ -18,6 +20,34 @@ fn stale_ms(state: &str) -> f64 {
         "end" => f64::INFINITY,
         _ => 86_400_000.0,
     }
+}
+
+/// Whether `pid` is a live process: the one probe, which spawns nothing.
+///
+/// Signal 0 answers with or without `/proc`, and a process of another user counts. A zombie is dead where it can be
+/// told: an unreaped child of this process anywhere, any other where `/proc` shows it. Pid 0 is never a process.
+#[must_use]
+pub fn pid_alive(pid: u32) -> bool {
+    let Some(target) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return false;
+    };
+
+    matches!(test_kill_process(target), Ok(()) | Err(Errno::PERM))
+        && !exited_child(target)
+        && !fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| is_zombie(&stat))
+}
+
+/// Asked without reaping, so the parent can still collect the status.
+fn exited_child(pid: Pid) -> bool {
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+
+    waitid(WaitId::Pid(pid), options).is_ok_and(|status| status.is_some())
+}
+
+/// The state letter follows the parenthesised command name, which may itself hold parentheses.
+fn is_zombie(stat: &str) -> bool {
+    stat.rsplit_once(')')
+        .is_some_and(|(_, rest)| rest.trim_start().starts_with('Z'))
 }
 
 #[must_use]
@@ -145,7 +175,39 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{agent_detail, agent_state, at_rest, stale_ms};
+    use super::{agent_detail, agent_state, at_rest, is_zombie, pid_alive, stale_ms};
+
+    #[rstest]
+    #[case::this_process(std::process::id(), true)]
+    #[case::another_users(1, true)]
+    #[case::never_a_process(0, false)]
+    #[case::unused(999_999_999, false)]
+    #[case::past_the_pid_range(u32::MAX, false)]
+    fn a_pid_is_alive_only_while_a_process_has_it(#[case] pid: u32, #[case] want: bool) {
+        assert_eq!(pid_alive(pid), want);
+    }
+
+    #[rstest]
+    #[case::zombie("7 (sh) Z 1 7", true)]
+    #[case::running("7 (sh) R 1 7", false)]
+    #[case::parentheses_in_the_name("7 (a) Z (b) S 1 7", false)]
+    #[case::unreadable("", false)]
+    fn a_zombie_is_read_after_the_command_name(#[case] stat: &str, #[case] want: bool) {
+        assert_eq!(is_zombie(stat), want);
+    }
+
+    #[test]
+    fn an_exited_child_not_yet_reaped_is_dead() -> std::io::Result<()> {
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+        let mut child = std::process::Command::new("true").spawn()?;
+        let exited = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+
+        waitid(WaitId::Pid(Pid::from_child(&child)), exited)?;
+
+        assert!(!pid_alive(child.id()));
+        child.wait().map(drop)
+    }
 
     #[rstest]
     #[case::long_idle(Some(r#"{"state":"done","at":1}"#), true)]

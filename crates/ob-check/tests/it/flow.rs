@@ -1,6 +1,6 @@
 //! The plain check flow end to end: `flow::run` against a temp root with a state file and a git worktree, running real commands.
 
-use crate::support::Fixture;
+use crate::support::{Fixture, git};
 use ob_check::{Exit, Sources, run};
 use ob_cli::Env;
 use pretty_assertions::assert_eq;
@@ -526,6 +526,53 @@ fn changed_runs_every_package_when_the_change_reaches_them_all() {
     assert!(!res.said("runs every package"), "{:?}", res.log);
     assert!(
         res.said("  overbridge check app --changed --base origin/main --targets test"),
+        "{:?}",
+        res.log
+    );
+}
+
+/// A change outside every package plus one in the leaf crate `lone`, with `rs-test` listed as a full suite.
+#[rstest]
+#[case::enforced("enforce", "echo -p lone")]
+#[case::warn_only("warn", "just rs-test")]
+fn changed_keeps_off_a_full_suite_recipe(#[case] mode: &str, #[case] expected: &str) {
+    let file = Fixture::new(
+        "commands:\n  test: just rs-test\ncheck-changed:\n  cargo:\n    test: echo {packages}\n",
+    );
+    let app = file.root().join("cq/app");
+    let write = |path: &str, text: &str| {
+        std::fs::create_dir_all(app.join(path).parent().unwrap()).unwrap();
+        std::fs::write(app.join(path), text).unwrap();
+    };
+    std::fs::write(
+        file.root().join("config.yml"),
+        format!(
+            "version: 1\ndefaults:\n  check-scope:\n    mode: {mode}\n    full-suite-recipes: [rs-test]\n"
+        ),
+    )
+    .unwrap();
+    write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"lone\", \"other\"]\n",
+    );
+    for name in ["lone", "other"] {
+        write(
+            &format!("{name}/Cargo.toml"),
+            &format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"),
+        );
+        write(&format!("{name}/src/lib.rs"), "");
+    }
+    write("justfile", "rs-test:\n    true\n");
+    git(&app, &["add", "-A"]);
+    git(&app, &["commit", "-q", "-m", "crates"]);
+    write("justfile", "rs-test:\n    true\n\n");
+    write("lone/src/lib.rs", "// changed\n");
+    let res = file.check(&["--changed", "--base", "HEAD", "--targets", "test"]);
+
+    assert_eq!(res.exit, Exit::Code(0), "{:?}", res.log);
+    assert_eq!(
+        file.history().last().unwrap()["full"],
+        expected,
         "{:?}",
         res.log
     );

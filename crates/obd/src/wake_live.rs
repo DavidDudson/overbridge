@@ -18,12 +18,12 @@ use ob_proto::state::{State, Workspace};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
-use crate::files::pid_alive;
 use crate::wake_run::{
     AgentView, Refusal, Tick, Turn, WakeActs, WakeConfig, WakeReport, WakeWorld, wake_tick,
 };
 use crate::watch_facts::agent_facts;
 use crate::watch_host::{MuxFacts, live_mux_facts};
+use ob_fs::liveness::pid_alive;
 
 /// The marker the watch puts in front of a task.
 const MARKER: &str = "overbridge watch:";

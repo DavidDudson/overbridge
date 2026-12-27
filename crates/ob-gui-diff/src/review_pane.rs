@@ -2,10 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ob_diffview::{Chunk, ChunkKind, ChunkNote, SHIP_PROMPT, risk_of};
 use ob_gui_api::{Action, Key, KeyOutcome, Pane, Size, key_name, resolve};
 use ob_proto::gui::ReviewRow;
 
-use crate::review::{Chunk, ChunkKind, ChunkNote, Outbound, ReviewList, notes_in, risk_of};
+use crate::review::{Outbound, ReviewList, notes_in};
 use crate::state::Move;
 
 /// In legend order.
@@ -234,7 +235,7 @@ impl ReviewPane {
         }
         match pending {
             Pending::Approve { ws, since } => {
-                self.notice = format!("Approved: {ws} runs {}", crate::review::SHIP_PROMPT);
+                self.notice = format!("Approved: {ws} runs {SHIP_PROMPT}");
                 self.pending = Some(Pending::Hide);
                 self.effects
                     .push(Effect::Run(Outbound::Approve { ws, since }));
@@ -680,7 +681,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::review::chunks_of;
+    use ob_diffview::chunks_of;
 
     const DIFF: &str = "diff --git a/a.rs b/a.rs
 --- a/a.rs

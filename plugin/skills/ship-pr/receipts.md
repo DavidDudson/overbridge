@@ -2,7 +2,7 @@
 
 `ext: screenshots` (how to run the UI, the benchmarks and the CLI, and capture them).
 
-A PR proves what it claims. Decide what it owes from the goal and the diff, record it in a manifest, capture the files, and let `overbridge pr receipts --check` decide whether it is enough. A gap it reports is unmet: it blocks the push until the evidence exists or the user waives it.
+A PR proves what it claims. Decide what it owes from the goal and the diff, record it in a manifest, capture the files, and let `overbridge pr receipts --check` decide whether it is enough. A gap it reports is unmet: it blocks the push until the evidence exists or the entry is waived (see Check).
 
 ## What a change owes
 
@@ -53,7 +53,11 @@ mcp__overbridge__pr_receipts {"repo": "<repo>", "manifest": "<scratch>/receipts.
 
 Every entry needs its own evidence. Two entries with the same files, and a `before` identical to its `after`, are gaps: files are compared by content, so a renamed copy counts. Capture the state each entry names.
 
-Fix each gap by capturing what is missing or fixing the change. When it cannot be captured, list it in the pre-push report and ask with `AskUserQuestion`. Only the user waives a receipt: then set `"waived": "<their reason>"` on that entry. Never weaken `kind`, `changed` or a `target` to pass.
+Fix each gap by capturing what is missing or fixing the change.
+
+When a `screenshot` or `recording` needs pointer or keyboard input that no capture tool in this session can send, waive it without asking. First move any state that can be captured into its own entry. Then set `"waived": "not captured: <the input the tool cannot send>"` on the entry. It is not unmet and does not block the push: list it in the pre-push report as waived, and name it in the PR body as `TEMPLATE.md` says (Receipts). When every entry is waived, omit the receipts marker and skip Publish.
+
+For any other gap, list it in the pre-push report and ask with `AskUserQuestion`. Only the user waives it: then set `"waived": "<their reason>"`. Never weaken `kind`, `changed` or a `target` to pass.
 
 ## Publish
 

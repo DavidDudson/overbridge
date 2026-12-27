@@ -72,14 +72,16 @@ fn inbox_wait(env: &Env, args: &[String]) -> ExitCode {
         serde_json::from_slice::<Value>(&raw).is_ok_and(|input| input.get("agent_id").is_some());
     let only_if_none = args.iter().any(|arg| arg == "--if-none");
 
-    if subagent || (only_if_none && ob_hook::inbox::held(&meta, ws, &ob_hook::running)) {
+    if subagent
+        || (only_if_none && ob_hook::inbox::held(&meta, ws, &|pid| ob_fs::liveness::pid_alive(pid)))
+    {
         return ExitCode::SUCCESS;
     }
     let waiting = ob_hook::inbox::Waiter {
         meta: &meta,
         ws,
         own,
-        alive: &|| ob_hook::running(claude),
+        alive: &|| ob_fs::liveness::pid_alive(claude),
         now: &now_ms,
     };
     let Some(events) = ob_hook::inbox::wait(&waiting, &SystemPace) else {

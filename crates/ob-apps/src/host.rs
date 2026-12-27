@@ -52,25 +52,6 @@ fn pid_of(count: u32) -> Option<rustix::process::Pid> {
     rustix::process::Pid::from_raw(i32::try_from(count).ok()?)
 }
 
-fn proc_state(pid: u32) -> Option<char> {
-    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        let close = stat.rfind(')')?;
-
-        return stat.get(close.saturating_add(2)..)?.chars().next();
-    }
-
-    if Path::new("/proc/self").exists() {
-        return None;
-    }
-    let out = Command::new("ps")
-        .args(["-o", "stat=", "-p", &pid.to_string()])
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-
-    String::from_utf8_lossy(&out.stdout).trim().chars().next()
-}
-
 impl Procs for System {
     fn cwd(&self, pid: u32) -> Option<PathBuf> {
         if Path::new("/proc/self").exists() {
@@ -89,7 +70,7 @@ impl Procs for System {
     }
 
     fn alive(&self, pid: u32) -> bool {
-        proc_state(pid).is_some_and(|item| item != 'Z')
+        ob_fs::liveness::pid_alive(pid)
     }
 
     fn group_alive(&self, pgid: u32) -> bool {

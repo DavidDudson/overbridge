@@ -342,7 +342,7 @@ fn being_removed(meta: &Path, ws: &str) -> bool {
         .and_then(|state| state.workspaces.get(ws).cloned())
         .is_some_and(|workspace| {
             ob_sweep::is_removing(&workspace, now_ms(), |pid| {
-                u32::try_from(pid).is_ok_and(ob_view::read::pid_alive)
+                u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
             })
         })
 }
@@ -425,7 +425,7 @@ async fn wait_for_exit(session: &Session, sup: &Supervise) -> bool {
 fn resting(meta: &Path, ws: &str) -> bool {
     let now = Duration::from_millis(now_ms()).as_secs_f64() * 1000.0;
 
-    ob_ws::turn_over(meta, ws, now, &|pid| ob_view::read::pid_alive(pid))
+    ob_ws::turn_over(meta, ws, now, &|pid| ob_fs::liveness::pid_alive(pid))
 }
 
 /// Record the agent's pid so `overbridge stop` and `relaunch` can find it.

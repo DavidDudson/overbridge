@@ -4,6 +4,7 @@
 //! keeps the last model that read well. The panes implement `ob_gui_api::Pane`. Nothing here names a window system or polls.
 
 mod armada_pane;
+mod audit;
 mod bound;
 mod call;
 mod check_icon;
@@ -62,6 +63,7 @@ mod work_table;
 mod worklist;
 
 pub use armada_pane::{ArmadaDetail, ArmadaEntry, ArmadaPane, ArmadaRow};
+pub use audit::{AuditFilters, AuditPane};
 pub use call::{
     ActionCall, Verdict, app_call, armada_pause_call, armada_retry_call, check_kill_call,
     check_move_call, cleanup_call, guess_decide_call, icebox_call, kill_call, level_mapping_call,
