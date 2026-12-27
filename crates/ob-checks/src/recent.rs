@@ -81,6 +81,7 @@ const fn reason_word(reason: Option<&FailReason>) -> Option<&'static str> {
         Some(FailReason::Lint) => Some("lint"),
         Some(FailReason::Budget) => Some("budget"),
         Some(FailReason::Environment) => Some("env"),
+        Some(FailReason::Empty) => Some("empty"),
         Some(FailReason::Unknown | FailReason::Unrecognized(_)) | None => None,
     }
 }

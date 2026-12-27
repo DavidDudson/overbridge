@@ -870,6 +870,7 @@
         "lint",
         "budget",
         "environment",
+        "empty",
         "unknown"
       ],
       "type": "string"

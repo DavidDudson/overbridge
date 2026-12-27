@@ -24,6 +24,7 @@ open_enum! {
         Lint => "lint",
         Budget => "budget",
         Environment => "environment",
+        Empty => "empty",
         Unknown => "unknown",
     }
 }

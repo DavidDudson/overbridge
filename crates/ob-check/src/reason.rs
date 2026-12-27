@@ -101,8 +101,15 @@ pub fn classify(command: &str, code: i32, output: &str) -> Failure {
     if matches!(code, 126 | 127) {
         return FailReason::Environment.into();
     }
-    if output.is_empty() {
-        return by_class(command).into();
+    if output.trim().is_empty() {
+        // nothing to read: only the kind of command can still name the failure
+        let named = by_class(command);
+
+        return if named == FailReason::Unknown {
+            FailReason::Empty.into()
+        } else {
+            named.into()
+        };
     }
     let plain = ob_termtext::strip_ansi(output);
     let has = |marks: &[&str]| marks.iter().any(|mark| plain.contains(mark));
@@ -215,7 +222,9 @@ fn is_quiet_pytest(words: &[&str], line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use ob_proto::history::FailReason::{self, Budget, Compile, Environment, Lint, Test, Unknown};
+    use ob_proto::history::FailReason::{
+        self, Budget, Compile, Empty, Environment, Lint, Test, Unknown,
+    };
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -327,7 +336,8 @@ mod tests {
         Some(4_294_967_295)
     )]
     #[case::not_captured("just lint", 1, "", Lint, None)]
-    #[case::not_captured_other("just docs", 1, "", Unknown, None)]
+    #[case::not_captured_other("just docs", 1, "", Empty, None)]
+    #[case::not_captured_tests("cargo test", 101, "\n", Empty, None)]
     fn names_why_a_run_failed(
         #[case] command: &str,
         #[case] code: i32,
