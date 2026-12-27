@@ -67,8 +67,13 @@ pub(super) fn turns_drawn(shell: &Shell) -> bool {
     shell.placement(ws) != Placement::Full
         && match split_sides(shell) {
             None => top.turns_keys == TurnsKeys::Held,
-            Some(_) => draws(shell, ws, Content::Turns),
+            Some(_) => draws(shell, ws, Content::Turns) && !turns_covered(shell, ws),
         }
+}
+
+fn turns_covered(shell: &Shell, ws: &str) -> bool {
+    let side = shell.diff_column.sides.side_of(Content::Turns);
+    side.is_some_and(|side| editor_covers(shell, ws, side))
 }
 
 /// Changes what the sides show, and keeps it.

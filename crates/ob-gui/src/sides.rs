@@ -124,6 +124,19 @@ impl Sides {
         self.picked(self.beside_panel(), Content::Turns)
     }
 
+    /// The turns take the side a running editor leaves; off their own side it draws on Claude's.
+    #[must_use]
+    pub(crate) fn with_turns_beside_editor(self) -> Self {
+        let base = self
+            .editor_host()
+            .filter(|&host| self.of(host) == Content::Turns)
+            .map_or(self, |host| self.picked(host, Content::Claude));
+        base.editor_host().map_or_else(
+            || base.with_turns(),
+            |host| base.picked(host.across(), Content::Turns),
+        )
+    }
+
     /// The turns' side goes back to Claude, or to the diff while Claude is already shown.
     #[must_use]
     pub(crate) fn without_turns(self) -> Self {
@@ -156,6 +169,7 @@ impl Sides {
     pub(crate) fn editor_host(self) -> Option<Side> {
         self.side_of(Content::Editor)
             .or_else(|| self.side_of(Content::Claude))
+            .or_else(|| self.side_of(Content::Turns))
     }
 
     /// With nowhere to draw an editor, a side other than the diff's takes it.
@@ -164,10 +178,7 @@ impl Sides {
         if self.editor_host().is_some() {
             return self;
         }
-        let spare = self
-            .side_of(Content::Turns)
-            .map_or_else(|| self.beside_panel(), Side::across);
-        self.picked(spare, Content::Editor)
+        self.picked(self.beside_panel(), Content::Editor)
     }
 }
 
@@ -203,6 +214,7 @@ mod tests {
             (sides(Claude, Editor), Some(Side::Right)),
             (sides(Diff, Claude), Some(Side::Right)),
             (sides(Diff, Shell), None),
+            (sides(Diff, Turns), Some(Side::Right)),
         ];
         for (from, want) in cases {
             assert_eq!(from.editor_host(), want, "{from:?}");
@@ -271,10 +283,23 @@ mod tests {
             (sides(Diff, Shell), sides(Diff, Editor)),
             (sides(Shell, Diff), sides(Editor, Diff)),
             (sides(Shell, Browser), sides(Editor, Browser)),
-            (sides(Turns, Diff), sides(Turns, Editor)),
+            (sides(Turns, Diff), sides(Turns, Diff)),
         ];
         for (from, want) in cases {
             assert_eq!(from.hosting_editor(), want, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn turns_leave_a_running_editor_on_screen() {
+        let cases = [
+            (sides(Claude, Diff), sides(Claude, Turns)),
+            (sides(Turns, Diff), sides(Claude, Turns)),
+            (sides(Diff, Editor), sides(Turns, Editor)),
+            (sides(Claude, Turns), sides(Claude, Turns)),
+        ];
+        for (from, want) in cases {
+            assert_eq!(from.with_turns_beside_editor(), want, "{from:?}");
         }
     }
 }

@@ -2127,6 +2127,10 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
     press(cx, "alt-n");
     let opened = seen(cx);
     let kept = layout_file::load(root.path()).sides;
+    press(cx, "alt-z");
+    let zoomed = shell.read_with(cx, |shell, _| shell.diff_column.split.shows);
+    press(cx, "alt-z");
+    press(cx, "alt-n");
     press(cx, "alt-n");
     let shut = seen(cx);
     cx.simulate_resize(gpui::size(px(700.0), px(900.0)));
@@ -2148,6 +2152,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
         (Content::Turns, Content::Diff)
     );
     assert!(asked == (Overlay::Requests, false));
+    assert!(zoomed == Shows::only(Side::Left));
     assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 

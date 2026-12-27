@@ -999,6 +999,12 @@ impl Shell {
 
     fn typing_side(&self, window: &Window, cx: &App) -> Side {
         let sides = self.diff_column.sides;
+        if let Some(side) = sides
+            .side_of(Content::Turns)
+            .filter(|_| self.turns_focused())
+        {
+            return side;
+        }
         if self.diff_workspace().is_some() {
             return sides
                 .side_of(Content::Diff)
@@ -1639,6 +1645,14 @@ impl Shell {
         }
     }
 
+    fn sides_with_turns(&self, sides: Sides, ws: &str) -> Sides {
+        if split_view::editor_runs(self, ws) {
+            sides.with_turns_beside_editor()
+        } else {
+            sides.with_turns()
+        }
+    }
+
     /// Takes the keyboard to the turns, showing them first; from there it closes them.
     fn toggle_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(ws) = self.top.as_ref().map(|top| top.host.ws().to_owned()) else {
@@ -1651,7 +1665,7 @@ impl Shell {
         } else {
             self.overlay = Overlay::None;
             if let Some(sides) = split_view::split_sides(self) {
-                split_view::set_sides(self, sides.with_turns(), cx);
+                split_view::set_sides(self, self.sides_with_turns(sides, &ws), cx);
                 self.reveal_content(Content::Turns);
             } else {
                 self.diff_column.close_full(&ws);
@@ -1675,7 +1689,13 @@ impl Shell {
         let Some(sides) = split_view::split_sides(self) else {
             return;
         };
-        split_view::set_sides(self, sides.diff_beside_turns(), cx);
+        let edited = self
+            .top
+            .as_ref()
+            .is_some_and(|top| split_view::editor_runs(self, top.host.ws()));
+        if !edited {
+            split_view::set_sides(self, sides.diff_beside_turns(), cx);
+        }
         self.reveal_content(Content::Diff);
     }
 
