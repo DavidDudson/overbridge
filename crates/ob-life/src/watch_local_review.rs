@@ -1,5 +1,7 @@
 //! `watch effect local-review`: freeze each workspace that has waited on the user's local review past the idle limit.
 
+use crate::journal;
+use ob_automation::Note;
 use serde_json::{Map, Value};
 
 use crate::Ctx;
@@ -107,7 +109,11 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
         };
 
         match freeze(ctx, &ws, &record, &how) {
-            Ok(_handoff) => frozen.push(ws),
+            Ok(_handoff) => {
+                let why = "it awaits your local review";
+                journal(ctx).note(&Note::done(("watch", "freeze"), why).ws(&ws));
+                frozen.push(ws);
+            }
             Err(fault) => {
                 let why = said(fault);
 
@@ -115,8 +121,17 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<Vec<String>, Failure> {
                     ctx.err,
                     "{ws} could not be iceboxed for local review: {why}"
                 ));
+                let why = format!("failed: {why}");
+                journal(ctx).note(&Note::idle(("watch", "freeze"), &why).ws(&ws));
             }
         }
+    }
+
+    if frozen.is_empty() {
+        journal(ctx).note(&Note::idle(
+            ("watch", "local-review"),
+            "no workspace froze for local review",
+        ));
     }
 
     Ok(frozen)

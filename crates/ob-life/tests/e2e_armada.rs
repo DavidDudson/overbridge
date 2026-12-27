@@ -6,6 +6,7 @@ mod exe;
 mod tmux;
 
 use common::{Ran, Res, World, drive, world};
+use ob_automation::{AutomationSection, Log, Outcome, Query};
 use pretty_assertions::assert_eq;
 use std::process::Command;
 use tmux::{Server, args};
@@ -146,6 +147,20 @@ fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
     let ran = run(&world, &server, &["tick", "epic"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
+    let log = Log::new(
+        &world.root.join(".overbridge"),
+        AutomationSection::default(),
+    );
+    let actions: Vec<String> = log
+        .page(&Query::default())
+        .entries
+        .into_iter()
+        .filter(|entry| entry.trigger == "armada" && entry.outcome == Outcome::Done)
+        .map(|entry| entry.action)
+        .collect();
+    for action in ["freeze", "message", "thaw"] {
+        assert!(actions.iter().any(|found| found == action), "{actions:?}");
+    }
     // the message in its inbox is what thaws it
     let inbox = Command::new("grep")
         .args(["-rl", "next-stack"])

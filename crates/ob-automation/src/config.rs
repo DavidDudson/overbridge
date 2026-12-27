@@ -18,6 +18,17 @@ pub struct AutomationSection {
     pub max_size: ByteSize,
 }
 
+impl AutomationSection {
+    /// Limits that drop nothing, for when the configured ones cannot be read.
+    #[must_use]
+    pub fn keep_all() -> Self {
+        Self {
+            max_age: Duration::from(Millis::from(u64::MAX)),
+            max_size: ByteSize::from(Bytes::from(u64::MAX)),
+        }
+    }
+}
+
 impl Default for AutomationSection {
     fn default() -> Self {
         Self {

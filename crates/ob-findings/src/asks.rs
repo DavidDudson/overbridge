@@ -50,7 +50,7 @@ pub fn write(meta: &Path, ws: &str, asks: Vec<Ask>) -> bool {
         && ob_fs::write_atomic_mode(&path(meta, ws), format!("{body}\n").as_bytes(), 0o600).is_ok()
 }
 
-/// The newest [`KEPT`] with `ask` last, numbered after the ones before it.
+/// The newest `KEPT` with `ask` last, numbered after the ones before it.
 #[must_use]
 pub fn asked(mut asks: Vec<Ask>, ask: Ask) -> (Vec<Ask>, u64) {
     let id = asks

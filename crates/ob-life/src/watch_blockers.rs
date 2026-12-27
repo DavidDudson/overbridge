@@ -3,6 +3,8 @@
 //!
 //! One read per repo; one workspace's failure never stops the rest.
 
+use crate::journal;
+use ob_automation::Note;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::iso_text;
@@ -135,6 +137,23 @@ fn reads_of(
         .collect()
 }
 
+/// Tell `ws` what became of its blocker; what to record, when it was not told before.
+fn thaw(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    verdict: BlockVerdict,
+    prompt: &str,
+) -> Result<Option<(&'static str, &'static str)>, Failure> {
+    let merged = verdict == BlockVerdict::Merged;
+    let why = if merged {
+        "its blocker merged"
+    } else {
+        "its blocker broke"
+    };
+
+    Ok(tell_blocker(ctx, ws, merged, prompt)?.then_some(("thaw", why)))
+}
+
 /// One pass over every workspace blocked on a PR.
 pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     if !watch_enabled(ctx)? {
@@ -149,42 +168,54 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     let marks = waiting_marks(ctx, &state, gone);
     let reads = reads_of(ctx, &state, &marks, gone);
 
+    let log = journal(ctx);
+    let mut acted = false;
+
     for (ws, why) in stale_marks(&marks, &reads) {
         match drop_mark(ctx, &ws, &state) {
-            Ok(true) => drop(writeln!(ctx.err, "{ws}: cleanup mark dropped: {why}")),
+            Ok(true) => {
+                drop(writeln!(ctx.err, "{ws}: cleanup mark dropped: {why}"));
+                log.note(&Note::done(("watch", "drop-mark"), &why).ws(&ws));
+                acted = true;
+            }
             Ok(false) => {}
-            Err(fault) => drop(writeln!(
-                ctx.err,
-                "{ws}: cleanup mark check failed: {}",
-                said(fault)
-            )),
+            Err(fault) => {
+                let why = format!("failed: {}", said(fault));
+                drop(writeln!(ctx.err, "{ws}: cleanup mark check {why}"));
+                log.note(&Note::idle(("watch", "drop-mark"), &why).ws(&ws));
+            }
         }
     }
 
     for action in block_actions(&state, gone, &reads) {
         let ws = action.ws.as_str();
         let done = match &action.effect {
-            BlockEffect::None => Ok(()),
-            BlockEffect::Thaw(prompt) => {
-                tell_blocker(ctx, ws, action.verdict == BlockVerdict::Merged, prompt)
+            BlockEffect::None => Ok(None),
+            BlockEffect::Thaw(prompt) => thaw(ctx, ws, action.verdict, prompt),
+            BlockEffect::Gone(why) => {
+                mark_gone(ctx, ws, why).map(|()| Some(("blocker-gone", why.as_str())))
             }
-            BlockEffect::Gone(why) => mark_gone(ctx, ws, why),
         };
 
         match done {
-            Ok(()) => {
+            Ok(noted) => {
+                if let Some((what, why)) = noted {
+                    log.note(&Note::done(("watch", what), why).ws(ws));
+                    acted = true;
+                }
                 if let Some(line) = &action.log {
                     drop(writeln!(ctx.err, "{line}"));
                 }
             }
             Err(fault) => {
-                drop(writeln!(
-                    ctx.err,
-                    "{ws}: PR block check failed: {}",
-                    said(fault)
-                ));
+                let why = format!("failed: {}", said(fault));
+                drop(writeln!(ctx.err, "{ws}: PR block check {why}"));
+                log.note(&Note::idle(("watch", "blockers"), &why).ws(ws));
             }
         }
+    }
+    if !acted {
+        log.note(&Note::idle(("watch", "blockers"), "no blocker to act on"));
     }
 
     Ok(())

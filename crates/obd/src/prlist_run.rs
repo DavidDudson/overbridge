@@ -479,6 +479,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         },
     ));
     let lists = core.prlists().clone();
+    let log = ob_cli::automation_log(&cfg.root, &meta_dir(&cfg.root));
     let deps = LiveDeps::new(
         gh.for_caller("pr lists"),
         gate,
@@ -488,7 +489,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     )
     .with_lists(lists);
     let service = PrListService::new(deps);
-    core.set_silence(SilenceHandle::new(service.clone()));
+    core.set_silence(SilenceHandle::new(service.clone(), log));
     core.set_prlist(PrListHandle::new(service));
     tracing::info!("prlist: refreshes and the mention scan answered by obd");
 }

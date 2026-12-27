@@ -1,7 +1,9 @@
 //! `armada blocked`: a workspace's agent says its item waits on another. The edge is recorded, the workspace
 //! is frozen, and a later pass thaws it once the blocker allows.
 
+use crate::journal;
 use ob_armada::{Armada, Item, Limits, Stacking, block};
+use ob_automation::Note;
 use serde_json::json;
 
 use super::{store, tick};
@@ -92,9 +94,16 @@ pub(super) fn run(ctx: &mut Ctx<'_>, parsed: &Parsed) -> Result<(), Failure> {
             keeps_commits: false,
         },
     );
+    let waits = format!("{key} waits on {on}");
     let path = match frozen {
-        Ok(path) => path,
+        Ok(path) => {
+            let note = Note::done(("armada", "freeze"), &waits).ws(&ws);
+            journal(ctx).note(&note.target(&name));
+            path
+        }
         Err(fault) => {
+            let note = Note::failed(("armada", "freeze"), &waits).ws(&ws);
+            journal(ctx).note(&note.target(&name));
             store::change(ctx, &name, |armada| {
                 if let Some(held) = armada.item_mut(&key) {
                     *held = item;

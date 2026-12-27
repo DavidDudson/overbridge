@@ -5,6 +5,8 @@
 //! Then it decides every workspace with `ob_sweep::sweep_merged`, marks those held by unsaved work, thaws those
 //! whose blocker merged and starts removing those that may go.
 
+use crate::journal;
+use ob_automation::Note;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
@@ -415,11 +417,19 @@ fn resolve_blocked(ctx: &mut Ctx<'_>) {
         }
         match decision.verdict {
             BlockerVerdict::Merged => match tell_blocker(ctx, ws, true, &merged_prompt(&on)) {
-                Ok(()) => log(ctx, &format!("told {ws} to continue: {}", decision.why)),
+                Ok(new) => {
+                    if new {
+                        let note = Note::done(("sweep", "thaw"), "its blocker merged");
+                        journal(ctx).note(&note.ws(ws));
+                    }
+                    log(ctx, &format!("told {ws} to continue: {}", decision.why));
+                }
                 Err(fault) => log(ctx, &format!("{ws}: block check failed: {fault}")),
             },
             BlockerVerdict::Gone => {
                 mark_gone(ctx, ws, &decision.why);
+                let note = Note::done(("sweep", "blocker-gone"), &decision.why);
+                journal(ctx).note(&note.ws(ws));
                 log(
                     ctx,
                     &format!(

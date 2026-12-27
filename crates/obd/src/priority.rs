@@ -18,9 +18,16 @@ pub enum BackgroundPolicy {
     None,
 }
 
-/// The lowest nice a workspace gets: the multiplexer and the sidebars stay at 0, above every
-/// workspace.
-const MIN_WORKSPACE_NICE: i32 = 1;
+const UI_NICE: i32 = 1;
+const DAEMON_NICE: i32 = 2;
+const ORCHESTRATOR_NICE: i32 = 3;
+const FIRST_AGENT_NICE: i32 = 4;
+const SUBPROCESS_STEP: i32 = 2;
+const AGENT_PROGRAMS: [&str; 2] = ["claude", "agy"];
+const OVERBRIDGE_PROGRAMS: [&str; 2] = ["ob", "overbridge"];
+const DAEMON_PROGRAM: &str = "obd";
+const GUI_PROGRAM: &str = "ob-gui";
+const MUX_PROGRAM: &str = "tmux";
 const MAX_NICE: i32 = 19;
 const NICE_STEP: i32 = 4;
 
@@ -63,11 +70,79 @@ pub struct ClassTarget {
     pub background: bool,
 }
 
-/// The nice of the class at `rank` when it sets none: 1, 5, 9, ... up to 19.
+/// The nice of the class at `rank` when it sets none: 4, 8, 12, ... up to 19.
 #[must_use]
 pub fn default_nice(rank: usize) -> i32 {
     let rank = i32::try_from(rank).unwrap_or(i32::MAX);
-    MAX_NICE.min(MIN_WORKSPACE_NICE.saturating_add(rank.saturating_mul(NICE_STEP)))
+    MAX_NICE.min(FIRST_AGENT_NICE.saturating_add(rank.saturating_mul(NICE_STEP)))
+}
+
+fn subprocess_nice(agent: i32) -> i32 {
+    MAX_NICE.min(agent.saturating_add(SUBPROCESS_STEP))
+}
+
+fn is_agent(comm: &str) -> bool {
+    AGENT_PROGRAMS.iter().any(|name| comm.contains(name))
+}
+
+fn lineage<'a>(
+    by_pid: &'a HashMap<u32, &'a EnvProc>,
+    pid: u32,
+) -> impl Iterator<Item = &'a EnvProc> {
+    std::iter::successors(by_pid.get(&pid).copied(), |item| {
+        by_pid.get(&item.ppid).copied()
+    })
+    .take(by_pid.len())
+}
+
+fn agents_and_above(procs: &[EnvProc]) -> HashSet<u32> {
+    let by_pid = by_pid_of(procs);
+    procs
+        .iter()
+        .filter(|item| is_agent(&item.comm))
+        .flat_map(|item| lineage(&by_pid, item.pid).map(|above| above.pid))
+        .collect()
+}
+
+fn infrastructure_nice(
+    by_pid: &HashMap<u32, &EnvProc>,
+    daemon: &HashSet<u32>,
+    item: &EnvProc,
+) -> Option<i32> {
+    let orchestrated = lineage(by_pid, item.pid)
+        .any(|above| is_agent(&above.comm) && above.env.as_deref() == Some(""));
+    let ours = OVERBRIDGE_PROGRAMS.contains(&item.comm.as_str());
+
+    if orchestrated {
+        Some(ORCHESTRATOR_NICE)
+    } else if item.comm == DAEMON_PROGRAM || (ours && daemon.contains(&item.pid)) {
+        Some(DAEMON_NICE)
+    } else if ours || item.comm.starts_with(MUX_PROGRAM) || item.comm.contains(GUI_PROGRAM) {
+        Some(UI_NICE)
+    } else {
+        None
+    }
+}
+
+fn infrastructure(
+    procs: &[EnvProc],
+    extra_protected: &[u32],
+    owners: &HashMap<u32, String>,
+) -> Vec<(i32, u32)> {
+    let by_pid = by_pid_of(procs);
+    let daemon: HashSet<u32> = extra_protected
+        .iter()
+        .flat_map(|pid| lineage(&by_pid, *pid).map(|above| above.pid))
+        .collect();
+    procs
+        .iter()
+        .filter(|item| !owners.contains_key(&item.pid))
+        .filter_map(|item| {
+            infrastructure_nice(&by_pid, &daemon, item)
+                .filter(|nice| item.nice < *nice)
+                .map(|nice| (nice, item.pid))
+        })
+        .collect()
 }
 
 /// Every class's target, highest first.
@@ -243,8 +318,7 @@ pub fn workspace_of<State: std::hash::BuildHasher>(
 
 struct Walk<'a> {
     ws: &'a str,
-    nice: i32,
-    to_renice: Vec<u32>,
+    to_renice: Vec<(i32, u32)>,
     to_background: Vec<u32>,
     to_foreground: Vec<u32>,
     entry: Workspace,
@@ -253,6 +327,7 @@ struct Walk<'a> {
 fn walk<'a>(
     input: &PlanInput<'_>,
     owners: &HashMap<u32, String>,
+    agents: &HashSet<u32>,
     ws: &'a str,
     target: &ClassTarget,
 ) -> Walk<'a> {
@@ -263,14 +338,27 @@ fn walk<'a>(
         .filter(|item| owners.get(&item.pid).is_some_and(|other| other == ws))
         .collect();
     let pids: HashSet<u32> = procs.iter().map(|item| item.pid).collect();
+    let nice_of = |item: &EnvProc| {
+        if agents.contains(&item.pid) {
+            target.nice
+        } else {
+            subprocess_nice(target.nice)
+        }
+    };
     let to_renice = procs
         .iter()
-        .filter(|item| item.nice < target.nice)
-        .map(|item| item.pid)
+        .filter(|item| item.nice < nice_of(item))
+        .map(|item| (nice_of(item), item.pid))
         .collect();
     let stuck = procs
         .iter()
-        .filter(|item| item.nice > target.nice && input.class_nices.contains(&item.nice))
+        .filter(|item| {
+            item.nice > subprocess_nice(target.nice)
+                && input
+                    .class_nices
+                    .iter()
+                    .any(|nice| [*nice, subprocess_nice(*nice)].contains(&item.nice))
+        })
         .count();
     let before: &[u32] = input
         .previous
@@ -302,7 +390,6 @@ fn walk<'a>(
     };
     Walk {
         ws,
-        nice: target.nice,
         to_renice,
         to_background,
         to_foreground,
@@ -323,10 +410,11 @@ pub fn plan(input: &PlanInput<'_>) -> Plan {
         input.procs,
         &protected_pids(input.procs, input.extra_protected),
     );
+    let agents = agents_and_above(input.procs);
     let per_ws: Vec<Walk<'_>> = input
         .targets
         .iter()
-        .map(|(ws, target)| walk(input, &owners, ws, target))
+        .map(|(ws, target)| walk(input, &owners, &agents, ws, target))
         .collect();
 
     // an entry with no target now (unknown class) comes out of background: that is reversible, a
@@ -348,26 +436,17 @@ pub fn plan(input: &PlanInput<'_>) -> Plan {
         Vec::new()
     };
 
-    let mut nices: Vec<i32> = per_ws
+    let renice = per_ws
         .iter()
-        .filter(|item| !item.to_renice.is_empty())
-        .map(|item| item.nice)
-        .collect();
-    nices.sort_unstable();
-    nices.dedup();
+        .flat_map(|item| item.to_renice.iter().copied())
+        .chain(infrastructure(input.procs, input.extra_protected, &owners))
+        .fold(BTreeMap::<i32, Vec<u32>>::new(), |mut by_nice, (nice, pid)| {
+            by_nice.entry(nice).or_default().push(pid);
+            by_nice
+        });
 
     Plan {
-        renice: nices
-            .into_iter()
-            .map(|nice| {
-                let pids = per_ws
-                    .iter()
-                    .filter(|item| item.nice == nice)
-                    .flat_map(|item| item.to_renice.iter().copied())
-                    .collect();
-                (nice, pids)
-            })
-            .collect(),
+        renice: renice.into_iter().collect(),
         to_background: per_ws
             .iter()
             .flat_map(|item| item.to_background.iter().copied())

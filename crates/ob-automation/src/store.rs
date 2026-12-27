@@ -1,6 +1,8 @@
 //! The writer and the files. Appends are one `O_APPEND` write, so writers need no lock; only the open no-op runs are
 //! behind one, taken briefly and given up on. Nothing here returns an error: a log never blocks or fails the action.
 
+use crate::note::Note;
+use ob_ids::{RepoName, WorkspaceName};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -87,6 +89,21 @@ impl Log {
             self.end_run(&entry.subject());
             self.append(Stream::Events, &[entry]);
         }
+    }
+
+    pub fn note(&self, note: &Note<'_>) {
+        let ws = note.ws.and_then(|name| name.parse::<WorkspaceName>().ok());
+        let repo = note.repo.and_then(|name| name.parse::<RepoName>().ok());
+
+        self.record(&Record {
+            trigger: note.trigger,
+            action: note.action,
+            outcome: note.outcome,
+            workspace: ws.as_ref(),
+            repo: repo.as_ref(),
+            target: note.target,
+            reason: note.reason,
+        });
     }
 
     /// One page of the entries `query` asks for. A missing log is an empty page.

@@ -1,3 +1,4 @@
+use ob_automation::{AutomationSection, Outcome as Logged, Query};
 use ob_checkq::wake::{Entry, Settled};
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -106,7 +107,9 @@ fn plain() -> State {
 
 fn run(meta: &Path, st: &State, now_ms: i64, world: &World, acts: &mut Acts) -> WakeReport {
     let never = |_: &Workspace| false;
+    let log = Log::new(meta, AutomationSection::default());
     let tick = Tick {
+        log: &log,
         meta,
         state: st,
         config: WakeConfig {
@@ -154,6 +157,16 @@ fn finished_results_are_stored_delivered_and_marked_read() {
     assert_eq!(events[0].read_at_ms, Some(5_000));
     assert_eq!(events[0].summary, "queued checks finished: 1/1 passed");
     assert_eq!(left(dir.path()), 0);
+
+    let noted = Log::new(dir.path(), AutomationSection::default()).page(&Query::default());
+    assert_eq!(
+        noted
+            .entries
+            .iter()
+            .map(|entry| (entry.action.as_str(), entry.outcome, entry.reason.as_str()))
+            .collect::<Vec<_>>(),
+        [("check-wake", Logged::Done, "delivered check results")]
+    );
 }
 
 #[test]

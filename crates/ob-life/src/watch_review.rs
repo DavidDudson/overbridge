@@ -1,6 +1,8 @@
 //! `watch effect reviews`: refresh the reviews list through obd, then open, re-prepare and finish review
 //! environments per `ob_sweep::review_tick`.
 
+use crate::journal;
+use ob_automation::{Log, Note};
 use ob_ws::LaunchRole;
 use std::cell::RefCell;
 
@@ -9,8 +11,8 @@ use ob_gh::{PrListCache, PrListKind};
 use ob_mux::TabFocus;
 use ob_proto::state::State;
 use ob_sweep::{
-    PortError, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewRow, ReviewTick, fresh_review_rows,
-    review_tick,
+    PortError, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewReport, ReviewRow, ReviewTick,
+    fresh_review_rows, review_tick,
 };
 use serde_json::{Value, json};
 
@@ -230,6 +232,30 @@ impl ReviewPort for World<'_, '_> {
     }
 }
 
+fn record(log: &Log, report: &ReviewReport) {
+    let done = [
+        ("open", &report.opened, "a review was asked of you"),
+        ("prepare", &report.refreshed, "the PR under review moved"),
+        ("finish", &report.removed, "its review is done"),
+    ];
+
+    for (action, names, why) in done {
+        for ws in names {
+            log.note(&Note::done(("review-env", action), why).ws(ws));
+        }
+    }
+    for failure in &report.failed {
+        let why = format!("failed: {}", failure.error);
+        log.note(&Note::idle(("review-env", "scan"), &why).ws(&failure.ws));
+    }
+    if done.iter().all(|(_, names, _)| names.is_empty()) && report.failed.is_empty() {
+        log.note(&Note::idle(
+            ("review-env", "scan"),
+            "no review environment to change",
+        ));
+    }
+}
+
 /// One review tick; the report as JSON, its log lines on stderr.
 pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Failure> {
     let config = config_of(ctx)?;
@@ -282,17 +308,62 @@ pub(crate) fn tick(ctx: &mut Ctx<'_>, session: &dyn Session) -> Result<Value, Fa
         report.failed.len()
     ));
 
+    record(&journal(ctx), &report);
+
     serde_json::to_value(&report).map_err(|fault| Failure::say(fault.to_string()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_automation::{AutomationSection, Outcome, Query};
+    use ob_sweep::ReviewFailure;
 
     #[test]
     fn a_dropped_approval_nobody_asked_about_opens_no_review() {
         assert!(!asked_of_me(&json!({ "reviewRequested": false })));
         assert!(asked_of_me(&json!({ "number": 1 })));
+    }
+
+    #[test]
+    fn a_review_tick_records_what_it_opened_and_what_failed() -> std::io::Result<()> {
+        let meta = tempfile::tempdir()?;
+        let log = Log::new(meta.path(), AutomationSection::default());
+        let report = ReviewReport {
+            opened: vec!["rv1".to_owned()],
+            failed: vec![ReviewFailure {
+                ws: "rv2".to_owned(),
+                error: "no tab".to_owned(),
+            }],
+            ..ReviewReport::default()
+        };
+
+        record(&log, &report);
+
+        let mut noted: Vec<_> = log
+            .page(&Query::default())
+            .entries
+            .into_iter()
+            .map(|entry| (entry.action, entry.outcome, entry.reason))
+            .collect();
+        noted.sort_by(|left, right| left.0.cmp(&right.0));
+        assert_eq!(
+            noted,
+            [
+                (
+                    "open".to_owned(),
+                    Outcome::Done,
+                    "a review was asked of you".to_owned()
+                ),
+                (
+                    "scan".to_owned(),
+                    Outcome::NoOp,
+                    "failed: no tab".to_owned()
+                ),
+            ]
+        );
+
+        Ok(())
     }
 
     #[test]
