@@ -9561,6 +9561,30 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
+        use crate::controls::button::Bell::{Flash, Lit, Quiet};
+        let (shell, cx) = bare_shell(cx);
+        let look = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.needed.bell.look())
+        };
+        let before = look(cx);
+
+        shell.update(cx, |shell, cx| {
+            let waiting = listed(&[("asks", "waiting-for-input")]);
+            shell.take_sidebar(&waiting, cx).expect("reads");
+        });
+        let arrived = look(cx);
+        let ticks = [(); 4].map(|()| {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            look(cx)
+        });
+
+        assert_eq!((before, arrived), (Quiet, Flash));
+        assert_eq!(ticks, [Lit, Flash, Lit, Lit]);
+    }
+
+    #[gpui::test]
     fn alt_g_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
         let (shell, cx) = bare_shell(cx);
         let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
