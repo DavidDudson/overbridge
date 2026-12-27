@@ -42,7 +42,8 @@ pub struct Spot {
 enum Writing {
     Question,
     Comment(Spot),
-    FromFinding(u64),
+    /// The finding's id, and the time of the hold it was read from.
+    FromFinding(u64, String),
     Edit(u64),
     Summary,
 }
@@ -140,7 +141,7 @@ impl HeldPane {
         self.held().map_or(&[], |held| held.findings.as_slice())
     }
 
-fn drafts(&self) -> &[ReviewDraft] {
+    fn drafts(&self) -> &[ReviewDraft] {
         self.review
             .model()
             .map_or(&[], |review| review.drafts.as_slice())
@@ -152,9 +153,7 @@ fn drafts(&self) -> &[ReviewDraft] {
     }
 
     fn picked_finding(&self) -> Option<&HeldFinding> {
-        self.findings()
-            .get(self.cursor)
-            .filter(|_| self.focused)
+        self.findings().get(self.cursor).filter(|_| self.focused)
     }
 
     fn picked_draft(&self) -> Option<&ReviewDraft> {
@@ -182,7 +181,11 @@ fn drafts(&self) -> &[ReviewDraft] {
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join(". ");
-            self.open(Writing::FromFinding(found.id), text);
+            let writing = Writing::FromFinding(
+                found.id,
+                self.held().map_or_else(String::new, |held| held.at.clone()),
+            );
+            self.open(writing, text);
         } else if let Some(spot) = self.spot.clone() {
             let text = spot
                 .quote
@@ -225,8 +228,10 @@ fn drafts(&self) -> &[ReviewDraft] {
             return false;
         };
         if self.sent == Sent::Nothing {
-            let call =
-                review_draft_call(ws, [("id", draft.id.into()), ("discard", Value::from(true))]);
+            let call = review_draft_call(
+                ws,
+                [("id", draft.id.into()), ("discard", Value::from(true))],
+            );
             self.send(call, Sent::Other);
         }
 
@@ -357,7 +362,10 @@ fn drafts(&self) -> &[ReviewDraft] {
                     body,
                 ],
             ),
-            Writing::FromFinding(id) => review_draft_call(ws, [("finding", (*id).into()), body]),
+            Writing::FromFinding(id, at) => review_draft_call(
+                ws,
+                [("finding", (*id).into()), ("at", at.as_str().into()), body],
+            ),
             Writing::Edit(id) => review_draft_call(ws, [("id", (*id).into()), body]),
             Writing::Summary => review_summary_call(ws, Some(text)),
         };
@@ -390,7 +398,7 @@ fn drafts(&self) -> &[ReviewDraft] {
                 format!("About {file}{at}")
             }
             Writing::Comment(spot) => format!("Comment on {}:{}", spot.file, spot.line),
-            Writing::FromFinding(_) => "Your comment, sent instead of the finding".to_owned(),
+            Writing::FromFinding(..) => "Your comment, sent instead of the finding".to_owned(),
             Writing::Edit(_) => "Editing your comment".to_owned(),
             Writing::Summary => "Overall comment".to_owned(),
         };
@@ -723,15 +731,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case::from_finding(&["f", "c", "enter"], review_draft_call(WS, [("finding", 0.into()), ("body", "off by one. use <=".into())]))]
+    #[case::from_finding(&["f", "c", "enter"], review_draft_call(WS, [("finding", 0.into()), ("at", "2026-01-04T00:00:00.000Z".into()), ("body", "off by one. use <=".into())]))]
     #[case::edit(&["f", "j", "j", "e", "!", "enter"], review_draft_call(WS, [("id", 1.into()), ("body", "Read the last row too.!".into())]))]
     #[case::discard(&["f", "j", "j", "j", "d"], review_draft_call(WS, [("id", 2.into()), ("discard", true.into())]))]
     #[case::overall(&["m", "!", "enter"], review_summary_call(WS, Some("Fix the loop before merging.!")))]
     #[case::ask_agent(&["w"], review_summary_call(WS, None))]
-    fn a_key_writes_or_drops_the_users_own_words(
-        #[case] keys: &[&str],
-        #[case] want: ActionCall,
-    ) {
+    fn a_key_writes_or_drops_the_users_own_words(#[case] keys: &[&str], #[case] want: ActionCall) {
         let mut pane = shown(HELD);
 
         for name in keys {
