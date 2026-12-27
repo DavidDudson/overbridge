@@ -24,6 +24,8 @@ const LIMIT: usize = 500;
 /// The newest runs a table lists; [`Source::checks`] returns every run in the window.
 pub const SHOWN_RUNS: usize = LIMIT;
 const HISTORY: &str = "history";
+/// How long after a call closed a run that ended inside it may still be logged.
+const LATE_RUN_MS: f64 = 60_000.0;
 
 #[derive(Debug, Clone, Default)]
 pub struct QueueData {
@@ -174,7 +176,13 @@ impl WsHistory {
             .map(|run| ob_history::num::to_f64(run.record.at))
             .collect();
         at.sort_by(f64::total_cmp);
+        // a run is logged just after it ends, so a call that closed beside it may be folded first
+        let newest = self.calls.calls(0.0).filter_map(|call| call.end);
+        let settled = newest.fold(0.0, f64::max) - LATE_RUN_MS;
         self.calls.retain(usize::MAX, |call| {
+            if call.end.is_some_and(|end| end >= settled) {
+                return call.start >= since;
+            }
             let first = at.partition_point(|at| *at < call.start);
             call.start >= since
                 && call

@@ -210,6 +210,72 @@ fn an_appended_context_reaches_the_run_inside_an_earlier_read_call() {
     assert_eq!(added(), [Some(7)]);
 }
 
+/// The files, with a line landing in `ws2` while `ws1` is read.
+struct Racing(Noted);
+
+impl Whole for Racing {
+    fn whole(&mut self, ws: &str, since_ms: i64) -> (Vec<u8>, Resume) {
+        if ws == "ws1" {
+            append_to(&self.0.files.meta, "ws2", "late", NOW.saturating_sub(1_000));
+            std::fs::write(self.0.files.meta.join("history/ws1.jsonl"), "").unwrap();
+        }
+        self.0.whole(ws, since_ms)
+    }
+}
+
+#[test]
+fn a_line_written_during_another_workspaces_read_is_read_next_time() {
+    let root = tempfile::tempdir().unwrap();
+    let meta = root.path();
+    let cache = ChecksCache::default();
+    append_to(meta, "ws1", "a", NOW.saturating_sub(3_000));
+    append_to(meta, "ws2", "b", NOW.saturating_sub(2_000));
+    Cached::new(disk(meta), &cache, meta, Racing(Noted::new(meta))).calls(
+        Tool::Bash,
+        NOW.saturating_sub(HOUR),
+        NOW,
+    );
+
+    let (_, listed) = noted(meta, &cache);
+
+    assert!(listed.contains(&"late".to_owned()));
+}
+
+#[test]
+fn a_run_appended_after_its_call_closed_takes_that_calls_context() {
+    let root = tempfile::tempdir().unwrap();
+    let meta = root.path();
+    let cache = ChecksCache::default();
+    let start = NOW.saturating_sub(3_000);
+    event(meta, "PreToolUse", "a", start);
+    event(meta, "PostToolUse", "a", start.saturating_add(1_000));
+    write_line(
+        meta,
+        &format!(
+            r#"{{"kind":"context","at":{},"calls":[{{"id":"a","added":7}}]}}"#,
+            start.saturating_add(1_100)
+        ),
+    );
+    let added = || {
+        Cached::new(disk(meta), &cache, meta, Windowed::new(meta, None))
+            .checks(NOW.saturating_sub(HOUR), NOW)
+            .iter()
+            .map(|run| run.ctx.as_ref().and_then(|ctx| ctx.added))
+            .collect::<Vec<_>>()
+    };
+    added();
+
+    write_line(
+        meta,
+        &format!(
+            r#"{{"kind":"check","at":{},"repo":"r","command":"c","cls":"test","queuedMs":0,"runMs":1,"exit":0}}"#,
+            start.saturating_add(500)
+        ),
+    );
+
+    assert_eq!(added(), [Some(7)]);
+}
+
 #[test]
 fn the_database_serves_the_window() {
     let root = tempfile::tempdir().unwrap();
