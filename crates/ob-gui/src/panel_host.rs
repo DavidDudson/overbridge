@@ -184,7 +184,10 @@ pub(super) fn panel_area(
 ) -> Option<AnyElement> {
     let open = shell.over.peek.state.open(ws)?.clone();
     let on_pick = panel_pick(cx);
-    let body = shell.over.peek.pane.as_mut()?.view_picking(&on_pick);
+    let narrow = panel_in_column(shell, ws);
+    let pane = shell.over.peek.pane.as_mut()?;
+    pane.fit_mode(narrow);
+    let body = pane.view_picking(&on_pick);
     let header = panel_header(shell, &open, cx);
     let muted = rgb(shell.theme.color(Token::InkMuted).hex());
     let note = open.note.map(|note| {

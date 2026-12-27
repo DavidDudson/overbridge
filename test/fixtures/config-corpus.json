@@ -3233,7 +3233,7 @@
     "kind": "repo",
     "yaml": "check-queue: 5\n",
     "expect": {
-      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, job-budget, heavy-skip-queue-seconds, priority, priority-rules"
+      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, job-budget, heavy-skip-queue-seconds, priority, priority-rules, sccache"
     }
   },
   {
@@ -52777,7 +52777,7 @@
     "kind": "repo",
     "yaml": "{\"check-queue\":5}",
     "expect": {
-      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, job-budget, heavy-skip-queue-seconds, priority, priority-rules"
+      "err": "f.yml:\n  check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, heavy-memory-floor-mb, job-budget, heavy-skip-queue-seconds, priority, priority-rules, sccache"
     }
   },
   {
@@ -54736,6 +54736,249 @@
     "yaml": "defaults:\n  agent:\n    local-review: 1\n",
     "expect": {
       "err": "config.yml (defaults):\n  agent.local-review: expected true or false"
+    }
+  },
+  {
+    "name": "check-queue sccache in a repo file is ignored",
+    "kind": "repo",
+    "yaml": "check-queue:\n  sccache: true\n",
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 120,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 2,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ]
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ]
+        },
+        "checkScope": {
+          "mode": "enforce",
+          "maxProjects": 5
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": true,
+          "approve": "ask",
+          "plan": true
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": []
+      }
+    }
+  },
+  {
+    "name": "check-queue sccache from the root",
+    "kind": "repo",
+    "yaml": "check-queue:\n  sccache: true\n",
+    "root": true,
+    "expect": {
+      "ok": {
+        "version": 1,
+        "boardColumns": {},
+        "apps": [],
+        "commands": {},
+        "review": {
+          "exclude": [],
+          "localDir": ".overbridge/personas",
+          "shipPr": true,
+          "maxParallel": 0,
+          "record": true,
+          "coderabbit": {
+            "enabled": "auto",
+            "flags": [],
+            "timeoutSeconds": 300,
+            "pendingSeconds": 300
+          }
+        },
+        "ci": {
+          "gates": []
+        },
+        "diff": {
+          "generated": [],
+          "context": 1,
+          "relaxedContext": 3
+        },
+        "checkQueue": {
+          "maxLoadPercent": 300,
+          "maxCpuPercent": 75,
+          "timeoutSeconds": 120,
+          "heavyTimeoutSeconds": 360,
+          "timeoutRules": [],
+          "timeoutHeadroom": 2,
+          "maxTimeoutSeconds": 480,
+          "stallSeconds": 60,
+          "waitSeconds": 900,
+          "skipQueueSeconds": 10,
+          "reuseRefChecks": true,
+          "binDirs": [
+            "node_modules/.bin"
+          ],
+          "threads": 2,
+          "heavyMaxParallel": 1,
+          "heavyThreads": 1,
+          "heavyMemoryMb": 4096,
+          "priorityRules": [],
+          "classes": [
+            {
+              "name": "high",
+              "icon": "󰜷"
+            },
+            {
+              "name": "normal",
+              "icon": "󰜋",
+              "default": true
+            },
+            {
+              "name": "low",
+              "icon": "󰜮",
+              "background": true
+            }
+          ],
+          "sccache": true
+        },
+        "checkInputs": {},
+        "agent": {
+          "approvals": {
+            "agentFiles": false,
+            "readmes": false,
+            "docs": false,
+            "comments": true
+          }
+        },
+        "checkChanged": {
+          "split": true,
+          "testArgs": [
+            "--changed",
+            "{base}"
+          ]
+        },
+        "checkScope": {
+          "mode": "enforce",
+          "maxProjects": 5
+        },
+        "checkAssertions": {
+          "mode": "warn",
+          "helpers": []
+        },
+        "icebox": {
+          "prune": []
+        },
+        "browser": {
+          "mode": "manual",
+          "idleCloseMinutes": 10,
+          "profile": "workspace"
+        },
+        "preCommit": {
+          "skip": true
+        },
+        "loop": {
+          "pr": true,
+          "approve": "ask",
+          "plan": true
+        },
+        "branch": {
+          "unique": "collision"
+        },
+        "buttons": [],
+        "mcpServers": []
+      }
+    }
+  },
+  {
+    "name": "check-queue sccache bad",
+    "kind": "repo",
+    "yaml": "check-queue:\n  sccache: 1\n",
+    "root": true,
+    "expect": {
+      "err": "f.yml:\n  check-queue.sccache: expected true or false (got 1)"
     }
   }
 ]

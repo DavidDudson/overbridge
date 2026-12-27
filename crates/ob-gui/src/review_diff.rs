@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+
 use ob_action::{DiffView, HeldMark, Tier};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
 use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
 use ob_gui_views::{Fetch as _, ReviewTarget};
-use ob_proto::gui::{FindingSeverity, HeldReview, PrThreads};
+use ob_proto::gui::{DiffNotes, FindingSeverity, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
 
 use ob_gui_views::ActionCall;
@@ -55,11 +57,15 @@ fn path_of(target: &ReviewTarget, span: Span) -> String {
     }
 }
 
-fn threads_path(target: &ReviewTarget) -> String {
-    format!(
+fn threads_path(target: &ReviewTarget, span: Span) -> String {
+    let path = format!(
         "/view/pr-threads?repo={}&number={}",
         target.repo, target.number
-    )
+    );
+    match &target.since {
+        Some(commit) if span == Span::SinceApproval => format!("{path}&since={commit}"),
+        _ => path,
+    }
 }
 
 fn read<View: DeserializeOwned>(daemon: Option<&Daemon>, path: &str) -> Result<View, String> {
@@ -77,13 +83,16 @@ impl DiffJob {
                 .into_iter()
                 .map(|target| {
                     let found = read(daemon, &path_of(&target, self.span));
-                    let threads = read(daemon, &threads_path(&target));
+                    let threads = read(daemon, &threads_path(&target, self.span));
                     (target, found, threads)
                 })
                 .collect(),
         }
     }
 }
+
+/// One repo of a read: its diff, its notes and why it could not be read.
+type Part = (String, Option<DiffNotes>, Option<String>);
 
 #[derive(Default)]
 pub(crate) struct ReviewDiff {
@@ -92,6 +101,8 @@ pub(crate) struct ReviewDiff {
     ticket: u64,
     pane: Option<DiffPane>,
     read: Vec<(String, Option<String>)>,
+    /// The last good read of each PR, by the path it was read from.
+    good: HashMap<String, Vec<Part>>,
     sections: Vec<(String, u64, usize)>,
     loading: bool,
     stale: bool,
@@ -185,6 +196,7 @@ impl ReviewDiff {
         }
         if !same {
             self.pane = None;
+            self.good.clear();
             self.span = Span::default();
         }
         self.targets.clone_from(&targets);
@@ -262,14 +274,7 @@ impl ReviewDiff {
                         thread,
                     }),
             );
-            let mut parts: Vec<_> = match found {
-                Ok(view) => view
-                    .repos
-                    .into_iter()
-                    .map(|repo| (repo.diff, repo.notes, repo.error))
-                    .collect(),
-                Err(error) => vec![(String::new(), None, Some(error))],
-            };
+            let mut parts = self.or_last_good(path_of(&target, self.span), found);
             if parts.is_empty() && short.is_some() {
                 parts.push((String::new(), None, None));
             }
@@ -304,13 +309,40 @@ impl ReviewDiff {
             .pane
             .get_or_insert_with(|| DiffPane::new(Vec::new(), theme, pane_config()).read_only());
         if !unchanged {
-            pane.set_files(files, focus);
+            pane.expect_repos(&repos);
+            pane.refresh_in_place(files, focus);
         }
         pane.set_repos(repos);
         pane.set_threads(Threads::new(threads, thread_repos));
         self.read = read;
         self.sections = sections;
         true
+    }
+
+    /// A failed read keeps what the last good one showed, under the new error.
+    fn or_last_good(&mut self, path: String, found: Result<DiffView, String>) -> Vec<Part> {
+        let parts: Vec<Part> = match found {
+            Ok(view) => view
+                .repos
+                .into_iter()
+                .map(|repo| (repo.diff, repo.notes, repo.error))
+                .collect(),
+            Err(error) => vec![(String::new(), None, Some(error))],
+        };
+        let failed = parts
+            .iter()
+            .find_map(|(diff, _, error)| error.clone().filter(|_| diff.is_empty()));
+        let Some(error) = failed else {
+            self.good.insert(path, parts.clone());
+            return parts;
+        };
+        let Some(mut held) = self.good.get(&path).cloned() else {
+            return parts;
+        };
+        if let Some(first) = held.first_mut() {
+            first.2 = Some(error);
+        }
+        held
     }
 
     pub(crate) fn mark(&mut self, review: Option<&HeldReview>) {
@@ -590,6 +622,37 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_reread_keeps_the_files_it_showed_and_says_why() {
+        let mut diff = ReviewDiff::default();
+        shown(&mut diff, vec![target("acme/api", 1, 1)]);
+        diff.stale();
+        let job = diff
+            .want(vec![target("acme/api", 1, 1)])
+            .expect("a second read");
+
+        assert!(diff.install(
+            ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![(
+                    target("acme/api", 1, 1),
+                    Err("down".to_owned()),
+                    Ok(PrThreads::default()),
+                )],
+            },
+            Theme::darcula()
+        ));
+        let pane = diff.pane().expect("a diff");
+
+        assert_eq!(
+            (
+                pane.state().files().len(),
+                pane.state().repos()[0].error.as_deref()
+            ),
+            (1, Some("down"))
+        );
+    }
+
+    #[test]
     fn a_failed_thread_read_is_said_beside_a_failed_diff_read() {
         let mut diff = ReviewDiff::default();
         let job = diff
@@ -733,6 +796,10 @@ mod tests {
             modifiers: Modifiers::NONE,
         };
         let mut diff = ReviewDiff::default();
+        assert_eq!(
+            threads_path(&narrowed, Span::SinceApproval),
+            "/view/pr-threads?repo=acme/api&number=1&since=ab12"
+        );
         let asked = |job: DiffJob| path_of(&job.targets[0], job.span);
         let first = diff.want(vec![narrowed.clone()]).map(asked);
 

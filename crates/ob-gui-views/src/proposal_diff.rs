@@ -60,12 +60,19 @@ fn shown(diff: &str) -> Vec<String> {
 
 pub(crate) fn diff_lines(diff: &str) -> Vec<ViewLine> {
     let lines = shown(diff);
-    let mut out: Vec<ViewLine> = lines.iter().map(|line| whole(line)).collect();
+    let headers = headers(&lines);
+    let mut out: Vec<ViewLine> = lines
+        .iter()
+        .zip(&headers)
+        .map(|(line, header)| whole(line, *header))
+        .collect();
+    let changed =
+        |at: usize, sign: &str| headers.get(at) == Some(&false) && starts(&lines, at, sign);
     let mut index = 0_usize;
 
     while index < lines.len() {
-        let end = run_end(&lines, index, is_removed);
-        let stop = run_end(&lines, end, is_added);
+        let end = run_end(index, |at| changed(at, "-"));
+        let stop = run_end(end, |at| changed(at, "+"));
         for (old_at, new_at) in (index..end).zip(end..stop) {
             mark_pair(&mut out, &lines, old_at, new_at);
         }
@@ -75,8 +82,8 @@ pub(crate) fn diff_lines(diff: &str) -> Vec<ViewLine> {
     out
 }
 
-fn run_end(lines: &[String], mut at: usize, holds: fn(&[String], usize) -> bool) -> usize {
-    while at < lines.len() && holds(lines, at) {
+fn run_end(mut at: usize, holds: impl Fn(usize) -> bool) -> usize {
+    while holds(at) {
         at = at.saturating_add(1);
     }
     at
@@ -86,17 +93,15 @@ fn starts(lines: &[String], index: usize, lead: &str) -> bool {
     lines.get(index).is_some_and(|line| line.starts_with(lead))
 }
 
-fn is_removed(lines: &[String], index: usize) -> bool {
-    starts(lines, index, "-")
-        && !(starts(lines, index, "--- ") && starts(lines, index.saturating_add(1), "+++ "))
-}
-
-fn is_added(lines: &[String], index: usize) -> bool {
-    starts(lines, index, "+")
-        && !(starts(lines, index, "+++ ")
-            && index
-                .checked_sub(1)
-                .is_some_and(|before| starts(lines, before, "--- ")))
+/// File header lines, which only come before a file's first hunk: past it, `--- x` removes `-- x`.
+fn headers(lines: &[String]) -> Vec<bool> {
+    lines
+        .iter()
+        .scan(false, |inside, line| {
+            *inside = !line.starts_with("diff --git") && (*inside || line.starts_with("@@"));
+            Some(!*inside && is_header(line))
+        })
+        .collect()
 }
 
 fn is_header(line: &str) -> bool {
@@ -112,10 +117,10 @@ fn is_header(line: &str) -> bool {
     .any(|lead| line.starts_with(lead))
 }
 
-fn whole(line: &str) -> ViewLine {
+fn whole(line: &str, header: bool) -> ViewLine {
     let (token, mark) = if line.starts_with("@@") {
         (Token::InkBright, None)
-    } else if is_header(line) {
+    } else if header {
         (Token::InkMuted, None)
     } else if line.starts_with('+') {
         (Token::InkBright, Some(Mark::Added))
@@ -279,6 +284,21 @@ mod tests {
                 vec![0, 1, 0, 0, 1],
                 diff.lines().map(str::to_owned).collect::<Vec<_>>()
             )
+        );
+    }
+
+    #[test]
+    fn a_dashed_line_inside_a_hunk_is_a_change_not_a_file_header() {
+        let diff = "--- a/q.sql\n+++ b/q.sql\n@@ -1 +1 @@\n--- old note\n+++ new note";
+
+        let marks: Vec<Option<Mark>> = diff_lines(diff)
+            .iter()
+            .map(|line| line.spans.first().and_then(|span| span.mark))
+            .collect();
+
+        assert_eq!(
+            marks,
+            [None, None, None, Some(Mark::Removed), Some(Mark::Added)]
         );
     }
 

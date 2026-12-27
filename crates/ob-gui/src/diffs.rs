@@ -279,6 +279,7 @@ impl Diffs {
         let shown = self.read(workspace)?;
         self.ensure(workspace);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
+        pane.expect_repos(&shown.repos);
         pane.set_files(shown.files, shown.focus);
         pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
@@ -307,6 +308,7 @@ impl Diffs {
         let scope = loaded.scope;
         let shown = self.keep_folders(workspace, loaded);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
+        pane.expect_repos(&shown.repos);
         pane.show(scope, shown.files, shown.focus);
         pane.keep_trail(shown.trail);
         pane.set_repos(shown.repos);
@@ -383,6 +385,7 @@ impl Diffs {
         let shown = self.keep_folders(workspace, loaded);
         self.panes.get_mut(workspace).is_some_and(|pane| {
             let described = pane.describe(shown.turn, shown.note);
+            pane.expect_repos(&shown.repos);
             let moved = pane.refresh(shown.files, shown.focus);
             let regrouped = pane.set_repos(shown.repos);
             let flagged = pane.set_risks(shown.risks);
@@ -437,6 +440,7 @@ impl Diffs {
         let shown = self.read(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.describe(shown.turn, shown.note);
+        pane.expect_repos(&shown.repos);
         pane.refresh_in_place(shown.files, shown.focus);
         pane.set_repos(shown.repos);
         pane.set_findings(shown.findings);
