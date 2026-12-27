@@ -16,6 +16,15 @@ fn run(world: &World, server: &Server, words: &[&str]) -> Res<Ran> {
 }
 
 fn run_as(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) -> Res<Ran> {
+    drive_with(world, bound, &server.client("ob"), words)
+}
+
+fn drive_with(
+    world: &World,
+    bound: Option<&str>,
+    mux: &dyn ob_life::Session,
+    words: &[&str],
+) -> Res<Ran> {
     let root = world.root.to_string_lossy().into_owned();
     let own = format!("{root}/fake-ob");
     let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
@@ -26,7 +35,7 @@ fn run_as(world: &World, server: &Server, bound: Option<&str>, words: &[&str]) -
         world,
         bound,
         &args(&all),
-        &server.client("ob"),
+        mux,
         &[("OVERBRIDGE_SELF", own.as_str()), ("PATH", path.as_str())],
     )
 }
@@ -111,6 +120,24 @@ fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
 
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(started(&world), "app 5\napp 6\n");
+
+    Ok(())
+}
+
+#[test]
+fn a_tick_with_no_session_starts_nothing_and_says_why() -> Res<()> {
+    let server = Server::start("armada-headless");
+    let world = fixture()?;
+    let list = world.root.join("list.json").to_string_lossy().into_owned();
+    run(&world, &server, &["create", "epic", "--file", &list])?;
+
+    let outside = server.client_with("ob", false, None);
+    drive_with(&world, None, &outside, &["tick", "epic"])?;
+
+    assert_eq!(started(&world), "");
+    let status = run(&world, &server, &["status", "epic"])?;
+    assert!(status.out.contains("app#5  pending"), "{}", status.out);
+    assert!(status.out.contains("no tmux session"), "{}", status.out);
 
     Ok(())
 }

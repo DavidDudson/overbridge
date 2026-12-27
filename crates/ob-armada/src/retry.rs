@@ -18,7 +18,7 @@ const PERMANENT: [&str; 5] = [
 ];
 
 /// Words of a start failure that may pass on its own.
-const TRANSIENT: [&str; 18] = [
+const TRANSIENT: [&str; 19] = [
     "could not read from ",
     "rate limit",
     "could not resolve host",
@@ -37,6 +37,7 @@ const TRANSIENT: [&str; 18] = [
     "hung up",
     "early eof",
     "network is unreachable",
+    "no tmux session",
 ];
 
 /// An item that keeps others waiting and that nobody was told of.
@@ -176,6 +177,11 @@ mod tests {
         "Permission denied (publickey). Could not read from remote repository.",
         Status::Stalled,
         None
+    )]
+    #[case::no_session(
+        "no tmux session to start its agent in",
+        Status::Pending,
+        Some(61_000)
     )]
     #[case::not_found("1: not found in github", Status::Stalled, None)]
     #[case::claimed("claimed by workspace w2", Status::Stalled, None)]

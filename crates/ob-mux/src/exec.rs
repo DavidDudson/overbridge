@@ -1,5 +1,9 @@
+use std::ffi::OsString;
+use std::fs;
 use std::io::{Read, Write as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::process::ExitStatusExt as _;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -58,6 +62,36 @@ impl Default for System {
     }
 }
 
+/// The `TMUX_TMPDIR` a process with neither `TMUX` nor `TMUX_TMPDIR` needs to reach the user's server: the
+/// runtime folder, when a server listens there. A daemon started from the desktop has neither, and tmux would
+/// then look under `/tmp`.
+fn socket_dir(var: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let set = |name| var(name).filter(|value| !value.is_empty());
+
+    if set("TMUX").or_else(|| set("TMUX_TMPDIR")).is_some() {
+        return None;
+    }
+    let dir = PathBuf::from(set("XDG_RUNTIME_DIR")?);
+    let user = fs::metadata(&dir).ok()?.uid();
+
+    dir.join(format!("tmux-{user}/default"))
+        .exists()
+        .then_some(dir)
+}
+
+/// `program` as a child, pointed at the user's tmux server.
+fn child(program: &str) -> Command {
+    let mut command = Command::new(program);
+
+    if program == "tmux"
+        && let Some(dir) = socket_dir(&|name| std::env::var_os(name))
+    {
+        command.env("TMUX_TMPDIR", dir);
+    }
+
+    command
+}
+
 fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut buf = Vec::new();
@@ -74,7 +108,7 @@ impl Exec for System {
             return 1;
         };
 
-        let mut command = Command::new(program);
+        let mut command = child(program);
 
         match ob_spawn::scrub_command(&mut command).args(args).status() {
             // a child ended by a signal exits as a shell reports it
@@ -98,7 +132,7 @@ impl Exec for System {
             return Outcome::failure("empty command");
         };
 
-        let mut command = Command::new(program);
+        let mut command = child(program);
         let Ok(mut child) = ob_spawn::scrub_command(&mut command)
             .args(args)
             .stdin(Stdio::null())
@@ -131,6 +165,7 @@ impl Exec for System {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
     use std::time::Instant;
 
     fn argv(parts: &[&str]) -> Vec<String> {
@@ -149,6 +184,38 @@ mod tests {
             }
         );
         assert!(!exec.run(&argv(&["sh", "-c", "exit 3"])).ok);
+    }
+
+    #[rstest]
+    #[case::desktop_daemon(&[], true, true)]
+    #[case::inside_tmux(&[("TMUX", "/s,1,0")], true, false)]
+    #[case::own_socket_folder(&[("TMUX_TMPDIR", "/x")], true, false)]
+    #[case::no_server_there(&[], false, false)]
+    fn a_process_without_a_tmux_variable_is_pointed_at_the_runtime_server(
+        #[case] env: &[(&str, &str)],
+        #[case] listening: bool,
+        #[case] pointed: bool,
+    ) {
+        let runtime = tempfile::tempdir().unwrap();
+        let user = fs::metadata(runtime.path()).unwrap().uid();
+        if listening {
+            let sockets = runtime.path().join(format!("tmux-{user}"));
+            fs::create_dir_all(&sockets).unwrap();
+            fs::write(sockets.join("default"), "").unwrap();
+        }
+        let var = |name: &str| {
+            if name == "XDG_RUNTIME_DIR" {
+                return Some(runtime.path().into());
+            }
+            env.iter()
+                .find(|(set, _)| *set == name)
+                .map(|(_, value)| OsString::from(value))
+        };
+
+        assert_eq!(
+            socket_dir(&var),
+            pointed.then(|| runtime.path().to_path_buf())
+        );
     }
 
     #[test]
