@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::Env;
 
 /// The repo's `diff` settings.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub generated: Vec<String>,
     pub context: u32,

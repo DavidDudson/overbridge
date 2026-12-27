@@ -10,11 +10,11 @@ use crate::checks_view::{self, ChecksPick};
 use crate::hold_banner;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
-    DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent,
-    ListAlignment, ListOffset, ListState as VirtualList, Render, ScrollHandle, ScrollStrategy,
-    SharedString, Stateful, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
-    deferred, div, list, px, relative, rgb,
+    AnyElement, App, AppContext as _, AsyncApp, AsyncWindowContext, ClickEvent, ClipboardItem,
+    Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement,
+    KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render, ScrollHandle,
+    ScrollStrategy, SharedString, Stateful, Subscription, Task, UniformListScrollHandle,
+    WeakEntity, Window, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -47,6 +47,7 @@ use crate::agent_picker_view::{self, PickerPress};
 use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
+use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
@@ -81,7 +82,7 @@ use crate::layout::{
     top_beside_drawer,
 };
 use crate::layout::{Shows, Split};
-use crate::layout_file;
+use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::matches_panel::matches_panel;
@@ -119,6 +120,7 @@ use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
 use crate::server_log;
 use crate::sidebar::view_caption;
+use crate::sides::{Content, Side, Sides};
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::table_view;
@@ -166,6 +168,8 @@ const fn header_height(placement: Placement) -> u16 {
 }
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "split_view.rs"]
+mod split_view;
 
 const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
@@ -174,6 +178,8 @@ const MENU_READ: Duration = Duration::from_secs(40);
 const SETTLE: Duration = Duration::from_secs(3);
 /// Wait after the idle hold before a bench run prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+/// How long a bench visit keeps a workspace shown, so its reads answer and its frames are drawn.
+const VISIT_HOLD: Duration = Duration::from_millis(150);
 
 const MERGE_TIMEOUT: Duration = Duration::from_secs(610);
 
@@ -599,10 +605,21 @@ impl Shell {
     }
 
     fn kind_of(&self, workspace: &str) -> PaneKind {
-        if self.shells.contains(workspace) {
+        let beside = split_view::split_sides(self).is_some_and(|sides| sides.shows(Content::Shell));
+        if self.shells.contains(workspace) && !beside {
             PaneKind::Shell
         } else {
             PaneKind::Claude
+        }
+    }
+
+    fn shell_chord(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !split_view::focus_shell_side(self, window, cx) {
+            self.reveal_agent();
+            if split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Claude)) {
+                self.toggle_shell();
+            }
+            self.focus_tab(window, cx);
         }
     }
 
@@ -651,7 +668,7 @@ impl Shell {
         if !stack.contains(&id) {
             stack.push(id);
         }
-        self.reveal_agent();
+        split_view::make_room_for_editor(self, cx);
         self.focus_tab(window, cx);
         true
     }
@@ -772,22 +789,28 @@ impl Shell {
         }
     }
 
-    fn session_of(&mut self, workspace: &str, cx: &mut App) -> String {
-        if let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last()) {
-            return id.clone();
+    fn session_of(&mut self, workspace: &str, cx: &mut App) -> Option<String> {
+        if split_view::editor_on_screen(self, workspace)
+            && let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last())
+        {
+            return Some(id.clone());
         }
-        let kind = self.kind_of(workspace);
+        let kind = split_view::tab_kind(self, workspace)?;
         self.terminals.ensure(workspace, kind, cx);
-        session_id(workspace, kind)
+        Some(session_id(workspace, kind))
     }
 
     fn resume_in_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        self.shells.insert(workspace.clone());
-        self.reveal_agent();
-        self.focus_tab(window, cx);
+        if !split_view::focus_shell_side(self, window, cx) {
+            if split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Claude)) {
+                self.shells.insert(workspace.clone());
+            }
+            self.reveal_agent();
+            self.focus_tab(window, cx);
+        }
         if let Err(message) = self.terminals.resume_in_shell(&workspace) {
             log::warn!("resume {workspace}: {message}");
         }
@@ -800,7 +823,7 @@ impl Shell {
             .workspaces()
             .focused()
             .is_some_and(|workspace| self.over.back.contains_key(workspace));
-        if editing {
+        if editing || split_view::diff_chord_on_sides(self, window, cx) {
             return;
         }
         self.flip_diff();
@@ -811,14 +834,31 @@ impl Shell {
         }
     }
 
-    /// The diff alone fills the split. Anything over the pane brings both sides back until it closes.
-    fn diff_only(&self, ws: &str) -> bool {
+    /// The right side alone fills the split. Anything over the pane brings both sides back until it
+    /// closes.
+    fn right_only(&self, ws: &str) -> bool {
         self.overlay == Overlay::None
-            && self.diff_column.split.shows == Shows::Diff
+            && self.diff_column.split.shows == Shows::Right
             && self.placement(ws) == Placement::Column
     }
 
-    /// The focused workspace, when the window is wide enough to choose sides.
+    /// Whether the diff is the only side on screen.
+    fn diff_alone(&self, ws: &str) -> bool {
+        self.overlay == Overlay::None
+            && matches!(
+                split_view::drawn_sides(self, ws).as_slice(),
+                [side] if self.diff_column.sides.of(*side) == Content::Diff
+            )
+    }
+
+    /// The side that holds the More menu and names the workspace.
+    fn agent_side(&self) -> Side {
+        self.diff_column
+            .sides
+            .side_of(Content::Claude)
+            .unwrap_or(Side::Left)
+    }
+
     fn splittable(&self) -> Option<String> {
         self.controller
             .workspaces()
@@ -835,10 +875,10 @@ impl Shell {
         self.focus_turns(false);
         self.overlay = Overlay::None;
         self.diff_column.split.shows = shows;
-        match shows {
-            Shows::Agent => self.diff_column.blur(),
-            Shows::Diff => self.diff_column.focus(&workspace),
-            Shows::Both => {}
+        match self.diff_column.sides.side_of(Content::Diff) {
+            Some(diff) if !shows.includes(diff) => self.diff_column.blur(),
+            Some(diff) if shows == Shows::only(diff) => self.diff_column.focus(&workspace),
+            Some(_) | None => {}
         }
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
@@ -848,52 +888,82 @@ impl Shell {
     }
 
     fn toggle_agent(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.diff_column.split.shows == Shows::Diff {
+        let side = self.agent_side();
+        let other = match side {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        };
+        if self.diff_column.split.shows.includes(side) {
+            self.show_sides(Shows::only(other), window, cx);
+        } else {
             self.diff_column.blur();
             self.show_sides(Shows::Both, window, cx);
-        } else {
-            self.show_sides(Shows::Diff, window, cx);
         }
     }
 
+    /// Maximizes the side with the keyboard, else the agent's.
     fn zoom_side(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let shows = if self.diff_column.split.shows != Shows::Both {
-            Shows::Both
-        } else if self.diff_workspace().is_some() {
-            Shows::Diff
+        let shows = if self.diff_column.split.shows == Shows::Both {
+            Shows::only(self.typing_side(window, cx))
         } else {
-            Shows::Agent
+            Shows::Both
         };
         self.show_sides(shows, window, cx);
     }
 
-    /// A window widened onto a diff alone leaves no typing in the unseen agent.
+    fn typing_side(&self, window: &Window, cx: &App) -> Side {
+        let sides = self.diff_column.sides;
+        if self.diff_workspace().is_some() {
+            return sides
+                .side_of(Content::Diff)
+                .unwrap_or_else(|| self.agent_side());
+        }
+        let shell = self
+            .controller
+            .workspaces()
+            .focused()
+            .map(|ws| session_id(ws, PaneKind::Shell))
+            .and_then(|id| self.terminals.focus_handle(&id, cx))
+            .is_some_and(|handle| handle.is_focused(window));
+        sides
+            .side_of(Content::Shell)
+            .filter(|_| shell)
+            .unwrap_or_else(|| self.agent_side())
+    }
+
+    /// A window widened onto one side leaves no typing in an unseen terminal.
     fn take_hidden_keys(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        if !self.diff_only(&workspace) {
+        if self.diff_column.split.shows == Shows::Both || self.splittable().is_none() {
             return;
         }
-        let id = self.editors.get(&workspace).and_then(|stack| stack.last());
-        let id = id.map_or_else(
-            || session_id(&workspace, self.kind_of(&workspace)),
-            Clone::clone,
-        );
-        if self
-            .terminals
-            .focus_handle(&id, cx)
-            .is_some_and(|handle| handle.is_focused(window))
-        {
-            self.diff_column.focus(&workspace);
-            window.focus(&self.focus, cx);
+        let shown = split_view::sessions_shown(self, &workspace);
+        let editor = self.editors.get(&workspace).and_then(|stack| stack.last());
+        let hidden: Vec<String> = [
+            session_id(&workspace, self.kind_of(&workspace)),
+            session_id(&workspace, PaneKind::Shell),
+        ]
+        .into_iter()
+        .chain(editor.cloned())
+        .filter(|id| !shown.contains(id))
+        .collect();
+        let typing = hidden.iter().any(|id| {
+            self.terminals
+                .focus_handle(id, cx)
+                .is_some_and(|handle| handle.is_focused(window))
+        });
+        if typing {
+            self.focus_tab(window, cx);
         }
     }
 
     /// For what draws on the agent's side.
     fn reveal_agent(&mut self) {
-        if self.diff_column.split.shows == Shows::Diff {
-            self.diff_column.split.shows = Shows::Both;
+        let side = self.agent_side();
+        if !self.diff_column.split.shows.includes(side) {
+            self.diff_column.reveal(side);
             self.diff_column.blur();
         }
     }
@@ -933,9 +1003,12 @@ impl Shell {
 
     fn diff_workspace(&self) -> Option<String> {
         let workspace = self.controller.workspaces().focused()?;
-        (self
-            .diff_column
-            .has_keyboard(workspace, self.diff_column.width())
+        let drawn = split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Diff))
+            || self.over.peek.state.open(workspace).is_some();
+        ((drawn
+            && self
+                .diff_column
+                .has_keyboard(workspace, self.diff_column.width()))
             || self.full_diff() == Some(workspace))
         .then(|| workspace.to_owned())
     }
@@ -965,20 +1038,27 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
+        if self.cover_with_diff(workspace) {
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    /// False when the full diff did not open.
+    fn cover_with_diff(&mut self, workspace: String) -> bool {
         if self.over.back.contains_key(&workspace) {
-            return;
+            return false;
         }
         if self.placement(&workspace) == Placement::Hidden
             && let Err(message) = self.diffs.open(&workspace)
         {
             self.report(format!("{workspace}: {message}"));
-            return;
+            return false;
         }
         self.switch_error = None;
         self.diff_error = None;
         self.cover = Cover::None;
         self.over.full = Some(workspace);
-        window.focus(&self.focus, cx);
+        true
     }
 
     fn leave_full_diff(&mut self, event: &KeyDownEvent) {
@@ -1010,8 +1090,17 @@ impl Shell {
 
     fn diff_on_screen(&self) -> Option<String> {
         let workspace = self.controller.workspaces().focused()?;
-        (self.placement(workspace) != Placement::Hidden || self.full_diff() == Some(workspace))
-            .then(|| workspace.to_owned())
+        let placement = self.placement(workspace);
+        let on_a_side = split_view::split_sides(self).is_none_or(|sides| {
+            sides.shows(Content::Diff)
+                || placement == Placement::Full
+                || self.over.peek.state.open(workspace).is_some()
+        });
+        let on_left = split_view::split_sides(self)
+            .is_some_and(|sides| sides.side_of(Content::Diff) == Some(Side::Left));
+        (((placement != Placement::Hidden || on_left) && on_a_side)
+            || self.full_diff() == Some(workspace))
+        .then(|| workspace.to_owned())
     }
 
     fn load_column(&mut self, cx: &Context<'_, Self>) {
@@ -1056,19 +1145,18 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        if self.placement(&workspace) == Placement::Full
-            || self
-                .editors
-                .get(&workspace)
-                .is_some_and(|stack| !stack.is_empty())
-        {
+        self.terminals
+            .show(split_view::sessions_shown(self, &workspace));
+        let kinds = split_view::terminals_shown(self, &workspace);
+        if kinds.is_empty() {
             return;
         }
-        let kind = self.kind_of(&workspace);
         // A move retries a failed attach; a frame on the same workspace does not.
         let moved = self.attached.as_ref() != Some(&workspace);
-        if moved || !self.terminals.has(&session_id(&workspace, kind)) {
-            self.terminals.ensure(&workspace, kind, cx);
+        for kind in kinds {
+            if moved || !self.terminals.has(&session_id(&workspace, kind)) {
+                self.terminals.ensure(&workspace, kind, cx);
+            }
         }
         self.attached = Some(workspace);
     }
@@ -1277,12 +1365,15 @@ impl Shell {
             window.focus(&self.focus, cx);
             return;
         };
-        if self.diff_only(&workspace) {
+        if self.diff_alone(&workspace) {
             self.diff_column.focus(&workspace);
             window.focus(&self.focus, cx);
             return;
         }
-        let id = self.session_of(&workspace, cx);
+        let Some(id) = self.session_of(&workspace, cx) else {
+            window.focus(&self.focus, cx);
+            return;
+        };
         if let Some(handle) = self.terminals.focus_handle(&id, cx) {
             window.focus(&handle, cx);
         }
@@ -1561,7 +1652,13 @@ impl Shell {
             self.overlay = Overlay::None;
         }
         if self.diff_on_screen().is_none() {
-            self.flip_diff();
+            let beside = split_view::split_sides(self);
+            match self.controller.workspaces().focused().map(str::to_owned) {
+                Some(focused) if beside.is_some_and(|sides| !sides.shows(Content::Diff)) => {
+                    self.cover_with_diff(focused);
+                }
+                Some(_) | None => self.flip_diff(),
+            }
         }
         if self.diff_on_screen().as_deref() == Some(ws) {
             self.diff_column.focus(ws);
@@ -4920,29 +5017,37 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
-        if self.diff_only(&workspace) {
-            let rail = self.side_rail(Shows::Agent, cx);
-            let column = self.column_pane(&workspace, cx);
+        let placement = self.placement(&workspace);
+        let Some(sides) = split_view::split_sides(self).filter(|_| placement != Placement::Full)
+        else {
+            let content = self.tab_content(&workspace, cx);
+            return Some(self.framed_pane(&workspace, None, content, cx));
+        };
+        if self.overlay.is_panel() {
+            // The side panel takes the diff's place.
+            let side = sides.beside_panel();
+            return Some(split_view::side_pane(self, &workspace, side, cx));
+        }
+        if self.right_only(&workspace) {
+            let rail = self.side_rail(Side::Left, cx);
+            let pane = split_view::side_pane(self, &workspace, Side::Right, cx);
             return Some(
                 div()
                     .size_full()
                     .flex()
                     .child(rail)
-                    .child(column)
+                    .child(div().flex_1().min_w_0().child(pane))
                     .into_any_element(),
             );
         }
-        let content = self.tab_content(&workspace, cx);
-        let pane = self.framed_pane(&workspace, content, cx);
-        if self.overlay.is_panel() || self.placement(&workspace) != Placement::Column {
-            let diff_hidden = self.overlay == Overlay::None
-                && self.diff_column.split.shows == Shows::Agent
-                && self.placement(&workspace) == Placement::Hidden
-                && self.diff_column.width() == Width::Wide;
-            if !diff_hidden {
+        let pane = split_view::side_pane(self, &workspace, Side::Left, cx);
+        if placement != Placement::Column {
+            let right_hidden = self.overlay == Overlay::None
+                && !self.diff_column.split.shows.includes(Side::Right);
+            if !right_hidden {
                 return Some(pane);
             }
-            let rail = self.side_rail(Shows::Diff, cx);
+            let rail = self.side_rail(Side::Right, cx);
             return Some(
                 div()
                     .size_full()
@@ -4952,7 +5057,13 @@ impl Shell {
                     .into_any_element(),
             );
         }
-        let column = self.column_pane(&workspace, cx);
+        let column = div()
+            .w(px(self.diff_column.px))
+            .flex_none()
+            .min_h_0()
+            .border_l_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .child(split_view::side_pane(self, &workspace, Side::Right, cx));
         let handle = self.split_handle(cx);
         Some(
             div()
@@ -4998,46 +5109,47 @@ impl Shell {
     }
 
     /// What a side's header offers: maximize and hide, or restore while the other is hidden.
-    fn side_buttons(&self, side: Shows, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        if self.diff_column.split.shows == side {
+    fn side_buttons(&self, side: Side, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+        if self.diff_column.split.shows == Shows::only(side) {
             let restore = (Lucide::Minimize2, "Restore the split");
             return vec![
                 self.sides_button("split-restore", restore, Shows::Both, cx)
                     .into_any_element(),
             ];
         }
-        let (max_id, hide_id, max, hide, other) = if side == Shows::Diff {
-            (
-                "diff-maximize",
-                "diff-hide",
-                "Maximize the diff",
-                (Lucide::PanelRightClose, "Hide the diff"),
-                Shows::Agent,
-            )
-        } else {
-            (
-                "agent-maximize",
-                "agent-hide",
-                "Maximize the agent",
-                (Lucide::PanelLeftClose, "Hide the agent"),
-                Shows::Diff,
-            )
+        let (max_id, hide_id, max, hide, other) = match side {
+            Side::Left => (
+                "left-maximize",
+                "left-hide",
+                "Maximize the left side",
+                (Lucide::PanelLeftClose, "Hide the left side"),
+                Side::Right,
+            ),
+            Side::Right => (
+                "right-maximize",
+                "right-hide",
+                "Maximize the right side",
+                (Lucide::PanelRightClose, "Hide the right side"),
+                Side::Left,
+            ),
         };
 
         vec![
-            self.sides_button(max_id, (Lucide::Maximize2, max), side, cx)
+            self.sides_button(max_id, (Lucide::Maximize2, max), Shows::only(side), cx)
                 .into_any_element(),
-            self.sides_button(hide_id, hide, other, cx)
+            self.sides_button(hide_id, hide, Shows::only(other), cx)
                 .into_any_element(),
         ]
     }
 
     /// Stands where the hidden `side` was.
-    fn side_rail(&self, side: Shows, cx: &Context<'_, Self>) -> AnyElement {
-        let (id, show) = if side == Shows::Diff {
-            ("diff-show", (Lucide::PanelRightOpen, "Show the diff"))
-        } else {
-            ("agent-show", (Lucide::PanelLeftOpen, "Show the agent"))
+    fn side_rail(&self, side: Side, cx: &Context<'_, Self>) -> AnyElement {
+        let (id, show) = match side {
+            Side::Left => ("left-show", (Lucide::PanelLeftOpen, "Show the left side")),
+            Side::Right => (
+                "right-show",
+                (Lucide::PanelRightOpen, "Show the right side"),
+            ),
         };
         let line = rgb(self.theme.color(Token::Line).hex());
 
@@ -5049,12 +5161,9 @@ impl Shell {
             .items_center()
             .pt(px(f32::from(space::S8)))
             .border_color(line)
-            .map(|rail| {
-                if side == Shows::Diff {
-                    rail.border_l_1()
-                } else {
-                    rail.border_r_1()
-                }
+            .map(|rail| match side {
+                Side::Left => rail.border_r_1(),
+                Side::Right => rail.border_l_1(),
             })
             .child(self.sides_button(id, show, Shows::Both, cx))
             .into_any_element()
@@ -5084,10 +5193,35 @@ impl Shell {
             .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
                 if click.click_count() == 2 {
                     shell.diff_column.split = Split::default();
+                    shell.save_layout(cx);
                     cx.notify();
                 }
             }))
             .children(self.diff_column.dragging.then_some(line))
+    }
+
+    fn fit_split(
+        &mut self,
+        sizes: Layout,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.settle_split(cx);
+        let narrow = self.diff_column.width() == Width::Narrow;
+        let mut split = self.diff_column.split;
+        if self.overlay != Overlay::None && split.shows == Shows::Right {
+            split.shows = Shows::Both;
+        }
+        let fitted = sizes.with_split(split, width);
+        self.diff_column.fit(fitted.diff);
+        self.diff_column
+            .room(fitted.agent_roomy(split.shows, width));
+        if narrow {
+            split_view::host_running_editor(self, cx);
+        }
+        self.take_hidden_keys(window, cx);
+        self.attach_visible_terminal(cx);
     }
 
     /// The divider can leave the window mid-drag, so the release is read from the drag itself.
@@ -5096,61 +5230,27 @@ impl Shell {
             self.diff_column.dragging = false;
         }
         if self.diff_column.unsaved() {
-            self.save_split(cx);
+            self.save_layout(cx);
         }
     }
 
-    /// A stub window never writes the real layout.
-    fn save_split(&self, cx: &Context<'_, Self>) {
+    /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
+    fn save_layout(&mut self, cx: &Context<'_, Self>) {
         if self.stub.is_some() {
             return;
         }
-        let (root, split) = (self.root.clone(), self.diff_column.split);
-        cx.background_executor()
-            .spawn(async move { layout_file::save(&root, split) })
-            .detach();
-    }
-
-    fn column_pane(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
-        let content = self
-            .diff_content(workspace, cx)
-            .unwrap_or_else(|| div().into_any_element());
-        let keyboard = self
-            .diff_column
-            .has_keyboard(workspace, self.diff_column.width());
-        let ws = workspace.to_owned();
-        div()
-            .w(px(self.diff_column.px))
-            .flex_none()
-            .min_h_0()
-            .border_l_1()
-            .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .capture_any_mouse_down(cx.listener(move |shell, _, window, cx| {
-                shell.focus_top(false);
-                shell.focus_turns(false);
-                shell.diff_column.focus(&ws);
-                window.focus(&shell.focus, cx);
-                cx.notify();
-            }))
-            .child(PaneFrame::new(&self.theme, self.diff_heading(cx), content).keyboard(keyboard))
-            .into_any_element()
-    }
-
-    fn diff_heading(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let buttons = if self.overlay == Overlay::None {
-            self.side_buttons(Shows::Diff, cx)
-        } else {
-            Vec::new()
+        let saved = Saved {
+            split: self.diff_column.split,
+            sides: self.diff_column.sides,
         };
-
-        div()
-            .flex()
-            .w_full()
-            .items_center()
-            .gap(px(f32::from(space::S8)))
-            .child(div().flex_1().child("Diff"))
-            .children(buttons)
-            .into_any_element()
+        let root = self.root.clone();
+        let previous = self.diff_column.saving.take();
+        self.diff_column.saving = Some(cx.background_executor().spawn(async move {
+            if let Some(previous) = previous {
+                previous.await;
+            }
+            layout_file::save(&root, saved);
+        }));
     }
 
     fn unavailable(&self, what: &'static str) -> AnyElement {
@@ -5240,9 +5340,7 @@ impl Shell {
         } else if is_zoom_side(event) {
             self.zoom_side(window, cx);
         } else if is_toggle_shell(event) {
-            self.reveal_agent();
-            self.toggle_shell();
-            self.focus_tab(window, cx);
+            self.shell_chord(window, cx);
         } else if is_open_editor(event) {
             self.open_editor(window, cx);
         } else if is_resume(event) {
@@ -5524,7 +5622,7 @@ impl Shell {
                     .controller
                     .workspaces()
                     .focused()
-                    .is_some_and(|ws| self.diff_only(ws))
+                    .is_some_and(|ws| self.diff_alone(ws))
         };
         if hidden {
             self.picker.open = None;
@@ -5554,9 +5652,7 @@ impl Shell {
             return;
         }
         self.over.full = None;
-        self.reveal_agent();
-        self.toggle_shell();
-        self.focus_tab(window, cx);
+        self.shell_chord(window, cx);
     }
 
     fn top_key(
@@ -5989,12 +6085,50 @@ impl Shell {
     }
 
     fn shows_agent(&self, ws: &str) -> bool {
+        let sides = split_view::split_sides(self);
+        let claude = sides.and_then(|sides| sides.side_of(Content::Claude));
+        let covered = split_view::editor_runs(self, ws)
+            && claude.is_none_or(|side| Some(side) == sides.and_then(Sides::editor_host));
         self.placement(ws) != Placement::Full
-            && self.editors.get(ws).is_none_or(Vec::is_empty)
+            && sides.is_none_or(|sides| sides.shows(Content::Claude))
+            && !covered
             && matches!(self.kind_of(ws), PaneKind::Claude)
     }
 
-    fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+    fn header_buttons(&self, ws: &str, side: Side, cx: &Context<'_, Self>) -> Vec<AnyElement> {
+        let offered = self.overlay == Overlay::None
+            && self.splittable().as_deref() == Some(ws)
+            && self.placement(ws) != Placement::Full
+            && (side == Side::Right || self.diff_column.header == HeaderRoom::Roomy);
+
+        if offered {
+            self.side_buttons(side, cx)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// `slot` is the side and whether the keyboard is in it; None while the window shows one pane.
+    fn framed_pane(
+        &mut self,
+        ws: &str,
+        slot: Option<(Side, bool)>,
+        content: AnyElement,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let (side, keyboard) = (
+            slot.map(|(side, _)| side),
+            slot.is_some_and(|(_, held)| held),
+        );
+        // One side holds the More menu and names the workspace.
+        let anchor = side.is_none_or(|side| {
+            side == self
+                .diff_column
+                .sides
+                .side_of(Content::Claude)
+                .unwrap_or(Side::Left)
+        });
+        let claude = side.is_none_or(|side| self.diff_column.sides.of(side) == Content::Claude);
         if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
             self.more.open = None;
         }
@@ -6022,7 +6156,7 @@ impl Shell {
                 });
             })
             .child(button);
-        let heading = if self.shows_agent(ws) {
+        let heading = if claude && self.shows_agent(ws) {
             let cards = self.controller.workspaces().cards();
             let card = cards.iter().find(|card| card.ws == ws);
             self.heading
@@ -6037,41 +6171,48 @@ impl Shell {
                     &Self::usage_sender(ws, cx),
                 )
         } else {
-            div().flex_1().child(ws.to_owned()).into_any_element()
+            div()
+                .flex_1()
+                .children(anchor.then(|| ws.to_owned()))
+                .into_any_element()
         };
-        let splittable = self.diff_column.header == HeaderRoom::Roomy
-            && self.overlay == Overlay::None
-            && self.splittable().as_deref() == Some(ws)
-            && self.placement(ws) != Placement::Full;
-        let sides = if splittable {
-            self.side_buttons(Shows::Agent, cx)
-        } else {
-            Vec::new()
-        };
+        let buttons = side.map_or_else(Vec::new, |side| self.header_buttons(ws, side, cx));
+        let menus = anchor.then(|| {
+            div()
+                .relative()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .items_end()
+                .child(button)
+                .children(
+                    self.more
+                        .open
+                        .as_ref()
+                        .map(|(_, menu)| menu.hanging(&self.theme)),
+                )
+                .children(self.picker_panel(ws, cx))
+        });
         let header = div()
             .flex()
             .w_full()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .child(heading)
-            .children(sides)
+            .children(side.map(|side| split_view::side_picker(self, side, cx)))
             .child(
                 div()
-                    .relative()
                     .flex()
-                    .flex_col()
-                    .items_end()
-                    .child(button)
-                    .children(
-                        self.more
-                            .open
-                            .as_ref()
-                            .map(|(_, menu)| menu.hanging(&self.theme)),
-                    )
-                    .children(self.picker_panel(ws, cx)),
-            );
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(heading),
+            )
+            .children(buttons)
+            .children(menus);
 
-        PaneFrame::new(&self.theme, header, content).into_any_element()
+        PaneFrame::new(&self.theme, header, content)
+            .keyboard(keyboard)
+            .into_any_element()
     }
 
     fn header(&self) -> Header {
@@ -6879,24 +7020,102 @@ impl Shell {
         cx.notify();
     }
 
-    /// Renders are counted for `hold` after `SETTLE`, then the counts print and the window quits.
-    fn bench_timeline(hold: Duration, cx: &Context<'_, Self>) -> Task<()> {
-        cx.spawn(async move |this, cx| {
+    /// Renders are counted for `hold` after `SETTLE`, then the counts print, the visit rounds run and the window quits.
+    fn bench_timeline(hold: Duration, window: &Window, cx: &Context<'_, Self>) -> Task<()> {
+        cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
             if this.update(cx, |shell, _| shell.stats.settle()).is_err() {
                 return;
             }
+            let before = Usage::now();
             cx.background_executor().timer(hold).await;
+            let idle_cpu_ms = Usage::now().cpu_ms.saturating_sub(before.cpu_ms);
             if this.update(cx, |shell, _| shell.stats.freeze()).is_err() {
                 return;
             }
             cx.background_executor().timer(REPORT_GRACE).await;
-            this.update(cx, |shell, cx| {
-                writeln!(std::io::stderr(), "{}", shell.stats.report()).unwrap_or_default();
-                cx.quit();
-            })
+            let Ok((rounds, listed)) = this.update(cx, |shell, _| shell.report_idle(idle_cpu_ms))
+            else {
+                return;
+            };
+            if Self::visit_rounds(&this, rounds, &listed, cx)
+                .await
+                .is_err()
+            {
+                return;
+            }
+            this.update(cx, |_, cx| cx.quit()).unwrap_or_default();
+        })
+    }
+
+    /// Prints the idle figures, then says what to visit.
+    fn report_idle(&self, idle_cpu_ms: u64) -> (u32, Vec<String>) {
+        writeln!(
+            std::io::stderr(),
+            "{}\nidle_cpu_ms={idle_cpu_ms}\nidle_anon_kib={}",
+            self.stats.report(),
+            Usage::now().anon_kib
+        )
+        .unwrap_or_default();
+        let listed = self.controller.workspaces().cards();
+
+        (
+            self.options.visit_rounds,
+            listed.iter().map(|card| card.ws.clone()).collect(),
+        )
+    }
+
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn visit_rounds(
+        this: &WeakEntity<Self>,
+        rounds: u32,
+        listed: &[String],
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        for round in 1..=rounds {
+            Self::visit_round(this, round, listed, cx).await?;
+        }
+
+        Ok(())
+    }
+
+    /// Shows every workspace in turn and prints what that cost.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn visit_round(
+        this: &WeakEntity<Self>,
+        round: u32,
+        listed: &[String],
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        let gone = |_| ();
+        let (before, renders) = this
+            .update(cx, |shell, _| (Usage::now(), shell.stats.renders()))
+            .map_err(gone)?;
+        for ws in listed {
+            this.update_in(cx, |shell, window, cx| shell.go_to(ws, window, cx))
+                .map_err(gone)?;
+            cx.background_executor().timer(VISIT_HOLD).await;
+        }
+        this.update(cx, |shell, _| {
+            let usage = Usage::now();
+            writeln!(
+                std::io::stderr(),
+                "visit_round={round} visits={} cpu_ms={} renders={} build_p95_us={} anon_kib={}",
+                listed.len(),
+                usage.cpu_ms.saturating_sub(before.cpu_ms),
+                shell.stats.renders().saturating_sub(renders),
+                shell.stats.p95_micros_since(renders),
+                usage.anon_kib
+            )
             .unwrap_or_default();
         })
+        .map_err(gone)
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -6934,14 +7153,17 @@ impl Shell {
             })
             .detach();
             if let Some(seconds) = options.idle_seconds {
-                self.bench = Some(Self::bench_timeline(Duration::from_secs(seconds), cx));
+                self.bench = Some(Self::bench_timeline(
+                    Duration::from_secs(seconds),
+                    window,
+                    cx,
+                ));
             }
         }
         self.close_finished_editor(window, cx);
         panel_host::settle_panel_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_top(cx);
-        self.attach_visible_terminal(cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -6960,16 +7182,7 @@ impl Shell {
         let sizes = self.fit_top(sizes);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let above = self.above_pane(sizes, f32::from(viewport.height), cap);
-        self.settle_split(cx);
-        let mut split = self.diff_column.split;
-        if self.overlay != Overlay::None && split.shows == Shows::Diff {
-            split.shows = Shows::Both;
-        }
-        let fitted = sizes.with_split(split, f32::from(viewport.width));
-        self.diff_column.fit(fitted.diff);
-        self.take_hidden_keys(window, cx);
-        self.diff_column
-            .room(fitted.agent_roomy(split.shows, f32::from(viewport.width)));
+        self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
@@ -7624,6 +7837,8 @@ struct MoreMenu {
     open: Option<(String, Dropped)>,
     was_open: bool,
     stale: bool,
+    /// The split's content picker.
+    sides: split_view::SideMenu,
 }
 
 #[derive(Default)]
@@ -8008,6 +8223,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8087,6 +8303,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8171,6 +8388,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8253,6 +8471,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8355,6 +8574,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8403,6 +8623,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8433,6 +8654,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -8855,7 +9077,7 @@ mod tests {
 
     #[gpui::test]
     fn each_side_hides_maximizes_and_comes_back_by_mouse_and_key(cx: &mut TestAppContext) {
-        use Shows::{Agent, Both, Diff};
+        use Shows::{Both, Left, Right};
         const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
         let root = tempfile::tempdir().expect("a root");
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
@@ -8870,7 +9092,7 @@ mod tests {
         cx.run_until_parked();
         let saved = |cx: &mut VisualTestContext| {
             cx.run_until_parked();
-            layout_file::load(root.path()).shows
+            layout_file::load(root.path()).split.shows
         };
         let click = |cx: &mut VisualTestContext, button: &'static str| {
             let at = cx.debug_bounds(button).expect(button).center();
@@ -8883,13 +9105,13 @@ mod tests {
         };
 
         let seen = [
-            click(cx, "agent-hide"),
-            click(cx, "agent-show"),
-            click(cx, "diff-hide"),
-            click(cx, "diff-show"),
-            click(cx, "diff-maximize"),
+            click(cx, "left-hide"),
+            click(cx, "left-show"),
+            click(cx, "right-hide"),
+            click(cx, "right-show"),
+            click(cx, "right-maximize"),
             click(cx, "split-restore"),
-            click(cx, "agent-maximize"),
+            click(cx, "left-maximize"),
             click(cx, "split-restore"),
             press(cx, "alt-a"),
             press(cx, "alt-a"),
@@ -8909,12 +9131,52 @@ mod tests {
             })
         });
 
-        assert_eq!(kept, (Diff, Some("ws1".to_owned())));
+        assert_eq!(kept, (Right, Some("ws1".to_owned())));
         assert_eq!(
             seen,
             [
-                Diff, Both, Agent, Both, Diff, Both, Agent, Both, Diff, Both, Both, Agent, Both,
-                Agent, Both, Both, Diff
+                Right, Both, Left, Both, Right, Both, Left, Both, Right, Both, Both, Left, Both,
+                Left, Both, Both, Right
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_diff_on_the_left_hides_and_comes_back_by_key(cx: &mut TestAppContext) {
+        use Shows::{Both, Left, Right};
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, cx| {
+            shell.root = root.path().to_path_buf();
+            shell.diff_column.sides = Sides::default().picked(Side::Left, Content::Diff);
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let seen = ["alt-d", "alt-d", "alt-d", "alt-a", "alt-d"].map(|key| {
+            cx.simulate_keystrokes(key);
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| {
+                (
+                    shell.diff_column.split.shows,
+                    shell.diff_workspace().is_some(),
+                )
+            })
+        });
+
+        assert_eq!(
+            seen,
+            [
+                (Both, true),
+                (Right, false),
+                (Both, true),
+                (Left, true),
+                (Right, false)
             ]
         );
     }
@@ -8923,7 +9185,7 @@ mod tests {
     fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
         cx: &mut TestAppContext,
     ) {
-        use Shows::{Both, Diff};
+        use Shows::{Both, Right};
         const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
         let root = tempfile::tempdir().expect("a root");
         std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
@@ -8968,7 +9230,64 @@ mod tests {
 
         assert_eq!(
             (hidden, resumed, led, menu, covered),
-            (Diff, Both, Both, Both, (Diff, true))
+            (Right, Both, Both, Both, (Right, true))
+        );
+    }
+
+    #[gpui::test]
+    fn a_turn_opens_the_full_diff_and_the_leader_keeps_a_side_shell(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Shell);
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let seen = shell.update_in(cx, |shell, window, cx| {
+            shell.leader_shell(window, cx);
+            let flagged = shell.shells.contains("ws1");
+            shell.show_turn_diff("ws1", 1, None);
+            (flagged, shell.full_diff().map(str::to_owned))
+        });
+
+        assert_eq!(seen, (false, Some("ws1".to_owned())));
+    }
+
+    #[gpui::test]
+    fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, cx| {
+            shell.root = root.path().to_path_buf();
+            shell.diff_column.sides = Sides::default();
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let pick = cx.debug_bounds("side-left-picker").expect("a picker");
+        cx.simulate_click(pick.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        let open = shell.read_with(cx, |shell, _| shell.more.sides.open.is_some());
+        cx.simulate_keystrokes("down down enter");
+        cx.run_until_parked();
+        let shown = shell.read_with(cx, |shell, _| shell.diff_column.sides);
+
+        assert_eq!(
+            (open, shown, layout_file::load(root.path()).sides),
+            (
+                true,
+                Sides::default().picked(Side::Left, Content::Diff),
+                shown
+            )
         );
     }
 
@@ -9006,7 +9325,7 @@ mod tests {
         let before = width(cx);
         drag_to(cx, 1000.0);
         let dragged = width(cx);
-        let saved = layout_file::load(root.path()) != Split::default();
+        let saved = layout_file::load(root.path()).split != Split::default();
         drag_to(cx, 1599.0);
         let narrowest = width(cx);
         let handle = cx.debug_bounds("split-handle").expect("a handle").center();
@@ -9032,7 +9351,7 @@ mod tests {
         cx.run_until_parked();
         cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
         cx.run_until_parked();
-        let saved_without_split = layout_file::load(root.path()) != Split::default();
+        let saved_without_split = layout_file::load(root.path()).split != Split::default();
 
         assert_eq!(
             (
@@ -9127,6 +9446,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9183,6 +9503,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9264,6 +9585,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9314,6 +9636,7 @@ mod tests {
                         exit_after_first_frame: false,
                         report_first_frame: false,
                         idle_seconds: None,
+                        visit_rounds: 0,
                         watch_theme: false,
                     },
                     theme,
@@ -9377,6 +9700,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9481,6 +9805,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme,
@@ -9592,6 +9917,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),
@@ -9648,6 +9974,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),
@@ -9710,6 +10037,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),
@@ -9768,6 +10096,7 @@ mod tests {
                     exit_after_first_frame: false,
                     report_first_frame: false,
                     idle_seconds: None,
+                    visit_rounds: 0,
                     watch_theme: false,
                 },
                 theme: theme.clone(),

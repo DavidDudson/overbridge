@@ -126,6 +126,7 @@ pub(crate) struct Terminals {
     owners: BTreeMap<String, (String, PaneKind)>,
     /// The live slots.
     recent: Recent,
+    shown: Vec<String>,
     cap: usize,
     /// The grid last drawn, so a rebuilt pane reads its replay at the size it was written for.
     size: (u16, u16),
@@ -143,6 +144,7 @@ impl Terminals {
             theme,
             owners: BTreeMap::new(),
             recent: Recent::default(),
+            shown: Vec::new(),
             cap: usize::from(GuiViewsSection::default().pane_cap),
             size: (COLUMNS, ROWS),
         }
@@ -277,9 +279,12 @@ impl Terminals {
             self.recent.touch(&id);
         }
         self.owners.insert(id, (workspace.to_owned(), kind));
-        let owners = &self.owners;
-        let editor = |id: &str| matches!(owners.get(id), Some((_, PaneKind::Editor)));
-        for gone in self.recent.evict(self.cap, editor) {
+        let (owners, shown) = (&self.owners, &self.shown);
+        let pinned = |id: &str| {
+            matches!(owners.get(id), Some((_, PaneKind::Editor)))
+                || shown.iter().any(|kept| kept == id)
+        };
+        for gone in self.recent.evict(self.cap, pinned) {
             self.slots.remove(&gone);
             self.owners.remove(&gone);
         }
@@ -467,13 +472,24 @@ impl Terminals {
         }
     }
 
-    /// Tells every other pane it is hidden, so it stops sending frames to the window.
-    pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
+    /// The panes on screen: they repaint and the cap spares them.
+    pub(crate) fn show(&mut self, ids: Vec<String>) {
         for (other, slot) in &self.slots {
             if let Slot::Live(pane) = slot {
-                pane.set_visible(other == id);
+                pane.set_visible(ids.contains(other));
             }
         }
+        self.shown = ids;
+    }
+
+    /// Tells every other pane it is hidden, so it stops sending frames to the window.
+    pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
+        self.show(vec![id.to_owned()]);
+        self.element(id)
+    }
+
+    /// Leaves what is shown as it is, for one of several panes on screen.
+    pub(crate) fn element(&mut self, id: &str) -> Result<AnyElement, String> {
         if matches!(self.slots.get(id), Some(Slot::Live(_))) {
             self.recent.touch(id);
         }

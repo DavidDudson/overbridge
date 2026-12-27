@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_automation::Note;
 use ob_fs::{LockPolicy, SystemPace};
 use ob_meter::JobUse;
 use ob_sweep::MERGE_SWEEP_MS;
@@ -267,6 +268,13 @@ impl Inner {
 
         // a history that cannot be written must not stop the sweep
         ob_job::append(&self.meta, record, ob_job::JOB_HISTORY_MAX_BYTES).unwrap_or_default();
+        if let Err(why) = &done {
+            let why = why.clone();
+            let log = ob_cli::automation_log(&self.root, &self.meta);
+            tokio::task::spawn_blocking(move || log.note(&Note::idle(("sweep", "child"), &why)))
+                .await
+                .unwrap_or_default();
+        }
         self.note(Some(now), ms, done.err());
         self.running.store(false, Ordering::SeqCst);
 

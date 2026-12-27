@@ -60,6 +60,24 @@ fn normalize(text: &str) -> String {
     out
 }
 
+/// `normalize`, and for the automation log the entry ids, which hold the writer's pid.
+fn masked(name: &str, text: &str) -> String {
+    let text = normalize(text);
+
+    if !name.starts_with("automation/") {
+        return text;
+    }
+
+    let mut parts = text.split(r#""id":"<ms>-"#);
+    let first = parts.next().unwrap_or_default().to_owned();
+
+    parts.fold(first, |out, part| {
+        let rest = part.split_once('"').map_or("", |(_, rest)| rest);
+
+        format!(r#"{out}"id":"<id>"{rest}"#)
+    })
+}
+
 fn is_uuid(text: &str) -> bool {
     text.len() == 36
         && text.char_indices().all(|(index, ch)| {
@@ -83,10 +101,10 @@ fn snapshot(dir: &Path) -> Result<BTreeMap<String, String>, Box<dyn Error>> {
             if path.is_dir() {
                 walk(base, &path, out)?;
             } else {
-                out.insert(
-                    path.strip_prefix(base)?.to_string_lossy().into_owned(),
-                    normalize(&fs::read_to_string(&path)?),
-                );
+                let name = path.strip_prefix(base)?.to_string_lossy().into_owned();
+                let text = masked(&name, &fs::read_to_string(&path)?);
+
+                out.insert(name, text);
             }
         }
 
@@ -506,6 +524,7 @@ fn handled_events_write_what_typescript_wrote() {
             "post-tool-use-bash-cat",
             "post-tool-use-bash-rg",
             "post-tool-use-bash",
+            "post-tool-use-cron-create",
             "post-tool-use-edit",
             "post-tool-use-failure",
             "pre-compact-manual",

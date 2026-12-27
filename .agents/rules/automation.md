@@ -3,6 +3,7 @@ paths:
   - "crates/ob-automation/**"
   - "crates/ob-cli/src/automation.rs"
   - "crates/ob-watch/**"
+  - "crates/ob-hook/src/schedule.rs"
   - "crates/ob-sweep/**"
   - "crates/ob-life/src/armada/**"
   - "crates/obd/src/watch_*.rs"
@@ -16,6 +17,8 @@ paths:
 - Record a condition that the next pass will report again (a refusal, a held task, a failed scan) as `Outcome::NoOp` too. Keep `Outcome::Failed` for an attempt with its own retry window.
 - Pass a caller's text names through `Note` and `Log::note`.
 - Pass names from the code as `trigger` and `action`. Never put prompt text, Bash text or secrets in any field.
+- Tell a fired cron job or wake-up from a typed prompt only by the transcript's `turnOrigin`: the hook payloads do not differ.
 - Never make a log write fail or delay the action: `record` returns nothing and gives up on a held lock.
 - Keep no-op runs in their own stream and budget, so scans cannot push out actions.
 - Keep a segment's mtime at or after every time in it: the reader stops there.
+- Log an automated kill, stop, continue, renice, removal, deletion or merge at the site that does it, inside the child command where obd runs one, so a fallback run logs too. Name a process by its program, never its command line.

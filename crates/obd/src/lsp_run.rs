@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use ob_automation::Note;
 use ob_lsp::config::{LspSection, ServerEntry};
-use ob_lsp::host::{Doc, Event, Host, Request, Server, Spawner};
+use ob_lsp::host::{Doc, Event, EventKind, Host, Request, Server, Spawner};
 use ob_lsp::policy::{Folder, Key, over_budget};
 use ob_lsp::watch::{Scan, Stamp, Watch};
 use ob_lsp::{Client, ClientError, file_uri};
@@ -187,7 +188,12 @@ impl LspHandle {
         let now = self.epoch.elapsed();
         let state = read_state(&self.meta);
         let events = self.lock().sweep(now);
-        self.stop_unserved(state.as_ref());
+        let stopped = self.record_stops(&events);
+        let unserved = self.stop_unserved(state.as_ref());
+        if stopped == 0 && unserved == 0 {
+            let note = Note::idle(("lsp", "scan"), "no server to stop");
+            self.journal().note(&note);
+        }
         self.delete_gone_folders(state.as_ref());
         self.reconcile_markers(state.as_ref());
         self.sync_heads();
@@ -214,16 +220,48 @@ impl LspHandle {
 
     /// Stop the servers whose workspace is removed, iceboxed, admin, review or unknown. A state that cannot be read stops
     /// nothing here (queries are refused meanwhile).
-    fn stop_unserved(&self, state: Option<&State>) {
+    fn stop_unserved(&self, state: Option<&State>) -> usize {
         if state.is_none() {
-            return;
+            return 0;
         }
         let stopped = self
             .lock()
             .stop_where(|key| is_unserved(&self.root, key, state));
-        for key in stopped {
+        for key in &stopped {
+            self.record_stop("stop-unserved", key, "its workspace is no longer served");
             tracing::info!(lang = %key.lang, root = %key.root.display(), "lsp server stopped with its workspace");
         }
+
+        stopped.len()
+    }
+
+    fn journal(&self) -> ob_automation::Log {
+        ob_cli::automation_log(&self.root, &self.meta)
+    }
+
+    fn record_stop(&self, action: &'static str, key: &Key, why: &str) {
+        let found = locate(&self.root, &key.root);
+        let note = Note::done(("lsp", action), why).target(&key.lang);
+        let note = found.as_ref().map_or(note, |found| note.ws(&found.ws));
+
+        self.journal().note(&note);
+    }
+
+    /// Logs the idle and oversize stops among `events`; returns how many.
+    fn record_stops(&self, events: &[Event]) -> usize {
+        events
+            .iter()
+            .filter_map(|event| {
+                let (action, why) = match event.kind {
+                    EventKind::Idle => ("stop-idle", "no query within the idle timeout"),
+                    EventKind::OverMemory => ("stop-oversize", "it grew past lsp.max-rss"),
+                    EventKind::Crashed | EventKind::Evicted => return None,
+                };
+
+                self.record_stop(action, &event.key, why);
+                Some(())
+            })
+            .count()
     }
 
     /// Make `<meta>/lsp-optin` list exactly the workspaces that may be served, so the hook's stat agrees with the state. An
@@ -262,7 +300,7 @@ impl LspHandle {
                 continue;
             };
             if plain_segment(&name) && is_gone(&name, state) && !self.serves_workspace(&name) {
-                drop(std::fs::remove_dir_all(entry.path()));
+                self.delete_build(&name, "its workspace is gone");
             }
         }
     }
@@ -305,7 +343,14 @@ impl LspHandle {
         let budget = u64::from(self.section.max_target_size.bytes());
 
         for ws in over_budget(&folders, budget) {
-            drop(std::fs::remove_dir_all(self.meta.join("lsp").join(ws)));
+            self.delete_build(&ws, "build folders grew past lsp.max-target-size");
+        }
+    }
+
+    fn delete_build(&self, ws: &str, why: &str) {
+        if std::fs::remove_dir_all(self.meta.join("lsp").join(ws)).is_ok() {
+            let note = Note::done(("lsp", "delete-build"), why).ws(ws);
+            self.journal().note(&note);
         }
     }
 
@@ -721,6 +766,43 @@ mod tests {
             cwd: None,
             proc_state: None,
         }
+    }
+
+    #[test]
+    fn idle_and_oversize_stops_are_logged_and_a_crash_is_not() {
+        let (dir, meta) = world();
+        let handle = LspHandle::new(LspSection::default(), dir.path().to_owned(), meta.clone());
+        let event = |kind| Event {
+            key: Key {
+                root: dir.path().join("live").join("repo"),
+                lang: "rust".to_owned(),
+            },
+            kind,
+        };
+
+        let stopped = handle.record_stops(&[
+            event(EventKind::Idle),
+            event(EventKind::Crashed),
+            event(EventKind::OverMemory),
+        ]);
+
+        let mut found: Vec<_> = ob_cli::automation_log(dir.path(), &meta)
+            .page(&ob_automation::Query::default())
+            .entries
+            .into_iter()
+            .map(|entry| (entry.action, entry.workspace))
+            .collect();
+        found.sort();
+        let live = Some("live".to_owned());
+        assert_eq!(stopped, 2);
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("stop-idle".to_owned(), live.clone()),
+                ("stop-oversize".to_owned(), live),
+            ]
+        );
     }
 
     #[test]

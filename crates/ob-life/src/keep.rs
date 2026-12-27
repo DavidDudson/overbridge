@@ -4,6 +4,9 @@
 //! good with work pushed, and publishes the reaper's findings for sidebars. obd runs it every few seconds, so
 //! it runs with no sidebar open and never twice with two.
 
+use std::cell::Cell;
+
+use ob_automation::Note;
 use ob_ws::LaunchRole;
 
 use ob_cli::Env;
@@ -25,7 +28,7 @@ use crate::rm_cache::held_value;
 use crate::rm_types::RemoveError;
 use crate::rm_unsaved::{Site, git_clean};
 use crate::state::{read_state_value, repo_names, workspaces_of};
-use crate::{Ctx, Session};
+use crate::{Ctx, Session, journal};
 
 const USAGE: &str = "usage: overbridge keep tick";
 
@@ -89,6 +92,8 @@ struct World<'world> {
     now_ms: u64,
     own: Vec<String>,
     obd: Option<&'world dyn SessionApi>,
+    /// Whether this turn tried a removal.
+    acted: Cell<bool>,
 }
 
 fn port_error(fault: impl std::fmt::Display) -> PortError {
@@ -130,9 +135,22 @@ impl ReapPort for World<'_> {
             top: &|held| held_value(self.obd, held),
         };
 
+        let log = ob_cli::automation_log(&self.env.root, &self.env.meta());
+        let what = ("keep", "remove");
+
+        self.acted.set(true);
         match begin_removal(self.env, ws, &begin, &io) {
-            Ok(()) => Ok(None),
-            Err(RemoveError::Failed(why)) => Ok(Some(why)),
+            Ok(()) => {
+                let why = "its session ended for good and its work is pushed";
+                log.note(&Note::done(what, why).ws(ws));
+
+                Ok(None)
+            }
+            Err(RemoveError::Failed(why)) => {
+                log.note(&Note::idle(what, &why).ws(ws));
+
+                Ok(Some(why))
+            }
         }
     }
 
@@ -147,6 +165,84 @@ fn reap_marks(result: &ReapResult, now_ms: u64) -> Value {
 
 fn said(fault: &Failure) -> String {
     fault.to_string()
+}
+
+/// Reopens the orchestration tabs the session lost; whether any was.
+fn reopen_tabs(
+    ctx: &Ctx<'_>,
+    mux: &dyn Session,
+    tabs: &[String],
+    failures: &mut Vec<String>,
+) -> bool {
+    match ensure_orchestration_tabs(ctx, mux, tabs, &SystemPace) {
+        Ok(opened) => {
+            for tab in &opened {
+                let note = Note::done(("keep", "reopen-tab"), "the session had lost it");
+                journal(ctx).note(&note.target(tab));
+            }
+
+            !opened.is_empty()
+        }
+        Err(fault) => {
+            failures.push(format!("orchestration tabs: {}", said(&fault)));
+
+            false
+        }
+    }
+}
+
+/// Brings Claude back into the tab in view; whether a pane was opened.
+fn keep_agent(
+    ctx: &Ctx<'_>,
+    focused: &str,
+    record: Option<&Value>,
+    failures: &mut Vec<String>,
+) -> bool {
+    let ended = ob_pty::supervise::ended_for_good(&ctx.env.meta(), focused);
+    let Some(found) = record
+        .and_then(Value::as_object)
+        .filter(|_| should_keep_agent(record, ended))
+    else {
+        return false;
+    };
+    let cwd = match repo_names(found).map(|repos| agent_dir(ctx, focused, &repos)) {
+        Ok(cwd) => cwd,
+        Err(fault) => {
+            failures.push(format!("agent pane: {}", said(&fault)));
+
+            return false;
+        }
+    };
+    let own = own_command(ctx);
+    let reopen = Reopen {
+        ws: focused,
+        cwd: &cwd,
+        own: &own,
+        role: LaunchRole::Implementer,
+        now_ms: ctx.now_ms,
+        prompt: None,
+        conversation: Conversation::Fresh,
+    };
+    let opened = ensure_agent_pane(ctx.mux, &reopen, &mut None);
+
+    if opened {
+        let why = "the tab in view had no agent pane";
+        journal(ctx).note(&Note::done(("keep", "reopen-pane"), why).ws(focused));
+    }
+
+    opened
+}
+
+/// The turn's own entry when it failed or did nothing; what it did is logged where it was done.
+fn record_turn(ctx: &Ctx<'_>, failures: &[String], acted: bool) {
+    let failed = failures.join("; ");
+    let why = match (failures.is_empty(), acted) {
+        (false, _) => failed.as_str(),
+        (true, false) => "nothing to reopen or remove",
+        (true, true) => return,
+    };
+
+    journal(ctx).note(&Note::idle(("keep", "scan"), why));
 }
 
 /// `overbridge keep tick`: one turn of the keepers over the real state, multiplexer and git.
@@ -168,36 +264,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result
     );
     let mut failures: Vec<String> = Vec::new();
 
-    if let Err(fault) = ensure_orchestration_tabs(ctx, mux, &view.order, &SystemPace) {
-        failures.push(format!("orchestration tabs: {}", said(&fault)));
-    }
+    let mut acted = reopen_tabs(ctx, mux, &view.order, &mut failures);
 
     if let Some(focused) = view.focused.as_deref() {
-        let ended = ob_pty::supervise::ended_for_good(&meta, focused);
+        let record = workspaces.get(focused);
 
-        if should_keep_agent(workspaces.get(focused), ended)
-            && let Some(record) = workspaces.get(focused).and_then(Value::as_object)
-        {
-            let kept = repo_names(record).map(|repos| agent_dir(ctx, focused, &repos));
-
-            match kept {
-                Ok(cwd) => {
-                    let own = own_command(ctx);
-                    let reopen = Reopen {
-                        ws: focused,
-                        cwd: &cwd,
-                        own: &own,
-                        role: LaunchRole::Implementer,
-                        now_ms: ctx.now_ms,
-                        prompt: None,
-                        conversation: Conversation::Fresh,
-                    };
-
-                    ensure_agent_pane(ctx.mux, &reopen, &mut None);
-                }
-                Err(fault) => failures.push(format!("agent pane: {}", said(&fault))),
-            }
-        }
+        acted |= keep_agent(ctx, focused, record, &mut failures);
     }
     let obd = ctx.obd.map(|api| -> &dyn SessionApi { api });
     let world = World {
@@ -206,10 +278,11 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, mux: &dyn Session, args: &[&str]) -> Result
         now_ms: ctx.now_ms,
         own: own_command(ctx),
         obd,
+        acted: Cell::new(false),
     };
     let found = candidates(workspaces, &|ws| cache_fault(held_value(obd, ws).as_ref()));
     let reaped = Reaper::new().reap(&found, ctx.now_ms, &world);
-
+    record_turn(ctx, &failures, acted || world.acted.get());
     writeln!(ctx.out, "{}", reap_marks(&reaped, ctx.now_ms))
         .map_err(|fault| Failure::say(format!("keep tick: {fault}")))?;
 

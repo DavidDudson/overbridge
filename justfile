@@ -114,6 +114,11 @@ gui-shots:
     cargo build -p ob-gui
     for scenario in full empty many long unicode waiting ci-failing action-fails errors old-server offline groups requests vacant restoring headers orchestrator finished; do .github/scripts/gui-shot.sh "$scenario" "target/gui-shots/$scenario-1280x720.png" || exit 1; done
 
+# Startup, idle renders and CPU, and memory per round of workspace visits, headless (see .github/scripts/gui-bench.sh).
+gui-bench scenario="many" idle_seconds="10" rounds="3":
+    cargo build --release -p ob-gui
+    .github/scripts/gui-bench.sh target/release/ob-gui {{scenario}} {{idle_seconds}} {{rounds}}
+
 # The goldens: four scenarios rendered headless and compared byte for byte with test/gui-golden/. Lavapipe is deterministic on one
 # machine; a Mesa upgrade can move pixels, so this runs locally and not in CI. `just gui-golden-bless` rewrites them.
 gui-golden:

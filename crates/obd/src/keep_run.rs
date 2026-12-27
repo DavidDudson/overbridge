@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use ob_automation::Note;
 use serde_json::Value;
 
 use crate::export_run::ob_program;
@@ -146,6 +147,11 @@ impl Inner {
 
         if let Err(why) = self.child().await {
             tracing::warn!(%why, "keep tick failed");
+            let why = why.clone();
+            let log = ob_cli::automation_log(&self.root, &crate::files::meta_dir(&self.root));
+            tokio::task::spawn_blocking(move || log.note(&Note::idle(("keep", "tick"), &why)))
+                .await
+                .unwrap_or_default();
         }
         self.running.store(false, Ordering::SeqCst);
 

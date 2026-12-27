@@ -2301,7 +2301,7 @@ In the window, `z` iceboxes the selected workspace (thaws an iceboxed one) and `
 
 Drag the line between the agent and the diff to set their widths; the agent keeps at least 360 pixels and the diff 320. A double click restores the default. The widths are kept as shares of the window in `<meta>/gui-layout.json`, one layout for every workspace. A window too narrow for both, or 1100 pixels wide or less, shows one side at a time.
 
-Each side's header has a button to maximize it and one to hide it (an agent column under 640 pixels leaves its two to the diff's header). With two sides, maximizing one and hiding the other leave the same thing on screen: one side alone, with a thin rail where the hidden one was to show it again. Alt-D hides or shows the diff, Alt-A the agent, and Alt-Z maximizes the side with the keyboard or restores both. The choice is one for every workspace and is kept in `<meta>/gui-layout.json`, so it survives a restart. A narrow window leaves it as it was.
+Each side's header has a button to maximize it and one to hide it, whatever it shows (a left side under 640 pixels leaves its two to the right side's header). Maximizing one side and hiding the other leave the same thing on screen: one side alone, with a thin rail where the hidden one was to show it again. Alt-D hides or shows the diff (on the left side, a first press gives it the keyboard), Alt-A Claude's side (the left one when neither side shows Claude), and Alt-Z maximizes the side with the keyboard or restores both. The choice is one for every workspace and is kept in `<meta>/gui-layout.json`, so it survives a restart. A narrow window leaves it as it was.
 
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
@@ -2549,7 +2549,7 @@ The Perf tab's **errors** view (`v`) lists one row per fingerprint (component, c
 
 ### Automation log (`overbridge automation`)
 
-What overbridge does on its own goes to one log for all workspaces, under `<meta>/automation/`, which removing a workspace leaves alone. Each entry has the time, the trigger, the action, the workspace, repo and target when there is one, the outcome (`done`, `failed`, `skipped`, `no-op`) and a short reason. Identical no-op scans collapse into one entry with a count, listed where the run began.
+What overbridge does on its own goes to one log for all workspaces, under `<meta>/automation/`, which removing a workspace leaves alone. Each entry has the time, the trigger, the action, the workspace, repo and target when there is one, the outcome (`done`, `failed`, `skipped`, `no-op`) and a short reason. What an agent schedules for itself is logged too, with trigger `agent`: `cron-create` and `cron-delete` (the job id and its schedule), `wakeup-schedule` (the delay), `wakeup-stop`, and `cron-fire` and `wakeup-fire`, which are written when the turn the firing started ends or is interrupted. No prompt is stored. Identical no-op scans collapse into one entry with a count, listed where the run began.
 
 ```sh
 overbridge automation [--since 1d] [--until 1h] [--ws w] [--action a] [--outcome failed] [--limit 50] [--cursor c] [--json]

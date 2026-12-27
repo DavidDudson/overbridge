@@ -1,6 +1,7 @@
 //! `OB_GUI_EXIT` quits after the first presented frame. `OB_GUI_BENCH` prints the time to that frame on stderr, which is how
 //! startup is measured. `OB_GUI_IDLE_SECONDS` holds the window open that long once it has settled, then prints the renders it
-//! did meanwhile and the p95 of its frame build time (`frame_stats`).
+//! did meanwhile, the p95 of its frame build time (`frame_stats`), and the CPU and private memory (`bench`). Then
+//! `OB_GUI_VISIT_ROUNDS` opens every workspace in turn that many times and prints what each round cost.
 
 mod actions;
 mod agent_attach;
@@ -13,6 +14,7 @@ mod agent_usage_view;
 mod app_log;
 mod apps_menu;
 mod apps_menu_view;
+mod bench;
 mod card_menu;
 mod check_icon;
 mod checks_view;
@@ -91,6 +93,7 @@ mod server_link;
 mod server_log;
 mod shell;
 mod sidebar;
+mod sides;
 mod state_plate;
 mod status_bar;
 mod step_list;

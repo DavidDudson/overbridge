@@ -43,7 +43,7 @@ use crate::stop::{
 };
 use crate::timing::{self, Timer};
 use crate::util::str_field;
-use crate::{edits, hold, inbox, origin, tooling, turn};
+use crate::{edits, hold, inbox, origin, schedule, tooling, turn};
 use ob_shellview::{output_size, shell_view};
 
 /// One hook call: who it is for and what arrived.
@@ -184,6 +184,11 @@ fn history(call: &Hook<'_>) {
                 MAX_FILE_BYTES,
             ));
         }
+    }
+
+    // a blocked `Stop` never gets here, so each turn is read once
+    if matches!(event, "Stop" | "Interrupt") {
+        schedule::record_firing(&env.root, meta, ws, input);
     }
 
     if event == "SubagentStop"
@@ -467,6 +472,8 @@ fn post_tool_bookkeeping(
     if env.name.is_some() {
         drop(edits::record(&env.root, meta, ws, input));
     }
+
+    schedule::record_call(&env.root, meta, ws, input);
 
     let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
 

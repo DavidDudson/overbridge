@@ -1,6 +1,8 @@
 use ob_gui_api::metrics::{running, size};
 use serde::{Deserialize, Serialize};
 
+use crate::sides::Side;
+
 /// At most.
 const TOP_SHARE: f32 = 0.45;
 
@@ -23,8 +25,8 @@ impl Layout {
     pub(crate) fn with_split(self, split: Split, width: f32) -> Self {
         let main = width - self.sidebar;
         let column = |split_at: f32| match split.shows {
-            Shows::Diff => main - f32::from(size::SPLIT_RAIL),
-            Shows::Both | Shows::Agent => split_at,
+            Shows::Right => main - f32::from(size::SPLIT_RAIL),
+            Shows::Both | Shows::Left => split_at,
         };
 
         Self {
@@ -36,8 +38,8 @@ impl Layout {
     /// Room in the agent's header for its own buttons; the diff's header holds the same two choices.
     pub(crate) fn agent_roomy(self, shows: Shows, width: f32) -> bool {
         let diff = match shows {
-            Shows::Agent => 0.0,
-            Shows::Both | Shows::Diff => self.diff.unwrap_or_default(),
+            Shows::Left => 0.0,
+            Shows::Both | Shows::Right => self.diff.unwrap_or_default(),
         };
 
         width - self.sidebar - diff >= f32::from(size::SPLIT_AGENT_ROOMY)
@@ -50,8 +52,21 @@ impl Layout {
 pub(crate) enum Shows {
     #[default]
     Both,
-    Agent,
-    Diff,
+    Left,
+    Right,
+}
+
+impl Shows {
+    pub(crate) const fn only(side: Side) -> Self {
+        match side {
+            Side::Left => Self::Left,
+            Side::Right => Self::Right,
+        }
+    }
+
+    pub(crate) fn includes(self, side: Side) -> bool {
+        self == Self::Both || self == Self::only(side)
+    }
 }
 
 /// The diff's share of the main area. `None` is the default width.
@@ -269,9 +284,9 @@ mod tests {
         let sizes = layout(1600.0, 900.0, 360, 300, false);
         let cases = [
             (Shows::Both, 1600.0, Some(432.0)),
-            (Shows::Agent, 1600.0, Some(432.0)),
-            (Shows::Diff, 1600.0, Some(1208.0)),
-            (Shows::Diff, 900.0, None),
+            (Shows::Left, 1600.0, Some(432.0)),
+            (Shows::Right, 1600.0, Some(1208.0)),
+            (Shows::Right, 900.0, None),
         ];
 
         for (shows, width, diff) in cases {
@@ -291,7 +306,7 @@ mod tests {
     fn a_tight_agent_column_leaves_its_buttons_to_the_diff() {
         let cases = [
             (1280.0, Shows::Both, false),
-            (1280.0, Shows::Agent, true),
+            (1280.0, Shows::Left, true),
             (1600.0, Shows::Both, true),
         ];
 

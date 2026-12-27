@@ -1,5 +1,6 @@
 use std::process::Command;
 
+use ob_automation::Note;
 use ob_checkq::run::stop_checks_for;
 use ob_gh::parse_utc;
 use ob_ids::GithubRepo;
@@ -8,7 +9,6 @@ use ob_stacks::{containing, local_stacks};
 use ob_sweep::{superseded_runs, sweep_candidates};
 use serde_json::Value;
 
-use crate::Ctx;
 use crate::add::get_repo;
 use crate::cleanup::root_limits;
 use crate::icebox::kill_grace_ms;
@@ -17,6 +17,7 @@ use crate::order::pid_alive;
 use crate::rm::claims_of;
 use crate::rm_cache::{claimed_cache, held_top};
 use crate::rm_types::Claim;
+use crate::{Ctx, journal};
 
 pub(crate) fn cancel_merged(
     ctx: &mut Ctx<'_>,
@@ -138,16 +139,30 @@ fn cancel(ctx: &mut Ctx<'_>, ws: &str, left: &LeftRunning) {
 
     match stop_checks_for(ws, &queue, kill_grace_ms(ctx), left.merged_ms) {
         Ok(0) => {}
-        Ok(count) => log(ctx, &format!("{ws} merged: stopped {count} check(s)")),
+        Ok(count) => {
+            let why = format!("its PR merged, so {count} check(s) were stopped");
+            journal(ctx).note(&Note::done(("sweep", "stop-checks"), &why).ws(ws));
+            log(ctx, &format!("{ws} merged: stopped {count} check(s)"));
+        }
         Err(fault) => log(ctx, &format!("{ws}: {fault}")),
     }
     for run in &left.runs {
         let id = run.to_string();
         let slug = &left.slug;
 
+        let target = format!("{slug} run {id}");
+        let what = ("sweep", "cancel-run");
+
         match gh(ctx, &["run", "cancel", &id, "-R", slug]) {
-            Ok(_said) => log(ctx, &format!("{ws} merged: cancelled {slug} run {id}")),
-            Err(fault) => log(ctx, &format!("{ws}: run {id} not cancelled: {fault}")),
+            Ok(_said) => {
+                let note = Note::done(what, "its PR merged");
+                journal(ctx).note(&note.ws(ws).target(&target));
+                log(ctx, &format!("{ws} merged: cancelled {slug} run {id}"));
+            }
+            Err(fault) => {
+                journal(ctx).note(&Note::failed(what, &fault).ws(ws).target(&target));
+                log(ctx, &format!("{ws}: run {id} not cancelled: {fault}"));
+            }
         }
     }
 }

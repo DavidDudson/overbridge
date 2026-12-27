@@ -16,12 +16,13 @@ use ob_action::{
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
 use ob_findings::held::{Read, Severity, read_held};
-use ob_proto::gui::Risk;
+use ob_proto::gui::{DiffNotes, Risk};
 use ob_proto::wire;
 use serde::Deserialize as _;
 use serde_json::{Value, json};
 
 use crate::daemon::reply;
+use crate::diff_cache::{NotesCache, Source};
 use crate::diff_items::add_items;
 use crate::diff_notes::notes_of;
 use crate::handler::Reply;
@@ -59,6 +60,7 @@ pub struct DiffHandle {
     root: PathBuf,
     pub(crate) host: Arc<DiffHost<SystemGit>>,
     lists: PrListStore,
+    notes: Arc<NotesCache>,
 }
 
 impl std::fmt::Debug for DiffHandle {
@@ -81,6 +83,7 @@ impl DiffHandle {
             host: Arc::new(host),
             root,
             lists: PrListStore::default(),
+            notes: Arc::default(),
         }
     }
 
@@ -131,16 +134,28 @@ impl DiffHandle {
         for repo in &mut view.repos {
             let dir = root.join(ws).join(&repo.repo);
             let settings = settings_for(&env, layers.as_ref(), &dir, &repo.repo);
-            repo.notes = notes_of(&repo.diff, settings);
-            if let Some(notes) = repo.notes.as_mut() {
-                add_items(&dir, &repo.diff, notes, &SystemGit::new(GIT_LIMIT));
-            }
+            let source = Source {
+                dir: &dir,
+                diff: &repo.diff,
+                settings: &settings,
+            };
+            repo.notes = self.notes.notes(source, || analysed(source));
         }
     }
 
     fn changed(&self) -> Vec<String> {
         self.host.changed(Instant::now(), WATCH_TTL)
     }
+}
+
+/// The notes of a repo's diff, and whether git answered for every part of them.
+fn analysed(source: Source<'_>) -> (Option<DiffNotes>, bool) {
+    let mut notes = notes_of(source.diff, source.settings.clone());
+    let git = SystemGit::new(GIT_LIMIT);
+    let whole = notes
+        .as_mut()
+        .is_none_or(|notes| add_items(source.dir, source.diff, notes, &git));
+    (notes, whole)
 }
 
 fn env_of(root: &Path) -> Env {

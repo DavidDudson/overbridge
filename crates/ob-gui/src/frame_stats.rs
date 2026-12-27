@@ -46,7 +46,13 @@ impl FrameStats {
 
     /// Microseconds, nearest rank; 0 with no samples.
     pub(crate) fn p95_micros(&self) -> u64 {
-        let mut sorted = self.micros.clone();
+        self.p95_micros_since(0)
+    }
+
+    /// The p95 of the renders after the first `from`, of those still kept.
+    pub(crate) fn p95_micros_since(&self, from: u64) -> u64 {
+        let from = usize::try_from(from).unwrap_or(usize::MAX);
+        let mut sorted = self.micros.get(from..).unwrap_or_default().to_vec();
         sorted.sort_unstable();
         let count = sorted.len();
         let rank = count.saturating_mul(95).div_ceil(100);
@@ -84,6 +90,13 @@ mod tests {
         for (times, want) in cases {
             assert_eq!(stats_of(times).p95_micros(), want, "{times:?}");
         }
+    }
+
+    #[test]
+    fn a_later_p95_leaves_out_the_earlier_renders() {
+        let stats = stats_of(&[900, 900, 3, 5]);
+        assert_eq!(stats.p95_micros_since(2), 5);
+        assert_eq!(stats.p95_micros_since(9), 0);
     }
 
     #[test]

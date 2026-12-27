@@ -217,6 +217,40 @@ fn a_merged_workspace_that_may_be_stacked_is_left_running(#[case] catalog: &str)
     Ok(())
 }
 
+/// The automation log as (trigger, action, workspace).
+fn logged(world: &World) -> Vec<(String, String, Option<String>)> {
+    let meta = world.root.join(".overbridge");
+
+    ob_cli::automation_log(&world.root, &meta)
+        .page(&ob_automation::Query::default())
+        .entries
+        .into_iter()
+        .map(|entry| (entry.trigger, entry.action, entry.workspace))
+        .collect()
+}
+
+fn entry(trigger: &str, action: &str, ws: Option<&str>) -> (String, String, Option<String>) {
+    (trigger.to_owned(), action.to_owned(), ws.map(str::to_owned))
+}
+
+#[test]
+fn a_keep_tick_that_removes_a_workspace_or_does_nothing_says_so() -> Res<()> {
+    let world = world("")?;
+    let mux = Client::new(NoTmux, Options::default());
+
+    drive(
+        &world,
+        None,
+        &["keep".to_owned(), "tick".to_owned()],
+        &mux,
+        &[],
+    )?;
+
+    assert!(logged(&world).iter().any(|(trigger, ..)| trigger == "keep"));
+
+    Ok(())
+}
+
 #[test]
 fn a_merged_clean_workspace_starts_removing_and_a_marked_one_follows() -> Res<()> {
     let world = world("")?;
@@ -247,6 +281,13 @@ fn a_merged_clean_workspace_starts_removing_and_a_marked_one_follows() -> Res<()
         json!("cleanup")
     );
     assert_eq!(after["workspaces"]["w1"].get("removalBlocked"), None);
+    let found = logged(&world);
+    for ws in ["w1", "w2"] {
+        assert!(
+            found.contains(&entry("sweep", "remove", Some(ws))),
+            "{found:?}"
+        );
+    }
 
     Ok(())
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use ob_automation::{Note, Outcome};
 use ob_gh::PrListKind;
 use ob_proto::state::{State, Workspace};
 use serde_json::Value;
@@ -203,15 +204,47 @@ async fn merge(program: &OsStr, root: &Path, candidate: &Candidate) {
         cmd.arg("--worktree").arg(dir);
     }
     let started = Instant::now();
-    let said = match tokio::time::timeout(CHILD_LIMIT, crate::meter::ask(&mut cmd).output()).await {
-        Ok(Ok(mut out)) => {
-            crate::meter::child("prs act automerge", started, &mut out.stderr);
-            String::from_utf8_lossy(&out.stderr).trim().to_owned()
-        }
-        Ok(Err(err)) => format!("could not start: {err}"),
-        Err(_late) => "timed out".to_owned(),
-    };
+    let (merged, said) =
+        match tokio::time::timeout(CHILD_LIMIT, crate::meter::ask(&mut cmd).output()).await {
+            Ok(Ok(mut out)) => {
+                crate::meter::child("prs act automerge", started, &mut out.stderr);
+                let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+
+                (out.status.success(), said)
+            }
+            Ok(Err(err)) => (false, format!("could not start: {err}")),
+            Err(_late) => (false, "timed out".to_owned()),
+        };
     tracing::info!("automerge {}: {said}", candidate.reference);
+    let (root, candidate) = (root.to_owned(), candidate.clone());
+
+    // the log takes a file lock
+    tokio::task::spawn_blocking(move || record(&root, &candidate, merged, &said))
+        .await
+        .unwrap_or_default();
+}
+
+/// One log entry for an attempt. A refusal repeats on every retry, so it collapses like a no-op scan.
+fn record(root: &Path, candidate: &Candidate, merged: bool, said: &str) {
+    let line = said.lines().next_back().unwrap_or_default();
+    let why = line.strip_prefix("overbridge: ").unwrap_or(line);
+    let outcome = match merged {
+        true => Outcome::Done,
+        false if why.contains(": held: ") => Outcome::NoOp,
+        false => Outcome::Failed,
+    };
+    let folder = |path: &Path| path.file_name()?.to_str().map(str::to_owned);
+    let repo = candidate.worktree.as_deref().and_then(folder);
+    let ws = candidate
+        .worktree
+        .as_deref()
+        .and_then(Path::parent)
+        .and_then(folder);
+    let note = Note::new(("merge", "merge"), outcome, why).target(&candidate.reference);
+    let note = ws.as_deref().map_or(note, |name| note.ws(name));
+    let note = repo.as_deref().map_or(note, |name| note.repo(name));
+
+    ob_cli::automation_log(root, &meta_dir(root)).note(&note);
 }
 
 async fn off_thread(
@@ -243,6 +276,7 @@ pub(crate) fn kick(root: PathBuf, lists: PrListStore) {
 
 #[cfg(test)]
 mod tests {
+    use ob_automation::Query;
     use rstest::rstest;
     use serde_json::json;
 
@@ -343,6 +377,51 @@ mod tests {
         std::fs::write(dir.path().join(ob_config::ROOT_CONFIG_FILE), yaml).expect("config");
 
         assert_eq!(enabled(dir.path()), want);
+    }
+
+    #[rstest]
+    #[case::merged(true, "merged PR #1", Outcome::Done, "merged PR #1")]
+    #[case::refused(
+        false,
+        "overbridge: PR #1: held: a draft",
+        Outcome::NoOp,
+        "PR #1: held: a draft"
+    )]
+    #[case::failed(
+        false,
+        "overbridge: PR #1: conflict",
+        Outcome::Failed,
+        "PR #1: conflict"
+    )]
+    fn an_attempt_is_logged_with_why(
+        #[case] merged: bool,
+        #[case] said: &str,
+        #[case] outcome: Outcome,
+        #[case] why: &str,
+    ) {
+        let root = tempfile::tempdir().expect("tempdir");
+        let candidate = Candidate {
+            reference: "me/app#1".to_owned(),
+            head: "abc".to_owned(),
+            worktree: Some(root.path().join("w1").join("app")),
+        };
+
+        record(root.path(), &candidate, merged, said);
+        let entries = ob_cli::automation_log(root.path(), &meta_dir(root.path()))
+            .page(&Query::default())
+            .entries;
+        let found: Vec<_> = entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.outcome,
+                    entry.reason.as_str(),
+                    entry.workspace.as_deref(),
+                )
+            })
+            .collect();
+
+        assert_eq!(found, vec![(outcome, why, Some("w1"))]);
     }
 
     #[test]

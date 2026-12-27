@@ -35,6 +35,8 @@ removed w1
 ./.overbridge/agent/w2.json
 ./.overbridge/agent/w9.json
 ./.overbridge/artifacts
+./.overbridge/automation
+./.overbridge/automation/events.0000000001.jsonl
 ./.overbridge/context
 ./.overbridge/outcomes
 ./.overbridge/outcomes/w1.json
