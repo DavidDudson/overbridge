@@ -60,6 +60,35 @@ fn release_detaches_the_worktree_and_frees_its_branch() -> Res<()> {
 }
 
 #[test]
+fn a_workspace_with_no_repo_can_be_marked() -> Res<()> {
+    let world = world("")?;
+    let path = world.root.join(".overbridge/state.json");
+    let mut state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    *state
+        .pointer_mut("/workspaces/w1/repos")
+        .ok_or("w1 has no repos")? = serde_json::json!({});
+    std::fs::write(&path, state.to_string())?;
+
+    let ran = drive(
+        &world,
+        Some("w1"),
+        &args(&["cleanup", "mark", "--reason", "filed"]),
+        &mux(),
+        &[],
+    )?;
+    let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+
+    assert_eq!(
+        (ran.code, after.pointer("/workspaces/w1/cleanup/heads")),
+        (0, Some(&serde_json::json!({}))),
+        "{}",
+        ran.err
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_mark_goes_stale_when_head_moves() -> Res<()> {
     let world = world("")?;
     drive(

@@ -1,4 +1,4 @@
-use ob_gui_api::Token;
+use ob_gui_api::{Resource, Token};
 use ob_gui_views::{Cell, Column, Kind, TableRow, TableState, Value};
 use ob_proto::gui::{AppStarter, AppUsage};
 
@@ -81,6 +81,13 @@ const fn number(title: &'static str) -> Column {
     }
 }
 
+const fn resource(title: &'static str, of: Resource) -> Column {
+    Column {
+        title,
+        kind: Kind::Resource(of),
+    }
+}
+
 const COLUMNS: [(Column, Read); 10] = [
     (text("App"), |entry, _| words(&entry.app.label)),
     (text("Port"), |entry, _| {
@@ -93,12 +100,12 @@ const COLUMNS: [(Column, Read); 10] = [
     (number("Started at"), |entry, _| {
         entry.started_at_ms.map(Value::Number)
     }),
-    (number("CPU"), |_, used| {
+    (resource("CPU", Resource::Cpu), |_, used| {
         let cpu = used?.cpu_pct?.get();
 
         Some(Value::Number(cpu.max(0.0).to_bits()))
     }),
-    (number("Memory"), |_, used| {
+    (resource("Memory", Resource::Memory), |_, used| {
         used.map(|used| Value::Number(used.memory_kb))
     }),
     (number("Up for"), |_, used| {
@@ -110,6 +117,11 @@ const COLUMNS: [(Column, Read); 10] = [
 
 fn columns() -> [Column; 10] {
     COLUMNS.map(|(column, _)| column)
+}
+
+/// The resource column `at` shows, for its heading's icon.
+pub(crate) fn resource_of(at: usize) -> Option<Resource> {
+    COLUMNS.get(at)?.0.kind.resource()
 }
 
 pub(crate) fn headings(sort: &TableState) -> [(usize, String); 10] {

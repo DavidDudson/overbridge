@@ -12,6 +12,7 @@ use ob_gui_api::{
 use ob_gui_views::{Graph, Level, MachinePanel};
 
 use crate::fonts::Typeset as _;
+use crate::resource_icon::resource_label;
 
 const PER_ROW: usize = 2;
 
@@ -135,10 +136,9 @@ pub(crate) fn graph(
                 .items_end()
                 .gap(px(f32::from(space::S8)))
                 .child(
-                    div()
+                    resource_label(found.resource, found.name, theme)
                         .flex_1()
-                        .text_color(paint(Token::InkBright))
-                        .child(found.name),
+                        .text_color(paint(Token::InkBright)),
                 )
                 .children(
                     found
@@ -228,11 +228,10 @@ pub(crate) fn machine(panel: &MachinePanel, theme: &Theme, on_hover: &OnHover) -
                 .flex_none()
                 .gap(px(f32::from(space::S8)))
                 .child(
-                    div()
+                    resource_label(row.resource, row.label, theme)
                         .w(px(f32::from(size::PERF_NAV)))
                         .flex_none()
-                        .text_color(paint(Token::InkMuted))
-                        .child(row.label),
+                        .text_color(paint(Token::InkMuted)),
                 )
                 .child(div().text_color(paint(Token::Ink)).child(row.text.clone()))
         }))
