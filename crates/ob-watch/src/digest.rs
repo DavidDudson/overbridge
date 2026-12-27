@@ -235,6 +235,7 @@ mod tests {
         feedback: true,
         conflict: false,
         ci: false,
+        retarget: false,
     };
     const TAIL: &str = "Bundle read 2m ago at /m/ctx.json. For the rest, with log tails, call the `pr_context` tool. Add `fresh` to read GitHub again.";
 
@@ -294,7 +295,8 @@ mod tests {
                 Wants {
                     feedback: false,
                     conflict: false,
-                    ci: true
+                    ci: true,
+                    retarget: false
                 }
             ),
             Some(format!(
@@ -318,7 +320,8 @@ mod tests {
                 Wants {
                     feedback: false,
                     conflict: true,
-                    ci: false
+                    ci: false,
+                    retarget: false
                 }
             ),
             Some(format!("{body} {TAIL}"))

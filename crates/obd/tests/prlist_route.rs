@@ -326,7 +326,7 @@ async fn a_first_refresh_reads_in_full_stores_the_list_and_publishes_both_keys()
     assert_eq!(list["fullAt"], T0);
     assert_eq!(
         list["signature"],
-        "https://github.com/o/r/pull/1 2026-12-01T00:00:00Z "
+        "https://github.com/o/r/pull/1 2026-12-01T00:00:00Z  "
     );
     assert_eq!(list["rows"][0]["url"], "https://github.com/o/r/pull/1");
     assert_eq!(list["rows"][0]["seenAt"], "2027-01-15T08:00:00.000Z");

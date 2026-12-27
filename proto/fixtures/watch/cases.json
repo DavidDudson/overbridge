@@ -2814,6 +2814,58 @@
           "title": "t",
           "url": "https://github.com/o/r/pull/7",
           "author": "me",
+          "draft": true,
+          "parentMerged": 3100,
+          "updatedAt": "2026-12-15T09:00:00Z",
+          "head": "abc"
+        },
+        "bots": [
+          {
+            "source": "coderabbit|copilot",
+            "flags": "i"
+          }
+        ],
+        "gate": {
+          "draft": "open",
+          "mainFailing": []
+        }
+      },
+      "triggers": [
+        { "kind": "retarget", "key": "abc", "why": "its parent #3100 already merged" }
+      ],
+      "fired": {
+        "repo": "r",
+        "slug": "o/r",
+        "branch": "b",
+        "pr": 7,
+        "ws": "w",
+        "since": "2026-12-01T00:00:00.000Z",
+        "noticedAt": "2026-12-10T00:00:00Z",
+        "feedbackFired": false,
+        "fired": { "retarget": "abc" },
+        "firedAt": "2026-12-15T00:00:00.000Z",
+        "firedFor": "its parent #3100 already merged"
+      }
+    },
+    {
+      "input": {
+        "entry": {
+          "repo": "r",
+          "slug": "o/r",
+          "branch": "b",
+          "pr": 7,
+          "ws": "w",
+          "since": "2026-12-01T00:00:00.000Z",
+          "noticedAt": "2026-12-10T00:00:00Z",
+          "failure": "old",
+          "failedAt": "2026-12-01T00:00:00.000Z"
+        },
+        "row": {
+          "repo": "o/r",
+          "number": 7,
+          "title": "t",
+          "url": "https://github.com/o/r/pull/7",
+          "author": "me",
           "draft": false,
           "updatedAt": "2026-12-15T09:00:00Z",
           "head": "abc"
