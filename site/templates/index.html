@@ -14,6 +14,7 @@
     <p class="cap">Commands from the quick start</p>
 <pre><code>overbridge init
 overbridge repo add app git@github.com:you/app.git
+overbridge new scratch -r app
 overbridge up
 overbridge start app 12</code></pre>
     <p class="cap">The last line opens workspace <code>gh-app-12</code> on the issue's branch, in a new tab running the plan-then-implement loop.</p>
@@ -35,7 +36,7 @@ overbridge start app 12</code></pre>
   <div>
     <h2>One tab per workspace</h2>
     <p>Each tab has a sidebar of workspaces, a top panel of actions, the agent with a turns panel above it, and a diff and terminal that open to its right.</p>
-    <p>Alt+1 to 9 jump between tabs. The first tab is the orchestrator: a Claude session in the root, for work that spans workspaces.</p>
+    <p>Alt+1 to 9 jump between tabs. The first tab is the orchestrator: a Claude session in the root that coordinates work across workspaces.</p>
   </div>
   <pre class="layout" aria-label="Layout of one workspace tab"><code>┌─────────┬──────────────────────────┐
 │         │ top panel                │
@@ -93,7 +94,7 @@ overbridge start app 12</code></pre>
 
 <section class="band" id="install">
   <h2>Install</h2>
-  <p>You need <code>git</code>, <code>gh</code> and <code>tmux</code> on your PATH.</p>
+  <p>You need Claude Code, <code>git</code>, <code>gh</code> and <code>tmux</code> on your PATH.</p>
   <div class="tabs">
     <input type="radio" name="i" id="i1" checked><label for="i1">Nix</label>
     <input type="radio" name="i" id="i4"><label for="i4">Homebrew</label>
@@ -102,7 +103,7 @@ overbridge start app 12</code></pre>
     <div class="panel"><pre><code>nix profile install github:DavidDudson/overbridge</code></pre></div>
     <div class="panel"><pre><code>brew install DavidDudson/tap/overbridge
 export OVERBRIDGE_SELF=overbridge   # in your shell profile</code></pre></div>
-    <div class="panel"><p>Download <code>overbridge-vX.Y.Z-&lt;target&gt;.tar.gz</code> from the <a href="https://github.com/DavidDudson/overbridge/releases">releases page</a>, unpack it and put its folder on your PATH.</p></div>
+    <div class="panel"><p>Download <code>overbridge-vX.Y.Z-&lt;target&gt;.tar.gz</code> from the <a href="https://github.com/DavidDudson/overbridge/releases">releases page</a>, unpack it and link its <code>ob</code> as <code>overbridge</code> from a folder on your PATH.</p></div>
     <div class="panel"><pre><code>git clone https://github.com/DavidDudson/overbridge
 cd overbridge
 cargo build --release --locked -p ob -p obd -p ob-hook</code></pre></div>

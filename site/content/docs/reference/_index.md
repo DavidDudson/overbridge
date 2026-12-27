@@ -6,4 +6,4 @@ template = "docs_section.html"
 page_template = "doc.html"
 +++
 
-Generated from the code and its schemas. Each page links its source.
+Most pages are generated from the code and its schemas, and link their source.

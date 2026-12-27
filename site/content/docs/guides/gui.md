@@ -11,7 +11,62 @@ weight = 4
 enabled = true
 ```
 
-Set `[gui] default` to make it the default. The program is `ob-gui` from your PATH, or the one named by `OVERBRIDGE_GUI_BIN`. On Nix, the package wraps `ob-gui` with the display, font and GPU libraries it loads.
+Add `default = true` to the same table to have `overbridge up` open the window. The program is `ob-gui` from your PATH, or the one named by `OVERBRIDGE_GUI_BIN`.
+
+The default Nix package, Homebrew and the release archives do not include `ob-gui`. Build it with `nix build github:DavidDudson/overbridge#gui` (Linux), which wraps it with the display, font and GPU libraries it loads, or with `cargo build --release -p ob-gui`.
+
+## Screens
+
+The title bar lists the screens. A bare function key opens one.
+
+| Key | Screen | Shows |
+|---|---|---|
+| F1 | Orchestrator | the orchestrator's thread |
+| F2 | Fleet | your workspaces |
+| F3 | Reviews | your pull requests and reviews asked of you |
+| F4 | Work | tickets, as a list or graph |
+| F5 | Repos | each repo and its default branch CI |
+| F6 | Running | apps |
+| F7 | Checks | the check queue and call history |
+| F8 | Finished | removed workspaces and what became of each step |
+| F9 | Perf | timings, resources and failures |
+
+`?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. An entry that can't run says why.
+
+## Panes
+
+| Key | Does |
+|---|---|
+| `Alt-1` to `Alt-9` | workspace by number |
+| `Alt-.`, `Alt-,` | next, previous workspace |
+| `Alt-]`, `Alt-[`, `Alt-X` | next, previous, close tab |
+| `Alt-W` | next waiting workspace |
+| `Alt-S` | agent or shell |
+| `Alt-D`, `Alt-Shift-D` | diff, full diff |
+| `Alt-A`, `Alt-Z` | agent side, maximize or restore a side |
+| `Alt-T`, `Alt-N` | top pane, turns drawer |
+| `Alt-L`, `Alt-P`, `Alt-R` | local review, proposals, requests |
+| `Alt-Escape` | from a terminal back to the list |
+
+In the workspace list, `enter` opens a workspace, `n` makes one, `o` opens it in the browser, `z` iceboxes or thaws it and `R` restarts its agent.
+
+## Checks, Perf and Running
+
+- **Checks** has Queue, Check runs, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
+- **Perf** starts on a dashboard; `enter` opens a section's view. `v` steps through the views, `w` changes the window, `/` filters and `x` shows problems only.
+- **Running** lists apps. `enter` opens an app's address, `s` starts or stops it, `r` restarts it, `l` opens its log, `g` goes to its workspace or repo and `x` stops leftover apps. `1` to `6` toggle the filters: Problems, From workspaces, From main, Started by you, Started by Claude, Stopped.
+
+## Needs you
+
+The bell in the title bar counts what waits on you: agents, pull requests to merge and reviews asked of you. Click it for the list, or press `Alt-Space` to open each in turn. It lights while the list has items and flashes when one arrives.
+
+## Held workspaces
+
+A banner above a held workspace's pane says why it is held, what it waits on and what thaws it. Click a wait to open it. The Thaw button reopens it.
+
+## More menu
+
+The `…` button in the pane header, or `Ctrl-Space .`, opens: editor, external terminal, work item, your [top panel buttons](@/docs/reference/manual.md#top-panel-buttons), model and effort, agent restart, draft or ready for review, pull request actions, icebox or thaw, and Clean up (press twice within five seconds). `Ctrl-Space` is the leader; `[keys] leader` in `repos.toml` changes it.
 
 To change the window, see [GUI development](@/docs/guides/gui-development.md).
 

@@ -14,6 +14,6 @@ The repo is a Rust workspace. `just check` runs the local gates: the docs allow-
 
 ## This site
 
-`just docs` builds it, `just docs-serve` serves it with reload, and `just docs-check` is the CI gate. The reference pages are regenerated from code on every build. The site adds no TypeScript or JavaScript build.
+`just docs` builds it, `just docs-serve` serves it with reload, and `just docs-check` is the CI gate. Pages generated from code are rebuilt on every build. The site adds no TypeScript or JavaScript build.
 
 Crates are under [`crates/`](https://github.com/DavidDudson/overbridge/tree/main/crates); the style guide is [`docs/rust-style.md`](https://github.com/DavidDudson/overbridge/blob/main/docs/rust-style.md).

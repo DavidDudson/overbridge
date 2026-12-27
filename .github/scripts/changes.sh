@@ -36,6 +36,8 @@ while IFS= read -r p || [ -n "$p" ]; do
     crates/ob-gui*|crates/ob-terminal*|crates/ob-diff*|crates/ob-proto/*|crates/ob-section/*|crates/ob-units/*|deny.gui.toml) rust=true gui=true ;;
     xtask/src/budget*|.cargo/*) rust=true budget=true ;;
     crates/*|xtask/*|arch/*|.cargo/*|.config/*|clippy.toml|clippy.core.toml|rustfmt.toml|taplo.toml|deny.toml) rust=true ;;
+    # The skills reference page is built from each skill's front matter.
+    plugin/skills/*|plugin-review/skills/*) rust=true site=true ;;
     plugin/*|plugin-review/*|.claude-plugin/*|mods/*|.releaserc.json) rust=true ;;
     # Prose only. Matched after the source rules, since a * in a case pattern also matches a /.
     docs/*|*.md|LICENSE) ;;
