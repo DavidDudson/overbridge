@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::checks_view::{self, ChecksPick};
 use crate::hold_banner;
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
     DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent,
@@ -15,7 +16,6 @@ use gpui::{
     SharedString, Stateful, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
     deferred, div, list, px, relative, rgb,
 };
-use gpui::prelude::FluentBuilder as _;
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _,
@@ -50,10 +50,10 @@ use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
 use crate::chords::{
     CHORDS, TabMove, is_close_tab, is_full_diff, is_help, is_leave, is_next_needed,
-    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_composer, is_toggle_diff,
-    is_toggle_perf, is_zoom_side,
-    is_toggle_proposals, is_toggle_requests, is_toggle_review, is_toggle_shell, is_toggle_top,
-    is_toggle_turns, plain_alt, tab_move, under_agent,
+    is_next_waiting, is_open_editor, is_resume, is_toggle_agent, is_toggle_composer,
+    is_toggle_diff, is_toggle_perf, is_toggle_proposals, is_toggle_requests, is_toggle_review,
+    is_toggle_shell, is_toggle_top, is_toggle_turns, is_zoom_side, plain_alt, tab_move,
+    under_agent,
 };
 use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, DIFF_KEY, OPEN_PALETTE, Outcome, SHELL_KEY};
@@ -76,11 +76,11 @@ use crate::indicators;
 use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Shows, Split};
 use crate::layout::{
     Layout, diff_files, drawer_budget, drawer_height, layout, review_list, running_panel,
     top_beside_drawer,
 };
+use crate::layout::{Shows, Split};
 use crate::layout_file;
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -786,6 +786,7 @@ impl Shell {
             return;
         };
         self.shells.insert(workspace.clone());
+        self.reveal_agent();
         self.focus_tab(window, cx);
         if let Err(message) = self.terminals.resume_in_shell(&workspace) {
             log::warn!("resume {workspace}: {message}");
@@ -822,7 +823,7 @@ impl Shell {
         self.controller
             .workspaces()
             .focused()
-            .filter(|_| self.diff_column.width() == Width::Wide)
+            .filter(|_| !self.overlay.covers() && self.diff_column.width() == Width::Wide)
             .map(str::to_owned)
     }
 
@@ -864,6 +865,29 @@ impl Shell {
             Shows::Agent
         };
         self.show_sides(shows, window, cx);
+    }
+
+    /// A window widened onto a diff alone leaves no typing in the unseen agent.
+    fn take_hidden_keys(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if !self.diff_only(&workspace) {
+            return;
+        }
+        let id = self.editors.get(&workspace).and_then(|stack| stack.last());
+        let id = id.map_or_else(
+            || session_id(&workspace, self.kind_of(&workspace)),
+            Clone::clone,
+        );
+        if self
+            .terminals
+            .focus_handle(&id, cx)
+            .is_some_and(|handle| handle.is_focused(window))
+        {
+            self.diff_column.focus(&workspace);
+            window.focus(&self.focus, cx);
+        }
     }
 
     /// For what draws on the agent's side.
@@ -5509,6 +5533,7 @@ impl Shell {
             return;
         }
         self.over.full = None;
+        self.reveal_agent();
         self.toggle_shell();
         self.focus_tab(window, cx);
     }
@@ -5577,6 +5602,7 @@ impl Shell {
         let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
+        self.reveal_agent();
         self.read_menu(&ws, cx);
         let shell = cx.entity().downgrade();
         let entries: Vec<Entry> = self
@@ -5610,6 +5636,7 @@ impl Shell {
             if let Some(why) = held {
                 self.notice = Some(why);
             } else {
+                self.reveal_agent();
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
                 self.more.open = None;
@@ -6919,6 +6946,7 @@ impl Shell {
         }
         let fitted = sizes.with_split(split, f32::from(viewport.width));
         self.diff_column.fit(fitted.diff);
+        self.take_hidden_keys(window, cx);
         self.diff_column
             .room(fitted.agent_roomy(split.shows, f32::from(viewport.width)));
         self.load_column(cx);
@@ -8867,6 +8895,59 @@ mod tests {
                 Diff, Both, Agent, Both, Diff, Both, Agent, Both, Diff, Both, Both, Agent, Both,
                 Agent, Both, Both, Diff
             ]
+        );
+    }
+
+    #[gpui::test]
+    fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
+        cx: &mut TestAppContext,
+    ) {
+        use Shows::{Both, Diff};
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, cx| {
+            shell.root = root.path().to_path_buf();
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let shows = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.diff_column.split.shows)
+        };
+
+        cx.simulate_keystrokes("alt-a");
+        let hidden = shows(cx);
+        cx.simulate_keystrokes("ctrl-alt-c");
+        let resumed = shows(cx);
+        cx.simulate_keystrokes("alt-a");
+        cx.update(|window, cx| shell.update(cx, |shell, cx| shell.leader_shell(window, cx)));
+        let led = shows(cx);
+        cx.simulate_keystrokes("alt-a");
+        cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_more(window, cx)));
+        let menu = shows(cx);
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.more.open = None;
+                shell.toggle_agent(window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let covered = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.overlay = Overlay::Tab(Tab::Orchestrator);
+                shell.toggle_agent(window, cx);
+                (shell.diff_column.split.shows, shell.overlay.covers())
+            })
+        });
+
+        assert_eq!(
+            (hidden, resumed, led, menu, covered),
+            (Diff, Both, Both, Both, (Diff, true))
         );
     }
 
