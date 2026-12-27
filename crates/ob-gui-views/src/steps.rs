@@ -27,6 +27,7 @@ pub fn step_list(steps: &StateSteps) -> StepList {
             .filter_map(|step| {
                 Some(StepRow {
                     label: plain(&step.label),
+                    ci: step.key == "ci",
                     mark: mark(step.state)?,
                     detail: step.reason.as_deref().map(plain),
                     checks: step
@@ -57,7 +58,8 @@ mod tests {
                 {"key": "plan", "label": "plan", "state": "done"},
                 {"key": "baseline", "label": "baseline benchmark", "state": "not-needed", "reason": "none owed"},
                 {"key": "checks", "label": "checks", "state": "failed", "reason": "failing\nlint",
-                 "checks": [{"command": "cargo\nclippy", "passed": false}]}
+                 "checks": [{"command": "cargo\nclippy", "passed": false}]},
+                {"key": "ci", "label": "CI", "state": "pending"}
             ]
         }))
         .expect("steps parse");
@@ -66,7 +68,7 @@ mod tests {
         let rows: Vec<_> = list
             .rows
             .iter()
-            .map(|row| (row.label.as_str(), row.mark, row.detail.as_deref()))
+            .map(|row| (row.label.as_str(), row.ci, row.mark, row.detail.as_deref()))
             .collect();
 
         assert_eq!(
@@ -81,8 +83,9 @@ mod tests {
             (
                 "1/2",
                 vec![
-                    ("plan", StepMark::Done, None),
-                    ("checks", StepMark::Failed, Some("failinglint")),
+                    ("plan", false, StepMark::Done, None),
+                    ("checks", false, StepMark::Failed, Some("failinglint")),
+                    ("CI", true, StepMark::Pending, None),
                 ]
             )
         );
