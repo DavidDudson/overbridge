@@ -100,6 +100,15 @@ pub(crate) fn create(ctx: &Ctx<'_>, armada: &Armada) -> Result<(), Failure> {
     })
 }
 
+/// Make or change the armada `name` under its lock.
+pub(crate) fn upsert<Out>(
+    ctx: &Ctx<'_>,
+    name: &str,
+    change: impl FnOnce(&mut Armada) -> Result<Out, Failure>,
+) -> Result<Out, Failure> {
+    update(ctx, name, change)
+}
+
 /// Change an armada that exists.
 pub(crate) fn change<Out>(
     ctx: &Ctx<'_>,

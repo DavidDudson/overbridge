@@ -354,6 +354,33 @@ fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> 
 }
 
 #[test]
+fn a_loop_gives_a_waiting_items_place_to_the_next() -> Res<()> {
+    let server = Server::start("armada-loop");
+    let world = fixture()?;
+
+    let made = run(
+        &world,
+        &server,
+        &["loop", "app#5", "app#6", "--at-once", "1"],
+    )?;
+    assert_eq!(made.code, 0, "{}", made.err);
+    for _ in 0..2 {
+        let ran = run(&world, &server, &["tick", "loop"])?;
+        assert_eq!(ran.code, 0, "{}", ran.err);
+    }
+    assert_eq!(started(&world), "app 5\n");
+
+    let agents = world.root.join(".overbridge/agent");
+    std::fs::create_dir_all(&agents)?;
+    std::fs::write(agents.join("w-5.json"), r#"{"state":"waiting"}"#)?;
+    let ran = run(&world, &server, &["tick", "loop"])?;
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(started(&world), "app 5\napp 6\n");
+
+    Ok(())
+}
+
+#[test]
 fn the_watch_starts_nothing_while_it_is_off() -> Res<()> {
     let server = Server::start("armada-off");
     let world = fixture()?;

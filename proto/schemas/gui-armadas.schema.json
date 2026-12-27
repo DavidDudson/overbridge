@@ -3,6 +3,15 @@
     "Armada": {
       "description": "One armada, its items in the order it lists them.",
       "properties": {
+        "atOnce": {
+          "description": "Set for the loop queue: the most of its items at once.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "focus": {
           "description": "The key of the item to finish first.",
           "type": [

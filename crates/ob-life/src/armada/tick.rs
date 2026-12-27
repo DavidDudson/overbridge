@@ -291,6 +291,10 @@ fn set_claim_base(
 
 /// The prompt a workspace of `armada` starts with.
 fn prompt(armada: &Armada, item: &Item, base: Option<&Base>) -> String {
+    // loop items are unrelated: each runs as a start of its own would
+    if armada.at_once.is_some() {
+        return format!("/loop-item {}", item.id);
+    }
     let others: Vec<String> = armada
         .items
         .iter()

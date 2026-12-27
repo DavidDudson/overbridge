@@ -21,4 +21,5 @@ paths:
 - Freeze a blocked item's workspace, never remove it. Thaw it only with an inbox message.
 - Keep the `armada` config section root-only: it starts agents unattended.
 - Let a workspace's agent run only `armada ls`, `status` and `blocked`.
+- An armada with `at_once` set is the loop: its items wait on nothing, start with the plain `/loop-item` prompt, and a waiting one holds none of its places. Change what it lists only through `ob_armada::refill`.
 - Keep the armada skill asking the user before `armada create`.
