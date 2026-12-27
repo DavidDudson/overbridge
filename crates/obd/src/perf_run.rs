@@ -145,16 +145,8 @@ impl Inner {
         };
         let text = analytics
             .map_or_else(
-                || ob_history_native::fold_perf(&self.meta, ob_task::counts_of, &tops),
-                |logs| {
-                    ob_history_native::fold_perf_held(
-                        &self.meta,
-                        logs,
-                        &self.parts,
-                        ob_task::counts_of,
-                        &tops,
-                    )
-                },
+                || ob_history_native::fold_perf(&self.meta, &tops),
+                |logs| ob_history_native::fold_perf_held(&self.meta, logs, &self.parts, &tops),
             )
             .map_err(|why| why.0)?;
 
