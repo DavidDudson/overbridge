@@ -8,15 +8,34 @@ pub const LOOP: &str = "loop";
 /// The most items a loop runs at once.
 pub const MOST_AT_ONCE: u32 = 3;
 
+/// Puts back an item whose start finished after a new loop list dropped it.
+pub fn keep_started(armada: &mut Armada, item: &Item) {
+    if armada.at_once.is_some() && armada.item_mut(&item.key()).is_none() {
+        armada.items.push(item.clone());
+    }
+}
+
 /// The loop that starts `items`, `at_once` at a time, carrying over what `held` already started.
-/// Items still pending in `held` are replaced by `items`, and landed ones are forgotten.
+///
+/// Items never started in `held` are replaced by `items`, landed ones are forgotten, and a
+/// stalled one listed again is tried again.
 #[must_use]
 pub fn refill(held: Option<&Armada>, items: &[Item], at_once: u32) -> Armada {
     let started: Vec<Item> = held
         .into_iter()
         .flat_map(|armada| &armada.items)
-        .filter(|item| item.status != Status::Pending && !item.status.landed())
+        .filter(|item| item.status != Status::Pending || item.workspace.is_some())
+        .filter(|item| !item.status.landed())
         .cloned()
+        .map(|mut item| {
+            let key = item.key();
+
+            if item.status == Status::Stalled && items.iter().any(|picked| picked.key() == key) {
+                item.retry();
+            }
+
+            item
+        })
         .collect();
     let fresh = items.iter().enumerate().filter(|(index, item)| {
         let key = item.key();
@@ -67,5 +86,43 @@ mod tests {
             ]
         );
         assert_eq!((found.name.as_str(), found.at_once), ("loop", Some(2)));
+    }
+
+    #[test]
+    fn a_refill_keeps_a_blocked_item_and_retries_a_stalled_one() {
+        let mut held = armada(Mode::Pr, &[("1", &[]), ("2", &[])]);
+        put(&mut held, "2", Status::Stalled);
+        if let Some(item) = held.item_mut("app#1") {
+            item.held = true;
+            item.workspace = Some("ws1".to_owned());
+        }
+        let listed = armada(Mode::Pr, &[("2", &[])]).items;
+
+        let found = refill(Some(&held), &listed, 1);
+
+        let items: Vec<(String, Status, Option<String>)> = found
+            .items
+            .into_iter()
+            .map(|item| (item.key(), item.status, item.workspace))
+            .collect();
+        assert_eq!(
+            items,
+            [
+                ("app#1".to_owned(), Status::Pending, Some("ws1".to_owned())),
+                ("app#2".to_owned(), Status::Pending, None)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_start_dropped_by_a_new_list_is_put_back_once() {
+        let mut held = refill(None, &armada(Mode::Pr, &[("2", &[])]).items, 1);
+        let item = armada(Mode::Pr, &[("1", &[])]).items.remove(0);
+
+        keep_started(&mut held, &item);
+        keep_started(&mut held, &item);
+
+        let keys: Vec<String> = held.items.iter().map(Item::key).collect();
+        assert_eq!(keys, ["app#2", "app#1"]);
     }
 }

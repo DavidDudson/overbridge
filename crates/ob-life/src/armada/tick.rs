@@ -11,8 +11,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use ob_armada::{
-    Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Stacking, Status, observe, plan,
-    start_failed, stuck,
+    Action, Armada, Base, Fact, Item, Limits, Linked, Mode, Stacking, Status, keep_started,
+    observe, plan, start_failed, stuck,
 };
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
@@ -435,6 +435,10 @@ fn start_item(
     let note = Note::done(("armada", "start"), &said).ws(&ws);
     journal(ctx).note(&note.target(&armada.name));
 
+    store::change(ctx, &armada.name, |held| {
+        keep_started(held, item);
+        Ok(())
+    })?;
     record(ctx, &armada.name, &key, |item| {
         item.status = Status::Running;
         item.workspace = Some(ws);

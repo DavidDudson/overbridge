@@ -137,6 +137,24 @@ impl Item {
     pub fn key(&self) -> String {
         format!("{}#{}", self.repo, self.id)
     }
+
+    /// Back to never started, remembering the PR given up on.
+    pub fn retry(&mut self) {
+        self.status = Status::Pending;
+        self.why = None;
+        self.tries = 0;
+        self.retry_at = None;
+        self.told = None;
+        self.given_up = self.pr.take().or(self.given_up);
+        self.workspace = None;
+        self.branch = None;
+        self.tip = None;
+        self.base = None;
+        self.merged_into = None;
+        self.held = false;
+        self.frozen = false;
+        self.waiting = false;
+    }
 }
 
 /// A named list of items.

@@ -491,20 +491,7 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
                 if item.status == Status::Stalled
                     || (item.status == Status::Pending && item.retry_at.is_some()) =>
             {
-                item.status = Status::Pending;
-                item.why = None;
-                item.tries = 0;
-                item.retry_at = None;
-                item.told = None;
-                item.given_up = item.pr.take().or(item.given_up);
-                item.workspace = None;
-                item.branch = None;
-                item.tip = None;
-                item.base = None;
-                item.merged_into = None;
-                item.held = false;
-                item.frozen = false;
-                item.waiting = false;
+                item.retry();
                 item.linked = Linked::Untried;
 
                 Ok(format!("{key} is pending again"))
