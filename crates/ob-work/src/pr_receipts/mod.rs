@@ -23,9 +23,9 @@ use ob_gh::strip_listen_hint;
 use ob_state::StepRecord;
 
 use self::evidence::Folder;
-use self::html::{Pair, data_uri};
-use self::manifest::{Contents, Manifest, copies};
-use self::render::{Evidence, Media, Section, inline_part, markdown, spliced};
+use self::html::Pair;
+use self::manifest::{Contents, Kind, Manifest, copies};
+use self::render::{Compared, Evidence, Media, Section, inline_part, markdown, spliced};
 use crate::audited::{Audit, bound_workspace, fail};
 use crate::gh::claims;
 use crate::pr_target::Refusal;
@@ -35,8 +35,8 @@ use crate::{Exit, Io, Server};
 
 const ARTIFACT: &str = "receipts";
 const INTERACTIVE: &str = "receipts-interactive";
-/// The most image bytes the interactive page embeds.
-const MAX_EMBEDDED: u64 = 8 * 1024 * 1024;
+/// The most image bytes the interactive page embeds: each is written twice as base64, so the page stays near 4 MB.
+const MAX_EMBEDDED: u64 = 3 * 512 * 1024;
 const USAGE: &str = "usage: overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]";
 const INSTALL: &str =
     "the gh-pr-artifact extension is not installed (gh extension install github/gh-pr-artifact)";
@@ -171,8 +171,8 @@ fn json(text: &str) -> Result<Value, Refusal> {
     serde_json::from_str(text).map_err(|_why| Refusal::new("gh printed no JSON"))
 }
 
-/// The published artifact's uploaded Markdown and page URL.
-fn read_back(host: &dyn Host, at: &Target) -> Result<(String, String), Refusal> {
+/// The uploaded document and page URL of the published artifact `name`.
+fn read_back(host: &dyn Host, at: &Target, name: &str) -> Result<(String, String), Refusal> {
     let pr = at.pr.to_string();
     let list = json(&said(
         host.gh(&[
@@ -190,7 +190,7 @@ fn read_back(host: &dyn Host, at: &Target) -> Result<(String, String), Refusal> 
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|row| row.get("name").and_then(Value::as_str) == Some(ARTIFACT))
+        .filter(|row| row.get("name").and_then(Value::as_str) == Some(name))
         .max_by_key(|row| row.get("updatedAt").and_then(Value::as_str))
         .and_then(|row| row.get("number")?.as_u64())
         .ok_or_else(|| Refusal::new("the artifact is not listed yet"))?
@@ -249,13 +249,14 @@ fn gaps(manifest: &Manifest) -> Vec<String> {
         .collect()
 }
 
-/// The before/after pages' images, while they fit in one page.
-fn pairs(sections: &[Section<'_>]) -> Vec<Pair> {
+/// The changed stills that fit in one page, and the titles of those that do not.
+fn pairs<'doc>(sections: &[Section<'doc>]) -> (Vec<Pair<'doc>>, Vec<&'doc str>) {
     let mut embedded = 0_u64;
-
-    sections
+    let mut omitted = Vec::new();
+    let pairs = sections
         .iter()
-        .filter_map(|section| {
+        .enumerate()
+        .filter_map(|(at, section)| {
             let Evidence::Media {
                 before: Some(before),
                 after,
@@ -263,7 +264,8 @@ fn pairs(sections: &[Section<'_>]) -> Vec<Pair> {
             else {
                 return None;
             };
-            if before.video || after.video {
+            // A GIF recording is a moving picture, not a still.
+            if section.kind != Kind::Screenshot {
                 return None;
             }
             let (old, new) = (
@@ -271,15 +273,24 @@ fn pairs(sections: &[Section<'_>]) -> Vec<Pair> {
                 std::fs::read(&after.path).ok()?,
             );
             let size = u64::try_from(old.len().saturating_add(new.len())).ok()?;
-            embedded = embedded.saturating_add(size);
+            let total = embedded.saturating_add(size);
 
-            (embedded <= MAX_EMBEDDED).then(|| Pair {
-                title: section.title.to_owned(),
-                before: data_uri(&old),
-                after: data_uri(&new),
+            if total > MAX_EMBEDDED {
+                omitted.push(section.title);
+                return None;
+            }
+            embedded = total;
+
+            Some(Pair {
+                at,
+                title: section.title,
+                before: old,
+                after: new,
             })
         })
-        .collect()
+        .collect();
+
+    (pairs, omitted)
 }
 
 /// Write `text` to `draft`, publish it as `name` with its attachments, and remove the draft.
@@ -321,6 +332,34 @@ fn upload(
     sent.map(drop)
 }
 
+/// Publish the page that compares the changed stills, when there are any.
+fn publish_diff_page<'doc>(
+    host: &dyn Host,
+    at: &Target,
+    sections: &[Section<'doc>],
+    scratch: &std::path::Path,
+) -> Result<Option<Compared<'doc>>, Refusal> {
+    let (pairs, omitted) = pairs(sections);
+    let url = if pairs.is_empty() {
+        None
+    } else {
+        upload(
+            host,
+            at,
+            (INTERACTIVE, &html::page(&pairs)),
+            &scratch.join("pr-receipts.html"),
+            &["--type", "embedded_html"],
+        )?;
+        Some(read_back(host, at, INTERACTIVE)?.1)
+    };
+
+    Ok((url.is_some() || !omitted.is_empty()).then(|| Compared {
+        url,
+        sections: pairs.iter().map(|pair| pair.at).collect(),
+        omitted,
+    }))
+}
+
 /// Publish the receipts, then show the inline ones in the PR body. `scratch` holds the drafts `gh` reads.
 fn publish(
     host: &dyn Host,
@@ -343,15 +382,18 @@ fn publish(
         .filter(|path| seen.insert(**path))
         .flat_map(|path| ["--attach", path])
         .collect();
+    // First, so the body can link to it. Without it the body shows both pictures instead.
+    let compared = publish_diff_page(host, at, sections, scratch);
+    let page = compared.as_ref().ok().and_then(Option::as_ref);
 
     upload(
         host,
         at,
-        (ARTIFACT, &markdown(sections)),
+        (ARTIFACT, &markdown(sections, page)),
         &scratch.join("pr-receipts.md"),
         &attach,
     )?;
-    let (document, url) = read_back(host, at)?;
+    let (document, url) = read_back(host, at, ARTIFACT)?;
 
     if files.iter().any(|path| document.contains(path)) {
         return Err(Refusal(format!(
@@ -362,22 +404,11 @@ fn publish(
     let inline = inline_part(&document)
         .ok_or_else(|| published("its inline markers are gone".to_owned()))?;
     write_body(host, at, inline).map_err(|Refusal(why)| published(why))?;
-    let pairs = pairs(sections);
-
-    if !pairs.is_empty() {
-        upload(
-            host,
-            at,
-            (INTERACTIVE, &html::page(&pairs)),
-            &scratch.join("pr-receipts.html"),
-            &["--type", "embedded_html"],
-        )
-        .map_err(|Refusal(why)| {
-            published(format!(
-                "its sliders were not, though the PR body was updated: {why}"
-            ))
-        })?;
-    }
+    compared.map_err(|Refusal(why)| {
+        published(format!(
+            "the screenshot diff is not linked, though the PR body was updated: {why}"
+        ))
+    })?;
 
     Ok(url)
 }
@@ -491,7 +522,8 @@ fn check(env: &Env, ws: &str, words: &Words<'_>, now_ms: u64) -> Result<String, 
     let mut said = format!("{count} receipt(s), no gaps");
 
     // The benchmark tables are printed so a PR body written by hand carries the same numbers.
-    if let Some(tables) = inline_part(&markdown(&benchmarks)).filter(|text| !text.is_empty()) {
+    if let Some(tables) = inline_part(&markdown(&benchmarks, None)).filter(|text| !text.is_empty())
+    {
         said = format!("{said}\n\n{tables}");
     }
 

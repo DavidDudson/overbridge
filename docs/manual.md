@@ -1934,6 +1934,11 @@ reason and decision; and each PR's link, state, review decision and checks, as t
 A missing section means nothing was recorded. Bounds: 200 records and 200 MiB in all, the longest untouched going
 first; retained files up to 5 MiB each and 20 MiB a workspace.
 
+### Repos screen
+
+The GUI's Repos screen (F5, or a click on main CI in the status bar) lists the main CI the status bar holds, for the repos
+workspaces claim: its state, how many checks failed, are running or went unread, the commit and when it was read. A click on a repo opens the run that needs a look.
+
 ### Finished screen
 
 The GUI's Finished screen (F8) lists the removed workspaces that left a record, newest first, each with how it ended and
@@ -2001,7 +2006,7 @@ Four audited commands give an agent the few privileged actions it needs. Each is
 - `overbridge plan page <plan.json> [--check]` checks a plan manifest and writes `plan.html` beside it, for the agent to publish as an artifact. It refuses a `goal`, `architecture` or `pattern` that is empty or too long to skim, and open questions. It also refuses a `ui` change with no design, an `api` or `db` change with no example, and a `perf` change with no baseline of at least three runs. The manifest's files must sit in the workspace or its scratch folder.
 - `overbridge pr receipts <repo> <manifest.json> [--pr n] [--check]` checks the evidence a PR owes and publishes it. The manifest lists entries of kind `screenshot`, `recording`, `perf`, `transcript` or `diagram` ([format](../plugin/skills/ship-pr/receipts.md)).
   - It is refused while an entry has no evidence, an entry marked `changed` has no `before`, a benchmark has under three runs a side, misses a target or improves no metric, or a file looks like it holds a credential. `waived` records the user's acceptance of a gap. `--check` only reports.
-  - Publishing writes the `receipts` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), adds `receipts-interactive` (before/after sliders) for still-image pairs, and puts screenshots, recordings and benchmarks in the PR body at the `<!-- receipts -->` marker or over an earlier block.
+  - Publishing writes the `receipts` [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts), adds `receipts-interactive` (side by side, swipe, fade and changed pixels in green) for still-image pairs up to 1.5 MiB in total, links it from the body beside each new still, and puts screenshots, recordings and benchmarks in the PR body at the `<!-- receipts -->` marker or over an earlier block.
   - It needs `pr-artifacts: true` in the repo's config, the [gh-pr-artifact](https://github.com/github/gh-pr-artifact) extension and the Pull Request Artifacts preview on your account.
   - Only files from this workspace or its scratch folder are sent, only to a PR this workspace claims. A review environment is refused.
 - `overbridge pr reply <thread-id> (--body t | --body-file f|-)` and `overbridge pr resolve <thread-id>` answer or resolve a review thread.

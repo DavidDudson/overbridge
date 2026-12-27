@@ -40,7 +40,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 | PR type | Block |
 | --- | --- |
 | `feat` | Receipts |
-| `fix` | `**Cause:**` one line, then `**Before → after:**` the observed behaviour or error text |
+| `fix` | `**Cause:**` one line |
 | `perf` | Receipts |
 | `refactor` | `**Unchanged:**` the behaviour that must stay the same |
 | dependencies | Dependencies block |
