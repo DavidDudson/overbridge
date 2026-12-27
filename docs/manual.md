@@ -1133,7 +1133,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 - `perf.usage-interval-seconds` (60) sets the resource sample interval, `perf.live-export` the export.
 - `overbridge history --by type` groups check time, queue wait, failures, tokens and cost by work type: the linked item's title prefix (`feat(x):`), else a label `perf.work-types` maps (`{ debt: [tech-debt] }`, none built in), else the PR title's prefix, else `unknown`.
 
-The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees, `s` sorts.
+The **Perf** tab (`p`, `overbridge perf`): `v` switches views (dashboard, sessions, usage, machine, commands, denials, errors, procs, queue and call views); `j`/`k`, `g`/`G` move; `w` window, `b` grouping, `r` reload. `overbridge usage [--json]` prints process usage by workspace; in **procs**, red rows are a stray session or a gone workspace, `t` toggles trees.
 
 #### Stats export
 

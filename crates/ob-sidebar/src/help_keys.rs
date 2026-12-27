@@ -105,15 +105,12 @@ const LOCAL_REVIEW: Pairs = &[
 const STATS: Pairs = &[
     ("j/k", "move"),
     ("g/G", "first / last"),
-    ("</>", "column"),
-    ("/", "filter"),
+    ("</>", "column (sessions)"),
     ("v", "view"),
-    ("f", "from"),
-    ("s", "sort"),
-    ("S", "asc/desc"),
+    ("S", "asc/desc (sessions)"),
     ("r", "refresh"),
     ("q", "quit"),
-    ("t", "slow / large threshold / tree (procs)"),
+    ("t", "tree (procs)"),
     ("w", "window"),
     ("b", "group by"),
 ];
