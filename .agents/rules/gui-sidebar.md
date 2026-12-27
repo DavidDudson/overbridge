@@ -24,7 +24,7 @@ paths:
 - Keep a hovered card's group and place until the pointer leaves it, the block folds or the workspace goes.
 - Prune tabs, count waiting agents and find the next one over every card, those in folded blocks too.
 - Colour a usage-limit ring only by the `risk` the sidebar view sends. The rule is `ob_history::runout`, shared with the sidebar pane.
-- Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`).
+- Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`). Fleet starts expanded, and a toggle on the Orchestrator screen does nothing.
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
 - Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
