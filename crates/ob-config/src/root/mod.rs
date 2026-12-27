@@ -459,7 +459,11 @@ mod tests {
     #[test]
     fn only_the_next_major_drops_the_logs_block() {
         for (next_major, want) in [(false, true), (true, false)] {
-            assert_eq!(root_keys(next_major).contains(&"logs"), want, "{next_major}");
+            assert_eq!(
+                root_keys(next_major).contains(&"logs"),
+                want,
+                "{next_major}"
+            );
         }
     }
 }

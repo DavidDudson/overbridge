@@ -64,7 +64,11 @@ mod tests {
         for (next_major, want) in [(false, 0), (true, 2)] {
             let mut pred = Problems::new(false);
             pred.next_major = next_major;
-            browser(&mut pred, raw.as_object().expect("a mapping"), &mut json!({}));
+            browser(
+                &mut pred,
+                raw.as_object().expect("a mapping"),
+                &mut json!({}),
+            );
 
             assert_eq!(pred.list.len(), want, "next_major {next_major}");
         }

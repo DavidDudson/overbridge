@@ -11,7 +11,7 @@ pub mod tree;
 pub mod usage;
 mod who;
 
-pub use ob_channel::next_major;
 pub use model::{EnvProc, GroupProc, GroupSample, Proc, ProcInfo};
+pub use ob_channel::next_major;
 pub use read::{ProcCache, ProcFs, Procs};
 pub use who::under_agent;

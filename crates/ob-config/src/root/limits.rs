@@ -363,7 +363,8 @@ mod tests {
 
     #[test]
     fn only_the_next_major_refuses_a_timeout_nothing_reads() {
-        let raw = json!({ "pass-seconds": 5, "job-seconds": 5, "gh-seconds": 5, "query-seconds": 5 });
+        let raw =
+            json!({ "pass-seconds": 5, "job-seconds": 5, "gh-seconds": 5, "query-seconds": 5 });
 
         for (next_major, want) in [(false, 0), (true, 4)] {
             let mut pred = Problems::new(false);
