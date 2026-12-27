@@ -11,6 +11,7 @@
   <link rel="preload" href="{{ get_url(path='fonts/ibm-plex-sans-400.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ get_url(path='main.css') }}">
   <script src="{{ get_url(path='ui.js') }}"></script>
+  {% block head %}{% endblock %}
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>

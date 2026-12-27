@@ -1,0 +1,4 @@
+<p class="meta">{{ entry.date }}{% if entry.extra.breaking %} <strong class="breaking">Breaking</strong>{% endif %}</p>
+{{ entry.content | safe }}
+{% if entry.extra.media %}{% if entry.extra.media is ending_with(pat=".mp4") or entry.extra.media is ending_with(pat=".webm") %}<video controls muted preload="none" src="{{ get_url(path=entry.extra.media) }}"></video>{% else %}<img src="{{ get_url(path=entry.extra.media) }}" alt="">{% endif %}{% endif %}
+{% if entry.extra.docs %}<p><a href="{{ get_url(path='@/' ~ entry.extra.docs) }}">Read the docs</a></p>{% endif %}
