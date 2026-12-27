@@ -451,6 +451,86 @@ fn a_release_dispatches_the_site_deploy() -> Result<(), String> {
     Ok(())
 }
 
+/// A site root holding one demo whose media is served from `store`, as the `demos` release would.
+fn demo_site(description: &str, video_sha256: &str) -> Result<tempfile::TempDir, String> {
+    let root = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let manifest = format!(
+        "description = \"{description}\"\nvideo = \"a-00000000.mp4\"\nvideo_sha256 = \"{video_sha256}\"\nposter = \"a-00000000.png\"\nposter_sha256 = \"94e8566ddfc123edf115fcbb35a16973409d95e05e3deb7dc4a15a7af325a885\"\n"
+    );
+    for (file, text) in [
+        ("site/demos/a.toml", manifest.as_str()),
+        ("store/a-00000000.mp4", "clip"),
+        ("store/a-00000000.png", "still"),
+    ] {
+        let path = root.path().join(file);
+        fs::create_dir_all(path.parent().ok_or("no parent")?).map_err(|error| error.to_string())?;
+        fs::write(path, text).map_err(|error| error.to_string())?;
+    }
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .arg(root.path())
+        .status()
+        .map_err(|error| error.to_string())?;
+
+    init.success().then_some(root).ok_or_else(|| "git init".to_owned())
+}
+
+fn demo(root: &Path, command: &str, max_bytes: &str) -> Result<(i32, String), String> {
+    let base = format!("file://{}/store", root.display());
+    let env = [
+        ("DEMO_ROOT", root.to_str().ok_or("path")?),
+        ("DEMO_BASE_URL", base.as_str()),
+        ("DEMO_MAX_BYTES", max_bytes),
+    ];
+    let (code, _, err) = run_script("demo.sh", &[Path::new(command)], "", &env)?;
+
+    Ok((code, err))
+}
+
+const CLIP_SHA256: &str = "67905ad3cc2dd52b1f5f6a6d2814de0396618b29b4238b9af5207aeb69936e6d";
+
+#[rstest]
+#[case::verified_media_passes("Says it.", CLIP_SHA256, "100", "")]
+#[case::wrong_hash("Says it.", "00", "100", "does not match the hash")]
+#[case::over_the_limit("Says it.", CLIP_SHA256, "3", "cannot download")]
+#[case::no_description("", CLIP_SHA256, "100", "no text description")]
+fn demo_fetch_takes_only_described_verified_small_media(
+    #[case] description: &str,
+    #[case] video_sha256: &str,
+    #[case] max_bytes: &str,
+    #[case] refusal: &str,
+) -> Result<(), String> {
+    let root = demo_site(description, video_sha256)?;
+    let (code, err) = demo(root.path(), "fetch", max_bytes)?;
+
+    assert_eq!(code, i32::from(!refusal.is_empty()), "{err}");
+    assert!(err.contains(refusal), "{err}");
+    assert_eq!(
+        root.path().join("site/static/demos/a-00000000.mp4").exists(),
+        refusal.is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn demo_check_refuses_media_tracked_by_git() -> Result<(), String> {
+    let root = demo_site("Says it.", CLIP_SHA256)?;
+    fs::write(root.path().join("clip.gif"), "x").map_err(|error| error.to_string())?;
+    let added = Command::new("git")
+        .arg("-C")
+        .arg(root.path())
+        .args(["add", "clip.gif"])
+        .status()
+        .map_err(|error| error.to_string())?;
+    assert!(added.success());
+
+    let (code, err) = demo(root.path(), "check", "100")?;
+
+    assert_eq!(code, 1);
+    assert!(err.contains("media is tracked by git"), "{err}");
+    Ok(())
+}
+
 fn needs(results: &[(&str, &str)]) -> String {
     let entries: Vec<String> = results
         .iter()
