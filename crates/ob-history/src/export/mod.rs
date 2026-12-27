@@ -4,6 +4,7 @@
 //! workspace session, a CTRF report per check run, and the `review`, `stage`, `denial`, `error`, `reviewer`, `usage`, `machine` and `limit`
 //! lines. The format is documented in `docs/stats-export.md`. Pure: the caller reads the history and hands it over.
 
+use ob_table::Outcome;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
@@ -11,7 +12,7 @@ use crate::num::{js_str, num, to_i64};
 use crate::pressure::{Span, wait_facts};
 use crate::prices::Prices;
 use crate::reclaims::{self, locale_cmp};
-use crate::record::{Check, Record, WsRecords};
+use crate::record::{Check, CheckReuse, Record, WsRecords};
 use crate::review_report;
 use crate::reviews;
 use crate::series::{self, Series};
@@ -373,6 +374,8 @@ fn ctrf_report(
     };
     extra.insert("command".to_owned(), text(command));
     extra.insert("exit".to_owned(), num(row.exit));
+    let outcome = Outcome::of(to_i64(row.exit), row.killed == Some(true));
+    extra.insert("outcome".to_owned(), text(outcome.name()));
     extra.insert("queue_ms".to_owned(), num(row.queued_ms));
     extra.insert("killed".to_owned(), Value::Bool(row.killed == Some(true)));
     if let Some((depth, cap, gate)) = wait {
@@ -401,10 +404,80 @@ fn ctrf_report(
             extra.insert("nx_daemon".to_owned(), Value::Bool(data));
         }
     }
-    let hours = hex(
-        &format!("{ws}|check|{}|{}|{}", js_str(row.at), row.repo, row.command),
-        32,
-    );
+    envelope(&Report {
+        ws,
+        seed: format!("{ws}|check|{}|{}|{}", js_str(row.at), row.repo, row.command),
+        now,
+        status,
+        start,
+        stop: row.at,
+        name: row.group.as_deref().unwrap_or(&row.command),
+        repo: &row.repo,
+        duration: row.run_ms,
+        queued: row.queued_ms,
+        extra,
+    })
+}
+
+/// A check answered from a store: no command ran, so it counts as neither passed nor failed.
+fn reuse_report(ws: &str, row: &CheckReuse, now: f64, full: bool) -> Value {
+    let outcome = if row.outcome == "replayed" {
+        Outcome::Replayed
+    } else {
+        Outcome::Reused
+    };
+    let command = if full {
+        row.full.as_deref().unwrap_or(&row.command)
+    } else {
+        &row.command
+    };
+    let exit = f64::from(u8::from(outcome == Outcome::Replayed));
+    let extra = Map::from_iter([
+        ("cls".to_owned(), text(&row.cls)),
+        ("command".to_owned(), text(command)),
+        ("exit".to_owned(), num(exit)),
+        ("outcome".to_owned(), text(outcome.name())),
+        ("queue_ms".to_owned(), num(0.0)),
+        ("killed".to_owned(), Value::Bool(false)),
+    ]);
+    envelope(&Report {
+        ws,
+        seed: format!(
+            "{ws}|check-reuse|{}|{}|{}",
+            js_str(row.at),
+            row.repo,
+            row.command
+        ),
+        now,
+        status: "other",
+        start: row.at,
+        stop: row.at,
+        name: row.group.as_deref().unwrap_or(&row.command),
+        repo: &row.repo,
+        duration: 0.0,
+        queued: 0.0,
+        extra,
+    })
+}
+
+/// What one CTRF report holds; `seed` names the call, so its id is the same on every export.
+struct Report<'a> {
+    ws: &'a str,
+    seed: String,
+    now: f64,
+    status: &'a str,
+    start: f64,
+    stop: f64,
+    name: &'a str,
+    repo: &'a str,
+    duration: f64,
+    queued: f64,
+    extra: Map<String, Value>,
+}
+
+fn envelope(report: &Report<'_>) -> Value {
+    let status = report.status;
+    let hours = hex(&report.seed, 32);
     let id = format!(
         "{}-{}-{}-{}-{}",
         hours.get(0..8).unwrap_or_default(),
@@ -417,7 +490,7 @@ fn ctrf_report(
         "reportFormat": "CTRF",
         "specVersion": "0.0.0",
         "reportId": id,
-        "timestamp": iso(now),
+        "timestamp": iso(report.now),
         "generatedBy": "overbridge",
         "results": {
             "tool": {"name": "overbridge check"},
@@ -428,17 +501,17 @@ fn ctrf_report(
                 "pending": 0,
                 "skipped": 0,
                 "other": i32::from(status == "other"),
-                "start": num(start),
-                "stop": num(row.at),
+                "start": num(report.start),
+                "stop": num(report.stop),
             },
             "tests": [{
-                "name": row.group.as_deref().unwrap_or(&row.command),
+                "name": report.name,
                 "status": status,
-                "duration": num(row.run_ms),
-                "suite": row.repo,
-                "extra": Value::Object(extra),
+                "duration": num(report.duration),
+                "suite": report.repo,
+                "extra": Value::Object(report.extra.clone()),
             }],
-            "extra": {"workspace": ws, "repo": row.repo, "queue_ms": num(row.queued_ms)},
+            "extra": {"workspace": report.ws, "repo": report.repo, "queue_ms": num(report.queued)},
         },
     })
 }
@@ -859,6 +932,9 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     for (ws, records) in &windows {
         lines.extend(trace_lines(ws, records, prices));
         for rc in records {
+            if let Record::CheckReuse(hit) = rc {
+                lines.push(reuse_report(ws.ws, hit, input.now, input.full_commands));
+            }
             let Record::Check(ch) = rc else { continue };
             let run_start = ch.at - ch.run_ms;
             let me = runs.iter().position(|string| {

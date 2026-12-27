@@ -267,7 +267,13 @@ pub struct Check {
 #[derive(Debug, Clone, Deserialize)]
 pub struct CheckReuse {
     pub at: f64,
+    #[serde(default)]
+    pub repo: String,
     pub command: String,
+    pub full: Option<String>,
+    pub group: Option<String>,
+    #[serde(default)]
+    pub cls: String,
     /// `reused` (a pass) or `replayed` (a failure).
     pub outcome: String,
 }

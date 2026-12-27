@@ -154,10 +154,10 @@ The working time is not a span: it is `overbridge.turn.working_ms`.
 
 ### CTRF reports
 
-One report per `overbridge check` run in the window: `reportFormat: "CTRF"`, `specVersion` `0.0.0`, a `reportId` derived from the run, `generatedBy: "overbridge"`.
+One report per `overbridge check` run or answered-from-store call in the window: `reportFormat: "CTRF"`, `specVersion` `0.0.0`, a `reportId` derived from the run, `generatedBy: "overbridge"`.
 `results.tool.name` is `overbridge check`. `results.tests` has one test: `name` is the command group (`check`, `lint`), `status` is `passed`,
-`failed` or `other` (a killed run, such as a stop from the @perf check queue view or a timeout, or one the queue gave up on with exit 75, is not a failure of the command), `duration` is the
-run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` plus, on a failed run, `reason` (`compile`, `test`, `lint`, `budget`, `environment`, `empty` for a run that left no output to read, or `unknown`; absent on records from before reasons) and, when the output counted them, `failed_tests`, plus the optional fields under [Added to version 1](#added-to-version-1-all-optional) (`command` is the short command label, or with `--full-commands` the redacted command line).
+`failed` or `other` (`other` is a killed run, such as a stop from the @perf check queue view, one the queue gave up on with exit 75, or a reused or replayed call: none is a result of the command), `duration` is the
+run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, outcome, queue_ms, killed}` (a reused or replayed call has exactly those, with `queue_ms` 0 and `exit` 1 only when replayed; filter on `outcome`, one of `passed`, `failed`, `never-ran`, `timed-out`, `stalled`, `killed`, `missing-tool`, `reused`, `replayed`; a pass rate is `passed` over `passed`, `failed`, `timed-out`, `stalled` and `missing-tool`) plus, on a failed run, `reason` (`compile`, `test`, `lint`, `budget`, `environment`, `empty` for a run that left no output to read, or `unknown`; absent on records from before reasons) and, when the output counted them, `failed_tests`, plus the optional fields under [Added to version 1](#added-to-version-1-all-optional) (`command` is the short command label, or with `--full-commands` the redacted command line).
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
 
 ### Review panels
