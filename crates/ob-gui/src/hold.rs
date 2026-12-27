@@ -107,7 +107,11 @@ pub(crate) fn words(hold: &Hold) -> HoldFace {
         HoldReason::Blocked if hold.gone => face(
             HoldKind::Gone,
             "blocker gone",
-            "What it waited on was removed or closed without merging.",
+            if hold.armada.is_some() {
+                "The armada item it waited on stalled or was lost."
+            } else {
+                "What it waited on was removed or closed without merging."
+            },
             blockers(hold),
             YOU,
         ),

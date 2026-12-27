@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 18] = [
+const WATCHED_DIRS: [&str; 19] = [
     "",
     "agent",
+    "armada",
     "holders",
     "context",
     "diff-panel",
@@ -133,6 +134,9 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
         "decorators" if is_decorator_record(name) => vec!["sidebar".to_owned()],
         "decorators" if name.ends_with("@tickets.json") || name.ends_with(".refresh.json") => {
             vec!["worklist".to_owned()]
+        }
+        "armada" if Path::new(name).extension() == Some("json".as_ref()) => {
+            vec!["sidebar".to_owned()]
         }
         "inbox" if agent_workspace(name).is_some() => vec!["sidebar".to_owned()],
         "outcomes" => agent_workspace(name).map_or_else(Vec::new, |ws| {
@@ -527,6 +531,8 @@ mod tests {
     #[case("", "limits.json", &["sidebar"])]
     #[case("", "main-ci.json", &["sidebar"])]
     #[case("", "reclaim.json", &["sidebar"])]
+    #[case("armada", "night.json", &["sidebar"])]
+    #[case("armada", "night.lock", &[])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("review-held", "ws1.json.tmp", &[])]
     #[case("review-asks", "ws1.json", &["prs:reviews", "held:ws1"])]
