@@ -184,6 +184,7 @@ const fn listing_of(screen: Screen) -> Listing {
         | Screen::Running
         | Screen::Checks
         | Screen::Finished
+        | Screen::Audit
         | Screen::Perf => Listing::Nothing,
     }
 }
@@ -286,6 +287,7 @@ impl Controller {
             | Screen::Running
             | Screen::Checks
             | Screen::Finished
+            | Screen::Audit
             | Screen::Perf => Some(Column::Rail),
         };
         if self.collapsed() {
@@ -303,6 +305,7 @@ impl Controller {
             | Screen::Running
             | Screen::Checks
             | Screen::Finished
+            | Screen::Audit
             | Screen::Perf => None,
         }
     }
@@ -1391,6 +1394,7 @@ mod tests {
             (Screen::Running, None),
             (Screen::Checks, None),
             (Screen::Finished, None),
+            (Screen::Audit, None),
             (Screen::Repos, None),
             (Screen::Perf, None),
         ];

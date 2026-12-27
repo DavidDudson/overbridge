@@ -40,13 +40,15 @@ pub enum Scenario {
     ArmadaBlocked,
     /// An armada whose every item landed.
     ArmadaFinished,
+    /// The Audit screen, open.
+    Audit,
     /// `many`, with each diff's file text, for `just gui-bench`.
     Bench,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -68,6 +70,7 @@ impl Scenario {
         Self::ArmadaRunning,
         Self::ArmadaBlocked,
         Self::ArmadaFinished,
+        Self::Audit,
         Self::Bench,
     ];
 
@@ -96,15 +99,20 @@ impl Scenario {
             Self::ArmadaRunning => "armada-running",
             Self::ArmadaBlocked => "armada-blocked",
             Self::ArmadaFinished => "armada-finished",
+            Self::Audit => "audit",
             Self::Bench => "bench",
         }
     }
 
     #[must_use]
     pub fn opens(self) -> Option<&'static str> {
-        [(Self::Orchestrator, "@root"), (Self::Finished, "@finished")]
-            .into_iter()
-            .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
+        [
+            (Self::Orchestrator, "@root"),
+            (Self::Finished, "@finished"),
+            (Self::Audit, "@audit"),
+        ]
+        .into_iter()
+        .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
     }
 
     #[must_use]
@@ -135,7 +143,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, bench"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, audit, bench"
         );
     }
 }

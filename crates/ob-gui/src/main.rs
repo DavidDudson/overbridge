@@ -16,6 +16,7 @@ mod apps_menu;
 mod apps_menu_view;
 mod armada_view;
 mod armadas;
+mod audit_view;
 mod bench;
 mod card_menu;
 mod check_icon;

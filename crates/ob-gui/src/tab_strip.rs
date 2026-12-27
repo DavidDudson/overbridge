@@ -260,7 +260,7 @@ impl Draw<'_> {
             }))
             .children(self.close(item.closable, &item.title, on_close));
         let selected = self.index == self.active;
-        let padding = if self.tall { space::S16 } else { space::S12 };
+        let padding = space::S12;
         let focus = colour(Token::Focus);
         let group = self.group.clone();
         Tab::new(self.group.clone())

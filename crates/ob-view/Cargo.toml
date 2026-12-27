@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-apps = { path = "../ob-apps" }
+ob-automation = { path = "../ob-automation" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-time = { path = "../ob-time" }
@@ -23,6 +24,7 @@ ob-stacks = { path = "../ob-stacks" }
 ob-section = { path = "../ob-section" }
 ob-state = { path = "../ob-state" }
 ob-task = { path = "../ob-task" }
+ob-units = { path = "../ob-units" }
 ob-turn = { path = "../ob-turn" }
 ob-worklist = { path = "../ob-worklist" }
 percent-encoding.workspace = true

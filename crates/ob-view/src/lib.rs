@@ -5,6 +5,7 @@
 pub mod apps;
 pub mod apps_usage;
 pub mod armadas;
+pub mod automation;
 mod caches;
 mod change;
 pub mod components;

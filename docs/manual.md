@@ -1202,6 +1202,12 @@ GUI F5: main CI of claimed repos. `overbridge ci main [repo] [--logs]` (tool `ma
 
 GUI F8: removed workspaces with their ending, steps, outputs and links.
 
+### Audit screen
+
+The GUI's Audit screen (F10) lists the automation log of every workspace, removed ones included, newest first: what ran,
+what set it off, how it ended and why. Scans that found nothing are one entry with a count. Filter by workspace, action,
+outcome and time. A workspace or PR that still exists is a link. "Load older" reads the next page.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. The **Orchestration** frame lists Orchestrator (`@root`), Work (`@work`), PRs (`@prs`), Requests (`@requests`), Local review (`@local-review`), Perf (`@perf`) and Explore (`@explore`); the **Workspaces** frame lists workspaces.

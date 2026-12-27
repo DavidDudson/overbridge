@@ -11,6 +11,7 @@
       ["F7", "Checks"],
       ["F8", "Finished"],
       ["F9", "Perf"],
+      ["F10", "Audit"],
       ["Ctrl-K", "Command palette"],
       ["?", "Keyboard shortcuts"],
       ["1-9", "Answer the orchestrator's question"],
@@ -261,6 +262,12 @@
     "rows": [
       ["j down", "Move down"],
       ["k up", "Move up"],
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Audit",
+    "rows": [
       ["q", "Close"]
     ]
   },

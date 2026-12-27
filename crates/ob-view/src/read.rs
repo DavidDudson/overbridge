@@ -23,12 +23,15 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    armadas, caches, components, facts, find, finished, held, inbox, progress, proposals, prs,
-    reading, requests, script, state as card, steps, tasks, top, turns, worklist,
+    armadas, automation, caches, components, facts, find, finished, held, inbox, progress,
+    proposals, prs, reading, requests, script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
 const ORCHESTRATOR: &str = "@root";
+
+/// How far back the Audit screen's filter choices look.
+const RECENT_ENTRIES: usize = 500;
 
 const SCRIPT_MAX_BYTES: u64 = 64 * 1024;
 
@@ -384,6 +387,31 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
 }
 
 /// An unreadable record is left out of the list, as any bad row is.
+fn automation_view(
+    meta: &Path,
+    limits: ob_automation::AutomationSection,
+    query: &ob_automation::Query,
+) -> Result<Value, ViewError> {
+    let log = ob_automation::Log::new(meta, limits);
+    let page = log.page(query);
+    let recent = log.page(&ob_automation::Query {
+        limit: Some(RECENT_ENTRIES),
+        ..ob_automation::Query::default()
+    });
+    let live = state_in(meta)?
+        .workspaces
+        .iter()
+        .map(|(name, _)| name.to_owned())
+        .collect();
+
+    model(&automation::automation(automation::Input {
+        entries: page.entries,
+        next: page.next.map(|cursor| cursor.to_string()),
+        recent: recent.entries,
+        live,
+    }))
+}
+
 fn finished_list(meta: &Path) -> Result<Value, ViewError> {
     let records = fs::read_dir(meta.join("outcomes"))
         .into_iter()
@@ -1037,6 +1065,8 @@ pub struct Settings {
     pub working_hours: Option<Value>,
     /// Minutes the local zone is east of UTC; the caller reads it.
     pub offset_min: f64,
+    /// The automation log's limits, which the caller reads from the root.
+    pub automation: ob_automation::AutomationSection,
 }
 
 pub type Tops = BTreeMap<String, Arc<Value>>;
@@ -1057,6 +1087,7 @@ impl Settings {
             holds: Holds::default(),
             working_hours: working_hours(root),
             offset_min: 0.0,
+            automation: ob_automation::AutomationSection::default(),
         }
     }
 }
@@ -1246,6 +1277,12 @@ pub fn view_with(
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("automation", arg) => {
+            let query =
+                automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;
+
+            automation_view(meta, settings.automation, &query)
+        }
         ("finished", None) => finished_list(meta),
         ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),

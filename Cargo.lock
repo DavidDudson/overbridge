@@ -6540,6 +6540,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-apps",
  "ob-armada",
+ "ob-automation",
  "ob-config",
  "ob-fs",
  "ob-history",
@@ -6555,6 +6556,7 @@ dependencies = [
  "ob-testkit",
  "ob-time",
  "ob-turn",
+ "ob-units",
  "ob-worklist",
  "percent-encoding",
  "pretty_assertions",
