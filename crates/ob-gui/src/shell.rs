@@ -26,7 +26,7 @@ use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
     Activity, Card, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
     Theme, Token, key_name,
@@ -3579,6 +3579,20 @@ impl Shell {
         self.open_needed(item, window, cx);
     }
 
+    /// Runs as a frame starts, since every read that changes the list draws one.
+    fn watch_needed(&mut self, cx: &Context<'_, Self>) {
+        let items = self.needed_items();
+        if self.needed.bell.read(&items) {
+            self.needed.timer = Some(bell_timer(cx));
+        }
+    }
+
+    /// False once the flash is over.
+    fn bell_tick(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        cx.notify();
+        self.needed.bell.tick()
+    }
+
     fn needed_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
         let count = self.needed_items().len();
         let shell = cx.entity().downgrade();
@@ -3593,6 +3607,7 @@ impl Shell {
             .child(
                 Button::new("title-needed", count.to_string(), &self.theme)
                     .icon(Lucide::Bell)
+                    .variant(Variant::Bell(self.needed.bell.look()))
                     .on_click(move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
                             shell.needed.open = !shell.needed.open;
@@ -8697,6 +8712,18 @@ fn on_first_frame(options: Options, started: Instant, cx: &App) {
     }
 }
 
+fn bell_timer(cx: &Context<'_, Shell>) -> Task<()> {
+    let half = Duration::from_millis(u64::from(motion::BELL_BLINK_MS));
+    cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor().timer(half).await;
+            if !matches!(this.update(cx, Shell::bell_tick), Ok(true)) {
+                break;
+            }
+        }
+    })
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
@@ -8711,6 +8738,7 @@ impl Render for Shell {
         {
             cx.defer_in(window, Self::focus_tab);
         }
+        self.watch_needed(cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 
@@ -9533,6 +9561,30 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
+        use crate::controls::button::Bell::{Flash, Lit, Quiet};
+        let (shell, cx) = bare_shell(cx);
+        let look = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.needed.bell.look())
+        };
+        let before = look(cx);
+
+        shell.update(cx, |shell, cx| {
+            let waiting = listed(&[("asks", "waiting-for-input")]);
+            shell.take_sidebar(&waiting, cx).expect("reads");
+        });
+        let arrived = look(cx);
+        let ticks = [(); 4].map(|()| {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            look(cx)
+        });
+
+        assert_eq!((before, arrived), (Quiet, Flash));
+        assert_eq!(ticks, [Lit, Flash, Lit, Lit]);
+    }
+
+    #[gpui::test]
     fn alt_space_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
         let (shell, cx) = bare_shell(cx);
         let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
@@ -10299,7 +10351,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        cx.simulate_keystrokes("j j j j j g");
+        cx.simulate_keystrokes("6 j g");
         cx.run_until_parked();
 
         let (open, marked) = shell.update(cx, |shell, _| {
