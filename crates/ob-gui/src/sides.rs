@@ -96,6 +96,16 @@ impl Sides {
         }
     }
 
+    /// The one side left beside a side panel: Claude's, else the one that is not the diff.
+    pub(crate) fn beside_panel(self) -> Side {
+        let not_diff = if self.left == Content::Diff {
+            Side::Right
+        } else {
+            Side::Left
+        };
+        self.side_of(Content::Claude).unwrap_or(not_diff)
+    }
+
     /// Where an editor opened from elsewhere is drawn.
     pub(crate) fn editor_host(self) -> Option<Side> {
         self.side_of(Content::Editor)
@@ -108,12 +118,7 @@ impl Sides {
         if self.editor_host().is_some() {
             return self;
         }
-        let side = if self.left == Content::Diff {
-            Side::Right
-        } else {
-            Side::Left
-        };
-        self.picked(side, Content::Editor)
+        self.picked(self.beside_panel(), Content::Editor)
     }
 }
 
@@ -152,6 +157,19 @@ mod tests {
         ];
         for (from, want) in cases {
             assert_eq!(from.editor_host(), want, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn a_side_panel_keeps_claudes_side_else_one_without_the_diff() {
+        let cases = [
+            (sides(Claude, Diff), Side::Left),
+            (sides(Shell, Claude), Side::Right),
+            (sides(Diff, Shell), Side::Right),
+            (sides(Shell, Diff), Side::Left),
+        ];
+        for (from, want) in cases {
+            assert_eq!(from.beside_panel(), want, "{from:?}");
         }
     }
 

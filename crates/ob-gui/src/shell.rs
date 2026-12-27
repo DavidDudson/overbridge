@@ -61,7 +61,7 @@ use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::{self, Daemon};
-use crate::diff_column::{DiffColumn, Placement};
+use crate::diff_column::{DiffColumn, Placement, Width};
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
@@ -610,7 +610,9 @@ impl Shell {
 
     fn shell_chord(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !split_view::focus_shell_side(self, window, cx) {
-            self.toggle_shell();
+            if split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Claude)) {
+                self.toggle_shell();
+            }
             self.focus_tab(window, cx);
         }
     }
@@ -660,7 +662,7 @@ impl Shell {
         if !stack.contains(&id) {
             stack.push(id);
         }
-        split_view::make_room_for_editor(self, cx);
+        split_view::make_room_for_editor(self, workspace, cx);
         self.focus_tab(window, cx);
         true
     }
@@ -797,7 +799,9 @@ impl Shell {
             return;
         };
         if !split_view::focus_shell_side(self, window, cx) {
-            self.shells.insert(workspace.clone());
+            if split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Claude)) {
+                self.shells.insert(workspace.clone());
+            }
             self.focus_tab(window, cx);
         }
         if let Err(message) = self.terminals.resume_in_shell(&workspace) {
@@ -858,9 +862,12 @@ impl Shell {
 
     fn diff_workspace(&self) -> Option<String> {
         let workspace = self.controller.workspaces().focused()?;
-        (self
-            .diff_column
-            .has_keyboard(workspace, self.diff_column.width())
+        let drawn = split_view::split_sides(self).is_none_or(|sides| sides.shows(Content::Diff))
+            || self.over.peek.state.open(workspace).is_some();
+        ((drawn
+            && self
+                .diff_column
+                .has_keyboard(workspace, self.diff_column.width()))
             || self.full_diff() == Some(workspace))
         .then(|| workspace.to_owned())
     }
@@ -994,6 +1001,8 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
+        self.terminals
+            .show(split_view::sessions_shown(self, &workspace));
         let kinds = split_view::terminals_shown(self, &workspace);
         if kinds.is_empty() {
             return;
@@ -4854,15 +4863,10 @@ impl Shell {
         };
         if self.overlay.is_panel() {
             // The side panel takes the diff's place.
-            let not_diff = match sides.of(Side::Left) {
-                Content::Diff => Side::Right,
-                Content::Claude | Content::Browser | Content::Shell | Content::Editor => Side::Left,
-            };
-            let side = sides.side_of(Content::Claude).unwrap_or(not_diff);
-            return Some(split_view::side_pane(self, &workspace, side, false, cx));
+            let side = sides.beside_panel();
+            return Some(split_view::side_pane(self, &workspace, side, cx));
         }
-        let both = placement == Placement::Column;
-        let pane = split_view::side_pane(self, &workspace, Side::Left, both, cx);
+        let pane = split_view::side_pane(self, &workspace, Side::Left, cx);
         if placement != Placement::Column {
             return Some(pane);
         }
@@ -4872,13 +4876,7 @@ impl Shell {
             .min_h_0()
             .border_l_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(split_view::side_pane(
-                self,
-                &workspace,
-                Side::Right,
-                true,
-                cx,
-            ));
+            .child(split_view::side_pane(self, &workspace, Side::Right, cx));
         let handle = self.split_handle(cx);
         Some(
             div()
@@ -6760,7 +6758,6 @@ impl Shell {
         panel_host::settle_panel_keyboard(self, window, cx);
         // Many paths change the overlay, so the screen is read once a frame, before anything is sized.
         self.sync_top(cx);
-        self.attach_visible_terminal(cx);
         let title = self.controller.workspaces().title();
         if title != self.title {
             window.set_window_title(&title);
@@ -6781,8 +6778,13 @@ impl Shell {
         let above = self.above_pane(sizes, f32::from(viewport.height), cap);
         self.end_split_drag(cx);
         let split = self.diff_column.split;
+        let narrow = self.diff_column.width() == Width::Narrow;
         self.diff_column
             .fit(sizes.with_split(split, f32::from(viewport.width)).diff);
+        if narrow {
+            split_view::host_running_editor(self, cx);
+        }
+        self.attach_visible_terminal(cx);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {

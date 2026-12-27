@@ -165,9 +165,9 @@ impl DiffColumn {
         self.hidden.retain(|ws| listed(ws));
     }
 
-    /// Shows the right-hand column again in every workspace.
-    pub(crate) fn reveal(&mut self) {
-        self.hidden.clear();
+    /// Shows the right-hand column again.
+    pub(crate) fn reveal(&mut self, ws: &str) {
+        self.hidden.remove(ws);
     }
 
     pub(crate) fn focus(&mut self, ws: &str) {
