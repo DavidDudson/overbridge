@@ -41,18 +41,28 @@ pub(super) struct Section<'doc> {
     pub evidence: Evidence<'doc>,
 }
 
+/// The published page that compares the stills in `titles` with their baselines.
+#[derive(Debug)]
+pub(super) struct Compared<'doc> {
+    /// Absent when no still fits on a page.
+    pub url: Option<String>,
+    pub sections: Vec<usize>,
+    /// Titles of changed stills too large for the page.
+    pub omitted: Vec<&'doc str>,
+}
+
 fn media(title: &str, before: Option<&Media>, after: &Media) -> String {
-    let image = |when: &str, path: &str| format!("![{title}{when}]({path})");
+    let image = |which: &str, path: &str| format!("![{title}{which}]({path})");
     let Some(before) = before else {
         return image("", &after.path);
     };
-    let (old, new) = (image(" before", &before.path), image(" after", &after.path));
+    let (old, new) = (image(" baseline", &before.path), image(" new", &after.path));
 
     // GitHub does not play a video inside a table cell.
     if before.video || after.video {
-        format!("Before:\n\n{old}\n\nAfter:\n\n{new}")
+        format!("Baseline:\n\n{old}\n\nNew:\n\n{new}")
     } else {
-        format!("| Before | After |\n| --- | --- |\n| {old} | {new} |")
+        format!("| Baseline | New |\n| --- | --- |\n| {old} | {new} |")
     }
 }
 
@@ -212,21 +222,67 @@ fn section(item: &Section<'_>) -> String {
     format!("**{}**\n\n{body}", item.title)
 }
 
-/// The `receipts` artifact: what the PR body repeats between markers, then the rest.
-pub(super) fn markdown(sections: &[Section<'_>]) -> String {
-    let part = |inline: bool| {
+/// The new picture alone, for the PR body, and the baseline, for the rest of the artifact: the page compares them.
+fn new_and_baseline(item: &Section<'_>) -> Option<(String, String)> {
+    let Evidence::Media {
+        before: Some(before),
+        after,
+    } = &item.evidence
+    else {
+        return None;
+    };
+    let title = item.title;
+
+    Some((
+        format!("**{title}**\n\n{}", media(title, None, after)),
+        format!(
+            "**{title}: baseline**\n\n![{title} baseline]({})",
+            before.path
+        ),
+    ))
+}
+
+/// The `receipts` artifact: what the PR body repeats between markers, then the rest. A still `compared` covers shows
+/// only its new picture in the body.
+pub(super) fn markdown(sections: &[Section<'_>], compared: Option<&Compared<'_>>) -> String {
+    let (shown, baselines): (Vec<_>, Vec<_>) = sections
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.kind.inline())
+        .map(|(at, item)| {
+            compared
+                .filter(|compared| compared.sections.contains(&at))
+                .and_then(|_| new_and_baseline(item))
+                .map_or_else(|| (section(item), None), |(new, old)| (new, Some(old)))
+        })
+        .unzip();
+    let link = compared
+        .and_then(|compared| compared.url.as_deref())
+        .map(|url| format!("[Screenshot diff]({url}): compare with the baseline"));
+    let omitted = compared
+        .filter(|compared| !compared.omitted.is_empty())
+        .map(|compared| {
+            format!(
+                "Too large for the screenshot diff: {}",
+                compared.omitted.join(", ")
+            )
+        });
+    let inline = link
+        .into_iter()
+        .chain(omitted)
+        .chain(shown)
+        .collect::<Vec<_>>();
+    let rest = baselines.into_iter().flatten().chain(
         sections
             .iter()
-            .filter(|item| item.kind.inline() == inline)
-            .map(section)
-            .collect::<Vec<_>>()
-            .join("\n\n")
-    };
+            .filter(|item| !item.kind.inline())
+            .map(section),
+    );
 
     format!(
         "{INLINE_START}\n{}\n{INLINE_END}\n\n{}",
-        part(true),
-        part(false)
+        inline.join("\n\n"),
+        rest.collect::<Vec<_>>().join("\n\n")
     )
     .trim_end()
     .to_owned()

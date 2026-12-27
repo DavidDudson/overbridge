@@ -204,7 +204,7 @@ fn spacing(all: &[Line<'_>], start: usize) -> Vec<String> {
 
 fn block(all: &[Line<'_>], kind: &str) -> Vec<String> {
     let needed: &[&str] = match kind {
-        "fix" => &["**Cause:**", "**Before → after:**"],
+        "fix" => &["**Cause:**"],
         "refactor" => &["**Unchanged:**"],
         _ => &[],
     };
@@ -382,10 +382,7 @@ mod tests {
 
     #[rstest]
     #[case::feat("feat", "\n<!-- receipts -->\n\nCloses #12\n\n🤖 Generated with x\n")]
-    #[case::fix(
-        "fix",
-        "\n**Cause:** a reset\n**Before → after:** jumps; stays\n\nRefs o/r#3\n"
-    )]
+    #[case::fix("fix", "\n**Cause:** a reset\n\nRefs o/r#3\n")]
     #[case::deps(
         "deps",
         "\n<details>\n<summary>Dependencies: added</summary>\n\n### x\n- [ ] y\n\n</details>\n"
