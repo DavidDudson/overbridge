@@ -394,7 +394,6 @@ impl Draw {
             })
     }
 
-    /// The tooltip text is made when the pointer asks for it.
     fn main_item(&self, main: MainCi, on_repo: Option<OnRepo>) -> Stateful<Div> {
         let id = SharedString::from(format!("status-main-{}", main.repo));
         let opens = on_repo.is_none().then_some(Screen::Repos);
@@ -408,6 +407,7 @@ impl Draw {
         self.tipped_lines(item, move || main_tip(&main, epoch_ms()))
     }
 
+    /// The tooltip text is made when the pointer asks for it.
     fn tipped(&self, item: Stateful<Div>, text: impl Fn() -> String + 'static) -> Stateful<Div> {
         let theme = self.theme.clone();
         item.tooltip(move |window, cx| tooltip::hovered(text().into(), theme.clone(), window, cx))

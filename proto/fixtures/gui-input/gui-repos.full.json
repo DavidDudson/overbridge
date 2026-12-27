@@ -42,7 +42,8 @@
         "head": "1234567890abcdef",
         "headline": "chore: bump the toolchain"
       }
-    ]
+    ],
+    "bare": ["docs"]
   },
   "now": 1700000180000
 }

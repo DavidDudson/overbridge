@@ -283,6 +283,9 @@ pub struct MainsIn {
     /// The repos no workspace claims, which the sidebar leaves out.
     #[serde(default)]
     pub others: Vec<MainCi>,
+    /// The repos whose head answered with no check.
+    #[serde(default)]
+    pub bare: Vec<String>,
 }
 
 fn mains_of(raw: Option<&MainsIn>, now: u64) -> Vec<MainCi> {

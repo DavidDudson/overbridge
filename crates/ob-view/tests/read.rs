@@ -558,11 +558,14 @@ fn every_registered_repo_is_listed_and_only_a_fresh_read_passes() -> Res {
 
     assert_eq!(states()?, listed("notRead", "notRead"));
 
-    let read = |at: u64| json!({ "at": at, "others": [{ "repo": "app", "state": "passing" }] });
-    put(&meta, "main-ci.json", &read(u64::MAX))?;
+    let read = |at: u64, bare: &[&str]| json!({ "at": at, "others": [{ "repo": "app", "state": "passing" }], "bare": bare });
+    put(&meta, "main-ci.json", &read(u64::MAX, &[]))?;
+    assert_eq!(states()?, listed("passing", "notRead"));
+
+    put(&meta, "main-ci.json", &read(u64::MAX, &["new"]))?;
     assert_eq!(states()?, listed("passing", "noCi"));
 
-    put(&meta, "main-ci.json", &read(0))?;
+    put(&meta, "main-ci.json", &read(0, &["new"]))?;
     assert_eq!(states()?, listed("notRead", "notRead"));
     Ok(())
 }

@@ -31,6 +31,8 @@ pub fn repos(input: Input) -> Repos {
             .collect()
     });
 
+    let bare = fresh.map_or_else(Vec::new, |read| read.bare.clone());
+
     Repos {
         repos: input
             .registry
@@ -39,8 +41,8 @@ pub fn repos(input: Input) -> Repos {
                 let found = rows.as_ref().map(|rows| rows.get(repo.as_str()).copied());
                 let (state, main) = match (slug, found) {
                     (None, _) => (RepoState::NoGithub, None),
-                    (Some(_), None) => (RepoState::NotRead, None),
-                    (Some(_), Some(None)) => (RepoState::NoCi, None),
+                    (Some(_), Some(None)) if bare.contains(&repo) => (RepoState::NoCi, None),
+                    (Some(_), None | Some(None)) => (RepoState::NotRead, None),
                     (Some(_), Some(Some((main, at)))) => read_of(main, at),
                 };
 
