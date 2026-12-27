@@ -27,6 +27,7 @@ fn kept_files(ws: &str) -> Vec<String> {
         format!("phase/{ws}.json"),
         format!("progress/{ws}.json"),
         format!("review-progress/{ws}.json"),
+        format!("review-asks/{ws}.json"),
         format!("progress/{ws}.stage.json"),
         format!("sidebars/{ws}"),
         format!("workspaces/{ws}.settings.json"),

@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"
+    "reason": "asking about a change is the user's, from the Reviews screen: answer a question with `overbridge review answer`"
   }
 }

@@ -12,6 +12,16 @@ use crate::key::ViewKey;
 use crate::lines::ViewLine;
 use crate::slot::Slot;
 
+/// The call in flight, if any.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Sent {
+    #[default]
+    Nothing,
+    Other,
+    /// Its success clears the ask box.
+    Question,
+}
+
 #[derive(Debug, Default)]
 pub struct HeldPane {
     ws: Option<String>,
@@ -20,7 +30,7 @@ pub struct HeldPane {
     focused: bool,
     stale: bool,
     call: Option<ActionCall>,
-    sent: bool,
+    sent: Sent,
     refused: Option<String>,
     finish: Option<Finish>,
     /// The question being typed.
@@ -76,8 +86,9 @@ impl HeldPane {
     }
 
     pub fn posted(&mut self, result: &Result<String, String>) {
-        if std::mem::take(&mut self.sent) {
-            if result.is_ok() {
+        let sent = std::mem::take(&mut self.sent);
+        if sent != Sent::Nothing {
+            if sent == Sent::Question && result.is_ok() {
                 self.draft = None;
             }
             self.refused = result.as_ref().err().cloned();
@@ -104,7 +115,7 @@ impl HeldPane {
     }
 
     fn toggle(&mut self, all: bool) {
-        if self.sent {
+        if self.sent != Sent::Nothing {
             return;
         }
         let (Some(ws), Some(held)) = (&self.ws, self.held()) else {
@@ -119,7 +130,7 @@ impl HeldPane {
             return;
         };
         self.call = Some(review_toggle_call(ws, &id, keep, &held.at));
-        self.sent = true;
+        self.sent = Sent::Other;
         self.refused = None;
     }
 
@@ -149,6 +160,9 @@ impl HeldPane {
         let Some(draft) = &mut self.draft else {
             return;
         };
+        if self.sent != Sent::Nothing && name != "escape" {
+            return;
+        }
         match name {
             "escape" => self.draft = None,
             "backspace" => {
@@ -158,14 +172,13 @@ impl HeldPane {
                 let question = draft.trim();
                 if let Some(ws) = &self.ws
                     && !question.is_empty()
-                    && !self.sent
                 {
                     let place = self
                         .place
                         .as_ref()
                         .map(|(file, line)| (file.as_str(), *line));
                     self.call = Some(review_ask_call(ws, question, place));
-                    self.sent = true;
+                    self.sent = Sent::Question;
                     self.refused = None;
                 }
             }
@@ -207,7 +220,11 @@ impl HeldPane {
             return KeyOutcome::Consumed;
         }
         let opens = key.modifiers == Modifiers::SHIFT && key.name == "f";
-        if opens && self.finish.is_none() && !self.sent && self.review.model().is_some() {
+        if opens
+            && self.finish.is_none()
+            && self.sent == Sent::Nothing
+            && self.review.model().is_some()
+        {
             let busy = self.ws.as_ref().and_then(|ws| self.in_flight.get(ws));
             self.finish =
                 Some(busy.map_or_else(Finish::default, |sending| Finish::waiting(*sending)));
@@ -491,9 +508,11 @@ mod tests {
         pane.write("backspace", None);
         pane.write("enter", None);
         let call = pane.take_call();
+        pane.write("z", Some("z"));
         pane.posted(&Err("iceboxed".to_owned()));
         let kept = pane.asking();
         pane.write("enter", None);
+        assert_eq!(pane.take_call(), call, "typing waits for the reply");
         pane.posted(&Ok(String::new()));
 
         assert_eq!(
