@@ -296,6 +296,13 @@ esac
 merged='[{"number":5,"state":"closed","merged_at":"2026-01-01T00:00:00Z","head":{"ref":"feat/x"},"html_url":"https://github.com/o/r/pull/5","title":"x"}]'
 case "${2:-}" in
   cleanupmerged*) printf '%s\n' "$merged" > "$root/bin/pulls-feat%2Fx.json" ;;
+  cleanupleft*)
+    head=$(git -C "$root/w1/app" rev-parse HEAD)
+    printf '[{"number":5,"state":"closed","merged_at":"2026-01-01T00:00:00Z","head":{"ref":"feat/x","sha":"%s"},"html_url":"https://github.com/o/r/pull/5","title":"x"}]\n' "$head" > "$root/bin/pulls-feat%2Fx.json"
+    echo late > "$root/w1/app/late.txt"
+    git -C "$root/w1/app" add late.txt
+    git -C "$root/w1/app" -c user.name=t -c user.email=t@example.com -c core.hooksPath=/dev/null commit -q -m "left behind"
+    git -C "$root/w1/app" update-ref refs/remotes/origin/feat/x HEAD ;;
 esac
 case "${2:-}" in
   cleanupdirty*) printf '%s\n' "$merged" > "$root/bin/pulls-feat%2Fx.json"; echo hi > "$root/w1/app/dirty.txt" ;;

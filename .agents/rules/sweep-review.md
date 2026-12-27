@@ -13,11 +13,12 @@ paths:
 
 - Keep the sweep rules pure over injected facts. Change a rule and `proto/fixtures/sweep/cases.json` together by hand. `crates/ob-sweep/tests/golden.rs` replays it.
 - Every removal path skips an orchestration tab (`isOrchestrationTab`), an iceboxed workspace, a review workspace and admin. Add the checks to any new path.
+- The merge sweep removes a `check-wait` iceboxed workspace (worktrees in place) once it would remove it were it not iceboxed. It ignores the icebox in its own pass only and leaves the stored mark, so a removal that does not start keeps the workspace iceboxed.
 - Keep a workspace whose agent is mid-turn with edits this turn. An agent that only watches or tidies up after the merge is reclaimed.
 - Keep a marked workspace whose agent is mid-turn, edits or not: a filing or spike turn edits nothing and is still replying.
 - Mark a workspace `merged` only when its claimed PR and every other layer of its gh-stack merged. A layer with an open or unreadable PR counts as unmerged. Read a layer with no recorded PR by its branch: merged only with a merged PR, no open one, and the local tip, if the branch still exists, inside that PR's head.
 - Open proposals never hold a workspace whose claimed PRs and stack layers all merged; removal deletes them. They hold every other workspace, one merged only from another branch included.
-- Check that each HEAD is its PR head (`mergedClean`) before removing. A squash merge leaves no remote branch, so `hasUnpushed` cannot do it.
+- Check that each HEAD adds nothing to its PR head or the default branch (`leftover_commits`: rebased copies and clean merges add nothing) before removing. A squash merge leaves no remote branch, so `hasUnpushed` cannot do it.
 - Remove through `beginRemoval`, which asks obd (`rm --begin`, the `rm` action) and only moves the tab itself. Record the `CleanupCause` in `removing` and the outcome in `State.cleanups`.
 - Drop `TopCache.merged` and `prsOpen` once a claim moved, so no sweep acts on the PR a workspace was re-bound away from.
 - Treat a failed fact read as keep.

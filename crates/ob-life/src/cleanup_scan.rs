@@ -78,6 +78,8 @@ pub(crate) enum BlockerKind {
     Uncommitted,
     /// Commits on no remote branch and in no merged PR.
     Unpushed,
+    /// Commits neither the claim's merged PR nor the default branch holds.
+    Unmerged,
     Stash,
     /// Files in the workspace folder that overbridge did not generate and no worktree holds.
     StrayFiles,
@@ -90,6 +92,7 @@ impl BlockerKind {
         match self {
             Self::Uncommitted => "uncommitted",
             Self::Unpushed => "unpushed",
+            Self::Unmerged => "unmerged",
             Self::Stash => "stash",
             Self::StrayFiles => "stray-files",
             Self::SessionActive => "session-active",
@@ -140,6 +143,8 @@ pub(crate) struct PrFact {
     pub(crate) url: String,
     /// The item the PR's branch or title names.
     pub(crate) item: Option<String>,
+    /// The PR's head commit.
+    pub(crate) head_sha: Option<String>,
 }
 
 impl PrFact {
@@ -193,8 +198,11 @@ pub(crate) struct RepoFacts {
     pub(crate) dirty: bool,
     /// Commits on HEAD that the default branch does not have.
     pub(crate) ahead: u64,
-    /// HEAD holds commits that are on no remote branch and in no merged PR.
+    /// HEAD holds commits that are on no remote branch and in no merged PR, or that the claim's merged PR and the
+    /// default branch both lack.
     pub(crate) unpushed: bool,
+    /// Those the merged PR and the default branch lack, as `<short sha> <subject>`.
+    pub(crate) leftover: Vec<String>,
     /// Stash entries made on this worktree's branch.
     pub(crate) stashes: usize,
     /// The claim's PR: the recorded one, else the one GitHub has for the claimed branch.
@@ -218,6 +226,9 @@ impl RepoFacts {
         }
         out.insert("ahead".to_owned(), json!(self.ahead));
         out.insert("unpushed".to_owned(), json!(self.unpushed));
+        if !self.leftover.is_empty() {
+            out.insert("leftover".to_owned(), json!(self.leftover));
+        }
         out.insert("task".to_owned(), json!(self.kind == ClaimKind::Task));
         out.insert("stacked".to_owned(), json!(self.stack != StackState::Alone));
         out.insert("stashes".to_owned(), json!(self.stashes));
@@ -448,6 +459,9 @@ pub(crate) fn explain(found: &Finding) -> String {
             BlockerKind::Unpushed => {
                 format!("unpushed commits not in a merged PR ({detail})")
             }
+            BlockerKind::Unmerged => {
+                format!("commits in neither the merged PR nor the default branch ({detail})")
+            }
             BlockerKind::Stash => format!("stash: {detail}"),
             BlockerKind::StrayFiles => format!("stray files: {detail}"),
             BlockerKind::SessionActive => format!("agent live ({detail})"),
@@ -487,7 +501,9 @@ fn repo_blockers(repo: &RepoFacts) -> Vec<Blocker> {
         found.push(here(BlockerKind::Uncommitted, None));
     }
 
-    if repo.unpushed {
+    if !repo.leftover.is_empty() {
+        found.push(here(BlockerKind::Unmerged, Some(repo.leftover.join("; "))));
+    } else if repo.unpushed {
         found.push(here(
             BlockerKind::Unpushed,
             Some(format!("{} ahead of the default branch", repo.ahead)),
@@ -805,6 +821,7 @@ mod tests {
             dirty: false,
             ahead: 3,
             unpushed: false,
+            leftover: Vec::new(),
             stashes: 0,
             pr: pr.map(|state| PrFact {
                 number: 7,
@@ -812,6 +829,7 @@ mod tests {
                 branch: "task/x".to_owned(),
                 url: "u".to_owned(),
                 item: None,
+                head_sha: None,
             }),
             item_prs: Vec::new(),
         }
