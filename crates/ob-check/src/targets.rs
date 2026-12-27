@@ -4,6 +4,8 @@ use ob_shellview::{Invocation, command_invocations, redact_command};
 
 const MAX_TARGETS: usize = 32;
 const MAX_NAME: usize = 120;
+/// The most characters `redact_command` returns.
+const REDACTED_CAP: usize = 500;
 const SKIPPED_PROGRAMS: [&str; 5] = ["cd", "export", "set", "source", "true"];
 const CARGO_VALUE_FLAGS: [&str; 6] = [
     "--color",
@@ -124,6 +126,13 @@ fn lists(args: &[String], flags: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// Whether `word` may be the value of the flag before it.
+fn follows_flag(args: &[String], word: &str) -> bool {
+    args.iter()
+        .zip(args.iter().skip(1))
+        .any(|(before, next)| next == word && before.starts_with('-') && !before.contains('='))
+}
+
 fn nx(args: &[String]) -> (String, Vec<String>) {
     let words = positionals(
         args,
@@ -161,7 +170,13 @@ fn nx(args: &[String]) -> (String, Vec<String>) {
         ),
         task => (
             task.to_owned(),
-            words.get(1).copied().and_then(name).into_iter().collect(),
+            words
+                .get(1)
+                .copied()
+                .filter(|project| !follows_flag(args, project))
+                .and_then(name)
+                .into_iter()
+                .collect(),
         ),
     };
 
@@ -185,15 +200,18 @@ fn of(call: &Invocation) -> (String, Vec<String>) {
     let program = call.program.rsplit('/').next().unwrap_or_default();
 
     if let Some(manager) = call.manager.as_deref().filter(|_| call.is_package_script) {
-        return (format!("{manager} {program}"), Vec::new());
+        // `bun test` is bun's own runner, not the script of that name
+        let runs = if manager == "bun" { "bun run" } else { manager };
+
+        return (format!("{runs} {program}"), Vec::new());
     }
     match program {
         "cargo" => cargo(&call.args),
         "nx" => nx(&call.args),
         "just" | "make" => {
             let recipe = positionals(&call.args, &["-f", "--justfile", "-C", "-j"])
-                .first()
-                .copied()
+                .into_iter()
+                .find(|word| !word.contains('='))
                 .unwrap_or_default();
 
             (format!("{program} {recipe}"), Vec::new())
@@ -212,17 +230,21 @@ fn of(call: &Invocation) -> (String, Vec<String>) {
 /// The tool and targets of the first program `command` runs; none when it has no plain name.
 #[must_use]
 pub(crate) fn targets_of(command: &str) -> Option<Targets> {
-    let call = command_invocations(&redact_command(command))
+    let blanked = redact_command(command);
+    // a command cut at the redaction cap may end in half a name
+    let cut = blanked.chars().count() >= REDACTED_CAP;
+    let call = command_invocations(&blanked)
         .into_iter()
         .find(|call| !SKIPPED_PROGRAMS.contains(&call.program.as_str()))?;
     let (tool, found) = of(&call);
     let tool = tool.trim_end();
     let plain = tool
         .split(' ')
-        .all(|word| name(word).is_some() || word.starts_with("./"));
+        .all(|word| name(word.strip_prefix("./").unwrap_or(word)).is_some());
     let targets = found
         .iter()
         .enumerate()
+        .filter(|_| !cut)
         .filter(|(at, target)| !found.iter().take(*at).any(|seen| seen == *target))
         .map(|(_, target)| target.clone())
         .take(MAX_TARGETS)
@@ -256,6 +278,9 @@ mod tests {
     #[case::changed_base("vitest run --changed origin/main", "vitest", &[])]
     #[case::excluded("pytest --ignore tests/slow.py -k api/users tests/a.py", "pytest", &["tests/a.py"])]
     #[case::no_opaque_values("pytest --password ab/Cd9 tests/a.py", "pytest", &["tests/a.py"])]
+    #[case::nx_flag_value("nx test --testFile a.spec.ts", "nx test", &[])]
+    #[case::bun_script("bun run test", "bun run test", &[])]
+    #[case::recipe_variable("just CI=1 test", "just test", &[])]
     #[case::nx_affected("nx affected -t test --base=origin/main", "nx test", &[])]
     #[case::vitest("vitest run src/a.spec.ts ./b.test.ts:12 -t name --config vite.config.ts", "vitest", &["src/a.spec.ts", "b.test.ts"])]
     #[case::pytest("pytest tests/test_a.py::test_one -k x", "pytest", &["tests/test_a.py"])]
@@ -276,6 +301,16 @@ mod tests {
         };
 
         assert_eq!(targets_of(command), Some(want));
+    }
+
+    #[test]
+    fn a_command_cut_at_the_cap_names_no_target() {
+        let long = format!("cargo test -p a {}", "x ".repeat(300));
+
+        assert_eq!(
+            targets_of(&long).map(|found| found.targets),
+            Some(Vec::new())
+        );
     }
 
     #[test]
