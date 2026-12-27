@@ -432,6 +432,7 @@ mod scan {
     pub(super) struct Scanner {
         seen: Files,
         notes: Notes,
+        folders: artifact_watch::Folders,
         primed: bool,
     }
 
@@ -450,12 +451,14 @@ mod scan {
             let mut keys = if self.primed {
                 let mut keys = keys_of_moved(meta, &self.seen, &now);
                 keys.extend(keys_of_notes(&folders, &self.notes, &noted));
+                keys.extend(artifact_watch::moved(&self.folders, &folders));
                 keys
             } else {
                 Vec::new()
             };
             self.seen = now;
             self.notes = noted;
+            self.folders = folders;
             self.primed = true;
             keys.sort();
             keys.dedup();
@@ -511,22 +514,46 @@ mod linux {
     /// The artifact folders each watch is for.
     type Notes = HashMap<i32, Vec<artifact_watch::Watch>>;
 
-    /// Watch the artifact folders under `meta`'s root as they are now. Adding a folder that is
-    /// already watched gives back its watch.
-    fn follow(meta: &Path, fd: &OwnedFd) -> Notes {
-        let folders = meta.parent().map_or_default(artifact_watch::folders);
+    /// How often a rescan looks again for folders that appeared while it added watches.
+    const SETTLE: usize = 4;
 
+    /// The artifact folders followed now, and what each of their watches is for.
+    struct Followed {
+        folders: artifact_watch::Folders,
+        notes: Notes,
+    }
+
+    fn add_all(fd: &OwnedFd, folders: &artifact_watch::Folders) -> Notes {
         folders
-            .into_iter()
+            .iter()
             .fold(Notes::new(), |mut notes, (dir, watches)| {
-                match add_watch(fd, &dir, CHANGES) {
+                match add_watch(fd, dir, CHANGES) {
                     // two paths may name one folder
-                    Ok(watch) => notes.entry(watch).or_default().extend(watches),
+                    Ok(watch) => notes.entry(watch).or_default().extend(watches.clone()),
                     Err(err) => tracing::debug!("gui watch: cannot watch {}: {err}", dir.display()),
                 }
 
                 notes
             })
+    }
+
+    /// Watch the artifact folders under `meta`'s root as they are now. Adding a folder that is
+    /// already watched gives back its watch.
+    fn follow(meta: &Path, fd: &OwnedFd) -> Followed {
+        let plan = || meta.parent().map_or_default(artifact_watch::folders);
+        let mut folders: artifact_watch::Folders = plan();
+        let mut notes = add_all(fd, &folders);
+
+        for _ in 1..SETTLE {
+            let again = plan();
+            if again == folders {
+                break;
+            }
+            folders = again;
+            notes = add_all(fd, &folders);
+        }
+
+        Followed { folders, notes }
     }
 
     /// Every kind of change to a folder's entries.
@@ -590,6 +617,17 @@ mod linux {
         let mut rescan = false;
 
         while let Ok(event) = reader.next() {
+            // the folder of this watch is gone, and may be back under the same name
+            if event.events().contains(ReadFlags::IGNORED)
+                && let Some(watches) = notes.get(&event.wd())
+            {
+                let gone = watches.iter().filter_map(|watch| match watch {
+                    artifact_watch::Watch::Files(ws) => Some(artifact_watch::keys_of(ws)),
+                    artifact_watch::Watch::Child(_) => None,
+                });
+                batch.add(gone.flatten().collect(), Instant::now());
+                rescan = true;
+            }
             let Some(name) = event.file_name().and_then(|name| name.to_str().ok()) else {
                 continue;
             };
@@ -615,15 +653,19 @@ mod linux {
         };
         let mut batch = KeyBatch::default();
         let mut buf = [MaybeUninit::<u8>::uninit(); 4096];
-        let mut notes = follow(meta, &fd);
+        let mut followed = follow(meta, &fd);
 
         while !stop.load(Ordering::Relaxed) {
             let wait = batch
                 .wait(Instant::now())
                 .map_or(STOP_CHECK, |left| left.min(STOP_CHECK));
 
-            if ready(&fd, wait) && drain(meta, &fd, &mut buf, (&dirs, &notes), &mut batch) {
-                notes = follow(meta, &fd);
+            if ready(&fd, wait) && drain(meta, &fd, &mut buf, (&dirs, &followed.notes), &mut batch)
+            {
+                let now = follow(meta, &fd);
+                let moved = artifact_watch::moved(&followed.folders, &now.folders);
+                batch.add(moved, Instant::now());
+                followed = now;
             }
             for key in batch.take_due(Instant::now()) {
                 publish(&key);
@@ -894,22 +936,18 @@ mod tests {
             }),
         );
 
-        let folder = meta.join("artifacts").join("w1");
-        let mut published = false;
-
+        // the watch runs once a write in the meta dir reports
         for attempt in 0..100 {
-            std::fs::create_dir_all(&folder).expect("folder");
-            std::fs::write(folder.join(format!("{attempt}~plan-a.md")), "# A").expect("write");
-            while let Ok(key) = rx.recv_timeout(Duration::from_millis(100)) {
-                published |= key == "artifacts:w1";
-                if published {
-                    break;
-                }
-            }
-            if published {
+            std::fs::write(meta.join("limits.json"), attempt.to_string()).expect("write");
+            if rx.recv_timeout(Duration::from_millis(100)).is_ok() {
                 break;
             }
         }
+        let folder = meta.join("artifacts").join("w1");
+        std::fs::create_dir_all(&folder).expect("folder");
+        std::fs::write(folder.join("1~plan-a.md"), "# A").expect("write");
+        let published = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(5)).ok())
+            .any(|key| key == "artifacts:w1");
         drop(watch);
 
         assert!(published);

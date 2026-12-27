@@ -3,7 +3,7 @@
 //! The folders are those the artifact scan reads. One that does not exist yet is waited for in its
 //! nearest existing parent.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -63,6 +63,30 @@ pub(crate) fn folders(root: &Path) -> Folders {
     plan(ob_work::artifact_folders(root), &Path::is_dir)
 }
 
+/// The keys of the workspaces whose watched artifact folders came or went between `old` and
+/// `new`: what was written before a folder was watched sends no event.
+pub(crate) fn moved(old: &Folders, new: &Folders) -> Vec<String> {
+    fn files(folders: &Folders) -> BTreeSet<(&Path, &str)> {
+        folders
+            .iter()
+            .flat_map(|(dir, watches)| {
+                watches.iter().filter_map(move |watch| match watch {
+                    Watch::Files(ws) => Some((dir.as_path(), ws.as_str())),
+                    Watch::Child(_) => None,
+                })
+            })
+            .collect()
+    }
+
+    files(old)
+        .symmetric_difference(&files(new))
+        .map(|(_, ws)| *ws)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .flat_map(keys_of)
+        .collect()
+}
+
 fn read_by_the_scan(name: &str) -> bool {
     matches!(name, "aggregate.json" | "plan.json")
         || Path::new(name)
@@ -116,6 +140,23 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_folder_that_comes_or_goes_publishes_its_workspace() {
+        let folder = |dir: &str, watch| (PathBuf::from(dir), vec![watch]);
+        let old = Folders::from([
+            folder("/r/a", Watch::Files("w1".to_owned())),
+            folder("/r/b", Watch::Files("w2".to_owned())),
+        ]);
+        let new = Folders::from([
+            folder("/r/b", Watch::Files("w2".to_owned())),
+            folder("/r/c", Watch::Child("x".into())),
+        ]);
+
+        assert_eq!(moved(&old, &new), ["artifacts:w1", "artifacts"]);
+        assert_eq!(moved(&new, &old), ["artifacts:w1", "artifacts"]);
+        assert_eq!(moved(&old, &old), Vec::<String>::new());
     }
 
     #[rstest]
