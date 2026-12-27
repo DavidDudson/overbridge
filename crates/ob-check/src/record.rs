@@ -10,7 +10,8 @@ use ob_checkq::cgroup::Usage;
 use ob_checkq::ticket::Ticket;
 use ob_fs::FsError;
 use ob_proto::history::{
-    CLASSIFIER, CheckRecord, CheckReuseRecord, CommandClass, HistoryRecord, NxStats, ReuseOutcome,
+    CLASSIFIER, CheckCounts, CheckRecord, CheckReuseRecord, CommandClass, HistoryRecord, NxStats,
+    ReuseOutcome,
 };
 use ob_shellview::js::{is_match, trim, words};
 use ob_shellview::{CheckKind, check_kind, redact_command};
@@ -18,6 +19,8 @@ use regress::Regex;
 use serde_json::{Map, Number, Value};
 
 use crate::reason::Failure;
+
+use crate::targets::targets_of;
 
 /// A history file is cut to its newest half past this many bytes.
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
@@ -245,6 +248,8 @@ pub enum Ended {
         limit_seconds: Option<u64>,
         /// Why it failed; none for a pass, a timeout or a queue give-up.
         failure: Option<Failure>,
+        /// What the tool counted, when its output was kept.
+        counts: Option<Box<CheckCounts>>,
     },
     /// Someone stopped it.
     Killed,
@@ -270,6 +275,10 @@ pub struct Run<'a> {
     /// How it ended.
     pub ended: Ended,
     pub usage: Option<Usage>,
+    /// The worktree's tree when the command started; none when it never ran or git could not say.
+    pub tree: Option<&'a str>,
+    /// The folder of the worktree the command runs in, empty at the root.
+    pub dir: &'a str,
 }
 
 /// `waits` under its record keys; none when nothing waited.
@@ -296,19 +305,22 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
             WaitCause::Overhead
         },
     );
-    let (nx, limit_s, killed, failure) = match &run.ended {
+    let (nx, limit_s, counts, killed, failure) = match &run.ended {
         Ended::Exited {
             nx,
             limit_seconds,
             failure,
+            counts,
         } => (
             nx.as_deref().cloned(),
             limit_seconds.map(Number::from),
+            counts.as_deref().cloned(),
             None,
             failure.clone(),
         ),
-        Ended::Killed => (None, None, Some(true), None),
+        Ended::Killed => (None, None, None, Some(true), None),
     };
+    let found = targets_of(&me.command);
 
     CheckRecord {
         at: u64::try_from(at).unwrap_or(0),
@@ -337,11 +349,19 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
             .and_then(|found| found.failed_tests)
             .map(Number::from),
         reason: failure.map(|found| found.reason),
+        tree: run.tree.map(str::to_owned),
+        dir: (!run.dir.is_empty()).then(|| run.dir.to_owned()),
+        targets: found
+            .as_ref()
+            .filter(|found| !found.targets.is_empty())
+            .map(|found| found.targets.clone()),
+        tool: found.map(|found| found.tool),
+        counts,
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 20] = [
+const RECORD_ORDER: [&str; 25] = [
     "kind",
     "at",
     "repo",
@@ -362,6 +382,11 @@ const RECORD_ORDER: [&str; 20] = [
     "cpuMs",
     "reason",
     "failedTests",
+    "tree",
+    "dir",
+    "tool",
+    "targets",
+    "counts",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {

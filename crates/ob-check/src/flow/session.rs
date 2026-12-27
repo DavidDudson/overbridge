@@ -8,15 +8,21 @@ use super::{
     record_run_time, record_waits, recorded_for, redact_command, refused, shared_jobs, skips_queue,
     supervise, system_clock_ms, usage_report_path, wait_for_start,
 };
+use crate::args::js_relative;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
-use crate::reason::{self, Failure};
+use crate::reason;
 use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
 use ob_checkq::watch::{Outcome as Verdict, outcome_of};
-use ob_proto::history::NxStats;
+use ob_proto::history::{CheckCounts, NxStats};
+use ob_turn::snapshot::{Options, worktree_tree};
+use std::cell::OnceCell;
+
+use crate::counts::counts_of;
+use crate::targets::targets_of;
 
 const DAEMON_ENV: &str = "NX_DAEMON";
 
@@ -81,6 +87,10 @@ struct Session<'a, 'c> {
     file: PathBuf,
     waits: RefCell<queue::Waited>,
     open: Cell<Option<Open>>,
+    /// The worktree's tree when the command started.
+    tree: OnceCell<String>,
+    /// The folder of the worktree the command runs in, empty at the root.
+    rel_dir: String,
 }
 
 /// `Err(None)` is a stop by signal: the ticket is already gone and the run recorded as killed.
@@ -107,6 +117,8 @@ fn queued_with(
         file,
         waits: RefCell::default(),
         open: Cell::new(None),
+        tree: OnceCell::new(),
+        rel_dir: js_relative(&ctx.plan.target.dir, &ctx.plan.inv.cwd),
     };
 
     if let Some(gave_up) = session.wait_turn(queued_at, log)? {
@@ -163,6 +175,8 @@ impl Session<'_, '_> {
                 head_ms: &head_ms,
                 ended: Ended::Killed,
                 usage,
+                tree: self.tree.get().map(String::as_str),
+                dir: &self.rel_dir,
             },
         );
         queue::leave(self.dir, &self.me);
@@ -262,8 +276,11 @@ impl Session<'_, '_> {
                     nx: None,
                     limit_seconds: None,
                     failure: None,
+                    counts: None,
                 },
                 usage: None,
+                tree: None,
+                dir: &self.rel_dir,
             },
         );
         queue::leave(self.dir, &self.me);
@@ -308,7 +325,7 @@ impl Session<'_, '_> {
             stdout_file: self.ctx.stdout_file.map(Path::to_path_buf),
             capture: view || self.ctx.reuse,
             silent: view,
-            keep_output: view,
+            keep_output: view || self.ctx.reuse,
             usage_report: self.usage_report(),
             compiles,
             jobs: shared_jobs(
@@ -388,6 +405,15 @@ impl Session<'_, '_> {
     fn run(&self, log: &mut dyn FnMut(&str)) -> Result<Outcome, Option<Exit>> {
         let plan = self.ctx.plan;
         let shared = &self.watcher.shared;
+        // read before the clock starts, so it is not counted as run time
+        if let Some(tree) = worktree_tree(&plan.target.dir, &Options::default()) {
+            drop(self.tree.set(tree));
+        }
+        if self.watcher.signo() != 0 {
+            self.killed(None, 128_i32.saturating_add(self.watcher.signo()), 0, None);
+
+            return Err(None);
+        }
         let started = system_clock_ms();
         let (spec, limits) = self.spec();
         let held = Ticket {
@@ -460,7 +486,14 @@ impl Session<'_, '_> {
                 None => failure.from_tail(&plan.command),
             }
         });
-        self.record((started, ended), (code, failure), nx, usage);
+        let counts = output.as_deref().and_then(|output| self.counts(output));
+        let ended_how = Ended::Exited {
+            nx,
+            limit_seconds: Some(self.ctx.plan.timeout_seconds),
+            failure,
+            counts,
+        };
+        self.record((started, ended), code, usage, ended_how);
 
         Ok(Outcome {
             code,
@@ -469,13 +502,24 @@ impl Session<'_, '_> {
         })
     }
 
+    /// What the tool counted in the output this run kept.
+    fn counts(&self, output: &str) -> Option<Box<CheckCounts>> {
+        // a full buffer has dropped its start, so its sums would be low
+        if output.len() >= self.ctx.plan.checkq.output.keep_bytes() {
+            return None;
+        }
+        let tool = targets_of(&self.me.command)?.tool;
+
+        counts_of(&tool, output).map(Box::new)
+    }
+
     /// The history record of a finished run, its length in the estimates when it passed, and the ticket gone.
     fn record(
         &self,
         (started, ended): (i64, i64),
-        (code, failure): (i32, Option<Failure>),
-        nx: Option<Box<NxStats>>,
+        code: i32,
         usage: Option<Usage>,
+        ended_how: Ended,
     ) {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let waits_ms = record_waits(&self.waits.borrow().waits_ms);
@@ -490,12 +534,10 @@ impl Session<'_, '_> {
                 exit: i64::from(code),
                 waits_ms: &waits_ms,
                 head_ms: &head_ms,
-                ended: Ended::Exited {
-                    nx,
-                    limit_seconds: Some(plan.timeout_seconds),
-                    failure,
-                },
+                ended: ended_how,
                 usage,
+                tree: self.tree.get().map(String::as_str),
+                dir: &self.rel_dir,
             },
         );
         record_outcome(

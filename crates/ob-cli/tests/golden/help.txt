@@ -21,6 +21,9 @@ Setup
                                         know, e.g. config set defaults.ide zed; put -- before a value
                                         that starts with -
   overbridge app [id [action]]                  list or start|stop|restart|status|log repo apps
+  overbridge browser [open [<url>]|close|status|mcp] [--repo name] [--ws name] [--headless]
+                                        the repo's browser panel
+  overbridge gui [args]                         open the native window
   overbridge widths                             refit tmux tab widths: sidebar 25%, Claude and diff split the rest evenly
   overbridge next                               go to the next tab that needs you: waiting for input, then finished,
                                         then finished with background tasks (tmux binds it to a key)
@@ -36,7 +39,7 @@ Setup
                                                 the header gives files changed and +/- lines; printed once (--toggle flips the view the diff pane and viewer keep)
                                                 (--focused does nothing: it is the default)
   overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
-  overbridge diff pane [--ws name]              the tab's diff column: branch scope in less (q refreshes), turn scope in the live diff viewer; t switches
+  overbridge diff pane [--ws name]              the tab's diff column: the live diff viewer; t switches branch/turn scope, q reloads
   overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
   overbridge diff panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
   overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file changed: it rereads git and jumps to it; [ and ] there step
@@ -113,6 +116,9 @@ Workspaces
   overbridge guard apply <id> | reject <id>
                                         show the diff, confirm, then apply or reject a proposal; user only
   overbridge tab <name> [--prompt text]         open a workspace's tab when it has none, else focus it
+  overbridge inbox ls [--unread] [--json] | wait [--timeout n] [--json] | read [--peek] [--json] [--ws name]
+  overbridge inbox push --category <c> --summary <text> [--body <text>] [--id <id>] [--ws name]
+                                        a workspace's inbox of events for its agent
   overbridge send <name> <text>                 put <text> in a workspace's inbox for its agent to read
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
   overbridge shell <repo> [--ws name] [--dir path] -- <cmd>
@@ -171,6 +177,7 @@ Workspaces
                                         replace its launch settings and persist for up and thaw; no flags reset
                                         them to config.yml's agent-launch. Refuses a mid-turn agent unless
                                         --force. An agent can relaunch only its own workspace
+  overbridge relaunch <name> --keep-launch      the same, keeping its launch settings; takes no launch flags
   overbridge model <name> [<model>|default] [--effort <level>|default] [--fresh] [--force] [--when-idle]
                                         print the model the workspace's agent starts on, or relaunch it on
                                         <model> (default: drop it), keeping its other launch settings. The
@@ -213,6 +220,9 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge release [repo] [--cleanup --reason <why> [--items a,b]]
                                         drop claim, detach worktree in place; --cleanup also marks the workspace
                                         ready for cleanup (same as cleanup mark)
+  overbridge branches prune [--repo name] [--dry-run] [--auto]   delete local branches whose work landed
+  overbridge branches prune --remote [--repo name] [--delete] [--keep <glob>]... [--grace-days n]
+                                        remote branches of merged PRs; a dry run without --delete
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
   overbridge pr receipts <repo> <manifest.json> [--pr <n>] [--check]   check a PR's evidence, publish it as its artifact and body; audited
@@ -243,8 +253,6 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]                      and records each reviewer's findings in the workspace history
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings across all workspaces' panels (default 30 days)
-  overbridge findings taxonomy|ingest|dispose|add|link|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
-                                        (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
   overbridge handoff latest [--list]            the newest handoff and whether each repo still matches it, as JSON
   overbridge handoff new [--reason context|manual]   create a handoff with the State table filled; prints its path
   overbridge handoff picked-up [file]           mark a handoff (default the newest) as read

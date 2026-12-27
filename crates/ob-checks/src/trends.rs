@@ -1,13 +1,19 @@
+use std::collections::BTreeMap;
+
 use ob_history::num::to_f64;
 use ob_proto::gui::Figure;
-use ob_proto::gui::checks::Trends;
+use ob_proto::gui::checks::{Split, Trends};
 use serde_json::Number;
 
 use crate::{RECENT_WINDOW_MS, RecentCheck};
 
 const BUCKETS: u32 = 48;
+/// The groups a split names; the rest are summed into one more.
+const NAMED: usize = 5;
 
-struct Run {
+struct Run<'a> {
+    kind: &'a str,
+    ws: &'a str,
     queued: f64,
     start: f64,
     end: f64,
@@ -15,13 +21,18 @@ struct Run {
     peak: Option<f64>,
 }
 
-fn run_of(found: &RecentCheck) -> Run {
+fn run_of(found: &RecentCheck) -> Run<'_> {
     let record = &found.record;
     let number = |value: &Number| value.as_f64().unwrap_or(0.0);
     let end = to_f64(i64::try_from(record.at).unwrap_or(i64::MAX));
     let start = end - number(&record.run_ms);
 
     Run {
+        kind: match record.cls.as_str() {
+            "" => "other",
+            cls => cls,
+        },
+        ws: &found.ws,
         queued: start - number(&record.queued_ms),
         start,
         end,
@@ -42,10 +53,85 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then(|| sum / f64::from(count))
 }
 
+/// What `run` put into one bucket: cores busy and checks waiting.
+fn parts(run: &Run<'_>, (low, high): (f64, f64)) -> (f64, f64) {
+    let width = high - low;
+    let cpu = run
+        .cpu_ms
+        .filter(|_| overlap(run.start, run.end, (low, high)) > 0.0)
+        .map_or(0.0, |cpu| {
+            cpu * overlap(run.start, run.end, (low, high)) / (run.end - run.start)
+        });
+
+    (
+        cpu / width,
+        overlap(run.queued, run.start, (low, high)) / width,
+    )
+}
+
+/// Groups ordered by the time their checks spent queued or running in the window.
+fn split<'a>(
+    runs: &'a [Run<'a>],
+    buckets: &[(f64, f64)],
+    window: (f64, f64),
+    key: fn(&Run<'a>) -> &'a str,
+) -> Vec<Split> {
+    let groups = runs
+        .iter()
+        .filter(|run| overlap(run.queued, run.end, window) > 0.0)
+        .fold(BTreeMap::<&str, Vec<&Run<'a>>>::new(), |mut groups, run| {
+            groups.entry(key(run)).or_default().push(run);
+            groups
+        });
+    let mut ranked: Vec<(f64, &str, Vec<&Run<'a>>)> = groups
+        .into_iter()
+        .map(|(label, runs)| {
+            let time = runs
+                .iter()
+                .map(|run| overlap(run.queued, run.end, window))
+                .sum();
+
+            (time, label, runs)
+        })
+        .collect();
+    ranked.sort_by(|left, right| right.0.total_cmp(&left.0));
+    let sum = |label: String, members: &[&Run<'a>]| {
+        let (cpu, waiting) = buckets
+            .iter()
+            .map(|bucket| {
+                let (cpu, waiting) = members
+                    .iter()
+                    .map(|run| parts(run, *bucket))
+                    .fold((0.0, 0.0), |all, one| (all.0 + one.0, all.1 + one.1));
+
+                (Figure::from(cpu), Figure::from(waiting))
+            })
+            .unzip();
+
+        Split {
+            label,
+            cpu,
+            waiting,
+        }
+    };
+    let (named, rest) = ranked.split_at(ranked.len().min(NAMED));
+    let tail = (!rest.is_empty()).then(|| {
+        let members: Vec<&Run<'a>> = rest.iter().flat_map(|group| group.2.clone()).collect();
+
+        sum(format!("{} more", rest.len()), &members)
+    });
+
+    named
+        .iter()
+        .map(|(_, label, members)| sum((*label).to_owned(), members))
+        .chain(tail)
+        .collect()
+}
+
 /// `since_ms` 0 means all of history, which starts at the first run queued.
 #[must_use]
 pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trends {
-    let runs: Vec<Run> = found.iter().map(run_of).collect();
+    let runs: Vec<Run<'_>> = found.iter().map(run_of).collect();
     let to = to_f64(now_ms);
     let from = if since_ms > 0 {
         to_f64(since_ms)
@@ -56,13 +142,17 @@ pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trend
             .unwrap_or_else(|| to - to_f64(RECENT_WINDOW_MS))
     };
     let width = ((to - from) / f64::from(BUCKETS)).max(1.0);
-    let series = |value: &dyn Fn((f64, f64)) -> Option<f64>| -> Vec<Option<Figure>> {
-        (0..BUCKETS)
-            .map(|at| {
-                let low = width.mul_add(f64::from(at), from);
+    let buckets: Vec<(f64, f64)> = (0..BUCKETS)
+        .map(|at| {
+            let low = width.mul_add(f64::from(at), from);
 
-                value((low, low + width)).map(Figure::from)
-            })
+            (low, low + width)
+        })
+        .collect();
+    let series = |value: &dyn Fn((f64, f64)) -> Option<f64>| -> Vec<Option<Figure>> {
+        buckets
+            .iter()
+            .map(|bucket| value(*bucket).map(Figure::from))
             .collect()
     };
 
@@ -106,6 +196,8 @@ pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trend
                     .map(|run| run.end - run.start),
             )
         }),
+        by_kind: split(&runs, &buckets, (from, to), |run| run.kind),
+        by_workspace: split(&runs, &buckets, (from, to), |run| run.ws),
     }
 }
 
@@ -163,6 +255,40 @@ mod tests {
                 vec![Some(1.0), Some(0.0), Some(0.0), Some(0.0)],
                 vec![None, Some(1_000.0), Some(2_000.0), None],
             ]
+        );
+    }
+
+    #[test]
+    fn a_split_names_the_five_largest_groups_and_sums_the_rest() {
+        let found: Vec<RecentCheck> = (1..=7_u64)
+            .map(|at| {
+                let mut one = run(1_000 + at * 100, 0, at * 100, Some(at * 1_000), 0);
+                one.ws = format!("ws{at}");
+                one
+            })
+            .collect();
+
+        let got = trends(&found, 1_000, 49_000);
+        let first: Vec<(&str, f64)> = got
+            .by_workspace
+            .iter()
+            .map(|split| (split.label.as_str(), split.cpu[0].get()))
+            .collect();
+
+        assert_eq!(
+            first,
+            [
+                ("ws7", 7.0),
+                ("ws6", 6.0),
+                ("ws5", 5.0),
+                ("ws4", 4.0),
+                ("ws3", 3.0),
+                ("2 more", 3.0),
+            ]
+        );
+        assert_eq!(
+            (got.by_kind[0].label.as_str(), got.by_kind[0].cpu[0].get()),
+            ("test", 28.0)
         );
     }
 

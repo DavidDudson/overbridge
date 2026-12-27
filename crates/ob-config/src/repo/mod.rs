@@ -72,7 +72,9 @@ const PM_KEYS: &[&str] = &[
     "worklist-project",
     "worklist-statuses",
     "worklist-join",
+    "sync",
 ];
+const SYNC_KEYS: &[&str] = &["assign"];
 const WORKLIST_SCOPES: &[&str] = &["assigned", "unassigned", "all"];
 const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
 const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];

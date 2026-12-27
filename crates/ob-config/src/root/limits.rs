@@ -23,6 +23,9 @@ const TIMEOUT_KEYS: &[&str] = &[
     "query-seconds",
 ];
 
+/// The keys something reads, which are all the next major accepts.
+const TIMEOUT_KEYS_NEXT: &[&str] = &["refresh-seconds", "git-seconds"];
+
 const PERF_KEYS: &[&str] = &[
     "idle-days",
     "live-export",
@@ -137,7 +140,12 @@ pub(super) fn parse_timeouts(pred: &mut Problems, raw: Option<&Value>) -> Value 
         return default_timeouts();
     };
 
-    pred.unknown_keys(raw, TIMEOUT_KEYS, "timeouts");
+    let keys = if pred.next_major {
+        TIMEOUT_KEYS_NEXT
+    } else {
+        TIMEOUT_KEYS
+    };
+    pred.unknown_keys(raw, keys, "timeouts");
     let mut out = default_timeouts();
 
     for kind in ["pass", "job", "refresh", "gh", "git", "query"] {
@@ -346,4 +354,24 @@ pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Problems, parse_timeouts};
+    use serde_json::json;
+
+    #[test]
+    fn only_the_next_major_refuses_a_timeout_nothing_reads() {
+        let raw =
+            json!({ "pass-seconds": 5, "job-seconds": 5, "gh-seconds": 5, "query-seconds": 5 });
+
+        for (next_major, want) in [(false, 0), (true, 4)] {
+            let mut pred = Problems::new(false);
+            pred.next_major = next_major;
+            parse_timeouts(&mut pred, Some(&raw));
+
+            assert_eq!(pred.list.len(), want, "next_major {next_major}");
+        }
+    }
 }

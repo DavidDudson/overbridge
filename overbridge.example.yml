@@ -16,6 +16,7 @@ project-management:
   # worklist-jql: "sprint in openSprints()"   # Jira only: narrows the @work list; default: open sprint or in progress; "" lists all
   # worklist-project: DavidDudson/2      # GitHub only: list this Projects v2 board (owner/number) in @work, not just issues assigned to you
   # worklist-statuses: [Backlog, Ready]  # with worklist-project: Status values to list; default: all but Done
+  # sync: { assign: true }               # GitHub only: assign a claimed open issue to you; default: nothing is written
   # worklist-join: true                  # false: GitHub issues and PRs naming a Jira key are not joined into that ticket; default: true
 
 # GitHub Projects v2 only: maps the board's Status column to the @work list. Needs `gh auth refresh -s read:project`.
@@ -151,13 +152,16 @@ icebox:
   prune: [node_modules, target]
   # idle-days: 14
 
-# The browser panel that takes the diff slot when an app launches. mode: auto opens it when an app is ready, manual
-# (the default) only on `overbridge browser open`, off never. A hidden browser closes after idle-close-minutes
-# (default 10, 0 keeps it). profile: workspace (default) keeps one profile per workspace, repo one per repo.
+# The browser panel that takes the diff slot. mode: manual (the default) opens it only on
+# `overbridge browser open`, off never. profile: workspace (default) keeps one profile per workspace, repo one per repo.
 # browser:
 #   mode: manual
-#   idle-close-minutes: 10
 #   profile: workspace
+
+# PR stack rules (see docs/config-sections-reference.md). Also settable in the root config.yml.
+# stack:
+#   style: gh-stack          # gh-stack | branch | none
+#   max-depth: 4             # 0 is unlimited
 
 # Agent commits skip the repo's pre-commit hook when something replaces it, and that replacement runs over the
 # branch's changes before each agent push (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged

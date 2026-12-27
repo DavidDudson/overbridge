@@ -371,7 +371,7 @@ pub fn render_procs(
     let cpu: f64 = groups.iter().map(|group| group.cpu_percent).sum();
     let rss: f64 = groups.iter().map(|group| group.rss_kb).sum();
     let legend = format!(
-        "j/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree {}",
+        "j/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree {}",
         if state.tree { "off" } else { "on" }
     );
     let title = sort_title(frame.sort, &PROC_COLUMNS);

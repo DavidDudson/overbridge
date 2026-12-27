@@ -163,6 +163,7 @@
   "SourceNote": ["items", "lines"],
   "Span": ["len", "start"],
   "SpawnSpec": ["argv", "cwd", "env"],
+  "Split": ["cpu", "label", "waiting"],
   "StateBarCell": ["color", "glyph"],
   "StateCard": ["chips", "headline", "pending"],
   "StateLine": ["class", "color", "glyph", "key", "text"],

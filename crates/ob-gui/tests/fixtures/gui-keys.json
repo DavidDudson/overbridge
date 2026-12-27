@@ -245,6 +245,7 @@
       ["S", "Flip the sort"],
       ["r", "Refresh"],
       ["w", "Next time window"],
+      ["b", "Split the graphs by kind or workspace"],
       ["/", "Next filter"],
       ["t", "Next filter threshold"],
       ["K", "Move a waiting check up"],
