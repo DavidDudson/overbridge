@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use hyper::header::{ACCEPT, CONTENT_TYPE};
 use hyper::{HeaderMap, Response};
 use ob_action::{
-    DiffHost, DiffView, EditedFile, Edits, Failure, Git as _, HeldMark, Scope, SystemGit, Tier,
+    DiffHost, DiffView, EditedFile, Edits, Failure, FindingSeverity, Git as _, HeldMark, Scope,
+    SystemGit,
 };
 use ob_cli::Env;
 use ob_cli::diff_settings::settings_for;
@@ -286,9 +287,9 @@ fn held_marks(root: &Path, ws: &str) -> Vec<HeldMark> {
             file: found.file,
             line: usize::try_from(found.line).unwrap_or(0),
             severity: match found.severity {
-                Severity::ChangeRequested => Tier::ChangeRequested,
-                Severity::Nit => Tier::Nit,
-                Severity::Future => Tier::Future,
+                Severity::ChangeRequested => FindingSeverity::ChangeRequested,
+                Severity::Nit => FindingSeverity::Nit,
+                Severity::Future => FindingSeverity::Future,
             },
             keep: found.keep,
             stale,
@@ -474,7 +475,7 @@ mod tests {
                 repo: "app".to_owned(),
                 file: "a.rs".to_owned(),
                 line: 3,
-                severity: Tier::Nit,
+                severity: FindingSeverity::Nit,
                 keep: true,
                 stale: true,
                 summary: "s".to_owned(),
@@ -656,7 +657,7 @@ mod tests {
             .with_lists(lists)
             .view("w", Scope::Branch, None)
             .expect("view");
-        let diff: ob_proto::gui::Diff =
+        let diff: DiffView =
             serde_json::from_value(serde_json::to_value(view).expect("json")).expect("wire");
 
         assert_eq!(

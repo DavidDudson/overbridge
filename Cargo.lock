@@ -5088,7 +5088,6 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-proto",
  "pretty_assertions",
- "rkyv",
  "rstest",
  "serde",
  "serde_json",

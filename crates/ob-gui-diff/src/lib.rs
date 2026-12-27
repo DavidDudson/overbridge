@@ -25,7 +25,7 @@ pub use focus::{FileFocus, reasons, safe_to_skip};
 pub use items::item_label;
 pub use list::{ListRow, PrHead, RepoSection, head_parts, list_rows, repo_of};
 pub use marks::{Mark, gutter, minimap};
-pub use ob_action::{HeldMark, HunkIndex, Tier};
+pub use ob_action::{FindingSeverity, HeldMark, HunkIndex};
 pub use patch::{PatchAction, PatchRefusal, hunk_patch};
 pub use review::{
     Chunk, ChunkKind, ChunkNote, Outbound, ReviewList, SHIP_PROMPT, ThawError, change_request,

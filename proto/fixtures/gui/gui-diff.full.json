@@ -17,5 +17,13 @@
       "diff": "",
       "error": "fatal: not a git repository"
     }
-  ]
+  ],
+  "turn": { "at": 2000, "latest": false, "clock": "10:15", "older": 1000, "newer": 3000 },
+  "note": "Nothing changed in this turn",
+  "held": [
+    { "repo": "app", "file": "a.ts", "line": 3, "severity": "change-requested", "keep": true, "stale": true, "summary": "Retry is unbounded" },
+    { "file": "b.ts", "line": 1, "severity": "nit", "keep": false, "summary": "Rename" }
+  ],
+  "risks": [{ "repo": "app", "file": "a.ts", "lines": [1, 4], "why": "auth path" }],
+  "edits": { "seq": 2, "latest": { "repo": "app", "path": "a.ts" }, "recent": [{ "repo": "app", "path": "a.ts" }] }
 }
