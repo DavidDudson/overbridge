@@ -67,6 +67,15 @@ pub(crate) fn is_close_tab(event: &KeyDownEvent) -> bool {
     plain_alt(event) && event.keystroke.key == "x"
 }
 
+pub(crate) fn is_toggle_agent(event: &KeyDownEvent) -> bool {
+    plain_alt(event) && event.keystroke.key == "a"
+}
+
+/// Alt-Z: maximize the side with the keyboard, or restore the split.
+pub(crate) fn is_zoom_side(event: &KeyDownEvent) -> bool {
+    plain_alt(event) && event.keystroke.key == "z"
+}
+
 /// No other modifier, so a wider chord reaches the terminal.
 pub(crate) const fn plain_alt(event: &KeyDownEvent) -> bool {
     let modifiers = &event.keystroke.modifiers;
@@ -131,7 +140,7 @@ const fn chord(key: &'static str, does: &'static str, matches: fn(&KeyDownEvent)
 }
 
 /// Every chord the window takes before a terminal does.
-pub(crate) const CHORDS: [Chord; 21] = [
+pub(crate) const CHORDS: [Chord; 23] = [
     chord("alt-g", "Go to where you are needed", is_next_needed),
     chord("alt-w", "Next waiting workspace", is_next_waiting),
     chord("alt-]", "Next tab", is_next_tab),
@@ -150,6 +159,8 @@ pub(crate) const CHORDS: [Chord; 21] = [
     chord("alt-s", "Agent or shell", is_toggle_shell),
     chord("alt-d", "Diff", is_toggle_diff),
     chord("alt-shift-d", "Full diff", is_full_diff),
+    chord("alt-a", "Agent side", is_toggle_agent),
+    chord("alt-z", "Maximize or restore a side", is_zoom_side),
     chord("alt-e", "Editor", is_open_editor),
     chord("ctrl-alt-c", "Resume in the shell", is_resume),
     chord("alt-i", "Chat composer", is_toggle_composer),

@@ -39,12 +39,14 @@ mod tests {
         let missing = load(root.path());
         save(root.path(), split);
         let saved = load(root.path());
+        std::fs::write(file(root.path()), r#"{"diff":0.5}"#).expect("writes");
+        let before_sides = load(root.path());
         std::fs::write(file(root.path()), "{").expect("writes");
         let bad = load(root.path());
 
         assert_eq!(
-            (missing, saved, bad),
-            (Split::default(), split, Split::default())
+            (missing, saved, before_sides, bad),
+            (Split::default(), split, split, Split::default())
         );
     }
 }

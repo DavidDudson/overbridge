@@ -2296,6 +2296,8 @@ In the window, `z` iceboxes the selected workspace (thaws an iceboxed one) and `
 
 Drag the line between the agent and the diff to set their widths; the agent keeps at least 360 pixels and the diff 320. A double click restores the default. The widths are kept as shares of the window in `<meta>/gui-layout.json`, one layout for every workspace. A window too narrow for both, or 1100 pixels wide or less, shows one side at a time.
 
+Each side's header has a button to maximize it and one to hide it, which with two sides leaves the same thing on screen: the other side alone, with a thin rail where the hidden one was to show it again. Alt-D hides or shows the diff, Alt-A the agent, and Alt-Z maximizes the side with the keyboard or restores both. The choice is one for every workspace and is kept in `<meta>/gui-layout.json`, so it survives a restart. A narrow window leaves it as it was.
+
 Each sidebar pane pings the server (`GET /sweep`, which starts it when it is down) on its first poll and then every `presence.every` (10s), waiting `presence.timeout` (5s) for the answer. Set these in the root `config.yml`'s `sidebar-run: {presence: {...}}` section (reference: `docs/config-sections-reference.md`).
 
 A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards in the Workspaces frame: one

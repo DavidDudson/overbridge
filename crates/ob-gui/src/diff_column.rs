@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::layout::Split;
+use crate::layout::{Shows, Split};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Width {
@@ -20,7 +20,8 @@ pub(crate) struct DiffColumn {
     narrow: bool,
     pub(crate) px: f32,
     pub(crate) split: Split,
-    /// A drag of the divider is not yet saved.
+    saved: Split,
+    /// The divider is being dragged.
     pub(crate) dragging: bool,
     pub(crate) read: Option<String>,
     agent_seen: Option<String>,
@@ -28,7 +29,6 @@ pub(crate) struct DiffColumn {
     loading: Option<String>,
     again: bool,
     full: HashSet<String>,
-    hidden: HashSet<String>,
     focused: Option<String>,
 }
 
@@ -36,6 +36,7 @@ impl DiffColumn {
     pub(crate) fn new(split: Split) -> Self {
         Self {
             split,
+            saved: split,
             ..Self::default()
         }
     }
@@ -51,6 +52,15 @@ impl DiffColumn {
         } else {
             Width::Wide
         }
+    }
+
+    /// True once for each change still to be saved; a drag is saved when it ends.
+    pub(crate) fn unsaved(&mut self) -> bool {
+        let unsaved = !self.dragging && self.split != self.saved;
+        if unsaved {
+            self.saved = self.split;
+        }
+        unsaved
     }
 
     pub(crate) fn stale_after_turn(&self, ws: &str) -> bool {
@@ -97,7 +107,7 @@ impl DiffColumn {
     pub(crate) fn shown(&self, ws: &str, width: Width) -> Placement {
         if self.full.contains(ws) {
             Placement::Full
-        } else if width == Width::Narrow || self.hidden.contains(ws) {
+        } else if width == Width::Narrow || self.split.shows == Shows::Agent {
             Placement::Hidden
         } else {
             Placement::Column
@@ -117,11 +127,11 @@ impl DiffColumn {
             Placement::Full => self.close_full(ws),
             Placement::Hidden if width == Width::Narrow => self.open_full(ws),
             Placement::Hidden => {
-                self.hidden.remove(ws);
+                self.split.shows = Shows::Both;
                 self.focus(ws);
             }
             Placement::Column if self.has_keyboard(ws, width) => {
-                self.hidden.insert(ws.to_owned());
+                self.split.shows = Shows::Agent;
                 self.blur();
             }
             Placement::Column => self.focus(ws),
@@ -140,7 +150,6 @@ impl DiffColumn {
     /// Drops the choices made for every workspace `listed` does not name.
     pub(crate) fn retain(&mut self, listed: impl Fn(&str) -> bool) {
         self.full.retain(|ws| listed(ws));
-        self.hidden.retain(|ws| listed(ws));
     }
 
     pub(crate) fn focus(&mut self, ws: &str) {

@@ -126,6 +126,7 @@ values! {
     SPLIT_DIFF_MIN = 320,
     /// The width of the area that drags the split's divider.
     SPLIT_HANDLE = 6,
+        SPLIT_RAIL = 32,
     DETAIL_PANEL = 300,
     REVIEW_LIST = 560,
     TRACK = 5,

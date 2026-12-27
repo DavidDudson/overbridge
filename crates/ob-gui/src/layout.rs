@@ -21,19 +21,35 @@ const DIFF_FILES: f32 = 372.0;
 impl Layout {
     /// The diff column at the user's split. A narrow window keeps none.
     pub(crate) fn with_split(self, split: Split, width: f32) -> Self {
+        let main = width - self.sidebar;
+        let column = |split_at: f32| match split.shows {
+            Shows::Diff => main - f32::from(size::SPLIT_RAIL),
+            Shows::Both | Shows::Agent => split_at,
+        };
+
         Self {
-            diff: self
-                .diff
-                .and_then(|_| split.diff_width(width - self.sidebar)),
+            diff: self.diff.and_then(|_| split.diff_width(main).map(column)),
             ..self
         }
     }
+}
+
+/// The sides of the main split on screen. Hiding one is maximizing the other.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Shows {
+    #[default]
+    Both,
+    Agent,
+    Diff,
 }
 
 /// The diff's share of the main area. `None` is the default width.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Split {
     diff: Option<f32>,
+    #[serde(default)]
+    pub(crate) shows: Shows,
 }
 
 impl Split {
@@ -41,6 +57,7 @@ impl Split {
     pub(crate) fn dragged(diff: f32, main: f32) -> Self {
         Self {
             diff: within(diff, main).map(|width| width / main),
+            shows: Shows::Both,
         }
     }
 
@@ -218,6 +235,29 @@ mod tests {
         for (dragged, main, want) in cases {
             let width = Split::dragged(dragged, main).diff_width(main);
             assert_eq!((dragged, main, width), (dragged, main, want));
+        }
+    }
+
+    #[test]
+    fn a_diff_alone_fills_the_split_beside_the_rail() {
+        let sizes = layout(1600.0, 900.0, 360, 300, false);
+        let cases = [
+            (Shows::Both, 1600.0, Some(432.0)),
+            (Shows::Agent, 1600.0, Some(432.0)),
+            (Shows::Diff, 1600.0, Some(1208.0)),
+            (Shows::Diff, 900.0, None),
+        ];
+
+        for (shows, width, diff) in cases {
+            let split = Split {
+                shows,
+                ..Split::default()
+            };
+
+            assert_eq!(
+                (shows, width, sizes.with_split(split, width).diff),
+                (shows, width, diff)
+            );
         }
     }
 
