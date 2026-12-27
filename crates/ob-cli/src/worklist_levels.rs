@@ -2,9 +2,8 @@
 
 use std::path::Path;
 
-use ob_fs::{LockPolicy, SystemPace, UpdateError, update_json};
+use ob_fs::{FsError, write_json};
 use ob_proto::gui::LevelMapping;
-use serde_json::{Value, json};
 
 pub const FILE: &str = "level-mapping.json";
 
@@ -19,7 +18,7 @@ pub enum LevelsError {
     #[error("could not save the mapping: {0}")]
     Folder(#[from] std::io::Error),
     #[error("could not save the mapping: {0}")]
-    Save(#[from] UpdateError<std::io::Error>),
+    Save(#[from] FsError),
 }
 
 /// `worklist levels <mapping-json>`: replaces the saved mapping. An empty one restores the built-in rules.
@@ -33,17 +32,7 @@ pub fn run(meta: &Path, args: &[&str]) -> Result<String, LevelsError> {
     let next = serde_json::to_value(serde_json::from_str::<LevelMapping>(text)?)?;
 
     std::fs::create_dir_all(meta)?;
-    update_json(
-        &meta.join(FILE),
-        (&meta.join("state.lock"), LockPolicy::default()),
-        &SystemPace,
-        || json!({}),
-        |held: &mut Value| {
-            *held = next.clone();
-
-            Ok::<(), std::io::Error>(())
-        },
-    )?;
+    write_json(&meta.join(FILE), &next)?;
 
     Ok(String::new())
 }
@@ -76,6 +65,16 @@ mod tests {
             ),
             (Some("epic"), Some(0))
         );
+    }
+
+    #[test]
+    fn saving_replaces_a_file_that_does_not_parse() {
+        let meta = tempfile::tempdir().expect("dir");
+        std::fs::write(meta.path().join(FILE), "{,").expect("broken");
+
+        run(meta.path(), &[r#"{"jira":{"task":["Chore"]}}"#]).expect("saved");
+
+        assert_eq!(read(meta.path()).jira.task, ["Chore"]);
     }
 
     #[test]

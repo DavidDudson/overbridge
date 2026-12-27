@@ -382,17 +382,7 @@ pub fn plan_boards(env: &Env, git: &dyn Git) -> Result<Plan, Fail> {
 /// Reads one board of a plan.
 #[must_use]
 pub fn read_board(ctx: &Ctx<'_>, board: &Board, facts: bool) -> Read {
-    let read = read_source(ctx, &board.0, facts);
-    let mapping = ctx.values.mapping();
-
-    Read {
-        rows: read
-            .rows
-            .into_iter()
-            .map(|row| with_priority(row, &mapping))
-            .collect(),
-        ..read
-    }
+    read_source(ctx, &board.0, facts)
 }
 
 /// `row` with the priority the user listed one of its labels under, when the tracker names none.
@@ -568,8 +558,22 @@ fn scope_of(source: &Source) -> Option<String> {
     scope.map(|scope| scope.name().to_owned())
 }
 
-/// A source that fails adds a note and no rows.
 fn read_source(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
+    let read = read_tracker(ctx, state, facts);
+    let mapping = ctx.values.mapping();
+
+    Read {
+        rows: read
+            .rows
+            .into_iter()
+            .map(|row| with_priority(row, &mapping))
+            .collect(),
+        ..read
+    }
+}
+
+/// A source that fails adds a note and no rows.
+fn read_tracker(ctx: &Ctx<'_>, state: &Source, facts: bool) -> Read {
     let mut unread = None;
     let mut uncounted = None;
     let mut waits = Vec::new();

@@ -193,7 +193,7 @@ fn extend(row: &mut Map<String, Value>, key: &str, more: Vec<Value>) {
 
 /// The fields of a row a ticket takes over only where it has none.
 fn facts_of(row: &Value) -> impl Iterator<Item = (&'static str, Value)> {
-    ["owner", "pr", "subtaskProgress"]
+    ["owner", "pr", "priority", "subtaskProgress"]
         .into_iter()
         .filter_map(|name| Some((name, row.get(name)?.clone())))
 }

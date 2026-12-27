@@ -1292,6 +1292,10 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("url", url);
             Action::SilenceToggle
         }
+        ["worklist", "levels", mapping] => {
+            put("mapping", mapping);
+            Action::LevelMapping
+        }
         ["watch", "toggle", reference] => {
             put("ref", reference);
             Action::WatchToggle

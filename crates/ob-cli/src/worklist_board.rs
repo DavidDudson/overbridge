@@ -566,7 +566,12 @@ fn hierarchy(
         _ if level == "epic" || level == "initiative" || parent_is_initiative => None,
         Some(parent) if parent_is_epic => Some(parent),
         _ => match member(parent, "parent")? {
-            Some(above) if !is_initiative(above, levels)? => Some(above),
+            Some(above)
+                if !is_initiative(above, levels)?
+                    && !matches!(mapped(above, levels)?, Some("task" | "subtask")) =>
+            {
+                Some(above)
+            }
             _ => None,
         },
     }
