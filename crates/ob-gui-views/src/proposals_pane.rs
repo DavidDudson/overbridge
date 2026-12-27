@@ -14,6 +14,7 @@ use crate::key::ViewKey;
 use crate::lines::{Span, ViewLine, error_line, step};
 use crate::proposal_diff::{coloured_lines, diff_lines};
 use crate::proposal_notes::{LineNotes, change_rows, line_names};
+use crate::requests_pane::PaneButton;
 use crate::slot::Slot;
 
 /// The choice and the proposal it was picked for.
@@ -422,10 +423,23 @@ impl ProposalsPane {
         self.scroll = step(self.scroll, delta, len);
     }
 
+    /// Says why when the proposal shown was already sent back.
+    fn sent_back(&mut self) -> bool {
+        let sent_back = self.row().is_some_and(|row| row.status != "pending");
+        if sent_back {
+            self.note = Some(SENT_BACK.to_owned());
+        }
+
+        sent_back
+    }
+
     fn choose(&mut self, verdict: Verdict) {
         self.note = None;
         self.all = None;
-        self.picked = self.pick(verdict);
+        self.picked = None;
+        if !self.sent_back() {
+            self.picked = self.pick(verdict);
+        }
     }
 
     fn choose_all(&mut self) {
@@ -468,14 +482,16 @@ impl ProposalsPane {
         self.note = None;
         self.picked = None;
         self.all = None;
+        if self.sent_back() {
+            return;
+        }
         self.noting = self
             .pick(Verdict::Change(String::new()))
             .map(|picked| (picked, None, String::new()));
     }
 
     fn start_line_note(&mut self) {
-        if self.row().is_some_and(|row| row.status != "pending") {
-            self.note = Some("Already sent back: wait for the revision".to_owned());
+        if self.sent_back() {
             return;
         }
         let at = self.scroll;
@@ -688,6 +704,53 @@ impl ProposalsPane {
         [self.head(), self.body(), self.foot()].concat()
     }
 
+    /// The buttons for what can be done now, each pressing one of this pane's keys. A proposal that is not pending offers none.
+    #[must_use]
+    pub fn buttons(&self) -> Vec<PaneButton> {
+        let button = |label, key| PaneButton { label, key };
+        if self.noting.is_some() {
+            return vec![button("Send", "enter"), button("Cancel", "escape")];
+        }
+        if self.picked.is_some() || self.all.is_some() {
+            return vec![button("Confirm", "y"), button("Cancel", "escape")];
+        }
+        let Some(row) = self.row().filter(|row| row.status == "pending") else {
+            return Vec::new();
+        };
+        let edit = if row.kind == "reply" {
+            "Edit reply"
+        } else {
+            "Edit"
+        };
+
+        [
+            Some(button("Approve", "a")),
+            self.pick_all().map(|_| button("Approve all", "Y")),
+            Some(button("Deny", "d")),
+            Some(button("Request change", "c")),
+            Some(button("Note on line", "n")),
+            Some(button(edit, "e")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    /// Writes a note on the line drawn at `shown` of [`Self::body`].
+    pub fn note_at(&mut self, shown: usize) {
+        if self.noting.is_some() || self.row().is_none_or(|row| row.status != "pending") {
+            return;
+        }
+        let rows = self.text().lines().count();
+        let Some(at) = (0..rows).find(|at| self.shown_at(*at) == shown) else {
+            return;
+        };
+        if line_names(self.text()).get(at).is_some_and(Option::is_some) {
+            self.scroll = at;
+            self.start_line_note();
+        }
+    }
+
     /// Which proposal this is, to keep above the scrolled text.
     #[must_use]
     pub fn head(&self) -> Vec<ViewLine> {
@@ -895,6 +958,8 @@ fn reply_body(diff: &str) -> String {
 const CONTEXT_ABOVE: usize = 3;
 
 const GONE: &str = "The proposal is gone: your text is kept";
+
+const SENT_BACK: &str = "Already sent back: wait for the revision";
 
 const UNDER_AGENT: &str = "An agent runs this window: proposals are for the user";
 
@@ -1281,6 +1346,67 @@ mod tests {
                 &Verdict::Rewrite("Fixed.\nThanks!".to_owned())
             )]
         );
+    }
+
+    #[test]
+    fn a_proposal_sent_back_offers_no_button_and_takes_no_decision() {
+        let mut pane = ProposalsPane::new(false);
+        let mut back = row("ws1", 1, 1);
+        back.status = "changed".to_owned();
+        serve(&mut pane, vec![back]);
+
+        press(&mut pane, &["a", "y", "d", "y", "c"]);
+
+        assert_eq!(
+            (pane.buttons(), pane.take_call().len(), pane.writing()),
+            (Vec::new(), 0, false)
+        );
+    }
+
+    #[test]
+    fn the_buttons_follow_what_can_be_done() {
+        let mut pane = ProposalsPane::new(false);
+        serve(&mut pane, vec![row("ws1", 1, 1)]);
+        let labels = |pane: &ProposalsPane| {
+            pane.buttons()
+                .iter()
+                .map(|button| button.label)
+                .collect::<Vec<_>>()
+        };
+        let offered = labels(&pane);
+        press(&mut pane, &["a"]);
+        let confirming = labels(&pane);
+        press(&mut pane, &["escape", "c"]);
+        let noting = labels(&pane);
+
+        assert_eq!(
+            (offered, confirming, noting),
+            (
+                vec![
+                    "Approve",
+                    "Approve all",
+                    "Deny",
+                    "Request change",
+                    "Note on line",
+                    "Edit"
+                ],
+                vec!["Confirm", "Cancel"],
+                vec!["Send", "Cancel"],
+            )
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_line_of_the_change_writes_a_note_on_it() {
+        let mut pane = ProposalsPane::new(false);
+        serve(&mut pane, vec![row("ws1", 1, 1)]);
+
+        pane.note_at(2);
+        pane.insert("why?");
+        press(&mut pane, &["enter"]);
+
+        let noted = pane.body().get(3).map(ViewLine::text);
+        assert_eq!(noted.as_deref(), Some("  note on line 2: why?"));
     }
 
     #[test]

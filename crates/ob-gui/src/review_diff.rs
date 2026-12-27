@@ -29,14 +29,14 @@ type Read = (
 );
 
 pub(crate) struct DiffJob {
-    ticket: u64,
+    pub(crate) ticket: u64,
     targets: Vec<ReviewTarget>,
     span: Span,
 }
 
 pub(crate) struct ReadDiffs {
-    ticket: u64,
-    reads: Vec<Read>,
+    pub(crate) ticket: u64,
+    pub(crate) reads: Vec<Read>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -463,12 +463,23 @@ impl ReviewDiff {
         self.shown != Shown::Beside
     }
 
-    fn toggle_full(&mut self) {
+    pub(crate) fn toggle_full(&mut self) {
+        if self.writing() {
+            return;
+        }
         self.shown = if self.full() {
             Shown::Beside
         } else {
             Shown::Full
         };
+    }
+
+    pub(crate) const fn toggle_span(&mut self) {
+        self.span = match self.span {
+            Span::SinceApproval => Span::Whole,
+            Span::Whole => Span::SinceApproval,
+        };
+        self.stale = true;
     }
 
     pub(crate) fn set_theme(&mut self, theme: Theme) {
@@ -486,11 +497,7 @@ impl ReviewDiff {
         }
         let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
         if key.modifiers == Modifiers::NONE && key.name == "b" && self.scope().is_some() {
-            self.span = match self.span {
-                Span::SinceApproval => Span::Whole,
-                Span::Whole => Span::SinceApproval,
-            };
-            self.stale = true;
+            self.toggle_span();
             return (true, None);
         }
         if !self.full() {
@@ -583,6 +590,9 @@ impl ReviewDiff {
     pub(crate) fn pick(&mut self, pick: Pick) -> Option<String> {
         if let Some(pane) = &mut self.pane {
             pane.pick(pick);
+        }
+        if !self.full() && self.pane.as_ref().is_some_and(DiffPane::writing) {
+            self.shown = Shown::Full;
         }
         self.take_copy()
     }
@@ -1092,9 +1102,11 @@ mod tests {
             }
             diff.key(&bare("j"));
         }
-        diff.key(&bare("r"));
+        diff.key(&shifted("d"));
+        diff.pick(Pick::Command(ob_gui_diff_gpui::Command::Reply));
         diff.write("o", Some("o"));
-        assert!(diff.writing(), "no reply was opened");
+        diff.toggle_full();
+        assert!(diff.writing(), "the picked reply left the full diff");
         let mut narrowed = one;
         narrowed.since = Some("ab12".to_owned());
 

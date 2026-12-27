@@ -2700,6 +2700,15 @@ impl Shell {
         cx.notify();
     }
 
+    fn press_proposal(&mut self, name: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let key = Key {
+            name: name.to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        self.proposals_key(&key, None, window, cx);
+        cx.notify();
+    }
+
     /// True when the pane used it.
     fn proposals_key(
         &mut self,
@@ -4252,9 +4261,9 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let picker = cx.weak_entity();
-        let on_pick: OnPick = Rc::new(move |pick, _, cx| {
+        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
             picker
-                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, cx))
+                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, window, cx))
                 .unwrap_or_default();
         });
         let status = self.review_diff.status();
@@ -4295,6 +4304,23 @@ impl Shell {
         );
         let files = pane.file_column(&on_pick);
         let body = pane.view_picking(&on_pick);
+        let scope = scope.map(|scope| {
+            Button::new("review-diff-scope", scope, &self.theme)
+                .in_bar()
+                .variant(Variant::Ghost)
+                .on_click(cx.listener(|shell, _, _, cx| {
+                    shell.review_diff.toggle_span();
+                    cx.notify();
+                }))
+        });
+        let full = Button::new("review-diff-full", hint, &self.theme)
+            .in_bar()
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.review_diff.toggle_full();
+                window.focus(&shell.focus, cx);
+                cx.notify();
+            }));
         full_diff::frame(
             &self.theme,
             div()
@@ -4302,7 +4328,7 @@ impl Shell {
                 .flex()
                 .gap(px(f32::from(space::S8)))
                 .children(scope)
-                .child(hint),
+                .child(full),
             full_diff::Column {
                 width: diff_files(width),
                 count,
@@ -4312,10 +4338,11 @@ impl Shell {
         )
     }
 
-    fn pick_in_review_diff(&mut self, pick: Pick, cx: &mut Context<'_, Self>) {
+    fn pick_in_review_diff(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(text) = self.review_diff.pick(pick) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+        self.ask_thread_write(window, cx);
         cx.notify();
     }
 
@@ -5297,7 +5324,7 @@ impl Shell {
     }
 
     /// The proposal's head and question stay put around its scrolled text.
-    fn proposal_panel(&mut self) -> AnyElement {
+    fn proposal_panel(&mut self, cx: &Context<'_, Self>) -> AnyElement {
         self.panel.show(self.proposals.body());
         let at = (
             "Proposals",
@@ -5313,9 +5340,24 @@ impl Shell {
         }
         let rows = Rc::clone(&self.panel.text);
         let theme = self.theme.clone();
+        let buttons = self.proposals.buttons();
+        let notable = buttons.iter().any(|button| button.key == "n");
+        let shell = cx.entity().downgrade();
         let text = list(self.panel.proposal.clone(), move |index, _, _| {
-            rows.get(index)
-                .map_or_else(div, |row| lines_view::wrapped_row(row, &theme).w_full())
+            let row = rows
+                .get(index)
+                .map_or_else(div, |row| lines_view::wrapped_row(row, &theme).w_full());
+            if !notable {
+                return row.into_any_element();
+            }
+            let shell = shell.clone();
+            div()
+                .id(("proposal-line", index))
+                .debug_selector(move || format!("proposal-line-{index}"))
+                .w_full()
+                .child(row)
+                .clickable(&theme)
+                .on_click(move |_, _, cx| note_line(&shell, index, cx))
                 .into_any_element()
         });
 
@@ -5325,6 +5367,11 @@ impl Shell {
             self.panel.said.clone_from(&said);
         }
 
+        let on_press = proposal_presses(cx.entity().downgrade());
+        let bar = (!buttons.is_empty()).then(|| {
+            requests_view::button_bar("proposal-button", &buttons, &self.theme, &on_press)
+                .p(px(f32::from(size::DRAWER_PAD)))
+        });
         let head = self.proposals.head();
         let shown: String = head.iter().take(2).map(ViewLine::text).collect();
 
@@ -5354,6 +5401,7 @@ impl Shell {
                     .track_scroll(&self.panel.foot)
                     .child(lines_view::wrapped_block(&said, &self.theme)),
             )
+            .children(bar)
             .into_any_element()
     }
 
@@ -5372,7 +5420,7 @@ impl Shell {
                     requests_view::panel(&sections, &self.theme, &self.panel.handle, &on_press);
                 ("Requests", content)
             }
-            Overlay::Proposals => ("Proposals", self.proposal_panel()),
+            Overlay::Proposals => ("Proposals", self.proposal_panel(cx)),
             Overlay::None | Overlay::Review | Overlay::Composer | Overlay::Tab(_) => return None,
         };
 
@@ -8973,6 +9021,23 @@ fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
     })
 }
 
+fn note_line(shell: &WeakEntity<Shell>, shown: usize, cx: &mut App) {
+    shell
+        .update(cx, |shell, cx| {
+            shell.proposals.note_at(shown);
+            cx.notify();
+        })
+        .unwrap_or_default();
+}
+
+fn proposal_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
+    Rc::new(move |name, window, cx| {
+        shell
+            .update(cx, |shell, cx| shell.press_proposal(name, window, cx))
+            .unwrap_or_default();
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
@@ -9628,6 +9693,71 @@ mod tests {
         let pane = cx.debug_bounds("orchestrator-pane").expect("the pane");
         let window_width = cx.update(|window, _| window.viewport_size().width);
         assert_eq!(pane.right(), window_width);
+    }
+
+    #[gpui::test]
+    fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let target = ob_gui_views::ReviewTarget {
+            repo: "acme/api".to_owned(),
+            number: 1,
+            order: Some(1),
+            ci: None,
+            updated: String::new(),
+            since: None,
+        };
+        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
+        let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
+        let said = include_str!("../../../proto/fixtures/gui/gui-pr-threads.full.json")
+            .replace("src/app.ts", "a.rs")
+            .replace("\"line\": 12", "\"line\": 1")
+            .replace("\"resolved\": true", "\"resolved\": false");
+
+        shell.update_in(cx, |shell, window, cx| {
+            let job = shell
+                .review_diff
+                .want(vec![target.clone()])
+                .expect("a read");
+            let read = (
+                target,
+                serde_json::from_value(view).map_err(|error| error.to_string()),
+                Ok(serde_json::from_str(&said).expect("fixture")),
+            );
+            let loaded = ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![read],
+            };
+            assert!(shell.review_diff.install(loaded, Theme::darcula()));
+            let press = |name: &str, modifiers| Key {
+                name: name.to_owned(),
+                modifiers,
+            };
+            shell.review_diff.key(&press("d", Modifiers::SHIFT));
+            for _ in 0..20 {
+                if shell
+                    .review_diff
+                    .pane()
+                    .is_some_and(|pane| pane.state().on_thread())
+                {
+                    break;
+                }
+                shell.review_diff.key(&press("j", Modifiers::NONE));
+            }
+            assert!(
+                shell
+                    .review_diff
+                    .pane()
+                    .is_some_and(|pane| pane.state().on_thread())
+            );
+            shell.pick_in_review_diff(
+                Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
+                window,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+
+        assert!(cx.update(Window::has_active_dialog));
     }
 
     fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
@@ -11086,6 +11216,42 @@ mod tests {
         let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
 
         assert_eq!([repeated, covered], [true, false]);
+
+        assert_proposal_clicks(&shell, cx);
+    }
+
+    /// The proposals panel by mouse, in the window the requests test built.
+    fn assert_proposal_clicks(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+        shell.update(cx, |shell, _| {
+            shell.cover = Cover::None;
+            shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
+        });
+        cx.simulate_keystrokes("alt-r alt-p");
+        shell.update(cx, |shell, cx| {
+            let rows = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
+            shell.proposals.apply(Ok(rows.to_owned()));
+            cx.notify();
+        });
+        cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+        cx.run_until_parked();
+        let mut click = |selector: &'static str| {
+            let at = cx.debug_bounds(selector).expect(selector).center();
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| {
+                (shell.proposals.wants_escape(), shell.proposals.writing())
+            })
+        };
+
+        // Approve, cancel it, then note the added line under the three header lines of the diff.
+        assert_eq!(
+            [
+                click("proposal-button-0"),
+                click("proposal-button-1"),
+                click("proposal-line-4")
+            ],
+            [(true, false), (false, false), (true, true)]
+        );
     }
 
     #[gpui::test]

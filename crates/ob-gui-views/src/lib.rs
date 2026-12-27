@@ -90,7 +90,7 @@ pub use perf_usage::LimitRow;
 pub use proposals_pane::{EditTarget, ProposalsPane};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{Choice, Command, Inbox, Refusal, Seen};
-pub use requests_pane::{RequestButton, RequestSections, RequestsPane};
+pub use requests_pane::{PaneButton, RequestSections, RequestsPane};
 pub use reviews::ReviewTarget;
 pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
