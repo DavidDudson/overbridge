@@ -1,4 +1,4 @@
-<!-- Why, then one bullet per change in behaviour. -->
+<!-- Why, then one to three bullets for the changes that matter to the review. -->
 
 <!--
 A feat PR needs a docs change and a new changelog/<slug>.md whose media is a recorded demo
