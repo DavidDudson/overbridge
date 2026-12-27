@@ -222,6 +222,18 @@ pub(crate) fn graph(
         .children(groups)
 }
 
+/// How wide `mini_graph` draws the workflow with the longest chain of `needs`.
+pub(crate) fn mini_width(jobs: &[HeaderJob]) -> f32 {
+    let columns = job_groups(jobs, 0)
+        .iter()
+        .map(|group| group.columns.len())
+        .max()
+        .unwrap_or(0);
+    let between = f32::from(space::S8).mul_add(2.0, f32::from(size::PRIORITY_ICON));
+
+    (0..columns).fold(-between, |width, _| width + between + MINI_NODE)
+}
+
 /// The graph for a surface that takes no pointer input, so it can neither scroll nor open a job.
 pub(crate) fn mini_graph(jobs: &[HeaderJob], now: u64, theme: &Theme) -> Div {
     let groups = workflows(jobs, now, theme, &|_, jobs| {

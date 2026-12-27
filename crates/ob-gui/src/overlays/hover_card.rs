@@ -1,6 +1,5 @@
 //! Takes no pointer input and no focus.
 
-use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -296,6 +295,16 @@ fn job_part(graphs: &[(Option<String>, Vec<HeaderJob>)], theme: &Theme) -> Optio
     })
 }
 
+/// Only a graph widens the card, so long text still wraps or truncates.
+fn width(graphs: &[(Option<String>, Vec<HeaderJob>)]) -> f32 {
+    let padding = f32::from(space::S12).mul_add(2.0, 2.0);
+
+    graphs
+        .iter()
+        .map(|(_, jobs)| ci_view::mini_width(jobs) + padding)
+        .fold(f32::from(size::HOVER_CARD), f32::max)
+}
+
 pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
     let muted = ink(theme, Token::InkMuted);
     let priority = look.priority.map(|mark| {
@@ -373,15 +382,7 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
     surface(div(), theme, radius::PANE)
         .flex()
         .flex_col()
-        .min_w(px(f32::from(size::HOVER_CARD)))
-        .map(|card| {
-            // a graph is as wide as its longest chain of needs
-            if look.graphs.is_empty() {
-                card.w(px(f32::from(size::HOVER_CARD)))
-            } else {
-                card
-            }
-        })
+        .w(px(width(&look.graphs)))
         .p(px(f32::from(space::S12)))
         .typeset(text::CAPTION)
         .text_color(ink(theme, Token::Ink))
@@ -414,7 +415,7 @@ mod tests {
     };
     use pretty_assertions::assert_eq;
 
-    use super::{HoverLook, turn_line};
+    use super::{HoverLook, size, turn_line, width};
 
     fn card(claims: Vec<Claim>, face: Face) -> Card {
         Card {
@@ -474,6 +475,23 @@ mod tests {
             names(vec![listed("app"), listed("web")]),
             [Some("app".to_owned()), Some("web".to_owned())]
         );
+    }
+
+    #[test]
+    fn only_a_chain_of_needs_widens_the_card() {
+        let job = |name: &str, needs: &[&str]| HeaderJob {
+            name: name.to_owned(),
+            workflow: "CI".to_owned(),
+            state: JobState::Passed,
+            url: String::new(),
+            started_at: None,
+            completed_at: None,
+            needs: needs.iter().map(|&need| need.to_owned()).collect(),
+        };
+        let chain = vec![job("a", &[]), job("b", &["a"]), job("c", &["b"])];
+
+        assert!(width(&[(None, vec![job("a", &[])])]) <= f32::from(size::HOVER_CARD));
+        assert!(width(&[(None, chain)]) > f32::from(size::HOVER_CARD));
     }
 
     #[test]
