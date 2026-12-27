@@ -1,5 +1,6 @@
-//! What a pane asks the shell to post to the action API; nothing here runs anything. The names are `ob_action::Action::name`, pinned by obd's tests.
+//! What a pane asks the shell to post to the action API; nothing here runs anything.
 
+use ob_action::Action;
 use ob_proto::gui::{BindingRow, WorkRow};
 use serde_json::{Map, Value};
 
@@ -7,37 +8,9 @@ use ob_proto::gui::LevelMapping;
 
 use crate::matches::GuessLine;
 
-const REQUEST_APPROVE: &str = "request-approve";
-const REQUEST_DENY: &str = "request-deny";
-const SEND: &str = "send";
-const SHIP_REQUEST: &str = "ship-request";
-const PROPOSAL_DECIDE: &str = "proposal-decide";
-const REVIEW_APPROVE: &str = "review-approve";
-const REVIEW_TOGGLE: &str = "review-toggle";
-const REVIEW_ASK: &str = "review-ask";
-const REVIEW_SEND: &str = "review-send";
-const REVIEW_DISMISS: &str = "review-dismiss";
-const REVIEW_DRAFT: &str = "review-draft";
-const REVIEW_SUMMARY: &str = "review-summary";
-
-const ICEBOX: &str = "icebox";
-const THAW: &str = "thaw";
-const RELAUNCH: &str = "relaunch";
-const RM: &str = "rm";
-const RM_BACKUP: &str = "rm-backup";
-const START: &str = "start";
-
-const SILENCE_TOGGLE: &str = "silence-toggle";
-const GUESS_DECIDE: &str = "guess-decide";
-const BINDING_RUN: &str = "binding-run";
-const LEVEL_MAPPING: &str = "level-mapping";
-const CHECK_MOVE: &str = "check-move";
-const CHECK_KILL: &str = "check-kill";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionCall {
-    /// Wire name.
-    pub action: &'static str,
+    pub action: Action,
     pub args: Map<String, Value>,
 }
 
@@ -45,17 +18,17 @@ impl ActionCall {
     #[must_use]
     pub fn thread_reply(thread: &str, body: &str) -> Self {
         Self::new(
-            "thread-reply",
+            Action::ThreadReply,
             [("thread", Value::from(thread)), ("body", Value::from(body))],
         )
     }
 
     #[must_use]
     pub fn thread_resolve(thread: &str) -> Self {
-        Self::new("thread-resolve", [("thread", Value::from(thread))])
+        Self::new(Action::ThreadResolve, [("thread", Value::from(thread))])
     }
 
-    fn new(action: &'static str, args: impl IntoIterator<Item = (&'static str, Value)>) -> Self {
+    fn new(action: Action, args: impl IntoIterator<Item = (&'static str, Value)>) -> Self {
         Self {
             action,
             args: args
@@ -83,7 +56,7 @@ pub(crate) fn binding_run_call(
     text: Option<&str>,
 ) -> ActionCall {
     let mut call = ActionCall::new(
-        BINDING_RUN,
+        Action::BindingRun,
         [
             ("key", binding.key.as_str().into()),
             ("digest", binding.digest.as_str().into()),
@@ -104,19 +77,22 @@ pub(crate) fn binding_run_call(
 
 #[must_use]
 pub fn check_move_call(ticket: &str, step: &str) -> ActionCall {
-    ActionCall::new(CHECK_MOVE, [("id", ticket.into()), ("to", step.into())])
+    ActionCall::new(
+        Action::CheckMove,
+        [("id", ticket.into()), ("to", step.into())],
+    )
 }
 
 #[must_use]
 pub fn check_kill_call(ticket: &str) -> ActionCall {
-    ActionCall::new(CHECK_KILL, [("id", ticket.into())])
+    ActionCall::new(Action::CheckKill, [("id", ticket.into())])
 }
 
 /// The composer's message.
 #[must_use]
 pub fn send_call(workspace: &str, text: &str) -> ActionCall {
     ActionCall::new(
-        SEND,
+        Action::Send,
         [("workspace", workspace.into()), ("text", text.into())],
     )
 }
@@ -124,7 +100,7 @@ pub fn send_call(workspace: &str, text: &str) -> ActionCall {
 /// Asks the agent of `workspace` to ship, signed as the person's own request so it runs without asking.
 #[must_use]
 pub fn ship_request_call(workspace: &str) -> ActionCall {
-    ActionCall::new(SHIP_REQUEST, [("workspace", workspace.into())])
+    ActionCall::new(Action::ShipRequest, [("workspace", workspace.into())])
 }
 
 /// Wakes an iceboxed `workspace` and types `prompt` to it when it starts.
@@ -137,7 +113,7 @@ pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
 
 #[must_use]
 pub fn silence_toggle_call(url: &str) -> ActionCall {
-    ActionCall::new(SILENCE_TOGGLE, [("url", url.into())])
+    ActionCall::new(Action::SilenceToggle, [("url", url.into())])
 }
 /// The user's answer to a guessed blocker.
 #[must_use]
@@ -150,7 +126,7 @@ pub fn guess_decide_call(guess: &GuessLine, link: bool) -> ActionCall {
     let sent = link && pages.iter().all(|(_, url)| !url.is_empty());
 
     ActionCall::new(
-        GUESS_DECIDE,
+        Action::GuessDecide,
         [
             ("blocked", guess.blocked.as_str().into()),
             ("blocker", guess.blocker.as_str().into()),
@@ -170,13 +146,13 @@ pub fn guess_decide_call(guess: &GuessLine, link: bool) -> ActionCall {
 pub fn level_mapping_call(mapping: &LevelMapping) -> ActionCall {
     let mapping = serde_json::to_string(mapping).unwrap_or_default();
 
-    ActionCall::new(LEVEL_MAPPING, [("mapping", mapping.into())])
+    ActionCall::new(Action::LevelMapping, [("mapping", mapping.into())])
 }
 /// `since` is when the mark the person reviewed was made.
 #[must_use]
 pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
     ActionCall::new(
-        REVIEW_APPROVE,
+        Action::ReviewApprove,
         [("workspace", workspace.into()), ("since", since.into())],
     )
 }
@@ -184,7 +160,7 @@ pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
 #[must_use]
 pub fn review_toggle_call(workspace: &str, id: &str, keep: bool, at: &str) -> ActionCall {
     ActionCall::new(
-        REVIEW_TOGGLE,
+        Action::ReviewToggle,
         [
             ("workspace", workspace.into()),
             ("id", id.into()),
@@ -203,7 +179,7 @@ pub fn review_send_call(
     rev: Option<u64>,
 ) -> ActionCall {
     let mut call = ActionCall::new(
-        REVIEW_SEND,
+        Action::ReviewSend,
         [
             ("workspace", workspace.into()),
             ("event", event.into()),
@@ -220,7 +196,7 @@ pub fn review_send_call(
 /// A new, edited or discarded comment of the user's own; `args` beyond `workspace` name which.
 #[must_use]
 pub fn review_draft_call<const N: usize>(workspace: &str, args: [(&str, Value); N]) -> ActionCall {
-    let mut call = ActionCall::new(REVIEW_DRAFT, [("workspace", workspace.into())]);
+    let mut call = ActionCall::new(Action::ReviewDraft, [("workspace", workspace.into())]);
     call.args
         .extend(args.map(|(name, value)| (name.to_owned(), value)));
 
@@ -235,7 +211,10 @@ pub fn review_summary_call(workspace: &str, body: Option<&str>) -> ActionCall {
         |body| ("body", Value::from(body)),
     );
 
-    ActionCall::new(REVIEW_SUMMARY, [("workspace", workspace.into()), said])
+    ActionCall::new(
+        Action::ReviewSummary,
+        [("workspace", workspace.into()), said],
+    )
 }
 
 /// A question to the agent of review workspace `workspace`, with the file and line in view.
@@ -246,7 +225,7 @@ pub fn review_ask_call(
     place: Option<(&str, Option<u64>)>,
 ) -> ActionCall {
     let mut call = ActionCall::new(
-        REVIEW_ASK,
+        Action::ReviewAsk,
         [
             ("workspace", workspace.into()),
             ("question", question.into()),
@@ -262,7 +241,7 @@ pub fn review_ask_call(
 
 #[must_use]
 pub fn review_dismiss_call(workspace: &str) -> ActionCall {
-    ActionCall::new(REVIEW_DISMISS, [("workspace", workspace.into())])
+    ActionCall::new(Action::ReviewDismiss, [("workspace", workspace.into())])
 }
 
 /// `rev` is the revision the person was shown.
@@ -276,7 +255,7 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
         Verdict::Rewrite(body) => ("rewrite", Some(body.as_str())),
     };
     let mut call = ActionCall::new(
-        PROPOSAL_DECIDE,
+        Action::ProposalDecide,
         [
             ("workspace", workspace.into()),
             ("id", id.into()),
@@ -294,7 +273,11 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
 #[must_use]
 pub fn app_call(workspace: &str, repo: &str, id: &str, start: bool) -> ActionCall {
     ActionCall::new(
-        if start { "app-start" } else { "app-stop" },
+        if start {
+            Action::AppStart
+        } else {
+            Action::AppStop
+        },
         [
             ("workspace", workspace.into()),
             ("repo", repo.into()),
@@ -305,30 +288,30 @@ pub fn app_call(workspace: &str, repo: &str, id: &str, start: bool) -> ActionCal
 
 #[must_use]
 pub fn start_call(repo: &str, id: &str) -> ActionCall {
-    ActionCall::new(START, [("repo", repo.into()), ("id", id.into())])
+    ActionCall::new(Action::Start, [("repo", repo.into()), ("id", id.into())])
 }
 
 #[must_use]
 pub fn icebox_call(workspace: &str) -> ActionCall {
-    ActionCall::new(ICEBOX, [("workspace", workspace.into())])
+    ActionCall::new(Action::Icebox, [("workspace", workspace.into())])
 }
 
 #[must_use]
 pub fn thaw_call(workspace: &str) -> ActionCall {
-    ActionCall::new(THAW, [("workspace", workspace.into())])
+    ActionCall::new(Action::Thaw, [("workspace", workspace.into())])
 }
 
 /// Restarts the agent on its handoff.
 #[must_use]
 pub fn relaunch_call(workspace: &str) -> ActionCall {
-    ActionCall::new(RELAUNCH, [("workspace", workspace.into())])
+    ActionCall::new(Action::Relaunch, [("workspace", workspace.into())])
 }
 
 /// Removes with the `kill` cause.
 #[must_use]
 pub fn kill_call(workspace: &str) -> ActionCall {
     ActionCall::new(
-        RM,
+        Action::Rm,
         [
             ("workspace", workspace.into()),
             ("begin", Value::Bool(true)),
@@ -339,13 +322,13 @@ pub fn kill_call(workspace: &str) -> ActionCall {
 
 #[must_use]
 pub fn rm_call(workspace: &str) -> ActionCall {
-    ActionCall::new(RM, [("workspace", workspace.into())])
+    ActionCall::new(Action::Rm, [("workspace", workspace.into())])
 }
 
 #[must_use]
 pub fn cleanup_call(workspace: &str) -> ActionCall {
     ActionCall::new(
-        RM,
+        Action::Rm,
         [
             ("workspace", workspace.into()),
             ("begin", true.into()),
@@ -357,7 +340,7 @@ pub fn cleanup_call(workspace: &str) -> ActionCall {
 #[must_use]
 pub fn rm_backup_call(workspace: &str, digest: &str) -> ActionCall {
     ActionCall::new(
-        RM_BACKUP,
+        Action::RmBackup,
         [("workspace", workspace.into()), ("digest", digest.into())],
     )
 }
@@ -365,7 +348,7 @@ pub fn rm_backup_call(workspace: &str, digest: &str) -> ActionCall {
 #[must_use]
 pub(crate) fn request_approve_call(id: &str, digest: &str, workspace: bool) -> ActionCall {
     let mut call = ActionCall::new(
-        REQUEST_APPROVE,
+        Action::RequestApprove,
         [("id", id.into()), ("digest", digest.into())],
     );
     if workspace {
@@ -377,7 +360,10 @@ pub(crate) fn request_approve_call(id: &str, digest: &str, workspace: bool) -> A
 /// `digest` is the request as shown.
 #[must_use]
 pub(crate) fn request_deny_call(id: &str, digest: &str) -> ActionCall {
-    ActionCall::new(REQUEST_DENY, [("id", id.into()), ("digest", digest.into())])
+    ActionCall::new(
+        Action::RequestDeny,
+        [("id", id.into()), ("digest", digest.into())],
+    )
 }
 
 #[cfg(test)]
@@ -404,17 +390,17 @@ mod tests {
         assert_eq!(
             calls.map(|call| (call.action, args(&call))),
             [
-                ("icebox", json!({"workspace": "w1"})),
-                ("thaw", json!({"workspace": "w1"})),
+                (Action::Icebox, json!({"workspace": "w1"})),
+                (Action::Thaw, json!({"workspace": "w1"})),
                 (
-                    "rm",
+                    Action::Rm,
                     json!({"workspace": "w1", "begin": true, "cause": "kill"})
                 ),
                 (
-                    "app-stop",
+                    Action::AppStop,
                     json!({"workspace": "w1", "repo": "api", "id": "web"})
                 ),
-                ("start", json!({"repo": "app", "id": "ENG-1"})),
+                (Action::Start, json!({"repo": "app", "id": "ENG-1"})),
             ]
         );
     }
@@ -436,18 +422,21 @@ mod tests {
                 (accept.action, args(&accept)),
             ),
             (
-                ("send", json!({"workspace": "ws1", "text": "hello there"})),
                 (
-                    "request-approve",
+                    Action::Send,
+                    json!({"workspace": "ws1", "text": "hello there"})
+                ),
+                (
+                    Action::RequestApprove,
                     json!({"id": "abc", "digest": "d1", "workspace": true})
                 ),
-                ("request-deny", json!({"id": "abc", "digest": "d1"})),
+                (Action::RequestDeny, json!({"id": "abc", "digest": "d1"})),
                 (
-                    "proposal-decide",
+                    Action::ProposalDecide,
                     json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"})
                 ),
                 (
-                    "proposal-decide",
+                    Action::ProposalDecide,
                     json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "approve"})
                 ),
             )
@@ -465,7 +454,7 @@ mod tests {
         };
         let line = |link| {
             let call = guess_decide_call(&guess, link);
-            let action = ob_action::Action::parse(call.action).expect("the daemon has the action");
+            let action = call.action;
 
             ob_action::argv(action, &call.args).expect("accepted")
         };
@@ -483,7 +472,7 @@ mod tests {
     #[test]
     fn a_silence_toggle_is_an_action_an_agent_may_ask_for() {
         let call = silence_toggle_call("https://example.test/2");
-        let action = ob_action::Action::parse(call.action).expect("the daemon has the action");
+        let action = call.action;
 
         assert_eq!(
             (
@@ -510,10 +499,9 @@ mod tests {
         let seen: Vec<(Value, Vec<String>, bool)> = calls
             .iter()
             .map(|call| {
-                let action = ob_action::Action::parse(call.action)
-                    .unwrap_or_else(|| panic!("the daemon has no action {}", call.action));
+                let action = call.action;
                 let line = ob_action::argv(action, &call.args)
-                    .unwrap_or_else(|refused| panic!("{} refused: {refused:?}", call.action));
+                    .unwrap_or_else(|refused| panic!("{:?} refused: {refused:?}", call.action));
                 (args(call), line, action.needs_human())
             })
             .collect();
@@ -563,10 +551,9 @@ mod tests {
         let words: Vec<(Vec<String>, bool)> = calls
             .iter()
             .map(|call| {
-                let action = ob_action::Action::parse(call.action)
-                    .unwrap_or_else(|| panic!("the daemon has no action {}", call.action));
+                let action = call.action;
                 let line = ob_action::argv(action, &call.args)
-                    .unwrap_or_else(|refused| panic!("{} refused: {refused:?}", call.action));
+                    .unwrap_or_else(|refused| panic!("{:?} refused: {refused:?}", call.action));
                 (line, action.needs_human())
             })
             .collect();

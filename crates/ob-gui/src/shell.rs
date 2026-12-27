@@ -24,7 +24,7 @@ use gpui_component::WindowExt as _;
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
-use ob_action::Scope;
+use ob_action::{Action, Scope};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -2818,7 +2818,7 @@ impl Shell {
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         let reply = Reply::of(tab, &call);
-        let saved_levels = call.action == "level-mapping";
+        let saved_levels = call.action == Action::LevelMapping;
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -8723,11 +8723,11 @@ impl Reply {
     fn of(tab: Tab, call: &ActionCall) -> Self {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
-            ("binding-run", ..) => Self::Bound,
-            ("review-send" | "review-dismiss", ..) if word("workspace").is_some() => {
+            (Action::BindingRun, ..) => Self::Bound,
+            (Action::ReviewSend | Action::ReviewDismiss, ..) if word("workspace").is_some() => {
                 Self::Review(word("workspace").unwrap_or_default().to_owned())
             }
-            ("start", Some(repo), Some(id)) => Self::Started {
+            (Action::Start, Some(repo), Some(id)) => Self::Started {
                 repo: repo.to_owned(),
                 id: id.to_owned(),
             },

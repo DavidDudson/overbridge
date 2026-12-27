@@ -65,14 +65,14 @@ const START_WAIT: Duration = Duration::from_secs(610);
 /// The terminal frontend's key form, so a repeat from any frontend gets the first answer: `<id>:<digest>:<once|workspace|deny>`.
 /// A proposal decision has no such key: each press is its own request.
 fn decision_key(call: &ActionCall) -> String {
-    if call.action == "review-approve" {
+    if call.action == Action::ReviewApprove {
         return format!(
             "review:{}:{}",
             joined(call, &["workspace"]),
             digest(&joined(call, &["since"]))
         );
     }
-    let scope = if call.action == "request-deny" {
+    let scope = if call.action == Action::RequestDeny {
         "deny"
     } else if call.args.get("workspace").and_then(Value::as_bool) == Some(true) {
         "workspace"
@@ -126,7 +126,7 @@ impl Actions {
         if self.daemon.as_ref().is_some_and(Daemon::is_down) {
             return Err(DOWN.to_owned());
         }
-        let action = Action::parse(call.action).ok_or("Server has no such action")?;
+        let action = call.action;
         let human_token = if action.needs_human() {
             Some(
                 self.human_token()
@@ -163,7 +163,7 @@ impl Actions {
         };
         let request = Request {
             version: SCHEMA_VERSION,
-            action: call.action.to_owned(),
+            action: action.name().to_owned(),
             args: call.args.clone(),
             idempotency_key: key,
             client_id: format!("gui-{}", self.session),
@@ -238,7 +238,7 @@ pub(crate) fn run_off_thread(
         |_| Err("Actions unavailable: action state lock failed".to_owned()),
         |mut actions| actions.prepare(call),
     )?;
-    if Action::parse(call.action) == Some(Action::Start) {
+    if call.action == Action::Start {
         pending.within(START_WAIT).run()
     } else {
         pending.run()
@@ -327,7 +327,7 @@ mod tests {
                 args.insert("note".to_owned(), note.into());
             }
             decision_key(&ActionCall {
-                action: "request-deny",
+                action: Action::RequestDeny,
                 args,
             })
         };
@@ -368,7 +368,7 @@ mod tests {
         std::fs::create_dir_all(dir.join(META)).expect("meta");
         std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
         let call = ActionCall {
-            action: "pr-merge",
+            action: Action::PrMerge,
             args: [("ref", "acme/app#7"), ("head", "abc123")]
                 .into_iter()
                 .map(|(key, value)| (key.to_owned(), Value::from(value)))
@@ -376,7 +376,7 @@ mod tests {
         };
 
         let bound = ActionCall {
-            action: "binding-run",
+            action: Action::BindingRun,
             args: [("key", "N"), ("digest", "5f2c1a"), ("id", "7")]
                 .into_iter()
                 .map(|(key, value)| (key.to_owned(), Value::from(value)))
@@ -418,7 +418,7 @@ mod tests {
 
     #[test]
     fn a_request_decision_is_keyed_as_the_terminal_frontend_keys_it() {
-        let call = |action: &'static str, workspace: bool| {
+        let call = |action: Action, workspace: bool| {
             let mut args = serde_json::Map::new();
             args.insert("id".to_owned(), Value::from("ab12"));
             args.insert("digest".to_owned(), Value::from("d1"));
@@ -430,9 +430,9 @@ mod tests {
 
         assert_eq!(
             [
-                call("request-approve", false),
-                call("request-approve", true),
-                call("request-deny", false),
+                call(Action::RequestApprove, false),
+                call(Action::RequestApprove, true),
+                call(Action::RequestDeny, false),
             ],
             [
                 "ab12:d1:once".to_owned(),

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use ob_action::Action;
 use ob_gui_views::{ActionCall, FetchError, ViewKey};
 use ob_proto::gui::perf::{ProcKind, Procs};
 use ob_proto::gui::{AppRow, Apps, RunStatus};
@@ -23,10 +24,10 @@ impl Toggle {
         }
     }
 
-    const fn action(self) -> &'static str {
+    const fn action(self) -> Action {
         match self {
-            Self::Start => "app-start",
-            Self::Stop => "app-stop",
+            Self::Start => Action::AppStart,
+            Self::Stop => Action::AppStop,
         }
     }
 }
@@ -58,10 +59,10 @@ impl Row {
     }
 
     pub(crate) fn restart_call(&self) -> ActionCall {
-        self.calling("app-restart")
+        self.calling(Action::AppRestart)
     }
 
-    fn calling(&self, action: &'static str) -> ActionCall {
+    fn calling(&self, action: Action) -> ActionCall {
         ActionCall {
             action,
             args: [
@@ -326,7 +327,7 @@ mod tests {
     fn a_press_names_the_app_of_the_workspace() {
         let call = loaded().menu("w1").rows[0].call();
 
-        assert_eq!(call.action, "app-stop");
+        assert_eq!(call.action, Action::AppStop);
         assert_eq!(
             Value::Object(call.args.into_iter().collect()),
             serde_json::json!({"workspace": "w1", "id": "site", "repo": "web"})

@@ -443,7 +443,7 @@ impl Diffs {
         .map(|(key, value)| (key.to_owned(), serde_json::Value::String(value.to_owned())))
         .collect();
         let post = self.actions.prepare(&ActionCall {
-            action: Action::DiffPatch.name(),
+            action: Action::DiffPatch,
             args,
         })?;
         self.patching.insert(workspace.to_owned());
@@ -509,10 +509,7 @@ impl Diffs {
         .map(|(name, value)| (name.to_owned(), serde_json::Value::String(value)))
         .into_iter()
         .collect();
-        self.actions.prepare(&ActionCall {
-            action: action.name(),
-            args,
-        })
+        self.actions.prepare(&ActionCall { action, args })
     }
 
     pub(crate) fn sent(&mut self, workspace: &str, accepted: bool) {
