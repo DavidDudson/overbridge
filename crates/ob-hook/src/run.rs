@@ -428,7 +428,7 @@ fn bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
 
     match event {
         "UserPromptSubmit" => prompt_bookkeeping(call, ports, timer),
-        "Stop" => close_turn(env, meta, ws, timer),
+        "Stop" => close_turn(env, meta, ws, (timer, ports)),
         "PostToolUse" => post_tool_bookkeeping(env, meta, ws, input, (timer, ports)),
         _ => {}
     }
@@ -450,7 +450,7 @@ fn track_bash_call(meta: &Path, ws: &str, event: &str, command: Option<&str>, id
 }
 
 /// Closes the turn's snapshot when the agent stops.
-fn close_turn(env: &Env, meta: &Path, ws: &str, timer: &mut Timer) {
+fn close_turn(env: &Env, meta: &Path, ws: &str, (timer, ports): (&mut Timer, &Ports<'_>)) {
     timer.run("snapshot", || {
         drop(ob_turn::snapshot::close_turn(
             meta,
@@ -459,6 +459,16 @@ fn close_turn(env: &Env, meta: &Path, ws: &str, timer: &mut Timer) {
             &ob_turn::snapshot::Options::from_env(),
         ));
     });
+    timer.run("turn-category", || record_category(meta, ws, (ports.now)()));
+}
+
+/// Keeps the ended turn's category in history, where checks are grouped by it.
+fn record_category(meta: &Path, ws: &str, now: u64) {
+    let history = store_file(meta, "history", ws);
+
+    if let Some(line) = ob_turn::closed::turn_record(meta, ws, &history, now) {
+        drop(append_trim(&history, &line, MAX_FILE_BYTES));
+    }
 }
 
 /// What a finished tool call records: the edit it made, and the server cache a `gh` write invalidates.

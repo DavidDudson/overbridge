@@ -256,3 +256,17 @@ fn a_run_that_waited_reports_its_queue_depth_and_cap_wait() {
     assert_eq!(extra["queue_depth"], 0);
     assert_eq!(extra["cap_wait_ms"], 0);
 }
+
+#[test]
+fn a_run_reports_how_it_ran_and_what_the_asking_turn_was_doing() {
+    let all = load(&[
+        r#"{"kind":"turn","at":30000,"startedAt":1000,"category":"fixing CI"}"#,
+        r#"{"kind":"check","at":40000,"repo":"app","command":"x","cls":"other","queuedMs":5000,"runMs":10000,"exit":0,"mode":"changed","detached":true}"#,
+    ]);
+    let lines = build(&input(&all, 1.0));
+    let extra = &lines[1]["results"]["tests"][0]["extra"];
+
+    assert_eq!(extra["run_mode"], "changed");
+    assert_eq!(extra["detached"], true);
+    assert_eq!(extra["turn_category"], "fixing CI");
+}

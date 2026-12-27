@@ -11,7 +11,8 @@ use ob_checkq::cgroup::Usage;
 use ob_checkq::ticket::Ticket;
 use ob_fs::FsError;
 use ob_proto::history::{
-    CheckCounts, CheckRecord, CheckReuseRecord, CommandClass, HistoryRecord, NxStats, ReuseOutcome,
+    CheckCounts, CheckRecord, CheckReuseRecord, CheckRunMode, CommandClass, HistoryRecord, NxStats,
+    ReuseOutcome,
 };
 use ob_shellview::js::{self, is_match, trim, words};
 use ob_shellview::redact_command;
@@ -299,6 +300,7 @@ pub struct Run<'a> {
     pub tree: Option<&'a str>,
     /// The folder of the worktree the command runs in, empty at the root.
     pub dir: &'a str,
+    pub mode: CheckRunMode,
 }
 
 /// `waits` under its record keys; none when nothing waited.
@@ -376,11 +378,13 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
             .map(|found| found.targets.clone()),
         tool: found.map(|found| found.tool),
         counts,
+        mode: Some(run.mode.clone()),
+        detached: me.hold.is_some().then_some(true),
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 25] = [
+const RECORD_ORDER: [&str; 27] = [
     "kind",
     "at",
     "repo",
@@ -406,6 +410,8 @@ const RECORD_ORDER: [&str; 25] = [
     "tool",
     "targets",
     "counts",
+    "mode",
+    "detached",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {

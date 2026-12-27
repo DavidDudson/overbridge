@@ -1,5 +1,6 @@
 //! The mode flags of `check`: `--changed`, `--assertions`, `--pre-commit` and `--graph-build`.
 
+use ob_proto::history::CheckRunMode;
 use ob_shellview::js;
 
 use super::{Flags, Mode, ModeRun, Parse, Parsed, USAGE, compile_grep, positive};
@@ -121,6 +122,7 @@ pub(super) fn parse(flags: Flags, mode: Mode, has_command: bool) -> Parse {
             tail: None,
             grep: None,
             command: Vec::new(),
+            mode: CheckRunMode::Single,
         },
     }))
 }
