@@ -5394,6 +5394,7 @@ name = "ob-diffview"
 version = "0.1.0-dev"
 dependencies = [
  "ob-diff",
+ "ob-proto",
  "pretty_assertions",
  "similar 3.3.0",
 ]
@@ -6597,12 +6598,12 @@ dependencies = [
  "ob-config",
  "ob-decor",
  "ob-diff",
+ "ob-diffview",
  "ob-findings",
  "ob-fs",
  "ob-gh",
  "ob-git",
  "ob-glob",
- "ob-gui-diff",
  "ob-history",
  "ob-history-native",
  "ob-ids",

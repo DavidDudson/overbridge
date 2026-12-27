@@ -2,9 +2,9 @@
 
 use ob_diff::{DiffLine, FileDiff, LineKind};
 use ob_diffview::HunkId;
+use ob_diffview::flat_line;
 
 use crate::list::{RepoSection, repo_of};
-use crate::review::flat_line;
 
 const QUOTED_CHARS: usize = 80;
 

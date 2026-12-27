@@ -19,8 +19,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use ob_cli::Env;
+use ob_diffview::{SHIP_PROMPT, chunks_of};
 use ob_fs::SystemPace;
-use ob_gui_diff::{SHIP_PROMPT, chunks_of};
 use ob_proto::gui::ReviewRow;
 use ob_stacks::{stack_branches, worktree_path};
 use serde_json::Value;

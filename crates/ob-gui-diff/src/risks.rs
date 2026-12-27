@@ -1,7 +1,6 @@
 use ob_diff::FileDiff;
+use ob_diffview::new_range;
 use ob_proto::gui::Risk;
-
-use crate::review::new_range;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Risks {
