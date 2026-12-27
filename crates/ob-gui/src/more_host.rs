@@ -25,7 +25,7 @@ use ob_proto::gui::TopMenu;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::{Cover, MENU_READ, Overlay, Shell, split_view};
+use super::{Cover, MENU_READ, Overlay, Shell, header_host, split_view};
 
 /// What the More menu and the model picker keep in the window.
 #[derive(Default)]
@@ -279,7 +279,7 @@ pub(super) fn more_rows(this: &Shell, ws: &str) -> Vec<MoreRow> {
     let Some(card) = cards.iter().find(|card| card.ws == ws) else {
         return Vec::new();
     };
-    let header = this.header();
+    let header = header_host::header(this);
     let menu = this.more.top_menu.as_ref().filter(|(read, _)| read == ws);
 
     more_menu::rows(&Facts {
@@ -394,7 +394,7 @@ pub(super) fn more_action(
             let outcome = this.controller.restart_of(ws);
             this.carry_out(outcome, window, cx);
         }
-        More::Ready => match pr_merge::draft_call(&this.header()) {
+        More::Ready => match pr_merge::draft_call(&header_host::header(this)) {
             Ok(call) => {
                 if let Err(message) = this.actions.post(&call) {
                     this.report(message);
@@ -405,9 +405,9 @@ pub(super) fn more_action(
         More::Pr(act) => {
             let call = menu
                 .ok_or_else(|| "Reading\u{2026}".to_owned())
-                .and_then(|menu| more_menu::pr_call(&this.header(), &menu, *act));
+                .and_then(|menu| more_menu::pr_call(&header_host::header(this), &menu, *act));
             match call {
-                Ok(call) => this.send_pr(ws, &call, cx),
+                Ok(call) => header_host::send_pr(this, ws, &call, cx),
                 Err(why) => this.notice = Some(why),
             }
         }

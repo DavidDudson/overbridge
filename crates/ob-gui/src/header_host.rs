@@ -1,0 +1,465 @@
+//! The window glue of the PR header: its actions, merge button, apps menu, logs and peeks.
+
+use crate::actions::{Actions, DOWN};
+use crate::app_log;
+use crate::apps_menu::{self, AppsMenu};
+use crate::chords::under_agent;
+use crate::daemon::Daemon;
+use crate::indicators;
+use crate::indicators_view;
+use crate::palette_model::{self, HeaderEntry};
+use crate::pr_header::{self, HeaderAction};
+use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
+use crate::pr_log::{self, PrLog, Source};
+use crate::pr_merge::{self, Merges, Target as MergeTarget};
+use crate::status_bar;
+use crate::tabs::Tab;
+use gpui::Focusable as _;
+use gpui::{AnyElement, ClipboardItem, Context, KeyDownEvent, Window};
+use ob_gui_api::Header;
+use ob_gui_views::ActionCall;
+use ob_gui_views::ViewKey;
+use std::rc::Rc;
+use std::time::Instant;
+
+use super::{APP_LIMIT, Cover, Fold, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
+
+/// What the PR header keeps in the window.
+#[derive(Default)]
+pub(super) struct HeaderHost {
+    pub(super) apps: AppsMenu,
+    pub(super) merges: Merges,
+}
+
+pub(super) fn header(this: &Shell) -> Header {
+    this.top
+        .as_ref()
+        .map_or_else(Header::default, |top| top.host.header())
+}
+
+pub(super) fn header_entries(this: &Shell) -> Vec<HeaderEntry> {
+    let header = header(this);
+    let focused = this.controller.panel_workspace().is_some();
+
+    HeaderAction::ALL
+        .into_iter()
+        .map(|action| HeaderEntry {
+            action,
+            reason: if focused {
+                header_refusal(this, action, &header)
+            } else {
+                Some(palette_model::NO_WORKSPACE)
+            },
+        })
+        .collect()
+}
+
+pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context<'_, Shell>) {
+    let header = header(this);
+    if let Some(reason) = header_refusal(this, action, &header) {
+        this.notice = Some(reason.to_owned());
+        return;
+    }
+    let url = pr_header::lead(&header).map(|pr| pr.url.clone());
+    close_peek(this);
+    if matches!(
+        action,
+        HeaderAction::Details | HeaderAction::Merge | HeaderAction::FailedLog
+    ) {
+        this.over.full = None;
+    }
+    match action {
+        HeaderAction::Details => {
+            if let Some(top) = this.top.as_mut() {
+                this.header.apps.close();
+                top.details_open = !top.details_open;
+                top.checks_open = false;
+                top.log = top.log.take().filter(|_| !top.details_open);
+            }
+        }
+        HeaderAction::CopyLink => {
+            if let Some(url) = url {
+                cx.write_to_clipboard(ClipboardItem::new_string(url));
+            }
+        }
+        HeaderAction::Open => {
+            if let Some(url) = url {
+                cx.open_url(&url);
+            }
+        }
+        HeaderAction::Merge => merge_press(this, &header, cx),
+        HeaderAction::FailedLog => show_log(this, &header, cx),
+        HeaderAction::Apps => toggle_apps(this, cx),
+    }
+}
+
+fn header_refusal(this: &Shell, action: HeaderAction, header: &Header) -> Option<&'static str> {
+    action.blocked(header, merge_refusal(this)).or_else(|| {
+        let down = this.daemon.as_ref().is_none_or(Daemon::is_down);
+        (action == HeaderAction::FailedLog && down).then_some(DOWN)
+    })
+}
+
+fn toggle_apps(this: &mut Shell, cx: &Context<'_, Shell>) {
+    let Some(workspace) = this.controller.workspaces().focused().map(str::to_owned) else {
+        return;
+    };
+    if this.header.apps.toggle(&workspace) {
+        if let Some(top) = this.top.as_mut() {
+            top.details_open = false;
+            top.checks_open = false;
+            top.log = None;
+        }
+        this.read_view(ViewKey::Apps, cx);
+        this.read_view(ViewKey::Procs, cx);
+    }
+}
+
+pub(super) fn press_app(this: &Shell, row: &apps_menu::Row, cx: &Context<'_, Shell>) {
+    let verb = row.toggle.label();
+    send_app(this, row.call(), Some((verb, row.clone())), cx);
+}
+
+pub(super) fn send_app(
+    this: &Shell,
+    call: ActionCall,
+    row: Option<(&'static str, apps_menu::Row)>,
+    cx: &Context<'_, Shell>,
+) {
+    let mut actions = Actions::new(this.root.clone(), this.daemon.clone());
+    cx.spawn(async move |this, cx| {
+        let done = cx
+            .background_executor()
+            .spawn(async move {
+                actions
+                    .prepare(&call)
+                    .and_then(|pending| pending.within(APP_LIMIT).send())
+            })
+            .await;
+        this.update(cx, |shell, cx| app_pressed(shell, row.as_ref(), done, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn app_pressed(
+    this: &mut Shell,
+    row: Option<&(&'static str, apps_menu::Row)>,
+    done: Result<(), String>,
+    cx: &mut Context<'_, Shell>,
+) {
+    if let Err(refusal) = done {
+        match row.filter(|_| this.open_tab() == Some(Tab::Running)) {
+            Some((verb, row)) => this.running.model.failed(verb, row, &refusal),
+            None => this.notice = Some(refusal),
+        }
+    }
+    this.read_view(ViewKey::Apps, cx);
+    cx.notify();
+}
+
+fn show_log(this: &mut Shell, header: &Header, cx: &Context<'_, Shell>) {
+    let (Some(target), Some(daemon), Some(top)) =
+        (pr_log::target(header), &this.daemon, this.top.as_mut())
+    else {
+        return;
+    };
+    top.details_open = false;
+    top.checks_open = false;
+    this.header.apps.close();
+    let source = Source::Checks(target.clone());
+    top.log = Some(PrLog::loading(source.clone()));
+    let daemon = daemon.within(pr_log::LIMIT);
+    cx.spawn(async move |this, cx| {
+        let body = target.body();
+        let state = cx
+            .background_executor()
+            .spawn(async move { pr_log::read(daemon.call_with("POST", pr_log::PATH, &body)) })
+            .await;
+        this.update(cx, |shell, cx| log_read(shell, &source, state, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn log_read(this: &mut Shell, source: &Source, state: pr_log::State, cx: &mut Context<'_, Shell>) {
+    let shown = this.top.as_mut().and_then(|top| top.log.as_mut());
+    if let Some(log) = shown.filter(|log| log.source == *source) {
+        log.state = state;
+        if matches!(source, Source::App { .. }) {
+            log.scroll.scroll_to_bottom();
+        }
+        cx.notify();
+    }
+}
+
+fn show_app_log(this: &mut Shell, row: &apps_menu::Row, cx: &Context<'_, Shell>) {
+    let Some(top) = this.top.as_mut() else {
+        return;
+    };
+    let source = Source::App {
+        label: row.label.clone(),
+        path: row.log.clone(),
+    };
+    top.details_open = false;
+    top.checks_open = false;
+    top.log = Some(PrLog::loading(source.clone()));
+    this.header.apps.close();
+    let path = row.log.clone();
+    cx.spawn(async move |this, cx| {
+        let state = cx
+            .background_executor()
+            .spawn(async move { app_log::read(&path) })
+            .await;
+        this.update(cx, |shell, cx| log_read(shell, &source, state, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn close_log(this: &mut Shell) -> bool {
+    this.top.as_mut().and_then(|top| top.log.take()).is_some()
+}
+
+fn merge_refusal(this: &Shell) -> Option<&'static str> {
+    pr_merge::refusal(this.link.state(), under_agent())
+}
+
+fn merge_press(this: &mut Shell, header: &Header, cx: &Context<'_, Shell>) {
+    let Ok(target) = pr_merge::target(header) else {
+        return;
+    };
+    let Some(target) = this.header.merges.press(target, Instant::now()) else {
+        return;
+    };
+    let (mut actions, call) = (
+        merge_actions(&this.root, this.settings.sock.as_deref()),
+        target.call(),
+    );
+    cx.spawn(async move |this, cx| {
+        let done = cx
+            .background_executor()
+            .spawn(async move { actions.post(&call) })
+            .await;
+        this.update(cx, |shell, cx| merge_done(shell, &target, done, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn merge_done(
+    this: &mut Shell,
+    target: &MergeTarget,
+    done: Result<(), String>,
+    cx: &mut Context<'_, Shell>,
+) {
+    this.header.merges.finished(target, done.is_ok());
+    if let Err(refusal) = done {
+        this.notice = Some(refusal);
+    }
+    cx.notify();
+}
+
+fn toggle_fold(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    this.context.fold = this.context.fold.toggled();
+    if this.context.fold == Fold::Open {
+        return;
+    }
+    let typing = this.context.filter.focus_handle(cx).is_focused(window);
+    this.focus_top(false);
+    if typing {
+        this.leave_panel(window, cx);
+    }
+}
+
+pub(super) fn header_press(
+    this: &mut Shell,
+    press: Press,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    match press {
+        Press::Collapse => toggle_fold(this, window, cx),
+        Press::Toggle => header_action(this, HeaderAction::Details, cx),
+        Press::Merge => header_action(this, HeaderAction::Merge, cx),
+        Press::FailedLog => header_action(this, HeaderAction::FailedLog, cx),
+        Press::CloseLog => {
+            close_log(this);
+        }
+        Press::Close => {
+            if let Some(top) = this.top.as_mut().filter(|top| !top.over_details) {
+                top.details_open = false;
+            }
+        }
+        Press::OverChecks => {
+            let apps_shown = this.header.apps.is_shown();
+            let Some(top) = this.top.as_mut().filter(|top| {
+                !(apps_shown || top.checks_open || top.details_open || top.log.is_some())
+            }) else {
+                return;
+            };
+            top.checks_open = true;
+        }
+        Press::CloseChecks => {
+            if let Some(top) = this.top.as_mut() {
+                top.checks_open = false;
+            }
+        }
+        Press::OverDetails(over) => {
+            if let Some(top) = this.top.as_mut() {
+                top.over_details = over;
+            }
+            return;
+        }
+        Press::Open(url) => cx.open_url(&url),
+        Press::Copy(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
+        Press::Apps => header_action(this, HeaderAction::Apps, cx),
+        Press::CloseApps => {
+            this.header.apps.close_from_outside();
+        }
+        Press::OverApps(over) => {
+            this.header.apps.hover(over);
+            return;
+        }
+        Press::App(row) => press_app(this, &row, cx),
+        Press::AppLog(row) => show_app_log(this, &row, cx),
+        Press::Indicator(act) => peek_indicator(this, act, cx),
+    }
+    cx.notify();
+}
+
+/// The view the open indicator popover lists.
+pub(super) fn peeked_view(this: &Shell) -> Option<ViewKey> {
+    this.top.as_ref()?.indicators.wanted()
+}
+
+/// True when a popover was showing.
+pub(super) fn close_peek(this: &mut Shell) -> bool {
+    let open = peeked_view(this).is_some();
+    if let Some(top) = this.top.as_mut() {
+        top.indicators = indicators::Watch::default();
+    }
+
+    open
+}
+
+pub(super) fn reread_peek(this: &Shell, cx: &Context<'_, Shell>) {
+    if let Some(key) = peeked_view(this) {
+        this.read_view(key, cx);
+    }
+}
+
+fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &Context<'_, Shell>) {
+    let Some(top) = this.top.as_mut() else {
+        return;
+    };
+    let ws = top.host.ws().to_owned();
+    if matches!(act, indicators_view::Act::Press(_)) {
+        top.details_open = false;
+        top.log = None;
+        this.header.apps.close_from_outside();
+    }
+    let before = top.indicators.wanted();
+    top.indicators = std::mem::take(&mut top.indicators).changed(&ws, |peek| match act {
+        indicators_view::Act::Press(kind) => peek.pressed(kind),
+        indicators_view::Act::OverButton(kind, over) => peek.over_button(kind, over),
+        indicators_view::Act::OverPanel(over) => peek.over_panel(over),
+        indicators_view::Act::PressedOutside => peek.pressed_outside(),
+    });
+    let after = top.indicators.wanted();
+    if let Some(key) = after.filter(|key| before.as_ref() != Some(key)) {
+        this.read_view(key, cx);
+    }
+}
+
+pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let workspace = this.controller.workspaces().focused()?;
+    let top = this.top.as_ref().filter(|top| top.host.ws() == workspace)?;
+    let shell = cx.weak_entity();
+    let on_press: OnPress = Rc::new(move |press, window, cx| {
+        shell
+            .update(cx, |shell, cx| header_press(shell, press, window, cx))
+            .unwrap_or_default();
+    });
+
+    let header = top.host.header();
+    let failed_log = pr_log::target(&header).is_some();
+    let merge = this
+        .header
+        .merges
+        .button(&header, Instant::now(), merge_refusal(this))
+        .map(|button| MergeButton {
+            label: button.label,
+            disabled: button.disabled,
+        });
+
+    let menu = this.header.apps.menu(workspace);
+    let uses = this.header.apps.uses(workspace);
+    let fallback = top.host.headline().unwrap_or_else(|| workspace.to_owned());
+    let face = this
+        .controller
+        .workspaces()
+        .cards()
+        .iter()
+        .find(|card| card.ws == workspace)
+        .map_or_default(|card| card.face.clone());
+    let peek = top.indicators.shown(workspace);
+    let bar = Bar {
+        indicators: indicators::indicators(&face),
+        peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
+        open: top.details_open,
+        graph_at: top.checks_open.then(status_bar::epoch_ms),
+        collapsed: this.context.fold == Fold::Folded,
+        fallback: Some(&fallback),
+        merge,
+        failed_log,
+        log: top.log.as_ref(),
+        apps: AppsBar {
+            menu: &menu,
+            uses: uses.as_deref(),
+            open: this.header.apps.is_open(workspace),
+            down: this.daemon.as_ref().is_none_or(Daemon::is_down),
+            note: this.header.apps.note(&menu),
+        },
+    };
+    Some(pr_header_view::header(&header, bar, &this.theme, &on_press))
+}
+
+pub(super) fn on_log_escape(this: &mut Shell, event: &KeyDownEvent) -> bool {
+    !this.overlay.covers()
+        && !this.panel_wants_escape()
+        && this.cover == Cover::None
+        && this.full_diff().is_none()
+        && key_of(&event.keystroke).name == "escape"
+        && (close_peek(this)
+            || this
+                .header
+                .apps
+                .close_for(this.controller.workspaces().focused())
+            || close_log(this))
+}
+
+pub(super) fn send_pr(this: &mut Shell, ws: &str, call: &ActionCall, cx: &Context<'_, Shell>) {
+    let pending = match this.actions.prepare(call) {
+        Ok(pending) => pending.within(REMOVAL_LIMIT),
+        Err(message) => {
+            this.report(message);
+            return;
+        }
+    };
+    let ws = ws.to_owned();
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        this.update(cx, |shell, cx| {
+            sent.map_err(|message| shell.report(message))
+                .unwrap_or_default();
+            more_host::read_menu(shell, &ws, cx);
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
+}

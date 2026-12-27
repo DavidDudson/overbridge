@@ -6,6 +6,7 @@ paths:
   - "crates/ob-gui/src/work_*.rs"
   - "crates/ob-work/src/view.rs"
   - "crates/ob-view/src/worklist.rs"
+  - "crates/ob-gui/src/work_host.rs"
 ---
 
 - Add a work list column as one `TicketColumn` in `crates/ob-gui-views/src/work_table.rs`; the sort keys, the heads and the drawing in `work_table.rs` of `ob-gui` follow from it.
