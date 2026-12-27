@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use ob_gui_api::{Key, KeyOutcome, Pane as _};
 use ob_gui_diff_gpui::{DiffConfig, Painter};
-use ob_gui_views::{ActionCall, EditTarget, FetchError, ProposalsPane, ViewKey, ViewLine};
+use ob_gui_views::{
+    ActionCall, EditTarget, FetchError, PaneButton, ProposalsPane, ViewKey, ViewLine,
+};
 use serde_json::Value;
 
 use crate::actions::Actions;
@@ -228,6 +230,15 @@ impl ProposalsHost {
             }),
         };
         (outcome, job)
+    }
+
+    pub(crate) fn buttons(&self) -> Vec<PaneButton> {
+        self.pane.buttons()
+    }
+
+    pub(crate) fn note_at(&mut self, shown: usize) {
+        self.note = None;
+        self.pane.note_at(shown);
     }
 
     pub(crate) const fn writing(&self) -> bool {

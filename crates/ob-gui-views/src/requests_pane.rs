@@ -39,7 +39,7 @@ fn note_rows(text: &str) -> Vec<ViewLine> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RequestButton {
+pub struct PaneButton {
     pub label: &'static str,
     pub key: &'static str,
 }
@@ -47,7 +47,7 @@ pub struct RequestButton {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RequestSections {
     pub card: Vec<ViewLine>,
-    pub buttons: Vec<RequestButton>,
+    pub buttons: Vec<PaneButton>,
     pub prompt: Vec<ViewLine>,
     pub script: Vec<ViewLine>,
     pub queue: Vec<ViewLine>,
@@ -79,11 +79,11 @@ fn decided_line(row: &DecidedRow, when: &str) -> ViewLine {
     }
 }
 
-const fn button(label: &'static str, key: &'static str) -> RequestButton {
-    RequestButton { label, key }
+const fn button(label: &'static str, key: &'static str) -> PaneButton {
+    PaneButton { label, key }
 }
 
-fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<RequestButton> {
+fn offered(row: &RequestRow, pending: Option<Choice>) -> Vec<PaneButton> {
     if let Some(choice) = pending {
         let verb = match choice {
             Choice::Approve { .. } => "Approve",

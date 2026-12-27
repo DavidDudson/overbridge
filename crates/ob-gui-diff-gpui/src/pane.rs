@@ -167,6 +167,13 @@ pub enum Pick {
     Threads,
     Comment(usize, Side),
     Send,
+    /// A row the cursor moves to.
+    Line(usize),
+    Hunk(usize),
+    /// A bucket of the minimap and how many it was drawn with.
+    Minimap(usize, usize),
+    /// Does what the command's key does.
+    Command(Command),
 }
 
 #[derive(Clone, Copy)]
@@ -585,6 +592,24 @@ impl DiffPane {
         lines
     }
 
+    /// What the thread under the cursor can be asked to do.
+    fn thread_lines(&self) -> Vec<StripLine> {
+        let Some(at) = self.state.thread_at_cursor() else {
+            return Vec::new();
+        };
+        let line = |text: &str, command| StripLine {
+            token: Token::InkBright,
+            text: text.to_owned(),
+            pick: Some(Pick::Command(command)),
+        };
+        let resolve =
+            (!at.thread.resolved).then(|| line("Resolve this thread", Command::ResolveThread));
+        [Some(line("Reply to this thread", Command::Reply)), resolve]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
     fn strip(&self) -> Vec<StripLine> {
         if self.listing.is_some() {
             return Vec::new();
@@ -610,6 +635,7 @@ impl DiffPane {
             ));
             lines.push(line(Token::InkBright, format!("> {}_", tail(&draft.body))));
         } else {
+            lines.extend(self.thread_lines());
             lines.extend(self.cursor_comment_lines());
         }
         if !items.is_empty() {
@@ -675,6 +701,22 @@ impl DiffPane {
                 self.state.toggle_thread(self.rows);
             }
             Pick::Threads => self.state.toggle_threads(self.rows),
+            Pick::Line(row) => {
+                self.state.pick_row(row, self.rows);
+                self.keep_in_view();
+            }
+            Pick::Hunk(row) => {
+                self.state.pick_row(row, self.rows);
+                self.run(Command::ToggleFold);
+            }
+            Pick::Minimap(bucket, buckets) => {
+                self.state.pick_minimap(bucket, buckets, self.rows);
+                self.keep_in_view();
+            }
+            Pick::Command(command) if self.read_only && command.needs_worktree() => {}
+            Pick::Command(command) => {
+                self.run(command);
+            }
         }
     }
 
@@ -1313,12 +1355,25 @@ impl DiffPane {
         .size_full()
     }
 
-    fn minimap(&self) -> Div {
-        let buckets: Vec<Div> = self
-            .state
-            .minimap(self.rows)
+    fn minimap(&self, on_pick: Option<&OnPick>) -> Div {
+        let marks = self.state.minimap(self.rows);
+        let count = marks.len();
+        let buckets: Vec<Div> = marks
             .into_iter()
-            .map(|mark| div().w_full().flex_1().bg(self.mark_colour(mark)))
+            .enumerate()
+            .map(|(at, mark)| {
+                let bucket = div().w_full().flex_1().bg(self.mark_colour(mark));
+                let Some(on_pick) = on_pick.cloned() else {
+                    return bucket;
+                };
+                // No hover fill: it would hide the mark under the pointer.
+                bucket
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        on_pick(Pick::Minimap(at, count), window, cx);
+                    })
+            })
             .collect();
         div()
             .flex()
@@ -1384,6 +1439,22 @@ impl DiffPane {
             self.state.current_file(),
             self.state.files().len(),
         );
+        let toggle = |text, command| {
+            self.clickable(
+                self.part(Token::InkMuted, text).underline(),
+                Pick::Command(command),
+                on_pick,
+            )
+        };
+        let layout = match self.state.mode() {
+            Mode::Split => "unified view",
+            Mode::Inline => "split view",
+        };
+        let follow = if self.follow {
+            "stop following"
+        } else {
+            "follow edits"
+        };
         let row = self
             .line()
             .child(self.part(Token::InkBright, &place))
@@ -1394,8 +1465,14 @@ impl DiffPane {
                 } else {
                     "hide threads"
                 };
-                self.clickable(self.part(Token::InkMuted, text), Pick::Threads, on_pick)
-            }));
+                self.clickable(
+                    self.part(Token::InkMuted, text).underline(),
+                    Pick::Threads,
+                    on_pick,
+                )
+            }))
+            .child(toggle(layout, Command::ToggleMode))
+            .children((!self.read_only).then(|| toggle(follow, Command::Follow)));
         Some(self.clickable(row, Pick::List, on_pick))
     }
 
@@ -1559,7 +1636,7 @@ impl DiffPane {
                     index,
                     old: has(Side::Old),
                     new: has(Side::New) || (!split && has(Side::Old)),
-                    on_pick,
+                    on_pick: on_pick.filter(|_| !self.read_only),
                 };
                 let row = self.row(view, *mark, gutter);
                 match row_pick(view, index) {
@@ -1597,7 +1674,7 @@ impl DiffPane {
                     .children(rows)
                     .child(self.measure()),
             )
-            .child(self.minimap())
+            .child(self.minimap(on_pick))
     }
 
     fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
@@ -1643,43 +1720,9 @@ impl DiffPane {
             .children(strip)
             .into_any_element()
     }
-}
 
-/// What a click on a whole row of the diff picks.
-const fn row_pick(view: &RowView, index: usize) -> Option<Pick> {
-    match view {
-        RowView::Hidden { .. } => Some(Pick::Hidden(index)),
-        RowView::Item { .. } => Some(Pick::Item(index)),
-        RowView::Gap { .. } => Some(Pick::Gap(index)),
-        RowView::Thread { head: true, .. } => Some(Pick::Thread(index)),
-        RowView::File { .. }
-        | RowView::Outside
-        | RowView::Note { .. }
-        | RowView::Thread { .. }
-        | RowView::Hunk { .. }
-        | RowView::Line { .. }
-        | RowView::Split { .. }
-        | RowView::Why { .. }
-        | RowView::Risk { .. } => None,
-    }
-}
-
-impl Pane<AnyElement> for DiffPane {
-    fn title(&self) -> String {
-        format!("Diff ({} files)", self.state.files().len())
-    }
-
-    fn key(&mut self, key: &Key) -> KeyOutcome {
-        if self.writing() {
-            return self.draft_key(key);
-        }
-        if let Some(at) = self.listing() {
-            return self.list_key(at, key);
-        }
-        let Some(command) = command(key).filter(|asked| !self.read_only || !asked.needs_worktree())
-        else {
-            return KeyOutcome::Ignored;
-        };
+    /// What a command does, whether a key or a click asked for it.
+    fn run(&mut self, command: Command) -> KeyOutcome {
         if command == Command::Files {
             self.open_list();
             return KeyOutcome::Consumed;
@@ -1733,6 +1776,44 @@ impl Pane<AnyElement> for DiffPane {
             self.effects.push(effect);
         }
         KeyOutcome::Consumed
+    }
+}
+
+/// What a click on a whole row of the diff picks.
+const fn row_pick(view: &RowView, index: usize) -> Option<Pick> {
+    match view {
+        RowView::Hidden { .. } => Some(Pick::Hidden(index)),
+        RowView::Item { .. } => Some(Pick::Item(index)),
+        RowView::Gap { .. } => Some(Pick::Gap(index)),
+        RowView::Thread { head: true, .. } => Some(Pick::Thread(index)),
+        RowView::Hunk { .. } => Some(Pick::Hunk(index)),
+        RowView::File { .. }
+        | RowView::Thread { .. }
+        | RowView::Line { .. }
+        | RowView::Split { .. } => Some(Pick::Line(index)),
+        RowView::Outside | RowView::Note { .. } | RowView::Why { .. } | RowView::Risk { .. } => {
+            None
+        }
+    }
+}
+
+impl Pane<AnyElement> for DiffPane {
+    fn title(&self) -> String {
+        format!("Diff ({} files)", self.state.files().len())
+    }
+
+    fn key(&mut self, key: &Key) -> KeyOutcome {
+        if self.writing() {
+            return self.draft_key(key);
+        }
+        if let Some(at) = self.listing() {
+            return self.list_key(at, key);
+        }
+        let Some(command) = command(key).filter(|asked| !self.read_only || !asked.needs_worktree())
+        else {
+            return KeyOutcome::Ignored;
+        };
+        self.run(command)
     }
 
     fn resized(&mut self, size: Size) {
@@ -1820,6 +1901,50 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_thread_is_replied_to_and_resolved_by_picking_its_lines() {
+        let mut pane = threaded();
+        while !pane.state().on_thread() {
+            press(&mut pane, "j", ob_gui_api::Modifiers::NONE);
+        }
+        let offered: Vec<String> = pane.strip().into_iter().map(|line| line.text).collect();
+
+        pane.pick(Pick::Command(Command::Reply));
+        typed(&mut pane, "ok");
+        press(&mut pane, "enter", ob_gui_api::Modifiers::NONE);
+        pane.pick(Pick::Command(Command::ResolveThread));
+
+        assert_eq!(offered, ["Reply to this thread", "Resolve this thread"]);
+        // The pane is read only and its reply was taken by the press above.
+        assert_eq!(
+            pane.take_effects(),
+            [Effect::ThreadResolve {
+                thread: "T1".to_owned(),
+                about: "acme/api#1 a.rs".to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_picked_line_takes_the_cursor_and_a_picked_hunk_header_folds() {
+        let mut pane = threaded();
+        pane.pick(Pick::Line(2));
+        let cursor = pane.state().cursor();
+        let header = pane
+            .state()
+            .layout()
+            .window(0, pane.state().layout().len())
+            .iter()
+            .position(|row| matches!(row, Row::Hunk { .. }))
+            .expect("a hunk");
+        let open = pane.state().layout().len();
+
+        pane.pick(Pick::Hunk(header));
+
+        assert_eq!(cursor, 2);
+        assert!(pane.state().layout().len() < open);
     }
 
     #[test]

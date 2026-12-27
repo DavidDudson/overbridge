@@ -1022,8 +1022,38 @@ impl DiffState {
         }
     }
 
+    /// Moves the cursor to the first row of `bucket`, one of the `buckets` [`Self::minimap`] drew.
+    pub fn pick_minimap(&mut self, bucket: usize, buckets: usize, height: usize) {
+        let rows = self.layout.len();
+        let row = bucket
+            .saturating_mul(rows)
+            .checked_div(buckets.min(rows))
+            .unwrap_or_default();
+        self.pick_row(row, height);
+    }
+
+    /// On a file header, folds the file's hunks, or opens them when all are folded.
+    fn toggle_file_fold(&mut self, file: usize, height: usize) {
+        let hunks = self.files.get(file).map_or(0, |diff| diff.hunks.len());
+        let ids = (0..hunks).map(|hunk| HunkId { file, hunk });
+        if ids.clone().all(|id| self.folds.contains(&id)) {
+            ids.for_each(|id| {
+                self.folds.remove(&id);
+            });
+        } else {
+            ids.for_each(|id| {
+                self.folds.insert(id);
+            });
+        }
+        self.relayout(height);
+    }
+
     /// The cursor lands on its header.
     pub fn toggle_fold(&mut self, height: usize) {
+        if let Some(&Row::File { file }) = self.layout.row(self.cursor) {
+            self.toggle_file_fold(file, height);
+            return;
+        }
         let Some(id) = self.layout.row(self.cursor).and_then(hunk_of) else {
             return;
         };
@@ -1562,6 +1592,29 @@ diff --git a/b.rs b/b.rs
             start,
             end: start,
         }
+    }
+
+    #[test]
+    fn folding_a_file_header_folds_every_hunk_and_then_opens_them() {
+        let mut diff = state();
+        let open = diff.layout().len();
+
+        diff.toggle_fold(20);
+        let folded = diff.layout().len();
+        diff.toggle_fold(20);
+
+        assert!(folded < open, "{folded} of {open}");
+        assert_eq!(diff.layout().len(), open);
+    }
+
+    #[test]
+    fn a_minimap_bucket_takes_the_cursor_to_its_first_row() {
+        let mut diff = state();
+        let rows = diff.layout().len();
+
+        diff.pick_minimap(1, 2, 20);
+
+        assert_eq!(diff.cursor(), rows / 2);
     }
 
     #[test]

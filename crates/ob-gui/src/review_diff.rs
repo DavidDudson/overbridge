@@ -463,12 +463,20 @@ impl ReviewDiff {
         self.shown != Shown::Beside
     }
 
-    fn toggle_full(&mut self) {
+    pub(crate) fn toggle_full(&mut self) {
         self.shown = if self.full() {
             Shown::Beside
         } else {
             Shown::Full
         };
+    }
+
+    pub(crate) const fn toggle_span(&mut self) {
+        self.span = match self.span {
+            Span::SinceApproval => Span::Whole,
+            Span::Whole => Span::SinceApproval,
+        };
+        self.stale = true;
     }
 
     pub(crate) fn set_theme(&mut self, theme: Theme) {
@@ -486,11 +494,7 @@ impl ReviewDiff {
         }
         let toggles = key.modifiers == Modifiers::SHIFT && key.name == "d";
         if key.modifiers == Modifiers::NONE && key.name == "b" && self.scope().is_some() {
-            self.span = match self.span {
-                Span::SinceApproval => Span::Whole,
-                Span::Whole => Span::SinceApproval,
-            };
-            self.stale = true;
+            self.toggle_span();
             return (true, None);
         }
         if !self.full() {
