@@ -456,7 +456,11 @@ async fn respawn(
         let mut spec = body.spec();
         spec.argv = sup.argv(&restart.extra);
         match handle.host.restart(id, &spec, body.size()) {
-            Ok(_) => {
+            Ok(session) => {
+                // a stop sent since the check above went to the old session
+                if handle.asked_to_stop(id) {
+                    drop(session.signal(Signal::Term));
+                }
                 return Some(Restarted {
                     streak: restart.streak,
                     started,
@@ -693,8 +697,10 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
             break;
         };
         relaunched = request.is_some();
-        // only a relaunch request restarts an agent asked to stop, and it lifts the stop
-        handle.forget_stop(&id);
+        // only a relaunch request restarts an agent asked to stop, and it lifts the stop; one sent since the exit holds
+        if relaunched {
+            handle.forget_stop(&id);
+        }
         log_restart(&id, &restart);
 
         if let Some(found) = &request {
@@ -808,7 +814,13 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
     let spec = body.spec();
     let session = match handle.host.spawn(&body.id, &spec, body.size()) {
         Ok(text) => text,
-        Err(err) => return pty_error(&err),
+        Err(err) => {
+            // a pane claims an agent still shutting down: it must come back for that pane
+            if matches!(err, error::Failure::Exists(_)) {
+                handle.forget_stop(&body.id);
+            }
+            return pty_error(&err);
+        }
     };
     if let Some(sup) = body.supervise.clone() {
         // a new start already reads the settings a waiting change stored
@@ -1422,6 +1434,31 @@ mod tests {
 
         assert!(stayed_down.is_ok(), "the agent was started again");
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
+    }
+
+    #[tokio::test]
+    async fn a_pane_that_claims_an_agent_still_shutting_down_gets_it_started_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let release = dir.path().join("release");
+        let handle = SessionHandle::native();
+        let script = format!(
+            "trap 'while [ ! -e {1} ]; do sleep 0.05; done; exit 143' TERM; echo run >> {0}; while :; do sleep 0.05; done",
+            out.display(),
+            release.display()
+        );
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        wait_for_lines(&out, 1).await;
+        let signal = answer(&handle, &Call::Signal("w".into()), br#"{"signal":"term"}"#);
+        assert_eq!(signal.status, 200);
+
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 409);
+        std::fs::write(&release, "").unwrap();
+
+        wait_for_lines(&out, 2).await;
+        handle.stop_all();
     }
 
     #[tokio::test]
