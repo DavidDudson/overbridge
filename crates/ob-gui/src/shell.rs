@@ -8417,11 +8417,13 @@ mod tests {
 
         let held = shell.update(cx, |shell, cx| {
             panel_host::read_panel(shell, "work", r#"{"seq":1,"open":true,"title":"t"}"#, cx);
+            panel_host::read_panel(shell, "work", r#"{"seq":2,"open":true,"title":"u"}"#, cx);
             cx.notify();
             shell.follow_loaded("work", Err("gone".to_owned()), cx);
             (
                 shell.over.peek.state.open("work").is_some(),
                 shell.diff_error.is_some(),
+                shell.over.peek.ticking.is_some(),
             )
         });
         cx.run_until_parked();
@@ -8434,7 +8436,7 @@ mod tests {
         let scrolled = shell.update(cx, |shell, _| {
             shell.over.peek.state.due_touch(Instant::now())
         });
-        assert_eq!(scrolled, Some(("work".to_owned(), 1)));
+        assert_eq!(scrolled, Some(("work".to_owned(), 2)));
         shell.update(cx, |shell, _| {
             if let Some(daemon) = &shell.daemon {
                 daemon.set_down(false);
@@ -8458,7 +8460,7 @@ mod tests {
         let _removed = std::fs::remove_dir_all(&dir);
         assert_eq!(
             (held, after, closes),
-            ((true, false), (false, true, true), 1)
+            ((true, false, true), (false, true, true), 1)
         );
     }
 
