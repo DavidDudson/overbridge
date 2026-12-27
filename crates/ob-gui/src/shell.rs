@@ -33,7 +33,7 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
-use ob_gui_diff_gpui::{Command, DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
@@ -4331,8 +4331,10 @@ impl Shell {
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
         let layout_switch = layout_switch::control("diff-layout", mode, &self.theme).on_select(
-            move |_, window, cx| {
-                let pick = Pick::Command(Command::ToggleMode);
+            move |index, window, cx| {
+                let Some(pick) = layout_switch::picked(index) else {
+                    return;
+                };
                 shell
                     .update(cx, |shell, cx| shell.pick_in_diff(&name, pick, window, cx))
                     .unwrap_or_default();

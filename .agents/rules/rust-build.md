@@ -21,6 +21,7 @@ paths:
 ---
 
 - Change a workspace-wide lint level in the root `Cargo.toml` `[workspace.lints]`, never per crate. Members opt in with `[lints] workspace = true`. `unsafe_code` stays forbidden.
+- Keep `cargo::unused_dependencies` denied. Build every crane `buildDepsOnly` through `buildDeps` in `flake.nix`, since it compiles stub sources.
 - Relax a rule with `#[expect(lint, reason = "...")]` at the narrowest scope. `#[allow]` is denied.
 - A core (pure) crate carries a byte-for-byte copy of `clippy.core.toml` as its `clippy.toml`, since a per-crate file replaces the root one. Change the template and every copy together.
 - Each duplicate crate version needs a `skip` entry with a reason in `deny.toml` (`multiple-versions` is denied). An `ignored` entry for `rs-machete` needs a comment.

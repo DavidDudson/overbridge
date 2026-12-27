@@ -324,7 +324,7 @@
       ["z", "Fold"],
       ["Z", "Fold all"],
       ["e", "Expand all"],
-      ["m", "Unified or split"],
+      ["m", "Unified, split or word diff"],
       ["enter", "Open or close a hidden file"],
       ["a", "Diff: focused or everything"],
       ["c", "Relaxed context"],

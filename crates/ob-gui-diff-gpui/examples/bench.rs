@@ -197,7 +197,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::hint::black_box(pane.view());
         scrolled.push(start.elapsed().as_secs_f64() * 1000.0);
     }
+    // Split to unified to word diff.
+    press(&mut pane, "m");
+    press(&mut pane, "m");
+    pane.scroll(i32::MIN);
+    let mut words = Vec::new();
+    for _ in 0..RUNS {
+        // Past the last window each time, and RUNS of them fit inside the layout.
+        pane.scroll(997);
+        let start = Instant::now();
+        std::hint::black_box(pane.view());
+        words.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    // Back to split for the cases below.
+    press(&mut pane, "m");
     let results = [
+        ("word diff, window not seen before", p50(words)),
         ("view, window not seen before", p50(cold)),
         ("view, same window again", p50(warm)),
         ("one key and the view after it", p50(scrolled)),

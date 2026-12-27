@@ -256,6 +256,7 @@ fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
             [
                 (Lucide::Rows2, "Unified"),
                 (Lucide::Columns2, "Side by side"),
+                (Lucide::WholeWord, "Word diff"),
             ],
             0,
             theme,

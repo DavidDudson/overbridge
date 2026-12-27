@@ -21,7 +21,7 @@ use gpui::{
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
-use ob_gui_diff_gpui::{Command, OnPick, Pick};
+use ob_gui_diff_gpui::{OnPick, Pick};
 use ob_gui_views::{ActionCall, ViewLine};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -387,8 +387,10 @@ fn review_diff_area(
     });
     let picker = cx.weak_entity();
     let layout_switch = layout_switch::control("review-diff-layout", mode, &this.theme).on_select(
-        move |_, window, cx| {
-            let pick = Pick::Command(Command::ToggleMode);
+        move |index, window, cx| {
+            let Some(pick) = layout_switch::picked(index) else {
+                return;
+            };
             picker
                 .update(cx, |shell, cx| {
                     pick_in_review_diff(shell, pick, window, cx);

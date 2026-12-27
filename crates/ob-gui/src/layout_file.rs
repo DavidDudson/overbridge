@@ -14,6 +14,7 @@ use crate::sides::Sides;
 pub(crate) enum DiffLayout {
     Unified,
     Split,
+    Words,
 }
 
 impl DiffLayout {
@@ -21,6 +22,7 @@ impl DiffLayout {
         match self {
             Self::Unified => Mode::Inline,
             Self::Split => Mode::Split,
+            Self::Words => Mode::Words,
         }
     }
 }
@@ -30,6 +32,7 @@ impl From<Mode> for DiffLayout {
         match mode {
             Mode::Inline => Self::Unified,
             Mode::Split => Self::Split,
+            Mode::Words => Self::Words,
         }
     }
 }

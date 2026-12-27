@@ -1,5 +1,6 @@
 use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
 use ob_gui_api::Workspaces;
+use ob_gui_diff_gpui::Command;
 use pretty_assertions::assert_eq;
 
 use super::*;
@@ -374,7 +375,7 @@ fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
 
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            let pick = Pick::Command(Command::ToggleMode);
+            let pick = Pick::Command(Command::Layout(Mode::Split));
             shell.pick_in_diff("work", pick, window, cx);
         });
     });

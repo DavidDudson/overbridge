@@ -6,7 +6,7 @@ use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, Styled
 use ob_action::Action;
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Token};
-use ob_gui_diff_gpui::{Command, DiffPane, Effect, Mode, OnPick, Pick};
+use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick};
 use ob_proto::gui::DiffPanel;
 
 use super::{Overlay, Shell, layout_switch};
@@ -267,8 +267,13 @@ fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
 
 fn panel_header(shell: &Shell, open: &Open, mode: Mode, cx: &Context<'_, Shell>) -> Div {
     let picker = panel_pick(cx);
-    let layout = layout_switch::control("diff-panel-layout", mode, &shell.theme)
-        .on_select(move |_, window, cx| picker(Pick::Command(Command::ToggleMode), window, cx));
+    let layout = layout_switch::control("diff-panel-layout", mode, &shell.theme).on_select(
+        move |index, window, cx| {
+            if let Some(pick) = layout_switch::picked(index) {
+                picker(pick, window, cx);
+            }
+        },
+    );
     let left = shell.over.peek.state.left(Instant::now());
     let seconds = (left * IDLE.as_secs_f32()).ceil();
     let weak = cx.weak_entity();

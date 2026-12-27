@@ -1,7 +1,7 @@
 //! Pure: the element only maps these to colours and divs.
 
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
-use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
+use ob_diffview::{Change, HunkId, Mode, Row, Span, SpanCache, line_of, merge_spans};
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{
@@ -16,6 +16,8 @@ use crate::syntax::Syntax;
 pub struct Segment {
     pub text: String,
     pub changed: bool,
+    /// Set where a word-diff row mixes both sides; `None` takes its cell's.
+    pub tone: Option<Tone>,
     pub token: Option<Token>,
 }
 
@@ -24,6 +26,8 @@ pub enum Tone {
     Context,
     Added,
     Removed,
+    /// A word-diff row, holding both sides.
+    Changed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,7 +235,7 @@ pub enum RowView {
         /// Absent outside the uncommitted scope.
         index: Option<HunkIndex>,
     },
-    /// Inline mode.
+    /// Inline and word-diff modes; a word-diff pair has both numbers.
     Line {
         /// None for an added line.
         old: Option<usize>,
@@ -258,6 +262,7 @@ fn plain(text: &str) -> Vec<Segment> {
     vec![Segment {
         text: text.to_owned(),
         changed: false,
+        tone: None,
         token: None,
     }]
 }
@@ -269,6 +274,7 @@ fn cut(text: &str, spans: &[Span]) -> Vec<Segment> {
             Some(Segment {
                 text: text.get(span.start..span.end)?.to_owned(),
                 changed: span.changed,
+                tone: None,
                 token: None,
             })
         })
@@ -315,6 +321,7 @@ fn paint(segments: Vec<Segment>, colours: &[Colour]) -> Vec<Segment> {
                 Some(text) => painted.push(Segment {
                     text: text.to_owned(),
                     changed: segment.changed,
+                    tone: segment.tone,
                     token,
                 }),
                 None => return plain_of(&painted, &segment),
@@ -440,6 +447,7 @@ fn push(lines: &mut [Vec<Segment>], like: &Segment, text: &str) {
         line.push(Segment {
             text: text.to_owned(),
             changed: like.changed,
+            tone: like.tone,
             token: like.token,
         });
     }
@@ -502,6 +510,42 @@ fn pair(
     RowView::Split { left, right }
 }
 
+fn words(
+    files: &[FileDiff],
+    id: HunkId,
+    sides: (usize, usize),
+    cache: &mut SpanCache,
+) -> Option<RowView> {
+    let old = line_of(files, id, sides.0)?;
+    let new = line_of(files, id, sides.1)?;
+    let (old_spans, new_spans) = cache.pair(&old.text, &new.text);
+    let (text, pieces) = merge_spans(&old.text, &new.text, old_spans, new_spans);
+    let segments = pieces
+        .iter()
+        .filter_map(|piece| {
+            let tone = match piece.change {
+                Change::Same => None,
+                Change::Removed => Some(Tone::Removed),
+                Change::Added => Some(Tone::Added),
+            };
+            Some(Segment {
+                text: text.get(piece.start..piece.end)?.to_owned(),
+                changed: tone.is_some(),
+                tone,
+                token: None,
+            })
+        })
+        .collect();
+    Some(RowView::Line {
+        old: Some(old.no),
+        new: Some(new.no),
+        cell: Cell {
+            tone: Tone::Changed,
+            ..cell(new, segments)
+        },
+    })
+}
+
 /// `None` for a stale layout.
 pub fn row_view(
     files: &[FileDiff],
@@ -552,7 +596,7 @@ pub fn row_view(
         Row::Context { id, line, old } => {
             let new = whole(files, id, line, syntax)?;
             match mode {
-                Mode::Inline => RowView::Line {
+                Mode::Inline | Mode::Words => RowView::Line {
                     old: Some(old),
                     new: Some(new.number),
                     cell: new,
@@ -586,7 +630,10 @@ pub fn row_view(
             id,
             removed: Some(old),
             added: Some(new),
-        } => pair(files, id, (old, new), (cache, syntax)),
+        } => match mode {
+            Mode::Words => words(files, id, (old, new), cache)?,
+            Mode::Split | Mode::Inline => pair(files, id, (old, new), (cache, syntax)),
+        },
         Row::Pair { id, removed, added } => RowView::Split {
             left: removed.and_then(|line| whole(files, id, line, syntax)),
             right: added.and_then(|line| whole(files, id, line, syntax)),
@@ -668,6 +715,32 @@ mod tests {
         assert_eq!(
             (joined(&left), joined(&right)),
             ("let two = 2;".to_owned(), "let three = 2;".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_word_diff_pair_is_one_row_with_the_old_and_new_word_marked() {
+        let rows = views(Mode::Words);
+        let Some(RowView::Line { old, new, cell }) = rows.get(3).cloned() else {
+            panic!("row 3 is not one line: {rows:?}");
+        };
+        let segments: Vec<(&str, Option<Tone>)> = cell
+            .segments
+            .iter()
+            .map(|segment| (segment.text.as_str(), segment.tone))
+            .collect();
+        assert_eq!(
+            (old, new, segments),
+            (
+                Some(2),
+                Some(2),
+                vec![
+                    ("let ", None),
+                    ("two", Some(Tone::Removed)),
+                    ("three", Some(Tone::Added)),
+                    (" = 2;", None),
+                ]
+            )
         );
     }
 
@@ -918,6 +991,7 @@ mod tests {
     #[test]
     fn a_cell_wraps_across_its_segments_and_keeps_their_style() {
         let segment = |text: &str, changed| Segment {
+            tone: None,
             text: text.to_owned(),
             changed,
             token: None,
