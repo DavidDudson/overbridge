@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ob_gui_views::{Fetch, FetchError};
-use ob_proto::identity::{BuildId, resolve_id};
+use ob_proto::identity::{BuildId, resolve_id, should_replace};
 use ob_proto::wire;
 use rkyv::Archive;
 use rkyv::api::high::{HighDeserializer, HighValidator};
@@ -97,6 +97,13 @@ pub(crate) fn own_build() -> BuildId {
         env("OB_GUI_BUILD_VERSION").as_deref(),
         env("OB_GUI_BUILD_TIME").as_deref(),
     )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HelloBody {
+    version: String,
+    build_time: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -259,6 +266,20 @@ impl Daemon {
         }
     }
 
+    /// Whether the server's hello names a build `own` would replace. False when it cannot be told.
+    pub(crate) fn older_than(&self, own: &BuildId) -> bool {
+        self.get("/v1/hello")
+            .ok()
+            .and_then(|body| serde_json::from_str::<HelloBody>(&body).ok())
+            .is_some_and(|hello| {
+                let server = BuildId {
+                    version: hello.version,
+                    build_time: hello.build_time,
+                };
+                should_replace(own, &server)
+            })
+    }
+
     pub(crate) fn within(&self, limit: Duration) -> Self {
         Self::new(self.sock.clone(), limit)
     }
@@ -373,7 +394,9 @@ mod tests {
         let reply = format!("HTTP/1.0 200 OK\r\n\r\n{}", "x".repeat(4 * 1024 * 1024));
         let server = serve(vec![reply.leak()], dir.join("s.sock"));
 
-        let refused = daemon_in(&dir).post("/refresh/top/w1").map_err(|error| error.to_string());
+        let refused = daemon_in(&dir)
+            .post("/refresh/top/w1")
+            .map_err(|error| error.to_string());
 
         assert_eq!(
             refused,
@@ -460,6 +483,32 @@ mod tests {
             daemon.get("/view/stats"),
             Err(FetchError::Slow("/view/stats".to_owned()))
         );
+        std::fs::remove_dir_all(&dir).expect("removes");
+    }
+
+    #[test]
+    fn only_a_hello_from_an_older_build_counts_as_older() {
+        let dir = PathBuf::from("/tmp").join(format!("obgh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let server = serve(
+            vec![
+                "HTTP/1.0 200 OK\r\n\r\n{\"version\":\"v1.0.0\",\"buildTime\":5.0}",
+                "HTTP/1.0 200 OK\r\n\r\n{\"version\":\"v1.0.0\",\"buildTime\":7.0}",
+                "HTTP/1.0 200 OK\r\n\r\n{\"version\":\"v1.0.0\",\"buildTime\":9.0}",
+                "HTTP/1.0 404 Not Found\r\n\r\n{\"error\":\"not found\"}",
+            ],
+            dir.join("s.sock"),
+        );
+        let daemon = daemon_in(&dir);
+        let own = BuildId {
+            version: "v1.0.0".to_owned(),
+            build_time: Some(7.0),
+        };
+
+        let older: Vec<bool> = (0..4).map(|_| daemon.older_than(&own)).collect();
+
+        assert_eq!(older, [true, false, false, false]);
+        server.join().expect("server");
         std::fs::remove_dir_all(&dir).expect("removes");
     }
 

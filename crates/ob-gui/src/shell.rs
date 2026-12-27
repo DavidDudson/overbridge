@@ -3229,6 +3229,7 @@ impl Shell {
                 }
                 false
             }
+            Event::ServerOlder(older) => lines_view::set_server_older(older),
             other @ (Event::Read(..) | Event::Note(_) | Event::Stream(_)) => return Some(other),
         };
         if changed {
@@ -8196,6 +8197,9 @@ impl Shell {
     /// Drawn panes hand over their failures as they are built, so this comes after them.
     fn log_standing_failures(&mut self) {
         if let ListState::Failed(message) = &self.list_state {
+            lines_view::fault(message);
+        }
+        if let Some(message) = lines_view::older_notice() {
             lines_view::fault(message);
         }
         for (workspace, message) in self.diff_error.iter().chain(&self.switch_error) {

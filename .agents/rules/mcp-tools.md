@@ -42,7 +42,7 @@ paths:
 - Store durations and percentages as `serde_json::Number`, not `f64`. In an `ob_proto::gui` type use `gui::Figure` instead.
 - Use `Doc<T>` for files written back so unchanged files serialize byte-identically.
 - Add a new history `kind` to the `records!` table in `history/mod.rs`. A new field goes in its struct.
-- GUI contract: Rust is the source. Adding a field keeps `SCHEMA_VERSION`; renaming, removing or retyping one bumps it in both languages.
+- GUI contract: Rust is the source. Adding a field keeps `SCHEMA_VERSION` only with `#[serde(default)]`, so a newer GUI reads an older server; renaming, removing or retyping one bumps it in both languages. A new GUI type gets its required fields listed in `proto/fixtures/gui-required.json`, which only shrinks for an existing type.
 - A new GUI view is a builder and reader arm in `ob-view`, a name in obd's `view_run::SERVED`, and a fixture `proto/fixtures/gui/<schema>.<case>.json`. It needs no native-tools row.
 - Keep `crates/ob-testkit` a dev-dependency only.
 - A CLI command that agents call needs rows in `proto/native-tools.json` and `proto/mcp-tools.json`.

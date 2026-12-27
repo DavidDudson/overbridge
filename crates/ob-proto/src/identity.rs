@@ -64,6 +64,38 @@ fn pick_id(
     }
 }
 
+/// `vMAJOR.MINOR.PATCH` as three numbers; a rev, `dev` or a prerelease has none.
+fn release_parts(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.strip_prefix('v')?.split('.');
+    let mut next = || {
+        let item = parts.next()?;
+        (!item.is_empty() && item.bytes().all(|right| right.is_ascii_digit()))
+            .then(|| item.parse::<u64>().ok())
+            .flatten()
+    };
+    let parsed = (next()?, next()?, next()?);
+    parts.next().is_none().then_some(parsed)
+}
+
+/// Whether `candidate` is a later release than `current`. A rev or `dev` on either side is never newer.
+#[must_use]
+pub fn is_newer_release(candidate: &str, current: &str) -> bool {
+    match (release_parts(candidate), release_parts(current)) {
+        (Some(left), Some(right)) => left > right,
+        _ => false,
+    }
+}
+
+/// Whether `client` may replace `server`: its build time is later when both have one, else its release version is.
+/// One ordering decides, so two builds can never each count as newer than the other.
+#[must_use]
+pub fn should_replace(client: &BuildId, server: &BuildId) -> bool {
+    match (client.build_time, server.build_time) {
+        (Some(item), Some(text)) => item > text,
+        _ => is_newer_release(&client.version, &server.version),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
