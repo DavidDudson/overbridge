@@ -579,6 +579,7 @@ mod tests {
             base: None,
         };
         let settings = AgentSettings {
+            error: None,
             model: setting("opus"),
             effort: setting("high"),
             pending: false,

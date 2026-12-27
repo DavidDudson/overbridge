@@ -386,6 +386,7 @@ pub fn resolve_settings(
         model: setting(MODEL_ARG),
         effort: setting(EFFORT_ARG),
         pending: false,
+        error: None,
     }
 }
 

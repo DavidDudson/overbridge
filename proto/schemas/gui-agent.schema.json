@@ -6,6 +6,13 @@
         "effort": {
           "$ref": "#/$defs/Setting"
         },
+        "error": {
+          "description": "Why the last change was undone, for the orchestrator.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "model": {
           "$ref": "#/$defs/Setting"
         },

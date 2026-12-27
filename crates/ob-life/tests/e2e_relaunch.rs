@@ -194,6 +194,87 @@ fn a_user_only_setting_or_a_bad_pair_is_refused_before_anything_is_written() -> 
 }
 
 #[test]
+fn the_orchestrators_effort_is_stored_for_the_user_and_refused_to_an_agent() -> Res<()> {
+    let server = Server::start("rootmodel");
+    session(&server)?;
+    let world = world("go")?;
+
+    let refused = run_as(
+        &server,
+        &world,
+        &["model", "@root", "--effort", "low"],
+        &[("CLAUDECODE", "1")],
+    )?;
+    let set = run(&server, &world, &["model", "@root", "--effort", "low"])?;
+
+    assert_eq!(
+        (refused.code, refused.err.as_str()),
+        (
+            1,
+            "overbridge: only the user can change the orchestrator's model or effort"
+        )
+    );
+    assert_eq!(
+        (set.code, set.out.as_str()),
+        (0, "@root set. It applies at the orchestrator's next start")
+    );
+    assert_eq!(
+        state(&world)?["orchestrator"]["launch"],
+        json!({"env": {}, "args": ["--effort", "low"]})
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_running_orchestrator_is_asked_to_restart_but_not_for_a_model_claude_rejects() -> Res<()> {
+    let server = Server::start("rootrestart");
+    session(&server)?;
+    let world = world("go")?;
+    let agents = world.root.join(".overbridge/agent");
+    std::fs::create_dir_all(&agents)?;
+    let own = std::process::id();
+    std::fs::write(
+        agents.join("@root.launcher.json"),
+        json!({"pid": own, "child": own}).to_string(),
+    )?;
+    let bin = world.root.join("bin");
+    std::fs::create_dir_all(&bin)?;
+    exe::write(
+        &bin.join("claude"),
+        "#!/bin/sh\necho '[claude-code:unrecognized_model]'; exit 1\n",
+    )?;
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH")?);
+    let asked = agents.join("@root.relaunch.json");
+
+    let rejected = run_as(
+        &server,
+        &world,
+        &["model", "@root", "nope"],
+        &[("PATH", &path)],
+    )?;
+    let untouched = !asked.exists();
+    let set = run(&server, &world, &["model", "@root", "--effort", "low"])?;
+
+    assert_eq!(
+        (rejected.code, rejected.err.as_str(), untouched),
+        (
+            1,
+            "overbridge: model 'nope' is not recognized by the installed claude",
+            true
+        )
+    );
+    assert_eq!(set.out, "@root set. It restarts when the current turn ends");
+    let request: Value = serde_json::from_str(&std::fs::read_to_string(&asked)?)?;
+    assert_eq!(
+        (&request["session"], &request["whenIdle"]),
+        (&json!("continue"), &json!(true))
+    );
+
+    Ok(())
+}
+
+#[test]
 fn keep_launch_restarts_on_the_stored_settings() -> Res<()> {
     let server = Server::start("keeplaunch");
     session(&server)?;

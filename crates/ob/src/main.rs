@@ -387,6 +387,11 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(code)
 }
 
+/// Whether `words` set the orchestrator's model or effort, which no agent may, also one that hides `CLAUDECODE`.
+fn changes_the_orchestrator(words: &[String]) -> bool {
+    matches!(words, [command, rest @ ..] if command == "model" && rest.len() > 1 && rest.iter().any(|word| word == "@root"))
+}
+
 /// None when not handled here (nothing was printed or changed).
 fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -398,6 +403,13 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+    if changes_the_orchestrator(&words) && ob_proc::under_agent() {
+        drop(writeln!(
+            std::io::stderr(),
+            "overbridge: only the user can change the orchestrator's model or effort"
+        ));
+        return Some(1);
+    }
     if let Some(code) = forward(&words) {
         return Some(code);
     }
@@ -1833,6 +1845,27 @@ fn served(
         .unwrap_or_default();
 
     Some(served.code)
+}
+
+#[cfg(test)]
+mod orchestrator_model_tests {
+    use super::changes_the_orchestrator;
+
+    #[test]
+    fn only_setting_the_orchestrators_model_is_the_users() {
+        let cases: [(&[&str], bool); 5] = [
+            (&["model", "@root", "opus"], true),
+            (&["model", "--effort", "low", "@root"], true),
+            (&["model", "@root"], false),
+            (&["model", "w1", "opus"], false),
+            (&["tab", "@root", "opus"], false),
+        ];
+
+        for (words, expected) in cases {
+            let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+            assert_eq!(changes_the_orchestrator(&words), expected, "{words:?}");
+        }
+    }
 }
 
 #[cfg(test)]
