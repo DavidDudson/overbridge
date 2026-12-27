@@ -34,7 +34,11 @@ pub(crate) fn record_call(root: &Path, meta: &Path, ws: &str, input: &Value) {
                 "one-shot"
             };
 
-            (CREATE, str_field(response, "id"), format!("{cron}, {repeat}"))
+            (
+                CREATE,
+                str_field(response, "id"),
+                format!("{cron}, {repeat}"),
+            )
         }
         Some("CronDelete") => {
             let id = str_field(tool_input, "id");
@@ -224,7 +228,12 @@ mod tests {
         let created = json!({"cron": "0 9 * * *", "prompt": "p"});
 
         call(root.path(), "CronCreate", &created, &json!({"id": "ab12"}));
-        call(root.path(), "CronDelete", &json!({"id": "ab12"}), &json!({}));
+        call(
+            root.path(),
+            "CronDelete",
+            &json!({"id": "ab12"}),
+            &json!({}),
+        );
 
         let found = entries(root.path());
         let deleted = found.iter().find(|entry| entry.action == "cron-delete");
@@ -244,7 +253,8 @@ mod tests {
     ) {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("t.jsonl");
-        let line = json!({"type": "user", "promptId": turn, "turnOrigin": origin, "wakeupSource": source});
+        let line =
+            json!({"type": "user", "promptId": turn, "turnOrigin": origin, "wakeupSource": source});
         std::fs::write(&path, format!("{line}\n")).unwrap();
         let input = json!({"transcript_path": path, "prompt_id": "p1"});
 

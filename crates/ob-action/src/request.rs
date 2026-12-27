@@ -621,7 +621,18 @@ fn number_arg(args: &Map<String, Value>, key: &str) -> Result<Option<u64>, Refus
 fn review_draft_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
     only(
         args,
-        &["workspace", "id", "finding", "at", "head", "file", "line", "left", "body", "discard"],
+        &[
+            "workspace",
+            "id",
+            "finding",
+            "at",
+            "head",
+            "file",
+            "line",
+            "left",
+            "body",
+            "discard",
+        ],
     )?;
     if let Some(id) = number_arg(args, "id")? {
         line.push(id.to_string());
