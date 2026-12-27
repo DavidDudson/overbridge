@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use ob_cli::Env;
-use ob_proto::history::ReuseOutcome;
+use ob_proto::history::{CheckRunMode, ReuseOutcome};
 use ob_shellview::split_command;
 use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::{Map, Value};
@@ -164,6 +164,7 @@ pub(super) fn run(
         tail: None,
         grep: None,
         command: words,
+        mode: CheckRunMode::PreCommit,
         ..args.at.clone()
     };
     let Exit::Code(code) = run_plain(env, &parsed, None, sources, log);

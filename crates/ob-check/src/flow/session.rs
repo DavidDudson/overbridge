@@ -153,6 +153,7 @@ impl Session<'_, '_> {
             self.ctx.meta,
             &Run {
                 ticket: &self.me,
+                mode: self.ctx.run_mode(),
                 started_ms: started.unwrap_or(now),
                 ended_ms: started.map(|_| now),
                 exit: i64::from(exit),
@@ -249,6 +250,7 @@ impl Session<'_, '_> {
             meta,
             &Run {
                 ticket: &self.me,
+                mode: self.ctx.run_mode(),
                 started_ms: system_clock_ms(),
                 ended_ms: None,
                 exit: i64::from(GAVE_UP),
@@ -468,6 +470,7 @@ impl Session<'_, '_> {
             meta,
             &Run {
                 ticket: &self.me,
+                mode: self.ctx.run_mode(),
                 started_ms: started,
                 ended_ms: Some(ended),
                 exit: i64::from(code),

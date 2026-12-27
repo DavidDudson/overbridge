@@ -186,6 +186,13 @@
             "null"
           ]
         },
+        "detached": {
+          "description": "Run by a holder after the asking call gave up waiting.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "exit": {
           "format": "int64",
           "type": "integer"
@@ -229,6 +236,16 @@
           "type": [
             "number",
             "null"
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckRunMode"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "nx": {
@@ -321,6 +338,15 @@
         "outcome"
       ],
       "type": "object"
+    },
+    "CheckRunMode": {
+      "examples": [
+        "single",
+        "changed",
+        "pre-commit",
+        "graph-build"
+      ],
+      "type": "string"
     },
     "ClaudeEvent": {
       "examples": [
@@ -1954,6 +1980,33 @@
       ],
       "type": "object"
     },
+    "TurnRecord": {
+      "additionalProperties": true,
+      "description": "The category of a turn that ended. A later line with the same `at` replaces an earlier one.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms when the turn started.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "category": {
+          "type": "string"
+        },
+        "endedAt": {
+          "description": "Epoch ms when the agent stopped.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "endedAt",
+        "category"
+      ],
+      "type": "object"
+    },
     "TurnUsage": {
       "additionalProperties": true,
       "description": "What one turn's new transcript lines add up to.",
@@ -2395,6 +2448,23 @@
           "properties": {
             "kind": {
               "const": "tasks"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/TurnRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "turn"
             }
           },
           "required": [

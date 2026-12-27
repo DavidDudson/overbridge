@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::asked::Turns;
 use crate::prices::{Prices, usage_cost};
 use crate::record::{Check, Claude, Record, Subagent, Text, Usage, measured_agents};
 
@@ -40,6 +41,13 @@ struct Turn<'a> {
     end: f64,
     has_usage: bool,
     skills: Vec<&'a str>,
+}
+
+fn add_to(item: &mut CheckTally, rec: &Check) {
+    item.tally.bump(rec.run_ms);
+    item.failed += f64::from(u8::from(check_failed(rec)));
+    item.gave_up += f64::from(u8::from(check_gave_up(rec)));
+    item.queued_ms += rec.queued_ms;
 }
 
 /// A non-empty string, as a JavaScript truthiness test sees it.
@@ -88,12 +96,24 @@ pub(super) struct Folder<'a> {
 }
 
 impl<'a> Folder<'a> {
-    fn check(&mut self, rec: &Check) {
-        let item = self.totals.checks.entry(&rec.cls, CheckTally::default);
-        item.tally.bump(rec.run_ms);
-        item.failed += f64::from(u8::from(check_failed(rec)));
-        item.gave_up += f64::from(u8::from(check_gave_up(rec)));
-        item.queued_ms += rec.queued_ms;
+    fn check(&mut self, rec: &Check, turns: &Turns<'_>) {
+        add_to(self.totals.checks.entry(&rec.cls, CheckTally::default), rec);
+
+        if let Some(mode) = &rec.mode {
+            let key = match rec.detached {
+                Some(true) => format!("{mode}+detached"),
+                _ => mode.clone(),
+            };
+            add_to(
+                self.totals.check_modes.entry(&key, CheckTally::default),
+                rec,
+            );
+        }
+
+        if !turns.is_empty() {
+            let split = &mut self.totals.check_categories;
+            add_to(split.entry(turns.category(rec), CheckTally::default), rec);
+        }
         add_check(&mut self.totals.groups, rec);
     }
 
@@ -532,9 +552,11 @@ pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded 
     }
     let mut sorted: Vec<&Record> = records.to_vec();
     sorted.sort_by(|first, second| first.at().total_cmp(&second.at()));
+    let turns = Turns::of(records.iter().copied());
+
     for rec in sorted {
         match rec {
-            Record::Check(ch) => file.check(ch),
+            Record::Check(ch) => file.check(ch, &turns),
             Record::Subagent(rec) => {
                 file.subagent(rec, prices);
             }
@@ -546,6 +568,7 @@ pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded 
             | Record::ReviewOutcome(_)
             | Record::Stage(_)
             | Record::Tasks(_)
+            | Record::Turn(_)
             | Record::Reclaim(_)
             | Record::Denial(_)
             | Record::Audit(_)

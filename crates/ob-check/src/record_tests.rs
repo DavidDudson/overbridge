@@ -125,6 +125,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
                 peak_bytes: 2048,
                 cpu_ms: 15,
             }),
+            mode: CheckRunMode::Changed,
         },
         Run {
             ticket: &held,
@@ -135,6 +136,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             head_ms: &none,
             ended: Ended::Killed,
             usage: None,
+            mode: CheckRunMode::Single,
         },
         Run {
             ticket: &plain,
@@ -148,6 +150,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
                 limit_seconds: None,
             },
             usage: None,
+            mode: CheckRunMode::PreCommit,
         },
     ];
 
@@ -156,11 +159,11 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     }
 
     let want = concat!(
-        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15}"#,
+        r#"{"kind":"check","at":9000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":4000,"exit":0,"limitS":120,"waitsMs":{"queue":500,"load":1500,"overhead":2000},"headMs":{"load":300},"heavy":true,"peakBytes":2048,"cpuMs":15,"mode":"changed"}"#,
         "\n",
-        r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993}}"#,
+        r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993},"mode":"single","detached":true}"#,
         "\n",
-        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000}}"#,
+        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000},"mode":"pre-commit"}"#,
         "\n",
     );
 

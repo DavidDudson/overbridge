@@ -7,6 +7,7 @@
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
+use crate::asked::Turns;
 use crate::num::{js_str, num, to_i64};
 use crate::pressure::{Span, wait_facts};
 use crate::prices::Prices;
@@ -355,13 +356,19 @@ fn ctrf_status(row: &Check) -> &'static str {
     }
 }
 
-fn ctrf_report(
-    ws: &str,
-    row: &Check,
-    now: f64,
-    full: bool,
+/// What a report joins to its run from other records.
+#[derive(Clone, Copy)]
+struct Joined<'a> {
+    /// Queue depth, cap wait and gate wait, for a run that queued.
     wait: Option<(f64, Option<f64>, Option<f64>)>,
-) -> Value {
+    turn_category: Option<&'a str>,
+}
+
+fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) -> Value {
+    let Joined {
+        wait,
+        turn_category,
+    } = joined;
     let status = ctrf_status(row);
     let start = row.at - row.run_ms;
     let mut extra = Map::new();
@@ -375,6 +382,16 @@ fn ctrf_report(
     extra.insert("exit".to_owned(), num(row.exit));
     extra.insert("queue_ms".to_owned(), num(row.queued_ms));
     extra.insert("killed".to_owned(), Value::Bool(row.killed == Some(true)));
+    if let Some(mode) = &row.mode {
+        extra.insert("run_mode".to_owned(), text(mode));
+        extra.insert(
+            "detached".to_owned(),
+            Value::Bool(row.detached == Some(true)),
+        );
+    }
+    if let Some(category) = turn_category {
+        extra.insert("turn_category".to_owned(), text(category));
+    }
     if let Some((depth, cap, gate)) = wait {
         extra.insert("queue_depth".to_owned(), num(depth));
         if let Some(ch) = cap {
@@ -852,6 +869,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
 
     for (ws, records) in &windows {
         lines.extend(trace_lines(ws, records, prices));
+        let turns = Turns::of(ws.all.iter());
         for rc in records {
             let Record::Check(ch) = rc else { continue };
             let run_start = ch.at - ch.run_ms;
@@ -866,7 +884,17 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
                 let (depth, waited, cap) = wait_facts(&spans, idx, run, input.max_parallel);
                 Some((depth, cap, cap.map(|ch| (waited - ch).max(0.0))))
             });
-            lines.push(ctrf_report(ws.ws, ch, input.now, input.full_commands, wait));
+            let joined = Joined {
+                wait,
+                turn_category: (!turns.is_empty()).then(|| turns.category(ch)),
+            };
+            lines.push(ctrf_report(
+                ws.ws,
+                ch,
+                input.now,
+                input.full_commands,
+                joined,
+            ));
         }
         lines.extend(review_lines(ws.ws, records, prices));
         let whole: Vec<&Record> = ws.all.iter().collect();

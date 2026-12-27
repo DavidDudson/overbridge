@@ -288,6 +288,8 @@ integer arrays hold `-1` for unknown (OTLP arrays cannot hold a null); `overbrid
 **Cycle time per item**, session resource: `overbridge.cycle.item.id` (string[]), `overbridge.cycle.created_at`, `first_commit_at`, `pr_opened_at`, `merged_at` (the last PR's merge; only once every PR merged),
 `overbridge.cycle.to_first_commit_ms`, `to_pr_ms`, `to_merge_ms`, `total_ms`.
 
+**CTRF `extra`** gains `run_mode` (`single`, `changed`, `pre-commit` or `graph-build`) with `detached` (bool: run by a holder after the asking call gave up waiting), and `turn_category` (the category of the turn that asked, such as `fixing CI`, or `unknown` for a turn that never ended). Each is absent for runs from before it was recorded.
+
 **CTRF `extra`** gains `queue_depth` (checks queued or running when the run joined the queue) and, with `check-queue.max-parallel` known, `cap_wait_ms` (wait with every slot taken) and `gate_wait_ms` (the rest: the load or CPU gate, or queue order). Absent when the run did not wait.
 On an Nx task run whose output was read, it also gains `nx_hit` (tasks restored from the cache), `nx_miss` (tasks that ran), `nx_replay` (hits whose outputs
 were already in place), `nx_startup_ms` (time before the first task header) and `nx_daemon` (bool, when the environment said). All absent on other runs.

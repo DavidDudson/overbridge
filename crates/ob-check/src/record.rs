@@ -11,7 +11,7 @@ use ob_checkq::cgroup::Usage;
 use ob_checkq::ticket::Ticket;
 use ob_fs::FsError;
 use ob_proto::history::{
-    CheckRecord, CheckReuseRecord, CommandClass, HistoryRecord, NxStats, ReuseOutcome,
+    CheckRecord, CheckReuseRecord, CheckRunMode, CommandClass, HistoryRecord, NxStats, ReuseOutcome,
 };
 use ob_shellview::js::{self, is_match, trim, words};
 use ob_shellview::redact_command;
@@ -287,6 +287,7 @@ pub struct Run<'a> {
     /// How it ended.
     pub ended: Ended,
     pub usage: Option<Usage>,
+    pub mode: CheckRunMode,
 }
 
 /// `waits` under its record keys; none when nothing waited.
@@ -343,11 +344,13 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         nx,
         peak_bytes: run.usage.map(|used| Number::from(used.peak_bytes)),
         cpu_ms: run.usage.map(|used| Number::from(used.cpu_ms)),
+        mode: Some(run.mode.clone()),
+        detached: me.hold.is_some().then_some(true),
         extra: Map::new(),
     }
 }
 
-const RECORD_ORDER: [&str; 18] = [
+const RECORD_ORDER: [&str; 20] = [
     "kind",
     "at",
     "repo",
@@ -366,6 +369,8 @@ const RECORD_ORDER: [&str; 18] = [
     "heavy",
     "peakBytes",
     "cpuMs",
+    "mode",
+    "detached",
 ];
 
 fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value> {
