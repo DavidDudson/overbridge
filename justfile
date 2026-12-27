@@ -10,6 +10,12 @@ lint:
     bash .github/scripts/docs-allowlist.sh
     bash .github/scripts/prompt-lint.sh
 
+# The lint target of `check --changed`: the static gates CI runs besides clippy and the tests.
+static: lint rs-fmt rs-doc rs-machete rs-arch
+
+# Before each agent push (overbridge.yml `pre-commit.run`): format, then the quick static gates.
+pre-push: rs-fmt-fix lint rs-machete rs-arch
+
 # The docs site (site/, Zola). `docs` builds to site/public; `docs-serve` serves with reload; `docs-check` is the CI gate (build plus internal links).
 docs-gen:
     bash site/scripts/gen-reference.sh

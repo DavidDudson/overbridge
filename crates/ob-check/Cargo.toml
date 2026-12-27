@@ -23,6 +23,7 @@ ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
+ob-task = { path = "../ob-task" }
 ob-ws = { path = "../ob-ws" }
 regress.workspace = true
 serde_json.workspace = true

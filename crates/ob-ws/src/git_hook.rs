@@ -68,6 +68,9 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
 
     if let Some(run) = &replacement {
         if hook == SKIPPED_HOOK {
+            if !runnable(&dir.join(hook)) {
+                return 0;
+            }
             host.say(&format!(
                 "overbridge: skipped the {hook} hook on this agent commit. `{run}` runs once before the push (`overbridge check <repo> --pre-commit`)"
             ));

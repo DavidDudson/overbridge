@@ -5224,6 +5224,7 @@ dependencies = [
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
+ "ob-task",
  "ob-termtext",
  "ob-ws",
  "pretty_assertions",
