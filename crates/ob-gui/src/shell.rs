@@ -78,7 +78,7 @@ use crate::layout::{
     Layout, diff_files, drawer_budget, drawer_height, layout, review_list, running_panel,
     top_beside_drawer,
 };
-use crate::layout_file;
+use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::matches_panel::matches_panel;
@@ -116,6 +116,7 @@ use crate::screens::{self, SCREENS, Screen};
 use crate::server_link::ServerLink;
 use crate::server_log;
 use crate::sidebar::view_caption;
+use crate::sides::{Content, Side, Sides};
 use crate::status_bar::{self, Server, StatusBar, StatusFacts};
 use crate::tab_strip::TabItem;
 use crate::table_view;
@@ -163,6 +164,8 @@ const fn header_height(placement: Placement) -> u16 {
 }
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "split_view.rs"]
+mod split_view;
 
 const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
@@ -596,10 +599,18 @@ impl Shell {
     }
 
     fn kind_of(&self, workspace: &str) -> PaneKind {
-        if self.shells.contains(workspace) {
+        let beside = split_view::split_sides(self).is_some_and(|sides| sides.shows(Content::Shell));
+        if self.shells.contains(workspace) && !beside {
             PaneKind::Shell
         } else {
             PaneKind::Claude
+        }
+    }
+
+    fn shell_chord(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !split_view::focus_shell_side(self, window, cx) {
+            self.toggle_shell();
+            self.focus_tab(window, cx);
         }
     }
 
@@ -647,6 +658,9 @@ impl Shell {
         let stack = self.editors.entry(workspace.to_owned()).or_default();
         if !stack.contains(&id) {
             stack.push(id);
+        }
+        if split_view::split_sides(self).is_some_and(|sides| sides.editor_host() == Side::Right) {
+            self.diff_column.reveal();
         }
         self.focus_tab(window, cx);
         true
@@ -768,21 +782,23 @@ impl Shell {
         }
     }
 
-    fn session_of(&mut self, workspace: &str, cx: &mut App) -> String {
+    fn session_of(&mut self, workspace: &str, cx: &mut App) -> Option<String> {
         if let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last()) {
-            return id.clone();
+            return Some(id.clone());
         }
-        let kind = self.kind_of(workspace);
+        let kind = split_view::tab_kind(self, workspace)?;
         self.terminals.ensure(workspace, kind, cx);
-        session_id(workspace, kind)
+        Some(session_id(workspace, kind))
     }
 
     fn resume_in_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        self.shells.insert(workspace.clone());
-        self.focus_tab(window, cx);
+        if !split_view::focus_shell_side(self, window, cx) {
+            self.shells.insert(workspace.clone());
+            self.focus_tab(window, cx);
+        }
         if let Err(message) = self.terminals.resume_in_shell(&workspace) {
             log::warn!("resume {workspace}: {message}");
         }
@@ -795,7 +811,7 @@ impl Shell {
             .workspaces()
             .focused()
             .is_some_and(|workspace| self.over.back.contains_key(workspace));
-        if editing {
+        if editing || split_view::diff_chord_on_sides(self, window, cx) {
             return;
         }
         self.flip_diff();
@@ -918,7 +934,13 @@ impl Shell {
 
     fn diff_on_screen(&self) -> Option<String> {
         let workspace = self.controller.workspaces().focused()?;
-        (self.placement(workspace) != Placement::Hidden || self.full_diff() == Some(workspace))
+        let placement = self.placement(workspace);
+        let on_a_side = split_view::split_sides(self).is_none_or(|sides| {
+            sides.shows(Content::Diff)
+                || placement == Placement::Full
+                || self.over.peek.state.open(workspace).is_some()
+        });
+        ((placement != Placement::Hidden && on_a_side) || self.full_diff() == Some(workspace))
             .then(|| workspace.to_owned())
     }
 
@@ -964,19 +986,16 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        if self.placement(&workspace) == Placement::Full
-            || self
-                .editors
-                .get(&workspace)
-                .is_some_and(|stack| !stack.is_empty())
-        {
+        let kinds = split_view::terminals_shown(self, &workspace);
+        if kinds.is_empty() {
             return;
         }
-        let kind = self.kind_of(&workspace);
         // A move retries a failed attach; a frame on the same workspace does not.
         let moved = self.attached.as_ref() != Some(&workspace);
-        if moved || !self.terminals.has(&session_id(&workspace, kind)) {
-            self.terminals.ensure(&workspace, kind, cx);
+        for kind in kinds {
+            if moved || !self.terminals.has(&session_id(&workspace, kind)) {
+                self.terminals.ensure(&workspace, kind, cx);
+            }
         }
         self.attached = Some(workspace);
     }
@@ -1185,7 +1204,10 @@ impl Shell {
             window.focus(&self.focus, cx);
             return;
         };
-        let id = self.session_of(&workspace, cx);
+        let Some(id) = self.session_of(&workspace, cx) else {
+            window.focus(&self.focus, cx);
+            return;
+        };
         if let Some(handle) = self.terminals.focus_handle(&id, cx) {
             window.focus(&handle, cx);
         }
@@ -4802,12 +4824,31 @@ impl Shell {
             let rows = host.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
-        let content = self.tab_content(&workspace, cx);
-        let pane = self.framed_pane(&workspace, content, cx);
-        if self.overlay.is_panel() || self.placement(&workspace) != Placement::Column {
+        let placement = self.placement(&workspace);
+        let Some(sides) = split_view::split_sides(self).filter(|_| placement != Placement::Full)
+        else {
+            let content = self.tab_content(&workspace, cx);
+            return Some(self.framed_pane(&workspace, None, content, cx));
+        };
+        if self.overlay.is_panel() {
+            // The side panel takes the diff's place.
+            let side = match sides.of(Side::Left) {
+                Content::Diff => Side::Right,
+                Content::Claude | Content::Browser | Content::Shell | Content::Editor => Side::Left,
+            };
+            return Some(split_view::side_pane(self, &workspace, side, cx));
+        }
+        let pane = split_view::side_pane(self, &workspace, Side::Left, cx);
+        if placement != Placement::Column {
             return Some(pane);
         }
-        let column = self.column_pane(&workspace, cx);
+        let column = div()
+            .w(px(self.diff_column.px))
+            .flex_none()
+            .min_h_0()
+            .border_l_1()
+            .border_color(rgb(self.theme.color(Token::Line).hex()))
+            .child(split_view::side_pane(self, &workspace, Side::Right, cx));
         let handle = self.split_handle(cx);
         Some(
             div()
@@ -4856,7 +4897,7 @@ impl Shell {
             .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
                 if click.click_count() == 2 {
                     shell.diff_column.split = Split::default();
-                    shell.save_split(cx);
+                    shell.save_layout(cx);
                     cx.notify();
                 }
             }))
@@ -4867,44 +4908,23 @@ impl Shell {
     fn end_split_drag(&mut self, cx: &Context<'_, Self>) {
         if self.diff_column.dragging && !cx.has_active_drag() {
             self.diff_column.dragging = false;
-            self.save_split(cx);
+            self.save_layout(cx);
         }
     }
 
     /// A stub window never writes the real layout.
-    fn save_split(&self, cx: &Context<'_, Self>) {
+    fn save_layout(&self, cx: &Context<'_, Self>) {
         if self.stub.is_some() {
             return;
         }
-        let (root, split) = (self.root.clone(), self.diff_column.split);
+        let saved = Saved {
+            split: self.diff_column.split,
+            sides: self.diff_column.sides,
+        };
+        let root = self.root.clone();
         cx.background_executor()
-            .spawn(async move { layout_file::save(&root, split) })
+            .spawn(async move { layout_file::save(&root, saved) })
             .detach();
-    }
-
-    fn column_pane(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
-        let content = self
-            .diff_content(workspace, cx)
-            .unwrap_or_else(|| div().into_any_element());
-        let keyboard = self
-            .diff_column
-            .has_keyboard(workspace, self.diff_column.width());
-        let ws = workspace.to_owned();
-        div()
-            .w(px(self.diff_column.px))
-            .flex_none()
-            .min_h_0()
-            .border_l_1()
-            .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .capture_any_mouse_down(cx.listener(move |shell, _, window, cx| {
-                shell.focus_top(false);
-                shell.focus_turns(false);
-                shell.diff_column.focus(&ws);
-                window.focus(&shell.focus, cx);
-                cx.notify();
-            }))
-            .child(PaneFrame::new(&self.theme, "Diff".to_owned(), content).keyboard(keyboard))
-            .into_any_element()
     }
 
     fn unavailable(&self, what: &'static str) -> AnyElement {
@@ -4990,8 +5010,7 @@ impl Shell {
         } else if is_toggle_diff(event) {
             self.toggle_diff(window, cx);
         } else if is_toggle_shell(event) {
-            self.toggle_shell();
-            self.focus_tab(window, cx);
+            self.shell_chord(window, cx);
         } else if is_open_editor(event) {
             self.open_editor(window, cx);
         } else if is_resume(event) {
@@ -5730,12 +5749,37 @@ impl Shell {
     }
 
     fn shows_agent(&self, ws: &str) -> bool {
+        let sides = split_view::split_sides(self);
+        let claude = sides.and_then(|sides| sides.side_of(Content::Claude));
+        let covered = split_view::editor_runs(self, ws)
+            && claude.is_none_or(|side| Some(side) == sides.map(Sides::editor_host));
         self.placement(ws) != Placement::Full
-            && self.editors.get(ws).is_none_or(Vec::is_empty)
+            && sides.is_none_or(|sides| sides.shows(Content::Claude))
+            && !covered
             && matches!(self.kind_of(ws), PaneKind::Claude)
     }
 
-    fn framed_pane(&mut self, ws: &str, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
+    /// `slot` is the side and whether the keyboard is in it; None while the window shows one pane.
+    fn framed_pane(
+        &mut self,
+        ws: &str,
+        slot: Option<(Side, bool)>,
+        content: AnyElement,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let (side, keyboard) = (
+            slot.map(|(side, _)| side),
+            slot.is_some_and(|(_, held)| held),
+        );
+        // One side holds the More menu and names the workspace.
+        let anchor = side.is_none_or(|side| {
+            side == self
+                .diff_column
+                .sides
+                .side_of(Content::Claude)
+                .unwrap_or(Side::Left)
+        });
+        let claude = side.is_none_or(|side| self.diff_column.sides.of(side) == Content::Claude);
         if self.more.open.as_ref().is_some_and(|(open, _)| open != ws) {
             self.more.open = None;
         }
@@ -5763,7 +5807,7 @@ impl Shell {
                 });
             })
             .child(button);
-        let heading = if self.shows_agent(ws) {
+        let heading = if claude && self.shows_agent(ws) {
             let cards = self.controller.workspaces().cards();
             let card = cards.iter().find(|card| card.ws == ws);
             self.heading
@@ -5778,31 +5822,46 @@ impl Shell {
                     &Self::usage_sender(ws, cx),
                 )
         } else {
-            div().flex_1().child(ws.to_owned()).into_any_element()
+            div()
+                .flex_1()
+                .children(anchor.then(|| ws.to_owned()))
+                .into_any_element()
         };
+        let menus = anchor.then(|| {
+            div()
+                .relative()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .items_end()
+                .child(button)
+                .children(
+                    self.more
+                        .open
+                        .as_ref()
+                        .map(|(_, menu)| menu.hanging(&self.theme)),
+                )
+                .children(self.picker_panel(ws, cx))
+        });
         let header = div()
             .flex()
             .w_full()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .child(heading)
+            .children(side.map(|side| split_view::side_picker(self, side, cx)))
             .child(
                 div()
-                    .relative()
                     .flex()
-                    .flex_col()
-                    .items_end()
-                    .child(button)
-                    .children(
-                        self.more
-                            .open
-                            .as_ref()
-                            .map(|(_, menu)| menu.hanging(&self.theme)),
-                    )
-                    .children(self.picker_panel(ws, cx)),
-            );
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(heading),
+            )
+            .children(menus);
 
-        PaneFrame::new(&self.theme, header, content).into_any_element()
+        PaneFrame::new(&self.theme, header, content)
+            .keyboard(keyboard)
+            .into_any_element()
     }
 
     fn header(&self) -> Header {
@@ -7308,6 +7367,8 @@ struct MoreMenu {
     open: Option<(String, Dropped)>,
     was_open: bool,
     stale: bool,
+    /// The split's content picker.
+    sides: split_view::SideMenu,
 }
 
 #[derive(Default)]
@@ -8538,6 +8599,40 @@ mod tests {
     }
 
     #[gpui::test]
+    fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, cx| {
+            shell.root = root.path().to_path_buf();
+            shell.diff_column.sides = Sides::default();
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let pick = cx.debug_bounds("side-left-picker").expect("a picker");
+        cx.simulate_click(pick.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        let open = shell.read_with(cx, |shell, _| shell.more.sides.open.is_some());
+        cx.simulate_keystrokes("down down enter");
+        cx.run_until_parked();
+        let shown = shell.read_with(cx, |shell, _| shell.diff_column.sides);
+
+        assert_eq!(
+            (open, shown, layout_file::load(root.path()).sides),
+            (
+                true,
+                Sides::default().picked(Side::Left, Content::Diff),
+                shown
+            )
+        );
+    }
+
+    #[gpui::test]
     fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(
         cx: &mut TestAppContext,
     ) {
@@ -8571,7 +8666,7 @@ mod tests {
         let before = width(cx);
         drag_to(cx, 1000.0);
         let dragged = width(cx);
-        let saved = layout_file::load(root.path()) != Split::default();
+        let saved = layout_file::load(root.path()).split != Split::default();
         drag_to(cx, 1599.0);
         let narrowest = width(cx);
         let handle = cx.debug_bounds("split-handle").expect("a handle").center();
@@ -8597,7 +8692,7 @@ mod tests {
         cx.run_until_parked();
         cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
         cx.run_until_parked();
-        let saved_without_split = layout_file::load(root.path()) != Split::default();
+        let saved_without_split = layout_file::load(root.path()).split != Split::default();
 
         assert_eq!(
             (

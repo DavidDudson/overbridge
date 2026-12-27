@@ -89,6 +89,7 @@ mod server_link;
 mod server_log;
 mod shell;
 mod sidebar;
+mod sides;
 mod state_plate;
 mod status_bar;
 mod step_list;

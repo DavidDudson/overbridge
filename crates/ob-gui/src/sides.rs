@@ -1,0 +1,144 @@
+//! What each side of the main split shows. One choice for every workspace.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Content {
+    Claude,
+    Diff,
+    Browser,
+    Shell,
+    Editor,
+}
+
+impl Content {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Claude,
+        Self::Diff,
+        Self::Browser,
+        Self::Shell,
+        Self::Editor,
+    ];
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Diff => "Diff",
+            Self::Browser => "Browser",
+            Self::Shell => "Shell",
+            Self::Editor => "Editor",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Side {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Sides {
+    left: Content,
+    right: Content,
+}
+
+impl Default for Sides {
+    fn default() -> Self {
+        Self {
+            left: Content::Claude,
+            right: Content::Diff,
+        }
+    }
+}
+
+impl Sides {
+    pub(crate) const fn of(self, side: Side) -> Content {
+        match side {
+            Side::Left => self.left,
+            Side::Right => self.right,
+        }
+    }
+
+    pub(crate) fn side_of(self, content: Content) -> Option<Side> {
+        [Side::Left, Side::Right]
+            .into_iter()
+            .find(|&side| self.of(side) == content)
+    }
+
+    pub(crate) fn shows(self, content: Content) -> bool {
+        self.side_of(content).is_some()
+    }
+
+    /// Picking what the other side shows swaps the two.
+    #[must_use]
+    pub(crate) fn picked(self, side: Side, content: Content) -> Self {
+        if self.of(side) == content {
+            return self;
+        }
+        let (mine, other) = (self.of(side), content);
+        let across = match side {
+            Side::Left => self.right,
+            Side::Right => self.left,
+        };
+        let kept = if across == other { mine } else { across };
+        match side {
+            Side::Left => Self {
+                left: content,
+                right: kept,
+            },
+            Side::Right => Self {
+                left: kept,
+                right: content,
+            },
+        }
+    }
+
+    /// Where an editor opened from elsewhere is drawn.
+    pub(crate) fn editor_host(self) -> Side {
+        self.side_of(Content::Editor)
+            .or_else(|| self.side_of(Content::Claude))
+            .unwrap_or(Side::Left)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::Content::{Browser, Claude, Diff, Editor, Shell};
+    use super::*;
+
+    const fn sides(left: Content, right: Content) -> Sides {
+        Sides { left, right }
+    }
+
+    #[test]
+    fn picking_the_other_sides_content_swaps_them() {
+        let start = Sides::default();
+        let cases = [
+            (Side::Left, Diff, sides(Diff, Claude)),
+            (Side::Right, Claude, sides(Diff, Claude)),
+            (Side::Left, Shell, sides(Shell, Diff)),
+            (Side::Right, Browser, sides(Claude, Browser)),
+            (Side::Left, Claude, start),
+        ];
+        for (side, content, want) in cases {
+            assert_eq!(start.picked(side, content), want, "{side:?} {content:?}");
+        }
+    }
+
+    #[test]
+    fn an_editor_takes_its_own_side_then_claudes_then_the_left() {
+        let cases = [
+            (sides(Claude, Editor), Side::Right),
+            (sides(Diff, Claude), Side::Right),
+            (sides(Diff, Shell), Side::Left),
+        ];
+        for (from, want) in cases {
+            assert_eq!(from.editor_host(), want, "{from:?}");
+        }
+    }
+}
