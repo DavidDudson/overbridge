@@ -13,7 +13,9 @@ use crate::controls::paint;
 use crate::fonts::Typeset as _;
 use crate::layout::PanelPlace;
 use crate::lines_view;
+use crate::resource_icon::resource_label;
 use crate::running::{Destination, Entry, Intent, Running, starter_name};
+use crate::running_list;
 use crate::running_panel_view::{self, Panel};
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
@@ -56,7 +58,8 @@ fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
     let [app, port, owner, started, cpu, memory, up, status, problem] =
         running.headings().map(|(at, label)| {
             let on_intent = Rc::clone(on_intent);
-            let head = ink(Token::InkMuted, label, theme)
+            let head = resource_label(running_list::resource_of(at), label, theme)
+                .text_color(paint(theme, Some(Token::InkMuted)))
                 .id(("running-head", at))
                 .clickable(theme)
                 .on_click(move |_, window, cx| on_intent(Intent::Sort(at), window, cx));
