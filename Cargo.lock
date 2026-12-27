@@ -5225,6 +5225,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-termtext",
+ "ob-turn",
  "ob-ws",
  "pretty_assertions",
  "regress",

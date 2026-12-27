@@ -144,6 +144,12 @@ pub struct CheckRecord {
     /// How many tests failed, when the output said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_tests: Option<Number>,
+    /// The git tree of the worktree the command ran on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<String>,
+    /// The folder of the worktree it ran in; none at the root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

@@ -186,6 +186,13 @@
             "null"
           ]
         },
+        "dir": {
+          "description": "The folder of the worktree it ran in; none at the root.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "exit": {
           "format": "int64",
           "type": "integer"
@@ -273,6 +280,13 @@
         },
         "runMs": {
           "type": "number"
+        },
+        "tree": {
+          "description": "The git tree of the worktree the command ran on.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "waitsMs": {
           "additionalProperties": {
