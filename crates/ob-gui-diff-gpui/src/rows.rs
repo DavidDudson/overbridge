@@ -840,6 +840,21 @@ mod tests {
     }
 
     #[test]
+    fn a_hunk_header_tags_only_what_the_index_holds() {
+        let cases = [
+            (HunkIndex::Unstaged, None),
+            (HunkIndex::Staged, Some(("staged", Token::StatusDone))),
+            (
+                HunkIndex::Partial,
+                Some(("partly staged", Token::StatusAttention)),
+            ),
+        ];
+        for (index, expected) in cases {
+            assert_eq!(index_tag(index), expected, "{index:?}");
+        }
+    }
+
+    #[test]
     fn headers_name_the_file_and_the_hunk() {
         let rows = views(Mode::Split);
         assert_eq!(
