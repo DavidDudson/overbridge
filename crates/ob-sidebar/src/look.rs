@@ -298,6 +298,7 @@ pub(crate) const fn group_tone(group: Group) -> Tone {
         | Group::ChangesRequested => Tone::Bold(Color::Yellow),
         Group::BurningTokens => Tone::Color(Color::Blue),
         Group::WaitingOnChecks
+        | Group::WaitingOnCi
         | Group::WaitingOnOthers
         | Group::Idle
         | Group::Done

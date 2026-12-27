@@ -23,6 +23,7 @@ pub(crate) enum PlateState {
     Ready,
     BurningTokens,
     WaitingOnChecks,
+    WaitingOnCi,
     WaitingOnOthers,
     Idle,
     Done,
@@ -32,7 +33,7 @@ pub(crate) enum PlateState {
 }
 
 impl PlateState {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Comments,
         Self::Input,
         Self::Plan,
@@ -44,6 +45,7 @@ impl PlateState {
         Self::Ready,
         Self::BurningTokens,
         Self::WaitingOnChecks,
+        Self::WaitingOnCi,
         Self::WaitingOnOthers,
         Self::Idle,
         Self::Done,
@@ -64,6 +66,7 @@ impl PlateState {
             Group::ChangesRequested => Self::Changes,
             Group::BurningTokens => Self::BurningTokens,
             Group::WaitingOnChecks => Self::WaitingOnChecks,
+            Group::WaitingOnCi => Self::WaitingOnCi,
             Group::WaitingOnOthers => Self::WaitingOnOthers,
             Group::Idle => Self::Idle,
             Group::Done => Self::Done,
@@ -84,6 +87,7 @@ impl PlateState {
             Self::Ready => Lucide::Check,
             Self::BurningTokens => Lucide::Loader,
             Self::WaitingOnChecks => Lucide::Hourglass,
+            Self::WaitingOnCi => Lucide::GitPullRequest,
             Self::WaitingOnOthers => Lucide::Users,
             Self::Idle => Lucide::Minus,
             Self::Done => Lucide::Archive,
@@ -101,6 +105,7 @@ impl PlateState {
             Self::Ready => Token::StageMergeable,
             Self::BurningTokens => Token::StatusRunning,
             Self::WaitingOnChecks
+            | Self::WaitingOnCi
             | Self::WaitingOnOthers
             | Self::Idle
             | Self::Done
@@ -112,7 +117,7 @@ impl PlateState {
     /// Takes the outline's colour, except where the outline is the plain edge.
     pub(crate) const fn ink(self) -> Token {
         match self {
-            Self::WaitingOnChecks | Self::WaitingOnOthers => Token::InkBright,
+            Self::WaitingOnChecks | Self::WaitingOnCi | Self::WaitingOnOthers => Token::InkBright,
             Self::Idle | Self::Done | Self::Iceboxed | Self::Removing => Token::InkMuted,
             Self::Comments
             | Self::Input
@@ -220,6 +225,7 @@ mod tests {
                 State::Changes,
                 State::BurningTokens,
                 State::WaitingOnChecks,
+                State::WaitingOnCi,
                 State::WaitingOnOthers,
                 State::Idle,
                 State::Done,
@@ -263,6 +269,7 @@ mod tests {
             (State::Ready, Draw::Check, READY, false),
             (State::BurningTokens, Draw::Loader, RUNNING, false),
             (State::WaitingOnChecks, Draw::Hourglass, WAITING, false),
+            (State::WaitingOnCi, Draw::GitPullRequest, WAITING, false),
             (State::WaitingOnOthers, Draw::Users, WAITING, false),
             (State::Idle, Draw::Minus, QUIET, false),
             (State::Done, Draw::Archive, QUIET, false),

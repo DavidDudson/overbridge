@@ -9,7 +9,7 @@ release = "3.0.0"
 
 ## Who is affected
 
-You have scripts or habits that look for the `working` status or the Working group. Waiting on a check or CI now reads as waiting on checks.
+You have scripts or habits that look for the `working` status or the Working group. Waiting on a local check now reads as waiting on checks, and waiting on CI as waiting on CI.
 
 ## Steps
 

@@ -1231,7 +1231,7 @@ The bar turns cyan when mergeable, purple when merged. The least advanced claime
 | Block | Groups, in order |
 | --- | --- |
 | Needs you | comment proposals, needs input, plan to approve, requests, stuck, review ready, CI failing, conflict, changes requested |
-| Active | working, waiting on checks, waiting on others |
+| Active | working, waiting on checks, waiting on CI, waiting on others |
 | Quiet | idle, done |
 
 **Sidebar controls.**
