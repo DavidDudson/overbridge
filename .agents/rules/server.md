@@ -74,6 +74,8 @@ paths:
 - Keep a supervised agent down after `/session/<id>/signal`, however it exits: `claude` handles SIGTERM and exits with a code. Only a relaunch request starts it again.
 - Supervise every session `agent_ensure` starts, with the body the tmux pane sends for a workspace's agent.
 - A `fresh` supervisor (`@root`, `@explore`) starts a new session whenever one ends, with the restart backoff; only a stop keeps it down. When a relaunched orchestrator exits at once, or its launch cannot be built, undo the stored orchestrator choice, record why, and start it once on the previous one.
+- A `/exit` in a `fresh` session still counts as ended for good for relaunch requests and the orchestrator undo. Each new `@root` session reads its launch settings again.
+- Keep a supervised agent down while its workspace is iceboxed, and leave an agent whose launcher pid is alive to that supervisor.
 - Resume with `--continue` without probing; the policy starts fresh on the second quick exit.
 - Run every hosted terminal in a detached holder (`obd hold`, `ob_pty::holder`), never as obd's own child. Adopt the holders found in `<meta>/holders` on start (`SessionHandle::begin_restore`, then `restore_held`). A restart of obd must leave the agents running.
 - Call `begin_restore` before anything is served, and make every session route, `agent_ensure` and the wire socket wait for `SessionHandle::restored`. Put the progress on the sidebar view as `restore` while the take-over runs, and publish `sidebar` after each step.

@@ -335,15 +335,16 @@ pub(crate) fn next_step(
     }
 }
 
-fn being_removed(meta: &Path, ws: &str) -> bool {
+fn kept_down(meta: &Path, ws: &str) -> bool {
     std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<State>(&text).ok())
         .and_then(|state| state.workspaces.get(ws).cloned())
         .is_some_and(|workspace| {
-            ob_sweep::is_removing(&workspace, now_ms(), |pid| {
-                u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
-            })
+            workspace.iceboxed.is_some()
+                || ob_sweep::is_removing(&workspace, now_ms(), |pid| {
+                    u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
+                })
         })
 }
 
@@ -447,7 +448,7 @@ async fn respawn(
         tokio::time::sleep(restart.delay).await;
         if !handle.supervised.lock().is_ok_and(|text| text.contains(id))
             || handle.asked_to_stop(id)
-            || being_removed(&sup.meta, &sup.ws)
+            || kept_down(&sup.meta, &sup.ws)
         {
             // stopped or removed while the agent waited to start again
             return None;
@@ -549,6 +550,8 @@ async fn apply_request(
         tracing::warn!(session = %body.id, "could not tell the workspace its change was not applied");
     }
 }
+
+const ORCHESTRATOR: &str = "@root";
 
 /// A restart that ends sooner than this did not work.
 const HOLDS_AFTER: Duration = Duration::from_secs(15);
@@ -655,7 +658,9 @@ fn taken(
     ended_to_relaunch: bool,
 ) -> (bool, Option<RelaunchRequest>) {
     // a change that waits for rest never brings back an agent someone else ended
-    let stopped = matches!(after_agent_exit(facts), AfterExit::Stop);
+    // a tab restarts after its `/exit`, but that session still ended for good
+    let stopped = matches!(after_agent_exit(facts), AfterExit::Stop)
+        || (sup.fresh && ended_for_good(&sup.meta, &sup.ws));
     let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms())
         .filter(|found| !found.when_idle || ended_to_relaunch || !stopped);
 
@@ -676,7 +681,7 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
         record_launcher(&sup, &id, child);
         let ended_to_relaunch = wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
-        if being_removed(&sup.meta, &sup.ws) {
+        if kept_down(&sup.meta, &sup.ws) {
             break;
         }
 
@@ -707,6 +712,9 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
 
         if let Some(found) = &request {
             apply_request(&handle, &mut body, &mut sup, found).await;
+        } else if sup.ws == ORCHESTRATOR {
+            // each new orchestrator session takes the launch settings as they are now
+            refresh(&handle, &mut body, &mut sup).await;
         }
 
         let Some(again) = respawn(&handle, &body, &sup, restart).await else {
@@ -1113,6 +1121,61 @@ mod tests {
         assert_eq!((held.launch, held.error.as_deref()), (None, Some(UNBUILT)));
     }
 
+    #[test]
+    fn a_tabs_exit_leaves_a_waiting_change_for_no_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("agent/@root.json"),
+            r#"{"state":"end","reason":"prompt_input_exit"}"#,
+        )
+        .unwrap();
+        let body: SpawnBody = serde_json::from_str(&tab_body("true", dir.path(), &meta)).unwrap();
+        ob_pty::supervise::write_relaunch_request(
+            &meta,
+            "@root",
+            &RelaunchRequest {
+                session: SessionMode::Continue,
+                prompt: String::new(),
+                requested_at_ms: now_ms(),
+                when_idle: true,
+            },
+        )
+        .unwrap();
+
+        let (stopped, request) = taken(&body.supervise.unwrap(), &facts(1, 0, false, None), false);
+
+        assert_eq!((stopped, request.is_none()), (true, true));
+    }
+
+    #[tokio::test]
+    async fn a_new_orchestrator_session_takes_the_current_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        std::fs::create_dir_all(&meta).unwrap();
+        let script = format!(
+            "echo \"run $@\" >> {0}; if [ $# -gt 0 ]; then exec sleep 30; fi",
+            out.display()
+        );
+        let head = ["sh", "-c", &script, "sh", "new"].map(str::to_owned);
+        let handle = SessionHandle::native().with_rebuild(Arc::new(move |_ws: &str| {
+            Ok(Supervised {
+                head: head.to_vec(),
+                tail: Vec::new(),
+                env: std::collections::BTreeMap::new(),
+            })
+        }));
+        let body = tab_body(&script, dir.path(), &meta);
+
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        wait_for_lines(&out, 2).await;
+        stop_and_wait(&handle).await;
+
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "run \nrun new\n");
+    }
+
     async fn stop_and_wait(handle: &SessionHandle) {
         let stop = answer(handle, &Call::Signal("w".into()), br#"{"signal":"term"}"#);
         assert_eq!(stop.status, 200);
@@ -1502,8 +1565,14 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
     }
 
+    #[rstest]
+    #[case::removal("removing", json!({ "since": "2026-12-01T00:00:00Z", "pid": std::process::id() }))]
+    #[case::icebox("iceboxed", json!({ "since": "2026-12-01T00:00:00Z" }))]
     #[tokio::test]
-    async fn a_removal_that_starts_during_the_restart_delay_keeps_the_agent_down() {
+    async fn a_workspace_put_away_during_the_restart_delay_keeps_the_agent_down(
+        #[case] mark: &str,
+        #[case] value: Value,
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         std::fs::create_dir_all(&meta).unwrap();
@@ -1514,10 +1583,10 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         handle.supervised.lock().unwrap().insert("w".to_owned());
-        let removing = json!({ "since": "2026-12-01T00:00:00Z", "pid": std::process::id() });
-        let state = json!({ "version": 1, "workspaces": {
-            "w": { "created": "now", "repos": {}, "removing": removing }
+        let mut state = json!({ "version": 1, "workspaces": {
+            "w": { "created": "now", "repos": {} }
         } });
+        state["workspaces"]["w"][mark] = value;
         std::fs::write(meta.join("state.json"), state.to_string()).unwrap();
         let body: SpawnBody =
             serde_json::from_str(&spawn_body("w", "true", dir.path(), Some(&meta))).unwrap();

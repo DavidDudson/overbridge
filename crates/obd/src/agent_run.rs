@@ -101,6 +101,17 @@ async fn workspace_body(
     }))
 }
 
+/// A pane that already supervises the agent keeps the job: two supervisors would share one launcher file and relaunch request.
+fn beside_a_pane(root: &Path, name: &str, mut body: Value) -> Value {
+    let supervised = ob_pty::supervise::read_launcher(&meta_dir(root), name)
+        .is_some_and(|launcher| ob_fs::liveness::pid_alive(launcher.pid));
+    if supervised && let Some(fields) = body.as_object_mut() {
+        fields.remove("supervise");
+    }
+
+    body
+}
+
 /// Ensure the session of `encoded` (what `named` gave) runs, and answer its id.
 pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded: &str) -> Reply {
     let Some(name) = spawn_run::decode(encoded) else {
@@ -121,7 +132,7 @@ pub(crate) async fn answer(sessions: &SessionHandle, view: &ViewHandle, encoded:
         workspace_body(&view.root, (&name, encoded), &id).await
     };
     let body = match built {
-        Ok(body) => body,
+        Ok(body) => beside_a_pane(&view.root, &name, body),
         Err(reply) => return reply,
     };
 
@@ -211,6 +222,27 @@ mod tests {
                 false,
             )
         );
+    }
+
+    #[rstest::rstest]
+    #[case::no_pane(None, true)]
+    #[case::live_pane(Some(std::process::id()), false)]
+    #[case::pane_gone(Some(u32::MAX), true)]
+    fn an_agent_a_live_pane_supervises_is_left_to_it(
+        #[case] launcher: Option<u32>,
+        #[case] supervised: bool,
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = meta_dir(dir.path());
+        std::fs::create_dir_all(meta.join("agent")).expect("meta");
+        if let Some(pid) = launcher {
+            let line = ob_pty::supervise::Launcher { pid, child: pid };
+            ob_pty::supervise::write_launcher(&meta, "w1", line).expect("launcher");
+        }
+
+        let body = beside_a_pane(dir.path(), "w1", json!({"supervise": {}}));
+
+        assert_eq!(body.get("supervise").is_some(), supervised);
     }
 
     #[test]
