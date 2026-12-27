@@ -443,10 +443,7 @@ mod tests {
             run(6, 124, &json!({})),
             run(7, 101, &json!({"reason": "test", "failedTests": 10000})),
         ];
-        let results: Vec<String> = rows
-            .iter()
-            .map(super::outcome_text)
-            .collect();
+        let results: Vec<String> = rows.iter().map(super::outcome_text).collect();
 
         assert_eq!(
             results,
