@@ -12,7 +12,7 @@ use crate::args::js_relative;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
-use crate::reason::{self, Failure};
+use crate::reason;
 use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
