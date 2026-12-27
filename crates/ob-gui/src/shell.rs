@@ -131,7 +131,9 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, level_switch, scope_switch, view_switch, work_bar};
+use crate::work_bar::{
+    blocked_toggle, group_switch, level_switch, scope_switch, view_switch, work_bar,
+};
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_picks::{PickActions, work_picks};
@@ -4412,10 +4414,24 @@ impl Shell {
                 let _gone = grouper.update(cx, |shell, cx| shell.group_work(by_epic, cx));
             });
             switches.push(grouping.into_any_element());
+            switches.push(self.show_blocked_button(cx));
         }
         switches.push(self.matches_button(cx));
 
         switches
+    }
+
+    fn show_blocked_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let show = self.tabs.work().shows_blocked();
+
+        blocked_toggle(show, &self.theme, move |show, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.tabs.work().set_show_blocked(show);
+                cx.notify();
+            });
+        })
+        .into_any_element()
     }
 
     fn matches_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {

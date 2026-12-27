@@ -53,6 +53,20 @@ pub(crate) fn group_switch(
     .on_select(move |index, window, cx| group(index == 1, window, cx))
 }
 
+pub(crate) fn blocked_toggle(
+    show: bool,
+    theme: &Theme,
+    pick: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> Button {
+    Button::new("work-show-blocked", "Show blocked", theme)
+        .variant(if show {
+            Variant::Primary
+        } else {
+            Variant::Secondary
+        })
+        .on_click(move |_, window, cx| pick(!show, window, cx))
+}
+
 pub(crate) fn view_switch(
     graph: bool,
     theme: &Theme,

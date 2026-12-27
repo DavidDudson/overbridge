@@ -26,8 +26,8 @@ use crate::work_picks::{self, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
 use crate::worklist::{
-    Chip, ChipState, Query, Row, chip_states, in_project, projects_of, row_key, selected_after,
-    ticket_rows,
+    Chip, ChipState, Query, Row, blocked, chip_states, in_project, projects_of, row_key,
+    selected_after, ticket_rows,
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -94,6 +94,7 @@ pub struct WorklistPane {
     scope: Option<WorklistScope>,
     query: Query,
     chips: BTreeSet<Chip>,
+    blocked: Blocked,
     cursor: usize,
     wants_filter: bool,
     call: Option<ActionCall>,
@@ -115,6 +116,14 @@ pub struct WorklistPane {
     side: Side,
 }
 
+/// Whether the list holds blocked tickets back.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Blocked {
+    #[default]
+    Hidden,
+    Shown,
+}
+
 /// What the column beside the list shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Side {
@@ -130,6 +139,7 @@ impl Default for WorklistPane {
             scope: None,
             query: Query::default(),
             chips: BTreeSet::new(),
+            blocked: Blocked::default(),
             cursor: 0,
             wants_filter: false,
             call: None,
@@ -232,6 +242,9 @@ impl WorklistPane {
             .iter()
             .any(|work| project.is_none_or(|project| in_project(work, project)));
         if has_tickets {
+            if self.hides_blocked() && self.query.filter.is_empty() && self.chips.is_empty() {
+                return "Every ticket is blocked. Show blocked to see them.".to_owned();
+            }
             return "No tickets match. Clear a filter to see more.".to_owned();
         }
         let none = match self.scope() {
@@ -444,7 +457,10 @@ impl WorklistPane {
     }
 
     fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
-        let rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
+        let mut rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
+        if self.hides_blocked() {
+            rows.retain(|row| !blocked(row.work));
+        }
         let mut rows = work_table::sorted(list, &rows, self.sort);
         if self.graph_on() && self.epic_level() {
             let drawn = epic_graph::keys(list, &rows, self.initiative());
@@ -457,6 +473,26 @@ impl WorklistPane {
         }
 
         epics::grouped(list, rows, &self.folded, &self.needs_you)
+    }
+
+    /// The graph draws what blocks what, and the Blocked chip asks for them.
+    fn hides_blocked(&self) -> bool {
+        self.blocked == Blocked::Hidden && !self.graph_on() && !self.chips.contains(&Chip::Blocked)
+    }
+
+    #[must_use]
+    pub fn shows_blocked(&self) -> bool {
+        self.blocked == Blocked::Shown
+    }
+
+    pub fn set_show_blocked(&mut self, show: bool) {
+        let kept = self.selected_key();
+        self.blocked = if show {
+            Blocked::Shown
+        } else {
+            Blocked::Hidden
+        };
+        self.reselect(kept.as_deref());
     }
 
     fn shown<'model>(&self, list: &'model Worklist) -> Vec<Row<'model>> {
@@ -1486,6 +1522,38 @@ mod tests {
         assert_eq!(pane.refresh(&served(WORKLIST)), false);
     }
 
+    #[rstest]
+    #[case::by_default(&[], false, &["1", "2"])]
+    #[case::shown(&[], true, &["1", "2", "3", "4"])]
+    #[case::blocked_chip(&["3"], false, &["3", "4"])]
+    #[case::graph(&["v"], false, &["1", "2", "3", "4"])]
+    fn blocked_tickets_stay_off_the_list_until_asked_for(
+        #[case] keys: &[&str],
+        #[case] show: bool,
+        #[case] expected: &[&str],
+    ) {
+        let row = |id: &str, status: &str, blockers: &[&str]| {
+            json!({
+                "repo": "app", "id": id, "title": id, "url": format!("u{id}"), "status": status,
+                "labels": [], "blockedBy": blockers, "updatedAt": "",
+            })
+        };
+        let rows = [
+            row("1", "todo", &[]),
+            row("2", "in_progress", &["9"]),
+            row("3", "blocked", &[]),
+            row("4", "todo", &["9"]),
+        ];
+        let body = json!({"at": 0, "rows": rows, "notes": []}).to_string();
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&body));
+
+        press(&mut pane, keys);
+        pane.set_show_blocked(show);
+
+        assert_eq!(ids(&pane), expected);
+    }
+
     fn listing(tickets: &[(&str, u8, Option<&str>, &str)]) -> Served {
         let rows: Vec<_> = tickets
             .iter()
@@ -1909,6 +1977,7 @@ mod tests {
     fn a_silenced_ticket_is_marked_and_muted() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(RANKED));
+        pane.set_show_blocked(true);
 
         let marked: Vec<bool> = pane
             .lines()
