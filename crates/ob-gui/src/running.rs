@@ -222,6 +222,8 @@ pub(crate) struct Running {
     usage: HashMap<(String, String, String), AppUsage>,
     unreadable: bool,
     selected: Option<(String, String, String)>,
+    /// The selected app after a read took it out of the list, shown until the cursor leaves it.
+    held: Option<(String, String, String)>,
     failure: Option<String>,
     log: Option<(PathBuf, State)>,
     confirming: Vec<(String, String, String)>,
@@ -242,8 +244,12 @@ impl Running {
         if self.selected.is_none() {
             self.pin();
         }
+        let listed = self.cursor().is_some();
         self.apps = Some(apps);
         self.unreadable = false;
+        if listed && self.cursor().is_none() {
+            self.held = self.selected.clone();
+        }
         if self.asking().is_empty() {
             self.confirming.clear();
         }
@@ -295,7 +301,14 @@ impl Running {
 
     pub(crate) fn entries(&self) -> Vec<Entry> {
         let mut entries = self.all();
-        entries.retain(|entry| self.chip.map_or(!entry.stopped, |chip| chip.matches(entry)));
+        entries.retain(|entry| {
+            let (workspace, repo, id) = entry.app.key();
+            let held = self.held.as_ref().is_some_and(|held| {
+                (held.0.as_str(), held.1.as_str(), held.2.as_str()) == (workspace, repo, id)
+            });
+
+            held || self.chip.map_or(!entry.stopped, |chip| chip.matches(entry))
+        });
 
         running_list::sorted(&self.sort, entries, |entry| self.used(&entry.app))
     }
@@ -348,6 +361,7 @@ impl Running {
 
     pub(crate) fn filter(&mut self, chip: Chip) {
         self.pin();
+        self.held = None;
         self.chip = (self.chip != Some(chip)).then_some(chip);
         if self.cursor().is_none() {
             self.selected = None;
@@ -480,7 +494,11 @@ impl Running {
     }
 
     fn select(&mut self, row: &Row) {
-        self.selected = Some(owned(row.key()));
+        let key = owned(row.key());
+        if self.held.as_ref() != Some(&key) {
+            self.held = None;
+        }
+        self.selected = Some(key);
     }
 
     pub(crate) fn key(&mut self, key: &Key) -> (KeyOutcome, Option<Intent>) {
@@ -986,6 +1004,20 @@ mod tests {
 
         assert_eq!(running.note(), Some("No app is running"));
         assert_eq!(running.chips().map(|(_, count, _)| count)[5], 6);
+    }
+
+    #[test]
+    fn the_selected_app_stays_listed_after_it_stops_until_the_cursor_leaves_it() {
+        let mut running = loaded();
+        for _ in 0..3 {
+            press(&mut running, "j");
+        }
+
+        running.apply(&Ok(APPS.replace("\"exited\"", "\"stopped\"")));
+        assert_eq!(under_cursor(&running).1, "worker");
+        press(&mut running, "k");
+
+        assert_eq!(shown(&running), ["w1 Site", "w1 Docs", "review-7 Docs"]);
     }
 
     #[test]

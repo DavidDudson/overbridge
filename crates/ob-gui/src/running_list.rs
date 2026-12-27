@@ -11,7 +11,7 @@ pub(crate) enum Chip {
     FromMain,
     StartedByYou,
     StartedByClaude,
-    /// The only chip that lists apps which are not running.
+    /// The only chip that lists stopped apps with nothing left over.
     Stopped,
 }
 
