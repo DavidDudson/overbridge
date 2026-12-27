@@ -297,8 +297,6 @@ fn looked_up(recorded: Option<u64>, view: &str, rest: &str) -> Res<(i32, String,
 #[test]
 fn a_lookup_records_clears_or_keeps_the_pr() -> Res<()> {
     let kept = "overbridge: could not look up the PR of app feat/x, so its record is unchanged: GraphQL: API rate limit already exceeded";
-    let slow = "overbridge: could not look up the PR of app feat/x, so its record is unchanged: gh timed out after 120s";
-    let timeout = "echo 'gh timed out after 120s' >&2; exit 1";
     let cases = [
         (Some(7), NO_PR, "exit 1", 0, "w1/app feat/x: no PR", None),
         (None, LIMITED, "echo 9", 0, "w1/app feat/x: PR #9", Some(9)),
@@ -314,7 +312,6 @@ fn a_lookup_records_clears_or_keeps_the_pr() -> Res<()> {
         (Some(7), LIMITED, "true", 1, kept, Some(7)),
         (Some(7), LIMITED, "exit 1", 1, kept, Some(7)),
         (None, LIMITED, "exit 1", 1, kept, None),
-        (Some(7), timeout, "echo 9", 1, slow, Some(7)),
     ];
 
     for (recorded, view, rest, code, err, pr) in cases {

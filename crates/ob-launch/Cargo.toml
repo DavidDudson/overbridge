@@ -14,7 +14,7 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-devshell = { path = "../ob-devshell" }
 ob-fs = { path = "../ob-fs" }
-ob-meter = { path = "../ob-meter" }
+ob-gh = { path = "../ob-gh" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }

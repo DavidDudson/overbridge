@@ -1,9 +1,9 @@
 //! The light read the pollers make: through obd's shared store (`POST /gh/read`), with `gh api graphql` only when
 //! no server answers.
 
-use std::process::Command;
-
-use ob_gh::{GhRequest, build_light_queries, light_repository, parse_reply};
+use ob_gh::{
+    GhCall, GhProcess, GhRequest, GhRunner as _, build_light_queries, light_repository, parse_reply,
+};
 use serde_json::{Map, Value};
 
 use crate::Ctx;
@@ -51,28 +51,30 @@ fn spawned(
     let mut found = Map::new();
 
     for query in build_light_queries(numbers, branches) {
-        let mut gh = Command::new("gh");
+        let args = [
+            "api".to_owned(),
+            "graphql".to_owned(),
+            "-f".to_owned(),
+            format!("query={query}"),
+            "-f".to_owned(),
+            format!("owner={owner}"),
+            "-f".to_owned(),
+            format!("name={name}"),
+        ];
+        let path = (ctx.var)("PATH");
+        let call = GhCall::new(&args, root_limits(&ctx.env.root).gh)
+            .in_dir(&ctx.env.root)
+            .with_path(path.as_deref());
+        let (stdout, stderr) = match GhProcess::default().run(&call) {
+            Ok(out) => (out.stdout, out.stderr),
+            Err(fault) => {
+                let exit = fault.exit().ok_or_else(|| fault.to_string())?;
 
-        gh.args(["api", "graphql", "-f"])
-            .arg(format!("query={query}"))
-            .arg("-f")
-            .arg(format!("owner={owner}"))
-            .arg("-f")
-            .arg(format!("name={name}"))
-            .current_dir(&ctx.env.root);
-
-        if let Some(path) = (ctx.var)("PATH") {
-            gh.env("PATH", path);
-        }
-        let done = ob_spawn::capture(&mut gh, root_limits(&ctx.env.root).gh)
-            .map_err(|fault| fault.to_string())?;
-        ob_meter::gh::ran(
-            &["api", "graphql"],
-            (!done.success).then_some(done.stderr.as_str()),
-        );
+                (exit.stdout.clone(), exit.stderr.clone())
+            }
+        };
         // one missing number fails the call but still answers for the rest
-        let reply = serde_json::from_str::<Value>(&done.stdout)
-            .map_err(|_unparsed| done.stderr.trim().to_owned())?;
+        let reply = serde_json::from_str::<Value>(&stdout).map_err(|_unparsed| stderr)?;
         found.extend(light_repository(&reply)?);
     }
 

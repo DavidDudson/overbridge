@@ -8,11 +8,13 @@
 
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_cli::{Env, Git};
-use ob_gh::{CheckRow, Context, bucket_of, newest_per_name, row_of};
+use ob_gh::{
+    CheckRow, CliError, Context, GhCall, GhProcess, GhRunner as _, bucket_of, newest_per_name,
+    row_of,
+};
 use serde_json::Value;
 
 use crate::pr_target::{Refusal, Target, parse_flags, resolve};
@@ -198,40 +200,30 @@ pub(crate) fn print_checks(target: &Target, served: Option<(u16, &str)>) -> Prin
 
 /// `gh pr checks <pr> --json name,state,bucket,link` in `dir` with this process's streams; its exit code.
 fn gh_checks(dir: &Path, pr: u64, err: &mut dyn Write) -> i32 {
-    let spawned = Command::new("gh")
-        .args([
-            "pr",
-            "checks",
-            &pr.to_string(),
-            "--json",
-            "name,state,bucket,link",
-        ])
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .spawn();
-    let mut child = match spawned {
-        Ok(child) => child,
-        Err(error) => {
-            writeln!(err, "overbridge pr checks: could not run gh: {error}").unwrap_or_default();
+    let args = [
+        "pr",
+        "checks",
+        &pr.to_string(),
+        "--json",
+        "name,state,bucket,link",
+    ];
 
-            return 1;
+    match GhProcess::default().attached(&GhCall::new(&args, GH_LIMIT).in_dir(dir)) {
+        Ok(code) => code.unwrap_or(1),
+        Err(fault) => {
+            let why = match fault {
+                CliError::TimedOut(limit) => {
+                    format!("gh did not finish within {}s", limit.as_secs())
+                }
+                other @ (CliError::Spawn(_) | CliError::NoPullRequest(_) | CliError::Failed(_)) => {
+                    format!("could not run gh: {other}")
+                }
+            };
+            writeln!(err, "overbridge pr checks: {why}").unwrap_or_default();
+
+            1
         }
-    };
-
-    let Some(status) = ob_spawn::wait_within(&mut child, GH_LIMIT) else {
-        writeln!(
-            err,
-            "overbridge pr checks: gh did not finish within {}s",
-            GH_LIMIT.as_secs()
-        )
-        .unwrap_or_default();
-
-        return 1;
-    };
-    // its streams are this process's, so a failure's text is not seen here
-    ob_meter::gh::ran(&["pr", "checks"], None);
-
-    status.code().unwrap_or(1)
+    }
 }
 
 /// The server's answer when this command reads it: an older server (404) or another build (409) cannot serve it.
