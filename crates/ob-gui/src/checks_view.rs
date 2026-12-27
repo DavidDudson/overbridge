@@ -14,6 +14,7 @@ use ob_gui_api::{
 };
 use ob_gui_views::{CheckAct, CheckHead, CheckLine, ChecksPane, ChecksScreen, RowActs};
 
+use crate::check_icon::check_icon;
 use crate::controls::button::{Button, Variant};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::segmented_control::SegmentedControl;
@@ -251,6 +252,7 @@ fn table(
 ) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let acting = shown.rows.iter().any(|row| row.acts != RowActs::None);
+    let command = shown.command;
     let header = div()
         .flex()
         .flex_none()
@@ -278,7 +280,7 @@ fn table(
             rows.iter()
                 .skip(range.start)
                 .take(range.len())
-                .map(|row| line(row, &columns, acting, &theme, &pick))
+                .map(|row| line(row, &columns, (acting, command), &theme, &pick))
                 .collect()
         })
         .flex_1()
@@ -342,7 +344,7 @@ fn width(columns: &[CheckHead], acting: bool) -> f32 {
 fn line(
     row: &CheckLine,
     columns: &[CheckHead],
-    acting: bool,
+    (acting, command): (bool, Option<usize>),
     theme: &Theme,
     pick: &OnPick,
 ) -> AnyElement {
@@ -394,9 +396,22 @@ fn line(
         .clickable_unless(row.selected, theme)
         .on_click(move |_, window, cx| select(ChecksPick::Row(id.clone()), window, cx))
         .children(row.cells.iter().enumerate().map(|(at, cell)| {
-            column(at, columns)
-                .text_color(paint(row.token))
-                .child(cell.clone())
+            let base = column(at, columns).text_color(paint(row.token));
+            if command == Some(at) {
+                base.flex()
+                    .items_center()
+                    .gap(px(f32::from(space::S6)))
+                    .child(check_icon(cell, row.icon, theme))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(cell.clone()),
+                    )
+            } else {
+                base.child(cell.clone())
+            }
         }))
         .when(acting, |line| {
             line.child(

@@ -518,7 +518,17 @@ impl ChecksPane {
         let sort = self.sort();
         let fault = model.and_then(|model| model.fault.as_deref());
 
+        let command = model
+            .filter(|_| matches!(self.view, ChecksViewName::Queue | ChecksViewName::Runs))
+            .and_then(|model| {
+                model
+                    .columns
+                    .iter()
+                    .position(|column| column.label == "command")
+            });
+
         ChecksScreen {
+            command,
             tabs: VIEWS.map(|(_, label)| label),
             tab: self.tab(),
             window: self.windowed().then(|| {
@@ -570,6 +580,16 @@ impl ChecksPane {
                     id: row.key.clone(),
                     cells: row.cells.iter().map(|cell| plain(cell)).collect(),
                     token: token(row.tone),
+                    // A check that has not started is plain ink as text, and quiet as an icon.
+                    icon: match row.tone {
+                        ChecksTone::Plain => Token::InkMuted,
+                        ChecksTone::Ok
+                        | ChecksTone::Failed
+                        | ChecksTone::Running
+                        | ChecksTone::Warn
+                        | ChecksTone::Muted
+                        | ChecksTone::Unknown => token(row.tone),
+                    },
                     selected: at == self.cursor,
                     acts: match (self.shows_queue(), row.running) {
                         (false, _) => RowActs::None,
@@ -854,6 +874,19 @@ mod tests {
             .collect();
 
         assert_eq!(tiles, [("Running", "1"), ("Waiting", "2")]);
+    }
+
+    #[test]
+    fn only_a_list_of_checks_marks_its_command_column_for_icons() {
+        let screen = read(QUEUE, &[]).screen();
+        let command = screen.command.map(|at| screen.columns[at].title.as_str());
+        let icons: Vec<_> = screen.rows.iter().map(|row| row.icon).collect();
+
+        assert_eq!(command, Some("command"));
+        assert_eq!(
+            icons,
+            [Token::StatusRunning, Token::InkMuted, Token::InkMuted]
+        );
     }
 
     #[rstest]

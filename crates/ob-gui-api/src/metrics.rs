@@ -72,6 +72,7 @@ values! {
     /// Pixels.
     size:
     ICON = 16,
+    CHECK_ICON = 18,
     ROW = 28,
     /// Per tree level.
     TREE_INDENT = 18,
