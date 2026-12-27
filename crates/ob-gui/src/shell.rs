@@ -660,9 +660,7 @@ impl Shell {
         if !stack.contains(&id) {
             stack.push(id);
         }
-        if split_view::split_sides(self).is_some_and(|sides| sides.editor_host() == Side::Right) {
-            self.diff_column.reveal();
-        }
+        split_view::make_room_for_editor(self, cx);
         self.focus_tab(window, cx);
         true
     }
@@ -784,7 +782,9 @@ impl Shell {
     }
 
     fn session_of(&mut self, workspace: &str, cx: &mut App) -> Option<String> {
-        if let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last()) {
+        if split_view::editor_on_screen(self, workspace)
+            && let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last())
+        {
             return Some(id.clone());
         }
         let kind = split_view::tab_kind(self, workspace)?;
@@ -890,20 +890,27 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
+        if self.cover_with_diff(workspace) {
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    /// False when the full diff did not open.
+    fn cover_with_diff(&mut self, workspace: String) -> bool {
         if self.over.back.contains_key(&workspace) {
-            return;
+            return false;
         }
         if self.placement(&workspace) == Placement::Hidden
             && let Err(message) = self.diffs.open(&workspace)
         {
             self.report(format!("{workspace}: {message}"));
-            return;
+            return false;
         }
         self.switch_error = None;
         self.diff_error = None;
         self.cover = Cover::None;
         self.over.full = Some(workspace);
-        window.focus(&self.focus, cx);
+        true
     }
 
     fn leave_full_diff(&mut self, event: &KeyDownEvent) {
@@ -1487,7 +1494,13 @@ impl Shell {
             self.overlay = Overlay::None;
         }
         if self.diff_on_screen().is_none() {
-            self.flip_diff();
+            let beside = split_view::split_sides(self);
+            match self.controller.workspaces().focused().map(str::to_owned) {
+                Some(focused) if beside.is_some_and(|sides| !sides.shows(Content::Diff)) => {
+                    self.cover_with_diff(focused);
+                }
+                Some(_) | None => self.flip_diff(),
+            }
         }
         if self.diff_on_screen().as_deref() == Some(ws) {
             self.diff_column.focus(ws);
@@ -4833,13 +4846,15 @@ impl Shell {
         };
         if self.overlay.is_panel() {
             // The side panel takes the diff's place.
-            let side = match sides.of(Side::Left) {
+            let not_diff = match sides.of(Side::Left) {
                 Content::Diff => Side::Right,
                 Content::Claude | Content::Browser | Content::Shell | Content::Editor => Side::Left,
             };
-            return Some(split_view::side_pane(self, &workspace, side, cx));
+            let side = sides.side_of(Content::Claude).unwrap_or(not_diff);
+            return Some(split_view::side_pane(self, &workspace, side, false, cx));
         }
-        let pane = split_view::side_pane(self, &workspace, Side::Left, cx);
+        let both = placement == Placement::Column;
+        let pane = split_view::side_pane(self, &workspace, Side::Left, both, cx);
         if placement != Placement::Column {
             return Some(pane);
         }
@@ -4849,7 +4864,13 @@ impl Shell {
             .min_h_0()
             .border_l_1()
             .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(split_view::side_pane(self, &workspace, Side::Right, cx));
+            .child(split_view::side_pane(
+                self,
+                &workspace,
+                Side::Right,
+                true,
+                cx,
+            ));
         let handle = self.split_handle(cx);
         Some(
             div()
@@ -5318,8 +5339,7 @@ impl Shell {
             return;
         }
         self.over.full = None;
-        self.toggle_shell();
-        self.focus_tab(window, cx);
+        self.shell_chord(window, cx);
     }
 
     fn top_key(
@@ -5753,7 +5773,7 @@ impl Shell {
         let sides = split_view::split_sides(self);
         let claude = sides.and_then(|sides| sides.side_of(Content::Claude));
         let covered = split_view::editor_runs(self, ws)
-            && claude.is_none_or(|side| Some(side) == sides.map(Sides::editor_host));
+            && claude.is_none_or(|side| Some(side) == sides.and_then(Sides::editor_host));
         self.placement(ws) != Placement::Full
             && sides.is_none_or(|sides| sides.shows(Content::Claude))
             && !covered
@@ -8638,6 +8658,29 @@ mod tests {
         });
 
         assert!(attached);
+    }
+
+    #[gpui::test]
+    fn a_turn_opens_the_full_diff_and_the_leader_keeps_a_side_shell(cx: &mut TestAppContext) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, cx| {
+            shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Shell);
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let seen = shell.update_in(cx, |shell, window, cx| {
+            shell.leader_shell(window, cx);
+            let flagged = shell.shells.contains("ws1");
+            shell.show_turn_diff("ws1", 1, None);
+            (flagged, shell.full_diff().map(str::to_owned))
+        });
+
+        assert_eq!(seen, (false, Some("ws1".to_owned())));
     }
 
     #[gpui::test]

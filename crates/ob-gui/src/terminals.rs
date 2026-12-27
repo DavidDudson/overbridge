@@ -469,9 +469,17 @@ impl Terminals {
 
     /// Tells every other pane it is hidden, so it stops sending frames to the window.
     pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
+        self.view_beside(id, None)
+    }
+
+    pub(crate) fn view_beside(
+        &mut self,
+        id: &str,
+        beside: Option<&str>,
+    ) -> Result<AnyElement, String> {
         for (other, slot) in &self.slots {
             if let Slot::Live(pane) = slot {
-                pane.set_visible(other == id);
+                pane.set_visible(other == id || beside == Some(other.as_str()));
             }
         }
         if matches!(self.slots.get(id), Some(Slot::Live(_))) {

@@ -35,7 +35,44 @@ pub(super) fn editor_runs(shell: &Shell, ws: &str) -> bool {
 
 /// Whether an editor, or one opened from the diff, covers `side`.
 fn editor_covers(shell: &Shell, ws: &str, side: Side) -> bool {
-    editor_runs(shell, ws) && split_sides(shell).is_some_and(|sides| sides.editor_host() == side)
+    editor_runs(shell, ws)
+        && split_sides(shell).is_some_and(|sides| sides.editor_host() == Some(side))
+}
+
+/// Whether a running editor is drawn: the single pane, or the side that hosts it.
+pub(super) fn editor_on_screen(shell: &Shell, ws: &str) -> bool {
+    editor_runs(shell, ws) && split_sides(shell).is_none_or(|sides| sides.editor_host().is_some())
+}
+
+pub(super) fn make_room_for_editor(shell: &mut Shell, cx: &Context<'_, Shell>) {
+    let Some(sides) = split_sides(shell) else {
+        return;
+    };
+    let hosting = sides.hosting_editor();
+    if hosting != sides {
+        shell.diff_column.sides = hosting;
+        shell.save_layout(cx);
+    }
+    if hosting.editor_host() == Some(Side::Right) {
+        shell.diff_column.reveal();
+    }
+}
+
+/// The session a side draws, so its pane keeps repainting beside another.
+fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
+    let content = shell.diff_column.sides.of(side);
+    if editor_covers(shell, ws, side) {
+        return shell
+            .editors
+            .get(ws)
+            .and_then(|stack| stack.last())
+            .cloned();
+    }
+    match content {
+        Content::Claude => Some(session_id(ws, shell.kind_of(ws))),
+        Content::Shell => Some(session_id(ws, PaneKind::Shell)),
+        Content::Diff | Content::Browser | Content::Editor => None,
+    }
 }
 
 /// The terminals on screen, for attaching.
@@ -219,8 +256,8 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         .into_any_element()
 }
 
-fn terminal_content(shell: &mut Shell, ws: &str, id: &str) -> AnyElement {
-    match shell.terminals.view(id) {
+fn terminal_content(shell: &mut Shell, ws: &str, id: &str, beside: Option<&str>) -> AnyElement {
+    match shell.terminals.view_beside(id, beside) {
         Ok(view) => view,
         Err(message) => {
             lines_view::fault(&format!("{ws}: {message}"));
@@ -258,8 +295,15 @@ pub(super) fn side_pane(
     shell: &mut Shell,
     ws: &str,
     side: Side,
+    both: bool,
     cx: &Context<'_, Shell>,
 ) -> AnyElement {
+    let other = match side {
+        Side::Left => Side::Right,
+        Side::Right => Side::Left,
+    };
+    let beside = both.then(|| side_session(shell, ws, other)).flatten();
+    let beside = beside.as_deref();
     let content = shell.diff_column.sides.of(side);
     let panel = shell.over.peek.state.open(ws).is_some()
         && side
@@ -279,14 +323,14 @@ pub(super) fn side_pane(
         _ if diff => shell
             .diff_content(ws, cx)
             .unwrap_or_else(|| div().into_any_element()),
-        (Some(id), _) => terminal_content(shell, ws, &id),
+        (Some(id), _) => terminal_content(shell, ws, &id, beside),
         (None, Content::Claude) => {
             let id = session_id(ws, shell.kind_of(ws));
-            terminal_content(shell, ws, &id)
+            terminal_content(shell, ws, &id, beside)
         }
         (None, Content::Shell) => {
             let id = session_id(ws, PaneKind::Shell);
-            terminal_content(shell, ws, &id)
+            terminal_content(shell, ws, &id, beside)
         }
         (None, Content::Browser) => shell.unavailable("The browser pane is not built yet"),
         (None, Content::Editor) => no_editor(shell, ws, cx),

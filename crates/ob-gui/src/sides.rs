@@ -97,10 +97,23 @@ impl Sides {
     }
 
     /// Where an editor opened from elsewhere is drawn.
-    pub(crate) fn editor_host(self) -> Side {
+    pub(crate) fn editor_host(self) -> Option<Side> {
         self.side_of(Content::Editor)
             .or_else(|| self.side_of(Content::Claude))
-            .unwrap_or(Side::Left)
+    }
+
+    /// With nowhere to draw an editor, a side other than the diff's takes it.
+    #[must_use]
+    pub(crate) fn hosting_editor(self) -> Self {
+        if self.editor_host().is_some() {
+            return self;
+        }
+        let side = if self.left == Content::Diff {
+            Side::Right
+        } else {
+            Side::Left
+        };
+        self.picked(side, Content::Editor)
     }
 }
 
@@ -131,14 +144,27 @@ mod tests {
     }
 
     #[test]
-    fn an_editor_takes_its_own_side_then_claudes_then_the_left() {
+    fn an_editor_takes_its_own_side_then_claudes_and_never_another() {
         let cases = [
-            (sides(Claude, Editor), Side::Right),
-            (sides(Diff, Claude), Side::Right),
-            (sides(Diff, Shell), Side::Left),
+            (sides(Claude, Editor), Some(Side::Right)),
+            (sides(Diff, Claude), Some(Side::Right)),
+            (sides(Diff, Shell), None),
         ];
         for (from, want) in cases {
             assert_eq!(from.editor_host(), want, "{from:?}");
+        }
+    }
+
+    #[test]
+    fn a_side_other_than_the_diffs_makes_room_for_an_editor() {
+        let cases = [
+            (sides(Claude, Diff), sides(Claude, Diff)),
+            (sides(Diff, Shell), sides(Diff, Editor)),
+            (sides(Shell, Diff), sides(Editor, Diff)),
+            (sides(Shell, Browser), sides(Editor, Browser)),
+        ];
+        for (from, want) in cases {
+            assert_eq!(from.hosting_editor(), want, "{from:?}");
         }
     }
 }
