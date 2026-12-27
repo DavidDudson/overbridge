@@ -36,8 +36,9 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 27] = [
+const BUILT: [&str; 28] = [
     "armadas",
+    "repos",
     "automation",
     "finished",
     "apps",
@@ -469,6 +470,7 @@ mod tests {
             ViewKey::Review,
             ViewKey::AppsUsage,
             ViewKey::Components,
+            ViewKey::Repos,
             ViewKey::Automation(String::new()),
             ViewKey::Held(ws()),
             ViewKey::Diff(ws()),

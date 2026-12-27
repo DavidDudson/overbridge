@@ -1631,7 +1631,9 @@ fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestApp
 fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     let apps = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
+    let repos = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
     shell.update_in(cx, |shell, window, cx| {
+        assert_eq!(shell.repos.apply(&Ok(repos.to_owned())), Ok(true));
         shell.toggle_tab(Tab::Running, window, cx);
         assert!(shell.running.model.apply(&Ok(apps.to_owned())));
     });
@@ -1641,9 +1643,9 @@ fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContex
     cx.run_until_parked();
 
     let (open, marked) = shell.update(cx, |shell, _| {
-        (shell.open_tab(), shell.repos.marked.clone())
+        (shell.open_tab(), shell.repos.picked.clone())
     });
-    let listed = cx.debug_bounds("repos-web").is_some();
+    let listed = cx.debug_bounds("repos-page-web").is_some();
     assert_eq!(
         (open, marked.as_deref(), listed),
         (Some(Tab::Repos), Some("web"), true)
@@ -1651,21 +1653,23 @@ fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn main_ci_in_the_status_bar_opens_the_repos_screen(cx: &mut TestAppContext) {
+fn main_ci_in_the_status_bar_opens_its_repos_page(cx: &mut TestAppContext) {
     let (shell, cx) = bare_shell(cx);
     shell.update(cx, |shell, cx| {
-        let one = r#"{"workspaces":[],"mains":[{"repo":"app","state":"failing"}]}"#;
+        let one = r#"{"workspaces":[],"mains":[{"repo":"api","state":"failing"}]}"#;
         shell.controller.apply_sidebar(one).expect("reads");
+        let repos = include_str!("../../../proto/fixtures/gui/gui-repos.full.json");
+        assert_eq!(shell.repos.apply(&Ok(repos.to_owned())), Ok(true));
         cx.notify();
     });
     cx.run_until_parked();
-    let main = cx.debug_bounds("status-main-app").expect("main CI");
+    let main = cx.debug_bounds("status-main-api").expect("main CI");
 
     cx.simulate_click(main.center(), gpui::Modifiers::default());
     cx.run_until_parked();
 
     let open = shell.update(cx, |shell, _| shell.open_tab());
-    let listed = cx.debug_bounds("repos-app").is_some();
+    let listed = cx.debug_bounds("repos-page-api").is_some();
     assert_eq!((open, listed), (Some(Tab::Repos), true));
 }
 

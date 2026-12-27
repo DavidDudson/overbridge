@@ -979,6 +979,9 @@ pub struct MainCi {
     /// The head commit's page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The head commit's subject.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
     /// Epoch ms the checks were read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<u64>,
@@ -2184,6 +2187,33 @@ pub struct Armada {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
     pub items: Vec<ArmadaItem>,
+}
+
+wire_enum! {
+    RepoState {
+        Passing => "passing",
+        Failing => "failing",
+        Running => "running",
+        NoCi => "noCi",
+        NoGithub => "noGithub",
+        NotRead => "notRead",
+    }
+}
+
+/// A registered repo and its default branch's last CI read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Repo {
+    pub repo: String,
+    pub state: RepoState,
+    /// Present only for a state that was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<MainCi>,
+}
+
+/// `GET /view/repos`: every registered repo, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Repos {
+    pub repos: Vec<Repo>,
 }
 
 /// `GET /view/armadas`: every armada, by name.

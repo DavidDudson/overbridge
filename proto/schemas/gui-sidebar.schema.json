@@ -339,6 +339,13 @@
             "null"
           ]
         },
+        "headline": {
+          "description": "The head commit's subject.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "repo": {
           "type": "string"
         },

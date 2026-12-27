@@ -31,6 +31,12 @@ use crate::screens::Screen;
 use crate::versions;
 
 type OnOpen = Rc<dyn Fn(Screen, &mut Window, &mut App)>;
+type OnRepo = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+fn opens_repo(item: Stateful<Div>, repo: String, open: OnRepo, theme: &Theme) -> Stateful<Div> {
+    item.clickable(theme)
+        .on_click(move |_, window, cx| open(&repo, window, cx))
+}
 
 /// So no state is told by colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -309,6 +315,7 @@ pub(crate) struct StatusBar {
     facts: StatusFacts,
     theme: Theme,
     on_open: Option<OnOpen>,
+    on_repo: Option<OnRepo>,
 }
 
 impl StatusBar {
@@ -317,7 +324,17 @@ impl StatusBar {
             facts,
             theme: theme.clone(),
             on_open: None,
+            on_repo: None,
         }
+    }
+
+    /// Takes a click on a repo's main CI, in place of `on_open`.
+    pub(crate) fn on_repo(
+        mut self,
+        handler: impl Fn(&str, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_repo = Some(Rc::new(handler));
+        self
     }
 
     pub(crate) fn on_open(
@@ -349,6 +366,19 @@ impl Draw {
     }
 
     /// The tooltip text is made when the pointer asks for it.
+    fn main_item(&self, main: MainCi, on_repo: Option<OnRepo>) -> Stateful<Div> {
+        let id = SharedString::from(format!("status-main-{}", main.repo));
+        let opens = on_repo.is_none().then_some(Screen::Repos);
+        let item = self
+            .item(id, opens)
+            .when_some(on_repo, |item, open| {
+                opens_repo(item, main.repo.clone(), open, &self.theme)
+            })
+            .child(self.mark(main.state))
+            .child(SharedString::from(main.repo.clone()));
+        self.tipped_lines(item, move || main_tip(&main, epoch_ms()))
+    }
+
     fn tipped(&self, item: Stateful<Div>, text: impl Fn() -> String + 'static) -> Stateful<Div> {
         let theme = self.theme.clone();
         item.tooltip(move |window, cx| tooltip::hovered(text().into(), theme.clone(), window, cx))
@@ -467,15 +497,14 @@ impl RenderOnce for StatusBar {
                 },
             )
         });
+        let on_repo = self.on_repo;
         let mains = (!facts.mains.is_empty()).then(|| {
-            row(space::S8).children(facts.mains.into_iter().map(|main| {
-                let id = SharedString::from(format!("status-main-{}", main.repo));
-                let item = draw
-                    .item(id, Some(Screen::Repos))
-                    .child(draw.mark(main.state))
-                    .child(SharedString::from(main.repo.clone()));
-                draw.tipped_lines(item, move || main_tip(&main, epoch_ms()))
-            }))
+            row(space::S8).children(
+                facts
+                    .mains
+                    .into_iter()
+                    .map(|main| draw.main_item(main, on_repo.clone())),
+            )
         });
         let apps = facts.apps.and_then(apps_label);
         let limits = facts.limits.into_iter().map(|limit| {

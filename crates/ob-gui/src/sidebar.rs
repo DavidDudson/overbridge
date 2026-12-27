@@ -62,7 +62,7 @@ pub(crate) fn server_facts(sidebar: &Sidebar) -> ServerFacts {
     }
 }
 
-fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
+pub(crate) fn main_ci(read: &ob_proto::gui::MainCi) -> Option<MainCi> {
     let state = match read.state {
         MainCiState::Passing => MainState::Passing,
         MainCiState::Failing => MainState::Failing,

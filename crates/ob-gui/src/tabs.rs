@@ -99,8 +99,9 @@ impl Tab {
             Self::Finished => vec![ViewKey::Finished],
             Self::Audit => vec![ViewKey::Automation(String::new())],
             Self::Armada => vec![ViewKey::Armadas],
+            Self::Repos => vec![ViewKey::Repos],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
-            Self::Perf | Self::Orchestrator | Self::Checks | Self::Repos => Vec::new(),
+            Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
         }
     }
 }
@@ -246,6 +247,7 @@ impl Tabs {
             ViewKey::Finished | ViewKey::FinishedSummary(_) => open == Some(Tab::Finished),
             ViewKey::Automation(_) => open == Some(Tab::Audit),
             ViewKey::AppsUsage => open == Some(Tab::Running),
+            ViewKey::Repos => open == Some(Tab::Repos),
             ViewKey::Perf(window) => open == Some(Tab::Perf) && *window == self.perf.window(),
             ViewKey::CheckViews(_) => match open {
                 Some(Tab::Checks) => *key == self.checks.view_key(),
@@ -340,6 +342,7 @@ impl Tabs {
             ViewKey::Automation(_) => self.audit.refresh(&fetch, key),
             ViewKey::Armadas => self.armada.refresh(&fetch),
             ViewKey::Sidebar
+            | ViewKey::Repos
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components
