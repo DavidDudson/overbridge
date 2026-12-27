@@ -89,7 +89,7 @@ shell: direnv exec .
 #   cargo:                    # a Cargo repo scopes typecheck and test to the packages the branch reaches; replace a command here, or set false to run commands.<target> as it is
 #     typecheck: cargo clippy {packages} --all-targets -- -D warnings
 #     test: cargo test {packages}
-#   reach:                    # a file outside every package reaches these; an unmatched one runs the whole suite
+#   reach:                    # a file outside every package reaches these; an unmatched one runs the whole suite (never a root full-suite recipe)
 #     "docs/**": [docs-tool]
 # check-defer:                # refused while a task of the workspace's list is still to start (--force runs it)
 #   - cargo clippy

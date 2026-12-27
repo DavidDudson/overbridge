@@ -217,6 +217,7 @@ fn project_lists_and_steps_match() -> TestResult {
             cargo: BTreeMap::new(),
             changed: None,
             reach: Vec::new(),
+            full_suite: Vec::new(),
         };
         let got = nx_step(&plan, &text(case, "project"), &text(case, "target"));
 
@@ -301,6 +302,7 @@ fn a_run_goes_as_typescript_went() -> TestResult {
             cargo: BTreeMap::new(),
             changed: None,
             reach: Vec::new(),
+            full_suite: Vec::new(),
         };
         let script = Script {
             steps: field(case, "steps")?
