@@ -83,6 +83,7 @@ impl Text {
     }
 }
 
+// arch-allow(deref-newtype): stands in for the `String` these fields were, so views keep `as_deref` and `&str` reads
 impl std::ops::Deref for Text {
     type Target = str;
 
