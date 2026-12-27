@@ -30,6 +30,8 @@ pub(crate) trait RemoteDeps {
     fn stack_layers(&self, repo: &str, branch: Option<&str>) -> Vec<(String, Option<u64>)>;
     /// PRs searched per work item.
     fn pr_search_limit(&self) -> usize;
+    /// The commits of the worktree's HEAD that neither `pr_head` nor the default branch holds; none when git cannot tell.
+    fn leftover_commits(&self, wt: &Path, pr_head: &str) -> Option<Vec<String>>;
 }
 
 /// What the scan reads from this machine's workspace folders and agent state.
@@ -122,6 +124,10 @@ fn pr_fact(pull: &Value, tracker: Option<&Tracker>) -> Option<PrFact> {
             .unwrap_or_default()
             .to_owned(),
         item,
+        head_sha: pull
+            .pointer("/head/sha")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
     })
 }
 
@@ -423,6 +429,34 @@ fn stack_merged(
     (merged, problems)
 }
 
+/// Whether HEAD holds unsaved commits, and their names when a merged PR's head tells them apart. A pushed commit the
+/// merged PR lacks is as unsaved as an unpushed one.
+fn unsaved_commits(
+    commits: &Commits,
+    pr: Option<&PrFact>,
+    wt: &Path,
+    deps: &dyn Deps,
+) -> (bool, Vec<String>) {
+    let merged_head = pr
+        .filter(|found| found.state == PrState::Merged)
+        .and_then(|found| found.head_sha.as_deref());
+    let Some(head) = merged_head else {
+        return (commits.unpushed, Vec::new());
+    };
+
+    match deps.leftover_commits(wt, head) {
+        Some(left) if left.is_empty() => (false, left),
+        _ if commits
+            .sha
+            .as_deref()
+            .is_some_and(|sha| in_merged_pr(sha, wt, deps)) =>
+        {
+            (false, Vec::new())
+        }
+        left => (true, left.unwrap_or_default()),
+    }
+}
+
 fn repo_facts(
     target: &TargetRepo,
     item_id: Option<&str>,
@@ -455,6 +489,8 @@ fn repo_facts(
         (false, false) => StackState::Unfinished,
     };
 
+    let (unpushed, leftover) = unsaved_commits(&commits, pr.as_ref(), wt, deps);
+
     Ok((
         RepoFacts {
             repo: repo.clone(),
@@ -469,7 +505,8 @@ fn repo_facts(
             stack,
             dirty: commits.dirty,
             ahead: commits.ahead,
-            unpushed: commits.unpushed,
+            unpushed,
+            leftover,
             stashes: stashes_on(commits.head.as_deref().or(branch), wt, deps),
             pr,
             item_prs: searched
@@ -598,6 +635,7 @@ mod tests {
         exec: Fake,
         tracker: Option<Tracker>,
         layers: Vec<(String, Option<u64>)>,
+        leftover: Option<Vec<String>>,
     }
 
     impl RemoteDeps for World {
@@ -619,6 +657,10 @@ mod tests {
 
         fn pr_search_limit(&self) -> usize {
             30
+        }
+
+        fn leftover_commits(&self, _wt: &Path, _pr_head: &str) -> Option<Vec<String>> {
+            self.leftover.clone()
         }
     }
 
@@ -683,6 +725,7 @@ mod tests {
             },
             tracker: None,
             layers: Vec::new(),
+            leftover: Some(Vec::new()),
         }
     }
 
@@ -736,6 +779,7 @@ mod tests {
             },
             tracker: None,
             layers: Vec::new(),
+            leftover: Some(Vec::new()),
         };
 
         assert_eq!(
@@ -748,6 +792,37 @@ mod tests {
         );
     }
 
+    #[rstest]
+    #[case::adds_nothing(Some(Vec::new()), false, Vec::new())]
+    #[case::pushed_after_the_merge(
+        Some(vec!["7a1f4d7 fix".to_owned()]),
+        true,
+        vec!["7a1f4d7 fix".to_owned()]
+    )]
+    #[case::unreadable(None, true, Vec::new())]
+    fn a_merged_pr_is_judged_by_what_head_adds_to_it(
+        #[case] left: Option<Vec<String>>,
+        #[case] unpushed: bool,
+        #[case] names: Vec<String>,
+    ) {
+        let merged = r#"[{"number":5,"state":"closed","merged_at":"2026-01-01T00:00:00Z","head":{"ref":"feat/x","sha":"def"}}]"#;
+        let mut pushed = world(vec![
+            ("pulls?head=".to_owned(), Ran::ok(merged)),
+            ("commits/abc/pulls".to_owned(), Ran::ok("[]")),
+        ]);
+        pushed.leftover = left;
+
+        let facts = gather_facts(&target(), &pushed).expect("read");
+
+        assert_eq!(
+            facts
+                .repos
+                .first()
+                .map(|repo| (repo.unpushed, repo.leftover.clone())),
+            Some((unpushed, names))
+        );
+    }
+
     #[test]
     fn a_git_failure_reads_as_unpushed_work() {
         let broken = World {
@@ -757,6 +832,7 @@ mod tests {
             },
             tracker: None,
             layers: Vec::new(),
+            leftover: Some(Vec::new()),
         };
         let facts = gather_facts(&target(), &broken).expect("read");
 

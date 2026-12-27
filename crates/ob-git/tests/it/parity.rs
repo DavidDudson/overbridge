@@ -223,6 +223,62 @@ fn contained_in_pr_head_is_ancestry() -> io::Result<()> {
     Ok(())
 }
 
+/// A PR of one commit, squashed away: `main` moves on, and the PR head is that commit rebased onto it.
+#[test]
+fn only_a_commit_the_pr_head_and_main_lack_is_left_over() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.git(&["remote", "set-head", "origin", "main"])?;
+    fixture.git(&["checkout", "--quiet", "-b", "feat"])?;
+    fixture.write("b.txt", "two\n")?;
+    let old = fixture.commit("feature")?;
+    fixture.git(&["checkout", "--quiet", "main"])?;
+    fixture.write("c.txt", "three\n")?;
+    fixture.commit("main moves")?;
+    fixture.git(&["push", "--quiet", "origin", "main"])?;
+    fixture.git(&["checkout", "--quiet", "-b", "rebased"])?;
+    fixture.git(&["cherry-pick", &old])?;
+    let pr_head = fixture.sha()?;
+
+    for (name, backend) in backends() {
+        fixture.git(&["checkout", "--quiet", "--detach", &old])?;
+        assert!(
+            backend.contained_in_pr_head(fixture.wt(), &pr_head),
+            "{name} a pre-rebase copy adds nothing"
+        );
+        fixture.git(&["merge", "--quiet", "--no-ff", "-m", "merge main", "main"])?;
+        assert!(
+            backend.contained_in_pr_head(fixture.wt(), &pr_head),
+            "{name} a clean merge of main adds nothing"
+        );
+        fixture.write("d.txt", "four\n")?;
+        fixture.commit("after the merge")?;
+        assert!(
+            !backend.contained_in_pr_head(fixture.wt(), &pr_head),
+            "{name} new work is left over"
+        );
+        let names: Vec<String> = backend
+            .leftover_commits(fixture.wt(), &pr_head)
+            .into_iter()
+            .flatten()
+            .filter_map(|line| line.split_once(' ').map(|(_, subject)| subject.to_owned()))
+            .collect();
+        assert_eq!(names, vec!["after the merge".to_owned()], "{name}");
+    }
+
+    fixture.git(&["checkout", "--quiet", "--detach", &old])?;
+    fixture.git(&["merge", "--quiet", "--no-ff", "--no-commit", "main"])?;
+    fixture.write("c.txt", "edited in the merge\n")?;
+    fixture.commit("evil merge")?;
+    assert!(
+        !CliGit::default()
+            .leftover_commits(fixture.wt(), &pr_head)
+            .is_some_and(|left| left.is_empty()),
+        "a merge with a hand-made change is work"
+    );
+
+    Ok(())
+}
+
 #[test]
 fn a_missing_worktree_gets_neutral_answers() {
     let gone = Path::new("/nonexistent/ob-git-test");

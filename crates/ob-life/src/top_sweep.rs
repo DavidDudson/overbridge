@@ -2,7 +2,7 @@
 //! interval (`sweep_run.rs`).
 //!
 //! Stale top caches refresh through obd first (`POST /refresh/top/<ws>`), in-process only for what obd cannot take.
-//! Then it decides every workspace with `ob_sweep::sweep_merged`, marks those held by unsaved work, thaws those
+//! Then it lifts the icebox of merged `check-wait` workspaces, decides every workspace with `ob_sweep::sweep_merged`, marks those held by unsaved work, thaws those
 //! whose blocker merged and starts removing those that may go.
 
 use crate::journal;
@@ -16,7 +16,8 @@ use ob_git::Git;
 use ob_proto::state::{CleanupCause, CleanupRecord, State, WorkspaceBlocker};
 use ob_sweep::{
     AgentFacts, AgentSource, BlockerFacts, BlockerVerdict, PortError, Refresh, SweepFacts, Verdict,
-    blocker_verdict, merged_prompt, record_blocks, record_marks, stale_candidates, sweep_merged,
+    blocker_verdict, merged_check_waits, merged_prompt, record_blocks, record_marks,
+    stale_candidates, sweep_merged,
 };
 use ob_ws::{agent_detail, at_rest};
 use serde_json::{Map, Value, json};
@@ -336,6 +337,46 @@ fn apply_marks(
     }
 }
 
+/// Lift each named `check-wait` icebox, in state and in this pass's copy, so the pass removes the workspace.
+fn lift_check_waits(ctx: &mut Ctx<'_>, state: &mut State, merged: &[String]) {
+    if merged.is_empty() {
+        return;
+    }
+    let written = update_state(&ctx.env.meta(), |root| {
+        for ws in merged {
+            if let Some(record) = root
+                .get_mut("workspaces")
+                .and_then(|all| all.get_mut(ws))
+                .and_then(Value::as_object_mut)
+                && record
+                    .get("iceboxed")
+                    .and_then(|mark| mark.get("reason"))
+                    .and_then(Value::as_str)
+                    == Some("check-wait")
+            {
+                record.shift_remove("iceboxed");
+            }
+        }
+
+        Ok(())
+    });
+
+    if let Err(fault) = written {
+        log(ctx, &format!("sweep: {fault}"));
+        return;
+    }
+    for ws in merged {
+        if let Some(workspace) = state.workspaces.get_mut(ws) {
+            workspace.iceboxed = None;
+        }
+        let note = Note::done(
+            ("sweep", "thaw"),
+            "every PR merged while it waited on a check",
+        );
+        journal(ctx).note(&note.ws(ws));
+    }
+}
+
 /// Record that `ws`'s blocker went without merging, once.
 fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
     let at = ob_gh::iso_text(ctx.now_ms);
@@ -549,7 +590,7 @@ pub(crate) fn run(
     let Some(root) = read_state_value(ctx)? else {
         return Ok(0);
     };
-    let state: State = serde_json::from_value(root.clone())
+    let mut state: State = serde_json::from_value(root.clone())
         .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
     let workspaces = workspaces_of(&root)?;
     let (env, now_ms) = (ctx.env, ctx.now_ms);
@@ -571,6 +612,8 @@ pub(crate) fn run(
         obd: ctx.obd,
         fresh: &fresh,
     };
+    let lifted = merged_check_waits(&state, now_ms, &alive, &world, &mut refresher);
+    lift_check_waits(ctx, &mut state, &lifted);
     let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 
     for fault in &outcome.faults {

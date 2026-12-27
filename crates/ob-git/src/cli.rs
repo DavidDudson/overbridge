@@ -1,5 +1,6 @@
 //! The `git` CLI backend: every call has a time limit, and a spawn failure, timeout or non-zero exit reads as "git could not tell".
 
+use std::collections::HashSet;
 use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -64,6 +65,85 @@ impl CliGit {
     fn run_ok(&self, wt: &Path, args: &[&str]) -> bool {
         self.run_in(wt, args).is_some_and(|output| output.ok)
     }
+
+    /// The commits of HEAD that add something to neither `pr_head` nor `origin/HEAD`, as `<short sha> <subject>`, oldest
+    /// first. A patch either already holds (a rebased copy) and a merge with no hand-made change add nothing.
+    ///
+    /// Fetches `pr_head` from origin when missing. `None` when git cannot tell; a missing worktree holds nothing.
+    #[must_use]
+    pub fn leftover_commits(&self, wt: &Path, pr_head: &str) -> Option<Vec<String>> {
+        if !wt.exists() {
+            return Some(Vec::new());
+        }
+        let commit = format!("{pr_head}^{{commit}}");
+
+        if !self.run_ok(wt, &["cat-file", "-e", &commit]) {
+            let fetched = exec(
+                Some(wt),
+                &["fetch", "--quiet", "origin", pr_head],
+                FETCH_TIMEOUT,
+            )
+            .is_some_and(|output| output.ok);
+
+            if !fetched {
+                return None;
+            }
+        }
+        let mainline = self
+            .run_ok(wt, &["cat-file", "-e", "refs/remotes/origin/HEAD^0"])
+            .then_some("refs/remotes/origin/HEAD");
+        let bases: Vec<&str> = [Some(pr_head), mainline].into_iter().flatten().collect();
+        let mut range = vec!["rev-list", "--reverse", "--parents", "HEAD", "--not"];
+        range.extend(&bases);
+        let listed = self.output(wt, &range)?;
+
+        if listed.trim().is_empty() {
+            return Some(Vec::new());
+        }
+        let patches = bases
+            .iter()
+            .map(|base| self.output(wt, &["cherry", base, "HEAD"]))
+            .collect::<Option<String>>()?;
+        let held: HashSet<&str> = patches
+            .lines()
+            .filter_map(|line| line.strip_prefix("- "))
+            .collect();
+
+        listed
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                let sha = words.next()?;
+                let adds = match words.count() {
+                    2 => self
+                        .output(
+                            wt,
+                            &[
+                                "log",
+                                "-1",
+                                "--format=",
+                                "--remerge-diff",
+                                "--no-ext-diff",
+                                "--no-textconv",
+                                sha,
+                            ],
+                        )
+                        .map(|diff| !diff.trim().is_empty()),
+                    parents => Some(parents > 2 || !held.contains(sha)),
+                };
+
+                match adds {
+                    Some(false) => None,
+                    Some(true) => Some(
+                        self.output(wt, &["log", "-1", "--format=%h %s", sha])
+                            .map(|name| name.trim().to_owned()),
+                    ),
+                    None => Some(None),
+                }
+            })
+            .collect()
+    }
+
     /// `path` is repo-relative. `check-ignore` takes no pathspec magic, so the caller refused the characters that would trigger it.
     #[must_use]
     pub fn is_ignored(&self, wt: &Path, path: &str) -> bool {
@@ -218,25 +298,8 @@ impl GitRead for CliGit {
     }
 
     fn contained_in_pr_head(&self, wt: &Path, pr_head: &str) -> bool {
-        if !wt.exists() {
-            return true;
-        }
-        let commit = format!("{pr_head}^{{commit}}");
-
-        if !self.run_ok(wt, &["cat-file", "-e", &commit]) {
-            let fetched = exec(
-                Some(wt),
-                &["fetch", "--quiet", "origin", pr_head],
-                FETCH_TIMEOUT,
-            )
-            .is_some_and(|output| output.ok);
-
-            if !fetched {
-                return false;
-            }
-        }
-
-        self.run_ok(wt, &["merge-base", "--is-ancestor", "HEAD", pr_head])
+        self.leftover_commits(wt, pr_head)
+            .is_some_and(|left| left.is_empty())
     }
 
     fn has_stash(&self, wt: &Path, branches: &[Option<&str>]) -> bool {

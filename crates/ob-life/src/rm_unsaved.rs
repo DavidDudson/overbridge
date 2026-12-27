@@ -128,6 +128,29 @@ pub(crate) fn refresh(
     })
 }
 
+/// `: <sha> <subject>; ...` of the commits past each merged PR head, or nothing.
+fn named_leftovers(site: &Site<'_>, git: &Git, top: Option<&Record>) -> String {
+    let Some(heads) = merged_heads(site, top) else {
+        return String::new();
+    };
+    let names: Vec<String> = site
+        .claims
+        .iter()
+        .filter_map(|claim| {
+            let head = heads.get(&claim.repo).and_then(Value::as_str)?;
+
+            git.leftover_commits(&tree(&site.env.root, site.ws, &claim.repo), head)
+        })
+        .flatten()
+        .collect();
+
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", names.join("; "))
+    }
+}
+
 /// Fail when removing the workspace would lose uncommitted, unpushed or unmerged work.
 pub(crate) fn refuse_unsaved(
     site: &Site<'_>,
@@ -155,8 +178,9 @@ pub(crate) fn refuse_unsaved(
 
         if !no_unsaved_work(site, &git, again.as_ref()) {
             return Err(failed(format!(
-                "{} has unpushed or unmerged commits (use --force to discard)",
-                site.ws
+                "{} has unpushed or unmerged commits{} (use --force to discard)",
+                site.ws,
+                named_leftovers(site, &git, again.as_ref())
             )));
         }
     }

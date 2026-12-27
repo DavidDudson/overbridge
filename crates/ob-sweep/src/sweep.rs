@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
-use ob_proto::state::{CleanupCause, MarkedForRemoval, RemovalBlock, State, Workspace};
+use ob_proto::state::{
+    CleanupCause, IceboxReason, MarkedForRemoval, RemovalBlock, State, Workspace,
+};
 use ob_watch::is_due;
 use serde::{Deserialize, Serialize};
 
@@ -161,6 +163,7 @@ pub fn stale_candidates(
 ) -> Vec<String> {
     sweep_candidates(state, now, alive)
         .into_iter()
+        .chain(sweep_candidates(&lifted_check_waits(state), now, alive))
         .filter(|ws| is_due(cache_at(ws), now, MERGE_SWEEP_MS))
         .collect()
 }
@@ -328,6 +331,50 @@ pub fn sweep_merged(
         faulted,
         removals,
     }
+}
+
+/// An icebox that only waits on a check, with its worktrees in place.
+fn waits_on_check(workspace: &Workspace) -> bool {
+    workspace.iceboxed.as_ref().is_some_and(|mark| {
+        mark.reason == Some(IceboxReason::CheckWait)
+            && mark.dropped.as_ref().is_none_or(Vec::is_empty)
+    })
+}
+
+/// Only the `check-wait` workspaces, as they would be with the icebox lifted.
+fn lifted_check_waits(state: &State) -> State {
+    State {
+        workspaces: state
+            .workspaces
+            .iter()
+            .filter(|(_, workspace)| waits_on_check(workspace))
+            .map(|(ws, workspace)| {
+                let thawed = Workspace {
+                    iceboxed: None,
+                    ..workspace.clone()
+                };
+                (ws.clone(), thawed)
+            })
+            .collect(),
+        ..state.clone()
+    }
+}
+
+/// `check-wait` workspaces the merge sweep would remove were they not iceboxed. The caller lifts each icebox first, so
+/// no removal path ever takes an iceboxed one.
+pub fn merged_check_waits(
+    state: &State,
+    now: u64,
+    alive: &impl Fn(u64) -> bool,
+    facts: &impl SweepFacts,
+    refresher: &mut impl Refresh,
+) -> Vec<String> {
+    sweep_merged(&lifted_check_waits(state), now, alive, facts, refresher)
+        .removals
+        .into_iter()
+        .filter(|removal| removal.cause == CleanupCause::Merged)
+        .map(|removal| removal.ws)
+        .collect()
 }
 
 fn removal_list(
@@ -729,6 +776,39 @@ mod tests {
         fn refresh(&mut self, ws: &str) {
             self.0.push(ws.to_owned());
         }
+    }
+
+    #[rstest]
+    #[case::merged_and_clean(json!({ "since": "x", "reason": "check-wait" }), true, vec!["w1"])]
+    #[case::unsaved_work(json!({ "since": "x", "reason": "check-wait" }), false, Vec::new())]
+    #[case::frozen_by_hand(json!({ "since": "x" }), true, Vec::new())]
+    #[case::waits_on_the_inbox(json!({ "since": "x", "reason": "inbox-wait" }), true, Vec::new())]
+    #[case::dropped_worktree(
+        json!({ "since": "x", "reason": "check-wait", "dropped": [{ "repo": "app", "branch": "b" }] }),
+        true,
+        Vec::new()
+    )]
+    fn only_a_merged_clean_check_wait_loses_its_icebox(
+        #[case] iceboxed: Value,
+        #[case] clean: bool,
+        #[case] want: Vec<&str>,
+    ) {
+        let snap = state(&json!({ "w1": {
+            "created": "now",
+            "repos": { "app": { "branch": "b", "pr": 1 } },
+            "iceboxed": iceboxed,
+        } }));
+        let facts = Fixed {
+            merged: true,
+            clean,
+            rm_ok: true,
+            agent: AgentFacts::default(),
+        };
+
+        assert_eq!(
+            merged_check_waits(&snap, NOW, &|_| true, &facts, &mut Refreshed::default()),
+            want
+        );
     }
 
     #[test]

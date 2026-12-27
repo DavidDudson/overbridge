@@ -293,6 +293,31 @@ fn a_merged_clean_workspace_starts_removing_and_a_marked_one_follows() -> Res<()
 }
 
 #[test]
+fn a_merged_workspace_iceboxed_on_a_check_is_thawed_and_removed() -> Res<()> {
+    let world = world("")?;
+    merged_w1(&world)?;
+    edit_state(&world, |doc| {
+        set_at(
+            doc,
+            &["workspaces", "w1", "iceboxed"],
+            json!({ "since": "2026-01-01T00:00:00Z", "reason": "check-wait" }),
+        );
+    })?;
+
+    let ran = sweep(&world)?;
+    let after = state(&world)?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(after["workspaces"]["w1"].get("iceboxed"), None);
+    assert_eq!(
+        after["workspaces"]["w1"]["removing"]["cause"],
+        json!("merged")
+    );
+
+    Ok(())
+}
+
+#[test]
 fn a_merge_only_a_leftover_file_reports_removes_nothing_without_a_server() -> Res<()> {
     let world = world("")?;
     merged_w1(&world)?;
