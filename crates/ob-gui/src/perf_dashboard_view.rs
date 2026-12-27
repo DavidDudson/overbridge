@@ -8,7 +8,7 @@ use ob_gui_api::{
     Theme, Token,
     metrics::{size, space, text},
 };
-use ob_gui_views::{DashItem, DashSection, Dashboard, PerfView, Tile};
+use ob_gui_views::{DashItem, DashSection, Dashboard, Opens, Tile};
 
 use crate::controls::clickable::Clickable as _;
 use crate::fonts::{self, Typeset as _};
@@ -20,7 +20,7 @@ const TRACK: f32 = 80.0;
 const VALUE: f32 = 80.0;
 const BAR: f32 = 6.0;
 
-type OnOpen = Rc<dyn Fn(PerfView, &mut Window, &mut App)>;
+type OnOpen = Rc<dyn Fn(Opens, &mut Window, &mut App)>;
 
 fn tile(found: &Tile, theme: &Theme) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
@@ -123,15 +123,15 @@ fn card(at: usize, found: &DashSection, picked: bool, theme: &Theme, open: &OnOp
                 .child(found.title.clone()),
         );
     let head = match found.opens {
-        Some(view) => {
+        Some(opens) => {
             let open = Rc::clone(open);
             head.clickable(theme)
-                .on_click(move |_, window, cx| open(view, window, cx))
+                .on_click(move |_, window, cx| open(opens, window, cx))
                 .child(
                     div()
                         .flex_none()
                         .text_color(paint(Token::InkMuted))
-                        .child(format!("{} →", view.label())),
+                        .child(format!("{} →", opens.view.label())),
                 )
         }
         None => head,
@@ -163,7 +163,7 @@ pub(crate) fn dashboard(
     picked: usize,
     theme: &Theme,
     scroll: &ScrollHandle,
-    open: impl Fn(PerfView, &mut Window, &mut App) + 'static,
+    open: impl Fn(Opens, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let open: OnOpen = Rc::new(open);
 

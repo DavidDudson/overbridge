@@ -5,9 +5,11 @@ use serde_json::Value;
 use crate::num::{js_str, to_fixed};
 use crate::report::{duration, field, pad_start};
 
+const QUEUE_LABEL: &str = "queue order";
+
 /// The wait causes with the label each is printed under.
 const CAUSES: [(&str, &str); 9] = [
-    ("queue", "queue order"),
+    ("queue", QUEUE_LABEL),
     ("headOfLine", "behind a waiting heavy check"),
     ("parallel", "max-parallel"),
     ("heavy", "heavy slot (heavy-max-parallel)"),
@@ -36,9 +38,35 @@ fn cause_text(path: &Value) -> String {
     causes.extend(rest.into_iter().filter(|(_, ms)| *ms > 0.0));
     causes
         .iter()
-        .map(|(label, ms)| format!("{label} {}", duration(*ms)))
+        .map(|(label, ms)| match *label {
+            QUEUE_LABEL => format!("{label} {}{}", duration(*ms), head_text(path)),
+            _ => format!("{label} {}", duration(*ms)),
+        })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// What held the head ticket during the queue-order wait, largest first; empty when none was recorded.
+fn head_text(path: &Value) -> String {
+    let heads = path.get("headMs");
+    let mut causes: Vec<(&str, f64)> = CAUSES
+        .iter()
+        .filter_map(|(key, label)| {
+            let ms = heads.map_or(0.0, |weight| field(weight, key));
+            (ms > 0.0).then_some((*label, ms))
+        })
+        .collect();
+    causes.sort_by(|first, second| second.1.total_cmp(&first.1));
+
+    if causes.is_empty() {
+        return String::new();
+    }
+    let parts: Vec<String> = causes
+        .iter()
+        .map(|(label, ms)| format!("{label} {}", duration(*ms)))
+        .collect();
+
+    format!(" (head held by {})", parts.join(", "))
 }
 
 /// Plain-text check queue pressure by hour; empty when there were no runs.
@@ -113,6 +141,18 @@ mod tests {
     use serde_json::json;
 
     use super::lines;
+
+    #[test]
+    fn queue_order_says_what_held_the_head() {
+        let path = json!({
+            "runs": 2, "waited": 1, "queuedMs": 3000, "maxDepth": 2, "waitsMs": {"queue": 3000},
+            "headMs": {"load": 500, "parallel": 2000}
+        });
+        assert_eq!(
+            lines(&path).get(1).map(String::as_str),
+            Some("wait by cause: queue order 3.0s (head held by max-parallel 2.0s, load 500ms)")
+        );
+    }
 
     #[test]
     fn a_capped_queue_prints_the_split_causes_by_size_and_heavy_held_time() {

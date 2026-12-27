@@ -4,7 +4,7 @@
 //! Folded as a stream: a run keeps only its timings, and only the slowest few keep their stages.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use serde::de::{MapAccess, Visitor};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::HistoryError;
 use crate::num::{js_number, rank_of, round_js, to_fixed1};
+use crate::perf;
 use crate::store::{self, Line};
 
 /// Slowest hook runs listed.
@@ -130,7 +131,7 @@ struct Group {
 /// Hook runs folded as they are read.
 #[derive(Debug, Default)]
 pub struct RunAcc {
-    groups: HashMap<(String, String), Group>,
+    groups: BTreeMap<(String, String), Group>,
     /// Sorted slowest first, at most [`OFFENDERS`] long.
     slowest: Vec<Offender>,
 }
@@ -170,14 +171,7 @@ impl RunAcc {
             group.worst = Some((ms, dominant_stage(ms, boot, stages).0));
         }
 
-        // slowest first, then newest; an equal run keeps the order it was read in
-        let pos = self
-            .slowest
-            .partition_point(|opts| match opts.ms.total_cmp(&ms) {
-                std::cmp::Ordering::Greater => true,
-                std::cmp::Ordering::Equal => opts.at >= at,
-                std::cmp::Ordering::Less => false,
-            });
+        let pos = self.place(ms, at);
         if pos < OFFENDERS {
             let (stage, stage_ms) = dominant_stage(ms, boot, stages);
             self.slowest.insert(
@@ -199,6 +193,39 @@ impl RunAcc {
             );
             self.slowest.truncate(OFFENDERS);
         }
+    }
+
+    /// The fold of `self`'s lines followed by those of `later`.
+    fn followed_by(mut self, later: Self) -> Self {
+        for (key, next) in later.groups {
+            let group = self.groups.entry(key).or_default();
+            group.times.extend(next.times);
+            group.boots.extend(next.boots);
+            group.blocked = group.blocked.saturating_add(next.blocked);
+            group.errors = group.errors.saturating_add(next.errors);
+            if let Some(worst) = next.worst
+                && group.worst.as_ref().is_none_or(|(ms, _)| worst.0 > *ms)
+            {
+                group.worst = Some(worst);
+            }
+        }
+        for run in later.slowest {
+            let pos = self.place(run.ms, run.at);
+            self.slowest.insert(pos, run);
+            self.slowest.truncate(OFFENDERS);
+        }
+
+        self
+    }
+
+    /// Where a run goes in `slowest`: slowest first, then newest; an equal run keeps the order it was read in.
+    fn place(&self, ms: f64, at: f64) -> usize {
+        self.slowest
+            .partition_point(|held| match held.ms.total_cmp(&ms) {
+                std::cmp::Ordering::Greater => true,
+                std::cmp::Ordering::Equal => held.at >= at,
+                std::cmp::Ordering::Less => false,
+            })
     }
 
     /// Rows, slowest p95 first, and the slowest runs.
@@ -236,6 +263,15 @@ impl RunAcc {
 pub struct MissingPre {
     pub calls: usize,
     pub missing: usize,
+}
+
+impl MissingPre {
+    const fn plus(self, other: Self) -> Self {
+        Self {
+            calls: self.calls.saturating_add(other.calls),
+            missing: self.missing.saturating_add(other.missing),
+        }
+    }
 }
 
 /// Folds one workspace's history records into [`MissingPre`]; `since` ignores a call whose start the window cut off.
@@ -356,6 +392,14 @@ struct Json<'a> {
     missing_pre: MissingPre,
 }
 
+fn missing_in(logs: &dyn store::Logs, ws: &str, since: f64) -> MissingPre {
+    let mut part = MissingAcc::default();
+    store::for_each_in(logs, ("history", ws), since, Some("\"claude\""), |line| {
+        part.push(line, since);
+    });
+    part.finish()
+}
+
 /// What `overbridge history --by hooks` prints. `since` is epoch ms (0 for no window).
 ///
 /// # Errors
@@ -376,28 +420,29 @@ pub fn report(
         |weight| vec![weight.to_owned()],
     );
 
-    let mut acc = RunAcc::default();
-    for name in &timing_names {
-        store::for_each_in(
-            logs,
-            ("hook-timing", name),
-            since,
-            Some("\"hook\""),
-            |last| {
-                acc.push(name, last);
-            },
-        );
-    }
-    let mut missing = MissingPre::default();
-    for name in &history_names {
-        let mut part = MissingAcc::default();
-        store::for_each_in(logs, ("history", name), since, Some("\"claude\""), |last| {
-            part.push(last, since);
-        });
-        let part = part.finish();
-        missing.calls = missing.calls.saturating_add(part.calls);
-        missing.missing = missing.missing.saturating_add(part.missing);
-    }
+    let acc = perf::in_parts(&timing_names, |names| {
+        let mut acc = RunAcc::default();
+        for name in names {
+            store::for_each_in(
+                logs,
+                ("hook-timing", name),
+                since,
+                Some("\"hook\""),
+                |line| acc.push(name, line),
+            );
+        }
+        acc
+    })?
+    .into_iter()
+    .fold(RunAcc::default(), RunAcc::followed_by);
+    let missing = perf::in_parts(&history_names, |names| {
+        names
+            .iter()
+            .map(|name| missing_in(logs, name, since))
+            .fold(MissingPre::default(), MissingPre::plus)
+    })?
+    .into_iter()
+    .fold(MissingPre::default(), MissingPre::plus);
 
     let (rows, offenders) = acc.finish();
     if json {
@@ -505,6 +550,42 @@ mod tests {
             (100.2, 100.2, "boot")
         );
         assert_eq!((run.ms, run.stage.as_str()), (100.2, "boot"));
+    }
+
+    #[test]
+    fn folds_of_two_parts_join_as_one_fold() {
+        let run = |ws: &'static str, ms: f64, stage: &'static str| Line {
+            kind: Some("hook".into()),
+            at: Some(1.0),
+            hook: Some("guard".into()),
+            event: Some("PreToolUse".into()),
+            tool: Some(ws.into()),
+            ms: Some(ms),
+            boot: Some(1.0),
+            outcome: Some("block".into()),
+            stages: Some(Stages(stages(&[(stage, ms - 1.0)]))),
+            ..Line::default()
+        };
+        let part = |runs: &[(&'static str, f64, &'static str)]| {
+            let mut acc = RunAcc::default();
+            for (ws, ms, stage) in runs {
+                acc.push(ws, &run(ws, *ms, stage));
+            }
+            acc
+        };
+
+        let (rows, slowest) = part(&[("a", 9.0, "first")])
+            .followed_by(part(&[("b", 9.0, "second"), ("c", 20.0, "third")]))
+            .followed_by(part(&[("d", 20.0, "fourth")]))
+            .finish();
+        let row = rows.first().expect("one row");
+        let order: Vec<&str> = slowest.iter().map(|run| run.ws.as_str()).collect();
+
+        assert_eq!(
+            (row.runs, row.blocked, row.max, row.worst_stage.as_str()),
+            (4, 4, 20.0, "third")
+        );
+        assert_eq!(order, vec!["c", "d", "a", "b"]);
     }
 
     #[test]

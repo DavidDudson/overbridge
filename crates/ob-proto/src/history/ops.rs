@@ -108,6 +108,9 @@ pub struct CheckRecord {
     /// `queued_ms` split by what held the run back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_ms: Option<BTreeMap<String, Number>>,
+    /// The `queue` part of `waits_ms` split by what held the head ticket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_ms: Option<BTreeMap<String, Number>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heavy: Option<bool>,
     pub run_ms: Number,

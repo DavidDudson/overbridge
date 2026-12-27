@@ -26,7 +26,7 @@ use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
     Activity, Card, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
     Theme, Token, key_name,
@@ -35,8 +35,9 @@ use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration, thaw_call,
+    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfView, PerfWindow, TableSort,
+    TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
+    thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -3073,6 +3074,7 @@ impl Shell {
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
+        let view_before = self.tabs.perf_shown().view_shown();
         let sort_before = self.perf_sort();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
@@ -3090,7 +3092,7 @@ impl Shell {
             outcome
         };
         if tab == Tab::Perf && outcome == KeyOutcome::Consumed {
-            self.after_perf(window_before, sort_before, cx);
+            self.after_perf(window_before, view_before, sort_before, cx);
             self.sync_perf_filter(window, cx);
         }
         if tab == Tab::Work {
@@ -3125,12 +3127,13 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         let window_before = self.tabs.perf_shown().window();
+        let view_before = self.tabs.perf_shown().view_shown();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
-        self.after_perf(window_before, sort_before, cx);
+        self.after_perf(window_before, view_before, sort_before, cx);
         self.sync_perf_filter(window, cx);
         cx.notify();
     }
@@ -3156,9 +3159,14 @@ impl Shell {
     fn after_perf(
         &mut self,
         window_before: PerfWindow,
+        view_before: PerfView,
         sort_before: Option<TableSort>,
         cx: &Context<'_, Self>,
     ) {
+        let moved = self.tabs.perf_shown().view_shown() != view_before;
+        if moved {
+            self.perf_widgets.scrolls.rewind();
+        }
         if let Some(table) = self.tabs.perf_shown().table() {
             if let Some(at) = table.selected {
                 self.perf_widgets
@@ -3166,7 +3174,7 @@ impl Shell {
                     .list
                     .scroll_to_item(at, ScrollStrategy::Nearest);
             }
-            if let Some(sort) = table.sort.filter(|_| table.sort != sort_before) {
+            if let Some(sort) = table.sort.filter(|_| moved || table.sort != sort_before) {
                 table_view::reveal_column(
                     &self.perf_widgets.scrolls.columns,
                     &table.columns,
@@ -3581,6 +3589,20 @@ impl Shell {
         self.open_needed(item, window, cx);
     }
 
+    /// Runs as a frame starts, since every read that changes the list draws one.
+    fn watch_needed(&mut self, cx: &Context<'_, Self>) {
+        let items = self.needed_items();
+        if self.needed.bell.read(&items) {
+            self.needed.timer = Some(bell_timer(cx));
+        }
+    }
+
+    /// False once the flash is over.
+    fn bell_tick(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        cx.notify();
+        self.needed.bell.tick()
+    }
+
     fn needed_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
         let count = self.needed_items().len();
         let shell = cx.entity().downgrade();
@@ -3595,6 +3617,7 @@ impl Shell {
             .child(
                 Button::new("title-needed", count.to_string(), &self.theme)
                     .icon(Lucide::Bell)
+                    .variant(Variant::Bell(self.needed.bell.look()))
                     .on_click(move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
                             shell.needed.open = !shell.needed.open;
@@ -8713,6 +8736,18 @@ fn on_first_frame(options: Options, started: Instant, cx: &App) {
     }
 }
 
+fn bell_timer(cx: &Context<'_, Shell>) -> Task<()> {
+    let half = Duration::from_millis(u64::from(motion::BELL_BLINK_MS));
+    cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor().timer(half).await;
+            if !matches!(this.update(cx, Shell::bell_tick), Ok(true)) {
+                break;
+            }
+        }
+    })
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
@@ -8727,6 +8762,7 @@ impl Render for Shell {
         {
             cx.defer_in(window, Self::focus_tab);
         }
+        self.watch_needed(cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 
@@ -9549,6 +9585,30 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
+        use crate::controls::button::Bell::{Flash, Lit, Quiet};
+        let (shell, cx) = bare_shell(cx);
+        let look = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.needed.bell.look())
+        };
+        let before = look(cx);
+
+        shell.update(cx, |shell, cx| {
+            let waiting = listed(&[("asks", "waiting-for-input")]);
+            shell.take_sidebar(&waiting, cx).expect("reads");
+        });
+        let arrived = look(cx);
+        let ticks = [(); 4].map(|()| {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            look(cx)
+        });
+
+        assert_eq!((before, arrived), (Quiet, Flash));
+        assert_eq!(ticks, [Lit, Flash, Lit, Lit]);
+    }
+
+    #[gpui::test]
     fn alt_space_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
         let (shell, cx) = bare_shell(cx);
         let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
@@ -10315,7 +10375,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        cx.simulate_keystrokes("j j j j j g");
+        cx.simulate_keystrokes("6 j g");
         cx.run_until_parked();
 
         let (open, marked) = shell.update(cx, |shell, _| {

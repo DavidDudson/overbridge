@@ -3,11 +3,16 @@
 
 use std::collections::HashSet;
 
+use gpui::Task;
 use ob_gui_api::Card;
 use ob_proto::gui::PrRow;
 use ob_state::{Block, Group, Rank};
 
+use crate::controls::button;
 use crate::lucide::Lucide;
+
+/// Half periods of one flash, which is two blinks.
+const FLASH_PHASES: u8 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Section {
@@ -45,6 +50,16 @@ pub(crate) struct Needed {
 }
 
 impl Needed {
+    /// What makes it new to the bell. A PR's link moves to its workspace once one claims it, so its name decides.
+    const fn arrival(&self) -> (Section, Result<&Spot, &str>) {
+        let name = match self.section {
+            Section::Agents => Ok(&self.target),
+            Section::Mergeable | Section::Reviews => Err(self.title.as_str()),
+        };
+
+        (self.section, name)
+    }
+
     /// The same thing to do, though what it says may have changed.
     fn same(&self, other: &Self) -> bool {
         (self.section, &self.target, &self.title) == (other.section, &other.target, &other.title)
@@ -59,6 +74,52 @@ pub(crate) struct Menu {
     pub(crate) over_button: bool,
     /// What the key opened last.
     pub(crate) last: Option<Needed>,
+    pub(crate) bell: Bell,
+    /// Held only for the flash; dropping it stops the timer.
+    pub(crate) timer: Option<Task<()>>,
+}
+
+/// What the bell last saw, and how much of its flash is left.
+#[derive(Debug, Default)]
+pub(crate) struct Bell {
+    seen: Vec<Needed>,
+    left: u8,
+}
+
+impl Bell {
+    /// Takes the list as it is now; true when an item arrived, which starts a flash.
+    pub(crate) fn read(&mut self, items: &[Needed]) -> bool {
+        let arrived = items.iter().any(|item| {
+            !self
+                .seen
+                .iter()
+                .any(|seen| seen.arrival() == item.arrival())
+        });
+        if self.seen != items {
+            self.seen = items.to_vec();
+        }
+        if arrived {
+            self.left = FLASH_PHASES;
+        } else if items.is_empty() {
+            self.left = 0;
+        }
+
+        arrived
+    }
+
+    /// Half a period on; false when the flash is over.
+    pub(crate) const fn tick(&mut self) -> bool {
+        self.left = self.left.saturating_sub(1);
+        self.left > 0
+    }
+
+    pub(crate) const fn look(&self) -> button::Bell {
+        match (self.seen.is_empty(), self.left) {
+            (true, _) => button::Bell::Quiet,
+            (false, left) if left > 0 && left % 2 == 0 => button::Bell::Flash,
+            (false, _) => button::Bell::Lit,
+        }
+    }
 }
 
 /// What the list is made of.
@@ -140,7 +201,8 @@ fn agents<'a>(sources: &Sources<'a>) -> impl Iterator<Item = Needed> + 'a {
         .iter()
         .filter(|card| !mergeable(card))
         .filter_map(|card| {
-            let group = group_of(card).filter(|group| group.block() == Block::NeedsYou)?;
+            let group = group_of(card)
+                .filter(|group| group.block() == Block::NeedsYou && *group != Group::Stuck)?;
             let since = card.waiting_since.unwrap_or(u64::MAX);
 
             Some((Rank { group, since }, card))
@@ -262,6 +324,7 @@ mod tests {
             ci: None,
             failing: Vec::new(),
             jobs: None,
+            stack: Vec::new(),
             job_list: Vec::new(),
         }];
         card.face.progress = Some(Progress {
@@ -297,6 +360,7 @@ mod tests {
         let cards = [
             merging("ship", 7),
             card("red", "ci-failing", 1),
+            card("jammed", "stuck", 1),
             card("asks", "waiting-for-input", 5),
             card("busy", "idle", 1),
         ];
@@ -358,5 +422,80 @@ mod tests {
 
         let opened = [first, second, third].map(|item| item.map(|item| item.target.clone()));
         assert_eq!(opened, ["a", "b", "a"].map(|ws| Some(workspace(ws))));
+    }
+
+    fn waiting(names: &[&str]) -> Vec<Needed> {
+        let cards: Vec<Card> = names
+            .iter()
+            .map(|ws| card(ws, "waiting-for-input", 1))
+            .collect();
+
+        needed(&Sources {
+            cards: &cards,
+            question: None,
+            ready: Vec::new(),
+            gated: Vec::new(),
+            reviews: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn the_bell_flashes_twice_for_an_arrival_and_rests_lit() {
+        use button::Bell::{Flash, Lit};
+        let mut bell = Bell::default();
+
+        assert!(bell.read(&waiting(&["a"])));
+        let mut looks = vec![bell.look()];
+        while bell.tick() {
+            looks.push(bell.look());
+        }
+        looks.push(bell.look());
+
+        assert_eq!(looks, [Flash, Lit, Flash, Lit, Lit]);
+    }
+
+    #[test]
+    fn a_review_that_gains_its_workspace_is_not_an_arrival() {
+        let asked = row(8);
+        let listed = needed(&Sources {
+            cards: &[],
+            question: None,
+            ready: Vec::new(),
+            gated: Vec::new(),
+            reviews: vec![&asked],
+        });
+        let opened: Vec<Needed> = listed
+            .iter()
+            .map(|item| Needed {
+                target: workspace("review-8"),
+                ..item.clone()
+            })
+            .collect();
+        let mut bell = Bell::default();
+        bell.read(&listed);
+
+        assert!(!bell.read(&opened));
+    }
+
+    #[test]
+    fn the_bell_flashes_only_for_an_item_it_has_not_seen() {
+        use button::Bell::{Flash, Lit, Quiet};
+        // (the list before, the list now, flashes, look)
+        let cases: [(&[&str], &[&str], bool, button::Bell); 4] = [
+            (&["a"], &["a"], false, Lit),
+            (&["a", "b"], &["b"], false, Lit),
+            (&["a"], &["b"], true, Flash),
+            (&["a"], &[], false, Quiet),
+        ];
+
+        for (before, now, flashes, look) in cases {
+            let mut bell = Bell::default();
+            bell.read(&waiting(before));
+            while bell.tick() {}
+
+            let got = (bell.read(&waiting(now)), bell.look());
+
+            assert_eq!(got, (flashes, look), "{before:?} then {now:?}");
+        }
     }
 }

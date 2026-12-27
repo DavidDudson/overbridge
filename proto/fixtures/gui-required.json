@@ -105,7 +105,6 @@
   "PerfSubagents": ["cost", "count", "measured", "ms", "tokens"],
   "PerfSummary": ["activeMs", "awayMs", "bash", "blockedMs", "checkMs", "checkRuns", "checks", "cost", "idleMs", "maxCallsPerTurn", "modelMs", "permissionMs", "permissions", "questionMs", "questions", "sessions", "skillTokens", "skills", "tokens", "toolCalls", "toolMs", "tools", "turnMs", "turns"],
   "PerfTally": ["count", "meanMs", "ms", "name"],
-  "PerfTask": ["acsMet", "acsOpen", "acsSkipped", "blocked", "left", "removed", "ws"],
   "PerfThreshold": ["at", "graph", "kind"],
   "PerfThresholdKind": [],
   "PerfTokens": ["cacheCreate", "cacheRead", "calls", "input", "meanContext", "output", "peakContext", "sidechainCalls", "thinking", "turns"],
