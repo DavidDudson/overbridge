@@ -4,6 +4,7 @@ paths:
   - "crates/obd/src/analytics_run.rs"
   - "crates/obd/src/history_run.rs"
   - "crates/ob/src/history_serve.rs"
+  - ".cargo/config.toml"
 ---
 
 - Only obd opens `<meta>/analytics.db`. Hooks and the CLI append to JSONL; readers ask obd (`GET /analytics`).

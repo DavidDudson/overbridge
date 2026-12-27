@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::AnalyticsError;
 
-const MIGRATIONS: [&str; 5] = [
+const MIGRATIONS: [&str; 4] = [
 "
 CREATE TABLE cursor (
     source TEXT PRIMARY KEY,
@@ -114,8 +114,6 @@ CREATE TRIGGER record_daily AFTER INSERT ON record BEGIN
 END;
 ",
     "DROP INDEX record_ts;",
-    // a history window reads every older stage row; partial, so an ingest barely rewrites it
-    "CREATE INDEX record_stage ON record (dir, ws, ts) WHERE kind = 'stage';",
 ];
 
 pub(crate) fn create_private(path: &Path) -> std::io::Result<()> {
@@ -205,6 +203,6 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
-        assert_eq!(kept, ("record_source,record_stage".to_owned(), 1));
+        assert_eq!(kept, ("record_source".to_owned(), 1));
     }
 }
