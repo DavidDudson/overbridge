@@ -10299,7 +10299,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        cx.simulate_keystrokes("j j j j j g");
+        cx.simulate_keystrokes("6 j g");
         cx.run_until_parked();
 
         let (open, marked) = shell.update(cx, |shell, _| {

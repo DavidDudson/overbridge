@@ -292,8 +292,8 @@ mod tests {
 
     #[test]
     fn the_app_panel_sits_beside_the_table_only_when_both_fit() {
-        assert_eq!(running_panel(1280.0, 260.0), PanelPlace::Beside);
-        assert_eq!(running_panel(1279.0, 260.0), PanelPlace::Below);
+        assert_eq!(running_panel(1424.0, 260.0), PanelPlace::Beside);
+        assert_eq!(running_panel(1423.0, 260.0), PanelPlace::Below);
     }
 
     #[test]
