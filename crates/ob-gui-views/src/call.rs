@@ -3,6 +3,8 @@
 use ob_proto::gui::{BindingRow, WorkRow};
 use serde_json::{Map, Value};
 
+use ob_proto::gui::LevelMapping;
+
 use crate::matches::GuessLine;
 
 const REQUEST_APPROVE: &str = "request-approve";
@@ -28,6 +30,7 @@ const START: &str = "start";
 const SILENCE_TOGGLE: &str = "silence-toggle";
 const GUESS_DECIDE: &str = "guess-decide";
 const BINDING_RUN: &str = "binding-run";
+const LEVEL_MAPPING: &str = "level-mapping";
 const CHECK_MOVE: &str = "check-move";
 const CHECK_KILL: &str = "check-kill";
 
@@ -161,6 +164,13 @@ pub fn guess_decide_call(guess: &GuessLine, link: bool) -> ActionCall {
                 .map(|(name, url)| (name, url.into())),
         ),
     )
+}
+/// Saves the edited level mapping.
+#[must_use]
+pub fn level_mapping_call(mapping: &LevelMapping) -> ActionCall {
+    let mapping = serde_json::to_string(mapping).unwrap_or_default();
+
+    ActionCall::new(LEVEL_MAPPING, [("mapping", mapping.into())])
 }
 /// `since` is when the mark the person reviewed was made.
 #[must_use]
