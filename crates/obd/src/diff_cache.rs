@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::SystemTime;
 
 use ob_cli::diff_settings::Settings;
 use ob_proto::gui::DiffNotes;
@@ -18,17 +19,36 @@ pub(crate) struct Source<'a> {
     pub(crate) settings: &'a Settings,
 }
 
+/// Length and write time of each worktree file the diff names, `None` where there is none.
+type Stamps = Vec<Option<(u64, SystemTime)>>;
+
+fn stamps(source: Source<'_>) -> Stamps {
+    source
+        .diff
+        .lines()
+        .filter_map(|line| line.strip_prefix("+++ b/"))
+        .map(|path| {
+            let found = std::fs::symlink_metadata(source.dir.join(path)).ok()?;
+            Some((found.len(), found.modified().ok()?))
+        })
+        .collect()
+}
+
 #[derive(Debug)]
 struct Entry {
     dir: PathBuf,
     diff: String,
     settings: Settings,
+    stamps: Stamps,
     notes: DiffNotes,
 }
 
 impl Entry {
-    fn is_of(&self, source: Source<'_>) -> bool {
-        self.dir == source.dir && self.settings == *source.settings && self.diff == source.diff
+    fn is_of(&self, source: Source<'_>, stamps: &Stamps) -> bool {
+        self.dir == source.dir
+            && self.settings == *source.settings
+            && self.stamps == *stamps
+            && self.diff == source.diff
     }
 }
 
@@ -42,22 +62,25 @@ impl NotesCache {
         source: Source<'_>,
         build: impl FnOnce() -> (Option<DiffNotes>, bool),
     ) -> Option<DiffNotes> {
-        if let Some(notes) = self.held(source) {
+        // Taken before the build reads the worktree, so a write during it misses next time.
+        let stamps = stamps(source);
+        if let Some(notes) = self.held(source, &stamps) {
             return Some(notes);
         }
         // Built outside the lock: another workspace's read does not wait for it.
         let (notes, whole) = build();
         if whole && let Some(notes) = &notes {
-            self.keep(source, notes.clone());
+            self.keep(source, stamps, notes.clone());
         }
         notes
     }
 
-    fn keep(&self, source: Source<'_>, notes: DiffNotes) {
+    fn keep(&self, source: Source<'_>, stamps: Stamps, notes: DiffNotes) {
         let entry = Entry {
             dir: source.dir.to_path_buf(),
             diff: source.diff.to_owned(),
             settings: source.settings.clone(),
+            stamps,
             notes,
         };
         if let Ok(mut entries) = self.0.lock() {
@@ -66,9 +89,11 @@ impl NotesCache {
         }
     }
 
-    fn held(&self, source: Source<'_>) -> Option<DiffNotes> {
+    fn held(&self, source: Source<'_>, stamps: &Stamps) -> Option<DiffNotes> {
         let mut entries = self.0.lock().ok()?;
-        let at = entries.iter().position(|entry| entry.is_of(source))?;
+        let at = entries
+            .iter()
+            .position(|entry| entry.is_of(source, stamps))?;
         let entry = entries.remove(at)?;
         let notes = entry.notes.clone();
         entries.push_front(entry);
@@ -83,6 +108,30 @@ mod tests {
 
     use super::*;
     use crate::diff_notes::notes_of;
+
+    #[test]
+    fn notes_are_built_again_after_a_write_to_a_file_of_the_diff() {
+        let dir = tempfile::tempdir().expect("dir");
+        let cache = NotesCache::default();
+        let settings = Settings::defaults();
+        let source = Source {
+            dir: dir.path(),
+            diff: "+++ b/a.rs\n",
+            settings: &settings,
+        };
+        let mut builds = 0;
+        // (text written before the read, builds so far)
+        for (text, want) in [("one", 1), ("", 1), ("three", 2)] {
+            if !text.is_empty() {
+                std::fs::write(dir.path().join("a.rs"), text).expect("write");
+            }
+            cache.notes(source, || {
+                builds += 1;
+                (notes_of("", settings.clone()), true)
+            });
+            assert_eq!(builds, want, "{text}");
+        }
+    }
 
     #[test]
     fn notes_are_built_again_only_for_another_diff_or_a_part_read() {

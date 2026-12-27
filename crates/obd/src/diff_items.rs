@@ -35,9 +35,14 @@ pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &imp
     let ids = wanted(&files, &blobs);
     let read = git.blobs(dir, &ids);
     let whole = read.is_ok();
+    // A failed batch is read one blob at a time, so one bad object costs only its own file.
+    let texts = read.unwrap_or_else(|_| {
+        let one = |id: &&str| git.run(dir, &["cat-file", "blob", id], "").ok();
+        ids.iter().map(one).collect()
+    });
     let held: Held<'_> = ids
         .iter()
-        .zip(read.unwrap_or_default())
+        .zip(texts)
         .filter_map(|(id, text)| Some((*id, text?)))
         .collect();
     let room = fill_items(dir, &files, &blobs, &mut notes.files, &held);
