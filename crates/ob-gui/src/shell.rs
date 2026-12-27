@@ -6487,7 +6487,11 @@ impl Shell {
     /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
     /// list to expand.
     fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
-        let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
+        // The rail draws no hover card, so its plates open no popover.
+        let pointer = workspace_list::Pointer {
+            hover: rail_hover(cx),
+            ..list_pointer(cx, self.listed_pull_requests(), self.link.state())
+        };
         let shell = cx.entity().downgrade();
         // The rail goes with the screen, so nothing would tell it the pointer left.
         let pick: rail::Pick = Rc::new(move |ws, window, cx| {
@@ -7052,6 +7056,18 @@ fn top_row(theme: &Theme, height: f32, top: AnyElement, focused: bool) -> Div {
         .child(div().flex_1().h_full().overflow_hidden().child(top))
 }
 
+fn rail_hover(cx: &Context<'_, Shell>) -> workspace_list::Hover {
+    let held = cx.entity().downgrade();
+
+    Rc::new(move |ws, over, _, cx| {
+        let _gone = held.update(cx, |shell, cx| {
+            if shell.controller.hover(ws, over) {
+                cx.notify();
+            }
+        });
+    })
+}
+
 fn list_pointer(
     cx: &Context<'_, Shell>,
     listed: BTreeSet<(String, u64)>,
@@ -7171,6 +7187,7 @@ impl Render for Shell {
         }
         self.watch_needed(cx);
         artifacts_host::sync(self, cx);
+        popover_host::prune(self, cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 

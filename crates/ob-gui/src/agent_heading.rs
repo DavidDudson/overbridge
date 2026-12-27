@@ -90,6 +90,10 @@ impl AgentHeading {
         before != shown.map(|ws| self.running(ws, open))
     }
 
+    pub(crate) fn has_chips(&self, ws: &str) -> bool {
+        !self.running(ws, false).chips.is_empty()
+    }
+
     pub(crate) fn of(
         &self,
         ws: &str,

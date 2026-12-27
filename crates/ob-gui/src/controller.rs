@@ -862,10 +862,8 @@ impl Controller {
 
     /// Web addresses only.
     fn open_item(&self) -> Outcome {
-        let card = self
-            .peek(true)
-            .and_then(|ws| self.workspaces.cards().iter().find(|card| card.ws == ws))
-            .or_else(|| self.workspaces.selected());
+        // the hovered card outranks the cursor's
+        let card = self.held.as_ref().or_else(|| self.workspaces.selected());
         let Some(card) = card else {
             return Outcome::Idle;
         };
@@ -1158,6 +1156,21 @@ mod tests {
         assert_eq!(
             press(&mut controller, "c", Modifiers::CTRL, None),
             Outcome::Quit
+        );
+    }
+
+    #[test]
+    fn i_opens_the_item_of_the_hovered_card_over_the_cursors() {
+        let mut cards = controller().workspaces().cards().to_vec();
+        for card in &mut cards {
+            card.face.item_url = Some(format!("https://example.test/{}", card.ws));
+        }
+        let mut controller = Controller::new(Workspaces::new(cards), Vec::new(), true);
+        controller.hover("b", true);
+
+        assert_eq!(
+            press(&mut controller, "i", Modifiers::NONE, None),
+            Outcome::Link("https://example.test/b".to_owned())
         );
     }
 

@@ -45,6 +45,8 @@ pub(crate) enum Input {
     Dismiss,
     /// The window shows another workspace.
     Switched,
+    /// The trigger is no longer drawn, so it will not report a leave.
+    Gone(Target),
     Elapsed(Timer),
 }
 
@@ -60,6 +62,11 @@ pub(crate) struct Popovers {
 impl Popovers {
     pub(crate) const fn open(&self) -> Option<&Target> {
         self.open.as_ref()
+    }
+
+    /// The trigger under the pointer.
+    pub(crate) const fn over(&self) -> Option<&Target> {
+        self.over.as_ref()
     }
 
     /// The next state, and the wait to start.
@@ -104,6 +111,7 @@ impl Popovers {
             Input::PressedOutside if self.over.is_some() => (self, None),
             Input::PressedOutside | Input::Dismiss => (self.closed(), None),
             Input::Switched => self.switched(),
+            Input::Gone(target) => (self.gone(&target), None),
             Input::Elapsed(timer) => (self.elapsed(timer), None),
         }
     }
@@ -148,6 +156,16 @@ impl Popovers {
         } else {
             (next, None)
         }
+    }
+
+    fn gone(self, target: &Target) -> Self {
+        let open = self.open.as_ref() == Some(target);
+        if !open && self.over.as_ref() != Some(target) {
+            return self;
+        }
+        let over = self.over.clone().filter(|over| over != target);
+        let next = Self { over, ..self };
+        if open { next.closed() } else { next.cancel() }
     }
 
     fn elapsed(self, timer: Timer) -> Self {
@@ -338,6 +356,24 @@ mod tests {
                 Step::Wait,
             ]),
             [None, Some(Checks), None, None]
+        );
+    }
+
+    #[test]
+    fn a_trigger_that_is_no_longer_drawn_closes_and_is_forgotten() {
+        use Target::Usage;
+
+        assert_eq!(
+            shown([
+                over(Usage),
+                Step::Do(Input::Press(Usage)),
+                Step::Do(Input::Gone(Usage)),
+                Step::Do(Input::Switched),
+                over(TASKS),
+                Step::Do(Input::Gone(TASKS)),
+                Step::Wait,
+            ]),
+            [None, Some(Usage), None, None, None, None, None]
         );
     }
 

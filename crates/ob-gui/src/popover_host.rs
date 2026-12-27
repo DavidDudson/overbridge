@@ -6,10 +6,11 @@ use std::time::Duration;
 use gpui::Context;
 use ob_gui_api::metrics::motion;
 
-use super::{Shell, header_host};
+use super::{Column, Overlay, Shell, header_host};
 use crate::overlays::popover::{Delay, Input, Popovers, Target, Timer};
+use crate::pr_header;
 use crate::screens::Screen;
-
+use crate::tabs::Tab;
 #[derive(Debug, Default)]
 pub(super) struct PopoverHost {
     popovers: Popovers,
@@ -51,14 +52,55 @@ pub(super) fn feed(this: &mut Shell, input: Input, cx: &Context<'_, Shell>) -> b
 }
 
 fn elapsed(this: &mut Shell, timer: Timer, cx: &mut Context<'_, Shell>) {
-    // a menu that a press opened outranks a resting pointer
-    let input = if timer.delay == Delay::Open && header_host::menu_shown(this) {
+    // a menu that a press opened outranks a pointer resting where it hangs
+    let beneath = matches!(
+        this.popover.popovers.over(),
+        Some(Target::Checks | Target::Indicator(_))
+    );
+    let input = if timer.delay == Delay::Open && beneath && header_host::menu_shown(this) {
         Input::Dismiss
     } else {
         Input::Elapsed(timer)
     };
     if feed(this, input, cx) {
         cx.notify();
+    }
+}
+
+/// Forgets a trigger this draw leaves out.
+pub(super) fn prune(this: &mut Shell, cx: &Context<'_, Shell>) {
+    let held = [this.popover.popovers.over(), this.popover.open()];
+    let gone: Vec<Target> = held
+        .into_iter()
+        .flatten()
+        .filter(|target| !drawn(this, target))
+        .cloned()
+        .collect();
+    for target in gone {
+        feed(this, Input::Gone(target), cx);
+    }
+}
+
+fn drawn(this: &Shell, target: &Target) -> bool {
+    match target {
+        Target::Checks => pr_header::lead(&header_host::header(this))
+            .and_then(|pr| pr.checks.as_ref())
+            .is_some_and(|checks| !checks.jobs.is_empty()),
+        Target::Indicator(_) => this.top.is_some(),
+        Target::Usage => this
+            .controller
+            .panel_workspace()
+            .is_some_and(|ws| this.shows_agent(ws) && this.heading.has_chips(ws)),
+        Target::Card(ws) => {
+            this.controller.column_shown() == Column::List
+                && this.overlay != Overlay::Tab(Tab::Orchestrator)
+                && this
+                    .controller
+                    .workspaces()
+                    .cards()
+                    .iter()
+                    .any(|card| card.ws == *ws)
+        }
     }
 }
 
