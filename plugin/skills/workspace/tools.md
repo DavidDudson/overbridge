@@ -131,6 +131,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__review_hold` | `overbridge review hold` | `dir`, `?summary` | workspace |
 | `mcp__overbridge__review_answer` | `overbridge review answer` | `id`, `?body` | workspace |
 | `mcp__overbridge__review_summary` | `overbridge review summary` | `?body` | workspace |
+| `mcp__overbridge__review_summary` | `overbridge review summary` | `?body` | workspace |
 | `mcp__overbridge__gh_issues` | `overbridge gh issues` | `numbers`, `?repo`, `?fields`, `?comments`, `?fresh` | any |
 | `mcp__overbridge__gh_list` | `overbridge gh list` | `?repo`, `?state`, `?label`, `?assignee`, `?limit`, `?fresh` | any |
 | `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
