@@ -63,6 +63,146 @@
       ],
       "type": "object"
     },
+    "Hold": {
+      "description": "Why a workspace is held and what it waits on.",
+      "properties": {
+        "armada": {
+          "description": "The armada whose item a block waits on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checks": {
+          "description": "The queued or running checks, by program.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "gone": {
+          "description": "The blocker was removed, lost or closed without merging.",
+          "type": "boolean"
+        },
+        "item": {
+          "description": "The armada item it waits on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "itemUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "machine": {
+          "description": "What the machine has to drop before the pressure loop resumes it.",
+          "items": {
+            "$ref": "#/$defs/HoldReading"
+          },
+          "type": "array"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HoldPr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The PR a block waits on."
+        },
+        "reason": {
+          "$ref": "#/$defs/HoldReason"
+        },
+        "since": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "workspace": {
+          "description": "The workspace a block waits on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "HoldMeter": {
+      "examples": [
+        "cpu",
+        "memory",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "HoldPr": {
+      "description": "A PR named by `owner/name` and number.",
+      "properties": {
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slug": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "number"
+      ],
+      "type": "object"
+    },
+    "HoldReading": {
+      "description": "One machine reading in percent, and the percent it has to be under.",
+      "properties": {
+        "meter": {
+          "$ref": "#/$defs/HoldMeter"
+        },
+        "pct": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "under": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meter",
+        "pct",
+        "under"
+      ],
+      "type": "object"
+    },
+    "HoldReason": {
+      "examples": [
+        "frozen",
+        "blocked",
+        "paused",
+        "local review",
+        "check-wait",
+        "inbox-wait",
+        "asleep",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "LimitRisk": {
       "examples": [
         "low",
@@ -554,6 +694,17 @@
             "string",
             "null"
           ]
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hold"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it is frozen, paused or stopped; absent when it is none of those."
         },
         "iceboxed": {
           "type": "boolean"

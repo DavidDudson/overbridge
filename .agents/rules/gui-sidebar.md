@@ -30,3 +30,4 @@ paths:
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
 - Draw a workspace's inbox, task and acceptance criteria state only with `indicators_view.rs`, what it says decided in `indicators`. Its popover reads `/view/inbox/<ws>` and `/view/tasks/<ws>` only while open, and reading marks nothing.
 - Draw a workspace's steps only with `step_list.rs` (the card's meter, the hover card's and ticket pane's rows); a state is a shape as well as a colour. A card with steps draws no stage track. List no step the work does not owe.
+- Word why a workspace is held only in `hold.rs`, from the row's `hold`: an icon and line on the card, the reason, waits, age and way out in the hover card and in `hold_banner.rs` above the pane. Links and Thaw go on the banner, since the hover card takes no pointer. A lost blocker never reads as still waiting.
