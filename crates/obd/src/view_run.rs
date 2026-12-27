@@ -18,7 +18,7 @@ use ob_proto::gui::{BindingRow, Bindings, Component, Figure, Restore, WorkRow};
 use ob_state::Finisher;
 use ob_view::read::{Probe, Settings, Tops, ViewError, view_with};
 use ob_view::worklist::Facts;
-use ob_work::{worklist_decor, worklist_facts};
+use ob_work::{ArtifactsWanted, gui_artifacts, worklist_decor, worklist_facts};
 use serde_json::{Value, json};
 
 use crate::analytics_run::AnalyticsHandle;
@@ -36,9 +36,10 @@ pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 pub(crate) const COMPONENTS: &str = "components";
 
-const BUILT: [&str; 29] = [
+const BUILT: [&str; 30] = [
     "armadas",
     "repos",
+    "artifacts",
     "automation",
     "releases",
     "finished",
@@ -95,6 +96,22 @@ fn apps(meta: &Path, root: &Path) -> Result<Value, ViewError> {
     let input = view_apps::input(meta, root).map_err(ViewError::State)?;
 
     serde_json::to_value(ob_view::apps::apps(input))
+        .map_err(|err| ViewError::State(err.to_string()))
+}
+
+/// `artifacts`, `artifacts/<ws>` or `artifacts/<ws>/<id>`, from the scan behind `artifacts ls`.
+fn artifacts(root: &Path, rest: &str) -> Result<Value, ViewError> {
+    let mut parts = rest.splitn(3, '/').skip(1);
+    let wanted = match (parts.next(), parts.next()) {
+        (None, _) => ArtifactsWanted::All,
+        (Some(ws), None) => ArtifactsWanted::Workspace(ws),
+        (Some(ws), Some(id)) => ArtifactsWanted::One(ws, id),
+    };
+    let now = Duration::from_millis(now_ms()).as_secs_f64() * 1000.0;
+    let input =
+        gui_artifacts(root, wanted, now).ok_or_else(|| ViewError::NoView(rest.to_owned()))?;
+
+    serde_json::to_value(ob_view::artifacts::artifacts(input))
         .map_err(|err| ViewError::State(err.to_string()))
 }
 
@@ -364,6 +381,7 @@ pub(crate) async fn answer(
 
         let mut built = match rest.as_str() {
             "apps" => apps(&meta, &root),
+            _ if rest.split('/').next() == Some("artifacts") => artifacts(&root, &rest),
             "bindings" => bindings(&root),
             _ if rest.starts_with(checks_view::PREFIX) => checks(&meta, &rest, analytics, &held),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
