@@ -242,8 +242,10 @@ impl WorklistPane {
             .iter()
             .any(|work| project.is_none_or(|project| in_project(work, project)));
         if has_tickets {
-            if self.hides_blocked() && self.query.filter.is_empty() && self.chips.is_empty() {
-                return "Every ticket is blocked. Show blocked to see them.".to_owned();
+            let held = self.hides_blocked()
+                && !ticket_rows(list, &self.query, &self.chips, &self.needs_you).is_empty();
+            if held {
+                return "Every matching ticket is blocked. Show blocked to see them.".to_owned();
             }
             return "No tickets match. Clear a filter to see more.".to_owned();
         }
@@ -432,10 +434,19 @@ impl WorklistPane {
         let Some(list) = self.slot.model() else {
             return;
         };
-        let found = self
-            .shown(list)
-            .iter()
-            .position(|row| row_key(row.work) == key);
+        let at = |pane: &Self| {
+            pane.shown(list)
+                .iter()
+                .position(|row| row_key(row.work) == key)
+        };
+        let mut found = at(self);
+        if found.is_none() && self.hides_blocked() {
+            self.blocked = Blocked::Shown;
+            found = at(self);
+            if found.is_none() {
+                self.blocked = Blocked::Hidden;
+            }
+        }
         match found {
             Some(index) => {
                 self.starts.cancel_pick();
@@ -1552,6 +1563,43 @@ mod tests {
         pane.set_show_blocked(show);
 
         assert_eq!(ids(&pane), expected);
+    }
+
+    fn one_blocked() -> WorklistPane {
+        let row = |id: &str, status: &str| {
+            json!({
+                "repo": "app", "id": id, "title": id, "url": format!("u{id}"), "status": status,
+                "labels": [], "blockedBy": [], "updatedAt": "",
+            })
+        };
+        let rows = [row("1", "todo"), row("2", "blocked")];
+        let body = json!({"at": 0, "rows": rows, "notes": []}).to_string();
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&body));
+
+        pane
+    }
+
+    #[test]
+    fn jumping_to_a_blocked_ticket_shows_blocked_and_selects_it() {
+        let mut pane = one_blocked();
+
+        pane.select_key("u2");
+
+        assert!(pane.shows_blocked());
+        assert_eq!(pane.cursor(), 1);
+    }
+
+    #[test]
+    fn a_filter_that_only_finds_blocked_tickets_says_so() {
+        let mut pane = one_blocked();
+
+        pane.set_filter("2");
+
+        assert_eq!(
+            texts(&pane.lines()),
+            ["Every matching ticket is blocked. Show blocked to see them."]
+        );
     }
 
     fn listing(tickets: &[(&str, u8, Option<&str>, &str)]) -> Served {
