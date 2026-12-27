@@ -43,7 +43,7 @@ use crate::stop::{
 };
 use crate::timing::{self, Timer};
 use crate::util::str_field;
-use crate::{edits, hold, inbox, origin, tooling, turn};
+use crate::{edits, hold, inbox, origin, schedule, tooling, turn};
 use ob_shellview::{output_size, shell_view};
 
 /// One hook call: who it is for and what arrived.
@@ -177,13 +177,17 @@ fn history(call: &Hook<'_>) {
         && let Some(transcript) =
             str_field(input, "transcript_path").filter(|transcript| !transcript.is_empty())
     {
-        for record in transcript_records(meta, ws, transcript, now, env.home.to_str()) {
+        let appended = transcript_records(meta, ws, transcript, now, env.home.to_str());
+
+        for record in appended.records {
             drop(append_trim(
                 &store_file(meta, "history", ws),
                 &record,
                 MAX_FILE_BYTES,
             ));
         }
+
+        schedule::record_firings(&env.root, meta, ws, &appended.fired);
     }
 
     if event == "SubagentStop"
@@ -467,6 +471,8 @@ fn post_tool_bookkeeping(
     if env.name.is_some() {
         drop(edits::record(&env.root, meta, ws, input));
     }
+
+    schedule::record_call(&env.root, meta, ws, input);
 
     let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
 

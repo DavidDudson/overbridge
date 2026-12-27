@@ -17,6 +17,8 @@ use ob_turn::usage::{self, remember_context, take_transcript};
 use regress::Regex;
 use serde_json::{Map, Value};
 
+use crate::schedule;
+
 /// Told to a session that stopped right after an automatic compaction.
 pub(crate) const COMPACT_RESTART_REASON: &str = "Context was auto-compacted. Continue your task from where you left off. Do not start over or wait for the user.";
 
@@ -375,16 +377,24 @@ fn record(kind: &str, at: u64, body: Value) -> Value {
     Value::Object(out)
 }
 
-/// A Stop's history records: the turn's token cost and context growth, from the transcript lines it appended.
+/// What the transcript lines a Stop appended say.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Appended {
+    /// History records: the turn's token cost and context growth.
+    pub(crate) records: Vec<Value>,
+    /// The automation action of each scheduled prompt that fired.
+    pub(crate) fired: Vec<&'static str>,
+}
+
 pub(crate) fn transcript_records(
     meta: &Path,
     ws: &str,
     transcript: &str,
     at: u64,
     home: Option<&str>,
-) -> Vec<Value> {
+) -> Appended {
     let Ok(Some(taken)) = take_transcript(meta, ws, transcript) else {
-        return Vec::new();
+        return Appended::default();
     };
     let mut out = Vec::new();
 
@@ -397,7 +407,10 @@ pub(crate) fn transcript_records(
         drop(remember_context(meta, ws, transcript, context.end));
     }
 
-    out
+    Appended {
+        records: out,
+        fired: schedule::firings(&taken.text),
+    }
 }
 
 #[cfg(test)]
@@ -485,7 +498,7 @@ mod tests {
         fs::write(&transcript, format!("{line}\n")).unwrap();
 
         let path = transcript.to_str().unwrap();
-        let first = transcript_records(meta.path(), "w", path, 9, None);
+        let first = transcript_records(meta.path(), "w", path, 9, None).records;
 
         assert!(
             first
@@ -493,7 +506,7 @@ mod tests {
                 .is_some_and(|record| record.to_string().starts_with(r#"{"kind":"usage","at":9,"#))
         );
         assert_eq!(
-            transcript_records(meta.path(), "w", path, 10, None),
+            transcript_records(meta.path(), "w", path, 10, None).records,
             Vec::<Value>::new()
         );
     }

@@ -4,7 +4,6 @@ use std::path::Path;
 
 use ob_argv::{ArgError, Opt, Parsed};
 use ob_automation::{AutomationSection, Cursor, CursorError, Entry, Log, Outcome, Page, Query};
-use ob_section::Section as _;
 use ob_units::{Count, Duration, Millis};
 
 use crate::env::Env;
@@ -76,7 +75,7 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
     let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let parsed = ob_argv::parse(&args, &OPTIONS).map_err(Failure::Args)?;
     let query = query(&parsed, now)?;
-    let page = Log::new(&env.meta(), section(&env.root)).page(&query);
+    let page = automation_log(&env.root, &env.meta()).page(&query);
 
     Ok(if parsed.flag("--json") {
         json(&page)
@@ -88,20 +87,9 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
 /// The log that a part of overbridge records its own actions in, bounded as the root `config.yml` says.
 #[must_use]
 pub fn automation_log(root: &Path, meta: &Path) -> Log {
-    Log::new(meta, section(root))
-}
+    let parse = |text: &str| ob_config::parse_yaml(text, "config.yml").ok();
 
-/// The defaults with no root config. A broken one drops nothing, so a typo cannot prune history the user asked to keep;
-/// other commands report the break.
-fn section(root: &Path) -> AutomationSection {
-    match std::fs::read_to_string(root.join("config.yml")) {
-        Ok(text) => ob_config::parse_yaml(&text, "config.yml")
-            .ok()
-            .and_then(|top| AutomationSection::load(&top).ok())
-            .unwrap_or_else(AutomationSection::keep_all),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => AutomationSection::default(),
-        Err(_) => AutomationSection::keep_all(),
-    }
+    Log::new(meta, AutomationSection::of_root(root, parse))
 }
 
 /// `--since 2h` and `--until 1h` are ages before `now`.
