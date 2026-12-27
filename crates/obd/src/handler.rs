@@ -27,6 +27,7 @@ use crate::lsp_route;
 use crate::lsp_run::LspHandle;
 use crate::menu_run::menu_of;
 use crate::meter::InFlight;
+use crate::pane_run::PaneHandle;
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::perf_view::UsageStore;
 use crate::pr_diff_run::{PATH as PR_DIFF, PrDiffHandle};
@@ -83,6 +84,7 @@ pub struct Core {
     sweep: OnceLock<SweepHandle>,
     /// Tabs, agent panes and the session-end reaper.
     keep: OnceLock<KeepHandle>,
+    pane: OnceLock<PaneHandle>,
     analytics: OnceLock<AnalyticsHandle>,
     wake: OnceLock<WakeHandle>,
     sessions: OnceLock<SessionHandle>,
@@ -146,6 +148,7 @@ impl Core {
             view: OnceLock::new(),
             sweep: OnceLock::new(),
             keep: OnceLock::new(),
+            pane: OnceLock::new(),
             analytics: OnceLock::new(),
             wake: OnceLock::new(),
             sessions: OnceLock::new(),
@@ -250,6 +253,16 @@ impl Core {
     #[must_use]
     pub(crate) fn analytics(&self) -> Option<&AnalyticsHandle> {
         self.analytics.get()
+    }
+
+    /// Run the sidebar's duties in obd; the first handle set stays.
+    pub(crate) fn set_pane(&self, handle: PaneHandle) {
+        let _first = self.pane.set(handle).is_ok();
+    }
+
+    #[must_use]
+    pub(crate) fn pane(&self) -> Option<&PaneHandle> {
+        self.pane.get()
     }
 
     pub(crate) fn set_keep(&self, handle: KeepHandle) {

@@ -696,3 +696,34 @@ async fn a_handed_work_list_is_read_back_over_the_socket() {
         )
     );
 }
+
+#[tokio::test]
+async fn with_no_sidebar_open_a_beat_records_stages_and_starts_due_decorators() {
+    let dir = short_tmp();
+    let root = dir.path();
+    let meta = meta_dir(root);
+    fs::create_dir_all(&meta).unwrap();
+    fs::write(
+        meta.join("state.json"),
+        r#"{"workspaces":{"w":{"repos":{}}}}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("config.yml"),
+        "decorators:\n  - id: rank\n    run: \"true\"\n    timeout-seconds: 10\n    refresh-seconds: 60\n",
+    )
+    .unwrap();
+    let entry = start(&cfg(root, 100, "v1", None), true).unwrap();
+    let core = entry.core();
+    core.set_view(crate::view_run::ViewHandle::new(root));
+    core.set_pane(PaneHandle::new(root, "true".as_ref()));
+
+    pane_turn(&core, core.pane().unwrap()).await;
+
+    let history = fs::read_to_string(meta.join("history").join("w.jsonl")).unwrap();
+    assert!(history.contains(r#""kind":"stage""#), "{history}");
+    let input: serde_json::Value =
+        serde_json::from_slice(&fs::read(meta.join("decorators").join("rank.input.json")).unwrap())
+            .unwrap();
+    assert_eq!(input["input"]["workspaces"][0]["name"], "w");
+}

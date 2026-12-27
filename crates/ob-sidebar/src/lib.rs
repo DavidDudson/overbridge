@@ -57,9 +57,7 @@ pub use cleanmark::{
     HeadTarget, LocalReview, MarkRepo, head_target, mark_live, mark_text, parse_local_review,
     ref_sha,
 };
-pub use decor::{
-    Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor,
-};
+pub use decor::{DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor};
 pub use entries::{EntrySource, OrchestrationTab, entries, orchestration_card, with_receipt};
 pub use entry::{
     Badge, BarCell, Checks, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack,

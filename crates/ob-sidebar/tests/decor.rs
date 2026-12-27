@@ -2,11 +2,10 @@
 
 #[cfg(test)]
 mod cases {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    use ob_sidebar::{
-        Badge, Claim, Decor, DecorRecord, Entry, decor_error, decor_input, with_decor,
-    };
+    use ob_proto::gui::Sidebar;
+    use ob_sidebar::{Badge, Decor, DecorRecord, Entry, decor_error, decor_input, with_decor};
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
@@ -40,41 +39,50 @@ mod cases {
         json!({ "tab": entry.tab, "decor": entry.decor.as_ref().map_or(Value::Null, decor_json) })
     }
 
+    fn row(value: &Value) -> Value {
+        let mut row = json!({ "ws": "a", "agent": { "state": "empty" }, "repos": [], "iceboxed": false, "blocked": false, "review": false });
+
+        row.as_object_mut()
+            .expect("row")
+            .extend(value.as_object().expect("fields").clone());
+        row
+    }
+
     #[test]
-    fn decorators_keep_the_old_lane_names_for_renamed_groups() {
-        let list: Vec<Entry> = parse(&json!([
-            { "tab": "a", "section": "workspaces", "state": "busy" },
-            { "tab": "b", "section": "workspaces", "state": "waiting" },
-        ]));
-        let lanes: Vec<Option<String>> = decor_input(&list, &BTreeMap::new())
-            .into_iter()
-            .map(|row| row.lane)
-            .collect();
+    fn decorators_see_the_workspace_cards_of_the_view_by_their_old_lane_names() {
+        let view: Sidebar = parse(&json!({ "workspaces": [
+            row(&json!({ "ws": "w10", "agent": { "state": "waiting" }, "group": "waiting-for-input" })),
+            row(&json!({ "ws": "w2", "title": "Fix it", "item": "#2", "agent": { "state": "busy" },
+                "group": "burning-tokens",
+                "repos": [{ "repo": "x10" }, { "repo": "x2", "branch": "", "pr": 4 }] })),
+            row(&json!({ "ws": "review", "review": true })),
+            row(&json!({ "ws": "iced", "iceboxed": true })),
+            row(&json!({ "ws": "admin" })),
+        ] }));
+        let unseen = BTreeSet::from(["admin".to_owned()]);
 
         assert_eq!(
-            lanes,
-            [
-                Some("Burning Tokens".to_owned()),
-                Some("Waiting for input".to_owned())
-            ]
+            json!(decor_input(&view, &unseen)),
+            json!([
+                { "name": "w2", "item": "#2", "title": "Fix it", "agent": "busy", "lane": "Burning Tokens",
+                  "repos": [{ "repo": "x2", "pr": 4 }, { "repo": "x10" }] },
+                { "name": "w10", "title": "w10", "agent": "waiting", "lane": "Waiting for input", "repos": [] },
+            ])
         );
     }
 
     #[test]
-    fn decorators_see_and_decorate_the_workspace_cards() {
+    fn decorators_decorate_the_workspace_cards() {
         let golden: Value =
             serde_json::from_str(include_str!("golden/decor.json")).expect("golden json");
 
         for case in golden["decor"].as_array().expect("decor") {
             let list: Vec<Entry> = parse(&case["list"]);
-            let claims: BTreeMap<String, Vec<Claim>> = parse(&case["claims"]);
             let ids: Vec<String> = parse(&case["ids"]);
             let records: BTreeMap<String, DecorRecord> = parse(&case["records"]);
-            let input = json!({ "workspaces": decor_input(&list, &claims) });
             let decorated: Vec<Value> =
                 with_decor(&list, &ids, &records).iter().map(view).collect();
 
-            assert_eq!(input, case["input"], "input of {case}");
             assert_eq!(
                 Value::Array(decorated),
                 case["decorated"],

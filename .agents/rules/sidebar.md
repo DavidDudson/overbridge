@@ -26,7 +26,7 @@ paths:
 
 - Add a new progress stage to `Stage`, `GROUP_OF`, `STAGE_LABEL` and `SECTION_STEP` in `crates/ob-sidebar/src/text.rs` and to `ob_state::Stage` (its `ALL` table and `progress_of`).
 - Add a new status goal to `goal_of` in `crates/ob-hook/src/prompt.rs` with a case in its table test.
-- Write progress facts only under the mkdir lock, and let stage tracking (`ob-sidebar-run`'s `StageNotes`) try the lock once per poll and never wait.
+- Write progress facts only under the mkdir lock, and let stage tracking (`obd`'s `StageNotes`) try the lock once per turn and never wait.
 - Seed a workspace tab's diff column from its sidebar (`DiffSeeder`) only while that tab is focused and the poll read the state. Open it right of Claude once, then refocus Claude. An orchestration tab has none.
 - Redraw the Rust sidebar on a change: `ob-sidebar-run`'s `wake` module wakes `ob_pane::run_woken`. It wakes from the server's change stream (`ob-feed`, socket passed in by `ob`) and from `state.json`'s stamp. An `applogs` change wakes nothing: no sidebar shows a log. A wake only polls a tab that is not hidden. It never replaces the timer tick (the reaper, orchestration tabs and sweep fallback run on it) and never counts as a held digit's second tick.
 - Run the pane from `ob-sidebar-run`; `ob` routes `sidebar` there with no gate. Keep I/O in that crate and the rules pure in `ob-sidebar`.
@@ -41,11 +41,12 @@ paths:
 - Use `ICON` keys for glyph names and `COLORS` keys for colour names on cards.
 
 - Read `decorators` only from the root `config.yml`.
-- Keep `crates/ob-work/src/decorators*.rs` pure and put I/O in `ob-sidebar-run`'s `decorators.rs`.
+- Keep `crates/ob-work/src/decorators*.rs` pure and put the runs in `decorators_list.rs` and `decorators_run.rs`.
 - Run a decorator only after `claimRun` takes `<meta>/decorators/<id>.lock` by `mkdir`; release a lock only for its own token and never remove it recursively.
 - Strip control sequences from a decorator's `error` with `cleanText` before it reaches the footer or `ls`.
 - Validate a decorator id before it reaches a path.
 - Do no work at all when no decorator is configured.
+- Start card decorators and record stages only from obd's `pane_run.rs`, over the served sidebar view. A pane reads the records and starts neither.
 - Name a list's run `<id>@<list>` so each list keeps its own record, input, stamp and lock.
 - Add a corpus case for each new decorator config rule.
 

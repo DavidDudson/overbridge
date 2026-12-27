@@ -2,9 +2,7 @@
 
 #[cfg(test)]
 mod cases {
-    use std::cell::RefCell;
     use std::collections::{BTreeMap, BTreeSet};
-    use std::rc::Rc;
 
     use ob_proto::gui::StateCard;
     use ob_sidebar::{Finish, FinishFacts, Judge as _, Reaped};
@@ -12,9 +10,7 @@ mod cases {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
-    fn reads(noted: &Rc<RefCell<Vec<String>>>) -> JudgeReads<'static> {
-        let seen = Rc::clone(noted);
-
+    fn reads() -> JudgeReads<'static> {
         JudgeReads {
             reaped: Box::new(|| Reaped {
                 unsaved: BTreeSet::from(["kept".to_owned()]),
@@ -30,18 +26,13 @@ mod cases {
                 })
             }),
             now_ms: Box::new(|| 1_000.0),
-            noted: Box::new(move |tab, progress| {
-                let line = format!("{tab}:{}", progress.current);
-
-                seen.borrow_mut().push(line);
-            }),
             orchestrator: Box::new(|tab| tab == "@orch"),
         }
     }
 
     #[test]
     fn the_reaper_marks_are_shown_as_they_were_left() {
-        let mut judge = RootJudge::new(reads(&Rc::default()));
+        let mut judge = RootJudge::new(reads());
 
         assert_eq!(
             judge
@@ -56,7 +47,7 @@ mod cases {
 
     #[test]
     fn a_stopped_workspace_finishes_only_when_clean() {
-        let mut judge = RootJudge::new(reads(&Rc::default()));
+        let mut judge = RootJudge::new(reads());
         let verdicts = judge
             .finish(&["tidy".to_owned(), "messy".to_owned()])
             .expect("finish");
@@ -73,15 +64,13 @@ mod cases {
     }
 
     #[test]
-    fn a_card_with_a_bar_notes_its_stage() {
-        let noted = Rc::new(RefCell::new(Vec::new()));
-        let mut judge = RootJudge::new(reads(&noted));
+    fn a_card_with_a_bar_gives_its_stage() {
+        let mut judge = RootJudge::new(reads());
         let card: StateCard = serde_json::from_value(json!({ "headline": { "key": "k", "class": "rest", "glyph": "g", "color": "grey", "text": "t" }, "chips": [], "pending": [], "progress": { "cells": [], "current": "ci", "mergeable": false, "closed": false, "text": "ci", "bar": [] } })).expect("card");
 
         assert_eq!(
             judge.progress("w", &card).map(|found| found.current),
             Some("ci".to_owned())
         );
-        assert_eq!(noted.borrow().clone(), ["w:ci"]);
     }
 }

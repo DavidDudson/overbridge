@@ -10,8 +10,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::decorators::Spec;
-
 const CACHE_MS: f64 = 30_000.0;
 
 /// The list the sidebar's own cards belong to.
@@ -25,6 +23,14 @@ type Cached = (f64, Option<RootLayers>);
 
 /// Read time and idle-days.
 type IdleRead = (f64, Option<f64>);
+
+/// A card decorator as the pane draws it; obd runs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spec {
+    pub id: String,
+    /// Group view order; unnamed groups follow.
+    pub groups: Vec<String>,
+}
 
 /// The `sidebar-run:` config section: the tunables of the terminal sidebar's host. Only the root `config.yml` sets it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -176,8 +182,6 @@ fn spec_of(raw: &Value) -> Option<Spec> {
 
     Some(Spec {
         id: raw.get("id")?.as_str()?.to_owned(),
-        timeout_seconds: raw.get("timeoutSeconds")?.as_u64()?,
-        refresh_seconds: raw.get("refreshSeconds")?.as_u64()?,
         groups: raw
             .get("groups")
             .and_then(Value::as_array)

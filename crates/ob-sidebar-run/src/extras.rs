@@ -1,23 +1,22 @@
 //! What the poll adds around the list.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ob_sidebar::{
-    Claim, DecorRecord, Decorated, Entry, Extras, HostError, InputRow, Limits, decor_error,
-    decor_input, parse_limits, with_decor,
+    DecorRecord, Decorated, Entry, Extras, HostError, Limits, decor_error, parse_limits, with_decor,
 };
 use serde_json::Value;
 
 /// Card decorators from the root config, in order.
 type Configured<'a> = dyn Fn() -> Vec<String> + 'a;
-/// Starts due decorators; returns each one's last record by id.
-type Tick<'a> = dyn FnMut(&[String], &[InputRow]) -> BTreeMap<String, DecorRecord> + 'a;
+/// Each decorator's last record by id.
+type Read<'a> = dyn FnMut(&[String]) -> BTreeMap<String, DecorRecord> + 'a;
 type Reading<'a, T> = dyn FnMut() -> Result<Option<T>, HostError> + 'a;
 
 pub struct Around<'a> {
     pub decorators: Box<Configured<'a>>,
-    pub tick: Box<Tick<'a>>,
+    pub records: Box<Read<'a>>,
     pub working_hours: Box<Reading<'a, Value>>,
     pub errors: Box<Reading<'a, String>>,
 }
@@ -42,45 +41,27 @@ impl<'a> RootExtras<'a> {
     }
 }
 
-/// Claimed repos by workspace, as given to decorators.
-fn claims_of(state: &Value) -> BTreeMap<String, Vec<Claim>> {
-    let Some(all) = state.get("workspaces").and_then(Value::as_object) else {
-        return BTreeMap::new();
-    };
+/// Each decorator's last record by id, as obd's runs left them in `<meta>/decorators`.
+#[must_use]
+pub fn decorator_records(folder: &Path, ids: &[String]) -> BTreeMap<String, DecorRecord> {
+    ids.iter()
+        .filter_map(|id| {
+            let bytes = std::fs::read(folder.join(format!("{id}.json"))).ok()?;
 
-    all.iter()
-        .map(|(ws, record)| {
-            let claims = record
-                .get("repos")
-                .and_then(Value::as_object)
-                .map_or_default(|repos| {
-                    repos
-                        .iter()
-                        .map(|(repo, claim)| Claim {
-                            repo: repo.clone(),
-                            branch: claim
-                                .get("branch")
-                                .and_then(Value::as_str)
-                                .map(str::to_owned),
-                            pr: claim.get("pr").and_then(Value::as_u64),
-                        })
-                        .collect()
-                });
-
-            (ws.clone(), claims)
+            Some((id.clone(), serde_json::from_slice(&bytes).ok()?))
         })
         .collect()
 }
 
 impl Extras<Value> for RootExtras<'_> {
-    fn decorate(&mut self, list: &[Entry], state: &Value) -> Result<Option<Decorated>, HostError> {
+    fn decorate(&mut self, list: &[Entry], _state: &Value) -> Result<Option<Decorated>, HostError> {
         let ids = (self.around.decorators)();
 
         if ids.is_empty() {
             return Ok(None);
         }
 
-        let records = (self.around.tick)(&ids, &decor_input(list, &claims_of(state)));
+        let records = (self.around.records)(&ids);
 
         Ok(Some(Decorated {
             list: with_decor(list, &ids, &records),

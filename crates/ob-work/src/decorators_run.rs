@@ -1,4 +1,4 @@
-//! `overbridge decorators run <id> [--list <list>] [--token <t>]`: the detached run a sidebar or list pane starts.
+//! `overbridge decorators run <id> [--list <list>] [--token <t>]`: the detached run obd or a list pane starts.
 //!
 //! Contract (README): one run per decorator and list (lock: `<name>.lock` folder taken by `mkdir`, owned by a
 //! token, taken over when its run's pid is gone or it outlived the run's limit); the command runs under `sh -c` in
