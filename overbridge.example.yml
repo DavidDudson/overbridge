@@ -145,13 +145,16 @@ icebox:
   prune: [node_modules, target]
   # idle-days: 14
 
-# The browser panel that takes the diff slot when an app launches. mode: auto opens it when an app is ready, manual
-# (the default) only on `overbridge browser open`, off never. A hidden browser closes after idle-close-minutes
-# (default 10, 0 keeps it). profile: workspace (default) keeps one profile per workspace, repo one per repo.
+# The browser panel that takes the diff slot. mode: manual (the default) opens it only on
+# `overbridge browser open`, off never. profile: workspace (default) keeps one profile per workspace, repo one per repo.
 # browser:
 #   mode: manual
-#   idle-close-minutes: 10
 #   profile: workspace
+
+# PR stack rules (see docs/config-sections-reference.md). Also settable in the root config.yml.
+# stack:
+#   style: gh-stack          # gh-stack | branch | none
+#   max-depth: 4             # 0 is unlimited
 
 # Agent commits skip the repo's pre-commit hook when something replaces it, and that replacement runs over the
 # branch's changes before each agent push (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged

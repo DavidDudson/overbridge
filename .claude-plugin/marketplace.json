@@ -10,7 +10,7 @@
     {
       "name": "overbridge-review",
       "source": "./plugin-review",
-      "description": "Review panel for overbridge workspaces: mob-review, review-pr and persona reviewers, selected by review.* in overbridge.yml."
+      "description": "Review panel for overbridge workspaces: mob-review and persona reviewers, selected by review.* in overbridge.yml."
     }
   ]
 }

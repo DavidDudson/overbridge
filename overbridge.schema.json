@@ -194,6 +194,29 @@
         "unique": { "type": "string", "enum": ["collision", "always", "never"], "description": "Append a time stamp (minutes since the epoch, base 36, six characters) to the branch name proposed for an item. collision (default): when the plain name exists locally or on origin and no workspace holds the item, so no branch is reused. always: every proposal. never: the plain name, and start refuses when that branch exists and no workspace holds the item. `overbridge start --unique` forces it once." }
       }
     },
+    "stack": {
+      "description": "PR stack rules. See docs/config-sections-reference.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "style": { "enum": ["gh-stack", "branch", "none"] },
+        "max-depth": { "type": "integer", "minimum": 0 },
+        "on-depth": { "enum": ["squash", "refuse"] },
+        "intensity": { "enum": ["off", "low", "medium", "high"] },
+        "thresholds": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "single-pr-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "target-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "min-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "max-lines": { "type": ["integer", "null"], "minimum": 0 },
+            "max-files": { "type": ["integer", "null"], "minimum": 0 },
+            "siblings": { "type": ["boolean", "null"] }
+          }
+        }
+      }
+    },
     "icebox": {
       "description": "Settings for `overbridge icebox`. Every key is optional.",
       "type": "object",
@@ -217,11 +240,11 @@
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "description": "auto: open when an app is ready; manual: only on `overbridge browser open`; off: never. Default manual, so an agent-started app cannot take over the diff slot.",
+          "description": "manual: only on `overbridge browser open`; off: never; auto: same as manual. Default manual.",
           "enum": ["auto", "manual", "off", false]
         },
         "idle-close-minutes": {
-          "description": "Minutes a hidden browser stays alive before it closes; 0 keeps it. Default 10.",
+          "description": "Ignored: has no effect.",
           "type": "integer",
           "minimum": 0
         },
