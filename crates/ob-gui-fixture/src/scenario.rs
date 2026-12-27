@@ -34,11 +34,13 @@ pub enum Scenario {
     Orchestrator,
     /// The Finished screen, open.
     Finished,
+    /// `many`, with each diff's file text, for `just gui-bench`.
+    Bench,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -57,6 +59,7 @@ impl Scenario {
         Self::Headers,
         Self::Orchestrator,
         Self::Finished,
+        Self::Bench,
     ];
 
     /// Used by `OB_GUI_STUB` and the palette.
@@ -81,6 +84,7 @@ impl Scenario {
             Self::Headers => "headers",
             Self::Orchestrator => "orchestrator",
             Self::Finished => "finished",
+            Self::Bench => "bench",
         }
     }
 
@@ -119,7 +123,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, bench"
         );
     }
 }

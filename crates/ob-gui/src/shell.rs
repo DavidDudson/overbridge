@@ -34,6 +34,7 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, PerfView, PerfWindow,
     TableSort, TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call,
@@ -181,6 +182,10 @@ const SETTLE: Duration = Duration::from_secs(3);
 const REPORT_GRACE: Duration = Duration::from_secs(5);
 /// How long a bench visit keeps a workspace shown, so its reads answer and its frames are drawn.
 const VISIT_HOLD: Duration = Duration::from_millis(150);
+/// Long enough for a screen's read, or a terminal's replay, to draw.
+const SCREEN_HOLD: Duration = Duration::from_secs(1);
+/// Shell panes the bench opens and holds live at once.
+const BENCH_TERMINALS: usize = 8;
 
 const MERGE_TIMEOUT: Duration = Duration::from_secs(610);
 
@@ -7483,6 +7488,9 @@ impl Shell {
             if Self::visit_rounds(&this, rounds, &listed, cx)
                 .await
                 .is_err()
+                || Self::bench_scenario(&this, &listed, hold, cx)
+                    .await
+                    .is_err()
             {
                 return;
             }
@@ -7558,6 +7566,132 @@ impl Shell {
             .unwrap_or_default();
         })
         .map_err(gone)
+    }
+
+    /// The figures only the `bench` stub can give, since they need a session host and diffs with their text.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn bench_scenario(
+        this: &WeakEntity<Self>,
+        listed: &[String],
+        hold: Duration,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        let bench = this
+            .update(cx, |shell, _| {
+                shell
+                    .stub
+                    .as_ref()
+                    .is_some_and(|stub| stub.scenario() == Scenario::Bench)
+            })
+            .map_err(drop)?;
+        if !bench {
+            return Ok(());
+        }
+        this.update(cx, |shell, _| shell.terminals.keep_up_to(BENCH_TERMINALS))
+            .map_err(drop)?;
+        Self::terminal_panes(this, listed, cx).await?;
+        Self::focused_cursor(this, hold, cx).await?;
+        Self::other_screens(this, cx).await
+    }
+
+    /// Opens a shell pane on one workspace after another, printing the memory as they add up.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn terminal_panes(
+        this: &WeakEntity<Self>,
+        listed: &[String],
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        for (opened, ws) in (1..).zip(listed.iter().take(BENCH_TERMINALS)) {
+            this.update_in(cx, |shell, window, cx| {
+                shell.go_to(ws, window, cx);
+                shell.shell_chord(window, cx);
+            })
+            .map_err(drop)?;
+            cx.background_executor().timer(SCREEN_HOLD).await;
+            this.update(cx, |shell, _| {
+                writeln!(
+                    std::io::stderr(),
+                    "terminals={opened} live={} anon_kib={}",
+                    shell.terminals.live(),
+                    Usage::now().anon_kib
+                )
+                .unwrap_or_default();
+            })
+            .map_err(drop)?;
+        }
+
+        Ok(())
+    }
+
+    /// The window idle with the last terminal's cursor blinking.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn focused_cursor(
+        this: &WeakEntity<Self>,
+        hold: Duration,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        let (before, renders) = this
+            .update(cx, |shell, _| (Usage::now(), shell.stats.renders()))
+            .map_err(drop)?;
+        cx.background_executor().timer(hold).await;
+        this.update(cx, |shell, _| {
+            writeln!(
+                std::io::stderr(),
+                "cursor_idle_renders={} cursor_idle_cpu_ms={}",
+                shell.stats.renders().saturating_sub(renders),
+                Usage::now().cpu_ms.saturating_sub(before.cpu_ms)
+            )
+            .unwrap_or_default();
+        })
+        .map_err(drop)
+    }
+
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn other_screens(this: &WeakEntity<Self>, cx: &mut AsyncWindowContext) -> Result<(), ()> {
+        let measured = [
+            Screen::Reviews,
+            Screen::Running,
+            Screen::Checks,
+            Screen::Perf,
+        ];
+        for row in SCREENS.iter().filter(|row| measured.contains(&row.screen)) {
+            let (before, renders) = this
+                .update_in(cx, |shell, window, cx| {
+                    let start = (Usage::now(), shell.stats.renders());
+                    shell.show_screen(row, window, cx);
+                    start
+                })
+                .map_err(drop)?;
+            cx.background_executor().timer(SCREEN_HOLD).await;
+            this.update(cx, |shell, _| {
+                let usage = Usage::now();
+                writeln!(
+                    std::io::stderr(),
+                    "screen={} cpu_ms={} renders={} build_p95_us={} anon_kib={}",
+                    row.label,
+                    usage.cpu_ms.saturating_sub(before.cpu_ms),
+                    shell.stats.renders().saturating_sub(renders),
+                    shell.stats.p95_micros_since(renders),
+                    usage.anon_kib
+                )
+                .unwrap_or_default();
+            })
+            .map_err(drop)?;
+        }
+
+        Ok(())
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -10537,11 +10671,8 @@ mod tests {
         };
 
         let clicked = open(None, true);
-        let server = ob_gui_fixture::Server::start(
-            &dir.join("obd.sock"),
-            ob_gui_fixture::Scenario::Orchestrator,
-        )
-        .expect("starts");
+        let server = ob_gui_fixture::Server::start(&dir.join("obd.sock"), Scenario::Orchestrator)
+            .expect("starts");
         let scenario = open(Some(server), false);
 
         let _removed = std::fs::remove_dir_all(&dir);
@@ -11014,8 +11145,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let sock = PathBuf::from("/tmp").join(format!("obg-rd-{}.sock", std::process::id()));
-        let _server =
-            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
@@ -11077,8 +11207,7 @@ mod tests {
     #[gpui::test]
     fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
         let sock = PathBuf::from("/tmp").join(format!("obg-picks-{}.sock", std::process::id()));
-        let _server =
-            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
@@ -11136,8 +11265,7 @@ mod tests {
     #[gpui::test]
     fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
         let sock = PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
-        let _server =
-            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Errors).expect("binds");
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Errors).expect("binds");
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::code::DIFF_PATCH;
+use crate::code::{DIFF_PATCH, patched_source};
 use crate::reply::{Reply, Table};
 use crate::scenario::Scenario;
 
@@ -510,6 +510,21 @@ fn serve_workspaces(views: &Views, table: &mut Table) {
     }
 }
 
+/// Each workspace's diff again, with the changed file's text in its notes.
+fn serve_file_texts(views: &Views, table: &mut Table) {
+    let notes = json!({
+        "files": [{"path": "src/planner/retry.rs", "hidden": false, "hunks": [], "text": patched_source()}],
+        "counts": {"files": 1, "filesToRead": 1, "lines": 4, "linesToRead": 4, "hidden": []},
+    });
+    let diff = reply(&json!({"repos": [{"repo": "app", "diff": DIFF_PATCH, "notes": notes}]}));
+    table.extend(
+        rows(&views.sidebar, "workspaces")
+            .into_iter()
+            .filter_map(|item| Some(format!("/view/diff/{}", item.get("ws")?.as_str()?)))
+            .map(|path| (path, diff.clone())),
+    );
+}
+
 /// The PR list as the Reviews screen reads it, its first row held for review.
 fn reviews_of(prs: &Value) -> Value {
     let mut reviews = prs.clone();
@@ -587,6 +602,13 @@ pub(crate) fn table(scenario: Scenario) -> Table {
     let mut views = full();
     match scenario {
         Scenario::Full | Scenario::Finished => {}
+        Scenario::Bench => {
+            many(&mut views);
+            let mut served = serve(&views);
+            serve_file_texts(&views, &mut served);
+
+            return served;
+        }
         Scenario::Empty => views = empty(),
         Scenario::Many => many(&mut views),
         Scenario::Long => each_view(&mut views, |value| {
@@ -745,6 +767,17 @@ mod tests {
             "ws2: ENG-1 do it"
         );
         assert_eq!(body(&table, "/view/prs/reviews")["kind"], "reviews");
+    }
+
+    #[test]
+    fn a_bench_diff_carries_the_file_text_its_hunk_sits_in() {
+        let diff = body(&table(Scenario::Bench), "/view/diff/ws-00");
+        let text = &diff["repos"][0]["notes"]["files"][0]["text"];
+
+        assert_eq!(
+            [&text[17], &text[21]],
+            ["for attempt in 0..MAX_RETRIES {", "    jitter().await;"]
+        );
     }
 
     #[test]
