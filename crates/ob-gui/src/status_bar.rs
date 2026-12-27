@@ -468,16 +468,14 @@ impl RenderOnce for StatusBar {
             )
         });
         let mains = (!facts.mains.is_empty()).then(|| {
-            row(space::S8)
-                .child("main")
-                .children(facts.mains.into_iter().map(|main| {
-                    let id = SharedString::from(format!("status-main-{}", main.repo));
-                    let item = draw
-                        .item(id, Some(Screen::Repos))
-                        .child(draw.mark(main.state))
-                        .child(SharedString::from(main.repo.clone()));
-                    draw.tipped_lines(item, move || main_tip(&main, epoch_ms()))
-                }))
+            row(space::S8).children(facts.mains.into_iter().map(|main| {
+                let id = SharedString::from(format!("status-main-{}", main.repo));
+                let item = draw
+                    .item(id, Some(Screen::Repos))
+                    .child(draw.mark(main.state))
+                    .child(SharedString::from(main.repo.clone()));
+                draw.tipped_lines(item, move || main_tip(&main, epoch_ms()))
+            }))
         });
         let apps = facts.apps.and_then(apps_label);
         let limits = facts.limits.into_iter().map(|limit| {
