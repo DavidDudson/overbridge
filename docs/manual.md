@@ -887,8 +887,8 @@ defaults:
    below `max-cpu-percent` and the 1-minute load average is under `max-load-percent` of the cores. The load
    average also counts threads waiting on disk and locks, so a busy Mac shows about twice the CPU use; it
    is only a backstop. Neither measure shows new runs immediately, so each run started in the last minute counts
-   as up to one extra busy core. `max-parallel` caps how many run at once;
-   `max-parallel: 1` runs them one at a time.
+   as up to one extra busy core. `max-parallel` caps how many run at once in each lane
+   (heavy and light); `max-parallel: 1` runs one of each at a time.
 3. **Run.** The command runs in the repo's dev shell, as with `overbridge shell`, in its own process group. A
    command started inside a held run, such as a git hook, runs straight away instead of queueing behind its parent.
 4. **Stop.** The command is killed (TERM, then KILL after 10 seconds) when it runs past `timeout-seconds` (exit 124),

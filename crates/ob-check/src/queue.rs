@@ -310,8 +310,14 @@ pub fn head_cause(
 ) -> Option<WaitCause> {
     let head = ahead.iter().find(|task| !task.is_running())?;
 
-    wait_cause_of(decide(head, live, settings, machine, overrides), &[], false)
-        .filter(|cause| *cause != WaitCause::Queue)
+    let gate = decide(head, live, settings, machine, overrides);
+
+    // the CPU gate holds until its first sample, which says nothing about the head
+    if gate == Gate::Cpu && machine.cpu_percent.is_none() {
+        return None;
+    }
+
+    wait_cause_of(gate, &[], false).filter(|cause| *cause != WaitCause::Queue)
 }
 
 /// How long to sleep before the next look.
@@ -1088,6 +1094,39 @@ mod tests {
         assert_eq!(
             result.outcome.waited,
             queued(400, &[(WaitCause::Parallel, 400)])
+        );
+    }
+
+    #[rstest]
+    #[case::no_sample(None, None)]
+    #[case::busy(Some(100.0), Some(WaitCause::Cpu))]
+    fn the_head_is_charged_to_cpu_only_on_a_sample(
+        #[case] cpu_percent: Option<f64>,
+        #[case] expected: Option<WaitCause>,
+    ) {
+        let running = ticket(50, 400, Some(0));
+        let head = ticket(60, 500, None);
+        let live = [running, head];
+        let machine = Machine {
+            load1: 0.0,
+            cores: 8.0,
+            cpu_percent,
+            memory_available_bytes: None,
+            now_ms: 600_000,
+        };
+
+        let mut settings = settings(None);
+        settings.max_cpu_percent = 80.0;
+
+        assert_eq!(
+            head_cause(
+                &[&live[1]],
+                &live,
+                &settings,
+                &machine,
+                &QueueOverrides::new()
+            ),
+            expected
         );
     }
 
