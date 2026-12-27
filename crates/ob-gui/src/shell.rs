@@ -7458,7 +7458,7 @@ impl Shell {
         let taken = self.right_fit(sizes, width).beside();
         let drawn = !self.overlay.is_panel()
             && self.controller.workspaces().focused().is_some_and(|ws| {
-                self.diff_column.shown(ws, crate::diff_column::Width::Wide) == Placement::Column
+                self.diff_column.shown(ws, Width::Wide) == Placement::Column
             });
         let column = sizes
             .with_split(self.diff_column.split, width - taken)
