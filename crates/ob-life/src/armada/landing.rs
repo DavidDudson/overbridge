@@ -27,11 +27,7 @@ enum Landing {
     Stranded,
 }
 
-fn git(
-    ctx: &Ctx<'_>,
-    bare: &Path,
-    args: &[&str],
-) -> Result<ob_spawn::Captured, Failure> {
+fn git(ctx: &Ctx<'_>, bare: &Path, args: &[&str]) -> Result<ob_spawn::Captured, Failure> {
     let mut command = Command::new("git");
 
     command.arg("-C").arg(bare).args(args);
@@ -100,14 +96,20 @@ fn trace(
 ) -> Result<Landing, Failure> {
     let mut routes = vec![from];
     let mut waiting = false;
+    let mut unfetched = None;
 
     for _ in 0..MAX_HOPS {
         let Some(at) = routes.pop() else {
             break;
         };
 
-        if at.base == default || on_default(ctx, bare, default, &at.commit)? {
+        if at.base == default {
             return Ok(Landing::Landed);
+        }
+        match on_default(ctx, bare, default, &at.commit) {
+            Ok(true) => return Ok(Landing::Landed),
+            Ok(false) => {}
+            Err(why) => unfetched = Some(why),
         }
         let repository = light_read::read(ctx, slug, (&[], std::slice::from_ref(&at.base)), false)
             .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
@@ -119,6 +121,10 @@ fn trace(
                 routes.push(carrier.merge);
             }
         }
+    }
+
+    if let Some(why) = unfetched {
+        return Err(why);
     }
 
     Ok(if waiting || !routes.is_empty() {

@@ -419,6 +419,7 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         ("rebased", "merged"),
         ("none", "stalled"),
         ("on-default", "merged"),
+        ("offline", "merged"),
         ("unfetched", "pr-open"),
     ] {
         let server = Server::start("armada-stranded");
@@ -445,6 +446,9 @@ fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<
         }
         let from = source.to_string_lossy().into_owned();
         git(&bare, &["fetch", "-q", &from, "child", "rebased"])?;
+        if carried == "offline" {
+            git(&bare, &["remote", "set-url", "origin", "/nowhere"])?;
+        }
         let oid = |name: &str| -> Res<String> {
             let found = Command::new("git")
                 .arg("-C")
