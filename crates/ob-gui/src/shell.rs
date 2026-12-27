@@ -9533,7 +9533,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn alt_g_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
+    fn alt_space_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
         let (shell, cx) = bare_shell(cx);
         let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
         let mut sidebar: serde_json::Value = serde_json::from_str(fixture).expect("the fixture");
@@ -9552,15 +9552,17 @@ mod tests {
                 .apply_sidebar(&sidebar.to_string())
                 .expect("a sidebar");
         });
-        let focused = |cx: &mut VisualTestContext| {
-            cx.simulate_keystrokes("alt-g");
+        let focused = |cx: &mut VisualTestContext, chord: &str| {
+            cx.simulate_keystrokes(chord);
             shell.read_with(cx, |shell, _| {
                 shell.controller.workspaces().focused().map(str::to_owned)
             })
         };
+        let before = focused(cx, "alt-g");
 
-        let got = [focused(cx), focused(cx)];
+        let got = [focused(cx, "alt-space"), focused(cx, "alt-space")];
 
+        assert_ne!(before, Some("early".to_owned()));
         assert_eq!(got, [Some("early".to_owned()), Some("late".to_owned())]);
     }
 

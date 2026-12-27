@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use crate::check_icon::check_icon;
 use crate::controls::clickable::Clickable as _;
+use crate::resource_icon::resource_label;
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
     SharedString, StatefulInteractiveElement as _, Styled, UniformListScrollHandle, Window, div,
@@ -29,6 +30,7 @@ fn cell(kind: Kind) -> gpui::Div {
     match kind {
         Kind::Text | Kind::Check => base.flex_1().min_w(px(f32::from(size::TABLE_TEXT))),
         Kind::Number => base.w(px(f32::from(size::TABLE_NUMBER))).flex_none(),
+        Kind::Resource(_) => base.w(px(f32::from(size::TABLE_RESOURCE))).flex_none(),
     }
 }
 
@@ -43,6 +45,7 @@ fn width(column: &Column) -> f32 {
     f32::from(match column.kind {
         Kind::Text | Kind::Check => size::TABLE_TEXT,
         Kind::Number => size::TABLE_NUMBER,
+        Kind::Resource(_) => size::TABLE_RESOURCE,
     })
 }
 
@@ -93,7 +96,11 @@ pub(crate) fn table(
                 .id(("table-column", at))
                 .clickable(theme)
                 .on_click(move |_, window, cx| on_column(at, window, cx))
-                .child(heading(*column, at, table))
+                .child(resource_label(
+                    column.kind.resource(),
+                    heading(*column, at, table),
+                    theme,
+                ))
         }));
     let columns = table.columns.clone();
     let fills = (paint(Token::Deck), paint(Token::Selected));
@@ -138,7 +145,7 @@ pub(crate) fn table(
                                         .text_ellipsis()
                                         .child(value.text.clone()),
                                 ),
-                            Kind::Text | Kind::Number => base
+                            Kind::Text | Kind::Number | Kind::Resource(_) => base
                                 .text_color(paint(value.token))
                                 .child(value.text.clone()),
                         }
