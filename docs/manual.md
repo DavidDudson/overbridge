@@ -440,7 +440,7 @@ An armada runs an epic or a set of tickets: a list of items and what each waits 
 
 Past some number of active workspaces, checks mostly wait in the queue and no more get done. overbridge learns that number for each repo on this machine from the last 7 days of checks: the ideal is the most workspaces at which a check waited under 10 s on average, and the max the most under 30 s. With too little history both are 8. `overbridge history --by capacity` shows the figures.
 
-A workspace is active when it ran or queued a check, or was created, in the last 30 minutes, and is not exited, iceboxed, admin or a review.
+A workspace is active while Claude or a subagent of it is working, or a check of it is queued or running; one just created or thawed also counts for 5 minutes until its first turn. An idle or stuck one, waiting on you or with only a background shell, does not count, and neither does an iceboxed, admin or review one.
 
 - Over the ideal, `start` and `new` warn, and armadas start and thaw nothing.
 - Over the max, an agent's `start` or `new` asks you for permission. Your own are never blocked.

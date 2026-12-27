@@ -2,7 +2,6 @@
 
 mod admin;
 mod agent_settings;
-mod agent_state;
 mod brief;
 mod claude_trust;
 mod file_links;
@@ -26,9 +25,6 @@ pub use admin::{admin_name, admin_prompt};
 pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
-};
-pub use agent_state::{
-    AgentDetail, agent_detail, agent_state, agent_state_path, at_rest, turn_over,
 };
 pub use brief::{
     Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, approvals_section, check_wake_from_root,
@@ -56,6 +52,9 @@ pub use local_work::{
     LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshots,
 };
 pub use ob_config::ConfigError;
+pub use ob_fs::liveness::{
+    AgentDetail, agent_detail, agent_state, agent_state_path, at_rest, turn_over,
+};
 pub use plugins::{
     BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
     bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,

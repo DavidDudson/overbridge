@@ -3,19 +3,18 @@
 //! `overbridge history --by capacity` writes `<meta>/capacity.json`; starting a workspace reads it here.
 
 use std::collections::{BTreeSet, HashSet};
-use std::fs::{self, File};
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde_json::{Map, Value};
 
+use crate::liveness::{agent_detail, agent_state_path};
+
 /// The limit while nothing is measured.
 const COLD_START: u64 = 8;
-/// A workspace is active while it ran a check, or was created, this recently.
-const RECENT_MS: u64 = 30 * 60_000;
-/// How much of a history file's end is searched for a recent check.
-const TAIL_BYTES: u64 = 256 * 1024;
+/// How long a workspace just created or thawed counts while its agent has not begun a turn.
+const STARTING_MS: u64 = 5 * 60_000;
 
 /// The root `max-workspaces` key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -105,41 +104,6 @@ fn epoch_ms(time: std::io::Result<std::time::SystemTime>) -> Option<u64> {
     u64::try_from(since.as_millis()).ok()
 }
 
-fn is_recent_check(line: &[u8], cutoff: u64) -> bool {
-    serde_json::from_slice::<Value>(line).is_ok_and(|record| {
-        record.get("kind").and_then(Value::as_str) == Some("check")
-            && record
-                .get("at")
-                .and_then(Value::as_u64)
-                .is_some_and(|at| at >= cutoff)
-    })
-}
-
-/// Whether the history file of a workspace holds a check at or after `cutoff`.
-fn checked_since(history: &Path, cutoff: u64) -> bool {
-    let Ok(mut file) = File::open(history) else {
-        return false;
-    };
-    let Ok(meta) = file.metadata() else {
-        return false;
-    };
-
-    if epoch_ms(meta.modified()).is_some_and(|at| at < cutoff) {
-        return false;
-    }
-    let mut tail = Vec::new();
-    let from = meta.len().saturating_sub(TAIL_BYTES);
-
-    if file.seek(SeekFrom::Start(from)).is_err()
-        || file.take(u64::MAX).read_to_end(&mut tail).is_err()
-    {
-        return false;
-    }
-
-    tail.split(|byte| *byte == b'\n')
-        .any(|line| is_recent_check(line, cutoff))
-}
-
 /// The workspaces with a check waiting or running.
 fn queued(meta: &Path) -> HashSet<String> {
     fs::read_dir(meta.join("check-queue"))
@@ -155,10 +119,12 @@ fn queued(meta: &Path) -> HashSet<String> {
         .collect()
 }
 
-/// The session ended.
-fn exited(meta: &Path, ws: &str) -> bool {
-    read_json(&meta.join("agent").join(format!("{ws}.json")))
-        .is_some_and(|record| record.get("state").and_then(Value::as_str) == Some("end"))
+/// The agent's last recorded word, however old.
+fn recorded(meta: &Path, ws: &str) -> Option<String> {
+    read_json(&agent_state_path(meta, ws))?
+        .get("state")?
+        .as_str()
+        .map(str::to_owned)
 }
 
 fn modified(path: &Path) -> Option<u64> {
@@ -180,22 +146,30 @@ pub fn mark_thawed(meta: &Path, ws: &str) -> std::io::Result<()> {
     fs::write(thaw_mark(meta, ws), [])
 }
 
-/// Thawed since `cutoff`, with no session ended after that.
-fn revived(meta: &Path, ws: &str, cutoff: u64) -> bool {
-    modified(&thaw_mark(meta, ws)).is_some_and(|thawed| {
-        let ended = exited(meta, ws)
-            && modified(&meta.join("agent").join(format!("{ws}.json")))
-                .is_some_and(|ended| ended > thawed);
+/// Created or thawed since `cutoff`, with its agent not yet past the start.
+fn starting(root: &Path, meta: &Path, ws: &str, cutoff: u64) -> bool {
+    let created = fs::metadata(root.join(ws))
+        .ok()
+        .and_then(|folder| epoch_ms(folder.created()));
+    let began = created
+        .max(modified(&thaw_mark(meta, ws)))
+        .filter(|at| *at >= cutoff);
 
-        thawed >= cutoff && !ended
+    began.is_some_and(|began| {
+        // a record older than the start is the previous session's
+        modified(&agent_state_path(meta, ws)).is_none_or(|at| at < began)
+            || matches!(recorded(meta, ws).as_deref(), Some("empty" | "idle"))
     })
 }
 
-/// The workspaces doing work now: not exited, iceboxed, being removed, admin or review, and with a check queued or
-/// run, or created or thawed, in the last 30 minutes.
+/// The workspaces working now; an idle or stuck one is not active.
+///
+/// One counts when it is not iceboxed, being removed, admin or review, and has Claude or a subagent working, a check
+/// queued or running, or was just created or thawed.
 #[must_use]
 pub fn active(root: &Path, meta: &Path, now_ms: u64) -> BTreeSet<String> {
-    let cutoff = now_ms.saturating_sub(RECENT_MS);
+    let cutoff = now_ms.saturating_sub(STARTING_MS);
+    let now = crate::f64_from_u64(now_ms);
     let state = read_json(&meta.join("state.json"));
     let queued = queued(meta);
 
@@ -211,21 +185,15 @@ pub fn active(root: &Path, meta: &Path, now_ms: u64) -> BTreeSet<String> {
                     .iter()
                     .any(|key| set(record, key))
             });
-            let created = || {
-                fs::metadata(root.join(ws))
-                    .ok()
-                    .and_then(|folder| epoch_ms(folder.created()))
-                    .is_some_and(|at| at >= cutoff)
+            // a background shell alone is not work, so no pid is probed
+            let busy = || {
+                agent_detail(meta, ws, now, &|_| false).is_some_and(|agent| {
+                    agent.state == "busy" || (agent.agents > 0 && agent.state != "end")
+                })
             };
+            let checking = || queued.contains(*ws) && recorded(meta, ws).as_deref() != Some("end");
 
-            let working = || {
-                !exited(meta, ws)
-                    && (queued.contains(*ws)
-                        || checked_since(&meta.join("history").join(format!("{ws}.jsonl")), cutoff)
-                        || created())
-            };
-
-            !skipped && (revived(meta, ws, cutoff) || working())
+            !skipped && (checking() || busy() || starting(root, meta, ws, cutoff))
         })
         .map(|(ws, _)| ws.clone())
         .collect()
@@ -254,61 +222,77 @@ mod tests {
     fn only_working_workspaces_are_active() {
         let dir = tempfile::tempdir().expect("tmp");
         let meta = dir.path().join(".overbridge");
-        // far past the folders' creation, so only checks and tickets make a workspace recent
+        // far past the folders' creation, so only a thaw makes a workspace recent
         let now = 4_000_000_000_000_u64;
-        let check = |at: u64| format!("{{\"kind\":\"check\",\"at\":{at}}}\n");
+        let age = |file: &str, at: u64| {
+            fs::File::options()
+                .write(true)
+                .open(meta.join(file))
+                .expect("open")
+                .set_modified(UNIX_EPOCH + Duration::from_millis(at))
+                .expect("mtime");
+        };
+        let agent = |ws: &str, state: &str, at: u64| {
+            let file = format!("agent/{ws}.json");
+
+            put(
+                &meta,
+                &file,
+                &json!({ "state": state, "at": at, "bg": [1] }).to_string(),
+            );
+            age(&file, at);
+        };
 
         put(
             &meta,
             "state.json",
             &json!({ "workspaces": {
-                "ran": {}, "queued": {}, "quiet": {}, "gone": {}, "iced": { "iceboxed": true },
-                "admin": { "admin": true }, "review": { "review": {} },
-                "thawed": {}, "left": {},
+                "busy": {}, "delegating": {}, "fanned": {}, "queued": {}, "asking": {}, "done": {}, "stale": {},
+                "gone": {}, "iced": { "iceboxed": true }, "admin": { "admin": true },
+                "review": { "review": {} }, "thawed": {}, "opened": {}, "left": {}, "unused": {},
             }})
             .to_string(),
         );
-        for ws in ["ran", "gone", "iced", "admin", "review"] {
-            put(&meta, &format!("history/{ws}.jsonl"), &check(now - 1_000));
+        for ws in ["busy", "iced", "admin", "review"] {
+            agent(ws, "busy", now - 1_000);
         }
-        put(&meta, "history/quiet.jsonl", &check(now - 3_600_000));
-        // written "now" by the injected clock, so the age of a file never hides its records
-        for ws in ["ran", "quiet", "gone", "iced", "admin", "review"] {
-            let file = fs::File::options()
-                .write(true)
-                .open(meta.join(format!("history/{ws}.jsonl")))
-                .expect("open");
-
-            file.set_modified(UNIX_EPOCH + Duration::from_millis(now))
-                .expect("mtime");
+        agent("delegating", "done", now - 1_000);
+        put(&meta, "agent/delegating.sub/a", "");
+        age("agent/delegating.sub/a", now - 1_000);
+        agent("fanned", "waiting", now - 1_000);
+        put(&meta, "agent/fanned.sub/a", "");
+        age("agent/fanned.sub/a", now - 1_000);
+        agent("queued", "done", now - 1_000);
+        agent("asking", "waiting", now - 1_000);
+        agent("done", "done", now - 1_000);
+        agent("stale", "busy", now - 3_600_000);
+        agent("gone", "end", now - 1_000);
+        for ws in ["queued", "gone"] {
+            put(
+                &meta,
+                &format!("check-queue/{ws}.json"),
+                &json!({ "ws": ws }).to_string(),
+            );
         }
-        put(&meta, "check-queue/a.json", r#"{"pid":1,"ws":"queued"}"#);
-        put(&meta, "agent/gone.json", r#"{"state":"end"}"#);
-        // one session ended before its thaw, the other after it
-        for ws in ["thawed", "left"] {
-            mark_thawed(&meta, ws).expect("mark");
-            put(&meta, &format!("agent/{ws}.json"), r#"{"state":"end"}"#);
-        }
-        for (path, at) in [
-            ("thawed/thawed", now - 1_000),
-            ("agent/thawed.json", now - 2_000),
-            ("thawed/left", now - 2_000),
-            ("agent/left.json", now - 1_000),
+        // thawed over an ended session, opened and not prompted, thawed then stopped, thawed long ago
+        for (ws, thawed) in [
+            ("thawed", now - 1_000),
+            ("opened", now - 2_000),
+            ("left", now - 2_000),
+            ("unused", now - 600_000),
         ] {
-            let file = fs::File::options()
-                .write(true)
-                .open(meta.join(path))
-                .expect("open");
-
-            file.set_modified(UNIX_EPOCH + Duration::from_millis(at))
-                .expect("mtime");
+            mark_thawed(&meta, ws).expect("mark");
+            age(&format!("thawed/{ws}"), thawed);
         }
+        agent("thawed", "end", now - 2_000);
+        agent("opened", "idle", now - 1_000);
+        agent("left", "done", now - 1_000);
 
         assert_eq!(
             active(dir.path(), &meta, now)
                 .into_iter()
                 .collect::<Vec<_>>(),
-            ["queued", "ran", "thawed"]
+            ["busy", "delegating", "fanned", "opened", "queued", "thawed"]
         );
     }
 
