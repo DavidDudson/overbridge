@@ -360,9 +360,9 @@ impl WorklistPane {
 
     /// Loops every ready ticket the list is narrowed to.
     pub fn loop_all(&mut self) {
-        let items = self
-            .narrowed()
-            .map_or_else(Vec::new, |list| work_picks::loop_items(&list));
+        let items = self.narrowed().map_or_else(Vec::new, |list| {
+            work_picks::loop_items(&list, &self.looping)
+        });
         if !items.is_empty() {
             self.call = Some(loop_start_call(&items, self.looping.at_once()));
         }

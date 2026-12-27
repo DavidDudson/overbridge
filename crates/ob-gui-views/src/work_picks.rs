@@ -1,4 +1,4 @@
-use ob_proto::gui::{Armada, ArmadaStatus, Armadas, WorkPrState, WorkRow, Worklist};
+use ob_proto::gui::{Armada, ArmadaItem, ArmadaStatus, Armadas, WorkPrState, WorkRow, Worklist};
 use ob_worklist::{row_priority, row_repos};
 
 use crate::lines::Span;
@@ -16,6 +16,8 @@ pub const MOST_AT_ONCE: u32 = 3;
 #[derive(Debug)]
 pub(crate) struct Looping {
     armada: Option<Armada>,
+    /// The keys an unfinished armada holds, which the loop cannot take.
+    taken: Vec<String>,
     at_once: u32,
 }
 
@@ -23,6 +25,7 @@ impl Default for Looping {
     fn default() -> Self {
         Self {
             armada: None,
+            taken: Vec::new(),
             at_once: 1,
         }
     }
@@ -34,12 +37,20 @@ impl Looping {
         let Ok(view) = serde_json::from_str::<Armadas>(body) else {
             return false;
         };
-        let found = view
+        let (loops, others): (Vec<_>, Vec<_>) = view
             .armadas
             .into_iter()
-            .find(|armada| armada.name == LOOP && armada.at_once.is_some());
-        let changed = found != self.armada;
+            .partition(|armada| armada.name == LOOP && armada.at_once.is_some());
+        let found = loops.into_iter().next();
+        let taken: Vec<String> = others
+            .into_iter()
+            .filter(|armada| !armada.items.iter().all(|item| landed(item.status)))
+            .flat_map(|armada| armada.items)
+            .map(|item| item.key)
+            .collect();
+        let changed = found != self.armada || taken != self.taken;
         self.armada = found;
+        self.taken = taken;
 
         changed
     }
@@ -52,20 +63,24 @@ impl Looping {
         self.at_once
     }
 
-    fn count(&self, status: ArmadaStatus) -> usize {
+    fn count(&self, wanted: impl Fn(&ArmadaItem) -> bool) -> usize {
         self.armada.as_ref().map_or(0, |armada| {
-            armada
-                .items
-                .iter()
-                .filter(|item| item.status == status)
-                .count()
+            armada.items.iter().filter(|item| wanted(item)).count()
         })
+    }
+
+    fn running(&self) -> usize {
+        self.count(|item| item.status == ArmadaStatus::Running && !item.waiting)
+    }
+
+    fn left(&self) -> usize {
+        self.count(|item| item.status == ArmadaStatus::Pending && !item.held)
     }
 
     /// Still starting what it lists, or finishing it.
     fn busy(&self) -> bool {
         self.armada.as_ref().is_some_and(|armada| !armada.paused)
-            && (self.count(ArmadaStatus::Running) > 0 || self.count(ArmadaStatus::Pending) > 0)
+            && (self.count(|item| item.status == ArmadaStatus::Running) > 0 || self.left() > 0)
     }
 
     fn state(&self, work: &WorkRow) -> Option<&'static str> {
@@ -76,27 +91,52 @@ impl Looping {
             .find(|item| item.id == work.id && row_repos(work).contains(&item.repo.as_str()))?;
 
         match item.status {
+            ArmadaStatus::Running if item.waiting => Some("Waiting on you"),
             ArmadaStatus::Running => Some("Agent working"),
+            ArmadaStatus::Pending if item.held => Some("Blocked"),
             ArmadaStatus::Pending if !armada.paused => Some("Up next"),
+            ArmadaStatus::Stalled => Some("Stalled"),
             ArmadaStatus::Pending
             | ArmadaStatus::PrOpen
             | ArmadaStatus::Merged
             | ArmadaStatus::Dropped
-            | ArmadaStatus::Stalled
             | ArmadaStatus::Unknown => None,
         }
     }
 
     /// What the heading says while the loop holds something.
     fn summary(&self) -> Option<String> {
-        let running = self.count(ArmadaStatus::Running);
-        let left = self.count(ArmadaStatus::Pending);
+        let (running, left) = (self.running(), self.left());
+        let stuck = [
+            (
+                self.count(|item| item.status == ArmadaStatus::Running && item.waiting),
+                "waiting on you",
+            ),
+            (
+                self.count(|item| item.status == ArmadaStatus::Pending && item.held),
+                "blocked",
+            ),
+            (
+                self.count(|item| item.status == ArmadaStatus::Stalled),
+                "stalled",
+            ),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, what)| format!(" {count} {what}."))
+        .collect::<Vec<_>>()
+        .concat();
 
         if self.busy() {
-            return Some(format!("Looping. {running} running, {left} to go."));
+            return Some(format!("Looping. {running} running, {left} to go.{stuck}"));
         }
-        (running > 0).then(|| format!("{running} running, {left} left to pick up."))
+        (running > 0 || !stuck.is_empty())
+            .then(|| format!("{running} running, {left} left to pick up.{stuck}"))
     }
+}
+
+const fn landed(status: ArmadaStatus) -> bool {
+    matches!(status, ArmadaStatus::Merged | ArmadaStatus::Dropped)
 }
 
 /// What the heading offers.
@@ -152,13 +192,14 @@ fn ready_rows(list: &Worklist) -> Vec<(&[String], &WorkRow)> {
 }
 
 /// The ready tickets the loop can take, best first: one of several repos is left to the user.
-pub(crate) fn loop_items(list: &Worklist) -> Vec<String> {
+pub(crate) fn loop_items(list: &Worklist, looping: &Looping) -> Vec<String> {
     ready_rows(list)
         .into_iter()
         .filter_map(|(_, work)| match row_repos(work).as_slice() {
             [repo] => Some(format!("{repo}#{}", work.id)),
             _ => None,
         })
+        .filter(|key| !looping.taken.contains(key))
         .collect()
 }
 
@@ -174,7 +215,7 @@ pub(crate) fn picks(list: &Worklist, starts: &Starts, looping: &Looping) -> Opti
             format!("{count} tickets have nothing in the way. Highest priority first.")
         }
     };
-    let control = match (busy, loop_items(list).len()) {
+    let control = match (busy, loop_items(list, looping).len()) {
         (true, _) => LoopControl::Stop,
         (false, 0) => LoopControl::None,
         (false, all) => LoopControl::Start {
@@ -393,12 +434,51 @@ mod tests {
     }
 
     #[test]
+    fn says_which_loop_tickets_are_stuck_and_skips_another_armadas() {
+        let list = list(&[row(1, 1), row(2, 2), row(3, 3), row(4, 4)]);
+        let item = |id: &str, status: &str, extra: &str| {
+            let mut item = json!({ "key": format!("app#{id}"), "repo": "app", "id": id, "title": "", "status": status });
+            item[extra] = json!(true);
+            item
+        };
+        let mut looping = Looping::default();
+        looping.apply(
+            &json!({ "armadas": [
+                { "name": "loop", "mode": "pr", "paused": false, "atOnce": 1, "items": [
+                    item("1", "running", "waiting"),
+                    item("2", "pending", "held"),
+                    item("3", "stalled", "frozen"),
+                ] },
+                { "name": "night", "mode": "pr", "paused": false, "items": [item("4", "pending", "x")] },
+            ] })
+            .to_string(),
+        );
+
+        let found = picks(&list, &Starts::default(), &looping).expect("picks");
+
+        let states: Vec<_> = found.picks.iter().map(|pick| pick.state).collect();
+        assert_eq!(
+            (found.summary.as_str(), states, loop_items(&list, &looping)),
+            (
+                "Looping. 0 running, 0 to go. 1 waiting on you. 1 blocked. 1 stalled.",
+                vec![
+                    Some("Waiting on you"),
+                    Some("Blocked"),
+                    Some("Stalled"),
+                    None
+                ],
+                vec!["app#1".to_owned(), "app#2".to_owned(), "app#3".to_owned()]
+            )
+        );
+    }
+
+    #[test]
     fn loops_ready_tickets_of_one_repo_best_first() {
         let mut two = row(3, 3);
         two["repos"] = json!(["app", "api"]);
         let list = list(&[row(2, 2), row(1, 1), two]);
 
-        assert_eq!(loop_items(&list), ["app#1", "app#2"]);
+        assert_eq!(loop_items(&list, &Looping::default()), ["app#1", "app#2"]);
     }
 
     #[rstest]
