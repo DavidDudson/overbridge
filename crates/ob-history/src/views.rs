@@ -22,7 +22,7 @@ use crate::report::{
 };
 use crate::store::{Files, Logs};
 use crate::{
-    asks, blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, spend,
+    asks, blocked, cache, context_view, faults, flaky, jobs, pr_view, queue, review_report, spend,
     usage_view, work_type,
 };
 use crate::{
@@ -32,18 +32,18 @@ use crate::{
 pub use crate::error::USAGE;
 
 /// Every accepted `--by`.
-const VIEWS: [&str; 31] = [
+const VIEWS: [&str; 32] = [
     "repo", "commands", "total", "type", "prs", "skills", "queue", "usage", "machine", "denials",
     "errors", "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "gh", "context",
     "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "asks",
-    "capacity", "",
+    "capacity", "flaky", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
-const PORTED: [&str; 22] = [
+const PORTED: [&str; 23] = [
     "repo", "commands", "total", "type", "hooks", "lsp", "calls", "cache", "blocked", "context",
     "jobs", "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine", "asks",
-    "gh", "capacity",
+    "gh", "capacity", "flaky",
 ];
 
 /// The usage gap when no deps file says otherwise.
@@ -656,6 +656,23 @@ fn by_records(
     out
 }
 
+/// `--by flaky`: it reads the whole history, since a run is a rerun by what came before the window.
+fn by_flaky(opts: &Options, env: &Env<'_>, since: f64) -> Result<Printed, HistoryError> {
+    let all = read(env, opts.ws.as_deref(), 0.0)?;
+    let rows = flaky::rows(&all, since);
+    let mut out = Printed::default();
+
+    if opts.json {
+        out.out = format!("{}\n", pretty(&flaky::to_json(&rows)));
+    } else if rows.is_empty() {
+        out.out.push_str("no reruns or flaky checks\n");
+    } else {
+        lines(&mut out.out, &flaky::lines(&rows));
+    }
+
+    Ok(out)
+}
+
 /// `--by capacity`: how many workspaces each repo runs well. It always reads every workspace, and saves what it shows.
 fn by_capacity(opts: &Options, env: &Env<'_>) -> Result<Printed, HistoryError> {
     let all = read(env, None, env.now - capacity::HISTORY_MS)?;
@@ -850,6 +867,9 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
     }
     if by == Some("capacity") {
         return Ok(Ran::Printed(by_capacity(opts, env)?));
+    }
+    if by == Some("flaky") {
+        return Ok(Ran::Printed(by_flaky(opts, env, since)?));
     }
     let all = read(env, opts.ws.as_deref(), since)?;
     if by == Some("prs") {

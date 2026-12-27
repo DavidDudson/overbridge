@@ -265,6 +265,8 @@ pub struct Check {
     pub reason: Option<Box<str>>,
     #[serde(rename = "failedTests")]
     pub failed_tests: Option<u32>,
+    pub tree: Option<String>,
+    pub dir: Option<String>,
     pub mode: Option<String>,
     pub detached: Option<bool>,
 }
