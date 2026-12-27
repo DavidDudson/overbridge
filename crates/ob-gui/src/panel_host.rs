@@ -267,11 +267,12 @@ fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
 
 fn panel_header(shell: &Shell, open: &Open, mode: Mode, cx: &Context<'_, Shell>) -> Div {
     let picker = panel_pick(cx);
-    let layout = layout_switch::control("diff-panel-layout", mode, &shell.theme).on_select(
-        move |index, window, cx| {
-            if let Some(pick) = layout_switch::picked(index) {
-                picker(pick, window, cx);
-            }
+    let layout = layout_switch::control(
+        "diff-panel-layout",
+        mode,
+        &shell.theme,
+        move |pick, window, cx| {
+            picker(pick, window, cx);
         },
     );
     let left = shell.over.peek.state.left(Instant::now());

@@ -14,7 +14,7 @@ use gpui::{
     ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
     IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
     ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    UniformListScrollHandle, WeakEntity, Window, canvas, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -150,6 +150,21 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Column => 2 * DIFF_HEADER,
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
+}
+/// Records the parent's drawn height and draws again when it changed.
+fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
+    let height = Rc::clone(height);
+    canvas(
+        move |bounds, window, _| {
+            let now = f32::from(bounds.size.height);
+            if height.replace(now).to_bits() != now.to_bits() {
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full()
 }
 #[path = "armada_host.rs"]
 mod armada_host;
@@ -4348,16 +4363,12 @@ impl Shell {
                 });
         let shell = cx.weak_entity();
         let name = workspace.to_owned();
-        let layout_switch = layout_switch::control("diff-layout", mode, &self.theme).on_select(
-            move |index, window, cx| {
-                let Some(pick) = layout_switch::picked(index) else {
-                    return;
-                };
+        let layout_switch =
+            layout_switch::control("diff-layout", mode, &self.theme, move |pick, window, cx| {
                 shell
                     .update(cx, |shell, cx| shell.pick_in_diff(&name, pick, window, cx))
                     .unwrap_or_default();
-            },
-        );
+            });
         let context = context.map(|label| self.context_button(workspace, label, cx));
         let height = header_height(self.placement(workspace));
         let header = div()
@@ -4368,6 +4379,8 @@ impl Shell {
             .items_center()
             .gap(px(f32::from(space::S8)))
             .min_h(px(f32::from(height)))
+            .relative()
+            .child(measure_height(&self.diff_column.header_px))
             .px(px(f32::from(space::S8)))
             .child(switch)
             .child(view_switch)
@@ -6073,7 +6086,10 @@ impl Shell {
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
-                    .saturating_sub(u32::from(header_height(shown)))
+                    .saturating_sub(
+                        u32::from(header_height(shown))
+                            .max(u32::from(px(self.diff_column.header_px.get()))),
+                    )
                     .saturating_sub(u32::from(px(above))),
             });
         }

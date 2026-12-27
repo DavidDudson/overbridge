@@ -1,4 +1,6 @@
+use std::cell::Cell;
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use crate::layout::{Shows, Split};
 use crate::layout_file::{DiffLayout, Saved};
@@ -32,6 +34,8 @@ pub(crate) struct DiffColumn {
     pub(crate) split: Split,
     saved: Split,
     pub(crate) header: HeaderRoom,
+    /// The diff header's drawn height, which grows when it wraps.
+    pub(crate) header_px: Rc<Cell<f32>>,
     pub(crate) sides: Sides,
     /// The layout picked for every diff pane.
     pub(crate) diff_layout: Option<DiffLayout>,

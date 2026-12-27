@@ -386,11 +386,11 @@ fn review_diff_area(
             }))
     });
     let picker = cx.weak_entity();
-    let layout_switch = layout_switch::control("review-diff-layout", mode, &this.theme).on_select(
-        move |index, window, cx| {
-            let Some(pick) = layout_switch::picked(index) else {
-                return;
-            };
+    let layout_switch = layout_switch::control(
+        "review-diff-layout",
+        mode,
+        &this.theme,
+        move |pick, window, cx| {
             picker
                 .update(cx, |shell, cx| {
                     pick_in_review_diff(shell, pick, window, cx);
