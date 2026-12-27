@@ -1,6 +1,6 @@
 //! The item list of one repo's diff: reads both sides of each file `ob-items` knows and maps what it says to the wire.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use ob_action::Git;
@@ -9,7 +9,7 @@ use ob_items::{Change, Edit, FileText, Item, Kind, Language, Status};
 use ob_proto::gui::{DiffNotes, FileNote, ItemNote, ItemSpan, ItemStatus, SourceNote};
 use ob_units::Bytes;
 
-/// Over this many files of a known language, no lists: each side is one `git` read.
+/// Over this many files of a known language, no lists.
 const MAX_FILES: usize = 100;
 
 /// The two blob ids of an `index` line; absent for a side the file lacks.
@@ -26,13 +26,60 @@ type Sides = (Option<String>, Option<String>);
 const MAX_SOURCE: usize = 1024 * 1024;
 
 /// Fills the item lists, hunk names and new-side texts of `notes`, which were read from `diff` in the worktree `dir`.
-pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &impl Git) {
+/// False when the blobs could not be read, so the notes lack what a later read would fill.
+pub(crate) fn add_items(dir: &Path, diff: &str, notes: &mut DiffNotes, git: &impl Git) -> bool {
     let Ok(files) = ob_diff::parse_diff(diff) else {
-        return;
+        return true;
     };
     let blobs = blobs_of(diff);
-    let room = fill_items(dir, &files, &blobs, &mut notes.files, git);
-    fill_text((dir, git), &files, &blobs, &mut notes.files, room);
+    let ids = wanted(&files, &blobs);
+    let read = git.blobs(dir, &ids);
+    let whole = read.is_ok();
+    // A failed batch is read one blob at a time, so one bad object costs only its own file.
+    let texts = read.unwrap_or_else(|_| {
+        let one = |id: &&str| git.run(dir, &["cat-file", "blob", id], "").ok();
+        ids.iter().map(one).collect()
+    });
+    let held: Held<'_> = ids
+        .iter()
+        .zip(texts)
+        .filter_map(|(id, text)| Some((*id, text?)))
+        .collect();
+    let room = fill_items(dir, &files, &blobs, &mut notes.files, &held);
+    fill_text((dir, &held), &files, &blobs, &mut notes.files, room);
+    whole
+}
+
+/// The text of each blob the lists and the texts read.
+type Held<'a> = HashMap<&'a str, String>;
+
+fn listed(files: &[FileDiff]) -> bool {
+    let known = files.iter().filter(|file| language_of(file).is_some());
+    known.count() <= MAX_FILES
+}
+
+fn colourable(file: &FileDiff) -> bool {
+    matches!(file.status, FileStatus::Modified | FileStatus::Renamed)
+        && !file.hunks.is_empty()
+        && Grammar::for_path(&file.path).is_some()
+}
+
+/// Every id read below, asked of git at once.
+fn wanted<'a>(files: &[FileDiff], blobs: &'a [Blobs]) -> Vec<&'a str> {
+    let items = files
+        .iter()
+        .zip(blobs)
+        .filter(|(file, _)| listed(files) && language_of(file).is_some())
+        .flat_map(|(_, blobs)| [blobs.old.as_deref(), blobs.new.as_deref()]);
+    // Twice the cap: a file the lists gave a source is skipped when the texts are filled.
+    let texts = files
+        .iter()
+        .zip(blobs)
+        .filter(|(file, _)| colourable(file))
+        .take(MAX_FILES.saturating_mul(2))
+        .map(|(_, blobs)| blobs.new.as_deref());
+    let ids: BTreeSet<&str> = items.chain(texts).flatten().collect();
+    ids.into_iter().collect()
 }
 
 /// The room left of [`MAX_SOURCE`].
@@ -41,10 +88,9 @@ fn fill_items(
     files: &[FileDiff],
     blobs: &[Blobs],
     notes: &mut [FileNote],
-    git: &impl Git,
+    held: &Held<'_>,
 ) -> usize {
-    let known = files.iter().filter(|file| language_of(file).is_some());
-    if known.count() > MAX_FILES {
+    if !listed(files) {
         return MAX_SOURCE;
     }
     let texts: Vec<Sides> = files
@@ -54,25 +100,25 @@ fn fill_items(
             if language_of(file).is_none() {
                 return (None, None);
             }
-            let old = blobs.old.as_deref().and_then(|id| blob(dir, id, git));
-            (old, new_side(dir, file, blobs, git))
+            let old = blobs.old.as_deref().and_then(|id| held.get(id).cloned());
+            (old, new_side(dir, file, blobs, held))
         })
         .collect();
     fill(files, &texts, notes)
 }
 
 /// A worktree diff names a blob git has not stored: the file itself is that side.
-fn new_side(dir: &Path, file: &FileDiff, blobs: &Blobs, git: &impl Git) -> Option<String> {
+fn new_side(dir: &Path, file: &FileDiff, blobs: &Blobs, held: &Held<'_>) -> Option<String> {
     blobs
         .new
         .as_deref()
-        .and_then(|id| blob(dir, id, git).or_else(|| worktree(dir, &file.path)))
+        .and_then(|id| held.get(id).cloned().or_else(|| worktree(dir, &file.path)))
 }
 
 /// The new side of each other file the GUI colours. An added file is whole in its diff, and a removed line draws no
 /// syntax colour, so neither side of those is sent.
 fn fill_text(
-    (dir, git): (&Path, &impl Git),
+    (dir, held): (&Path, &Held<'_>),
     files: &[FileDiff],
     blobs: &[Blobs],
     notes: &mut [FileNote],
@@ -83,15 +129,11 @@ fn fill_text(
         .zip(blobs)
         .zip(notes)
         .filter(|((file, _), note)| {
-            matches!(file.status, FileStatus::Modified | FileStatus::Renamed)
-                && !file.hunks.is_empty()
-                && note.source.is_none()
-                && note.path == file.path
-                && Grammar::for_path(&file.path).is_some()
+            colourable(file) && note.source.is_none() && note.path == file.path
         })
         .take(MAX_FILES)
         .fold(room, |room, ((file, blobs), note)| {
-            let Some(text) = new_side(dir, file, blobs, git)
+            let Some(text) = new_side(dir, file, blobs, held)
                 .filter(|text| text.len() <= room.min(MAX_WHOLE_BYTES))
             else {
                 return room;
@@ -103,10 +145,6 @@ fn fill_text(
 
 fn language_of(file: &FileDiff) -> Option<Language> {
     Language::for_path(&file.path)
-}
-
-fn blob(dir: &Path, id: &str, git: &impl Git) -> Option<String> {
-    git.run(dir, &["cat-file", "blob", id], "").ok()
 }
 
 /// Not through a link, which could name a file outside the repo.
@@ -181,7 +219,17 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
             continue;
         }
         note.items = list.iter().filter_map(item_note).collect();
-        note.source = text.new.and_then(|new| source_note(file, new, room));
+        // The same outline fills the source and names the hunks on the new side.
+        let new_items = text
+            .new
+            .and_then(|new| ob_items::outline(language_of(file)?, new, limit));
+        note.source = new_items
+            .as_deref()
+            .zip(text.new)
+            .and_then(|(items, new)| source_note(file, new, items, room));
+        if let Some(items) = new_items {
+            outlines.insert((*at, false), items);
+        }
         room = room.saturating_sub(
             note.source
                 .as_ref()
@@ -209,11 +257,10 @@ fn fill(files: &[FileDiff], texts: &[Sides], notes: &mut [FileNote]) -> usize {
 }
 
 /// Only for a file both sides have: an added or removed one is whole in its diff.
-fn source_note(file: &FileDiff, new: &str, room: usize) -> Option<SourceNote> {
+fn source_note(file: &FileDiff, new: &str, items: &[Item], room: usize) -> Option<SourceNote> {
     if !matches!(file.status, FileStatus::Modified | FileStatus::Renamed) || new.len() > room {
         return None;
     }
-    let items = ob_items::outline(language_of(file)?, new, ob_items::default_limit())?;
     Some(SourceNote {
         lines: new.lines().map(str::to_owned).collect(),
         items: items.iter().map(item_span).collect(),
@@ -310,6 +357,43 @@ mod tests {
                 .map(|(_, text)| (*text).to_owned())
                 .ok_or_else(|| Failure::new("no blob"))
         }
+    }
+
+    /// One whose batch read fails, leaving the blob-by-blob reads.
+    struct NoBatch(Blobbed);
+
+    impl Git for NoBatch {
+        fn run(&self, dir: &Path, args: &[&str], input: &str) -> Result<String, Failure> {
+            self.0.run(dir, args, input)
+        }
+
+        fn blobs(&self, _dir: &Path, _ids: &[&str]) -> Result<Vec<Option<String>>, Failure> {
+            Err(Failure::new("batch failed"))
+        }
+    }
+
+    #[test]
+    fn a_failed_batch_still_reads_each_blob_and_counts_as_a_part_read() {
+        let diff = "diff --git a/a.toml b/a.toml
+index 1111111..2222222 100644
+--- a/a.toml
++++ b/a.toml
+@@ -1 +1 @@
+-a = 1
++a = 2
+";
+        let dir = tempfile::tempdir().expect("dir");
+        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+
+        let whole = add_items(
+            dir.path(),
+            diff,
+            &mut notes,
+            &NoBatch(Blobbed(&[("2222222", "a = 2\n")])),
+        );
+
+        let text = notes.files.first().map(|file| file.text.clone());
+        assert_eq!((whole, text), (false, Some(vec!["a = 2".to_owned()])));
     }
 
     /// A file's entries and the name of each of its hunks.
