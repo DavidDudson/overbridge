@@ -79,6 +79,9 @@ impl RecentCheck {
                 failed_tests: None,
                 tree: None,
                 dir: None,
+                tool: None,
+                targets: None,
+                counts: None,
                 extra: serde_json::Map::new(),
             },
         }
