@@ -10,7 +10,8 @@ use ob_gui_api::{
     metrics::{size, space, text},
 };
 use ob_gui_views::{
-    FINDINGS, GROUPS, LimitRow, PerfPane, PerfView, PerfWindow, SessionsBy, Toolbar, chip_label,
+    FINDINGS, GROUPS, LimitRow, Opens, PerfPane, PerfView, PerfWindow, SessionsBy, Toolbar,
+    chip_label,
 };
 use ob_proto::gui::perf::PerfChip;
 
@@ -30,6 +31,7 @@ const FOOTER_SHARE: f32 = 0.4;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Pick {
     View(PerfView),
+    Open(Opens),
     Window(PerfWindow),
     Reload,
     ToggleAll,
@@ -48,6 +50,7 @@ impl Pick {
     pub(crate) fn apply(&self, pane: &mut PerfPane) {
         match self {
             Self::View(view) => pane.show(*view),
+            Self::Open(opens) => pane.open(*opens),
             Self::Window(window) => pane.set_window(*window),
             Self::Reload => pane.reload(),
             Self::ToggleAll => pane.toggle_all(),
@@ -390,7 +393,7 @@ pub(crate) fn screen(
                 pane.section(),
                 theme,
                 &scrolls.rows,
-                move |view, window, cx| open(Pick::View(view), window, cx),
+                move |opens, window, cx| open(Pick::Open(opens), window, cx),
             )
         });
 

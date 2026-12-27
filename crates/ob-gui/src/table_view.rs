@@ -5,8 +5,8 @@ use crate::controls::clickable::Clickable as _;
 use crate::resource_icon::resource_label;
 use gpui::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled, UniformListScrollHandle, Window, div,
-    point, px, rgb, uniform_list,
+    ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled, UniformListScrollHandle,
+    Window, div, point, px, rgb, uniform_list,
 };
 use ob_gui_api::{
     Theme, Token,
@@ -41,6 +41,14 @@ pub(crate) struct Scrolls {
     pub(crate) columns: ScrollHandle,
 }
 
+impl Scrolls {
+    pub(crate) fn rewind(&self) {
+        self.list.scroll_to_item(0, ScrollStrategy::Top);
+        self.columns
+            .set_offset(point(px(0.0), self.columns.offset().y));
+    }
+}
+
 fn width(column: &Column) -> f32 {
     f32::from(match column.kind {
         Kind::Text | Kind::Check => size::TABLE_TEXT,
@@ -56,6 +64,10 @@ fn min_width(columns: &[Column]) -> f32 {
 fn pan_to(columns: &[Column], at: usize, panned: f32, viewport: f32) -> f32 {
     let left: f32 = columns.iter().take(at).map(width).sum();
     let right = left + columns.get(at).map_or(0.0, width);
+
+    if viewport <= 0.0 {
+        return panned;
+    }
 
     panned.max(right - viewport).min(left)
 }
@@ -231,5 +243,15 @@ mod tests {
             .map(|(at, panned)| pan_to(&columns, at, panned, 300.0));
 
         assert_eq!(panned, [132.0, 144.0, 50.0]);
+    }
+
+    #[test]
+    fn a_table_not_yet_laid_out_is_not_panned() {
+        let number = Column {
+            title: "",
+            kind: Kind::Number,
+        };
+
+        assert_eq!(pan_to(&[number; 3], 2, 0.0, 0.0), 0.0);
     }
 }
