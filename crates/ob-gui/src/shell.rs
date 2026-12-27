@@ -9,10 +9,10 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::checks_view::{self, ChecksPick};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
-    Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent, ListAlignment, ListOffset,
-    ListState as VirtualList, Render, ScrollHandle, ScrollStrategy, SharedString, Stateful,
-    Subscription, Task, UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px,
-    relative, rgb,
+    DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent,
+    ListAlignment, ListOffset, ListState as VirtualList, Render, ScrollHandle, ScrollStrategy,
+    SharedString, Stateful, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
+    deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -72,10 +72,12 @@ use crate::indicators;
 use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
+use crate::layout::Split;
 use crate::layout::{
     Layout, diff_files, drawer_budget, drawer_height, layout, review_list, running_panel,
     top_beside_drawer,
 };
+use crate::layout_file;
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::matches_panel::matches_panel;
@@ -355,6 +357,9 @@ impl Fold {
     }
 }
 
+/// What a drag of the main split's divider carries.
+struct SplitDrag;
+
 /// The panel under the context header. It folds on every workspace at once.
 struct ContextPanel {
     /// The ticket filter; its text follows the pane's.
@@ -549,11 +554,11 @@ impl Shell {
             composers: HashMap::new(),
             diffs: capped_diffs(&root, &launch.theme, daemon.clone(), section.pane_cap),
             actions: Actions::new(root.clone(), daemon.clone()),
+            diff_column: DiffColumn::new(layout_file::load(&root)),
             root,
             daemon,
             tabs: Tabs::default(),
             tab_actions,
-            diff_column: DiffColumn::default(),
             more: MoreMenu::default(),
             picker: PickerMenu::default(),
             top_menu: None,
@@ -4801,15 +4806,78 @@ impl Shell {
             return Some(pane);
         }
         let column = self.column_pane(&workspace, cx);
-
+        let handle = self.split_handle(cx);
         Some(
             div()
+                .id("split")
                 .size_full()
                 .flex()
+                .relative()
+                .on_drag_move(
+                    cx.listener(|shell, moved: &DragMoveEvent<SplitDrag>, _, cx| {
+                        let right = f32::from(moved.bounds.right());
+                        let pointer = f32::from(moved.event.position.x);
+                        let main = f32::from(moved.bounds.size.width);
+                        shell.diff_column.split = Split::dragged(right - pointer, main);
+                        shell.diff_column.dragging = true;
+                        cx.notify();
+                    }),
+                )
                 .child(div().flex_1().min_w_0().child(pane))
                 .child(column)
+                .child(handle)
                 .into_any_element(),
         )
+    }
+
+    /// Lies over the column's left border, so it takes no width.
+    fn split_handle(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        let half = f32::from(size::SPLIT_HANDLE) / 2.0;
+        let line = div()
+            .absolute()
+            .left(px(half - 1.0))
+            .h_full()
+            .w(px(2.0))
+            .bg(rgb(self.theme.color(Token::Focus).hex()));
+
+        div()
+            .id("split-handle")
+            .debug_selector(|| "split-handle".to_owned())
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right(px(self.diff_column.px - half))
+            .w(px(f32::from(size::SPLIT_HANDLE)))
+            .cursor_col_resize()
+            .occlude()
+            .on_drag(SplitDrag, |_, _, _, cx| cx.new(|_| Empty))
+            .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
+                if click.click_count() == 2 {
+                    shell.diff_column.split = Split::default();
+                    shell.save_split(cx);
+                    cx.notify();
+                }
+            }))
+            .children(self.diff_column.dragging.then_some(line))
+    }
+
+    /// The divider can leave the window mid-drag, so the release is read from the drag itself.
+    fn end_split_drag(&mut self, cx: &Context<'_, Self>) {
+        if self.diff_column.dragging && !cx.has_active_drag() {
+            self.diff_column.dragging = false;
+            self.save_split(cx);
+        }
+    }
+
+    /// A stub window never writes the real layout.
+    fn save_split(&self, cx: &Context<'_, Self>) {
+        if self.stub.is_some() {
+            return;
+        }
+        let (root, split) = (self.root.clone(), self.diff_column.split);
+        cx.background_executor()
+            .spawn(async move { layout_file::save(&root, split) })
+            .detach();
     }
 
     fn column_pane(&mut self, workspace: &str, cx: &Context<'_, Self>) -> AnyElement {
@@ -6583,7 +6651,10 @@ impl Shell {
         let sizes = self.fit_top(sizes);
         let sizes = self.fit_drawer(sizes, f32::from(viewport.height));
         let above = self.above_pane(sizes, f32::from(viewport.height), cap);
-        self.diff_column.fit(sizes.diff);
+        self.end_split_drag(cx);
+        let split = self.diff_column.split;
+        self.diff_column
+            .fit(sizes.with_split(split, f32::from(viewport.width)).diff);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
@@ -7494,7 +7565,7 @@ fn request_presses(shell: WeakEntity<Shell>) -> requests_view::OnPress {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{TestAppContext, VisualTestContext};
+    use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
     use ob_gui_api::Workspaces;
     use pretty_assertions::assert_eq;
 
@@ -8022,6 +8093,7 @@ mod tests {
         // A shown workspace attaches its terminal, which must never reach this machine's sessions.
         shell.update(cx, |shell, _| {
             shell.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
+            shell.diff_column.split = Split::default();
         });
         (shell, cx)
     }
@@ -8071,12 +8143,12 @@ mod tests {
         let full = cx.debug_bounds("card-work").expect("a card");
         cx.simulate_mouse_down(
             full.center(),
-            gpui::MouseButton::Right,
+            MouseButton::Right,
             gpui::Modifiers::default(),
         );
         cx.simulate_mouse_up(
             full.center(),
-            gpui::MouseButton::Right,
+            MouseButton::Right,
             gpui::Modifiers::default(),
         );
         cx.run_until_parked();
@@ -8423,6 +8495,81 @@ mod tests {
         });
 
         assert!(attached);
+    }
+
+    #[gpui::test]
+    fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(
+        cx: &mut TestAppContext,
+    ) {
+        const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let (shell, cx) = bare_shell(cx);
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        shell.update(cx, |shell, cx| {
+            shell.root = root.path().to_path_buf();
+            shell.diff_column.split = Split::default();
+            shell.take_sidebar(SIDEBAR, cx).expect("reads");
+            shell.controller.open_workspace("ws1");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let width = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.diff_column.px)
+        };
+        let drag_to = |cx: &mut VisualTestContext, left: f32| {
+            let from = cx.debug_bounds("split-handle").expect("a handle").center();
+            let to = gpui::point(px(left), from.y);
+            let held = Some(MouseButton::Left);
+            cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+            cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+            cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+            cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+        };
+
+        let before = width(cx);
+        drag_to(cx, 1000.0);
+        let dragged = width(cx);
+        let saved = layout_file::load(root.path()) != Split::default();
+        drag_to(cx, 1599.0);
+        let narrowest = width(cx);
+        let handle = cx.debug_bounds("split-handle").expect("a handle").center();
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: handle,
+            button: MouseButton::Left,
+            click_count: 2,
+            ..Default::default()
+        });
+        cx.simulate_event(MouseUpEvent {
+            position: handle,
+            button: MouseButton::Left,
+            click_count: 2,
+            ..Default::default()
+        });
+        let reset = width(cx);
+        let from = cx.debug_bounds("split-handle").expect("a handle").center();
+        let to = gpui::point(px(1000.0), from.y);
+        cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+        cx.simulate_resize(gpui::size(px(900.0), px(900.0)));
+        cx.run_until_parked();
+        cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+        cx.run_until_parked();
+        let saved_without_split = layout_file::load(root.path()) != Split::default();
+
+        assert_eq!(
+            (
+                before,
+                dragged,
+                saved,
+                narrowest,
+                reset,
+                saved_without_split
+            ),
+            (432.0, 600.0, true, 320.0, 432.0, true)
+        );
     }
 
     #[gpui::test]
@@ -8929,7 +9076,7 @@ mod tests {
             click_count: 2,
             ..Default::default()
         });
-        cx.simulate_event(gpui::MouseUpEvent {
+        cx.simulate_event(MouseUpEvent {
             position: once,
             click_count: 2,
             ..Default::default()

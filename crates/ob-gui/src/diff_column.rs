@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+use crate::layout::Split;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Width {
     Wide,
@@ -17,6 +19,9 @@ pub(crate) enum Placement {
 pub(crate) struct DiffColumn {
     narrow: bool,
     pub(crate) px: f32,
+    pub(crate) split: Split,
+    /// A drag of the divider is not yet saved.
+    pub(crate) dragging: bool,
     pub(crate) read: Option<String>,
     agent_seen: Option<String>,
     task: Option<gpui::Task<()>>,
@@ -28,6 +33,13 @@ pub(crate) struct DiffColumn {
 }
 
 impl DiffColumn {
+    pub(crate) fn new(split: Split) -> Self {
+        Self {
+            split,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn fit(&mut self, column: Option<f32>) {
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();

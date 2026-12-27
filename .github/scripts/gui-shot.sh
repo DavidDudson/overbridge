@@ -57,6 +57,8 @@ chmod 700 "$work"
 unset WAYLAND_DISPLAY DISPLAY
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
+# A root of its own, so a saved layout or a real session never reaches the picture.
+export OVERBRIDGE_ROOT="${GUI_SHOT_ROOT:-$work}"
 export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn # the font check reads warnings
 export GUI_SHOT_SETTLE="${GUI_SHOT_SETTLE:-1}" GUI_SHOT_SIZE="$size" GUI_SHOT_BIN="$(realpath "$bin")" GUI_SHOT_LOG="$work/ob-gui.log" GUI_SHOT_OUT="$out"
 

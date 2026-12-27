@@ -44,6 +44,7 @@ mod key_groups;
 mod kit;
 mod launch;
 mod layout;
+mod layout_file;
 mod lines_view;
 mod lucide;
 mod matches_panel;
