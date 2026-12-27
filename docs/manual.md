@@ -369,7 +369,7 @@ Every workspace and orchestration Claude loads both plugins from the installed o
 | `workspace`, `workspace-admin` | work inside and across workspaces |
 | `armada`, `whip`, `cleanup` | orchestration tab: run sets of items; message workspaces with outstanding work (`--revisit`: ask about branches ahead of main; `--dry-run`); remove finished ones (`--dry-run`) |
 | `update-library`, `audit-vulns`, `audit-arch` | dependencies (`audit-vulns` needs a GitHub repo) and architecture |
-| `audit-history` | review noise, time and context use, slow tools, unneeded questions |
+| `audit-history` | review noise, preventing recurring findings, time and context use, slow tools, unneeded questions |
 | `writing`, `distill` | writing rules; shorten agent instruction files |
 
 `plugin-review/` (`overbridge-review`): `mob-review` (by PR URL, number, item id or branch, checking it out first), `update-personas` and the `persona-*` reviewers (readability, structure, failure-paths, tests, ui, ui-input, performance, security, production-protector, ac-check, skills, github-actions, database, rust-best-practice). `mob-review` also runs the built-in `code-review` skill and, unless `review.coderabbit.enabled` is `false`, the CodeRabbit CLI. `ship-pr` runs it before the push (`loop-item` does when `review.ship-pr` is `false`).
