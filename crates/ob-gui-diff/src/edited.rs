@@ -39,8 +39,14 @@ pub(crate) fn remembered(
                 && agreeing(changed(old), changed(new)) == changed(new).count() =>
         {
             let (kind, no) = held?;
-            let at = changed(old).position(|line| line.kind == kind && line.no == no)?;
-            changed(new).nth(at).map(|line| (line.kind, line.no))
+            let held = |line: &DiffLine| line.kind == kind && line.no == no;
+            let moved = match kind {
+                LineKind::Context => lines(old).position(held).and_then(|at| lines(new).nth(at)),
+                LineKind::Added | LineKind::Removed => changed(old)
+                    .position(held)
+                    .and_then(|at| changed(new).nth(at)),
+            };
+            moved.map(|line| (line.kind, line.no))
         }
         _ => edited_line(old, new),
     }
@@ -85,6 +91,16 @@ mod tests {
         assert_eq!(
             remembered(Some(&diff(BEFORE)), &diff(new), held),
             Some(line)
+        );
+    }
+
+    #[test]
+    fn a_context_line_held_moves_with_the_diff() {
+        let moved = diff("@@ -41,2 +41,3 @@\n a\n+one\n b\n");
+
+        assert_eq!(
+            remembered(Some(&diff(BEFORE)), &moved, Some((LineKind::Context, 3))),
+            Some((LineKind::Context, 43))
         );
     }
 
