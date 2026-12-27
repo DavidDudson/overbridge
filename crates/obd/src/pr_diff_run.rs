@@ -135,7 +135,7 @@ mod tests {
         );
         write(
             "config.yml",
-            "repos:\n  app:\n    diff:\n      generated: [\"gen/**\"]\n      context: 4\n      relaxed-context: 6\n",
+            "repos:\n  app:\n    diff:\n      generated: [\"gen/**\"]\n      context: 4\n      relaxed-context: 6\nowners:\n  other:\n    diff:\n      context: 2\n",
         );
         let diff = ["gen/a.rs", "src/b.rs"]
             .map(|path| {
@@ -153,6 +153,7 @@ mod tests {
             .collect();
         assert_eq!((notes.context, notes.relaxed_context), (4, 6));
         assert_eq!(hidden, [("gen/a.rs", true), ("src/b.rs", false)]);
+        assert_eq!(settings_of(root.path(), "Other/unregistered").context, 2);
     }
 
     #[test]
