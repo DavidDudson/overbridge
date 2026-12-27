@@ -6676,6 +6676,7 @@ dependencies = [
  "ob-action",
  "ob-analytics",
  "ob-apps",
+ "ob-armada",
  "ob-automation",
  "ob-bindings",
  "ob-bindings-run",

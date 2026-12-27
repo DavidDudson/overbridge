@@ -22,7 +22,11 @@
       "repos": [],
       "iceboxed": true,
       "blocked": false,
-      "group": "iceboxed"
+      "group": "iceboxed",
+      "hold": {
+        "reason": "frozen",
+        "since": 1767398400000
+      }
     }
   ]
 }
