@@ -66,6 +66,8 @@ pub struct Input {
 }
 
 fn item(stored: StoredItem) -> ArmadaItem {
+    let landed = stored.landed();
+
     ArmadaItem {
         key: stored.key(),
         repo: stored.repo,
@@ -73,8 +75,8 @@ fn item(stored: StoredItem) -> ArmadaItem {
         title: stored.title,
         after: stored.after,
         status: stored.status,
-        held: stored.held,
-        waiting: stored.waiting,
+        held: stored.held && !landed,
+        waiting: stored.waiting && !landed,
         reason: stored.why,
         workspace: stored.workspace,
         pr: stored.pr,
@@ -191,6 +193,26 @@ mod tests {
                 "night".to_owned(),
                 BTreeMap::from([("app#7".to_owned(), false), ("app#9".to_owned(), true)])
             )])
+        );
+    }
+
+    #[test]
+    fn a_landed_item_waits_on_nobody() {
+        let stored = armada(
+            "night",
+            &[
+                json!({ "repo": "app", "id": "7", "status": "merged", "waiting": true, "held": true }),
+            ],
+        );
+        let served = armadas(Input {
+            armadas: vec![stored],
+        });
+
+        assert_eq!(
+            serde_json::to_value(served).expect("json"),
+            json!({ "armadas": [{ "name": "night", "mode": "merge", "paused": false, "items": [
+                { "key": "app#7", "repo": "app", "id": "7", "title": "", "status": "merged" }
+            ] }] })
         );
     }
 

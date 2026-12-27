@@ -545,6 +545,7 @@ fn armadas_are_read_by_name_past_a_broken_file_and_tag_their_workspaces() -> Res
     )?;
     put(meta, "armada/night.json", &armada("night", "w1"))?;
     put(meta, "armada/day.json", &armada("day", "w9"))?;
+    put(meta, "armada/night-2.json", &armada("night-2", "w8"))?;
     put(
         meta,
         "armada/misshapen.json",
@@ -560,7 +561,7 @@ fn armadas_are_read_by_name_past_a_broken_file_and_tag_their_workspaces() -> Res
         .filter_map(|armada| armada.get("name"))
         .collect();
 
-    assert_eq!(names, ["day", "night"]);
+    assert_eq!(names, ["day", "night", "night-2"]);
 
     let sidebar = get(meta, "sidebar").map_err(|err| err.to_string())?;
     let members: Vec<Option<&Value>> = field(&sidebar, "workspaces")?

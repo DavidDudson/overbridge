@@ -397,7 +397,8 @@ fn stored_armadas(meta: &Path) -> Vec<armadas::Stored> {
         .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
         .collect();
 
-    files.sort();
+    // by name: `night-2.json` sorts before `night.json` as a path
+    files.sort_by(|left, right| left.file_stem().cmp(&right.file_stem()));
     files
         .iter()
         .filter_map(|path| serde_json::from_str(&fs::read_to_string(path).ok()?).ok())

@@ -146,27 +146,36 @@ fn empty() -> Views {
 /// Serve `fixture`, and tag the sidebar rows of its items' workspaces; a held item's card is frozen.
 fn armada(views: &mut Views, fixture: &str) {
     views.armadas = load(fixture);
-    let members: Vec<(Value, Value, bool)> = rows(&views.armadas, "armadas")
+    let members: Vec<(Value, Value, bool, Value)> = rows(&views.armadas, "armadas")
         .iter()
         .flat_map(|armada| {
             rows(armada, "items").into_iter().filter_map(|item| {
                 let member = json!({"name": armada.get("name"), "item": item.get("key")});
                 let held = item.get("held") == Some(&Value::Bool(true));
-                Some((item.get("workspace")?.clone(), member, held))
+                let blocker = item.pointer("/after/0").cloned().unwrap_or_default();
+                Some((item.get("workspace")?.clone(), member, held, blocker))
             })
         })
         .collect();
     let mut cards = rows(&views.sidebar, "workspaces");
     for card in &mut cards {
-        let Some((_, member, held)) = members.iter().find(|(ws, ..)| card.get("ws") == Some(ws))
+        let Some((_, member, held, blocker)) =
+            members.iter().find(|(ws, ..)| card.get("ws") == Some(ws))
         else {
             continue;
         };
         set(card, "armada", member.clone());
         set(card, "iceboxed", json!(held));
         set(card, "blocked", json!(held));
-        if let Some(fields) = card.as_object_mut().filter(|_| !held) {
+        if *held {
+            set(card, "group", json!("iceboxed"));
+            let why = json!({"reason": "blocked", "armada": member.get("name"), "item": blocker});
+            set(card, "hold", why);
+        } else if let Some(fields) = card.as_object_mut() {
             fields.remove("hold");
+            if fields.get("group") == Some(&json!("iceboxed")) {
+                fields.insert("group".to_owned(), json!("waiting-for-input"));
+            }
         }
     }
     set(&mut views.sidebar, "workspaces", Value::Array(cards));
@@ -835,6 +844,7 @@ mod tests {
             assert_eq!(armadas["armadas"][0]["items"][1]["status"], second);
             assert_eq!(card["armada"]["item"], "overbridge#9");
             assert_eq!(card["blocked"] == true, frozen);
+            assert_eq!(card["group"] == "iceboxed", frozen);
         }
     }
 
