@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use ob_units::{Bytes, Count, Ratio};
 
+use crate::fan::fan_out;
 use crate::parse::{Parsed, parse};
 use crate::{Item, Kind, Language};
 
@@ -58,34 +59,61 @@ pub struct Change {
     pub guess: bool,
 }
 
+/// One file's part of the diff: what its items did, and the items of each side in source order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileItems {
+    pub changes: Vec<Change>,
+    pub old: Vec<Item>,
+    pub new: Vec<Item>,
+}
+
 /// What each file's items did, in the order of `files`: a removal under its old file, all else under its new one.
+///
 /// `None` for a file of another language, or with a side over `limit` or not parsing cleanly.
+/// Each side is parsed once, on a few threads.
 #[must_use]
-pub fn changes(files: &[FileText<'_>], limit: Bytes) -> Vec<Option<Vec<Change>>> {
+pub fn changes(files: &[FileText<'_>], limit: Bytes) -> Vec<Option<FileItems>> {
+    let sides: Vec<(&str, Option<&str>)> = files
+        .iter()
+        .flat_map(|text| [(text.old_path, text.old), (text.new_path, text.new)])
+        .collect();
+    let mut parsed = fan_out(sides.len(), |at| {
+        sides
+            .get(at)
+            .and_then(|(path, source)| side(path, *source, limit))
+    })
+    .into_iter();
     let mut old = Side::default();
     let mut new = Side::default();
-    let mut out: Vec<Option<Vec<Change>>> = Vec::new();
+    let mut out: Vec<Option<FileItems>> = Vec::new();
     for (file, text) in files.iter().enumerate() {
-        let before = side(text.old_path, text.old, limit);
-        let after = side(text.new_path, text.new, limit);
+        let (before, after) = (parsed.next().flatten(), parsed.next().flatten());
         let (Some(before), Some(after)) = (before, after) else {
             out.push(None);
             continue;
         };
+        out.push(Some(FileItems {
+            changes: Vec::new(),
+            old: items(&before),
+            new: items(&after),
+        }));
         old.extend(file, text.old_path, before);
         new.extend(file, text.new_path, after);
-        out.push(Some(Vec::new()));
     }
     let mut matching = Matching::new(&old.entries, &new.entries);
     matching.by_place();
     matching.by_tokens();
     matching.by_similarity();
     for (file, change) in matching.report() {
-        if let Some(Some(list)) = out.get_mut(file) {
-            list.push(change);
+        if let Some(Some(found)) = out.get_mut(file) {
+            found.changes.push(change);
         }
     }
     out
+}
+
+fn items(parsed: &[Parsed]) -> Vec<Item> {
+    parsed.iter().map(|node| node.item.clone()).collect()
 }
 
 /// `Some` with no items for an absent side.
@@ -132,15 +160,37 @@ struct Matching<'a, 'p> {
     /// Per old item: its new item and whether that is a guess.
     pairs: Vec<Option<(usize, bool)>>,
     taken: Vec<bool>,
+    /// Per old item: the old items directly inside it.
+    old_members: Vec<Vec<usize>>,
+    /// The new items inside each new item, by name and family, in order.
+    new_members: HashMap<(usize, &'a str, Kind), Vec<usize>>,
 }
 
 impl<'a, 'p> Matching<'a, 'p> {
     fn new(old: &'a [Entry<'p>], new: &'a [Entry<'p>]) -> Self {
+        let mut old_members = vec![Vec::new(); old.len()];
+        for (index, entry) in old.iter().enumerate() {
+            let parent = entry.parsed.parent;
+            if let Some(list) = parent.and_then(|parent| old_members.get_mut(parent)) {
+                list.push(index);
+            }
+        }
+        let mut new_members: HashMap<_, Vec<usize>> = HashMap::new();
+        for (index, entry) in new.iter().enumerate() {
+            if let Some(parent) = entry.parsed.parent {
+                new_members
+                    .entry(member(parent, entry))
+                    .or_default()
+                    .push(index);
+            }
+        }
         Self {
             old,
             new,
             pairs: vec![None; old.len()],
             taken: vec![false; new.len()],
+            old_members,
+            new_members,
         }
     }
 
@@ -169,18 +219,16 @@ impl<'a, 'p> Matching<'a, 'p> {
         };
         *slot = Some((new, guess));
         *taken = true;
-        let members: Vec<_> = self
-            .free_old()
-            .into_iter()
-            .filter(|(_, entry)| entry.parsed.parent == Some(old))
-            .collect();
-        for (index, entry) in members {
-            let found = self.free_new().into_iter().find(|(_, other)| {
-                other.parsed.parent == Some(new)
-                    && other.parsed.item.name == entry.parsed.item.name
-                    && family(other.parsed.item.kind) == family(entry.parsed.item.kind)
-            });
-            if let Some((other, _)) = found {
+        // An old item pairs only once, so its members are read once.
+        let members = self.old_members.get_mut(old).map(std::mem::take);
+        let entries = self.old;
+        for index in members.into_iter().flatten() {
+            let Some(entry) = entries.get(index) else {
+                continue;
+            };
+            let candidates = self.new_members.get(&member(new, entry));
+            let found = self.first_free(candidates.into_iter().flatten().copied(), None);
+            if let Some(other) = found {
                 self.pair(index, other, guess);
             }
         }
@@ -361,6 +409,11 @@ impl<'a, 'p> Matching<'a, 'p> {
         });
         out
     }
+}
+
+fn member<'a>(parent: usize, entry: &'a Entry<'_>) -> (usize, &'a str, Kind) {
+    let item = &entry.parsed.item;
+    (parent, &item.name, family(item.kind))
 }
 
 fn place<'a>(entry: &'a Entry<'_>) -> (usize, &'a str, Kind, &'a str) {
