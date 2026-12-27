@@ -157,6 +157,7 @@ pub(crate) const SHORTCUTS: &str = "app/shortcuts";
 const SHEET_STEP: f32 = 60.0;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
 const TOP_BORDER: f32 = 1.0;
+const BENEATH: f32 = 0.4;
 
 const fn header_height(placement: Placement) -> u16 {
     match placement {
@@ -3986,6 +3987,9 @@ impl Shell {
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
+        if used && self.review_diff.beneath() {
+            self.reveal_review();
+        }
         used
     }
 
@@ -4018,7 +4022,7 @@ impl Shell {
         self.tabs.held().look_at(place);
         let shown = self.tabs.held().model().cloned();
         let spot = shown
-            .filter(|_| diff_shown)
+            .filter(|_| beside.is_some() && !full)
             .and_then(|review| self.review_diff.spot(&review));
         self.tabs.held().comment_at(spot);
         let ask = self.ask_box(cx);
@@ -4026,19 +4030,23 @@ impl Shell {
         let findings = (!held.is_empty()).then(|| {
             lines_view::listed_wrapping(&held, &self.theme)
                 .id("review-held")
-                .max_h(relative(0.4))
+                .max_h(relative(BENEATH))
                 .overflow_y_scroll()
                 .track_scroll(&self.held_scroll)
         });
         if full {
-            let keyed = self.tabs.held().holds_keys();
+            let beneath = self.review_diff.beneath();
             let asking = self.tabs.asking();
             return div()
                 .size_full()
                 .flex()
                 .flex_col()
                 .child(self.review_diff_area(window, "Close", cx))
-                .children(findings.filter(|_| keyed))
+                .children(
+                    findings
+                        .filter(|_| beneath)
+                        .map(|findings| findings.min_h(relative(BENEATH))),
+                )
                 .children(ask.filter(|_| asking))
                 .into_any_element();
         }
@@ -4140,6 +4148,8 @@ impl Shell {
         let status = self.review_diff.status();
         let scope = self.review_diff.scope();
         let beside = !self.review_diff.full();
+        let beneath = self.review_diff.beneath();
+        let asking = self.tabs.asking();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -4148,11 +4158,22 @@ impl Shell {
                 .child(status)
                 .into_any_element();
         };
+        let height = u32::from(viewport.height)
+            .saturating_sub(u32::from(size::TITLE_BAR))
+            .saturating_sub(u32::from(size::PANE_HEADER));
+        let ask = if !beside && asking {
+            2 * u32::from(size::PANE_HEADER)
+        } else {
+            0
+        };
+        let under = if beneath {
+            u32::from(viewport.height).saturating_mul(2) / 5
+        } else {
+            0
+        };
         pane.resized(Size {
             width: u32::from(viewport.width),
-            height: u32::from(viewport.height)
-                .saturating_sub(u32::from(size::TITLE_BAR))
-                .saturating_sub(u32::from(size::PANE_HEADER)),
+            height: height.saturating_sub(under.saturating_add(ask)),
         });
         pane.fit_mode(beside);
         let count = read_label(
