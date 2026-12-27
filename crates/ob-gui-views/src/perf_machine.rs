@@ -354,6 +354,26 @@ mod tests {
     }
 
     #[test]
+    fn each_machine_graph_is_tagged_with_its_resource() {
+        let tags: Vec<Option<Resource>> = panel(&perf(), None)
+            .unwrap()
+            .graphs
+            .into_iter()
+            .map(|graph| graph.resource)
+            .collect();
+
+        assert_eq!(
+            tags,
+            [
+                Some(Resource::Cpu),
+                Some(Resource::Memory),
+                None,
+                Some(Resource::Memory)
+            ]
+        );
+    }
+
+    #[test]
     fn each_graph_reads_the_last_sample_and_the_window_figures() {
         let shown: Vec<(&str, String, String)> = panel(&perf(), None)
             .unwrap()

@@ -142,6 +142,16 @@ mod tests {
     }
 
     #[test]
+    fn only_the_cpu_and_memory_trends_are_tagged_with_a_resource() {
+        let tags = graphs(&trends(), None).map(|graph| graph.resource);
+
+        assert_eq!(
+            tags,
+            [Some(Resource::Cpu), Some(Resource::Memory), None, None]
+        );
+    }
+
+    #[test]
     fn each_graph_says_its_last_value_and_its_window_figures() {
         let shown = graphs(&trends(), None).map(|graph| (graph.latest, graph.summary));
         let text = |latest: &str, summary: &str| (latest.to_owned(), summary.to_owned());
