@@ -58,8 +58,10 @@ fn plate(
     } else {
         StatePlate::new(theme, CardLook::of(card).plate())
     };
+    let shown = card.ws.clone();
     let face = div()
         .id(SharedString::from(format!("rail-open-{}", card.ws)))
+        .debug_selector(move || format!("rail-plate-{shown}"))
         .p(px(f32::from(space::S4)))
         .rounded(px(f32::from(radius::CONTROL)))
         .clickable(theme)
@@ -86,17 +88,25 @@ fn count(block: &str, badge: &Badge, theme: &Theme, pick: &Pick) -> impl IntoEle
             badge.group.key()
         )))
         .flex()
+        .flex_col()
         .items_center()
         .justify_center()
-        .gap(px(f32::from(space::S4)))
         .w(px(f32::from(size::RAIL) - 1.0))
         .h(px(f32::from(size::CONTROL)))
         .child(
-            Icon::new(state.icon())
-                .with_size(px(f32::from(size::ICON)))
-                .text_color(ink(theme, state.ink())),
+            div()
+                .debug_selector(move || format!("rail-{key}-icon"))
+                .child(
+                    Icon::new(state.icon())
+                        .with_size(px(f32::from(size::ICON)))
+                        .text_color(ink(theme, state.ink())),
+                ),
         )
-        .child(count_badge(badge.names.len()).text_color(ink(theme, Token::InkBright)))
+        .child(
+            count_badge(badge.names.len())
+                .debug_selector(move || format!("rail-{key}-count"))
+                .text_color(ink(theme, Token::InkBright)),
+        )
         .debug_selector(move || format!("rail-{key}"))
         .clickable(theme)
         .on_click(move |_, window, cx| pick(&first, window, cx));
@@ -161,6 +171,7 @@ pub(crate) fn plates(
                 .flex_col()
                 .flex_none()
                 .items_center()
+                .gap(px(f32::from(space::S4)))
                 .w_full()
                 .py(px(f32::from(space::S4)))
                 .border_t_1()
