@@ -79,7 +79,7 @@ use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
-use crate::layout::{Layout, diff_files, layout, review_list, running_panel};
+use crate::layout::{Column, Layout, diff_files, layout, review_list, running_panel};
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -2043,7 +2043,7 @@ impl Shell {
             f32::from(viewport.height),
             self.section.list_width,
             self.section.top_height,
-            self.controller.collapsed(),
+            self.controller.column_shown(),
         );
         let place = running_panel(f32::from(viewport.width), sizes.sidebar);
 
@@ -2385,7 +2385,7 @@ impl Shell {
                 .iter()
                 .filter(|card| !card.review)
                 .count(),
-            Screen::Reviews => self.tabs.review_total(),
+            Screen::Reviews => self.controller.review_count(),
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
@@ -4005,7 +4005,7 @@ impl Shell {
             f32::from(window.viewport_size().height),
             self.section.list_width,
             self.section.top_height,
-            self.controller.collapsed(),
+            self.controller.column_shown(),
         )
         .sidebar;
         let beside = review_list(width, sidebar);
@@ -4016,6 +4016,9 @@ impl Shell {
             .filter(|_| beside.is_some() && !self.review_diff.full())
             .and_then(|review| self.review_diff.spot(&review));
         self.tabs.held().comment_at(spot);
+        if self.tabs.prs().no_reviews() {
+            return empty_state::no_reviews(&self.theme).into_any_element();
+        }
         let ask = self.ask_box(cx);
         let held = self.tabs.held().view();
         if self.review_diff.full() {
@@ -7504,7 +7507,7 @@ impl Shell {
             f32::from(viewport.height),
             self.section.list_width,
             self.section.top_height,
-            self.controller.collapsed(),
+            self.controller.column_shown(),
         );
         self.sync_top_filter(window, cx);
         let sizes = self.fit_top(sizes);
@@ -8022,7 +8025,7 @@ impl Shell {
             f32::from(viewport.height),
             self.section.list_width,
             self.section.top_height,
-            self.controller.collapsed(),
+            self.controller.column_shown(),
         );
         let sizes = self.fit_top(sizes);
         let width = f32::from(viewport.width);
@@ -8099,10 +8102,12 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(if orchestrating || self.controller.collapsed() {
-                self.rail_column(orchestrating, cx)
-            } else {
-                self.list_column(sizes.sidebar, window, cx)
+            .children(match self.controller.column_shown() {
+                Column::Gone => None,
+                column if orchestrating || column == Column::Rail => {
+                    Some(self.rail_column(orchestrating, cx))
+                }
+                Column::List | Column::Rail => Some(self.list_column(sizes.sidebar, window, cx)),
             })
             .child(beside)
     }
@@ -10407,7 +10412,7 @@ mod tests {
         let kept = layout_file::load(root.path());
         let fits = |cx: &mut VisualTestContext, width: f32| {
             shell.read_with(cx, |shell, _| {
-                let sizes = layout(width, 900.0, 360, 300, false);
+                let sizes = layout(width, 900.0, 360, 300, Column::List);
                 shell.left_fit(sizes, width)
             })
         };

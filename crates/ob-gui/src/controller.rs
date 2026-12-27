@@ -13,6 +13,7 @@ use ob_gui_views::{
 };
 use ob_proto::gui::{Restore, RowDecor, Sidebar, Top, WorkRow, Worklist};
 
+use crate::layout::Column;
 use crate::more_menu::{More, item_url};
 use crate::pr_header::HeaderAction;
 use crate::screens::Screen;
@@ -93,12 +94,6 @@ impl Leader {
     fn matches(&self, key: &Key) -> bool {
         key.name == self.key && key.modifiers == self.modifier
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Column {
-    List,
-    Rail,
 }
 
 pub(crate) const TOGGLE_SIDEBAR_COMMAND: &str = "window:sidebar";
@@ -242,15 +237,23 @@ impl Controller {
         self.leader.as_ref().map(Leader::name)
     }
 
-    pub(crate) const fn collapsed(&self) -> bool {
-        matches!(self.column_shown(), Column::Rail)
+    /// The list is not drawn: a rail stands for it, or nothing does.
+    pub(crate) fn collapsed(&self) -> bool {
+        self.column_shown() != Column::List
     }
 
-    const fn column_shown(&self) -> Column {
-        match self.away {
-            Some(column) => column,
-            None => self.column,
+    /// Reviews with no review workspace has no column.
+    pub(crate) fn column_shown(&self) -> Column {
+        if self.screen == Screen::Reviews && self.review_count() == 0 {
+            return Column::Gone;
         }
+        self.away.unwrap_or(self.column)
+    }
+
+    /// The review workspaces: what the Reviews sidebar lists and its tab counts.
+    pub(crate) fn review_count(&self) -> usize {
+        let cards = self.workspaces.cards();
+        cards.iter().filter(|card| card.review).count()
     }
 
     const fn set_column(&mut self, column: Column) {
@@ -332,10 +335,11 @@ impl Controller {
             return;
         }
         self.leave_list();
-        self.set_column(match self.column_shown() {
-            Column::List => Column::Rail,
-            Column::Rail => Column::List,
-        });
+        match self.column_shown() {
+            Column::List => self.set_column(Column::Rail),
+            Column::Rail => self.set_column(Column::List),
+            Column::Gone => {}
+        }
     }
 
     /// Must reach the controller before a terminal pane sees the keys. None when `key` is not part of a chord.
@@ -421,6 +425,10 @@ impl Controller {
         let cards = self.arranged();
 
         self.workspaces.replace(cards);
+        // With the column gone the prompt is not drawn, and would go on taking every key.
+        if self.column_shown() == Column::Gone {
+            self.prompt = None;
+        }
     }
 
     fn arranged(&self) -> Vec<Card> {
@@ -726,7 +734,12 @@ impl Controller {
 
     /// True when `action` only brought the list back: a list key must never act on a selection the rail does not show.
     fn expand_for(&mut self, action: Action) -> bool {
-        let hidden = self.collapsed() && !matches!(action, Action::New | Action::Quit);
+        let hidden = match self.column_shown() {
+            Column::List => false,
+            Column::Rail => !matches!(action, Action::New | Action::Quit),
+            // nowhere to draw the new workspace prompt either
+            Column::Gone => action != Action::Quit,
+        };
         if hidden {
             self.leave_list();
         }
@@ -905,6 +918,7 @@ fn restart_card(card: &Card) -> Outcome {
 
 #[cfg(test)]
 mod tests {
+    use crate::layout::Column;
     use crate::controller::{MORE_COMMAND, TOGGLE_SIDEBAR_COMMAND};
     use std::sync::LazyLock;
     use std::time::{Duration, Instant};
@@ -1269,7 +1283,7 @@ mod tests {
 
     #[test]
     fn only_fleet_keeps_its_sidebar_choice_across_screens() {
-        let mut controller = controller();
+        let mut controller = controller_of(true);
         let mut at = |screen, toggle: bool| {
             controller.enter_screen(screen);
             if toggle {
@@ -1305,6 +1319,24 @@ mod tests {
         controller.enter_screen(Screen::Fleet);
 
         assert_eq!((controller.collapsed(), controller.prompt()), (true, None));
+    }
+
+    #[test]
+    fn reviews_with_nothing_to_review_has_no_column_and_takes_no_list_key() {
+        let mut none = controller();
+        none.enter_screen(Screen::Reviews);
+        none.toggle_sidebar();
+        press(&mut none, "n", Modifiers::NONE, None);
+        let gone = (none.column_shown(), none.review_count(), none.prompt());
+        assert_eq!(gone, (Column::Gone, 0, None));
+
+        none.enter_screen(Screen::Fleet);
+        assert_eq!(none.column_shown(), Column::List);
+
+        let mut some = controller_of(true);
+        some.enter_screen(Screen::Reviews);
+        let shown = (some.column_shown(), some.review_count());
+        assert_eq!(shown, (Column::Rail, 3));
     }
 
     #[test]
