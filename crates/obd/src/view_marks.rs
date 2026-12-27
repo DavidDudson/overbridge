@@ -1,6 +1,6 @@
 //! What the sidebar view needs of git and the reaper, which `ob-view` does not read.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
@@ -77,14 +77,14 @@ pub(crate) fn holds(machine: Option<&Value>, limits: Option<&MachineConfig>) -> 
             .zip(pressure.last.as_ref())
             .map_or_else(Vec::new, |(limits, last)| readings(limits, last)),
         checks: BTreeMap::new(),
-        stalled: BTreeSet::new(),
+        armadas: BTreeMap::new(),
     }
 }
 
-/// The stalled items of the armada files in `dir`.
-pub(crate) fn stalled(dir: &Path) -> BTreeSet<(String, String)> {
+/// The items of the armada files in `dir`, and whether each is stalled.
+pub(crate) fn armadas(dir: &Path) -> BTreeMap<String, BTreeMap<String, bool>> {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return BTreeSet::new();
+        return BTreeMap::new();
     };
 
     entries
@@ -92,14 +92,14 @@ pub(crate) fn stalled(dir: &Path) -> BTreeSet<(String, String)> {
         .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
         .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
         .filter_map(|text| serde_json::from_str::<Armada>(&text).ok())
-        .flat_map(|armada| {
-            let name = armada.name;
-
-            armada
+        .map(|armada| {
+            let items = armada
                 .items
-                .into_iter()
-                .filter(|item| item.status == Status::Stalled)
-                .map(move |item| (name.clone(), item.key()))
+                .iter()
+                .map(|item| (item.key(), item.status == Status::Stalled))
+                .collect();
+
+            (armada.name, items)
         })
         .collect()
 }
@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn only_stalled_armada_items_are_named_stalled() {
+    fn armada_items_are_read_with_their_stall() {
         let dir = tempfile::tempdir().expect("tempdir");
         let item = |id: &str, status: &str| json!({ "repo": "app", "id": id, "status": status });
         let armada = json!({ "name": "night", "mode": "pr", "paused": false,
@@ -245,8 +245,11 @@ mod tests {
         std::fs::write(dir.path().join("night.json"), armada.to_string()).expect("write");
 
         assert_eq!(
-            stalled(dir.path()),
-            BTreeSet::from([("night".to_owned(), "app#9".to_owned())])
+            armadas(dir.path()),
+            BTreeMap::from([(
+                "night".to_owned(),
+                BTreeMap::from([("app#7".to_owned(), false), ("app#9".to_owned(), true)])
+            )])
         );
     }
 
