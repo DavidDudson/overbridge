@@ -82,6 +82,9 @@ impl RecentCheck {
                 tool: None,
                 targets: None,
                 counts: None,
+                classifier: None,
+                mode: None,
+                detached: None,
                 extra: serde_json::Map::new(),
             },
         }

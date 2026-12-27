@@ -7,6 +7,7 @@ wire_enum! {
     ViewName {
         Queue => "queue",
         Runs => "runs",
+        Targets => "targets",
         Bash => "bash",
         Repl => "repl",
         Tools => "tools",
@@ -70,6 +71,24 @@ pub struct Row {
     /// How a finished check ended; other rows have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<CheckOutcome>,
+    /// A target's own history, on the targets view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<TargetSeries>,
+}
+
+/// One target's finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetSeries {
+    pub from: i64,
+    pub to: i64,
+    /// Mean run time of the runs that passed or failed.
+    pub run_ms: Vec<Option<Figure>>,
+    /// Percent of those runs that did not pass.
+    pub failed: Vec<Option<Figure>>,
+    pub runs: Vec<Option<Figure>>,
+    /// Tests the tool counted, per run.
+    pub tests: Vec<Option<Figure>>,
 }
 
 /// Finished checks over `from`..`to` (epoch ms) in equal buckets, oldest first.
