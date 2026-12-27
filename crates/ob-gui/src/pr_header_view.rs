@@ -29,7 +29,8 @@ pub(crate) enum Press {
     Toggle,
     Close,
     OverDetails(bool),
-    OverChecks,
+    OverChecks(bool),
+    OverChecksPanel(bool),
     CloseChecks,
     Merge,
     FailedLog,
@@ -199,9 +200,7 @@ fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyEl
             .h_full()
             .items_center()
             .on_hover(move |entered, window, cx| {
-                if *entered {
-                    over(Press::OverChecks, window, cx);
-                }
+                over(Press::OverChecks(*entered), window, cx);
             })
             .child(mark)
             .into_any_element(),
@@ -422,6 +421,7 @@ pub(crate) fn header(
         .map(|(pr, checks, now)| {
             let words = pr_header::checks_text(pr).map(|(words, _)| words);
             let close = Rc::clone(on_press);
+            let over = Rc::clone(on_press);
             deferred(
                 div()
                     .absolute()
@@ -429,7 +429,11 @@ pub(crate) fn header(
                     .right(px(f32::from(space::S8)))
                     .child(
                         surface(div(), theme, radius::POPUP)
+                            .id("pr-checks-panel")
                             .occlude()
+                            .on_hover(move |entered, window, cx| {
+                                over(Press::OverChecksPanel(*entered), window, cx);
+                            })
                             .on_mouse_down_out(move |_, window, cx| {
                                 close(Press::CloseChecks, window, cx);
                             })

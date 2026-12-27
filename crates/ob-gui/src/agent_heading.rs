@@ -9,7 +9,7 @@ use ob_gui_views::{UsageChip, UsageDetail, usage_chips, usage_detail};
 use ob_proto::gui::perf::{ProcKind, Procs};
 use ob_proto::gui::{Agent, AgentSettings};
 
-use crate::agent_usage_view::{OnUsage, UsageChips, UsageInput};
+use crate::agent_usage_view::{OnUsage, UsageChips};
 use crate::context_gauge::hot;
 use crate::context_ring::ContextRing;
 use crate::fonts::Typeset as _;
@@ -52,13 +52,6 @@ impl Counts {
 pub(crate) struct AgentHeading {
     procs: Option<Procs>,
     settings: Option<(String, AgentSettings)>,
-    /// The workspace whose popover a press holds open.
-    pinned: Option<String>,
-    /// The chips are the shown workspace's, so a resting pointer follows a switch.
-    over_chips: bool,
-    over_panel: Option<String>,
-    /// A press closed it: hovering opens it again only after the pointer leaves the chips.
-    dismissed: bool,
 }
 
 impl AgentHeading {
@@ -80,63 +73,39 @@ impl AgentHeading {
             .map(|(_, settings)| settings)
     }
 
-    pub(crate) fn apply(&mut self, body: &str, shown: Option<&str>) -> bool {
+    pub(crate) fn apply(&mut self, body: &str, shown: Option<&str>, open: bool) -> bool {
         let Ok(procs) = serde_json::from_str::<Procs>(body) else {
             return false;
         };
-        let before = shown.map(|ws| self.running(ws));
+        let before = shown.map(|ws| self.running(ws, open));
         self.procs = Some(procs);
 
-        before != shown.map(|ws| self.running(ws))
+        before != shown.map(|ws| self.running(ws, open))
     }
 
-    pub(crate) fn forget(&mut self, shown: Option<&str>) -> bool {
-        let before = shown.map(|ws| self.running(ws));
+    pub(crate) fn forget(&mut self, shown: Option<&str>, open: bool) -> bool {
+        let before = shown.map(|ws| self.running(ws, open));
         self.procs = None;
-        self.over_chips = false;
-        self.over_panel = None;
 
-        before != shown.map(|ws| self.running(ws))
+        before != shown.map(|ws| self.running(ws, open))
     }
 
-    /// Whether the header changed.
-    pub(crate) fn usage_input(&mut self, ws: &str, input: UsageInput) -> bool {
-        let before = self.running(ws);
-        let here = |over: bool| over.then(|| ws.to_owned());
-        match input {
-            UsageInput::OverChips(over) => {
-                self.over_chips = over;
-                self.dismissed &= over;
-            }
-            UsageInput::OverPanel(over) => self.over_panel = here(over),
-            UsageInput::Press => {
-                self.dismissed = self.pinned.as_deref() == Some(ws);
-                self.pinned = here(!self.dismissed);
-                if self.dismissed {
-                    self.over_panel = None;
-                }
-            }
-            UsageInput::Away => {
-                self.pinned = None;
-                self.over_chips = false;
-                self.over_panel = None;
-                self.dismissed = false;
-            }
-        }
-
-        before != self.running(ws)
-    }
-
-    pub(crate) fn of(&self, ws: &str, claims: &[Claim], face: Option<&Face>) -> Heading {
+    pub(crate) fn of(
+        &self,
+        ws: &str,
+        claims: &[Claim],
+        face: Option<&Face>,
+        open: bool,
+    ) -> Heading {
         Heading {
             branch: branch(claims),
-            running: self.running(ws),
+            running: self.running(ws, open),
             context: face.and_then(|face| face.context),
             counts: face.map_or_else(Counts::default, Counts::of),
         }
     }
 
-    fn running(&self, ws: &str) -> Running {
+    fn running(&self, ws: &str, open: bool) -> Running {
         let group = self
             .procs
             .as_ref()
@@ -147,11 +116,6 @@ impl AgentHeading {
                     .iter()
                     .find(|group| group.kind == ProcKind::Workspace && group.name == ws)
             });
-
-        let is_here = |held: &Option<String>| held.as_deref() == Some(ws);
-        let open = is_here(&self.pinned)
-            || is_here(&self.over_panel)
-            || (self.over_chips && !self.dismissed);
 
         group.map_or_else(Running::default, |group| Running {
             chips: usage_chips(group),
@@ -285,9 +249,9 @@ mod tests {
         ];
         for (body, ws, want) in cases {
             let mut heading = AgentHeading::default();
-            heading.apply(&body, Some(ws));
+            heading.apply(&body, Some(ws), false);
 
-            assert_eq!(texts(&heading.of(ws, &[], None).running), want);
+            assert_eq!(texts(&heading.of(ws, &[], None, false).running), want);
         }
     }
 
@@ -297,62 +261,21 @@ mod tests {
         let sample = |at: &str, cpu: &str| procs(at, cpu, 512);
 
         let changes = [
-            heading.apply(&sample(r#""at":1,"#, "15"), Some("w1")),
-            heading.apply(&sample(r#""at":2,"#, "15.2"), Some("w1")),
-            heading.apply(&sample(r#""at":3,"#, "41"), Some("w1")),
-            heading.apply(&sample(r#""at":4,"#, "90"), Some("w2")),
-            heading.apply("not json", Some("w1")),
+            heading.apply(&sample(r#""at":1,"#, "15"), Some("w1"), false),
+            heading.apply(&sample(r#""at":2,"#, "15.2"), Some("w1"), false),
+            heading.apply(&sample(r#""at":3,"#, "41"), Some("w1"), false),
+            heading.apply(&sample(r#""at":4,"#, "90"), Some("w2"), false),
+            heading.apply("not json", Some("w1"), false),
         ];
 
         assert_eq!(changes, [true, false, true, false, false]);
         assert_eq!(
-            [heading.forget(Some("w1")), heading.forget(Some("w1"))],
+            [
+                heading.forget(Some("w1"), false),
+                heading.forget(Some("w1"), false)
+            ],
             [true, false]
         );
-    }
-
-    #[test]
-    fn hover_opens_the_popover_and_a_press_holds_it() {
-        use UsageInput::{Away, OverChips, OverPanel, Press};
-
-        let mut heading = AgentHeading::default();
-        heading.apply(&procs(r#""at":1,"#, "15", 512), Some("w1"));
-        let steps = [
-            (OverChips(true), true),
-            (OverPanel(true), true),
-            (OverChips(false), true),
-            (OverPanel(false), false),
-            (OverChips(true), true),
-            (Press, true),
-            (OverChips(false), true),
-            (Away, false),
-            (OverChips(true), true),
-            (Press, true),
-            (Press, false),
-            (Press, true),
-            (Press, false),
-            (OverChips(false), false),
-            (OverChips(true), true),
-            (Away, false),
-        ];
-        for (at, (input, open)) in steps.into_iter().enumerate() {
-            heading.usage_input("w1", input);
-
-            let shown = heading.of("w1", &[], None).running.detail.is_some();
-            assert_eq!(shown, open, "step {at}: {input:?}");
-        }
-    }
-
-    #[test]
-    fn a_pointer_resting_on_the_chips_opens_the_next_workspace_s_popover() {
-        let mut heading = AgentHeading::default();
-        heading.apply(&procs(r#""at":1,"#, "15", 512), Some("w1"));
-        heading.usage_input("w1", UsageInput::OverChips(true));
-
-        let next = procs(r#""at":2,"#, "15", 512).replace("w1", "w2");
-        heading.apply(&next, Some("w2"));
-
-        assert!(heading.of("w2", &[], None).running.detail.is_some());
     }
 
     #[test]
@@ -375,7 +298,7 @@ mod tests {
                 inbox,
                 ..Face::default()
             };
-            let heading = AgentHeading::default().of("w1", &[], Some(&face));
+            let heading = AgentHeading::default().of("w1", &[], Some(&face), false);
 
             assert_eq!(
                 heading.counts,
@@ -407,7 +330,7 @@ mod tests {
                 context: Some(context),
                 ..Face::default()
             };
-            let heading = AgentHeading::default().of("w1", &claims, Some(&face));
+            let heading = AgentHeading::default().of("w1", &claims, Some(&face), false);
 
             assert_eq!(
                 (heading.branch.as_deref(), heading.context),

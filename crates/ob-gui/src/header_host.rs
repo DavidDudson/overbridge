@@ -7,6 +7,7 @@ use crate::chords::under_agent;
 use crate::daemon::Daemon;
 use crate::indicators;
 use crate::indicators_view;
+use crate::overlays::popover::{Input, Target};
 use crate::palette_model::{self, HeaderEntry};
 use crate::pr_header::{self, HeaderAction};
 use crate::pr_header_view::{self, AppsBar, Bar, MergeButton, OnPress, Press};
@@ -22,6 +23,7 @@ use ob_gui_views::ViewKey;
 use std::rc::Rc;
 use std::time::Instant;
 
+use super::popover_host;
 use super::{APP_LIMIT, Cover, Fold, REMOVAL_LIMIT, Shell, key_of, merge_actions, more_host};
 
 /// What the PR header keeps in the window.
@@ -61,7 +63,7 @@ pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context
         return;
     }
     let url = pr_header::lead(&header).map(|pr| pr.url.clone());
-    close_peek(this);
+    popover_host::feed(this, Input::Dismiss, cx);
     if matches!(
         action,
         HeaderAction::Details | HeaderAction::Merge | HeaderAction::FailedLog
@@ -73,7 +75,6 @@ pub(super) fn header_action(this: &mut Shell, action: HeaderAction, cx: &Context
             if let Some(top) = this.top.as_mut() {
                 this.header.apps.close();
                 top.details_open = !top.details_open;
-                top.checks_open = false;
                 top.log = top.log.take().filter(|_| !top.details_open);
             }
         }
@@ -107,7 +108,6 @@ fn toggle_apps(this: &mut Shell, cx: &Context<'_, Shell>) {
     if this.header.apps.toggle(&workspace) {
         if let Some(top) = this.top.as_mut() {
             top.details_open = false;
-            top.checks_open = false;
             top.log = None;
         }
         this.read_view(ViewKey::Apps, cx);
@@ -165,7 +165,6 @@ fn show_log(this: &mut Shell, header: &Header, cx: &Context<'_, Shell>) {
         return;
     };
     top.details_open = false;
-    top.checks_open = false;
     this.header.apps.close();
     let source = Source::Checks(target.clone());
     top.log = Some(PrLog::loading(source.clone()));
@@ -202,7 +201,6 @@ fn show_app_log(this: &mut Shell, row: &apps_menu::Row, cx: &Context<'_, Shell>)
         path: row.log.clone(),
     };
     top.details_open = false;
-    top.checks_open = false;
     top.log = Some(PrLog::loading(source.clone()));
     this.header.apps.close();
     let path = row.log.clone();
@@ -291,19 +289,14 @@ pub(super) fn header_press(
                 top.details_open = false;
             }
         }
-        Press::OverChecks => {
-            let apps_shown = this.header.apps.is_shown();
-            let Some(top) = this.top.as_mut().filter(|top| {
-                !(apps_shown || top.checks_open || top.details_open || top.log.is_some())
-            }) else {
-                return;
-            };
-            top.checks_open = true;
+        Press::OverChecks(over) => {
+            popover_host::feed(this, Input::Over(Target::Checks, over), cx);
+        }
+        Press::OverChecksPanel(over) => {
+            popover_host::feed(this, Input::OverPanel(over), cx);
         }
         Press::CloseChecks => {
-            if let Some(top) = this.top.as_mut() {
-                top.checks_open = false;
-            }
+            popover_host::feed(this, Input::PressedOutside, cx);
         }
         Press::OverDetails(over) => {
             if let Some(top) = this.top.as_mut() {
@@ -330,17 +323,20 @@ pub(super) fn header_press(
 
 /// The view the open indicator popover lists.
 pub(super) fn peeked_view(this: &Shell) -> Option<ViewKey> {
-    this.top.as_ref()?.indicators.wanted()
+    let Some(Target::Indicator(kind)) = this.popover.open() else {
+        return None;
+    };
+
+    Some(this.top.as_ref()?.indicators.wanted(*kind))
 }
 
-/// True when a popover was showing.
-pub(super) fn close_peek(this: &mut Shell) -> bool {
-    let open = peeked_view(this).is_some();
+/// Reads what a popover that just opened lists.
+pub(super) fn opened(this: &mut Shell, cx: &Context<'_, Shell>) {
     if let Some(top) = this.top.as_mut() {
-        top.indicators = indicators::Watch::default();
+        let ws = top.host.ws().to_owned();
+        top.indicators = std::mem::take(&mut top.indicators).retarget(&ws);
     }
-
-    open
+    reread_peek(this, cx);
 }
 
 pub(super) fn reread_peek(this: &Shell, cx: &Context<'_, Shell>) {
@@ -349,27 +345,42 @@ pub(super) fn reread_peek(this: &Shell, cx: &Context<'_, Shell>) {
     }
 }
 
-fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &Context<'_, Shell>) {
-    let Some(top) = this.top.as_mut() else {
-        return;
-    };
-    let ws = top.host.ws().to_owned();
-    if matches!(act, indicators_view::Act::Press(_)) {
+/// True while a menu or panel hangs where the header's hover popovers do.
+pub(super) fn menu_shown(this: &Shell) -> bool {
+    this.header.apps.is_shown()
+        || this
+            .top
+            .as_ref()
+            .is_some_and(|top| top.details_open || top.log.is_some())
+}
+
+/// A screen change leaves no menu open.
+pub(super) fn close_menus(this: &mut Shell) {
+    this.header.apps.close();
+    if let Some(top) = this.top.as_mut() {
         top.details_open = false;
         top.log = None;
-        this.header.apps.close_from_outside();
     }
-    let before = top.indicators.wanted();
-    top.indicators = std::mem::take(&mut top.indicators).changed(&ws, |peek| match act {
-        indicators_view::Act::Press(kind) => peek.pressed(kind),
-        indicators_view::Act::OverButton(kind, over) => peek.over_button(kind, over),
-        indicators_view::Act::OverPanel(over) => peek.over_panel(over),
-        indicators_view::Act::PressedOutside => peek.pressed_outside(),
-    });
-    let after = top.indicators.wanted();
-    if let Some(key) = after.filter(|key| before.as_ref() != Some(key)) {
-        this.read_view(key, cx);
-    }
+    this.needed.open = false;
+    this.more.menu.open = None;
+    this.more.picker.open = None;
+}
+
+fn peek_indicator(this: &mut Shell, act: indicators_view::Act, cx: &Context<'_, Shell>) {
+    let input = match act {
+        indicators_view::Act::Press(kind) => {
+            if let Some(top) = this.top.as_mut() {
+                top.details_open = false;
+                top.log = None;
+            }
+            this.header.apps.close_from_outside();
+            Input::Press(Target::Indicator(kind))
+        }
+        indicators_view::Act::OverButton(kind, over) => Input::Over(Target::Indicator(kind), over),
+        indicators_view::Act::OverPanel(over) => Input::OverPanel(over),
+        indicators_view::Act::PressedOutside => Input::PressedOutside,
+    };
+    popover_host::feed(this, input, cx);
 }
 
 pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
@@ -403,12 +414,15 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
         .iter()
         .find(|card| card.ws == workspace)
         .map_or_default(|card| card.face.clone());
-    let peek = top.indicators.shown(workspace);
+    let peek = match this.popover.open() {
+        Some(Target::Indicator(kind)) => top.indicators.shown(workspace, *kind),
+        _ => None,
+    };
     let bar = Bar {
         indicators: indicators::indicators(&face),
         peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
         open: top.details_open,
-        graph_at: top.checks_open.then(status_bar::epoch_ms),
+        graph_at: (this.popover.open() == Some(&Target::Checks)).then(status_bar::epoch_ms),
         collapsed: this.context.fold == Fold::Folded,
         fallback: Some(&fallback),
         merge,
@@ -425,18 +439,44 @@ pub(super) fn header_bar(this: &Shell, cx: &Context<'_, Shell>) -> Option<AnyEle
     Some(pr_header_view::header(&header, bar, &this.theme, &on_press))
 }
 
-pub(super) fn on_log_escape(this: &mut Shell, event: &KeyDownEvent) -> bool {
+/// Escape closes a popover, then a menu or panel of the header.
+pub(super) fn on_log_escape(
+    this: &mut Shell,
+    event: &KeyDownEvent,
+    window: &Window,
+    cx: &Context<'_, Shell>,
+) -> bool {
     !this.overlay.covers()
         && !this.panel_wants_escape()
         && this.cover == Cover::None
         && this.full_diff().is_none()
         && key_of(&event.keystroke).name == "escape"
-        && (close_peek(this)
+        && (popover_host::feed(this, Input::Dismiss, cx)
+            || close_cursor_card(this, window)
             || this
                 .header
                 .apps
                 .close_for(this.controller.workspaces().focused())
-            || close_log(this))
+            || close_log(this)
+            || close_details(this))
+}
+
+fn close_cursor_card(this: &mut Shell, window: &Window) -> bool {
+    let shown = this
+        .controller
+        .peek(this.list_has_keyboard(window))
+        .is_some();
+    if shown {
+        this.controller.stop_peeking();
+    }
+
+    shown
+}
+
+fn close_details(this: &mut Shell) -> bool {
+    this.top
+        .as_mut()
+        .is_some_and(|top| std::mem::take(&mut top.details_open))
 }
 
 pub(super) fn send_pr(this: &mut Shell, ws: &str, call: &ActionCall, cx: &Context<'_, Shell>) {

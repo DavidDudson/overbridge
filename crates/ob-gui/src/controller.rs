@@ -567,15 +567,15 @@ impl Controller {
         self.peek = Peek::Off;
     }
 
-    /// The hovered card, else the one the cursor just moved to while the list has the `keyboard`.
+    pub(crate) const fn screen(&self) -> Screen {
+        self.screen
+    }
+
+    /// The card the cursor just moved to, while the list has the `keyboard`.
     pub(crate) fn peek(&self, keyboard: bool) -> Option<&str> {
-        self.held
-            .as_ref()
-            .or_else(|| {
-                self.workspaces
-                    .selected()
-                    .filter(|_| keyboard && self.peek == Peek::OnCursor)
-            })
+        self.workspaces
+            .selected()
+            .filter(|_| keyboard && self.peek == Peek::OnCursor)
             .map(|card| card.ws.as_str())
     }
 
@@ -1614,7 +1614,6 @@ mod tests {
         controller.apply_sidebar(&read(&before))?;
 
         assert_eq!(controller.hover("b", true), true);
-        assert_eq!(controller.peek(false), Some("b"));
         controller.apply_sidebar(&read(&after))?;
         assert_eq!(placed(&controller), before);
 
