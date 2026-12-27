@@ -145,6 +145,8 @@
         };
       } // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit gui; });
 
+      homeManagerModules.default = import ./nix/home-manager.nix self;
+
       # `nix run .#gui-dev [scenario]`: the packaged window against the stub daemon, so it touches no server, repo or agent.
       apps = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (s: {
         gui-dev = {
