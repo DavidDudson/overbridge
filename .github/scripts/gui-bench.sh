@@ -9,7 +9,7 @@ set -euo pipefail
 
 bin=${1:?usage: gui-bench.sh <ob-gui> [scenario] [idle-seconds] [visit-rounds]}
 scenario=${2:-many}
-idle=${3:-10}
+idle_seconds=${3:-10}
 rounds=${4:-3}
 
 icd=${OB_GUI_ICD:-$(ls /run/opengl-driver/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -1 || true)}
@@ -32,13 +32,18 @@ export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
 # Lavapipe on the calling thread: its worker threads spin on idle cores, so the CPU figures would follow the machine's load.
 export LP_NUM_THREADS="${LP_NUM_THREADS:-0}"
-export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn OB_GUI_IDLE_SECONDS="$idle" OB_GUI_VISIT_ROUNDS="$rounds"
+export OB_GUI_STUB="$scenario" OB_GUI_BENCH=1 OB_GUI_LOG=warn OB_GUI_IDLE_SECONDS="$idle_seconds" OB_GUI_VISIT_ROUNDS="$rounds"
 export GUI_BENCH_BIN="$(realpath "$bin")" GUI_BENCH_LOG="$work/ob-gui.log" GUI_BENCH_SIZE="${GUI_BENCH_SIZE:-1920x1080}"
 
 # shellcheck disable=SC2016 # expands inside the compositor
 cage -- bash -c '
   wlr-randr --output "$(wlr-randr | head -1 | cut -d" " -f1)" --custom-mode "$GUI_BENCH_SIZE" >/dev/null 2>&1 || true
   exec "$GUI_BENCH_BIN" 2>"$GUI_BENCH_LOG"
-'
+' || {
+  status=$?
+  cat "$GUI_BENCH_LOG" >&2
+  echo "gui-bench: ob-gui exited $status" >&2
+  exit "$status"
+}
 grep -E '^(theme_load_ms|first_frame_ms|idle_|build_p95_us|visit_round)' "$work/ob-gui.log" ||
   { cat "$work/ob-gui.log" >&2; echo "gui-bench: no figures" >&2; exit 1; }
