@@ -322,6 +322,7 @@ fn a_stale_reviews_list_finishes_nothing() -> Res<()> {
             extra: &[],
             stdin: "{}",
             obd: Some(&list.api),
+            ..Opts::default()
         },
     )?;
 
@@ -410,6 +411,7 @@ fn a_posted_review_whose_request_is_gone_is_removed_unless_it_holds_work() -> Re
             extra: &[],
             stdin: "{}",
             obd: Some(&list.api),
+            ..Opts::default()
         },
     )?;
     let value: serde_json::Value = serde_json::from_str(&ran.out)?;
