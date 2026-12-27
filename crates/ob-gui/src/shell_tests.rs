@@ -2152,7 +2152,7 @@ fn the_turns_take_a_side_persist_and_give_way_to_a_narrow_window(cx: &mut TestAp
         (Content::Turns, Content::Diff)
     );
     assert!(asked == (Overlay::Requests, false));
-    assert!(zoomed == Shows::only(Side::Left));
+    assert_eq!(zoomed, Shows::only(Side::Left));
     assert_eq!(asked_for_diff, (Content::Diff, Content::Turns, false));
 }
 
