@@ -10,6 +10,7 @@ paths:
 
 - Add a work list column as one `TicketColumn` in `crates/ob-gui-views/src/work_table.rs`; the sort keys, the heads and the drawing in `work_table.rs` of `ob-gui` follow from it.
 - Lay out the work graph in `crates/ob-gui-views/src/work_graph.rs` (nodes, edges, placement) and hold pan and zoom in `graph_view.rs`; `ob-gui` only draws them. A new node fact is an entry in `facts`, a new edge kind an `EdgeKind` variant. Build the epic graph as the same `WorkGraph`, in `epic_graph.rs`.
+- Add a way to group the list as a `Grouping` variant in `crates/ob-gui-views/src/work_groups.rs`. List each ticket under one heading; a ticket of several repos goes under a heading naming them all.
 - Add a field to the selected ticket's panel as a line in `crates/ob-gui-views/src/work_detail.rs`; `ob-gui` only draws the lines.
 - Read a Work list of a chosen scope from `/view/worklist?scope=` and refresh it with the same `scope`; the list without one stays as the repos configure it. Narrow to a repo in the pane, never in obd.
 - Keep blocked tickets (`worklist::blocked`) off the Work list by default. "Show blocked" and the Blocked chip bring them back, and the graph always draws them.
