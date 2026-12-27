@@ -471,6 +471,9 @@ pub struct PerfTask {
 #[serde(rename_all = "camelCase")]
 pub struct PerfDashboard {
     pub summary: PerfSummary,
+    /// Workspaces with activity in the window, counted before the row cap.
+    #[serde(default)]
+    pub workspace_count: Figure,
     pub stages: Vec<PerfStage>,
     #[serde(default)]
     pub tasks: Vec<PerfTask>,

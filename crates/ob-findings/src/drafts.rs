@@ -196,7 +196,10 @@ mod tests {
         let kept = read(meta.path(), "w", "O/R", 7).expect("read");
         let other = read(meta.path(), "w", "o/r", 8).expect("read");
 
-        assert_eq!((id, kept.rev, kept.drafts.len(), other.drafts.len()), (1, 1, 1, 0));
+        assert_eq!(
+            (id, kept.rev, kept.drafts.len(), other.drafts.len()),
+            (1, 1, 1, 0)
+        );
     }
 
     #[test]
@@ -211,7 +214,13 @@ mod tests {
         let left = later.without_sent(&sent);
 
         assert_eq!(
-            (left.drafts.iter().map(|draft| draft.body.as_str()).collect::<Vec<_>>(), left.summary),
+            (
+                left.drafts
+                    .iter()
+                    .map(|draft| draft.body.as_str())
+                    .collect::<Vec<_>>(),
+                left.summary
+            ),
             (vec!["two"], Some("new".to_owned()))
         );
     }

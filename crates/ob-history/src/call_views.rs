@@ -101,19 +101,20 @@ pub(crate) fn call_rows(ws: &str, records: &[Record]) -> Vec<CallRow> {
             label: began
                 .pre
                 .label
-                .clone()
-                .or_else(|| rec.label.clone())
-                .unwrap_or_default(),
-            pattern: began.pre.pattern.clone(),
+                .as_deref()
+                .or(rec.label.as_deref())
+                .unwrap_or_default()
+                .to_owned(),
+            pattern: began.pre.pattern.as_deref().map(str::to_owned),
             start: began.at,
             end: rec.at,
             turn: began.turn,
             failed: rec.event == "PostToolUseFailure",
-            fail: rec.fail.clone(),
+            fail: rec.fail.as_deref().map(str::to_owned),
             out: rec.out.unwrap_or(0.0),
             err: rec.err.unwrap_or(0.0),
             lines: rec.lines.unwrap_or(0.0),
-            script: began.pre.script.clone(),
+            script: began.pre.script.as_deref().cloned(),
             repl: None,
         });
     }

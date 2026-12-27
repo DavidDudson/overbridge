@@ -66,7 +66,7 @@ pub(crate) fn reclaims(within: &[WsRecords<'_>]) -> Value {
             .iter()
             .filter_map(|rec| {
                 if let Record::Reclaim(elem) = rec {
-                    Some(elem)
+                    Some(&**elem)
                 } else {
                     None
                 }
@@ -276,7 +276,7 @@ pub(crate) fn errors(records: &[Record], since: f64) -> Value {
             if let Record::EngineError(err) = rec
                 && err.at >= since
             {
-                Some(err)
+                Some(&**err)
             } else {
                 None
             }

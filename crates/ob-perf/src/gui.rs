@@ -373,26 +373,44 @@ fn idle(found: &IdleWorkspace) -> PerfIdle {
     }
 }
 
+/// A workspace with nothing to show in the window.
+fn is_idle(row: &WorkspaceSummary) -> bool {
+    let found = &row.summary;
+
+    found.turns == 0.0
+        && found.turn_ms == 0.0
+        && found.tool_calls == 0.0
+        && found.blocked_ms == 0.0
+        && found.tools.is_empty()
+        && found.checks.is_empty()
+        && row.stages.is_empty()
+}
+
+fn active(data: &Window) -> impl Iterator<Item = &WorkspaceSummary> {
+    data.workspaces.iter().filter(|row| !is_idle(row))
+}
+
 fn dashboard(views: &Views, data: &Window) -> PerfDashboard {
     let slowest = by_worst_run(&data.commands);
 
     PerfDashboard {
         summary: summary(&data.dashboard),
         stages: stages(&data.stages),
-        tasks: all(&default_order("tasks", &TASK_COLUMNS, &data.tasks), task),
-        reclaims: all(
+        workspace_count: Figure::from(active(data).count().to_f64().unwrap_or_default()),
+        tasks: capped(&default_order("tasks", &TASK_COLUMNS, &data.tasks), task),
+        reclaims: capped(
             &default_order("reclaims", &RECLAIM_COLUMNS, &data.reclaims),
             reclaim,
         ),
-        prs: all(&default_order("prs", &PR_COLUMNS, &data.prs), pr),
-        cycles: all(
+        prs: capped(&default_order("prs", &PR_COLUMNS, &data.prs), pr),
+        cycles: capped(
             &default_order("cycles", &CYCLE_COLUMNS, &data.cycles),
             cycle,
         ),
         pressure: pressure(&data.pressure),
-        idle: all(&default_order("idle", &IDLE_COLUMNS, &views.idle), idle),
+        idle: capped(&default_order("idle", &IDLE_COLUMNS, &views.idle), idle),
         idle_days: Figure::from(views.idle_days.unwrap_or(IDLE_DAYS)),
-        slowest: all(
+        slowest: capped(
             &default_order("commands", &COMMAND_COLUMNS, &slowest),
             command,
         ),
@@ -598,8 +616,11 @@ pub fn perf_of(
         at: opt(views.at),
         problem,
         dashboard: dashboard(views, data),
-        workspaces: all(
-            &list_sessions(&data.workspaces, Some(WORKSPACE_DEFAULT)),
+        workspaces: capped(
+            &list_sessions(
+                &active(data).cloned().collect::<Vec<_>>(),
+                Some(WORKSPACE_DEFAULT),
+            ),
             workspace,
         ),
         repos: capped(&list_repos(&data.repos, Some(REPO_DEFAULT)), repo),

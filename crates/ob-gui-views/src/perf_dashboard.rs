@@ -126,7 +126,7 @@ fn tallies(rows: &[PerfTally], limit: usize) -> Vec<DashItem> {
         .collect()
 }
 
-fn tiles(summary: &PerfSummary, workspaces: usize) -> Vec<Tile> {
+fn tiles(summary: &PerfSummary, workspaces: Figure) -> Vec<Tile> {
     let tile = |label, value, note| Tile { label, value, note };
     let found = &summary.tokens;
     let cached = found.hit_pct.map_or_else(
@@ -138,13 +138,7 @@ fn tiles(summary: &PerfSummary, workspaces: usize) -> Vec<Tile> {
         tile(
             "Sessions",
             number(summary.sessions.get()),
-            format!(
-                "across {}",
-                counted(
-                    f64::from(u32::try_from(workspaces).unwrap_or(u32::MAX)),
-                    "workspace"
-                )
-            ),
+            format!("across {}", counted(workspaces.get(), "workspace")),
         ),
         tile(
             "Turns",
@@ -851,7 +845,7 @@ pub fn dashboard(perf: &Perf) -> Dashboard {
     sections.retain(|found| !found.items.is_empty() || !found.notes.is_empty());
 
     Dashboard {
-        tiles: tiles(summary, perf.workspaces.len()),
+        tiles: tiles(summary, perf.dashboard.workspace_count),
         sections,
     }
 }
@@ -885,6 +879,16 @@ mod tests {
                 ("Cache tokens", "900".into())
             ]
         );
+    }
+
+    #[test]
+    fn the_sessions_tile_counts_the_workspaces_the_server_counted() {
+        let mut perf: serde_json::Value = serde_json::from_str(FULL).expect("json");
+        perf["dashboard"]["workspaceCount"] = 1500.into();
+
+        let note = built(&perf.to_string()).tiles.swap_remove(0).note;
+
+        assert_eq!(note, "across 1500 workspaces");
     }
 
     #[test]

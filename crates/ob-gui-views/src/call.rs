@@ -209,10 +209,7 @@ pub fn review_send_call(
 
 /// A new, edited or discarded comment of the user's own; `args` beyond `workspace` name which.
 #[must_use]
-pub fn review_draft_call<const N: usize>(
-    workspace: &str,
-    args: [(&str, Value); N],
-) -> ActionCall {
+pub fn review_draft_call<const N: usize>(workspace: &str, args: [(&str, Value); N]) -> ActionCall {
     let mut call = ActionCall::new(REVIEW_DRAFT, [("workspace", workspace.into())]);
     call.args
         .extend(args.map(|(name, value)| (name.to_owned(), value)));
