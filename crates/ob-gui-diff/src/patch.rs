@@ -12,15 +12,33 @@ pub enum PatchAction {
     Revert,
 }
 
-/// `None` for a binary file, a missing hunk, and a rename (paths differ, so one hunk would not apply as a rename).
-///
-/// The parser drops the "\ No newline at end of file" marker, so for a hunk touching a last line without a newline `git apply` refuses the patch and changes nothing.
+pub(crate) const BINARY: &str = "A binary file cannot be patched by hunk";
+pub(crate) const RENAMED: &str = "A renamed file cannot be patched by hunk";
+pub(crate) const NO_HUNK: &str = "Move to a changed hunk to stage or revert";
+const ALTERED: &str = "This hunk has characters the view replaces: use git for it";
+
+/// `None` when [`patch_or_reason`] refuses.
 #[must_use]
 pub fn hunk_patch(file: &FileDiff, hunk: usize) -> Option<String> {
-    if file.binary || file.status == FileStatus::Renamed {
-        return None;
+    patch_or_reason(file, hunk).ok()
+}
+
+/// Refuses a binary file, a missing hunk, a rename (paths differ, so one hunk would not apply as a rename) and a hunk whose text the parser altered, which would write U+FFFD into the file.
+pub(crate) fn patch_or_reason(file: &FileDiff, hunk: usize) -> Result<String, &'static str> {
+    if file.binary {
+        return Err(BINARY);
     }
-    let body = file.hunks.get(hunk)?;
+    if file.status == FileStatus::Renamed {
+        return Err(RENAMED);
+    }
+    let body = file.hunks.get(hunk).ok_or(NO_HUNK)?;
+    let altered = |text: &str| text.contains(char::REPLACEMENT_CHARACTER);
+    if altered(&file.path)
+        || altered(&file.old_path)
+        || body.lines.iter().any(|line| altered(&line.text))
+    {
+        return Err(ALTERED);
+    }
     let (old, new) = match file.status {
         FileStatus::Added => ("/dev/null".to_owned(), format!("b/{}", file.path)),
         FileStatus::Deleted => (format!("a/{}", file.old_path), "/dev/null".to_owned()),
@@ -28,8 +46,9 @@ pub fn hunk_patch(file: &FileDiff, hunk: usize) -> Option<String> {
             (format!("a/{}", file.old_path), format!("b/{}", file.path))
         }
     };
+    let mode = mode_line(file).map_or_else(String::new, |line| format!("{line}\n"));
     let mut patch = format!(
-        "diff --git a/{} b/{}\n--- {old}\n+++ {new}\n{}\n",
+        "diff --git a/{} b/{}\n{mode}--- {old}\n+++ {new}\n{}\n",
         file.old_path, file.path, body.header
     );
     for line in &body.lines {
@@ -40,8 +59,26 @@ pub fn hunk_patch(file: &FileDiff, hunk: usize) -> Option<String> {
         });
         patch.push_str(&line.text);
         patch.push('\n');
+        if line.no_newline {
+            patch.push_str("\\ No newline at end of file\n");
+        }
     }
-    Some(patch)
+    Ok(patch)
+}
+
+/// Without it `git apply` takes `/dev/null` for a real path when reversing or writing the index. The parser notes only modes other than 100644.
+fn mode_line(file: &FileDiff) -> Option<String> {
+    let prefix = match file.status {
+        FileStatus::Added => "new file mode",
+        FileStatus::Deleted => "deleted file mode",
+        FileStatus::Modified | FileStatus::Renamed => return None,
+    };
+    Some(
+        file.notes
+            .iter()
+            .find(|note| note.starts_with(prefix))
+            .map_or_else(|| format!("{prefix} 100644"), Clone::clone),
+    )
 }
 
 #[cfg(test)]
@@ -77,11 +114,15 @@ deleted file mode 100644
 ";
         assert_eq!(
             patch_of(added, 0).as_deref(),
-            Some("diff --git a/n.rs b/n.rs\n--- /dev/null\n+++ b/n.rs\n@@ -0,0 +1,2 @@\n+a\n+b\n")
+            Some(
+                "diff --git a/n.rs b/n.rs\nnew file mode 100644\n--- /dev/null\n+++ b/n.rs\n@@ -0,0 +1,2 @@\n+a\n+b\n"
+            )
         );
         assert_eq!(
             patch_of(deleted, 0).as_deref(),
-            Some("diff --git a/d.rs b/d.rs\n--- a/d.rs\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n")
+            Some(
+                "diff --git a/d.rs b/d.rs\ndeleted file mode 100644\n--- a/d.rs\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
+            )
         );
     }
 
@@ -112,5 +153,18 @@ Binary files a/i.png and b/i.png differ
         assert_eq!(patch_of(binary, 0), None);
         assert_eq!(patch_of(modified, 1), None);
         assert!(patch_of(modified, 0).is_some());
+    }
+
+    #[test]
+    fn a_hunk_the_parser_altered_has_no_patch() {
+        let diff = "diff --git a/m.rs b/m.rs
+--- a/m.rs
++++ b/m.rs
+@@ -1 +1 @@
+-x
++y\u{200b}
+";
+
+        assert_eq!(patch_of(diff, 0), None);
     }
 }

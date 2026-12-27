@@ -6,7 +6,7 @@
 use ob_gui_api::{Highlight, Key, KeyOutcome, Pane, Token, key_name};
 use ob_proto::gui::{ProposalRow, Proposals};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::call::{ActionCall, Verdict, proposal_decide_call};
 use crate::fetch::Fetch;
@@ -48,6 +48,10 @@ pub struct ProposalsPane {
     all: Option<PickedAll>,
     /// Change-request note being written, with its proposal.
     noting: Option<(Picked, Option<usize>, String)>,
+    /// The note's proposal was revised: the next send only asks for a second look.
+    reread: bool,
+    /// Proposals whose line notes went with a decision.
+    sent: BTreeSet<(String, u64, u64)>,
     notes: BTreeMap<(String, u64, u64), LineNotes>,
     under_agent: bool,
     calls: Vec<ActionCall>,
@@ -78,6 +82,8 @@ impl ProposalsPane {
             picked: None,
             all: None,
             noting: None,
+            reread: false,
+            sent: BTreeSet::new(),
             notes: BTreeMap::new(),
             under_agent,
             calls: Vec::new(),
@@ -104,7 +110,7 @@ impl ProposalsPane {
         ViewKey::Proposals
     }
 
-    /// Returns whether to redraw. The cursor follows its proposal; a choice or note for one that changed or left is dropped.
+    /// Returns whether to redraw. The cursor follows its proposal; a choice for one that changed or left is dropped, and a note being written is kept.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let before = self.row().map(|row| (row.ws.clone(), row.id, row.rev));
         let changed = self.slot.refresh(fetch, &Self::view_key());
@@ -136,27 +142,99 @@ impl ProposalsPane {
         {
             self.picked = None;
         }
-        if self
-            .noting
-            .as_ref()
-            .is_some_and(|(picked, _row, _text)| !self.current(picked))
-        {
-            self.noting = None;
-        }
-        if let Some(model) = self.slot.model() {
-            self.notes.retain(|(ws, id, rev), _notes| {
-                model
-                    .rows
-                    .iter()
-                    .any(|row| &row.ws == ws && row.id == *id && row.rev == *rev)
-            });
-        }
+        let dropped = self.drop_unlisted_notes();
         if opened {
             self.scroll = self.opening();
+        }
+        self.follow_note();
+        if dropped > 0 {
+            let plural = if dropped == 1 { "" } else { "s" };
+            let said =
+                format!("A proposal changed or is gone: dropped {dropped} line note{plural}");
+            self.note = Some(match self.note.take() {
+                Some(other) if self.noting.is_some() => format!("{other}. {said}"),
+                _ => said,
+            });
         }
         self.land();
 
         changed
+    }
+
+    /// Forgets the line notes on proposals no longer listed, and counts those never sent.
+    fn drop_unlisted_notes(&mut self) -> usize {
+        let Some(model) = self.slot.model() else {
+            return 0;
+        };
+        let gone: Vec<_> = self
+            .notes
+            .keys()
+            .filter(|(ws, id, rev)| {
+                !model
+                    .rows
+                    .iter()
+                    .any(|row| &row.ws == ws && row.id == *id && row.rev == *rev)
+            })
+            .cloned()
+            .collect();
+        gone.iter()
+            .filter_map(|key| {
+                let notes = self.notes.remove(key)?;
+                (!self.sent.contains(key)).then_some(notes.len())
+            })
+            .sum()
+    }
+
+    /// Moves a note whose proposal changed to what is listed now, keeping its text. A line note whose line is gone becomes a note on the whole proposal.
+    fn follow_note(&mut self) {
+        let Some((picked, at, text)) = self.noting.take() else {
+            return;
+        };
+        if self.current(&picked) {
+            self.noting = Some((picked, at, text));
+            return;
+        }
+        let listed = self.slot.model().and_then(|model| {
+            model
+                .rows
+                .iter()
+                .find(|row| row.ws == picked.ws && row.id == picked.id)
+        });
+        let old = at.zip(self.frozen.take()).and_then(|(at, frozen)| {
+            let line = frozen.lines().nth(at)?.to_owned();
+            let name = line_names(&frozen).into_iter().nth(at)??;
+            Some((at, line, name))
+        });
+        let moved = listed.zip(old.as_ref()).and_then(|(row, (at, line, _))| {
+            let seen = row.whole.as_deref().unwrap_or(&row.diff);
+            let found = seen
+                .lines()
+                .enumerate()
+                .filter(|(_, other)| other == line)
+                .min_by_key(|(index, _)| index.abs_diff(*at))?
+                .0;
+            Some((found, seen.to_owned()))
+        });
+        let rev = listed.map(|row| row.rev);
+        self.reread = rev.is_some();
+        self.note = Some(if self.reread {
+            "The proposal changed: your text is kept, read it again".to_owned()
+        } else {
+            GONE.to_owned()
+        });
+        let picked = Picked {
+            rev: rev.unwrap_or(picked.rev),
+            ..picked
+        };
+        self.noting = Some(match (moved, old) {
+            (Some((found, seen)), _) => {
+                self.frozen = Some(seen);
+                self.scroll = found;
+                (picked, Some(found), text)
+            }
+            (None, Some((_, _, name))) => (picked, None, format!("{name}: {text}")),
+            (None, None) => (picked, None, text),
+        });
     }
 
     pub fn select_workspace(&mut self, ws: &str) {
@@ -503,6 +581,7 @@ impl ProposalsPane {
         } else if !self.current(picked) {
             self.note = Some("The proposal changed or is gone: read it again".to_owned());
         } else {
+            self.mark_sent(picked);
             self.calls.push(self.call(picked));
             self.edit = self.edit_target(picked);
             self.note = None;
@@ -527,6 +606,9 @@ impl ProposalsPane {
         }
         let (current, stale): (Vec<&Picked>, Vec<&Picked>) =
             all.picks.iter().partition(|picked| self.current(picked));
+        for picked in &current {
+            self.mark_sent(picked);
+        }
         let calls: Vec<ActionCall> = current
             .into_iter()
             .map(|picked| self.call(picked))
@@ -541,7 +623,30 @@ impl ProposalsPane {
         });
     }
 
+    fn mark_sent(&mut self, picked: &Picked) {
+        if !matches!(picked.verdict, Verdict::Rewrite(_)) {
+            self.sent.insert((picked.ws.clone(), picked.id, picked.rev));
+        }
+    }
+
+    /// obd refused a decision, so its line notes did not arrive.
+    pub fn refused(&mut self) {
+        self.sent.clear();
+    }
+
     fn finish_note(&mut self) {
+        let gone = self
+            .noting
+            .as_ref()
+            .is_some_and(|(picked, _row, _text)| !self.current(picked));
+        if gone {
+            self.note = Some(GONE.to_owned());
+            return;
+        }
+        if std::mem::take(&mut self.reread) {
+            self.note = Some("Read the new revision, then send it again".to_owned());
+            return;
+        }
         let Some((mut picked, row, text)) = self.noting.take() else {
             return;
         };
@@ -550,6 +655,7 @@ impl ProposalsPane {
             let seen = self.frozen.take().unwrap_or_else(|| self.text().to_owned());
             let key = (picked.ws, picked.id, picked.rev);
             self.notes.entry(key).or_default().keep(row, &text, &seen);
+            self.note = None;
             return;
         }
         if text.trim().is_empty()
@@ -784,6 +890,8 @@ fn reply_body(diff: &str) -> String {
 /// Lines kept above the change a whole file is scrolled to.
 const CONTEXT_ABOVE: usize = 3;
 
+const GONE: &str = "The proposal is gone: your text is kept";
+
 const UNDER_AGENT: &str = "An agent runs this window: proposals are for the user";
 
 fn call_for(picked: &Picked) -> ActionCall {
@@ -825,7 +933,11 @@ impl Pane<Vec<ViewLine>> for ProposalsPane {
         if self.noting.is_some() {
             match name.as_str() {
                 "enter" => self.finish_note(),
-                "escape" => self.noting = None,
+                "escape" => {
+                    self.noting = None;
+                    self.reread = false;
+                    self.note = None;
+                }
                 "backspace" => self.erase(),
                 _other => {}
             }
@@ -1213,6 +1325,77 @@ mod tests {
             texts(&pane).last().map(String::as_str),
             Some("! An agent runs this window: proposals are for the user")
         );
+    }
+
+    #[test]
+    fn a_note_typed_over_a_revision_stays_text_and_is_sent_only_after_a_second_look() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["c"]);
+        pane.insert("shorter");
+
+        serve(&mut pane, vec![row("ws1", 3, 3)]);
+        assert_eq!(pane.writing(), true);
+        press(&mut pane, &["a", "y", "enter"]);
+        assert_eq!(pane.take_call(), []);
+        press(&mut pane, &["enter"]);
+
+        assert_eq!(
+            pane.take_call(),
+            [proposal_decide_call(
+                "ws1",
+                3,
+                3,
+                &Verdict::Change("shorter".to_owned())
+            )]
+        );
+    }
+
+    #[rstest]
+    #[case::line_moved("@@ -1 +1,3 @@\n new\n a\n+b", "line 3: why")]
+    #[case::line_gone("@@ -1 +1,2 @@\n a\n+c", "line 2: why")]
+    fn a_line_note_typed_over_a_revision_keeps_its_text(
+        #[case] diff: &str,
+        #[case] expected: &str,
+    ) {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["j", "j", "n"]);
+        pane.insert("why");
+
+        let revised = ProposalRow {
+            diff: diff.to_owned(),
+            ..row("ws1", 3, 3)
+        };
+        serve(&mut pane, vec![revised]);
+        press(&mut pane, &["enter", "enter"]);
+        let mut sent = pane.take_call();
+        if sent.is_empty() {
+            press(&mut pane, &["a", "y"]);
+            sent = pane.take_call();
+        }
+
+        assert_eq!(
+            sent.first().map(|call| &call.args["note"]),
+            Some(&expected.into())
+        );
+    }
+
+    #[test]
+    fn line_notes_dropped_by_a_revision_are_counted_and_sent_ones_are_not() {
+        let mut pane = pane_with(vec![row("ws1", 3, 2)], false);
+        press(&mut pane, &["j", "n"]);
+        pane.insert("one");
+        press(&mut pane, &["enter"]);
+        serve(&mut pane, vec![row("ws1", 3, 3)]);
+        assert_eq!(
+            texts(&pane).last().map(String::as_str),
+            Some("! A proposal changed or is gone: dropped 1 line note")
+        );
+
+        press(&mut pane, &["j", "n"]);
+        pane.insert("two");
+        press(&mut pane, &["enter", "a", "y"]);
+        serve(&mut pane, Vec::new());
+        assert!(!texts(&pane).iter().any(|line| line.contains("dropped")));
     }
 
     #[test]

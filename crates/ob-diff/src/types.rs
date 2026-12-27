@@ -91,6 +91,8 @@ pub struct DiffLine {
     pub text: String,
     /// 1-based line number: in the old file for removed lines, in the new file for added and context lines.
     pub no: usize,
+    /// git's `\ No newline at end of file` follows this line.
+    pub no_newline: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

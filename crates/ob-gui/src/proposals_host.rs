@@ -247,6 +247,9 @@ impl ProposalsHost {
 
     pub(crate) fn finish(&mut self, done: Done) -> Option<Edit> {
         if done.decided {
+            if done.note.is_some() {
+                self.pane.refused();
+            }
             self.note = done.note;
         }
         self.apply(done.body);

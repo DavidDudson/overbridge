@@ -139,8 +139,12 @@ struct Reply {
     body: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Pick {
+    /// The wheel over the diff, in pixels; positive is toward the top.
+    Wheel(f32),
+    /// The wheel over the file column.
+    ColumnWheel(f32),
     List,
     Row(usize),
     File(usize),
@@ -161,7 +165,7 @@ struct Gutter<'a> {
     on_pick: Option<&'a OnPick>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 struct StripLine {
     token: Token,
     text: String,
@@ -204,6 +208,24 @@ fn bar_text(
     (place, failure)
 }
 
+/// The whole rows `rest` and `pixels` come to, down positive; the remainder waits in `rest`.
+fn wheel_rows(rest: &mut f32, pixels: f32, row_height: u16) -> i32 {
+    let height = f32::from(row_height.max(1));
+    if *rest * pixels > 0.0 {
+        *rest = 0.0;
+    }
+    *rest -= pixels;
+    let whole = (*rest / height).trunc();
+    *rest = whole.mul_add(-height, *rest);
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "a wheel delta is a few rows"
+    )]
+    let rows = whole as i32;
+    rows
+}
+
 fn edit_step(command: Command) -> Option<bool> {
     matches!(command, Command::OlderEdit | Command::NewerEdit)
         .then_some(command == Command::OlderEdit)
@@ -232,6 +254,14 @@ pub struct DiffPane {
     reply: Option<Reply>,
     unposted: Option<(String, String)>,
     sending: Vec<Comment>,
+    /// The next diff's repo sections, until it is taken.
+    next_repos: Option<Vec<RepoSection>>,
+    /// The user picked the layout, so the host's width no longer does.
+    mode_chosen: bool,
+    wheel: f32,
+    column_wheel: f32,
+    /// The file column's first row once wheeled, for the file that was current then.
+    column_top: Option<(Option<usize>, usize)>,
 }
 
 impl DiffPane {
@@ -261,6 +291,11 @@ impl DiffPane {
             reply: None,
             unposted: None,
             sending: Vec::new(),
+            next_repos: None,
+            mode_chosen: false,
+            wheel: 0.0,
+            column_wheel: 0.0,
+            column_top: None,
         }
     }
 
@@ -275,11 +310,28 @@ impl DiffPane {
         self.theme = theme;
     }
 
-    /// Keeps the layout mode, from the top.
+    /// Keeps the layout mode, folds and the cursor's place.
     pub fn set_files(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.listing = None;
-        self.state = self.state.replaced(files, focus);
+        let repos = self
+            .next_repos
+            .take()
+            .unwrap_or_else(|| self.state.repos().to_vec());
+        self.state = self.state.reloaded(files, focus, repos, self.rows);
         self.syntax.reset(self.state.texts());
+    }
+
+    /// Names the repos of the diff about to be shown, which its files are matched by.
+    pub fn expect_repos(&mut self, repos: &[RepoSection]) {
+        self.next_repos = Some(repos.to_vec());
+    }
+
+    /// Unified in a narrow host and split in a wide one, until the user picks.
+    pub fn fit_mode(&mut self, narrow: bool) {
+        if !self.mode_chosen {
+            let mode = if narrow { Mode::Inline } else { Mode::Split };
+            self.state.set_mode(mode, self.rows);
+        }
     }
 
     #[must_use]
@@ -572,6 +624,8 @@ impl DiffPane {
 
     pub fn pick(&mut self, pick: Pick) {
         match pick {
+            Pick::Wheel(pixels) => self.wheel_body(pixels),
+            Pick::ColumnWheel(pixels) => self.wheel_column(pixels),
             Pick::Comment(..) | Pick::Send if self.read_only => {}
             Pick::Comment(row, side) => {
                 self.commit_draft();
@@ -605,6 +659,50 @@ impl DiffPane {
             }
             Pick::Threads => self.state.toggle_threads(self.rows),
         }
+    }
+
+    fn wheel_body(&mut self, pixels: f32) {
+        let rows = wheel_rows(&mut self.wheel, pixels, self.config.row_height);
+        if rows == 0 {
+            return;
+        }
+        let Some(at) = self.listing() else {
+            self.scroll(rows);
+            return;
+        };
+        let last = self.list().len().saturating_sub(1);
+        let by = isize::try_from(rows).unwrap_or(0);
+        self.listing = Some(at.saturating_add_signed(by).min(last));
+    }
+
+    fn wheel_column(&mut self, pixels: f32) {
+        let rows = wheel_rows(&mut self.column_wheel, pixels, self.config.row_height);
+        if rows == 0 {
+            return;
+        }
+        let by = isize::try_from(rows).unwrap_or(0);
+        let last = self.state.listed().len().saturating_sub(self.column_rows());
+        let top = self.column_first().saturating_add_signed(by).min(last);
+        self.column_top = Some((self.state.current_file(), top));
+    }
+
+    fn column_rows(&self) -> usize {
+        self.rows.saturating_sub(1).max(1)
+    }
+
+    /// The wheeled place while the current file stays, else the one that shows it.
+    fn column_first(&self) -> usize {
+        let rows = self.state.listed();
+        let current = self.state.current_file();
+        let visible = self.column_rows();
+        if let Some((_, top)) = self.column_top.filter(|(file, _)| *file == current) {
+            return top.min(rows.len().saturating_sub(visible));
+        }
+        let at = rows
+            .iter()
+            .position(|row| matches!(row, ListRow::File { file, .. } if Some(*file) == current))
+            .unwrap_or(0);
+        at.saturating_add(1).saturating_sub(visible)
     }
 
     fn open_list(&mut self) {
@@ -715,8 +813,10 @@ impl DiffPane {
         if !self.scope.patchable() {
             return Some("Switch to uncommitted to stage or revert");
         }
-        (action == PatchAction::Revert && self.state.cursor_hunk_hides_changes())
-            .then_some("This hunk has hidden lines: show them before reverting")
+        if action == PatchAction::Revert && self.state.cursor_hunk_hides_changes() {
+            return Some("This hunk has hidden lines: show them before reverting");
+        }
+        self.state.cursor_patch().err()
     }
 
     pub fn goto_file(&mut self, file: usize) {
@@ -761,7 +861,7 @@ impl DiffPane {
         self.refused
     }
 
-    /// The cursor stays on its file when the new diff has it.
+    /// The cursor stays on its line when the new diff has it.
     pub fn show(&mut self, scope: Scope, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) {
         self.scope = scope;
         self.refused = None;
@@ -778,7 +878,7 @@ impl DiffPane {
         std::time::Duration::from_millis(self.config.follow_interval_ms)
     }
 
-    /// The cursor stays on its file when still present; in follow mode with no edit signal it moves to the first changed file. True when the diff differs from the one shown.
+    /// The cursor stays on its line when still present; in follow mode with no edit signal it moves to the first changed file. True when the diff differs from the one shown.
     pub fn refresh(&mut self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) -> bool {
         self.refresh_with(files, focus, self.follow && self.trail.seq.is_none())
     }
@@ -799,6 +899,7 @@ impl DiffPane {
         follow: bool,
     ) -> bool {
         if files.as_slice() == self.state.source_files() {
+            self.next_repos = None;
             let before = self.state.focus() != focus.as_slice();
             self.state.set_focus(focus, self.rows);
             if before {
@@ -806,24 +907,9 @@ impl DiffPane {
             }
             return before;
         }
-        self.listing = None;
         let changed = first_changed(self.state.source_files(), &files).filter(|_| follow);
-        let path = self
-            .state
-            .current_file()
-            .and_then(|index| self.state.files().get(index))
-            .map(|file| file.path.clone());
-        let current = self.state.current_file();
-        let listed = self.state.on_hidden_file();
-        let kept = path.and_then(|path| {
-            let stays = current.filter(|at| files.get(*at).is_some_and(|file| file.path == path));
-            stays.or_else(|| files.iter().position(|file| file.path == path))
-        });
         self.set_files(files, focus);
-        let moved = changed.is_some_and(|index| self.state.goto_file(index, self.rows));
-        if let Some(index) = kept.filter(|_| !moved)
-            && !(listed && self.state.goto_hidden(index, self.rows))
-        {
+        if let Some(index) = changed {
             self.state.goto_file(index, self.rows);
         }
         true
@@ -1125,6 +1211,19 @@ impl DiffPane {
             .children(buckets)
     }
 
+    /// Hands the wheel over `element` to the host as `pick`.
+    fn wheeled(&self, element: Div, pick: fn(f32) -> Pick, on_pick: Option<&OnPick>) -> Div {
+        let Some(on_pick) = on_pick.cloned() else {
+            return element;
+        };
+        let line = px(f32::from(self.config.row_height));
+        element.on_scroll(move |event, window, cx| {
+            cx.stop_propagation();
+            let pixels = f32::from(event.delta.pixel_delta(line).y);
+            on_pick(pick(pixels), window, cx);
+        })
+    }
+
     /// A row already filled, as the cursor's is, keeps its fill under the pointer.
     fn clickable(&self, mut row: Div, pick: Pick, on_pick: Option<&OnPick>) -> Div {
         let Some(on_pick) = on_pick.cloned() else {
@@ -1220,18 +1319,12 @@ impl DiffPane {
     pub fn file_column(&self, on_pick: &OnPick) -> AnyElement {
         let rows = self.state.listed();
         let current = self.state.current_file();
-        let at = rows
-            .iter()
-            .position(|row| matches!(row, ListRow::File { file, .. } if Some(*file) == current))
-            .unwrap_or(0);
-        let visible = self.rows.saturating_sub(1).max(1);
-        let top = at.saturating_add(1).saturating_sub(visible);
         let lines = rows
             .iter()
-            .skip(top)
-            .take(visible)
+            .skip(self.column_first())
+            .take(self.column_rows())
             .map(|row| self.column_line(row, current, on_pick));
-        div()
+        let column = div()
             .size_full()
             .flex()
             .flex_col()
@@ -1240,7 +1333,8 @@ impl DiffPane {
             .text_size(px(self.config.font_size))
             .line_height(px(f32::from(self.config.row_height)))
             .text_color(self.colour(Token::Ink))
-            .children(lines)
+            .children(lines);
+        self.wheeled(column, Pick::ColumnWheel, Some(on_pick))
             .into_any_element()
     }
 
@@ -1418,7 +1512,11 @@ impl DiffPane {
             .bg(self.colour(Token::Deck))
             .text_color(self.colour(Token::Ink))
             .children(self.bar(on_pick))
-            .child(div().flex().flex_1().min_h(px(0.0)).child(body))
+            .child(self.wheeled(
+                div().flex().flex_1().min_h(px(0.0)).child(body),
+                Pick::Wheel,
+                on_pick,
+            ))
             .children(strip)
             .into_any_element()
     }
@@ -1500,6 +1598,7 @@ impl Pane<AnyElement> for DiffPane {
             self.keep_in_view();
             return KeyOutcome::Consumed;
         }
+        self.mode_chosen |= command == Command::ToggleMode;
         let effect = apply(&mut self.state, command, self.rows);
         self.keep_in_view();
         if effect == Effect::Follow {
@@ -1664,6 +1763,24 @@ mod tests {
                 vec![Effect::Scope(Scope::Uncommitted)],
                 true
             )
+        );
+    }
+
+    #[test]
+    fn a_patch_key_with_no_patch_says_why() {
+        let diff = "diff --git a/i.png b/i.png
+index 1..2 100644
+Binary files a/i.png and b/i.png differ
+";
+        let files = ob_diff::parse_diff(diff).unwrap_or_default();
+        let mut pane = DiffPane::new(files.clone(), Theme::darcula(), DiffConfig::default());
+        pane.show(Scope::Uncommitted, files, Vec::new());
+
+        let effects = press(&mut pane, "s", ob_gui_api::Modifiers::NONE);
+
+        assert_eq!(
+            (effects, pane.refused()),
+            (Vec::new(), Some("A binary file cannot be patched by hunk"))
         );
     }
 
@@ -2214,6 +2331,132 @@ mod tests {
         assert_eq!(
             (stayed, pane.following(), pane.state().current_file()),
             (Some(0), true, Some(1))
+        );
+    }
+
+    fn numbered(path: &str, lines: &[&str]) -> FileDiff {
+        let body: String = lines.iter().flat_map(|line| ["+", line, "\n"]).collect();
+        let count = lines.len();
+        ob_diff::parse_diff(&format!(
+            "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -0,0 +1,{count} @@\n{body}"
+        ))
+        .unwrap_or_default()
+        .remove(0)
+    }
+
+    /// The text of the cursor's row and its distance from the top.
+    fn stands_on(pane: &DiffPane) -> (String, usize) {
+        let state = pane.state();
+        let offset = state.cursor().saturating_sub(state.top());
+        (state.selected_text(), offset)
+    }
+
+    #[test]
+    fn a_reload_keeps_the_cursor_line_its_offset_and_the_folds() {
+        let long = ["a", "b", "c", "d", "e", "f", "g", "h"];
+        let mut pane = DiffPane::new(
+            vec![numbered("a.rs", &["x"]), numbered("b.rs", &long)],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        pane.resized(Size {
+            width: 800,
+            height: 100,
+        });
+        for name in ["n", "c", "n", "j", "j", "j", "j", "j", "j"] {
+            key(&mut pane, name);
+        }
+        let before = stands_on(&pane);
+
+        let grown = ["new", "a", "b", "c", "d", "e", "f", "g", "h"];
+        pane.refresh(
+            vec![numbered("a.rs", &["x"]), numbered("b.rs", &grown)],
+            Vec::new(),
+        );
+
+        let folded = pane
+            .state()
+            .layout()
+            .window(0, usize::MAX)
+            .iter()
+            .filter(|row| matches!(row, Row::Added { id, .. } if id.file == 0))
+            .count();
+        assert_eq!((stands_on(&pane), folded), (before, 0));
+    }
+
+    #[test]
+    fn a_reload_matches_the_file_by_repo_as_well_as_path() {
+        let repos = [section("app", None, 1), section("lib", None, 1)];
+        let mut pane = DiffPane::new(
+            vec![numbered("a.rs", &["x"]), numbered("a.rs", &["y"])],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        pane.set_repos(repos.to_vec());
+        pane.goto_file(1);
+
+        pane.expect_repos(&[section("app", None, 0), section("lib", None, 1)]);
+        pane.refresh(vec![numbered("a.rs", &["y", "z"])], Vec::new());
+        let alone = pane.state().current_file();
+        pane.set_repos(vec![section("app", None, 0), section("lib", None, 1)]);
+        pane.expect_repos(&repos);
+        pane.refresh(
+            vec![numbered("a.rs", &["x"]), numbered("a.rs", &["y", "z"])],
+            Vec::new(),
+        );
+
+        assert_eq!((alone, pane.state().current_file()), (Some(0), Some(1)));
+    }
+
+    #[test]
+    fn the_wheel_scrolls_down_on_a_negative_delta_and_keeps_a_part_row() {
+        let lines = ["a"; 40];
+        let mut pane = DiffPane::new(
+            vec![numbered("a.rs", &lines)],
+            Theme::darcula(),
+            DiffConfig::default(),
+        );
+        pane.resized(Size {
+            width: 800,
+            height: 200,
+        });
+        let tops = [-12.0, -12.0, -40.0, 20.0].map(|pixels| {
+            pane.pick(Pick::Wheel(pixels));
+            pane.state().top()
+        });
+
+        assert_eq!(tops, [0, 1, 3, 2]);
+    }
+
+    #[test]
+    fn the_wheel_moves_the_file_column_without_moving_the_diff() {
+        let files: Vec<FileDiff> = (0..20).map(|at| file(&format!("{at}.rs"), "x")).collect();
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        pane.resized(Size {
+            width: 800,
+            height: 200,
+        });
+
+        pane.pick(Pick::ColumnWheel(-60.0));
+
+        assert_eq!((pane.column_first(), pane.state().cursor()), (3, 0));
+    }
+
+    #[test]
+    fn a_narrow_host_draws_unified_until_the_user_picks_a_layout() {
+        let files = vec![file("a.rs", "x")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+        let fit = |pane: &mut DiffPane, narrow| {
+            pane.fit_mode(narrow);
+            pane.state().mode()
+        };
+        let by_width = [fit(&mut pane, true), fit(&mut pane, false)];
+        key(&mut pane, "m");
+        let chosen = [fit(&mut pane, false), fit(&mut pane, true)];
+
+        assert_eq!(
+            (by_width, chosen),
+            ([Mode::Inline, Mode::Split], [Mode::Inline, Mode::Inline])
         );
     }
 
