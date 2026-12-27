@@ -2717,6 +2717,35 @@
       "description": "The failing step output of a PR's failed checks, or of one run or job: trimmed and cached. Use instead of `gh run view --log` or `gh api .../logs`."
     },
     {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "One repo; every registered repo without it",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "logs",
+          "description": "Also the failing step output of each failed check",
+          "type": "boolean"
+        },
+        {
+          "name": "tail",
+          "description": "With logs: lines kept per failing step (default 40)",
+          "type": "number"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "main_ci",
+      "cli": [
+        "ci",
+        "main"
+      ],
+      "description": "Default-branch CI of every registered repo, from what the watch stored: state, how long it has been red, head commit and its PR, each failed check with its job URL; logs=true adds the failing step output. Use instead of `gh run list --branch main`."
+    },
+    {
       "positionals": [],
       "flags": [
         {

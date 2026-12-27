@@ -1958,6 +1958,10 @@ first; retained files up to 5 MiB each and 20 MiB a workspace.
 The GUI's Repos screen (F5, or a click on main CI in the status bar) lists the main CI the status bar holds, for the repos
 workspaces claim: its state, how many checks failed, are running or went unread, the commit and when it was read. A click on a repo opens the run that needs a look.
 
+Agents read the same watch data, for every registered GitHub repo, with `overbridge ci main [repo] [--logs]` (the `main_ci` tool), which adds how long main
+has been red, the head commit's PR and each failed check's job. A first `gh run list --branch main` is answered once with
+that command.
+
 ### Finished screen
 
 The GUI's Finished screen (F8) lists the removed workspaces that left a record, newest first, each with how it ended and
@@ -2107,7 +2111,7 @@ When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also st
 - Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block.
 - `c` folds the selected workspace's group to its first card (its header then reads `Working (3) ▸`) or opens it again. The choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session.
 - The order changes only when a workspace's state does, so a refresh never moves the selected workspace, which both sidebars track by name.
-- The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`. The GUI lists iceboxed workspaces last under Iceboxed. A row of an iceboxed or pressure-stopped workspace carries `hold`: the GUI draws its reason on the card and hover card, and above the workspace's pane with links to what it waits on and, unless the processes are only stopped, a Thaw button.
+- The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`. The GUI lists iceboxed workspaces last under Iceboxed.
 
 Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state and sidebar files never share a name with a workspace's.
 
