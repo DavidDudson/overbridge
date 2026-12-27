@@ -9,7 +9,6 @@ use super::{
     supervise, system_clock_ms, usage_report_path, wait_for_start,
 };
 use crate::args::js_relative;
-use crate::flow_git::worktree_tree;
 use crate::flow_heavy::uses_cargo;
 use crate::nx_profile::{self, PROFILE_ENV};
 use crate::progress_facts::{check_key, record_outcome};
@@ -17,6 +16,7 @@ use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
 use ob_proto::history::NxStats;
+use ob_turn::snapshot::{Options, worktree_tree};
 use std::cell::OnceCell;
 
 const DAEMON_ENV: &str = "NX_DAEMON";
@@ -397,8 +397,13 @@ impl Session<'_, '_> {
         let plan = self.ctx.plan;
         let shared = &self.watcher.shared;
         // read before the clock starts, so it is not counted as run time
-        if let Some(tree) = worktree_tree(&plan.target.dir) {
+        if let Some(tree) = worktree_tree(&plan.target.dir, &Options::default()) {
             drop(self.tree.set(tree));
+        }
+        if self.watcher.signo() != 0 {
+            self.killed(None, 128_i32.saturating_add(self.watcher.signo()), 0, None);
+
+            return Err(None);
         }
         let started = system_clock_ms();
         let (spec, limits) = self.spec();
