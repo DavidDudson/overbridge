@@ -69,6 +69,24 @@ fn a_long_history_fits_the_windows_reply_limit() {
 }
 
 #[test]
+fn a_dashboard_list_that_grows_with_workspaces_is_cut_to_500_rows() {
+    let tasks: Vec<String> = (0..501)
+        .map(|at| {
+            format!(
+                r#"{{"ws":"w{at}","left":1,"blocked":0,"acsMet":0,"acsSkipped":0,"acsOpen":0,"removed":false}}"#
+            )
+        })
+        .collect();
+    let views = Views::parse(&format!(
+        r#"{{"windows":{{"7d":{{"tasks":[{}]}}}}}}"#,
+        tasks.join(",")
+    ))
+    .unwrap();
+
+    assert_eq!(perf_of("7d", &views, None, &[]).dashboard.tasks.len(), 500);
+}
+
+#[test]
 fn idle_workspaces_are_left_out_and_the_rest_are_counted_before_the_cap() {
     let views = Views::parse(&long_history(3000)).unwrap();
 

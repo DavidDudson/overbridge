@@ -882,6 +882,16 @@ mod tests {
     }
 
     #[test]
+    fn the_sessions_tile_counts_the_workspaces_the_server_counted() {
+        let mut perf: serde_json::Value = serde_json::from_str(FULL).expect("json");
+        perf["dashboard"]["workspaceCount"] = 1500.into();
+
+        let note = built(&perf.to_string()).tiles.swap_remove(0).note;
+
+        assert_eq!(note, "across 1500 workspaces");
+    }
+
+    #[test]
     fn every_section_of_the_pane_is_drawn_and_headed_to_its_full_view() {
         let found = built(FULL);
         let heads: Vec<(&str, Option<PerfView>)> = found
