@@ -23,7 +23,11 @@ You have any of these in the root `config.yml`: the `logs` block, `timeouts.pass
 
 ## Check
 
-Run `OVERBRIDGE_NEXT=1 overbridge migrate --dry-run` again. It no longer lists a key.
+A real `overbridge migrate` records this step as done, so the list is not a check afterwards. In your workspaces folder, this prints nothing once every key is gone:
+
+```sh
+grep -nE '^logs:|pass-seconds|job-seconds|gh-seconds|query-seconds|idle-close-minutes|mode: *auto' config.yml */*/overbridge.yml
+```
 
 ## Go back
 

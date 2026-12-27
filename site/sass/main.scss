@@ -65,6 +65,7 @@ th { font-family: var(--display); color: var(--muted); font-weight: 600; }
   color: var(--muted); text-decoration: none; padding: 0.4rem 0.8rem; border-bottom: 2px solid transparent;
 }
 .tabs-nav a:hover { color: var(--text); }
+@media (max-width: 75rem) { .tabs-nav a { letter-spacing: 0.04em; padding-inline: 0.4rem; } .bar #q { width: 9rem; } }
 .tabs-nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
 .ver { font: 400 0.8125rem var(--mono); color: var(--cyan); }
 .btn {

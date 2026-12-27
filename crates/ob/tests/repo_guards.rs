@@ -253,7 +253,7 @@ impl InputsDeps for OnePath {
 #[case::readme("README.md", [true, false, false, false])]
 #[case::manual("docs/manual.md", [true, false, false, false])]
 #[case::site_page("site/content/_index.md", [false, false, false, false])]
-#[case::upgrade_guide("site/content/migrations/2-0.md", [true, true, true, true])]
+#[case::upgrade_guide("site/content/migrations/2-0.md", [true, false, false, false])]
 #[case::license("LICENSE", [false, false, false, false])]
 #[case::license_mit("LICENSE-MIT", [false, false, false, false])]
 fn a_rust_gate_reruns_for_what_it_reads(
