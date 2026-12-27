@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    Div, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, div, px,
+    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
@@ -19,6 +19,8 @@ use crate::pr_header_view::{OnPress, Press};
 const WIDTH: f32 = 720.0;
 const HEIGHT: f32 = 420.0;
 const NODE: f32 = 180.0;
+const MINI_NODE: f32 = 130.0;
+const MINI_ROWS: usize = 6;
 
 const fn state_icon(state: CiState) -> (Lucide, Token) {
     match state {
@@ -84,21 +86,12 @@ fn group_title(group: &JobGroup<'_>) -> String {
     format!("{name} · {}/{}{time}", group.done, group.total)
 }
 
-fn node(
-    id: (usize, usize, usize),
-    job: &HeaderJob,
-    theme: &Theme,
-    on_press: &OnPress,
-) -> impl IntoElement {
-    let (group, column, row) = id;
-    let frame = div()
-        .id(gpui::SharedString::from(format!(
-            "job-{group}-{column}-{row}"
-        )))
+fn node(job: &HeaderJob, width: f32, theme: &Theme) -> Div {
+    div()
         .flex()
         .items_center()
         .gap(px(f32::from(space::S6)))
-        .w(px(NODE))
+        .w(px(width))
         .px(px(f32::from(space::S6)))
         .py(px(f32::from(space::S4)))
         .border_1()
@@ -112,28 +105,58 @@ fn node(
                 .truncate()
                 .typeset(text::CAPTION)
                 .child(job.name.clone()),
-        );
+        )
+}
+
+/// A node that opens its job, when the graph takes the pointer and the job has a page.
+fn pressable(
+    id: (usize, usize, usize),
+    job: &HeaderJob,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> AnyElement {
+    let (group, column, row) = id;
+    let frame = node(job, NODE, theme);
 
     if job.url.is_empty() {
-        return frame;
+        return frame.into_any_element();
     }
     let open = Rc::clone(on_press);
     let url = job.url.clone();
 
     frame
+        .id(SharedString::from(format!("job-{group}-{column}-{row}")))
         .clickable(theme)
         .on_click(move |_, window, cx| open(Press::Open(url.clone()), window, cx))
+        .into_any_element()
 }
 
-/// Each workflow's jobs, left to right by what they need, under the words the icon stands for.
-pub(crate) fn graph(
-    words: Option<String>,
-    jobs: &[HeaderJob],
-    now: u64,
-    theme: &Theme,
-    on_press: &OnPress,
-) -> impl IntoElement {
-    let groups = job_groups(jobs, now)
+/// What a column shows when it can show only `limit`: what failed or is still to run comes first.
+fn shortlist<'a>(jobs: &[&'a HeaderJob], limit: usize) -> (Vec<&'a HeaderJob>, usize) {
+    let rank = |job: &HeaderJob| match job.state {
+        JobState::Failed => 0,
+        JobState::Running => 1,
+        JobState::Queued | JobState::Waiting => 2,
+        JobState::Passed | JobState::Skipped => 3,
+    };
+    let mut shown = jobs.to_vec();
+
+    if shown.len() > limit {
+        shown.sort_by_key(|job| rank(job));
+        shown.truncate(limit);
+    }
+
+    let hidden = jobs.len().saturating_sub(shown.len());
+
+    (shown, hidden)
+}
+
+/// Draws the jobs of the column at `(workflow, column)`.
+type Column<'a> = dyn Fn((usize, usize), &[&HeaderJob]) -> Vec<AnyElement> + 'a;
+
+/// Each workflow's title over its columns, left to right by what the jobs need.
+fn workflows(jobs: &[HeaderJob], now: u64, theme: &Theme, drawn: &Column<'_>) -> Vec<Div> {
+    job_groups(jobs, now)
         .into_iter()
         .enumerate()
         .map(|(at, group)| {
@@ -152,11 +175,7 @@ pub(crate) fn graph(
                             .flex()
                             .flex_col()
                             .gap(px(f32::from(space::S4)))
-                            .children(
-                                jobs.iter().enumerate().map(|(row, job)| {
-                                    node((at, column, row), job, theme, on_press)
-                                }),
-                            ),
+                            .children(drawn((at, column), jobs)),
                     )
             });
 
@@ -166,7 +185,24 @@ pub(crate) fn graph(
                 .gap(px(f32::from(space::S6)))
                 .child(div().typeset(text::LABEL_STRONG).child(title))
                 .child(div().flex().gap(px(f32::from(space::S8))).children(columns))
-        });
+        })
+        .collect()
+}
+
+/// Each workflow's jobs, under the words the icon stands for.
+pub(crate) fn graph(
+    words: Option<String>,
+    jobs: &[HeaderJob],
+    now: u64,
+    theme: &Theme,
+    on_press: &OnPress,
+) -> impl IntoElement {
+    let groups = workflows(jobs, now, theme, &|(at, column), jobs| {
+        jobs.iter()
+            .enumerate()
+            .map(|(row, job)| pressable((at, column, row), job, theme, on_press))
+            .collect()
+    });
 
     div()
         .id("pr-job-graph")
@@ -186,15 +222,64 @@ pub(crate) fn graph(
         .children(groups)
 }
 
+/// The graph for a surface that takes no pointer input, so it can neither scroll nor open a job.
+pub(crate) fn mini_graph(jobs: &[HeaderJob], now: u64, theme: &Theme) -> Div {
+    let groups = workflows(jobs, now, theme, &|_, jobs| {
+        let (shown, hidden) = shortlist(jobs, MINI_ROWS);
+
+        shown
+            .into_iter()
+            .map(|job| node(job, MINI_NODE, theme).into_any_element())
+            .chain((hidden > 0).then(|| {
+                div()
+                    .typeset(text::CAPTION)
+                    .text_color(paint(theme, Some(Token::InkMuted)))
+                    .child(format!("{hidden} more"))
+                    .into_any_element()
+            }))
+            .collect()
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(f32::from(space::S8)))
+        .children(groups)
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::elapsed;
+    use ob_gui_api::{HeaderJob, JobState};
+
+    use super::{elapsed, shortlist};
 
     #[test]
     fn elapsed_time_reads_in_minutes_once_there_is_one() {
         assert_eq!(elapsed(59_999), "59s");
         assert_eq!(elapsed(125_000), "2m05s");
+    }
+
+    #[test]
+    fn a_short_column_keeps_the_jobs_that_failed_or_still_run() {
+        let job = |name: &str, state| HeaderJob {
+            name: name.to_owned(),
+            workflow: String::new(),
+            state,
+            url: String::new(),
+            started_at: None,
+            completed_at: None,
+            needs: Vec::new(),
+        };
+        let all = [
+            job("fmt", JobState::Passed),
+            job("test", JobState::Running),
+            job("lint", JobState::Failed),
+        ];
+        let (shown, hidden) = shortlist(&all.iter().collect::<Vec<_>>(), 2);
+        let names: Vec<&str> = shown.iter().map(|job| job.name.as_str()).collect();
+
+        assert_eq!((names, hidden), (vec!["lint", "test"], 1));
     }
 }

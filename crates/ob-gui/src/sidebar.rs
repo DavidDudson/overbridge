@@ -5,7 +5,7 @@ use ob_gui_api::{
     LimitRisk, LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts,
     Tallies, Target, TaskTally,
 };
-use ob_gui_views::step_list;
+use ob_gui_views::{header_job, step_list};
 use ob_proto::gui::{
     MainCheckResult, MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator,
     SidebarRow, Top,
@@ -654,6 +654,7 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
             running: jobs.running,
             cut: jobs.cut,
         }),
+        job_list: claim.job_list.iter().filter_map(header_job).collect(),
     }
 }
 

@@ -249,7 +249,8 @@ fn header_pr(link: &TopLink, pr: &TopPr) -> HeaderPr {
 }
 
 /// None for a state this build does not name.
-fn header_job(job: &TopJob) -> Option<HeaderJob> {
+#[must_use]
+pub fn header_job(job: &TopJob) -> Option<HeaderJob> {
     let state = match job.state {
         TopJobState::Queued => JobState::Queued,
         TopJobState::Running => JobState::Running,

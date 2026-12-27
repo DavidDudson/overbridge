@@ -462,6 +462,9 @@ pub struct RepoClaim {
     /// How far the PR's checks are; absent when the PR list does not know it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jobs: Option<ClaimJobs>,
+    /// The PR's checks as the workspace's top cache last read them; empty when it holds none.
+    #[serde(default, rename = "jobList", skip_serializing_if = "Vec::is_empty")]
+    pub job_list: Vec<TopJob>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

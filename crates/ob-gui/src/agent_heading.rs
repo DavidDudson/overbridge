@@ -259,6 +259,7 @@ mod tests {
             ci: None,
             failing: Vec::new(),
             jobs: None,
+            job_list: Vec::new(),
         }
     }
 

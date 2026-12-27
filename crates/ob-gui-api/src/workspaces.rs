@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::ci::ClaimJobs;
+use crate::ci::{ClaimJobs, HeaderJob};
 use crate::history::History;
 use crate::steps::StepList;
 
@@ -55,6 +55,8 @@ pub struct Claim {
     pub ci: Option<Ci>,
     pub failing: Vec<String>,
     pub jobs: Option<ClaimJobs>,
+    /// Each check of the PR; empty when the server holds no list.
+    pub job_list: Vec<HeaderJob>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

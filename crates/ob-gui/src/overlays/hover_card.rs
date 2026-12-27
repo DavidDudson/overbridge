@@ -1,9 +1,12 @@
 //! Takes no pointer input and no focus.
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, Div, IntoElement, ParentElement as _, Styled as _, div, px, relative, rgb};
 use gpui_component::{Icon, Sizable as _};
 use ob_gui_api::metrics::{radius, size, space, text};
-use ob_gui_api::{Activity, Card, Ci, CiMark, CiState, LastTurn, StepList, Theme, Token};
+use ob_gui_api::{
+    Activity, Card, Ci, CiMark, CiState, Claim, HeaderJob, LastTurn, StepList, Theme, Token,
+};
 use ob_state::{Group, Segment, StageGroup, segments};
 
 use super::surface;
@@ -52,6 +55,8 @@ pub(crate) struct HoverLook {
     steps: Option<StepList>,
     checks: Option<String>,
     ci: Option<CiMark>,
+    /// The jobs of each claimed PR, named by its repo when more than one has any.
+    graphs: Vec<(Option<String>, Vec<HeaderJob>)>,
     context: Option<u64>,
     turn: Option<String>,
     indicators: [Indicator; 3],
@@ -130,6 +135,23 @@ fn checks(card: &Card) -> Option<String> {
     })
 }
 
+fn graphs(claims: &[Claim]) -> Vec<(Option<String>, Vec<HeaderJob>)> {
+    let listed = || {
+        claims
+            .iter()
+            .filter(|claim| claim.pr.is_some() && !claim.job_list.is_empty())
+    };
+    let several = listed().nth(1).is_some();
+
+    listed()
+        .map(|claim| {
+            let repo = several.then(|| one_line(&claim.repo));
+
+            (repo, claim.job_list.clone())
+        })
+        .collect()
+}
+
 fn link_line(item: &str, url: &str) -> String {
     let place = if url.starts_with("https://github.com/") {
         "on GitHub"
@@ -192,6 +214,7 @@ impl HoverLook {
             steps: face.steps.clone(),
             checks: checks(card),
             ci: CiMark::of_claims(&card.claims),
+            graphs: graphs(&card.claims),
             context: face.context.map(|context| context.pct),
             turn: face
                 .turn
@@ -258,6 +281,19 @@ fn stage_group(name: &'static str, rows: Vec<StageRow>, theme: &Theme) -> Div {
                         .child(row.word),
                 )
         }))
+}
+
+fn job_part(graphs: &[(Option<String>, Vec<HeaderJob>)], theme: &Theme) -> Option<Div> {
+    (!graphs.is_empty()).then(|| {
+        let now = crate::status_bar::epoch_ms();
+        let muted = ink(theme, Token::InkMuted);
+
+        part(theme).children(graphs.iter().map(|(repo, jobs)| {
+            div()
+                .children(repo.clone().map(|repo| div().text_color(muted).child(repo)))
+                .child(ci_view::mini_graph(jobs, now, theme))
+        }))
+    })
 }
 
 pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
@@ -337,7 +373,15 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
     surface(div(), theme, radius::PANE)
         .flex()
         .flex_col()
-        .w(px(f32::from(size::HOVER_CARD)))
+        .min_w(px(f32::from(size::HOVER_CARD)))
+        .map(|card| {
+            // a graph is as wide as its longest chain of needs
+            if look.graphs.is_empty() {
+                card.w(px(f32::from(size::HOVER_CARD)))
+            } else {
+                card
+            }
+        })
         .p(px(f32::from(space::S12)))
         .typeset(text::CAPTION)
         .text_color(ink(theme, Token::Ink))
@@ -358,13 +402,16 @@ pub(crate) fn hover_card(look: HoverLook, theme: &Theme) -> AnyElement {
         .children(stages)
         .children(steps)
         .child(facts)
+        .children(job_part(&look.graphs, theme))
         .children(tools)
         .into_any_element()
 }
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Card, Ci, Claim, Face, LastTurn, Progress, StepList};
+    use ob_gui_api::{
+        Activity, Card, Ci, Claim, Face, HeaderJob, JobState, LastTurn, Progress, StepList,
+    };
     use pretty_assertions::assert_eq;
 
     use super::{HoverLook, turn_line};
@@ -395,7 +442,38 @@ mod tests {
             ci,
             failing: failing.iter().map(|&name| name.to_owned()).collect(),
             jobs: None,
+            job_list: Vec::new(),
         }
+    }
+
+    #[test]
+    fn each_listed_pr_has_a_graph_named_by_repo_only_among_several() {
+        let listed = |repo: &str| Claim {
+            repo: repo.to_owned(),
+            job_list: vec![HeaderJob {
+                name: "test".to_owned(),
+                workflow: String::new(),
+                state: JobState::Running,
+                url: String::new(),
+                started_at: None,
+                completed_at: None,
+                needs: Vec::new(),
+            }],
+            ..claim(None, &[])
+        };
+        let names = |claims: Vec<Claim>| -> Vec<Option<String>> {
+            HoverLook::of(&card(claims, Face::default()))
+                .graphs
+                .into_iter()
+                .map(|(repo, _)| repo)
+                .collect()
+        };
+
+        assert_eq!(names(vec![listed("app"), claim(None, &[])]), [None]);
+        assert_eq!(
+            names(vec![listed("app"), listed("web")]),
+            [Some("app".to_owned()), Some("web".to_owned())]
+        );
     }
 
     #[test]

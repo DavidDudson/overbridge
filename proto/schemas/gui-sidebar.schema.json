@@ -296,6 +296,13 @@
           },
           "type": "array"
         },
+        "jobList": {
+          "description": "The PR's checks as the workspace's top cache last read them; empty when it holds none.",
+          "items": {
+            "$ref": "#/$defs/TopJob"
+          },
+          "type": "array"
+        },
         "jobs": {
           "anyOf": [
             {
@@ -978,6 +985,72 @@
         "acsOpen"
       ],
       "type": "object"
+    },
+    "TopJob": {
+      "description": "One check of a PR's head.",
+      "properties": {
+        "completedAt": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "needs": {
+          "description": "The names of the same workflow's checks this one waits on.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "startedAt": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/TopJobState"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow": {
+          "description": "The GitHub Actions workflow; absent for a check no workflow ran.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "TopJobState": {
+      "examples": [
+        "queued",
+        "running",
+        "waiting",
+        "passed",
+        "failed",
+        "skipped",
+        "unknown"
+      ],
+      "type": "string"
     },
     "UsageLimits": {
       "description": "Claude's usage limits; a window is absent without a fresh reading of it, or once it has reset.",
