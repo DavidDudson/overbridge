@@ -218,24 +218,23 @@ impl Tabs {
     }
 
     pub(crate) const fn prompting(&self, tab: Tab) -> bool {
-        match tab {
-            Tab::Work => self.work.prompting(),
-            Tab::Prs => self.prs.prompting(),
-            _ => false,
-        }
+        (matches!(tab, Tab::Work) && self.work.prompting())
+            || (matches!(tab, Tab::Prs) && self.prs.prompting())
     }
 
     pub(crate) fn prompt_key(&mut self, tab: Tab, key: &Key, typed: Option<&str>) {
-        match tab {
-            Tab::Prs => self.prs.prompt_key(key, typed),
-            _ => self.work.prompt_key(key, typed),
+        if tab == Tab::Prs {
+            self.prs.prompt_key(key, typed);
+        } else {
+            self.work.prompt_key(key, typed);
         }
     }
 
     pub(crate) fn binding_ran(&mut self, tab: Tab, result: Result<String, String>) {
-        match tab {
-            Tab::Prs => self.prs.ran(result),
-            _ => self.work.ran(result),
+        if tab == Tab::Prs {
+            self.prs.ran(result);
+        } else {
+            self.work.ran(result);
         }
     }
 

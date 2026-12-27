@@ -35,9 +35,10 @@ fn columns(groups: Vec<Group>) -> [Vec<Group>; COLUMNS] {
 /// keys follow their own pane's group.
 fn with_configured(mut all: Vec<Group>, configured: Vec<Group>) -> Vec<Group> {
     for extra in configured {
-        let after = match extra.place {
-            Place::Chords => Some(0),
-            place => all.iter().position(|group| group.place == place),
+        let after = if extra.place == Place::Chords {
+            Some(0)
+        } else {
+            all.iter().position(|group| group.place == extra.place)
         };
         let at = after.map_or(all.len(), |at| at.saturating_add(1).min(all.len()));
         all.insert(at, extra);

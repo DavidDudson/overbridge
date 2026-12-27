@@ -525,7 +525,7 @@ pub(crate) fn configured(
 
     [
         (Place::Work, "Work · from config", work),
-        (Place::Prs, "PRs · from config", prs),
+        (Place::Reviews, "PRs · from config", prs),
         (Place::Chords, "Bindings · not read", fault.as_slice()),
         (Place::Chords, "Chords · from config", chords),
     ]

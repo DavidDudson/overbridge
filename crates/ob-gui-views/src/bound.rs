@@ -218,6 +218,8 @@ fn muted(text: String) -> ViewLine {
 
 #[cfg(test)]
 mod tests {
+    use ob_proto::gui::WorkRow;
+
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
@@ -275,7 +277,7 @@ mod tests {
         );
         assert_eq!(
             bound.chord("alt-j", None),
-            Some(Chorded::Press("alt-w".to_owned()))
+            Some(Chorded::Press("alt-p".to_owned()))
         );
         assert_eq!(bound.chord("alt-y", None), None);
     }
