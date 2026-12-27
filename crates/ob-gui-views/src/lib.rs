@@ -7,6 +7,7 @@ mod armada_pane;
 mod audit;
 mod bound;
 mod call;
+mod changelog;
 mod check_icon;
 mod checks_pane;
 mod checks_screen;
@@ -72,6 +73,7 @@ pub use call::{
     rm_call, send_call, ship_request_call, silence_toggle_call, start_call, thaw_call,
     thaw_prompt_call,
 };
+pub use changelog::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide};
 pub use check_icon::{CheckIcon, CheckKind, CheckScope};
 pub use checks_pane::ChecksPane;
 pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};

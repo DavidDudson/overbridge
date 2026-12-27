@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The command palette opens the Changelog screen, which switches between the new entries and the release notes."
+width = 1280
+height = 720
+video = "changelog-0c9af0d9.mp4"
+video_sha256 = "0c9af0d928fcf367e7e914546b6f44dfb812c55d2cf481109b192ede8e4757fe"
+poster = "changelog-0e48ad78.png"
+poster_sha256 = "0e48ad78120be2d9832c9ddce5ff854fb4959fd6a76df07e6f7efbaad947acec"
