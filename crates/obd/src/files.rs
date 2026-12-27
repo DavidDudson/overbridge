@@ -60,21 +60,6 @@ pub fn read_pid(file: &Path) -> Option<u32> {
     Some(read_holder(file)).filter(|item| *item > 0)
 }
 
-/// Whether a process with this pid exists (one we may not signal still counts).
-#[must_use]
-pub fn pid_alive(pid: u32) -> bool {
-    use rustix::io::Errno;
-    use rustix::process::{Pid, test_kill_process};
-
-    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
-        return false;
-    };
-    match test_kill_process(pid) {
-        Ok(()) => true,
-        Err(err) => err == Errno::PERM,
-    }
-}
-
 /// The inode at `path`, or none when nothing is there.
 #[must_use]
 pub fn inode_of(path: &Path) -> Option<u64> {
@@ -317,11 +302,5 @@ mod tests {
 
         release(&sock, &pid, inode_of(&sock), 8);
         assert_eq!((sock.exists(), pid.exists()), (false, false));
-    }
-
-    #[test]
-    fn pid_one_is_alive_and_an_absurd_pid_is_not() {
-        assert!(pid_alive(1));
-        assert!(!pid_alive(999_999_999));
     }
 }

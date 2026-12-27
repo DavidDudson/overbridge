@@ -5300,7 +5300,6 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
- "ob-spawn",
  "ob-stacks",
  "ob-state",
  "ob-units",
@@ -5494,9 +5493,11 @@ name = "ob-git"
 version = "0.1.0-dev"
 dependencies = [
  "gix",
+ "ob-meter",
  "ob-spawn",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -5913,7 +5914,6 @@ dependencies = [
  "ob-spawn",
  "ob-testkit",
  "ob-units",
- "ob-view",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -6039,6 +6039,7 @@ name = "ob-proc"
 version = "0.1.0-dev"
 dependencies = [
  "ob-channel",
+ "ob-fs",
  "pretty_assertions",
  "rstest",
  "serde",
@@ -6575,6 +6576,7 @@ dependencies = [
  "ob-findings",
  "ob-fs",
  "ob-gh",
+ "ob-git",
  "ob-glob",
  "ob-gui-diff",
  "ob-history",

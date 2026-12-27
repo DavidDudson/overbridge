@@ -1,19 +1,12 @@
 //! The `git` CLI backend: every call has a time limit, and a spawn failure, timeout or non-zero exit reads as "git could not tell".
 
-use std::io::Read as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
+use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::wait_within;
-
 use crate::prune::Tracked;
+use crate::run::capture;
 use crate::{GitRead, GitWrite, Numstat, parse_numstat};
-
-/// How long output may stay unread once `git` has exited or been killed.
-const READ_GRACE: Duration = Duration::from_secs(1);
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -107,34 +100,21 @@ impl CliGit {
     }
 }
 
-/// Killed past `timeout`; `None` when it could not run or timed out.
+/// `None` when it could not run or timed out.
 fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
     let mut cmd = Command::new("git");
     cmd.args(args)
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .env("GIT_TERMINAL_PROMPT", "0");
 
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    let mut child = cmd.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let mut buf = Vec::new();
-        let read = stdout.read_to_end(&mut buf).is_ok();
-        tx.send(read.then_some(buf)).unwrap_or_default();
-    });
-    let status = wait_within(&mut child, timeout);
-    // a descendant that inherited stdout can hold the pipe open after git is gone
-    let buf = rx.recv_timeout(READ_GRACE).ok()??;
+    let output = capture(cmd, timeout).ok()?;
 
     Some(Run {
-        ok: status?.success(),
-        stdout: String::from_utf8_lossy(&buf).into_owned(),
+        ok: output.ok,
+        stdout: output.stdout,
     })
 }
 

@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::io;
 use std::time::{Duration, Instant};
 
-use ob_proc::Procs;
 use ob_pty::holder::{Holders, adopt_all};
 use ob_pty::{Event, Host, Signal, Size, Spawn};
 use obd::holder_run::ProcessLaunch;
@@ -117,11 +116,7 @@ fn a_holder_process_that_never_answers_is_killed() -> io::Result<()> {
     let pid = std::fs::read_to_string(dir.path().join("pid"))?;
     // gone, or a zombie until its reaper runs
     let pid = pid.trim().parse().map_err(io::Error::other)?;
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let procs = Procs::system();
-    let alive = || runtime.block_on(procs.pid_alive(pid));
+    let alive = || ob_fs::liveness::pid_alive(pid);
     let began = Instant::now();
     while alive() && began.elapsed() < DEADLINE {
         std::thread::park_timeout(Duration::from_millis(5));

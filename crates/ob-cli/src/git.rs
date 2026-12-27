@@ -2,10 +2,7 @@
 //!
 //! HEAD is read in-process through `ob-git` (gix); the changed files spawn `git status`, which ob-git has no gix read for.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
 use std::time::Duration;
 
 use ob_git::GitRead as _;
@@ -91,40 +88,8 @@ pub fn changed_lines(out: &str) -> Vec<String> {
     changed
 }
 
-/// `git -C <dir> <args>`: trimmed stdout when it exits 0 inside the limit, else None.
 fn run(dir: &Path, args: &[&str]) -> Option<String> {
-    ob_meter::count_spawn("git");
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let read = stdout.read_to_end(&mut buf).is_ok();
-        match tx.send((read, buf)) {
-            Ok(()) | Err(_) => {}
-        }
-    });
-
-    let Ok((read, buf)) = rx.recv_timeout(LIMIT) else {
-        match child.kill() {
-            Ok(()) | Err(_) => {}
-        }
-        match child.wait() {
-            Ok(_) | Err(_) => {}
-        }
-        return None;
-    };
-    let status = child.wait().ok()?;
-
-    (status.success() && read).then(|| String::from_utf8_lossy(&buf).trim().to_owned())
+    ob_git::git_text(dir, args, LIMIT)
 }
 
 #[cfg(test)]

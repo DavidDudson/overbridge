@@ -831,10 +831,7 @@ impl ob_perf_cmd::Host for PerfHost {
 }
 
 fn owner_alive(pid: i64) -> bool {
-    i32::try_from(pid)
-        .ok()
-        .and_then(rustix::process::Pid::from_raw)
-        .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
+    u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
 }
 
 /// None when the environment or arguments are not the pane's.
@@ -1358,10 +1355,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         .or(tab)
         .unwrap_or_else(|| "adhoc".to_owned());
     let meta = env.meta();
-    let alive = |pid: u32| {
-        rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
-            .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
-    };
+    let alive = ob_fs::liveness::pid_alive;
     let type_text = |text: &str| {
         let notice = ob_fs::inbox::Notice::Proposal;
 

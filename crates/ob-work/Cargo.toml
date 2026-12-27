@@ -22,6 +22,7 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-decor = { path = "../ob-decor" }
 ob-diff = { path = "../ob-diff" }
+ob-git = { path = "../ob-git" }
 ob-glob = { path = "../ob-glob" }
 ob-findings = { path = "../ob-findings" }
 ob-automation = { path = "../ob-automation" }

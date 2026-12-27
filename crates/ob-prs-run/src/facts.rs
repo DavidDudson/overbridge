@@ -1,7 +1,6 @@
 //! What the machine says about the rows: silence, watch, the workspace behind each PR and each review environment.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
 
 use ob_cli::Env;
 use ob_proto::agent::AgentState;
@@ -15,10 +14,6 @@ use ob_prlist::Lists;
 
 pub(crate) fn read_state(env: &Env) -> Option<State> {
     serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()
-}
-
-fn alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
 }
 
 const fn mark_of(mark: ob_watch::WatchMark) -> WatchMark {
@@ -105,7 +100,7 @@ struct Lookup<'world> {
 
 impl Lookup<'_> {
     fn cell(&self, ws: &str, iceboxed: bool) -> WsCell {
-        let state = ob_ws::agent_state(&self.env.meta(), ws, self.now, &alive);
+        let state = ob_ws::agent_state(&self.env.meta(), ws, self.now, &ob_fs::liveness::pid_alive);
         let known: Option<AgentState> = state
             .as_ref()
             .and_then(|name| serde_json::from_value(Value::String(name.clone())).ok());

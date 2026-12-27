@@ -1,7 +1,6 @@
 //! `release [repo] [--ws name] [--cleanup --reason why [--items a,b]]`: detach a workspace's worktrees and free their claims.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -17,20 +16,11 @@ const SWITCH_LIMIT: Duration = Duration::from_secs(30);
 
 /// Detach HEAD in place: the files stay, the branch is free for another worktree. A failure is ignored.
 fn detach(worktree: &Path) {
-    let child = Command::new("git")
-        .arg("-C")
-        .arg(worktree)
-        .args(["switch", "--quiet", "--detach"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-
-    if let Ok(mut running) = child {
-        match ob_spawn::wait_within(&mut running, SWITCH_LIMIT) {
-            Some(_) | None => {}
-        }
-    }
+    drop(ob_git::run_git(
+        Some(worktree),
+        &["switch", "--quiet", "--detach"],
+        SWITCH_LIMIT,
+    ));
 }
 
 /// `overbridge release`.

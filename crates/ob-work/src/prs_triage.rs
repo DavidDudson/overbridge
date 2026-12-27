@@ -21,7 +21,7 @@ use crate::pr_stage::{Facts, needs_me, next_of, stage_of};
 use crate::pr_thread::{registered_slug, repo_by_slug};
 use crate::silence::{is_silenced, read_mentions, read_store, row_of};
 use crate::{Exit, Io, Server, held_list};
-use ob_view::read::pid_alive;
+use ob_fs::liveness::pid_alive;
 
 const USAGE: &str = "usage: overbridge prs triage [--json] [--cached]";
 

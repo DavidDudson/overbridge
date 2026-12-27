@@ -48,5 +48,5 @@ pub use env::{BgScope, Env, Nudge};
 pub use refresh::spawn as spawn_refresh;
 pub use run::{Ports, Reply, run};
 pub use stop::background_shells_now as background_shells;
-pub use stop::{claude_ancestor, running};
+pub use stop::claude_ancestor;
 pub use timing::Timer;

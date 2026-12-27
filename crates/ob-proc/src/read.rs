@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use ob_fs::liveness::pid_alive;
+
 use crate::model::{EnvProc, GroupProc, GroupSample, PROC_ENV_NAMES, Proc, ProcInfo};
 use crate::parse::{self, ProcFiles, environ_value, stat_fields};
 use crate::ps;
@@ -367,14 +369,8 @@ impl<Runner: ps::Runner> Procs<Runner> {
         }
     }
 
-    pub async fn pid_alive(&self, pid: u32) -> bool {
-        self.read_proc(pid)
-            .await
-            .is_some_and(|path| !path.state.starts_with('Z'))
-    }
-
-    /// At most one `ps` on macOS. A `ps` that times out or crashes answers "all alive", or a reap would kill every run.
-    pub async fn pids_alive(&self, pids: &[u32]) -> HashSet<u32> {
+    /// Read from `/proc`, else by [`pid_alive`], which spawns nothing.
+    pub fn pids_alive(&self, pids: &[u32]) -> HashSet<u32> {
         let unique: HashSet<u32> = pids.iter().copied().filter(|pid| *pid > 0).collect();
         let mut wanted: Vec<u32> = unique.into_iter().collect();
         wanted.sort_unstable();
@@ -387,16 +383,7 @@ impl<Runner: ps::Runner> Procs<Runner> {
                 })
                 .collect();
         }
-        if wanted.is_empty() {
-            return HashSet::new();
-        }
-        let list = wanted
-            .iter()
-            .map(u32::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        let output = self.ps.run(&["-o", PS_FIELDS, "-p", &list]).await;
-        alive_from_ps(&wanted, &output)
+        wanted.into_iter().filter(|pid| pid_alive(*pid)).collect()
     }
 
     async fn ps_group_members(&self) -> Option<Vec<GroupProc>> {
@@ -535,20 +522,4 @@ impl<Runner: ps::Runner> Procs<Runner> {
     pub async fn list_default(&self) -> Option<Vec<ProcInfo>> {
         self.list_proc_info(&PROC_ENV_NAMES, false).await
     }
-}
-
-/// Only `ps -p` exit 0 (some listed) and 1 (none listed) are an answer; otherwise every pid stays alive, so a reap never kills on
-/// a failed `ps`.
-#[must_use]
-pub fn alive_from_ps(wanted: &[u32], output: &ps::Output) -> HashSet<u32> {
-    if !matches!(output.status, Some(0 | 1)) {
-        return wanted.iter().copied().collect();
-    }
-    output
-        .stdout
-        .lines()
-        .filter_map(parse::ps_line)
-        .filter(|path| wanted.contains(&path.pid) && !path.state.starts_with('Z'))
-        .map(|path| path.pid)
-        .collect()
 }
