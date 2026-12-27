@@ -2472,6 +2472,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.measure_review();
         let (outcome, jobs) = self.review.key(key, text);
         for job in jobs {
             Self::run_review_job(job, cx);
@@ -2716,6 +2717,58 @@ impl Shell {
             .unwrap_or_default();
         })
         .detach();
+    }
+
+    /// The head and the note stay in view; the body scrolls between them.
+    /// Tells the pane how much of the chunk the last frame drew whole.
+    fn measure_review(&mut self) {
+        let (clip, body) = &self.review.drawn;
+        let end = clip.bounds().bottom();
+        let shown = (0..)
+            .map_while(|line| body.bounds_for_item(line))
+            .take_while(|line| line.bottom() <= end)
+            .count();
+        if body.bounds_for_item(0).is_some() {
+            self.review.shown(shown.max(1));
+        }
+    }
+
+    fn review_chunk_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let line = f32::from(text::LABEL.line_height);
+        let height = u32::from(window.viewport_size().height);
+        let rows = height.checked_div(u32::from(text::LABEL.line_height));
+        self.review.resize(rows.unwrap_or(height));
+        let parts = self.review.chunk()?;
+        let wheel = cx.listener(move |shell, event: &gpui::ScrollEvent, _, cx| {
+            let pixels = f32::from(event.delta.pixel_delta(px(line)).y);
+            shell.measure_review();
+            shell.review.wheel(pixels, line);
+            cx.notify();
+        });
+        let part = |rows: &[ViewLine]| lines_view::listed_wrapping(rows, &self.theme);
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(part(&parts.head))
+                .child(
+                    div()
+                        .id("review-chunk")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .track_scroll(&self.review.drawn.0)
+                        .on_scroll(wheel)
+                        .child(
+                            part(&parts.body)
+                                .id("review-body")
+                                .track_scroll(&self.review.drawn.1),
+                        ),
+                )
+                .child(part(&parts.foot))
+                .into_any_element(),
+        )
     }
 
     fn reveal_review(&mut self) {
@@ -4074,6 +4127,11 @@ impl Shell {
         }
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
+        }
+        if self.overlay == Overlay::Review
+            && let Some(area) = self.review_chunk_area(window, cx)
+        {
+            return Some(area);
         }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
