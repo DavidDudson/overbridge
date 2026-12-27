@@ -265,7 +265,12 @@ mod tests {
             (
                 "let x = 1;",
                 "let y = 1;",
-                &[("let ", Same), ("x", Removed), ("y", Added), (" = 1;", Same)],
+                &[
+                    ("let ", Same),
+                    ("x", Removed),
+                    ("y", Added),
+                    (" = 1;", Same),
+                ],
             ),
             (
                 "a c d",
