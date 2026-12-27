@@ -359,6 +359,43 @@ mod tests {
         }
     }
 
+    /// One whose batch read fails, leaving the blob-by-blob reads.
+    struct NoBatch(Blobbed);
+
+    impl Git for NoBatch {
+        fn run(&self, dir: &Path, args: &[&str], input: &str) -> Result<String, Failure> {
+            self.0.run(dir, args, input)
+        }
+
+        fn blobs(&self, _dir: &Path, _ids: &[&str]) -> Result<Vec<Option<String>>, Failure> {
+            Err(Failure::new("batch failed"))
+        }
+    }
+
+    #[test]
+    fn a_failed_batch_still_reads_each_blob_and_counts_as_a_part_read() {
+        let diff = "diff --git a/a.toml b/a.toml
+index 1111111..2222222 100644
+--- a/a.toml
++++ b/a.toml
+@@ -1 +1 @@
+-a = 1
++a = 2
+";
+        let dir = tempfile::tempdir().expect("dir");
+        let mut notes = notes_of(diff, ob_cli::diff_settings::Settings::defaults()).expect("notes");
+
+        let whole = add_items(
+            dir.path(),
+            diff,
+            &mut notes,
+            &NoBatch(Blobbed(&[("2222222", "a = 2\n")])),
+        );
+
+        let text = notes.files.first().map(|file| file.text.clone());
+        assert_eq!((whole, text), (false, Some(vec!["a = 2".to_owned()])));
+    }
+
     /// A file's entries and the name of each of its hunks.
     type Said<'a> = (
         Vec<(ItemStatus, &'a str, Option<&'a str>)>,
