@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_checkq::estimate::{
-    Eta, Store, eta_slots, format_duration, format_elapsed, last_done_ms, queue_etas, recorded_for,
-    store_key,
+    Eta, Store, eta_slots, format_duration, format_elapsed, last_done_ms, queue_etas_with,
+    recorded_for, store_key,
 };
 use ob_checkq::ticket::{QueueOverrides, Ticket, file_name, sort_key};
 use ob_shellview::redact_command;
@@ -60,22 +60,6 @@ fn typical_run_ms(store: &Store, repo: &str) -> Option<u64> {
     usual.get(usual.len() / 2).copied()
 }
 
-/// `store` with a guess for each live command that has never passed, so one new command does not
-/// hide when the queue empties.
-fn with_guesses(store: &Store, live: &[Ticket]) -> Store {
-    let guesses = live.iter().filter_map(|ticket| {
-        let command = redact_command(&ticket.command);
-        if recorded_for(store, &ticket.repo, &command).is_some() {
-            return None;
-        }
-
-        typical_run_ms(store, &ticket.repo)
-            .map(|ms| (store_key(&ticket.repo, &command), vec![ms]))
-    });
-
-    store.clone().into_iter().chain(guesses).collect()
-}
-
 /// `max_parallel` caps the lanes when known. A row's ETA uses only its own command's past runs;
 /// `clear_ms` also guesses the commands with none.
 #[must_use]
@@ -88,9 +72,13 @@ pub fn queue_estimates(
 ) -> QueueEstimates {
     let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
     let slots = eta_slots(running.len(), max_parallel);
-    let etas_from = |past: &Store| queue_etas(&live, past, slots, now_ms, &redact_command);
-    let etas = etas_from(store);
-    let done: Vec<Option<u64>> = etas_from(&with_guesses(store, &live))
+    let own_run = |ticket: &Ticket| {
+        recorded_for(store, &ticket.repo, &redact_command(&ticket.command)).map(|past| past.run_ms)
+    };
+    let guessed_run =
+        |ticket: &Ticket| own_run(ticket).or_else(|| typical_run_ms(store, &ticket.repo));
+    let etas = queue_etas_with(&live, slots, now_ms, &own_run);
+    let done: Vec<Option<u64>> = queue_etas_with(&live, slots, now_ms, &guessed_run)
         .values()
         .map(|eta| eta.done_ms)
         .collect();
@@ -483,6 +471,7 @@ mod tests {
     #[case::known("app", "build", Some(60_000))]
     #[case::new_command_takes_the_repo_middle("app", "test new", Some(60_000))]
     #[case::repo_never_run("lib", "build", None)]
+    #[case::too_long_to_key("app", &"x".repeat(600), Some(60_000))]
     fn the_queue_clears_by_a_guess_for_a_new_command(
         #[case] repo: &str,
         #[case] command: &str,

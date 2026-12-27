@@ -203,11 +203,21 @@ pub fn queue_etas(
     now_ms: i64,
     redact: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Eta> {
+    queue_etas_with(live, slots, now_ms, &|item| {
+        recorded_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
+    })
+}
+
+/// [`queue_etas`] with the usual run time of each ticket given by `run_of`.
+#[must_use]
+pub fn queue_etas_with(
+    live: &[Ticket],
+    slots: usize,
+    now_ms: i64,
+    run_of: &dyn Fn(&Ticket) -> Option<u64>,
+) -> BTreeMap<String, Eta> {
     let (running, waiting): (Vec<&Ticket>, Vec<&Ticket>) =
         live.iter().partition(|item| item.is_running());
-    let run_of = |item: &Ticket| {
-        recorded_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
-    };
 
     let running_etas: Vec<(String, Eta)> = running
         .iter()
