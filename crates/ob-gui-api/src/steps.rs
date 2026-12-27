@@ -29,6 +29,14 @@ pub struct StepRow {
     pub mark: StepMark,
     /// One line on why, or what is left.
     pub detail: Option<String>,
+    /// The local checks behind it, the failing ones first.
+    pub checks: Vec<StepCheck>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepCheck {
+    pub command: String,
+    pub passed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
