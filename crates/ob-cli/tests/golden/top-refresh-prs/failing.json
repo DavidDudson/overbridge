@@ -25,6 +25,13 @@
           "pending": 0,
           "failing": [
             "build"
+          ],
+          "jobs": [
+            {
+              "name": "build",
+              "state": "failed",
+              "completedAt": 1780300800000
+            }
           ]
         },
         "ciAt": 1780300800000,

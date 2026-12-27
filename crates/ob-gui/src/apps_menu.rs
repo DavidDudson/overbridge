@@ -258,6 +258,10 @@ impl AppsMenu {
         }
     }
 
+    pub(crate) const fn is_shown(&self) -> bool {
+        self.open_for.is_some()
+    }
+
     pub(crate) fn is_open(&self, ws: &str) -> bool {
         self.open_for.as_deref() == Some(ws)
     }

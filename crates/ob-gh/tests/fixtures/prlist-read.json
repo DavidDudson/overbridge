@@ -1,8 +1,8 @@
 {
  "text": {
   "now": 1773145815250,
-  "fragment": "fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}\nlabels(first:20){nodes{name} pageInfo{hasNextPage}}\nreviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}\nlatestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}\ncomments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}\nreviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}\ncommits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}",
-  "detailQuery": "query($ids:[ID!]!){rateLimit{cost remaining resetAt} nodes(ids:$ids){...on PullRequest{...F number author{login} reviewDecision isInMergeQueue autoMergeRequest{enabledAt} repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}} fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}\nlabels(first:20){nodes{name} pageInfo{hasNextPage}}\nreviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}\nlatestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}\ncomments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}\nreviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}\ncommits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}",
+  "fragment": "fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}\nlabels(first:20){nodes{name} pageInfo{hasNextPage}}\nreviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}\nlatestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}\ncomments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}\nreviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}\ncommits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}",
+  "detailQuery": "query($ids:[ID!]!){rateLimit{cost remaining resetAt} nodes(ids:$ids){...on PullRequest{...F number author{login} reviewDecision isInMergeQueue autoMergeRequest{enabledAt} repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}} fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}\nlabels(first:20){nodes{name} pageInfo{hasNextPage}}\nreviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}\nlatestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}\ncomments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}\nreviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}\ncommits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name checkSuite{workflowRun{workflow{name}}} status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}",
   "searchQueries": [
    {
     "pageSize": 1,
@@ -95,6 +95,7 @@
        "lint",
        "test"
       ],
+      "jobs": {"done": 6, "total": 7, "running": 1},
       "branch": "feat/1",
       "base": "main",
       "mergeable": "CONFLICTING",
@@ -125,6 +126,7 @@
        "e2e",
        "unit"
       ],
+      "jobs": {"done": 1, "total": 6, "running": 2},
       "branch": "feat/2",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -149,6 +151,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/3",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -248,6 +251,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "humanThreads": 2,
       "botThreads": 7,
       "branch": "feat/11",
@@ -285,6 +289,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/12",
       "base": "main",
       "reviewRequested": true,
@@ -315,6 +320,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/13",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -385,6 +391,7 @@
       "pending": [
        "a"
       ],
+      "jobs": {"done": 0, "total": 1, "running": 1},
       "branch": "feat/31",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -436,6 +443,7 @@
       "failing": [
        "z"
       ],
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/33",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -587,6 +595,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/51",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -611,6 +620,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/52",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -635,6 +645,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/55",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -659,6 +670,7 @@
        }
       ],
       "mergeState": "BEHIND",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/56",
       "base": "main",
       "crossRepo": true,
@@ -686,6 +698,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/57",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -710,6 +723,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/58",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -734,6 +748,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/59",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -879,6 +894,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/100",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -903,6 +919,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/101",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -927,6 +944,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/102",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -951,6 +969,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/103",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -975,6 +994,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/104",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -999,6 +1019,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/105",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1023,6 +1044,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/106",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1047,6 +1069,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/107",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1071,6 +1094,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/108",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1095,6 +1119,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/109",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1119,6 +1144,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/110",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1143,6 +1169,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/111",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1167,6 +1194,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/112",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1191,6 +1219,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/113",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1215,6 +1244,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/114",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1239,6 +1269,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/115",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1263,6 +1294,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/116",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1370,6 +1402,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/71",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1394,6 +1427,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/72",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1418,6 +1452,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/73",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1442,6 +1477,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/74",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1466,6 +1502,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/75",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1592,6 +1629,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/91",
       "base": "main",
       "mergeable": "MERGEABLE",
@@ -1659,6 +1697,7 @@
        }
       ],
       "mergeState": "CLEAN",
+      "jobs": {"done": 1, "total": 1, "running": 0},
       "branch": "feat/95",
       "base": "main",
       "mergeable": "MERGEABLE",

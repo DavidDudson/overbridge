@@ -3,10 +3,12 @@
 //! Tracker and PR text is stripped of control characters. Nothing here runs a command: the shell carries out an [`Action`].
 
 use ob_gui_api::{
-    Header, HeaderCard, HeaderChecks, HeaderLayer, HeaderPr, HeaderRepo, PrState, Priority,
-    Reviewer,
+    Header, HeaderCard, HeaderChecks, HeaderJob, HeaderLayer, HeaderPr, HeaderRepo, JobState,
+    PrState, Priority, Reviewer,
 };
-use ob_proto::gui::{PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopLink, TopPr};
+use ob_proto::gui::{
+    PrStatus, StateCard, StatePending, Top, TopButton, TopItem, TopJob, TopJobState, TopLink, TopPr,
+};
 
 use crate::key::{plain, workspace};
 use crate::steps::step_list;
@@ -241,8 +243,38 @@ fn header_pr(link: &TopLink, pr: &TopPr) -> HeaderPr {
             passed: checks.passed,
             pending: checks.pending,
             failing: checks.failing.iter().map(|name| plain(name)).collect(),
+            jobs: checks.jobs.iter().filter_map(header_job).collect(),
         }),
     }
+}
+
+/// None for a state this build does not name.
+#[must_use]
+pub fn header_job(job: &TopJob) -> Option<HeaderJob> {
+    let state = match job.state {
+        TopJobState::Queued => JobState::Queued,
+        TopJobState::Running => JobState::Running,
+        TopJobState::Waiting => JobState::Waiting,
+        TopJobState::Passed => JobState::Passed,
+        TopJobState::Failed => JobState::Failed,
+        TopJobState::Skipped => JobState::Skipped,
+        TopJobState::Unknown => return None,
+    };
+
+    Some(HeaderJob {
+        name: plain(&job.name),
+        workflow: job.workflow.as_deref().map_or_default(plain),
+        state,
+        url: job
+            .url
+            .as_deref()
+            .and_then(openable)
+            .unwrap_or_default()
+            .to_owned(),
+        started_at: job.started_at,
+        completed_at: job.completed_at,
+        needs: job.needs.iter().map(|name| plain(name)).collect(),
+    })
 }
 
 /// Pane header text.

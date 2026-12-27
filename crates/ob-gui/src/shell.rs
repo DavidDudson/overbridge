@@ -42,6 +42,7 @@ use crate::actions::{self, Actions, DOWN};
 use crate::agent_heading::AgentHeading;
 use crate::agent_picker;
 use crate::agent_picker_view::{self, PickerPress};
+use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
 use crate::card_menu::pull_request;
@@ -1242,6 +1243,7 @@ impl Shell {
             details_open: false,
             over_details: false,
             indicators: indicators::Watch::default(),
+            checks_open: false,
             log: None,
             link,
             _listen: listen,
@@ -5452,6 +5454,21 @@ impl Shell {
         cx.notify();
     }
 
+    fn usage_sender(ws: &str, cx: &Context<'_, Self>) -> OnUsage {
+        let shell = cx.weak_entity();
+        let ws = ws.to_owned();
+
+        Rc::new(move |input, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.usage_input(&ws, input, cx));
+        })
+    }
+
+    fn usage_input(&mut self, ws: &str, input: UsageInput, cx: &mut Context<'_, Self>) {
+        if self.heading.usage_input(ws, input) {
+            cx.notify();
+        }
+    }
+
     fn send_model(&mut self, call: &ActionCall) {
         if let Err(message) = self.actions.post(call) {
             self.report(message);
@@ -5755,7 +5772,11 @@ impl Shell {
                     card.map_or(&[], |card| &card.claims),
                     card.map(|card| &card.face),
                 )
-                .element(&self.theme, self.picker_button(ws, cx))
+                .element(
+                    &self.theme,
+                    self.picker_button(ws, cx),
+                    &Self::usage_sender(ws, cx),
+                )
         } else {
             div().flex_1().child(ws.to_owned()).into_any_element()
         };
@@ -5826,6 +5847,7 @@ impl Shell {
                 if let Some(top) = self.top.as_mut() {
                     self.apps.close();
                     top.details_open = !top.details_open;
+                    top.checks_open = false;
                     top.log = top.log.take().filter(|_| !top.details_open);
                 }
             }
@@ -5859,6 +5881,7 @@ impl Shell {
         if self.apps.toggle(&workspace) {
             if let Some(top) = self.top.as_mut() {
                 top.details_open = false;
+                top.checks_open = false;
                 top.log = None;
             }
             self.read_view(ViewKey::Apps, cx);
@@ -5916,6 +5939,7 @@ impl Shell {
             return;
         };
         top.details_open = false;
+        top.checks_open = false;
         self.apps.close();
         let source = Source::Checks(target.clone());
         top.log = Some(PrLog::loading(source.clone()));
@@ -5952,6 +5976,7 @@ impl Shell {
             path: row.log.clone(),
         };
         top.details_open = false;
+        top.checks_open = false;
         top.log = Some(PrLog::loading(source.clone()));
         self.apps.close();
         let path = row.log.clone();
@@ -6039,6 +6064,20 @@ impl Shell {
             Press::Close => {
                 if let Some(top) = self.top.as_mut().filter(|top| !top.over_details) {
                     top.details_open = false;
+                }
+            }
+            Press::OverChecks => {
+                let apps_shown = self.apps.is_shown();
+                let Some(top) = self.top.as_mut().filter(|top| {
+                    !(apps_shown || top.checks_open || top.details_open || top.log.is_some())
+                }) else {
+                    return;
+                };
+                top.checks_open = true;
+            }
+            Press::CloseChecks => {
+                if let Some(top) = self.top.as_mut() {
+                    top.checks_open = false;
                 }
             }
             Press::OverDetails(over) => {
@@ -6143,6 +6182,7 @@ impl Shell {
             indicators: indicators::indicators(&face),
             peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
             open: top.details_open,
+            graph_at: top.checks_open.then(status_bar::epoch_ms),
             collapsed: self.context.fold == Fold::Folded,
             fallback: Some(&fallback),
             merge,

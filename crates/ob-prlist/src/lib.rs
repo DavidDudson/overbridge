@@ -7,6 +7,7 @@ mod ci;
 mod coderabbit;
 mod gates;
 mod hints;
+mod jobs;
 mod linked;
 mod lists;
 mod notif;
@@ -21,6 +22,7 @@ pub use coderabbit::{
 };
 pub use gates::{gate_row, gate_rows};
 pub use hints::{HINT_MAX_AGE_MS, drop_hints, hints_path, take_hints};
+pub use jobs::{JobState, job_counts};
 pub use linked::{ChecksOf, Lookup};
 pub use lists::Lists;
 pub use notif::{

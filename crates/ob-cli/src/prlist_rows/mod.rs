@@ -3,7 +3,7 @@
 //! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]:
 //! the refresh writes nothing. A reply of the wrong shape is a failed read (`shape()`).
 
-use ob_prlist::{Listed, is_rabbit_check};
+use ob_prlist::{JobState, Listed, is_rabbit_check, job_counts};
 use serde_json::{Map, Value, json};
 
 use crate::prlist_status::{
@@ -557,6 +557,25 @@ fn identity(node: &Obj, url: &str, number: i64) -> Obj {
     row
 }
 
+/// The row's job counts, `CodeRabbit`'s checks left out.
+fn jobs_of(checks: &[Check]) -> Option<Value> {
+    job_counts(checks.iter().filter_map(|check| {
+        let name = check
+            .name
+            .as_deref()
+            .or(check.context.as_deref())
+            .unwrap_or("");
+
+        (!is_rabbit_check(name)).then(|| {
+            JobState::of(
+                check.status.as_deref(),
+                check.conclusion.as_deref(),
+                check.state.as_deref(),
+            )
+        })?
+    }))
+}
+
 /// The merge state, failing and pending checks and thread counts of an open row.
 fn insert_state_fields(row: &mut Obj, module: &Mapped, ci: &str, rollup: Option<&str>) {
     if let Some(string) = module
@@ -574,6 +593,10 @@ fn insert_state_fields(row: &mut Obj, module: &Mapped, ci: &str, rollup: Option<
 
     if ci == "pending" && rollup == Some("PENDING") {
         row.insert("pending".into(), json!(pending_checks(&module.view.checks)));
+    }
+
+    if let Some(jobs) = jobs_of(&module.view.checks) {
+        row.insert("jobs".into(), jobs);
     }
 
     if module.human > 0 {

@@ -1,0 +1,330 @@
+//! A PR's checks as one mark, and as a graph of jobs.
+
+use crate::{Ci, Claim, HeaderChecks};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobState {
+    Queued,
+    Running,
+    /// Held by a gate.
+    Waiting,
+    Passed,
+    Failed,
+    Skipped,
+}
+
+impl JobState {
+    #[must_use]
+    pub const fn finished(self) -> bool {
+        matches!(self, Self::Passed | Self::Failed | Self::Skipped)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderJob {
+    pub name: String,
+    /// Empty for a check no workflow ran.
+    pub workflow: String,
+    pub state: JobState,
+    pub url: String,
+    /// Epoch ms.
+    pub started_at: Option<u64>,
+    pub completed_at: Option<u64>,
+    /// Names of the same workflow's jobs.
+    pub needs: Vec<String>,
+}
+
+/// How far a claim's checks are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClaimJobs {
+    pub done: u64,
+    pub total: u64,
+    pub running: u64,
+    pub cut: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CiState {
+    Running,
+    /// Nothing runs yet, and something is still to run.
+    Waiting,
+    Passed,
+    Failed,
+}
+
+/// What the CI icon and its count say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CiMark {
+    pub state: CiState,
+    /// Done and total jobs; none when the server does not know them.
+    pub count: Option<(u64, u64)>,
+    /// The check list was cut short, so the counts are partial.
+    pub cut: bool,
+}
+
+impl CiMark {
+    /// `7/12`, with a `+` on a list that was cut short.
+    #[must_use]
+    pub fn label(&self) -> Option<String> {
+        let more = if self.cut { "+" } else { "" };
+
+        self.count
+            .map(|(done, total)| format!("{done}/{total}{more}"))
+    }
+
+    #[must_use]
+    pub fn of_checks(checks: &HeaderChecks) -> Self {
+        let jobs = &checks.jobs;
+        let any = |wanted: fn(JobState) -> bool| jobs.iter().any(|job| wanted(job.state));
+        let failed = !checks.failing.is_empty() || any(|state| state == JobState::Failed);
+        let running = if jobs.is_empty() {
+            checks.pending > 0
+        } else {
+            any(|state| state == JobState::Running)
+        };
+        let state = match (failed, running, any(|state| !state.finished())) {
+            (true, ..) => CiState::Failed,
+            (false, true, _) => CiState::Running,
+            (false, false, true) => CiState::Waiting,
+            (false, false, false) => CiState::Passed,
+        };
+        let count = if jobs.is_empty() {
+            let done = checks.passed.saturating_add(count(checks.failing.len()));
+
+            (done, done.saturating_add(checks.pending))
+        } else {
+            (
+                count(jobs.iter().filter(|job| job.state.finished()).count()),
+                count(jobs.len()),
+            )
+        };
+
+        Self {
+            state,
+            count: Some(count),
+            cut: false,
+        }
+    }
+
+    /// The claims with a PR, taken together; none when their CI is not known.
+    #[must_use]
+    pub fn of_claims(claims: &[Claim]) -> Option<Self> {
+        let open = || claims.iter().filter(|claim| claim.pr.is_some());
+        open().next()?;
+        let any = |ci| open().any(|claim| claim.ci == Some(ci));
+        let jobs = open()
+            .filter_map(|claim| claim.jobs)
+            .reduce(|one, two| ClaimJobs {
+                done: one.done.saturating_add(two.done),
+                total: one.total.saturating_add(two.total),
+                running: one.running.saturating_add(two.running),
+                cut: one.cut || two.cut,
+            });
+        let state = if any(Ci::Failing) || open().any(|claim| !claim.failing.is_empty()) {
+            CiState::Failed
+        } else if any(Ci::Pending) {
+            match jobs {
+                Some(jobs) if jobs.running == 0 => CiState::Waiting,
+                _ => CiState::Running,
+            }
+        } else if open().all(|claim| claim.ci == Some(Ci::Passing)) {
+            CiState::Passed
+        } else {
+            return None;
+        };
+
+        Some(Self {
+            state,
+            count: jobs.map(|jobs| (jobs.done, jobs.total)),
+            cut: jobs.is_some_and(|jobs| jobs.cut),
+        })
+    }
+}
+
+fn count(length: usize) -> u64 {
+    u64::try_from(length).unwrap_or(u64::MAX)
+}
+
+/// One workflow's jobs, laid out left to right by what they need.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobGroup<'a> {
+    pub workflow: &'a str,
+    pub columns: Vec<Vec<&'a HeaderJob>>,
+    pub done: u64,
+    pub total: u64,
+    /// From the first start to the last end, or to `now` while a job is unfinished.
+    pub elapsed_ms: Option<u64>,
+}
+
+/// A job's column is the longest chain of `needs` behind it; a loop stops at the group's size.
+fn depths(jobs: &[&HeaderJob]) -> Vec<usize> {
+    (0..jobs.len()).fold(vec![0; jobs.len()], |held, _| {
+        jobs.iter()
+            .map(|job| {
+                jobs.iter()
+                    .zip(&held)
+                    .filter(|(other, _)| job.needs.contains(&other.name))
+                    .map(|(_, depth)| depth.saturating_add(1).min(jobs.len()))
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect()
+    })
+}
+
+fn group<'a>(workflow: &'a str, jobs: &[&'a HeaderJob], now: u64) -> JobGroup<'a> {
+    let placed: Vec<_> = jobs.iter().copied().zip(depths(jobs)).collect();
+    let deepest = placed.iter().map(|(_, depth)| *depth).max().unwrap_or(0);
+    let columns = (0..=deepest)
+        .map(|column| {
+            placed
+                .iter()
+                .filter(|(_, depth)| *depth == column)
+                .map(|(job, _)| *job)
+                .collect::<Vec<_>>()
+        })
+        .filter(|column| !column.is_empty())
+        .collect();
+    let started = jobs.iter().filter_map(|job| job.started_at).min();
+    let ended = if jobs.iter().all(|job| job.state.finished()) {
+        jobs.iter().filter_map(|job| job.completed_at).max()
+    } else {
+        Some(now)
+    };
+
+    JobGroup {
+        workflow,
+        columns,
+        done: count(jobs.iter().filter(|job| job.state.finished()).count()),
+        total: count(jobs.len()),
+        elapsed_ms: started.zip(ended).map(|(from, to)| to.saturating_sub(from)),
+    }
+}
+
+/// The jobs grouped by workflow, in the order each is first listed.
+#[must_use]
+pub fn job_groups(jobs: &[HeaderJob], now: u64) -> Vec<JobGroup<'_>> {
+    jobs.iter()
+        .enumerate()
+        .filter(|(at, job)| {
+            jobs.iter()
+                .take(*at)
+                .all(|before| before.workflow != job.workflow)
+        })
+        .map(|(_, first)| {
+            let members: Vec<_> = jobs
+                .iter()
+                .filter(|job| job.workflow == first.workflow)
+                .collect();
+
+            group(&first.workflow, &members, now)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::{CiMark, CiState, HeaderJob, JobState, job_groups};
+    use crate::HeaderChecks;
+
+    fn job(name: &str, workflow: &str, state: JobState, needs: &[&str]) -> HeaderJob {
+        HeaderJob {
+            name: name.to_owned(),
+            workflow: workflow.to_owned(),
+            state,
+            url: String::new(),
+            started_at: Some(1_000),
+            completed_at: state.finished().then_some(4_000),
+            needs: needs.iter().map(|&need| need.to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn the_mark_shows_the_worst_state_and_the_jobs_done() {
+        use JobState::{Failed, Passed, Queued, Running, Skipped};
+
+        let cases = [
+            (vec![Passed, Skipped], CiState::Passed, "2/2"),
+            (vec![Passed, Running, Queued], CiState::Running, "1/3"),
+            (vec![Passed, Queued], CiState::Waiting, "1/2"),
+            (vec![Running, Failed], CiState::Failed, "1/2"),
+        ];
+
+        for (states, state, label) in cases {
+            let checks = HeaderChecks {
+                passed: 0,
+                pending: 0,
+                failing: Vec::new(),
+                jobs: states
+                    .iter()
+                    .map(|&state| job("a", "CI", state, &[]))
+                    .collect(),
+            };
+            let mark = CiMark::of_checks(&checks);
+
+            assert_eq!(
+                (mark.state, mark.label().as_deref()),
+                (state, Some(label)),
+                "{states:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn jobs_sit_in_columns_after_what_they_need() {
+        use JobState::{Passed, Queued, Running};
+
+        let jobs = [
+            job("changes", "CI", Passed, &[]),
+            job("ok", "CI", Queued, &["test", "lint"]),
+            job("test", "CI", Running, &["changes"]),
+            job("lint", "CI", Passed, &["changes"]),
+            job("scan", "Security", Passed, &[]),
+        ];
+
+        let shown: Vec<_> = job_groups(&jobs, 9_000)
+            .into_iter()
+            .map(|group| {
+                let columns: Vec<String> = group
+                    .columns
+                    .iter()
+                    .map(|column| {
+                        column
+                            .iter()
+                            .map(|job| job.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .collect();
+
+                (
+                    group.workflow,
+                    columns,
+                    group.done,
+                    group.total,
+                    group.elapsed_ms,
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                (
+                    "CI",
+                    vec![
+                        "changes".to_owned(),
+                        "test lint".to_owned(),
+                        "ok".to_owned()
+                    ],
+                    2,
+                    4,
+                    Some(8_000)
+                ),
+                ("Security", vec!["scan".to_owned()], 1, 1, Some(3_000)),
+            ]
+        );
+    }
+}

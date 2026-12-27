@@ -5,6 +5,7 @@
 
 mod bound;
 mod call;
+mod check_icon;
 mod checks_pane;
 mod checks_screen;
 mod checks_trends;
@@ -46,6 +47,7 @@ mod top;
 mod top_pane;
 mod turns;
 mod turns_pane;
+mod usage_chips;
 mod work_decor;
 mod work_detail;
 mod work_graph;
@@ -63,6 +65,7 @@ pub use call::{
     review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call,
     start_call, thaw_call, thaw_prompt_call,
 };
+pub use check_icon::{CheckIcon, CheckKind, CheckScope};
 pub use checks_pane::ChecksPane;
 pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
 pub use config::{GuiViewsSection, std_duration};
@@ -93,6 +96,7 @@ pub use slot::{Slot, compat_notice};
 pub use stats::{StatLine, Which, idle, meter, percent, reasons, table};
 pub use steps::step_list;
 pub use table::{Cell, Column, Kind, Row as TableRow, Sort as TableSort, Table, TableState, Value};
+pub use top::header_job;
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, header, lines, refresh_request,
     tone_of,
@@ -100,6 +104,9 @@ pub use top::{
 pub use top_pane::{ButtonView, Extent, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsIntent, TurnsPane};
+pub use usage_chips::{
+    Heat, Measure, ProcessLine, UsageChip, UsageDetail, UsageGraph, usage_chips, usage_detail,
+};
 pub use work_detail::{DetailLine, WorkDetail};
 pub use work_graph::{EdgeKind, GraphEdge, GraphFrame, GraphNode, WorkGraph};
 pub use work_picks::{Pick, Picks};

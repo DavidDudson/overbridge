@@ -5,10 +5,11 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, deferred, div, px,
 };
 use ob_gui_api::metrics::{radius, space, text};
-use ob_gui_api::{Header, HeaderPr, Theme, Token};
+use ob_gui_api::{CiMark, Header, HeaderPr, Theme, Token};
 
 use crate::apps_menu::{Menu, Row};
 use crate::apps_menu_view::{self, Panel};
+use crate::ci_view;
 use crate::controls::button::Button;
 use crate::controls::icon_button::IconButton;
 use crate::controls::paint;
@@ -18,6 +19,7 @@ use crate::indicators_view::{self, Act, OnAct};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
+use crate::overlays::tooltip::Tooltip;
 use crate::pr_header::{self, CARD_ROW, ROW};
 use crate::pr_log::{PrLog, State};
 
@@ -27,6 +29,8 @@ pub(crate) enum Press {
     Toggle,
     Close,
     OverDetails(bool),
+    OverChecks,
+    CloseChecks,
     Merge,
     FailedLog,
     CloseLog,
@@ -58,6 +62,8 @@ pub(crate) struct MergeButton {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Bar<'a> {
     pub(crate) open: bool,
+    /// Set while the job graph is shown: epoch ms, for the time running jobs have taken.
+    pub(crate) graph_at: Option<u64>,
     /// The panel under the header is folded away.
     pub(crate) collapsed: bool,
     /// Said when neither the item nor a PR has a title.
@@ -165,21 +171,41 @@ fn title_row(header: &Header, bar: Bar<'_>, theme: &Theme, on_press: &OnPress) -
             let (word, token) = pr_header::state_word(pr);
             words(word, token, theme)
         }))
-        .children(
-            lead.and_then(pr_header::checks_text)
-                .map(|(checks, token)| {
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(paint(theme, Some(token)))
-                        .child(checks)
-                }),
-        )
+        .children(lead.and_then(|pr| checks_mark(pr, theme, on_press)))
         .children(log)
         .child(marks(bar.indicators, theme, on_press))
         .child(apps_button(bar.apps, theme, on_press))
         .children(merge)
         .children(details)
+}
+
+/// The header's CI mark: hovering it opens the job graph; with no jobs a tooltip says the words.
+fn checks_mark(pr: &HeaderPr, theme: &Theme, on_press: &OnPress) -> Option<AnyElement> {
+    let checks = pr.checks.as_ref()?;
+    let mark = ci_view::mark(CiMark::of_checks(checks), theme);
+
+    if checks.jobs.is_empty() {
+        let (words, _) = pr_header::checks_text(pr)?;
+
+        return Some(Tooltip::new("pr-checks-tip", words, mark, theme).into_any_element());
+    }
+    let over = Rc::clone(on_press);
+
+    Some(
+        div()
+            .id("pr-checks-hover")
+            .flex()
+            .flex_none()
+            .h_full()
+            .items_center()
+            .on_hover(move |entered, window, cx| {
+                if *entered {
+                    over(Press::OverChecks, window, cx);
+                }
+            })
+            .child(mark)
+            .into_any_element(),
+    )
 }
 
 fn apps_button(apps: AppsBar<'_>, theme: &Theme, on_press: &OnPress) -> impl IntoElement {
@@ -253,7 +279,16 @@ fn pr_row(
                 .child(words(word, token, theme)),
         )
         .children(pr_header::reviewers_text(pr).map(|listed| words(listed, Token::InkMuted, theme)))
-        .children(pr_header::checks_text(pr).map(|(checks, token)| words(checks, token, theme)))
+        .children(
+            pr.checks
+                .as_ref()
+                .zip(pr_header::checks_text(pr))
+                .map(|(checks, (words, _))| {
+                    let mark = ci_view::mark(CiMark::of_checks(checks), theme);
+
+                    Tooltip::new(("pr-row-checks", index), words, mark, theme)
+                }),
+        )
         .children(links)
 }
 
@@ -382,6 +417,27 @@ pub(crate) fn header(
         )
     });
 
+    let graph = pr_header::lead(header)
+        .and_then(|pr| Some((pr, pr.checks.as_ref()?, bar.graph_at?)))
+        .map(|(pr, checks, now)| {
+            let words = pr_header::checks_text(pr).map(|(words, _)| words);
+            let close = Rc::clone(on_press);
+            deferred(
+                div()
+                    .absolute()
+                    .top(px(f32::from(ROW)))
+                    .right(px(f32::from(space::S8)))
+                    .child(
+                        surface(div(), theme, radius::POPUP)
+                            .occlude()
+                            .on_mouse_down_out(move |_, window, cx| {
+                                close(Press::CloseChecks, window, cx);
+                            })
+                            .child(ci_view::graph(words, &checks.jobs, now, theme, on_press)),
+                    ),
+            )
+        });
+
     let apps = bar.apps.open.then(|| {
         let panel = Panel {
             menu: bar.apps.menu,
@@ -427,5 +483,6 @@ pub(crate) fn header(
         .children(panel)
         .children(apps)
         .children(peek)
+        .children(graph)
         .into_any_element()
 }

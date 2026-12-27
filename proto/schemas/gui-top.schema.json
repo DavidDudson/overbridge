@@ -339,6 +339,13 @@
           },
           "type": "array"
         },
+        "jobs": {
+          "description": "Every check of the head, in the order GitHub lists them; empty from a cache that predates it.",
+          "items": {
+            "$ref": "#/$defs/TopJob"
+          },
+          "type": "array"
+        },
         "passed": {
           "format": "uint64",
           "minimum": 0,
@@ -377,6 +384,72 @@
         "status"
       ],
       "type": "object"
+    },
+    "TopJob": {
+      "description": "One check of a PR's head.",
+      "properties": {
+        "completedAt": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "needs": {
+          "description": "The names of the same workflow's checks this one waits on.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "startedAt": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/TopJobState"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflow": {
+          "description": "The GitHub Actions workflow; absent for a check no workflow ran.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "type": "object"
+    },
+    "TopJobState": {
+      "examples": [
+        "queued",
+        "running",
+        "waiting",
+        "passed",
+        "failed",
+        "skipped",
+        "unknown"
+      ],
+      "type": "string"
     },
     "TopLink": {
       "description": "One link of the top panel: a PR or a work item.",

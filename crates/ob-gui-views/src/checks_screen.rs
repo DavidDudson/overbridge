@@ -66,6 +66,8 @@ pub struct CheckLine {
     pub id: String,
     pub cells: Vec<String>,
     pub token: Token,
+    /// The colour of the check's icon: its result.
+    pub icon: Token,
     pub selected: bool,
     pub acts: RowActs,
 }
@@ -88,6 +90,8 @@ pub struct ChecksScreen {
     pub tiles: Vec<CheckTile>,
     pub graphs: Option<[Graph; 4]>,
     pub columns: Vec<CheckHead>,
+    /// The column of check commands, drawn after their icons; a list of calls has none.
+    pub command: Option<usize>,
     pub rows: Vec<CheckLine>,
     /// Said in place of the rows.
     pub empty: Option<String>,

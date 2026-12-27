@@ -72,6 +72,7 @@ values! {
     /// Pixels.
     size:
     ICON = 16,
+    CHECK_ICON = 18,
     ROW = 28,
     /// Per tree level.
     TREE_INDENT = 18,
@@ -156,6 +157,9 @@ values! {
     FILTER_FIELD = 280,
     PERF_NAV = 200,
     PERF_GRAPH = 140,
+    /// The agent header's usage popover and each graph in it.
+    USAGE_PANEL = 360,
+    USAGE_GRAPH = 48,
     TABLE_NUMBER = 96,
     TABLE_TEXT = 144,
     CHECK_GRAPH = 56,

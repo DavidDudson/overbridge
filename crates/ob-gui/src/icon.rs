@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use gpui::{AssetSource, SharedString};
 
 use crate::agent_status::AgentState;
+use crate::check_icon;
 use crate::lucide::Lucide;
 
 /// Matches `StartupWMClass` and the file name of `assets/overbridge.desktop`.
@@ -28,6 +29,7 @@ fn drawings() -> impl Iterator<Item = (&'static str, &'static [u8])> {
         .chain(Lucide::ALL.iter().map(|icon| icon.asset()))
         .chain(WINDOW_CONTROLS.map(|(path, icon)| (path, icon.asset().1)))
         .chain(AgentState::ALL.into_iter().map(AgentState::asset))
+        .chain(check_icon::drawings())
 }
 
 impl AssetSource for Assets {
