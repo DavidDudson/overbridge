@@ -4947,6 +4947,9 @@ impl Shell {
         let main = self.main_area(cx);
         let area = f32::from(window.viewport_size().width) - sizes.sidebar;
         let fitted = self.right_fit(sizes, f32::from(window.viewport_size().width));
+        if fitted == Fit::Hidden {
+            return main;
+        }
         let over = fitted == Fit::Over;
         let width = if over { area } else { fitted.beside() };
         let Some(panel) = self.side_panel(width, keyboard, cx) else {
@@ -7453,7 +7456,14 @@ impl Shell {
     /// the pane and, while it is shown, the diff column.
     fn left_room(&self, sizes: Layout, width: f32) -> (f32, u16) {
         let taken = self.right_fit(sizes, width).beside();
-        let column = sizes.with_split(self.diff_column.split, width - taken).diff;
+        let drawn = !self.overlay.is_panel()
+            && self.controller.workspaces().focused().is_some_and(|ws| {
+                self.diff_column.shown(ws, crate::diff_column::Width::Wide) == Placement::Column
+            });
+        let column = sizes
+            .with_split(self.diff_column.split, width - taken)
+            .diff
+            .filter(|_| drawn);
         let keep = column.map_or(size::SPLIT_AGENT_MIN, |_| {
             size::SPLIT_AGENT_MIN + size::SPLIT_DIFF_MIN
         });
