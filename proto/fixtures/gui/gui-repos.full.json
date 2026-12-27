@@ -10,6 +10,8 @@
         "head": "4bc95f7afdeadbeef",
         "url": "https://github.com/acme/api/commit/4bc95f7",
         "headline": "feat: add the export route",
+        "history": ["failed", "failed", "passed", "passed", "skipped", "passed"],
+        "broke": { "pr": 41, "author": "sam", "onTop": 1 },
         "at": 1700000000000,
         "checks": [
           {

@@ -25,6 +25,8 @@ The title bar lists the screens, and a bare function key opens one: Orchestrator
 
 The list on the left has **All repos** and every registered repo, with the state of its default branch and how many of its apps are running. **All repos** shows each one's branch, head commit, subject and when it was read, with **Open the failed run** on a failing one. Click a repo in the list or the table for its own page. A repo's main CI in the status bar, and `g` on one of its apps on Running, open that page too.
 
+Each repo also shows how its last 16 commits on the default branch ended, oldest first. A red one says **Broken since #N by X** and how many merges landed on top. A history that could not be read draws nothing.
+
 A repo that was not read never shows as passing. It says **No GitHub repository** (its URL is not on GitHub), **No CI** (the last read found no checks) or **Not read** (no current read).
 
 ## Panes

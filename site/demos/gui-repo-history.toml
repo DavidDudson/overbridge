@@ -1,0 +1,7 @@
+description = "The Repos screen on sample data: recent results on each default branch, and the merge a red one broke on."
+width = 1280
+height = 720
+video = "gui-repo-history-5a930826.mp4"
+video_sha256 = "5a9308264e92e38feb90a06806a55f04b19ec07892b5c89a9cc3fa38b2792c4f"
+poster = "gui-repo-history-f84ee5ad.png"
+poster_sha256 = "f84ee5adbe11a61b45c0a4028a966d91db16544a1102551da33e2ba40743c50b"

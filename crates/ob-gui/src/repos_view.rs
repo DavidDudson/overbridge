@@ -9,9 +9,9 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use ob_gui_api::metrics::{size, space, text};
-use ob_gui_api::{CheckResult, MainCi, Theme, Token};
+use ob_gui_api::{CheckResult, MainCi, MainState, Theme, Token};
 use ob_gui_views::FetchError;
-use ob_proto::gui::{Repo, RepoState, Repos};
+use ob_proto::gui::{MainCheckResult, Repo, RepoState, Repos};
 
 use crate::controls::button::Button;
 use crate::controls::clickable::Clickable as _;
@@ -78,6 +78,50 @@ const fn state_words(state: RepoState) -> &'static str {
 /// None for a repo with nothing read, which takes no status mark.
 fn main_of(row: &Repo) -> Option<MainCi> {
     row.main.as_ref().and_then(sidebar::main_ci)
+}
+
+/// Such as `Broken since #12 by sam, 2 merges on top`.
+fn broke_words(row: &Repo) -> Option<String> {
+    let main = row.main.as_ref()?;
+    let broke = main.broke.as_ref()?;
+    let merge = broke
+        .pr
+        .map_or_else(|| "a direct push".to_owned(), |pr| format!("#{pr}"));
+    let by = broke
+        .author
+        .as_ref()
+        .map_or_default(|author| format!(" by {author}"));
+    let on_top = match broke.on_top {
+        0 => String::new(),
+        1 => ", 1 merge on top".to_owned(),
+        count => format!(", {count} merges on top"),
+    };
+
+    Some(format!("Broken since {merge}{by}{on_top}"))
+}
+
+/// The newest results, oldest first; nothing when the history was not read.
+fn history(row: &Repo, theme: &Theme) -> Option<Div> {
+    let past = &row.main.as_ref()?.history;
+    let dot = |result: &MainCheckResult| match result {
+        MainCheckResult::Passed => status_bar::main_mark(MainState::Passing, theme),
+        MainCheckResult::Failed => status_bar::main_mark(MainState::Failing, theme),
+        MainCheckResult::Running => status_bar::main_mark(MainState::Running, theme),
+        MainCheckResult::Skipped | MainCheckResult::Unknown => {
+            ink(Token::InkMuted, "\u{2013}", theme)
+        }
+    };
+
+    (!past.is_empty()).then(|| {
+        let selector = format!("repos-history-{}", row.repo);
+        div()
+            .debug_selector(move || selector)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(f32::from(space::S4)))
+            .children(past.iter().rev().map(dot))
+    })
 }
 
 /// The state, then the checks that are not passing, such as `Failing · 2 failed · 1 running`.
@@ -229,8 +273,10 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl Into
     let cell = |token, value: String| ink(token, value, theme).flex_1().min_w_0().truncate();
 
     line(theme, false)
+        .flex_wrap()
         .child(mark(row, theme))
         .child(cell(Token::InkBright, row.repo.clone()).typeset(text::LABEL_STRONG))
+        .children(history(row, theme))
         .child(cell(Token::Ink, summary(row)))
         .child(cell(Token::InkMuted, facts.commit.unwrap_or_default()))
         .child(cell(Token::Ink, facts.subject.unwrap_or_default()).flex_grow_1())
@@ -239,6 +285,9 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl Into
             facts
                 .failed_run
                 .map(|url| failed_button(&row.repo, url, theme)),
+        )
+        .children(
+            broke_words(row).map(|words| ink(Token::InkMuted, words, theme).w_full().truncate()),
         )
         .id(id)
         .debug_selector(move || selector.to_string())
@@ -277,6 +326,8 @@ fn page(row: &Repo, running: usize, now: u64, theme: &Theme) -> Div {
                 .child(mark(row, theme))
                 .child(ink(Token::Ink, summary(row), theme)),
         )
+        .children(history(row, theme))
+        .children(broke_words(row).map(|words| ink(Token::Ink, words, theme)))
         .children(commit)
         .children(
             facts
@@ -377,6 +428,35 @@ mod tests {
 
     fn repos() -> Vec<Repo> {
         serde_json::from_str::<Repos>(REPOS).expect("fixture").repos
+    }
+
+    #[test]
+    fn a_broken_main_names_the_merge_it_broke_on() {
+        let api = repos().remove(0);
+        let said = |pr, author: Option<&str>, on_top| {
+            let mut row = api.clone();
+            if let Some(main) = &mut row.main {
+                main.broke = Some(ob_proto::gui::MainBroke {
+                    pr,
+                    author: author.map(str::to_owned),
+                    on_top,
+                });
+            }
+            broke_words(&row).unwrap_or_default()
+        };
+
+        assert_eq!(
+            [
+                said(Some(41), Some("sam"), 0),
+                said(Some(41), None, 1),
+                said(None, None, 3),
+            ],
+            [
+                "Broken since #41 by sam",
+                "Broken since #41, 1 merge on top",
+                "Broken since a direct push, 3 merges on top",
+            ]
+        );
     }
 
     #[test]
