@@ -77,6 +77,8 @@ impl RecentCheck {
                 cpu_ms: None,
                 reason: None,
                 failed_tests: None,
+                tree: None,
+                dir: None,
                 extra: serde_json::Map::new(),
             },
         }
