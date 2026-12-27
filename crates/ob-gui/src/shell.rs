@@ -24,7 +24,7 @@ use gpui_component::WindowExt as _;
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
-use ob_action::Scope;
+use ob_action::{Action, Scope};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
@@ -36,11 +36,10 @@ use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, LEVEL_FIELDS, LevelField,
-    PerfView, PerfWindow, TableSort, TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call,
-    start_call, std_duration, thaw_call,
+    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
+    TurnsIntent, ViewLine, cleanup_call, start_call, std_duration, thaw_call,
 };
-use ob_proto::gui::{AgentSettings, Components, LevelMapping, LocalWork, TopMenu, WorkRow};
+use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -50,6 +49,7 @@ use crate::agent_picker_view::{self, PickerPress};
 use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
+use crate::audit_view;
 use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
@@ -85,7 +85,6 @@ use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_hei
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
-use crate::matches_panel::{LevelsPress, LevelsView, matches_panel};
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
 use crate::needed::{self, Needed, Spot};
 use crate::needed_view;
@@ -133,13 +132,6 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{
-    blocked_toggle, group_switch, level_switch, scope_switch, view_switch, work_bar,
-};
-use crate::work_detail::{PanelActions, work_detail};
-use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
-use crate::work_picks::{PickActions, work_picks};
-use crate::work_table::{Clicks, work_table};
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
 use crate::workspace_list::{self, ListState, Shown};
 use crate::{component_gallery, gallery, kit, stub};
@@ -174,6 +166,9 @@ const fn header_height(placement: Placement) -> u16 {
 mod panel_host;
 #[path = "split_view.rs"]
 mod split_view;
+#[path = "work_host.rs"]
+mod work_host;
+use work_host::WorkHost;
 
 const APP_LIMIT: Duration = Duration::from_secs(60);
 const LOCAL_READ: Duration = Duration::from_secs(60);
@@ -501,11 +496,8 @@ pub(crate) struct Shell {
     root: PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
-    work_filter: Entity<InputState>,
-    /// The level mapping's fields while it is being edited.
-    levels_fields: Option<Vec<Entity<InputState>>>,
+    work: WorkHost,
     context: ContextPanel,
-    work_scroll: ScrollHandle,
     tab_actions: Arc<Mutex<Actions>>,
     composers: HashMap<String, ComposerHost>,
     diff_column: DiffColumn,
@@ -592,13 +584,11 @@ impl Shell {
         let list = listening_link(&launch.settings, cx);
         Self {
             needed: needed::Menu::default(),
-            work_filter: Self::work_filter_field(window, cx),
-            levels_fields: None,
+            work: WorkHost::new(window, cx),
             context: ContextPanel {
                 filter: Self::top_filter_field(window, cx),
                 fold: Fold::of(drawers.bottom.open),
             },
-            work_scroll: ScrollHandle::new(),
             palette: None,
             recents: Vec::new(),
             list_state: first_list_state(launch.settings.sock.as_deref()),
@@ -2221,6 +2211,50 @@ impl Shell {
         }
     }
 
+    fn act_audit(&mut self, act: audit_view::Act, window: &mut Window, cx: &mut Context<'_, Self>) {
+        use audit_view::Act;
+
+        let pane = self.tabs.audit_pane();
+        let refiltered = match act {
+            Act::Window(picked) => pane.set_window(picked),
+            Act::Outcome(outcome) => pane.set_outcome(outcome),
+            Act::Workspace(ws) => pane.set_workspace(ws.as_deref()),
+            Act::Action(action) => pane.set_action(action.as_deref()),
+            Act::Clear => pane.clear_filters(),
+            Act::Older => {
+                if let Some(view) = pane.load_older() {
+                    self.read_view(view, cx);
+                }
+                false
+            }
+            Act::Follow(goto) => {
+                self.follow(goto, window, cx);
+                false
+            }
+        };
+        if refiltered {
+            self.read_tab(Tab::Audit, cx);
+            cx.notify();
+        }
+    }
+
+    fn audit_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on_act: audit_view::OnAct = Rc::new(move |act, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.act_audit(act, window, cx))
+                .unwrap_or_default();
+        });
+
+        audit_view::screen(
+            self.tabs.audit_shown(),
+            &self.pane_scrolls.audit,
+            &self.theme,
+            &on_act,
+        )
+        .into_any_element()
+    }
+
     fn finished_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
         let on_select: finished_view::OnSelect = Rc::new(move |ws, _, cx| {
@@ -2401,6 +2435,7 @@ impl Shell {
             Overlay::Tab(Tab::Running) => Place::Running,
             Overlay::Tab(Tab::Repos) => Place::Repos,
             Overlay::Tab(Tab::Finished) => Place::Finished,
+            Overlay::Tab(Tab::Audit) => Place::Audit,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -2462,7 +2497,11 @@ impl Shell {
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
-            Screen::Orchestrator | Screen::Repos | Screen::Perf | Screen::Finished => 0,
+            Screen::Orchestrator
+            | Screen::Repos
+            | Screen::Perf
+            | Screen::Finished
+            | Screen::Audit => 0,
         }
     }
 
@@ -2818,14 +2857,14 @@ impl Shell {
     fn post_tab_call(&self, tab: Tab, call: ActionCall, cx: &Context<'_, Self>) {
         let actions = Arc::clone(&self.tab_actions);
         let reply = Reply::of(tab, &call);
-        let saved_levels = call.action == "level-mapping";
+        let saved_levels = call.action == Action::LevelMapping;
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move { actions::run_off_thread(&actions, &call) })
                 .await;
             this.update(cx, |shell, cx| {
-                shell.reread_mapped(saved_levels && result.is_ok(), cx);
+                work_host::reread_mapped(shell, saved_levels && result.is_ok(), cx);
                 shell.tab_answered(reply, result);
                 shell.reread_checks(cx);
                 cx.notify();
@@ -2834,15 +2873,6 @@ impl Shell {
         })
         .detach();
     }
-    /// A saved level mapping closes its fields; the boards apply it only when they are read again.
-    /// A failed save keeps what was typed.
-    fn reread_mapped(&mut self, saved: bool, cx: &Context<'_, Self>) {
-        if saved {
-            self.levels_fields = None;
-            self.refresh_worklist(true, cx);
-        }
-    }
-
     fn tab_answered(&mut self, reply: Reply, result: Result<String, String>) {
         match reply {
             Reply::Posted(tab) => self.tabs.posted(tab, result),
@@ -2850,40 +2880,6 @@ impl Shell {
             Reply::Bound => self.tabs.work().ran(result),
             Reply::Started { repo, id } => self.tabs.work().started(&repo, &id, result.map(drop)),
         }
-    }
-
-    fn start_ticket(&mut self, repo: &str, cx: &mut Context<'_, Self>) {
-        self.tabs.work().start_in(repo);
-        if let Some((from, call)) = self.tabs.take_call() {
-            self.post_tab_call(from, call, cx);
-        }
-        cx.notify();
-    }
-
-    fn start_pick(&mut self, key: &str, repo: &str, cx: &mut Context<'_, Self>) {
-        self.tabs.work().start_pick(key, repo);
-        if let Some((from, call)) = self.tabs.take_call() {
-            self.post_tab_call(from, call, cx);
-        }
-        cx.notify();
-    }
-
-    fn refresh_worklist(&mut self, force: bool, cx: &Context<'_, Self>) {
-        let scope = self.tabs.work().chosen_scope();
-        let daemon = self.daemon.clone().filter(|_| !self.link.down());
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { post_refresh(daemon.as_ref(), scope, force) })
-                .await;
-            this.update(cx, |shell, cx| {
-                shell.tabs.posted(Tab::Work, result.map(|()| String::new()));
-                shell.read_tab(Tab::Work, cx);
-                cx.notify();
-            })
-            .unwrap_or_default();
-        })
-        .detach();
     }
 
     /// The head and the note stay in view; the body scrolls between them.
@@ -3122,7 +3118,7 @@ impl Shell {
             self.sync_perf_filter(window, cx);
         }
         if tab == Tab::Work {
-            self.after_work(outcome == KeyOutcome::Consumed, window, cx);
+            work_host::after_work(self, outcome == KeyOutcome::Consumed, window, cx);
         }
         if outcome == KeyOutcome::Ignored && key.name == "q" {
             self.toggle_tab(tab, window, cx);
@@ -3130,20 +3126,6 @@ impl Shell {
         }
 
         outcome == KeyOutcome::Consumed
-    }
-
-    fn after_work(&mut self, consumed: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if consumed {
-            self.work_scroll
-                .scroll_to_item(self.tabs.work().scroll_row());
-            if self.tabs.work().take_refresh() {
-                self.refresh_worklist(true, cx);
-            }
-        }
-        if self.tabs.work().take_filter_focus() {
-            let field = self.work_filter.focus_handle(cx);
-            window.focus(&field, cx);
-        }
     }
 
     fn pick_perf(
@@ -3256,6 +3238,9 @@ impl Shell {
     /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
+            Event::Read(ViewKey::Armadas, body) => {
+                body.is_ok_and(|text| self.controller.apply_armadas(&text))
+            }
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
@@ -3306,6 +3291,12 @@ impl Shell {
                 if self.open_tab() == Some(Tab::Perf) {
                     self.read_view(ViewKey::Stats, cx);
                     self.read_view(ViewKey::Perf(self.tabs.perf_shown().window()), cx);
+                }
+                false
+            }
+            Event::Stale(ViewKey::Automation(_)) => {
+                if self.open_tab() == Some(Tab::Audit) {
+                    self.read_tab(Tab::Audit, cx);
                 }
                 false
             }
@@ -4052,51 +4043,6 @@ impl Shell {
         )
     }
 
-    /// Drawn whether or not a workspace is focused.
-    fn work_rows(&mut self, cx: &Context<'_, Self>) -> AnyElement {
-        let shell = cx.entity().downgrade();
-        let sorter = shell.clone();
-        let selector = shell.clone();
-        let folder = shell;
-        work_table(
-            &self.tabs.work().table(),
-            &self.theme,
-            &self.work_scroll,
-            Clicks {
-                sort: move |column, _: &mut Window, cx: &mut App| {
-                    sorter
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().sort_by(column);
-                            shell
-                                .work_scroll
-                                .scroll_to_item(shell.tabs.work().scroll_row());
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-                fold: move |epic: &str, _: &mut Window, cx: &mut App| {
-                    folder
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().fold(epic);
-                            shell
-                                .work_scroll
-                                .scroll_to_item(shell.tabs.work().scroll_row());
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-                select: move |index, _: &mut Window, cx: &mut App| {
-                    selector
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().select(index);
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-            },
-        )
-    }
-
     fn review_diff_key(&mut self, key: &Key, cx: &Context<'_, Self>) -> bool {
         let (used, copied) = self.review_diff.route(key, self.tabs.held());
         if let Some(text) = copied {
@@ -4397,6 +4343,7 @@ impl Shell {
             Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
+            Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Repos) => {
                 let mains = &self.controller.workspaces().server().mains;
                 return Some(
@@ -4417,543 +4364,7 @@ impl Shell {
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
-        let now = i64::try_from(status_bar::epoch_ms()).unwrap_or_default();
-        self.tabs.work().set_now(now);
-        self.tabs
-            .work()
-            .set_needs_you(self.controller.needs_you().clone());
-        let table = if self.tabs.work().graph_on() {
-            self.work_graph_area(cx)
-        } else {
-            self.work_rows(cx)
-        };
-        let picks = self.work_picks_area(cx);
-        let shell = cx.entity().downgrade();
-        let side = self.work_panel(detail_width, cx);
-        // a window too narrow for both shows the panel in the list's place
-        let (table, panel) = match (detail_width, side) {
-            (None, Some(side)) => (side, None),
-            (_, side) => (table, side),
-        };
-        let switches = self.work_switches(cx);
-        let bar = work_bar(
-            self.tabs.work().chips(),
-            &self.work_filter,
-            &self.theme,
-            switches,
-            move |chip, _, cx| {
-                shell
-                    .update(cx, |shell, cx| {
-                        shell.tabs.work().toggle(chip);
-                        cx.notify();
-                    })
-                    .unwrap_or_default();
-            },
-        );
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .size_full()
-                .child(bar)
-                .child(
-                    div()
-                        .flex()
-                        .flex_1()
-                        .min_h_0()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .overflow_hidden()
-                                .children(picks)
-                                .child(div().flex_1().min_h_0().child(table)),
-                        )
-                        .children(panel),
-                )
-                .into_any_element(),
-        )
-    }
-
-    fn graph_sender(cx: &Context<'_, Self>) -> OnInput {
-        let shell = cx.entity().downgrade();
-
-        Rc::new(move |input, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, cx));
-        })
-    }
-
-    fn work_switches(&mut self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
-        let viewer = cx.entity().downgrade();
-        let grouper = viewer.clone();
-        let graph = self.tabs.work().graph_on();
-        let scoper = viewer.clone();
-        let scope = scope_switch(
-            self.tabs.work().scope(),
-            &self.theme,
-            move |scope, _, cx| {
-                let _gone = scoper.update(cx, |shell, cx| shell.show_scope(scope, cx));
-            },
-        );
-        let mut switches = vec![scope.into_any_element()];
-        switches.extend(self.project_picker(cx));
-        switches.push(
-            view_switch(graph, &self.theme, move |graph, _, cx| {
-                let _gone = viewer.update(cx, |shell, cx| {
-                    shell.tabs.work().set_graph(graph);
-                    cx.notify();
-                });
-            })
-            .into_any_element(),
-        );
-        if graph {
-            let epic_level = self.tabs.work().epic_level();
-            let level = self.work_level(epic_level, cx);
-            switches.push(level.into_any_element());
-            if epic_level {
-                switches.extend(self.initiative_picker(cx));
-            }
-            let view = *self.tabs.work().graph_view();
-            let input = Self::graph_sender(cx);
-            switches.push(controls(&self.theme, &view, &input).into_any_element());
-        } else {
-            let chosen = self.tabs.work().grouping();
-            let grouping = group_switch(chosen, &self.theme, move |grouping, _, cx| {
-                let _gone = grouper.update(cx, |shell, cx| shell.group_work(grouping, cx));
-            });
-            switches.push(grouping.into_any_element());
-            switches.push(self.show_blocked_button(cx));
-        }
-        switches.push(self.matches_button(cx));
-
-        switches
-    }
-
-    fn show_blocked_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
-        let shell = cx.entity().downgrade();
-        let show = self.tabs.work().shows_blocked();
-
-        blocked_toggle(show, &self.theme, move |show, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.tabs.work().set_show_blocked(show);
-                cx.notify();
-            });
-        })
-        .into_any_element()
-    }
-
-    fn matches_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
-        let count = self.tabs.work().guesses_to_check();
-        let label = if count == 0 {
-            "Levels and matches".to_owned()
-        } else {
-            format!("Levels and matches, {count} to check")
-        };
-        let shell = cx.entity().downgrade();
-
-        Button::new("work-matches-toggle", label, &self.theme)
-            .variant(Variant::Secondary)
-            .on_click(move |_, _, cx| {
-                let _gone = shell.update(cx, |shell, cx| {
-                    shell.tabs.work().toggle_matches();
-                    cx.notify();
-                });
-            })
-            .into_any_element()
-    }
-
-    fn work_level(&self, epic_level: bool, cx: &Context<'_, Self>) -> SegmentedControl {
-        let shell = cx.entity().downgrade();
-
-        level_switch(epic_level, &self.theme, move |epic_level, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| shell.show_level(epic_level, cx));
-        })
-    }
-
-    fn show_level(&mut self, epic_level: bool, cx: &mut Context<'_, Self>) {
-        self.tabs.work().set_epic_level(epic_level);
-        cx.notify();
-    }
-
-    fn show_initiative(&mut self, initiative: Option<String>, cx: &mut Context<'_, Self>) {
-        self.tabs.work().set_initiative(initiative);
-        cx.notify();
-    }
-
-    fn initiative_picker(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let all = self.tabs.work().initiatives();
-        if all.is_empty() {
-            return None;
-        }
-        let chosen = self.tabs.work().initiative().map(str::to_owned);
-        let label = all
-            .iter()
-            .find(|(key, _)| Some(key) == chosen.as_ref())
-            .map_or_else(
-                || format!("All initiatives {}", all.len()),
-                |(_, title)| title.clone(),
-            );
-        let shell = cx.entity().downgrade();
-        let button = Button::new("work-initiative", label, &self.theme)
-            .variant(Variant::Secondary)
-            .icon(Lucide::ChevronDown)
-            .on_click(move |_, window, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.click_initiatives(window, cx));
-            });
-        let pressed = cx.weak_entity();
-
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .capture_any_mouse_down(move |_, _, cx| {
-                    let _gone = pressed.update(cx, |shell, _| {
-                        shell.tabs.initiative_menu.was_open =
-                            shell.tabs.initiative_menu.open.is_some();
-                    });
-                })
-                .child(button)
-                .children(
-                    self.tabs
-                        .initiative_menu
-                        .open
-                        .as_ref()
-                        .map(|menu| menu.hanging(&self.theme)),
-                )
-                .into_any_element(),
-        )
-    }
-
-    fn show_scope(&mut self, scope: WorklistScope, cx: &mut Context<'_, Self>) {
-        if self.tabs.work().choose_scope(scope) {
-            self.refresh_worklist(false, cx);
-            cx.notify();
-        }
-    }
-
-    fn show_project(&mut self, project: Option<String>, cx: &mut Context<'_, Self>) {
-        self.tabs.work().choose_project(project);
-        cx.notify();
-    }
-
-    fn project_picker(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let chosen = self.tabs.work().project().map(str::to_owned);
-        if chosen.is_none() && self.tabs.work().projects().len() < 2 {
-            return None;
-        }
-        let label = chosen.unwrap_or_else(|| "All projects".to_owned());
-        let shell = cx.entity().downgrade();
-        let button = Button::new("work-project", label, &self.theme)
-            .variant(Variant::Secondary)
-            .icon(Lucide::ChevronDown)
-            .on_click(move |_, window, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.click_projects(window, cx));
-            });
-        let pressed = cx.weak_entity();
-
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .capture_any_mouse_down(move |_, _, cx| {
-                    let _gone = pressed.update(cx, |shell, _| {
-                        shell.tabs.project_menu.was_open = shell.tabs.project_menu.open.is_some();
-                    });
-                })
-                .child(button)
-                .children(
-                    self.tabs
-                        .project_menu
-                        .open
-                        .as_ref()
-                        .map(|menu| menu.hanging(&self.theme)),
-                )
-                .into_any_element(),
-        )
-    }
-
-    fn click_projects(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if std::mem::take(&mut self.tabs.project_menu.was_open) {
-            return;
-        }
-        let shell = cx.entity().downgrade();
-        let entry = |label: String, project: Option<String>| {
-            let shell = shell.clone();
-            Entry::Item(Item::new(label).on_click(move |_, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.show_project(project.clone(), cx));
-            }))
-        };
-        let entries: Vec<Entry> = std::iter::once(entry("All projects".to_owned(), None))
-            .chain(
-                self.tabs
-                    .work()
-                    .projects()
-                    .into_iter()
-                    .map(|project| entry(project.clone(), Some(project))),
-            )
-            .collect();
-        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
-            shell.tabs.project_menu.open = None;
-            cx.notify();
-        });
-        self.tabs.project_menu.open = Some(menu);
-        cx.notify();
-    }
-
-    fn click_initiatives(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if std::mem::take(&mut self.tabs.initiative_menu.was_open) {
-            return;
-        }
-        let shell = cx.entity().downgrade();
-        let entry = |label: String, key: Option<String>| {
-            let shell = shell.clone();
-            Entry::Item(Item::new(label).on_click(move |_, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.show_initiative(key.clone(), cx));
-            }))
-        };
-        let entries: Vec<Entry> = std::iter::once(entry("All initiatives".to_owned(), None))
-            .chain(
-                self.tabs
-                    .work()
-                    .initiatives()
-                    .into_iter()
-                    .map(|(key, title)| entry(title, Some(key))),
-            )
-            .collect();
-        let menu = Dropped::open(&entries, &self.theme, window, cx, |shell, cx| {
-            shell.tabs.initiative_menu.open = None;
-            cx.notify();
-        });
-        self.tabs.initiative_menu.open = Some(menu);
-        cx.notify();
-    }
-
-    fn work_graph_area(&mut self, cx: &Context<'_, Self>) -> AnyElement {
-        let Some(graph) = self.tabs.work().graph() else {
-            return self.work_rows(cx);
-        };
-        let input = Self::graph_sender(cx);
-
-        let view = *self.tabs.work().graph_view();
-        let table = self.tabs.work().table();
-
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(lines_view::listed(&table.above, &self.theme))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(work_graph(graph, view, &self.theme, &input)),
-            )
-            .child(lines_view::listed(&table.below, &self.theme))
-            .into_any_element()
-    }
-
-    fn on_graph(&mut self, input: GraphInput, cx: &mut Context<'_, Self>) {
-        if self.graph_input(input) {
-            cx.notify();
-        }
-    }
-
-    fn group_work(&mut self, grouping: Grouping, cx: &mut Context<'_, Self>) {
-        self.tabs.work().set_grouping(grouping);
-        self.work_scroll
-            .scroll_to_item(self.tabs.work().scroll_row());
-        cx.notify();
-    }
-
-    fn graph_input(&mut self, input: GraphInput) -> bool {
-        let work = self.tabs.work();
-        match input {
-            GraphInput::Measured(size) => {
-                let Some(graph) = work.graph() else {
-                    return false;
-                };
-                let selected = graph
-                    .nodes
-                    .iter()
-                    .find(|node| node.selected)
-                    .map(|node| ((node.left, node.top), graph.node));
-
-                return work
-                    .graph_view_mut()
-                    .settle(size, (graph.width, graph.height), selected);
-            }
-            GraphInput::Press(at) => {
-                work.graph_view_mut().press(at);
-                return false;
-            }
-            GraphInput::Drag(at) => return work.graph_view_mut().drag(at),
-            GraphInput::Release => {
-                work.graph_view_mut().release();
-                return false;
-            }
-            GraphInput::Pan(by) => work.graph_view_mut().move_by(by.0, by.1),
-            GraphInput::Zoom(factor, at) => work.graph_view_mut().zoom_at(factor, at),
-            GraphInput::Fit => work.graph_view_mut().ask_fit(),
-            GraphInput::Pick(index) => {
-                if work.graph_view().dragged() {
-                    return false;
-                }
-                work.pick_node(index);
-            }
-        }
-
-        true
-    }
-
-    fn work_picks_area(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let picks = self.tabs.work().picks()?;
-        let opener = cx.entity().downgrade();
-        let starter = opener.clone();
-
-        Some(work_picks(
-            picks,
-            &self.theme,
-            PickActions {
-                open: move |key: &str, _: &mut Window, cx: &mut App| {
-                    opener
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().select_key(key);
-                            shell
-                                .work_scroll
-                                .scroll_to_item(shell.tabs.work().scroll_row());
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-                start: move |key: &str, repo: &str, _: &mut Window, cx: &mut App| {
-                    let _gone = starter.update(cx, |shell, cx| shell.start_pick(key, repo, cx));
-                },
-            },
-        ))
-    }
-
-    fn answer_guess(&mut self, guess: &GuessLine, link: bool, cx: &mut Context<'_, Self>) {
-        self.tabs.work().answer_guess(guess, link);
-        if let Some((from, call)) = self.tabs.take_call() {
-            self.post_tab_call(from, call, cx);
-        }
-        cx.notify();
-    }
-
-    fn press_levels(
-        &mut self,
-        press: LevelsPress,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match press {
-            LevelsPress::Change => {
-                let mapping = self.tabs.work().levels();
-                let fields: Vec<_> = LEVEL_FIELDS
-                    .iter()
-                    .map(|field| level_field(field, &mapping, window, cx))
-                    .collect();
-                if let Some(first) = fields.first() {
-                    window.focus(&first.focus_handle(cx), cx);
-                }
-                self.levels_fields = Some(fields);
-            }
-            LevelsPress::Save => {
-                let texts: Vec<String> = self
-                    .levels_fields
-                    .iter()
-                    .flatten()
-                    .map(|field| field.read(cx).value().to_string())
-                    .collect();
-                if !texts.is_empty() {
-                    self.tabs.work().save_levels(&texts);
-                }
-                if let Some((from, call)) = self.tabs.take_call() {
-                    self.post_tab_call(from, call, cx);
-                }
-                window.focus(&self.focus, cx);
-            }
-            LevelsPress::Cancel => {
-                self.levels_fields = None;
-                window.focus(&self.focus, cx);
-            }
-        }
-        cx.notify();
-    }
-
-    /// Escape cancels an open edit, also after a failed save left no field focused.
-    fn leave_levels(
-        &mut self,
-        keystroke: &gpui::Keystroke,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        let editing = self.overlay == Overlay::Tab(Tab::Work)
-            && self.levels_fields.is_some()
-            && self.tabs.work().matches().is_some();
-        if !editing || keystroke.key != "escape" {
-            return false;
-        }
-        self.press_levels(LevelsPress::Cancel, window, cx);
-
-        true
-    }
-
-    fn work_panel(&mut self, width: Option<f32>, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if let Some(matches) = self.tabs.work().matches() {
-            let answering = cx.entity().downgrade();
-            let pressing = cx.entity().downgrade();
-
-            return Some(matches_panel(
-                matches,
-                width,
-                &self.theme,
-                &LevelsView {
-                    editing: self.levels_fields.as_deref(),
-                    press: Rc::new(move |press, window, cx| {
-                        let _gone =
-                            pressing.update(cx, |shell, cx| shell.press_levels(press, window, cx));
-                    }),
-                },
-                move |guess, link, _, cx| {
-                    let _gone =
-                        answering.update(cx, |shell, cx| shell.answer_guess(guess, link, cx));
-                },
-            ));
-        }
-        self.levels_fields = None;
-        let width = width?;
-        let detail = self.tabs.work().detail()?;
-        let jumper = cx.entity().downgrade();
-        let starter = jumper.clone();
-
-        Some(work_detail(
-            detail,
-            width,
-            &self.theme,
-            PanelActions {
-                open: |link: &str, _: &mut Window, cx: &mut App| {
-                    cx.open_url(link);
-                },
-                start: move |repo: &str, _: &mut Window, cx: &mut App| {
-                    let _gone = starter.update(cx, |shell, cx| shell.start_ticket(repo, cx));
-                },
-                jump: move |key: &str, _: &mut Window, cx: &mut App| {
-                    jumper
-                        .update(cx, |shell, cx| {
-                            shell.tabs.work().select_key(key);
-                            shell
-                                .work_scroll
-                                .scroll_to_item(shell.tabs.work().scroll_row());
-                            cx.notify();
-                        })
-                        .unwrap_or_default();
-                },
-            },
-        ))
+        Some(work_host::area(self, detail_width, cx))
     }
 
     fn orchestrator_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
@@ -7272,26 +6683,6 @@ impl Shell {
                 || self.close_log())
     }
 
-    fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tickets"));
-        cx.subscribe_in(
-            &field,
-            window,
-            |shell, field, event, window, cx| match event {
-                InputEvent::Change => {
-                    let text = field.read(cx).value();
-                    shell.tabs.work().set_filter(&text);
-                    cx.notify();
-                }
-                InputEvent::PressEnter { .. } => window.focus(&shell.focus, cx),
-                InputEvent::Focus | InputEvent::Blur => {}
-            },
-        )
-        .detach();
-
-        field
-    }
-
     fn top_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
         let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tickets"));
         cx.subscribe_in(&field, window, |shell, _, event, window, cx| {
@@ -7342,8 +6733,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        self.leave_work_filter(keystroke, window, cx)
-            || self.leave_levels(keystroke, window, cx)
+        work_host::leave_work_filter(self, keystroke, window, cx)
+            || work_host::leave_levels(self, keystroke, window, cx)
             || self.leave_perf_filter(keystroke, window, cx)
             || self.leave_top_filter(keystroke, window, cx)
     }
@@ -7455,26 +6846,6 @@ impl Shell {
             self.tabs.perf().set_filter("");
             self.sync_perf_filter(window, cx);
         }
-        window.focus(&self.focus, cx);
-        cx.notify();
-
-        true
-    }
-
-    fn leave_work_filter(
-        &mut self,
-        keystroke: &gpui::Keystroke,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        let typing = self.overlay == Overlay::Tab(Tab::Work)
-            && self.work_filter.focus_handle(cx).is_focused(window);
-        if !typing || keystroke.key != "escape" {
-            return false;
-        }
-        self.work_filter
-            .update(cx, |field, cx| field.set_value("", window, cx));
-        self.tabs.work().set_filter("");
         window.focus(&self.focus, cx);
         cx.notify();
 
@@ -8709,6 +8080,7 @@ struct PaneScrolls {
     reviews: ScrollHandle,
     checks: UniformListScrollHandle,
     finished: ScrollHandle,
+    audit: ScrollHandle,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -8723,11 +8095,11 @@ impl Reply {
     fn of(tab: Tab, call: &ActionCall) -> Self {
         let word = |name: &str| call.args.get(name).and_then(|value| value.as_str());
         match (call.action, word("repo"), word("id")) {
-            ("binding-run", ..) => Self::Bound,
-            ("review-send" | "review-dismiss", ..) if word("workspace").is_some() => {
+            (Action::BindingRun, ..) => Self::Bound,
+            (Action::ReviewSend | Action::ReviewDismiss, ..) if word("workspace").is_some() => {
                 Self::Review(word("workspace").unwrap_or_default().to_owned())
             }
-            ("start", Some(repo), Some(id)) => Self::Started {
+            (Action::Start, Some(repo), Some(id)) => Self::Started {
                 repo: repo.to_owned(),
                 id: id.to_owned(),
             },
@@ -8875,29 +8247,6 @@ fn is_typing(overlay: Overlay, open: &[Field]) -> bool {
 
 const BOARDS_READ_LIMIT: Duration = Duration::from_secs(60);
 
-fn refresh_path(scope: Option<WorklistScope>, force: bool) -> String {
-    let query: Vec<String> = force
-        .then(|| "force=1".to_owned())
-        .into_iter()
-        .chain(scope.map(|scope| format!("scope={}", scope.as_str())))
-        .collect();
-
-    format!("/refresh/worklist?{}", query.join("&"))
-}
-
-fn post_refresh(
-    daemon: Option<&Daemon>,
-    scope: Option<WorklistScope>,
-    force: bool,
-) -> Result<(), String> {
-    let daemon = daemon.ok_or_else(|| DOWN.to_owned())?;
-
-    daemon
-        .within(BOARDS_READ_LIMIT)
-        .post(&refresh_path(scope, force))
-        .map_err(|error| format!("Refresh: {error}"))
-}
-
 pub(crate) fn key_of(keystroke: &gpui::Keystroke) -> Key {
     let modifiers = [
         (keystroke.modifiers.control, Modifiers::CTRL),
@@ -8961,6 +8310,16 @@ fn list_pointer(
                 shell.go_to(ws, window, cx);
             });
         }),
+        toggle_armada: {
+            let armada = clicked.clone();
+
+            Rc::new(move |name, _, cx| {
+                let _gone = armada.update(cx, |shell, cx| {
+                    shell.controller.toggle_armada(name);
+                    cx.notify();
+                });
+            })
+        },
         toggle: Rc::new(move |block, _, cx| {
             let _gone = clicked.update(cx, |shell, cx| {
                 shell.controller.toggle_block(block);
@@ -9086,21 +8445,6 @@ impl Render for Shell {
     }
 }
 
-fn level_field(
-    field: &LevelField,
-    mapping: &LevelMapping,
-    window: &mut Window,
-    cx: &mut Context<'_, Shell>,
-) -> Entity<InputState> {
-    let text = field.text(mapping);
-
-    cx.new(|cx| {
-        InputState::new(window, cx)
-            .placeholder(field.built_in)
-            .default_value(text)
-    })
-}
-
 fn views_section(settings: &Settings) -> GuiViewsSection {
     settings
         .sock
@@ -9155,6 +8499,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::matches_panel::LevelsPress;
 
     #[test]
     fn a_removal_is_leaving_until_its_card_goes_or_shows_a_new_error() {
@@ -9208,12 +8553,15 @@ mod tests {
         });
         let daemon = Daemon::new(sock, Duration::from_secs(2));
 
-        assert_eq!(post_refresh(Some(&daemon), None, true), Ok(()));
+        assert_eq!(work_host::post_refresh(Some(&daemon), None, true), Ok(()));
         assert_eq!(
             server.join().expect("server").first().map(String::as_str),
             Some("POST /refresh/worklist?force=1 HTTP/1.0")
         );
-        assert_eq!(post_refresh(None, None, true), Err(DOWN.to_owned()));
+        assert_eq!(
+            work_host::post_refresh(None, None, true),
+            Err(DOWN.to_owned())
+        );
         std::fs::remove_dir_all(&dir).expect("removes");
     }
 
@@ -10904,6 +10252,43 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            let read = listed(&[("one", "idle"), ("two", "idle")]);
+            shell.take_sidebar(&read, cx).expect("reads");
+            let armadas = serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+                "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                    "title": "t", "status": "running", "workspace": "one"}]}]});
+            assert!(shell.controller.apply_armadas(&armadas.to_string()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let click = |cx: &mut VisualTestContext, part: &'static str| {
+            let at = cx.debug_bounds(part).expect("drawn").center();
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+        };
+
+        click(cx, "armada-night");
+        let folded = cx.debug_bounds("card-one").is_none();
+        click(cx, "armada-night");
+        click(cx, "card-one");
+        let opened = shell.update(cx, |shell, _| shown_ws(shell));
+        shell.update(cx, |shell, cx| {
+            shell.controller.open_workspace("two");
+            shell.controller.toggle_sidebar();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        click(cx, "rail-armada-night");
+        let from_rail = shell.update(cx, |shell, _| shown_ws(shell));
+
+        let one = Some("one".to_owned());
+        assert_eq!((folded, opened, from_rail), (true, one.clone(), one));
+    }
+
+    #[gpui::test]
     fn the_empty_screen_button_and_the_fixture_scenario_open_the_orchestrator(
         cx: &mut TestAppContext,
     ) {
@@ -10987,13 +10372,16 @@ mod tests {
         cx.run_until_parked();
         let press = |cx: &mut VisualTestContext, press| {
             cx.update(|window, cx| {
-                shell.update(cx, |shell, cx| shell.press_levels(press, window, cx));
+                shell.update(cx, |shell, cx| {
+                    work_host::press_levels(shell, press, window, cx);
+                });
             });
             cx.run_until_parked();
         };
         let editing = |cx: &mut VisualTestContext| {
             shell.update(cx, |shell, cx| {
                 shell
+                    .work
                     .levels_fields
                     .as_ref()
                     .map(|fields| fields[2].read(cx).value().to_string())
@@ -11012,7 +10400,7 @@ mod tests {
         cx.run_until_parked();
         let left = editing(cx);
         press(cx, LevelsPress::Change);
-        shell.update(cx, |shell, cx| shell.reread_mapped(true, cx));
+        shell.update(cx, |shell, cx| work_host::reread_mapped(shell, true, cx));
         let saved = editing(cx);
         std::fs::remove_file(&sock).unwrap_or_default();
 
@@ -11077,7 +10465,7 @@ mod tests {
         let escaped = shell.update(cx, |shell, cx| {
             (
                 shell.tabs.work().filter().to_owned(),
-                shell.work_filter.read(cx).value().to_string(),
+                shell.work.filter.read(cx).value().to_string(),
             )
         });
 

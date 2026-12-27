@@ -3,6 +3,7 @@
 //! A view reads `GET /view/<path>` through [`Fetch`] and re-reads it when an `event: changed` frame names its [`ViewKey`]; [`Slot`]
 //! keeps the last model that read well. The panes implement `ob_gui_api::Pane`. Nothing here names a window system or polls.
 
+mod audit;
 mod bound;
 mod call;
 mod check_icon;
@@ -60,6 +61,7 @@ mod work_start;
 mod work_table;
 mod worklist;
 
+pub use audit::{AuditFilters, AuditPane};
 pub use call::{
     ActionCall, Verdict, app_call, check_kill_call, check_move_call, cleanup_call,
     guess_decide_call, icebox_call, kill_call, level_mapping_call, proposal_decide_call,

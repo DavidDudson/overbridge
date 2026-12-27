@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ob_gui_diff::{Chunk, ChunkKind, ChunkNote, change_request, chunks_of};
+use ob_diffview::{Chunk, ChunkKind, ChunkNote, change_request, chunks_of};
 use ob_proto::gui::{ReviewRow, Risk};
 use pretty_assertions::assert_eq;
 use serde_json::Value;

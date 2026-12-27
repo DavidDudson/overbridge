@@ -9,6 +9,7 @@ mod api;
 mod bulk;
 mod checks;
 mod ci_logs;
+mod cli;
 mod client;
 mod cmd;
 mod context;
@@ -36,7 +37,6 @@ mod review_rows;
 mod reviewers;
 mod rows;
 mod status;
-mod time;
 
 #[cfg(test)]
 mod testkit;
@@ -57,6 +57,7 @@ pub use ci_logs::{
     Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, gh_run,
     gh_run_within, render_hinted,
 };
+pub use cli::{CliError, GhCall, GhExit, GhOutput, GhProcess, GhRunner};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GhDeps, gh_command};
 pub use context::{
@@ -115,4 +116,3 @@ pub use status::{
     StatusNext, StatusReview, StatusReviews, StatusThread, StatusThreads, WatchState, next_of,
     status_of,
 };
-pub use time::{iso_text, parse_utc};

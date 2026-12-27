@@ -98,6 +98,7 @@ fn views(ws: Option<&str>) -> Vec<ViewKey> {
         || {
             vec![
                 ViewKey::Sidebar,
+                ViewKey::Armadas,
                 ViewKey::Components,
                 ViewKey::Apps,
                 ViewKey::Procs,
@@ -258,6 +259,7 @@ impl Worker {
             Update::Reload => {
                 self.stale(ViewKey::AppsUsage)
                     && self.stale(ViewKey::Finished)
+                    && self.stale(ViewKey::Automation(String::new()))
                     && self.read_all()
                     && self.checks_stale(true)
                     && self.checks_stale(false)
@@ -272,6 +274,7 @@ impl Worker {
                             | ViewKey::Stats
                             | ViewKey::Held(_)
                             | ViewKey::Finished
+                            | ViewKey::Automation(_)
                             | ViewKey::FinishedSummary(_)
                     )
                 ) =>
@@ -672,6 +675,7 @@ mod tests {
             match link.events.recv_blocking().expect("an event") {
                 Event::Read(
                     ViewKey::Apps
+                    | ViewKey::Armadas
                     | ViewKey::Components
                     | ViewKey::Procs
                     | ViewKey::Thread

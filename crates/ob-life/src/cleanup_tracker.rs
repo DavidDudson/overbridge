@@ -98,7 +98,7 @@ impl Tracker {
                         template.is_empty() || ob_ws::template_fits(template)
                     })
             }
-            Kind::Jira => ob_ws::is_jira_key(&project.to_uppercase()),
+            Kind::Jira => ob_ws::is_jira_project(&project.to_uppercase()),
         };
 
         usable.then(|| Self {

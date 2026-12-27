@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ob_cli::Env;
 use ob_finish::{GitFacts, claims_of, default_base};
 use ob_fs::SystemPace;
+use ob_fs::liveness::pid_alive;
 use ob_git::{CliGit, GitRead as _};
 use ob_mux::Mux;
 use ob_mux::config::MuxSection;
@@ -18,7 +19,6 @@ use ob_proc::tree::{is_orchestration_tab, runs_agent};
 use ob_proto::state::review_approved;
 use ob_section::Section as _;
 use ob_sidebar::{Layout, OrchestrationTab, QueueView, read_reap_marks};
-use ob_view::read::pid_alive;
 use serde_json::Value;
 
 use crate::actions::{MuxActions, Site};

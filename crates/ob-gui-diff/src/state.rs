@@ -1654,7 +1654,7 @@ fn reveal_commented(located: &[Option<(HunkId, usize)>], plain: &mut [Shown]) {
 
 #[cfg(test)]
 mod tests {
-    use ob_action::{HeldMark, Tier};
+    use ob_action::{FindingSeverity, HeldMark};
     use ob_diff::parse_diff;
     use ob_proto::gui::FileNote;
     use pretty_assertions::assert_eq;
@@ -2079,7 +2079,7 @@ diff --git a/b.rs b/b.rs
             stale: false,
             file: "a.rs".to_owned(),
             line: 22,
-            severity: Tier::Nit,
+            severity: FindingSeverity::Nit,
             keep: true,
             summary: "s".to_owned(),
         }];

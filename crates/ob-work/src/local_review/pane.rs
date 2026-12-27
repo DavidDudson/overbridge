@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use ob_gui_diff::{SHIP_PROMPT, change_request};
+use ob_diffview::{SHIP_PROMPT, change_request};
 use ob_proto::gui::ReviewRow;
 use ob_termtext::plural;
 

@@ -5,8 +5,9 @@
 
 use ob_cli::Env;
 use ob_cli::git::Cli;
+use ob_fs::liveness::pid_alive;
 use ob_proto::gui::WorkRow;
-use ob_view::read::{Probe, Settings, pid_alive, view_with};
+use ob_view::read::{Probe, Settings, view_with};
 
 use crate::{Exit, Io, Server, held_lists, held_worklist, worklist_facts};
 

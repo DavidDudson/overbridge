@@ -87,6 +87,12 @@ impl Git {
             gix: GixGit,
         }
     }
+
+    /// [`CliGit::leftover_commits`].
+    #[must_use]
+    pub fn leftover_commits(&self, wt: &Path, pr_head: &str) -> Option<Vec<String>> {
+        self.cli.leftover_commits(wt, pr_head)
+    }
 }
 
 fn exists(wt: &Path) -> bool {
@@ -151,9 +157,9 @@ impl GitRead for Git {
     fn contained_in_pr_head(&self, wt: &Path, pr_head: &str) -> bool {
         if self.backends.contained_in_pr_head == Backend::Gix
             && exists(wt)
-            && let Some(contained) = self.gix.contained_in_pr_head(wt, pr_head)
+            && self.gix.contained_in_pr_head(wt, pr_head) == Some(true)
         {
-            return contained;
+            return true;
         }
 
         self.cli.contained_in_pr_head(wt, pr_head)

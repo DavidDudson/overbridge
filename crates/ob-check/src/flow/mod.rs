@@ -579,6 +579,20 @@ fn defer_check(meta: &Path, target: &Target, parsed: &Parsed, io: Io<'_>) -> Res
     })
 }
 
+/// The `just` recipes `check --changed` may not fall back to: `check-scope.full-suite-recipes` under `enforce`.
+pub(crate) fn enforced_full_suite(config: &Value) -> Vec<String> {
+    let enforced = config
+        .pointer("/checkScope/mode")
+        .and_then(Value::as_str)
+        .is_none_or(|mode| mode == "enforce");
+
+    if enforced {
+        strings(config.pointer("/checkScope/fullSuiteRecipes"))
+    } else {
+        Vec::new()
+    }
+}
+
 /// The scope rule of `check-scope.mode`: refuse (`enforce`), warn and go on, or skip the check (`off`).
 fn scope_check(
     config: &Value,

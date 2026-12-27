@@ -171,7 +171,7 @@ impl InProcess {
                 meta: &meta,
                 name: env.name.as_deref(),
                 now_ms,
-                alive: ob_view::read::pid_alive,
+                alive: ob_fs::liveness::pid_alive,
             },
         );
 

@@ -56,7 +56,6 @@ pub use env::Env;
 pub use git::{Cli as GitCli, Git};
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
 pub use package::package_dir;
-pub use top_item::item_id_of;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[

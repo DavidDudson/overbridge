@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use ob_gui_diff::{Chunk, ChunkKind};
+use ob_diffview::{Chunk, ChunkKind};
 use ob_proto::gui::ReviewRow;
 use pretty_assertions::assert_eq;
 

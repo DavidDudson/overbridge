@@ -2,7 +2,7 @@
 //! unchanged.
 
 use ob_proto::gui::{
-    Agent, Apps, AppsUsage, Bindings, Changed, Diff, DiffNotes, HeldReview, Hello, Inbox,
+    Agent, Apps, AppsUsage, Bindings, Changed, DiffNotes, DiffView, HeldReview, Hello, Inbox,
     LocalWork, PrThreads, Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec,
     Stats, TaskStatus, Top, TopMenu, Turns, Worklist,
 };
@@ -58,11 +58,12 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-proposals" => round_trip::<Proposals>(&json, &file),
             "gui-armadas" => round_trip::<ob_proto::gui::Armadas>(&json, &file),
             "gui-review" => round_trip::<Review>(&json, &file),
+            "gui-automation" => round_trip::<ob_proto::gui::Automation>(&json, &file),
             "gui-finished" => round_trip::<ob_proto::gui::Finished>(&json, &file),
             "gui-finished-summary" => round_trip::<ob_proto::gui::FinishedSummary>(&json, &file),
             "gui-held" => round_trip::<HeldReview>(&json, &file),
             "gui-pr-threads" => round_trip::<PrThreads>(&json, &file),
-            "gui-diff" => round_trip::<Diff>(&json, &file),
+            "gui-diff" => round_trip::<DiffView>(&json, &file),
             "gui-tasks" => round_trip::<TaskStatus>(&json, &file),
             "gui-inbox" => round_trip::<Inbox>(&json, &file),
             "gui-apps" => round_trip::<Apps>(&json, &file),

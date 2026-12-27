@@ -156,9 +156,42 @@ fn a_cargo_run_scopes_only_its_targets(
         cargo: map(&[("test", "cargo test {packages}")]),
         changed: changed.map(|files| files.iter().map(|file| (*file).to_owned()).collect()),
         reach: Vec::new(),
+        full_suite: Vec::new(),
     };
     let fake = Fake {
         list_code,
+        ran: RefCell::new(Vec::new()),
+    };
+
+    assert_eq!(check_changed(&plan, &fake), 0);
+    assert_eq!(*fake.ran.borrow(), expected);
+}
+
+#[rstest]
+#[case::unmapped_beside_a_leaf(Some(&["Cargo.lock", "crates/lone/src/lib.rs"][..]), &["cargo test -p lone"])]
+#[case::unmapped_beside_a_base(Some(&["Cargo.lock", "crates/base/src/lib.rs"][..]), &["cargo test -p base -p mid -p top"])]
+#[case::every_package(
+    Some(&["crates/base/src/lib.rs", "crates/lone/src/lib.rs", "src/main.rs"][..]),
+    &["cargo test -p base -p lone -p root"]
+)]
+#[case::only_unmapped(Some(&["Cargo.lock"][..]), &[])]
+#[case::no_git(None, &["full: just test"])]
+fn a_full_suite_recipe_is_narrowed(#[case] changed: Option<&[&str]>, #[case] expected: &[&str]) {
+    let plan = ChangedPlan {
+        repo: "repo".to_owned(),
+        base: "origin/main".to_owned(),
+        targets: vec!["test".to_owned()],
+        nx: false,
+        commands: BTreeMap::from([("test".to_owned(), "just test".to_owned())]),
+        split: None,
+        test_args: None,
+        cargo: BTreeMap::from([("test".to_owned(), "cargo test {packages}".to_owned())]),
+        changed: changed.map(|files| files.iter().map(|file| (*file).to_owned()).collect()),
+        reach: Vec::new(),
+        full_suite: vec!["test".to_owned()],
+    };
+    let fake = Fake {
+        list_code: 0,
         ran: RefCell::new(Vec::new()),
     };
 

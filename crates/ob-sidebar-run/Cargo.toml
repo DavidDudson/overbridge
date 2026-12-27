@@ -18,9 +18,10 @@ ob-decor = { path = "../ob-decor" }
 ob-feed = { path = "../ob-feed" }
 ob-finish = { path = "../ob-finish" }
 ob-fs = { path = "../ob-fs" }
-ob-gh = { path = "../ob-gh" }
+ob-time = { path = "../ob-time" }
 ob-git = { path = "../ob-git" }
 ob-history = { path = "../ob-history" }
+ob-ids = { path = "../ob-ids" }
 ob-inbox = { path = "../ob-inbox" }
 ob-mux = { path = "../ob-mux" }
 ob-request = { path = "../ob-request" }

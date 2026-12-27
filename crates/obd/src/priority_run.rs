@@ -21,10 +21,10 @@ use serde_json::{Value, json};
 use crate::pressure_state::{patch_doc, read_doc};
 use tokio::runtime::Handle;
 
-use crate::files::pid_alive;
 use crate::priority::{self, BackgroundPolicy, WORKSPACE_ENV};
 use crate::top_store::TopStore;
 use crate::usage_pass::server_pid;
+use ob_fs::liveness::pid_alive;
 
 /// How long a `taskpolicy` call may run.
 const CALL_LIMIT: Duration = Duration::from_secs(5);
@@ -152,7 +152,7 @@ fn removing(item: &Value, now: u64) -> bool {
     }
     mark.get("since")
         .and_then(Value::as_str)
-        .and_then(ob_gh::parse_utc)
+        .and_then(ob_time::parse_utc)
         .is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 

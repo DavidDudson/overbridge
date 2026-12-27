@@ -4,8 +4,8 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
-use ob_gh::parse_utc;
 use ob_proto::state::NudgeRecord;
+use ob_time::parse_utc;
 use serde::{Deserialize, Serialize};
 
 use crate::need::Need;

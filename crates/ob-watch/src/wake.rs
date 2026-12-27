@@ -1,8 +1,8 @@
 //! Whether an unread inbox event brings a workspace back.
 
 use ob_fs::inbox::{Waiting, WakeClass};
-use ob_gh::parse_utc;
 use ob_proto::state::{IceboxReason, Iceboxed};
+use ob_time::parse_utc;
 
 /// Whether an event of `class` thaws a workspace iceboxed for `reason`.
 #[must_use]

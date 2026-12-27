@@ -128,6 +128,29 @@ pub(crate) fn refresh(
     })
 }
 
+/// `: <sha> <subject>; ...` of the commits past each merged PR head, or nothing.
+fn named_leftovers(site: &Site<'_>, git: &Git, top: Option<&Record>) -> String {
+    let Some(heads) = merged_heads(site, top) else {
+        return String::new();
+    };
+    let names: Vec<String> = site
+        .claims
+        .iter()
+        .filter_map(|claim| {
+            let head = heads.get(&claim.repo).and_then(Value::as_str)?;
+
+            git.leftover_commits(&tree(&site.env.root, site.ws, &claim.repo), head)
+        })
+        .flatten()
+        .collect();
+
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", names.join("; "))
+    }
+}
+
 /// Fail when removing the workspace would lose uncommitted, unpushed or unmerged work.
 pub(crate) fn refuse_unsaved(
     site: &Site<'_>,
@@ -155,11 +178,85 @@ pub(crate) fn refuse_unsaved(
 
         if !no_unsaved_work(site, &git, again.as_ref()) {
             return Err(failed(format!(
-                "{} has unpushed or unmerged commits (use --force to discard)",
-                site.ws
+                "{} has unpushed or unmerged commits{} (use --force to discard)",
+                site.ws,
+                named_leftovers(site, &git, again.as_ref())
             )));
         }
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::path::Path;
+    use std::process::Command;
+
+    use ob_cli::Env;
+    use ob_git::Git;
+    use serde_json::json;
+
+    use super::{Site, named_leftovers};
+    use crate::rm_types::Claim;
+
+    fn git(wt: &Path, args: &[&str]) -> Result<String, Box<dyn Error>> {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(wt)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()?;
+
+        assert!(out.status.success(), "{args:?}");
+
+        Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+    }
+
+    #[test]
+    fn a_refusal_names_the_commit_past_the_merged_head() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().to_path_buf();
+        let wt = root.join("w1/app");
+        std::fs::create_dir_all(&wt)?;
+        git(&wt, &["init", "--quiet"])?;
+        git(&wt, &["commit", "--quiet", "--allow-empty", "-m", "merged"])?;
+        let head = git(&wt, &["rev-parse", "HEAD"])?;
+        std::fs::write(wt.join("late.txt"), "late\n")?;
+        git(&wt, &["add", "late.txt"])?;
+        git(&wt, &["commit", "--quiet", "-m", "left behind"])?;
+        let env = Env {
+            root: root.clone(),
+            cwd: root,
+            name: None,
+        };
+        let claims = [Claim {
+            repo: "app".to_owned(),
+            branch: None,
+            pr: None,
+        }];
+        let site = Site {
+            env: &env,
+            ws: "w1",
+            claims: &claims,
+        };
+        let top = json!({ "merged": { "app": head } });
+
+        let named = named_leftovers(&site, &Git::default(), top.as_object());
+
+        assert!(
+            named.starts_with(": ") && named.ends_with(" left behind"),
+            "{named}"
+        );
+
+        Ok(())
+    }
 }

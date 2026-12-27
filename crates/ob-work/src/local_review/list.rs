@@ -75,7 +75,7 @@ pub(super) fn read_rows(meta: &Path, now_ms: u64) -> Result<(Vec<ReviewRow>, Val
     let text = std::fs::read_to_string(meta.join("state.json"))?;
     let state: Value = serde_json::from_str(&text)?;
     let root = meta.parent().unwrap_or(meta);
-    let rows = review_rows(&state, now_ms, &ob_view::read::pid_alive, &|ws, repo| {
+    let rows = review_rows(&state, now_ms, &ob_fs::liveness::pid_alive, &|ws, repo| {
         crate::git::run(&worktree_path(root, ws, repo), &["rev-parse", "HEAD"])
     });
 

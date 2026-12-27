@@ -124,6 +124,7 @@ impl RenderOnce for TitleBar {
                 div()
                     .flex()
                     .flex_1()
+                    .w_0()
                     .min_w_0()
                     .h_full()
                     .items_center()

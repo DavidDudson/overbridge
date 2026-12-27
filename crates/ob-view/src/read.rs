@@ -7,7 +7,6 @@ use std::io::{ErrorKind, Read as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use ob_proto::agent::TurnSummary;
@@ -24,12 +23,15 @@ use serde_json::{Map, Value, json};
 use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
-    armadas, caches, components, facts, find, finished, held, inbox, progress, proposals, prs,
-    reading, requests, script, state as card, steps, tasks, top, turns, worklist,
+    armadas, automation, caches, components, facts, find, finished, held, inbox, progress,
+    proposals, prs, reading, requests, script, state as card, steps, tasks, top, turns, worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
 const ORCHESTRATOR: &str = "@root";
+
+/// How far back the Audit screen's filter choices look.
+const RECENT_ENTRIES: usize = 500;
 
 const SCRIPT_MAX_BYTES: u64 = 64 * 1024;
 
@@ -43,38 +45,6 @@ const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
 const ACTION_MAX_MS: u64 = 30 * 60_000;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
-
-/// Whether `pid` is a live process; zombies do not count.
-///
-/// `/proc` where there is one, else `kill -0`; pid 0 is never a process.
-#[must_use]
-pub fn pid_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-
-    let stat = Path::new("/proc").join(pid.to_string()).join("stat");
-
-    if let Ok(text) = fs::read_to_string(&stat) {
-        // The state letter follows the parenthesised command name, which may hold parentheses.
-        return text
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.trim_start().chars().next())
-            .is_some_and(|state| state != 'Z');
-    }
-
-    if Path::new("/proc/self").exists() {
-        return false;
-    }
-
-    Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
 
 #[derive(serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -417,6 +387,31 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
 }
 
 /// An unreadable record is left out of the list, as any bad row is.
+fn automation_view(
+    meta: &Path,
+    limits: ob_automation::AutomationSection,
+    query: &ob_automation::Query,
+) -> Result<Value, ViewError> {
+    let log = ob_automation::Log::new(meta, limits);
+    let page = log.page(query);
+    let recent = log.page(&ob_automation::Query {
+        limit: Some(RECENT_ENTRIES),
+        ..ob_automation::Query::default()
+    });
+    let live = state_in(meta)?
+        .workspaces
+        .iter()
+        .map(|(name, _)| name.to_owned())
+        .collect();
+
+    model(&automation::automation(automation::Input {
+        entries: page.entries,
+        next: page.next.map(|cursor| cursor.to_string()),
+        recent: recent.entries,
+        live,
+    }))
+}
+
 fn finished_list(meta: &Path) -> Result<Value, ViewError> {
     let records = fs::read_dir(meta.join("outcomes"))
         .into_iter()
@@ -1070,6 +1065,8 @@ pub struct Settings {
     pub working_hours: Option<Value>,
     /// Minutes the local zone is east of UTC; the caller reads it.
     pub offset_min: f64,
+    /// The automation log's limits, which the caller reads from the root.
+    pub automation: ob_automation::AutomationSection,
 }
 
 pub type Tops = BTreeMap<String, Arc<Value>>;
@@ -1090,6 +1087,7 @@ impl Settings {
             holds: Holds::default(),
             working_hours: working_hours(root),
             offset_min: 0.0,
+            automation: ob_automation::AutomationSection::default(),
         }
     }
 }
@@ -1279,6 +1277,12 @@ pub fn view_with(
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("automation", arg) => {
+            let query =
+                automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;
+
+            automation_view(meta, settings.automation, &query)
+        }
         ("finished", None) => finished_list(meta),
         ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),

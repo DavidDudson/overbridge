@@ -1,3 +1,4 @@
+use ob_action::Action;
 use ob_gui_views::ActionCall;
 use ob_proto::gui::{AgentSettings, SettingSource};
 use serde_json::Value;
@@ -192,7 +193,7 @@ impl Picker {
 
 fn call(ws: &str, args: &[(&str, &str)]) -> ActionCall {
     ActionCall {
-        action: "model",
+        action: Action::Model,
         args: std::iter::once(("workspace", ws))
             .chain(args.iter().copied())
             .map(|(key, value)| (key.to_owned(), Value::from(value)))

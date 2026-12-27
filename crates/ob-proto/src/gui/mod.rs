@@ -11,16 +11,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::TurnSummary;
 
+mod automation;
 pub mod check_queue;
 pub mod checks;
 mod figure;
 mod hide;
 mod item_status;
 pub mod perf;
+mod severity;
 
+pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
+pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {
     AgentState from crate::agent::AgentState {
@@ -124,15 +128,6 @@ wire_enum! {
         Expired => "expired",
         Refused => "refused",
         Manual => "manual",
-    }
-}
-
-wire_enum! {
-    /// How much a held review finding matters; the panel's three tiers.
-    FindingSeverity {
-        ChangeRequested => "change-requested",
-        Nit => "nit",
-        Future => "future",
     }
 }
 
@@ -2433,7 +2428,19 @@ pub struct Span {
 }
 
 /// One repo's part of a workspace diff.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
 pub struct RepoDiff {
     /// The repo folder, relative to the workspace.
     pub repo: String,
@@ -2454,10 +2461,133 @@ pub struct RepoDiff {
 }
 
 /// `GET /view/diff/<ws>`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Diff {
+#[derive(
+    Default,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct DiffView {
     /// Each repo of the workspace, in name order.
     pub repos: Vec<RepoDiff>,
+    /// The turn shown, in the turn scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnSpan>,
+    /// Why there is nothing to show, when an empty diff would not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The held review findings to draw on the diff.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HeldMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub risks: Vec<Risk>,
+    /// The agent's recent edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edits: Option<Edits>,
+}
+
+#[derive(
+    Default,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct Edits {
+    pub seq: u64,
+    pub latest: Option<EditedFile>,
+    pub recent: Vec<EditedFile>,
+}
+
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct EditedFile {
+    pub repo: String,
+    pub path: String,
+}
+
+/// One held review finding on a line of the diff.
+#[derive(
+    Hash,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct HeldMark {
+    /// Empty when the workspace holds no repo that matches the reviewed PR.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub repo: String,
+    /// Relative to the repo.
+    pub file: String,
+    /// In the new file.
+    pub line: usize,
+    pub severity: FindingSeverity,
+    /// Whether the review sends it.
+    pub keep: bool,
+    /// The checkout left the commit the finding was prepared for, so `line` may point elsewhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
+    pub summary: String,
+}
+
+/// Turns are named by when they began (ms).
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    rkyv::Archive,
+    rkyv::Serialize,
+    rkyv::Deserialize,
+)]
+#[rkyv(derive(Debug))]
+pub struct TurnSpan {
+    pub at: u64,
+    /// The newest turn; a read that names no turn shows it.
+    pub latest: bool,
+    /// Local time of day, `HH:MM`.
+    pub clock: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub older: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newer: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

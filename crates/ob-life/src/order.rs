@@ -2,8 +2,6 @@
 //! order within each section: main, local review, review environments, watched.
 
 use std::collections::BTreeSet;
-use std::path::Path;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_proto::state::review_approved;
@@ -45,40 +43,9 @@ pub(crate) const fn pinned() -> usize {
     ORCHESTRATION.len()
 }
 
-/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `ps`.
+/// [`ob_fs::liveness::pid_alive`] for a pid read from JSON.
 pub(crate) fn pid_alive(pid: u64) -> bool {
-    let stat = Path::new("/proc").join(pid.to_string()).join("stat");
-
-    if let Ok(text) = std::fs::read_to_string(&stat) {
-        // the state letter follows the parenthesised command name, which may itself hold parentheses
-        return text
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.trim_start().chars().next())
-            .is_some_and(|state| state != 'Z');
-    }
-
-    if Path::new("/proc/self").exists() {
-        return false;
-    }
-    let Ok(mut running) = Command::new("ps")
-        .args(["-o", "stat=", "-p", &pid.to_string()])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()
-    else {
-        return false;
-    };
-    let Some(status) = ob_spawn::wait_within(&mut running, PS_LIMIT) else {
-        return false;
-    };
-    let mut text = String::new();
-
-    if let Some(mut out) = running.stdout.take() {
-        drop(std::io::Read::read_to_string(&mut out, &mut text));
-    }
-
-    status.success() && !text.trim().is_empty() && !text.trim().starts_with('Z')
+    u32::try_from(pid).is_ok_and(ob_fs::liveness::pid_alive)
 }
 
 /// Whether the workspace's removal is in flight: its worker lives, or (with no worker) it began under 30 s ago.
@@ -92,7 +59,7 @@ pub(crate) fn is_removing(record: &Record, now_ms: u64) -> bool {
             removing
                 .get("since")
                 .and_then(Value::as_str)
-                .and_then(ob_gh::parse_utc)
+                .and_then(ob_time::parse_utc)
                 .is_some_and(|since| now_ms.saturating_sub(since) < REMOVING_GRACE_MS)
         },
         pid_alive,

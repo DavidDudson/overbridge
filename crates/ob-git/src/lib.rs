@@ -7,6 +7,7 @@ mod cli;
 mod dispatch;
 mod gix_backend;
 mod prune;
+mod run;
 mod scratch;
 mod switch;
 
@@ -18,6 +19,7 @@ pub use cli::CliGit;
 pub use dispatch::{Backend, Backends, Git};
 pub use gix_backend::GixGit;
 pub use prune::Tracked;
+pub use run::{GitOutput, GitRunError, git_text, run_git};
 pub use scratch::{drop_scratch_trees, registered_worktrees, trusted_scratch_root};
 pub use switch::{detach, fetch, fetch_pull_head, is_branch_name, switch_to};
 
@@ -39,7 +41,7 @@ pub trait GitRead {
     fn is_dirty(&self, wt: &Path) -> bool;
     /// `git status --porcelain` lines (`XY path`) cut to `max`. A failed git reads as no changes.
     fn changed_files(&self, wt: &Path, max: usize) -> Vec<String>;
-    /// HEAD is `pr_head` or an ancestor of it. Fetches `pr_head` from origin when missing. Any git error is false.
+    /// HEAD holds nothing beyond `pr_head` and `origin/HEAD` ([`CliGit::leftover_commits`]). Any git error is false.
     fn contained_in_pr_head(&self, wt: &Path, pr_head: &str) -> bool;
     /// A stash made on one of `branches` or the current branch. A git error counts as a stash.
     fn has_stash(&self, wt: &Path, branches: &[Option<&str>]) -> bool;

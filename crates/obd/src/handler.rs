@@ -46,11 +46,7 @@ use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle}
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 use crate::worklist_store::{RESULT_ROUTE as WORKLIST_RESULT, WorklistStore, WorklistStores};
 
-/// The handshake route.
-pub const HELLO: &str = "/v1/hello";
-pub const VERSION_HEADER: &str = "x-overbridge-version";
-/// The caller's build time (seconds since epoch), sent only when it has one.
-pub const BUILD_HEADER: &str = "x-overbridge-build";
+pub use ob_daemon_proto::wire::{BUILD_HEADER, HELLO, Reply, VERSION_HEADER};
 
 /// A daemon with no request for this long, and nothing open, exits.
 pub const IDLE_EXIT: Duration = Duration::from_mins(10);
@@ -479,22 +475,6 @@ fn running_exe() -> (Option<String>, bool) {
     let text = path.to_string_lossy();
     let name = text.trim_end_matches(" (deleted)");
     (Some(name.to_owned()), name.len() != text.len())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reply {
-    pub status: u16,
-    pub body: String,
-}
-
-impl Reply {
-    #[must_use]
-    pub fn json(status: u16, body: &Value) -> Self {
-        Self {
-            status,
-            body: body.to_string(),
-        }
-    }
 }
 
 /// Where a request goes. An obd route is picked only once what answers it is installed.

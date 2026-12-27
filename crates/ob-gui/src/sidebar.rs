@@ -1,9 +1,9 @@
 //! ob-proto's `gui` models, read from the server, turned into the cards of `ob-gui-api`.
 
 use ob_gui_api::{
-    Activity, Card, CheckResult, Ci, Claim, ClaimJobs, Command, ContextUse, Face, LastTurn,
-    LimitRisk, LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts,
-    Tallies, Target, TaskTally,
+    Activity, ArmadaHead, Card, CheckResult, Ci, Claim, ClaimJobs, Command, ContextUse, Face,
+    LastTurn, LimitRisk, LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress,
+    ServerFacts, Tallies, Target, TaskTally,
 };
 use ob_gui_views::{header_job, step_list};
 use ob_proto::gui::{
@@ -164,8 +164,8 @@ pub(crate) struct Rail<'a> {
     pub(crate) rest: Vec<(&'a str, Vec<Badge>)>,
 }
 
-/// The reviews on Reviews, else Fleet's cards. Numbers count every card, listed or not, as Alt does.
-pub(crate) fn rail(cards: &[Card], listing: Listing) -> Rail<'_> {
+/// The reviews on Reviews, else Fleet's cards outside an armada. Numbers count every card, listed or not, as Alt does.
+pub(crate) fn rail<'a>(cards: &'a [Card], armadas: &[ArmadaHead], listing: Listing) -> Rail<'a> {
     let kind = match listing {
         Listing::Reviews => Listing::Reviews,
         Listing::All | Listing::Own | Listing::Nothing => Listing::Own,
@@ -179,7 +179,7 @@ pub(crate) fn rail(cards: &[Card], listing: Listing) -> Rail<'_> {
             number = number.saturating_add(1);
             number
         });
-        if !kind.admits(card) {
+        if !kind.admits(card) || armadas.iter().any(|head| head.members.contains(&card.ws)) {
             continue;
         }
         // By the card's state, not its heading: a decorator's grouping renames `block`.
@@ -701,7 +701,7 @@ mod tests {
             card.block = Some("infra".to_owned());
         }
 
-        let shown = rail(&cards, Listing::Own);
+        let shown = rail(&cards, &[], Listing::Own);
 
         let plates: Vec<_> = shown
             .plates
@@ -744,7 +744,7 @@ mod tests {
             })
             .collect();
 
-        let numbers: Vec<_> = rail(&cards, Listing::Own)
+        let numbers: Vec<_> = rail(&cards, &[], Listing::Own)
             .plates
             .iter()
             .map(|(_, number)| *number)
@@ -773,7 +773,7 @@ mod tests {
         let cards = [card("a", false), card("r", true), card("b", false)];
 
         let shown = |listing| -> Vec<_> {
-            rail(&cards, listing)
+            rail(&cards, &[], listing)
                 .plates
                 .iter()
                 .map(|(card, number)| (card.ws.as_str(), *number))

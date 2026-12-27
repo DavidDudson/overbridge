@@ -1,12 +1,11 @@
-use std::process::Command;
-
 use ob_automation::Note;
 use ob_checkq::run::stop_checks_for;
-use ob_gh::parse_utc;
+use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_ids::GithubRepo;
 use ob_proto::state::State;
 use ob_stacks::{containing, local_stacks};
 use ob_sweep::{superseded_runs, sweep_candidates};
+use ob_time::parse_utc;
 use serde_json::Value;
 
 use crate::add::get_repo;
@@ -168,21 +167,15 @@ fn cancel(ctx: &mut Ctx<'_>, ws: &str, left: &LeftRunning) {
 }
 
 fn gh(ctx: &Ctx<'_>, args: &[&str]) -> Result<String, String> {
-    let mut command = Command::new("gh");
+    let path = (ctx.var)("PATH");
+    let call = GhCall::new(args, root_limits(&ctx.env.root).gh)
+        .in_dir(&ctx.env.root)
+        .with_path(path.as_deref());
 
-    command.args(args).current_dir(&ctx.env.root);
-    if let Some(path) = (ctx.var)("PATH") {
-        command.env("PATH", path);
-    }
-    let done = ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
-        .inspect(|done| ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str())))
-        .map_err(|fault| fault.to_string())?;
-
-    if done.success {
-        Ok(done.stdout)
-    } else {
-        Err(done.stderr.trim().to_owned())
-    }
+    GhProcess::default()
+        .run(&call)
+        .map(|out| out.stdout)
+        .map_err(|fault| fault.to_string())
 }
 
 fn gh_json(ctx: &Ctx<'_>, args: &[&str]) -> Result<Value, String> {

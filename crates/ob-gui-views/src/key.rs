@@ -59,6 +59,7 @@ impl PerfWindow {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ViewKey {
     Sidebar,
+    Armadas,
     Apps,
     AppsUsage,
     Components,
@@ -84,6 +85,8 @@ pub enum ViewKey {
     CheckViews(String),
     Procs,
     Thread,
+    /// A page of the automation log: the filters and cursor as the path writes them, empty for the newest of all.
+    Automation(String),
     /// The removed workspaces.
     Finished,
     FinishedSummary(String),
@@ -135,6 +138,7 @@ impl ViewKey {
 
         match (head, arg) {
             ("sidebar", None) => Some(Self::Sidebar),
+            ("armadas", None) => Some(Self::Armadas),
             ("apps", None) => Some(Self::Apps),
             ("apps-usage", None) => Some(Self::AppsUsage),
             ("components", None) => Some(Self::Components),
@@ -147,6 +151,7 @@ impl ViewKey {
             ("thread", None) => Some(Self::Thread),
             ("stats", None) => Some(Self::Stats),
             ("checks", None) => Some(Self::Checks),
+            ("automation", None) => Some(Self::Automation(String::new())),
             ("finished", None) => Some(Self::Finished),
             ("finished", Some(ws)) => workspace(ws).map(Self::FinishedSummary),
             ("prs" | "prlist", Some(kind)) => PrKind::of(kind).map(Self::Prs),
@@ -165,6 +170,7 @@ impl ViewKey {
     pub fn path(&self) -> String {
         match self {
             Self::Sidebar => "/view/sidebar".to_owned(),
+            Self::Armadas => "/view/armadas".to_owned(),
             Self::Apps => "/view/apps".to_owned(),
             Self::AppsUsage => "/view/apps-usage".to_owned(),
             Self::Components => "/view/components".to_owned(),
@@ -187,6 +193,8 @@ impl ViewKey {
             Self::CheckViews(view) => format!("/view/checks/{view}"),
             Self::Procs => "/view/procs".to_owned(),
             Self::Thread => "/view/thread".to_owned(),
+            Self::Automation(arg) if arg.is_empty() => "/view/automation".to_owned(),
+            Self::Automation(arg) => format!("/view/automation/{arg}"),
             Self::Finished => "/view/finished".to_owned(),
             Self::FinishedSummary(ws) => format!("/view/finished/{ws}"),
             Self::Tasks(ws) => format!("/view/tasks/{ws}"),
@@ -221,6 +229,7 @@ mod tests {
     #[case::stats("stats", Some(ViewKey::Stats))]
     #[case::proposals("proposals", Some(ViewKey::Proposals))]
     #[case::procs("procs", Some(ViewKey::Procs))]
+    #[case::automation("automation", Some(ViewKey::Automation(String::new())))]
     #[case::finished("finished", Some(ViewKey::Finished))]
     #[case::finished_summary("finished:w1", Some(ViewKey::FinishedSummary("w1".to_owned())))]
     #[case::finished_path("finished:../x", None)]
@@ -243,6 +252,7 @@ mod tests {
 
     #[rstest]
     #[case::sidebar(ViewKey::Sidebar, "/view/sidebar")]
+    #[case::armadas(ViewKey::Armadas, "/view/armadas")]
     #[case::apps(ViewKey::Apps, "/view/apps")]
     #[case::apps_usage(ViewKey::AppsUsage, "/view/apps-usage")]
     #[case::top(ViewKey::Top("w1".to_owned()), "/view/top/w1")]
@@ -250,6 +260,7 @@ mod tests {
     #[case::stats(ViewKey::Stats, "/view/stats")]
     #[case::proposals(ViewKey::Proposals, "/view/proposals")]
     #[case::procs(ViewKey::Procs, "/view/procs")]
+    #[case::automation(ViewKey::Automation("24h~failed~~~".to_owned()), "/view/automation/24h~failed~~~")]
     #[case::finished(ViewKey::Finished, "/view/finished")]
     #[case::finished_summary(ViewKey::FinishedSummary("w1".to_owned()), "/view/finished/w1")]
     #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]

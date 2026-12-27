@@ -1,0 +1,111 @@
+{
+  "rows": [
+    {
+      "id": "1767355140000-1-0000000001",
+      "at": 1767355140000,
+      "trigger": "watch",
+      "action": "merge",
+      "outcome": "done",
+      "ws": "w1",
+      "target": "acme/app#311",
+      "reason": "checks green, approved",
+      "live": true,
+      "url": "https://github.com/acme/app/pull/311"
+    },
+    {
+      "id": "1767354660000-1-0000000003",
+      "at": 1767354660000,
+      "trigger": "automerge",
+      "action": "merge",
+      "outcome": "failed",
+      "ws": "w2",
+      "target": "acme/app#3011",
+      "reason": "merge refused: branch is behind main",
+      "live": true,
+      "url": "https://github.com/acme/app/pull/3011"
+    },
+    {
+      "id": "1767354540000-1-0000000004",
+      "at": 1767354540000,
+      "trigger": "watch",
+      "action": "wake",
+      "outcome": "done",
+      "ws": "w3",
+      "target": "acme/app#298",
+      "reason": "CI failed",
+      "live": true,
+      "url": "https://github.com/acme/app/pull/298"
+    },
+    {
+      "id": "1767353460000-1-0000000005",
+      "at": 1767353460000,
+      "trigger": "sweep",
+      "action": "reap",
+      "outcome": "skipped",
+      "ws": "w2",
+      "reason": "uncommitted work",
+      "live": true
+    },
+    {
+      "id": "1767352620000-1-0000000006",
+      "at": 1767352620000,
+      "trigger": "sweep",
+      "action": "remove",
+      "outcome": "done",
+      "ws": "w9",
+      "target": "acme/app#274",
+      "reason": "merged and idle",
+      "live": false,
+      "url": "https://github.com/acme/app/pull/274"
+    },
+    {
+      "id": "1767351540000-1-0000000007",
+      "at": 1767351540000,
+      "trigger": "pressure",
+      "action": "renice",
+      "outcome": "done",
+      "ws": "w1",
+      "target": "cargo",
+      "reason": "CPU pressure",
+      "live": true
+    },
+    {
+      "id": "1767355080000-1-0000000002",
+      "at": 1767355080000,
+      "trigger": "watch",
+      "action": "scan",
+      "outcome": "no-op",
+      "first": 1767349200000,
+      "count": 142,
+      "reason": "nothing to wake",
+      "live": false
+    },
+    {
+      "id": "1767265200000-1-0000000008",
+      "at": 1767265200000,
+      "trigger": "watch",
+      "action": "wake",
+      "outcome": "failed",
+      "ws": "w9",
+      "target": "acme/app#260",
+      "reason": "agent did not start",
+      "live": false,
+      "url": "https://github.com/acme/app/pull/260"
+    }
+  ],
+  "next": "1767265200000:1767265200000-1-0000000008",
+  "workspaces": [
+    "w1",
+    "w2",
+    "w3",
+    "w9"
+  ],
+  "actions": [
+    "merge",
+    "reap",
+    "remove",
+    "renice",
+    "scan",
+    "wake"
+  ]
+}

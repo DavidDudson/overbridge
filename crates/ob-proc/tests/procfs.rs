@@ -1,11 +1,9 @@
-use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::Path;
 
 use ob_proc::model::ProcInfo;
 use ob_proc::ps;
-use ob_proc::read::alive_from_ps;
 use ob_proc::subagents;
 use ob_proc::{ProcCache, ProcFs, Procs};
 use pretty_assertions::assert_eq;
@@ -284,27 +282,7 @@ async fn ps_fallback_lists_and_filters() {
             .collect::<Vec<_>>(),
         [(1, "launchd"), (20, "sleep")]
     );
-    assert!(procs.pid_alive(1).await);
     assert_eq!(procs.thread_ids(7), [7]);
-}
-
-#[test]
-fn alive_from_ps_keeps_everything_when_ps_did_not_finish() {
-    let wanted = [1, 20, 30];
-    let listed = ps::Output {
-        status: Some(0),
-        stdout: "1 0 Ss launchd\n20 1 Z sleep\n".into(),
-    };
-    assert_eq!(alive_from_ps(&wanted, &listed), HashSet::from([1]));
-    let none_listed = ps::Output {
-        status: Some(1),
-        stdout: String::new(),
-    };
-    assert_eq!(alive_from_ps(&wanted, &none_listed), HashSet::new());
-    assert_eq!(
-        alive_from_ps(&wanted, &ps::Output::failed()),
-        HashSet::from([1, 20, 30])
-    );
 }
 
 #[tokio::test]

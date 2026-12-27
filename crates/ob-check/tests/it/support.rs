@@ -14,7 +14,7 @@ pub(crate) struct Fixture {
     pub(crate) vars: HashMap<String, String>,
 }
 
-fn git(dir: &Path, args: &[&str]) {
+pub(crate) fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
         .args([
             "-c",

@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use ob_action::Action;
 use ob_gui_api::{Card, Header, HeaderPr};
 use ob_gui_views::ActionCall;
 use ob_gui_views::Fetch;
@@ -240,12 +241,12 @@ pub(crate) fn pr_call(
         return Err(why.clone());
     }
     let (action, with_head) = match act {
-        TopMenuPrAct::Update => ("pr-update", true),
-        TopMenuPrAct::Rerun => ("pr-rerun", true),
-        TopMenuPrAct::Auto => ("pr-auto", true),
-        TopMenuPrAct::NoAuto => ("pr-no-auto", true),
-        TopMenuPrAct::Watch => ("watch-toggle", false),
-        TopMenuPrAct::Wake => ("watch-wake", false),
+        TopMenuPrAct::Update => (Action::PrUpdate, true),
+        TopMenuPrAct::Rerun => (Action::PrRerun, true),
+        TopMenuPrAct::Auto => (Action::PrAuto, true),
+        TopMenuPrAct::NoAuto => (Action::PrNoAuto, true),
+        TopMenuPrAct::Watch => (Action::WatchToggle, false),
+        TopMenuPrAct::Wake => (Action::WatchWake, false),
     };
     let head = shown
         .head
@@ -336,6 +337,7 @@ pub(crate) fn rows(facts: &Facts<'_>) -> Vec<Row> {
 mod tests {
     use std::time::Instant;
 
+    use ob_action::Action;
     use ob_gui_api::{Activity, Card, Face, Header, HeaderPr, HeaderRepo};
     use ob_proto::gui::{
         AgentSettings, Setting, SettingSource, TopEditor, TopMenu, TopMenuButton, TopMenuPr,
@@ -512,11 +514,14 @@ mod tests {
 
         assert_eq!(
             sent(TopMenuPrAct::Update),
-            Ok(("pr-update", json!({"ref": "acme/app#12", "head": "abc123"})))
+            Ok((
+                Action::PrUpdate,
+                json!({"ref": "acme/app#12", "head": "abc123"})
+            ))
         );
         assert_eq!(
             sent(TopMenuPrAct::Wake),
-            Ok(("watch-wake", json!({"ref": "acme/app#12"})))
+            Ok((Action::WatchWake, json!({"ref": "acme/app#12"})))
         );
         assert_eq!(sent(TopMenuPrAct::Rerun), Err("no".to_owned()));
     }

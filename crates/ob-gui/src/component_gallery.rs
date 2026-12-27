@@ -15,7 +15,7 @@ use ob_gui_api::{
     Action, Activity, Card, ContextUse, Face, Key, Modifiers, Pane as _, Priority, Progress, Size,
     Theme, Token,
 };
-use ob_gui_diff::{Findings, HeldMark, Tier};
+use ob_gui_diff::{FindingSeverity, Findings, HeldMark};
 use ob_gui_diff_gpui::DiffPane;
 use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
 use ob_gui_views::{CheckIcon, CheckKind};
@@ -1131,8 +1131,18 @@ fn sample_findings() -> Findings {
         summary: summary.to_owned(),
     };
     Findings::new(vec![
-        held(20, Tier::ChangeRequested, true, "Retry-After is not capped"),
-        held(22, Tier::Nit, false, "Jitter could live in backoff"),
+        held(
+            20,
+            FindingSeverity::ChangeRequested,
+            true,
+            "Retry-After is not capped",
+        ),
+        held(
+            22,
+            FindingSeverity::Nit,
+            false,
+            "Jitter could live in backoff",
+        ),
     ])
 }
 

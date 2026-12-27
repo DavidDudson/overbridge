@@ -14,11 +14,12 @@ use ob_fs::inbox::WakeClass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_automation::Note;
-use ob_gh::{PrContext, parse_utc};
+use ob_gh::PrContext;
 use ob_proto::Extra;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
+use ob_time::parse_utc;
 use ob_watch::{
     Cause, CauseKind, DigestSource, DraftHold, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer,
     Trigger, TriggerGate, WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of,

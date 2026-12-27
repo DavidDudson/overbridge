@@ -1,10 +1,10 @@
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use ob_cli::Env;
+use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_proto::state::AgentLaunch;
 use ob_ws::{ScaffoldSite, ScaffoldWorkspace, launch_fault};
 use serde_json::{Map, Value};
@@ -228,18 +228,19 @@ fn read_repo_roles(root: &Path, ws: &str, repos: &[String]) {
         .filter(|repo| ob_config::wants_repo_role(root, repo));
 
     for repo in wanted {
-        let mut gh = Command::new("gh");
-        gh.args(["repo", "view", "--json", "viewerPermission"])
-            .args(["--jq", ".viewerPermission"])
-            .current_dir(root.join(ws).join(repo));
-        let role = ob_spawn::capture(&mut gh, ROLE_LIMIT)
+        let dir = root.join(ws).join(repo);
+        let args = [
+            "repo",
+            "view",
+            "--json",
+            "viewerPermission",
+            "--jq",
+            ".viewerPermission",
+        ];
+        let role = GhProcess::default()
+            .run(&GhCall::new(&args, ROLE_LIMIT).in_dir(&dir))
             .ok()
-            .inspect(|done| {
-                let failure = (!done.success).then_some(done.stderr.as_str());
-                ob_meter::gh::ran(&["repo", "view"], failure);
-            })
-            .filter(|done| done.success)
-            .map(|done| done.stdout);
+            .map(|out| out.stdout);
         ob_ws::record_repo_role(root, repo, role.as_deref());
     }
 }

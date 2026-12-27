@@ -13,15 +13,14 @@ mod worktree;
 pub use error::Failure;
 pub use index::HunkIndex;
 pub use ledger::{Begin, Entry, Ledger, Outcome, Snapshot};
-pub use ob_proto::gui::{FileIndex, Span};
+pub use ob_proto::gui::{
+    DiffView, EditedFile, Edits, FileIndex, FindingSeverity, HeldMark, RepoDiff, Span, TurnSpan,
+};
 pub use request::{
     Action, CARRIED_ENV, Refusal, Request, Response, Status, argv, from_words, is_pane_id, refuse,
 };
 pub use runner::{Git, SystemGit};
-pub use worktree::{
-    DiffHost, DiffView, EditedFile, Edits, HeldMark, PatchArgs, PatchKind, RepoDiff, RepoTrees,
-    Scope, Tier, TurnSpan,
-};
+pub use worktree::{DiffHost, PatchArgs, PatchKind, RepoTrees, Scope};
 
 /// A request of another version is refused.
 pub const SCHEMA_VERSION: u32 = 1;

@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
+use ob_ids::is_jira_key;
 use serde_json::Value;
 
 use crate::env::Env;
@@ -46,19 +47,6 @@ impl Row {
             |result| result.iter().map(String::as_str).collect(),
         )
     }
-}
-
-/// `^[A-Z][A-Z0-9_]*-\d+$`
-pub(crate) fn is_jira_key(id: &str) -> bool {
-    let Some((head, tail)) = id.rsplit_once('-') else {
-        return false;
-    };
-    let mut chars = head.chars();
-
-    chars.next().is_some_and(|ch| ch.is_ascii_uppercase())
-        && chars.all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
-        && !tail.is_empty()
-        && tail.bytes().all(|second| second.is_ascii_digit())
 }
 
 fn strings(value: Option<&Value>) -> Option<Vec<String>> {

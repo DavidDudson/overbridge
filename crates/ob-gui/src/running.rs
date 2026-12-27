@@ -602,6 +602,7 @@ pub(crate) fn follows(first: bool, offset: f32, max_offset: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use ob_action::Action;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -731,7 +732,7 @@ mod tests {
         let Some(Intent::Toggle(row)) = press(&mut running, "s") else {
             panic!("s toggles");
         };
-        assert_eq!(row.call().action, "app-stop");
+        assert_eq!(row.call().action, Action::AppStop);
 
         press(&mut running, "6");
         assert_eq!(under_cursor(&running).1, "Preview");
@@ -810,7 +811,7 @@ mod tests {
             .into_iter()
             .map(|row| (row.call().action, row.label))
             .collect();
-        assert_eq!(stopped, [("app-stop", "Docs".to_owned())]);
+        assert_eq!(stopped, [(Action::AppStop, "Docs".to_owned())]);
         assert_eq!(running.asking().len(), 0);
     }
 
@@ -837,7 +838,7 @@ mod tests {
         let Some(Intent::Restart(row)) = press(&mut running, "r") else {
             panic!("r restarts");
         };
-        assert_eq!(row.restart_call().action, "app-restart");
+        assert_eq!(row.restart_call().action, Action::AppRestart);
 
         for _ in 0..3 {
             press(&mut running, "j");

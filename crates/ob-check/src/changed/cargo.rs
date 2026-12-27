@@ -159,6 +159,36 @@ fn mapped<'all>(
     Some(matching.flat_map(|(_, names)| names))
 }
 
+/// What a change that reaches everything runs when a full run is not allowed: the packages the changed files sit in or
+/// map to, with their dependents, or those packages alone when the dependents make that every package. `None` when the
+/// metadata is unreadable.
+pub(super) fn narrowed(
+    metadata: &str,
+    changed: &[String],
+    globs: &[(String, Vec<String>)],
+) -> Option<BTreeSet<String>> {
+    let all = packages(metadata)?;
+    let direct: BTreeSet<String> = changed
+        .iter()
+        .flat_map(|file| {
+            let sits_in = owner(&all, file).map(|found| &found.name);
+            let maps_to = sits_in.is_none().then(|| mapped(globs, file)).flatten();
+
+            sits_in.into_iter().chain(maps_to.into_iter().flatten())
+        })
+        .cloned()
+        .collect();
+    let mut reached = direct.clone();
+
+    with_dependents(&all, &mut reached);
+
+    Some(if reached.len() == all.len() {
+        direct
+    } else {
+        reached
+    })
+}
+
 /// What the changed files (relative to the root) reach, given what `cargo metadata` printed.
 pub(super) fn reach(metadata: &str, changed: &[String], globs: &[(String, Vec<String>)]) -> Reach {
     if changed.is_empty() {
