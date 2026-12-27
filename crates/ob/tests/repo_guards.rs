@@ -126,7 +126,8 @@ fn skill_reads_pr_state_from_the_bundle(#[case] path: &str) -> Result<(), String
 ])]
 #[case("workspace/SKILL.md", &["tasks.md"])]
 #[case("ship-pr/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"ac\"", "finish rule"])]
-#[case("ship-pr/check.md", &["acs.open"])]
+#[case("ship-pr/check.md", &["acs.open", "a migration guide", "the demo"])]
+#[case("ship-pr/TEMPLATE.md", &["Not user-facing: <reason>", "Migration: no action needed"])]
 #[case("pickup/SKILL.md", &["../workspace/tasks.md", "\"kind\": \"conflict\"", "one task per unresolved thread", "finish rule"])]
 #[case("pickup/ci.md", &["\"kind\": \"ci\"", "never ask the user what to do", "`mainFix`"])]
 #[case("../../plugin-review/skills/mob-review/panel.md", &["write its result stub"])]
@@ -322,30 +323,76 @@ fn run_script(
 }
 
 #[rstest]
-#[case::not_breaking("feat: x", "", "", 0)]
-#[case::bang_without_entry("feat(cli)!: x", "", "", 1)]
-#[case::footer_without_entry("feat: x", "BREAKING CHANGE: y", "", 1)]
-#[case::entry_not_marked_breaking("feat!: x", "", "breaking = false\n", 1)]
-#[case::breaking_entry("feat!: x", "", "breaking = true\n", 0)]
-fn a_breaking_pr_needs_a_breaking_entry(
+#[case::fix_is_exempt("fix: x", "", &[], 0)]
+#[case::perf_is_exempt("perf(cli): x", "", &[], 0)]
+#[case::feat_with_nothing("feat: x", "", &[], 1)]
+#[case::feat_complete("feat(cli): x", "", &[DOCS, DEMO_ENTRY], 0)]
+#[case::feat_without_docs("feat: x", "", &[DEMO_ENTRY], 1)]
+#[case::feat_without_entry("feat: x", "", &[DOCS], 1)]
+#[case::feat_entry_without_demo("feat: x", "", &[DOCS, PLAIN_ENTRY], 1)]
+#[case::feat_entry_edited_not_added("feat: x", "", &[DOCS, "M\tchangelog/demo.md"], 1)]
+#[case::feat_opted_out("feat: x", "**Not user-facing:** internal wire type\r\n", &[], 0)]
+#[case::opt_out_without_reason("feat: x", "Not user-facing:\n", &[], 1)]
+#[case::opt_out_commented_out("feat: x", "<!--\nNot user-facing: <reason>\n-->\n", &[], 1)]
+#[case::bang_without_entry("fix(cli)!: x", "Migration: no action needed", &[], 1)]
+#[case::footer_without_entry("fix: x", "BREAKING CHANGE: y", &[], 1)]
+#[case::entry_not_marked_breaking("fix!: x", "Migration: no action needed", &[PLAIN_ENTRY], 1)]
+#[case::breaking_without_guide("fix!: x", "", &[BREAKING_ENTRY], 1)]
+#[case::breaking_with_guide("fix!: x", "", &[GUIDED_ENTRY], 0)]
+#[case::breaking_no_action("fix!: x", "Migration: no action needed", &[BREAKING_ENTRY], 0)]
+#[case::guide_page_missing("fix!: x", "", &["A\tchangelog/lost.md"], 1)]
+#[case::opt_out_keeps_the_guide("feat!: x", "Not user-facing: y", &[BREAKING_ENTRY], 1)]
+fn a_pr_carries_its_user_facing_material(
     #[case] title: &str,
     #[case] body: &str,
-    #[case] entry: &str,
+    #[case] diff: &[&str],
     #[case] code: i32,
 ) -> Result<(), String> {
-    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let added = if entry.is_empty() {
-        String::new()
-    } else {
-        let path = dir.path().join("x.md");
-        fs::write(&path, entry).map_err(|error| error.to_string())?;
-        path.display().to_string()
-    };
-    let env = [("PR_TITLE", title), ("PR_BODY", body)];
-    let (got, _, stderr) = run_script("breaking-entry.sh", &[], &added, &env)?;
+    let dir = entry_site()?;
+    let root = dir.path().display().to_string();
+    let env = [
+        ("PR_TITLE", title),
+        ("PR_BODY", body),
+        ("ENTRY_ROOT", root.as_str()),
+    ];
+    let (got, _, stderr) = run_script("pr-entry.sh", &[], &diff.join("\n"), &env)?;
 
     assert_eq!(got, code, "{stderr}");
     Ok(())
+}
+
+const DOCS: &str = "M\tsite/content/docs/guides/a.md";
+const DEMO_ENTRY: &str = "A\tchangelog/demo.md";
+const PLAIN_ENTRY: &str = "A\tchangelog/plain.md";
+const BREAKING_ENTRY: &str = "A\tchangelog/breaking.md";
+const GUIDED_ENTRY: &str = "A\tchangelog/guided.md";
+
+/// A root holding one demo, one docs page and an entry of each kind.
+fn entry_site() -> Result<tempfile::TempDir, String> {
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let files = [
+        ("site/demos/a.toml", "video = \"a-1.mp4\"\n"),
+        ("site/content/docs/guides/a.md", ""),
+        ("changelog/demo.md", "media = \"demos/a-1.mp4\"\n"),
+        ("changelog/plain.md", "media = \"demos/gone.mp4\"\n"),
+        ("changelog/breaking.md", "breaking = true\n"),
+        (
+            "changelog/guided.md",
+            "breaking = true\ndocs = \"docs/guides/a.md\"\n",
+        ),
+        (
+            "changelog/lost.md",
+            "breaking = true\ndocs = \"docs/gone.md\"\n",
+        ),
+    ];
+
+    for (path, text) in files {
+        let path = dir.path().join(path);
+        fs::create_dir_all(path.parent().ok_or("no parent")?).map_err(|error| error.to_string())?;
+        fs::write(path, text).map_err(|error| error.to_string())?;
+    }
+
+    Ok(dir)
 }
 
 /// A release is the first tag holding the entry's file.

@@ -28,4 +28,11 @@ Before committing, hold the change against the item's ACs, the plan's test condi
 - **Untested**: an AC, a planned test condition, or a variation with no automated test. Write the test at the cheapest level that proves it. Testing by hand does not count.
 - **Unmet**: an AC the code does not deliver, or behaviour that differs from what the item asks. It is also a performance target missed or not measured, or a test you cannot write. When the fix is clear and in scope, fix it; else leave it open.
 
+**User-facing material.** When the repo keeps a user changelog or its CI gates a PR on one (its `CLAUDE.md`, rules or workflows say so), the branch carries what it owes before the first push:
+
+- `feat`: the docs change, the changelog entry and the demo.
+- Breaking (`!` or `BREAKING CHANGE:`): the entry and a migration guide.
+
+Write what is missing. With nothing a user can see, or nothing a user has to do, state the repo's opt-out line in the PR body instead (`TEMPLATE.md`).
+
 **Pre-push report.** Before the first push (step 6), list in the chat each untested and unmet item. Give each untested case with the test that now covers it, and each unmet item with what finishing it takes. With anything unmet, stop and ask the user; push only once it is done, or they say to ship anyway. The report goes in the chat only, never in the PR body, a PR comment or a review reply. Never write "gap" in it.

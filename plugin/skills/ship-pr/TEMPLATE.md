@@ -33,6 +33,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 - **Why:** first, unlabelled. State what is wrong or missing today, not what the PR does.
 - **Bullets:** plain words a product manager would follow. Where someone sees a difference, say it in the bullet itself ("selecting a row now…"), with no audience label. A refactor, test, tooling or docs PR says which it is in the first bullet.
 - **Flag:** `feat` PRs only, and only when the diff adds or reads a flag. Read the state from wherever the repo keeps it. A new flag is "new, off everywhere".
+- **Opt-outs:** only where the repo's CI asks for docs, a changelog entry, a demo or a migration guide and the PR owes none. Use the repo's own wording, such as `Not user-facing: <reason>` or `Migration: no action needed`, on a line of its own. The reason says what a reviewer can check.
 - **Risk:** a `**Risk:**` line for a migration, a breaking change, a rollback that is more than a revert, or a rejected alternative the reviewer needs.
 
 ### Type blocks
