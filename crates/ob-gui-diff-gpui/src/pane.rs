@@ -24,7 +24,7 @@ use crate::rows::{
     Cell, HiddenFile, RowView, Segment, Tone, hidden_view, index_tag, item_view, named_hunk,
     risk_view, row_view, thread_view, why_view, wrap_segments,
 };
-use crate::syntax::Syntax;
+use crate::syntax::{Job, Mail, Syntax};
 
 const DRAFT_COLUMNS: usize = 48;
 const SIGN_COLUMNS: usize = 2;
@@ -1313,6 +1313,20 @@ impl DiffPane {
         .size_full()
     }
 
+    /// Parses the files the rows asked for off the UI thread, and draws again as each lands.
+    fn parse(&self) -> impl gpui::IntoElement + use<> {
+        let mail = self.syntax.mail();
+        canvas(
+            move |_, window, cx| {
+                for job in mail.take() {
+                    off_thread(job, mail.clone(), window, cx);
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+    }
+
     fn minimap(&self) -> Div {
         let buckets: Vec<Div> = self
             .state
@@ -1641,8 +1655,20 @@ impl DiffPane {
                 on_pick,
             ))
             .children(strip)
+            .child(self.parse())
             .into_any_element()
     }
+}
+
+fn off_thread(job: Job, mail: Mail, window: &Window, cx: &App) {
+    let view = window.current_view();
+    let parsed = cx.background_executor().spawn(async move { job.run() });
+    window
+        .spawn(cx, async move |cx| {
+            mail.land(parsed.await);
+            cx.update(|_, cx| cx.notify(view))
+        })
+        .detach();
 }
 
 /// What a click on a whole row of the diff picks.
