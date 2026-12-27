@@ -9965,7 +9965,7 @@ mod tests {
     fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut TestAppContext) {
         const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
         let dir = PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
-        let (daemon, _) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
+        let (daemon, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
@@ -10026,10 +10026,27 @@ mod tests {
         });
         cx.run_until_parked();
         let switched = shell.update(cx, |shell, _| scope(shell));
+
+        let turn_asked = shell.update(cx, |shell, cx| {
+            shell.show_turn_diff(&ws, 1, None, cx);
+            scope(shell)
+        });
+        cx.run_until_parked();
+        let turn_shown = shell.update(cx, |shell, _| scope(shell));
+
+        let posts = || posted.lock().expect("lock").len();
+        let posting = shell.update(cx, |shell, cx| {
+            shell.apply_patch(&ws, PatchAction::Stage, "patch", cx);
+            posts()
+        });
+        cx.run_until_parked();
+        let landed = posts();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
         assert_eq!((loaded, reloaded), (Some(1), Some(1)));
         assert_eq!((asked, switched), (Scope::Branch, Scope::Uncommitted));
+        assert_eq!((turn_asked, turn_shown), (Scope::Uncommitted, Scope::Turn));
+        assert_eq!((posting, landed), (0, 1));
     }
 
     #[gpui::test]
