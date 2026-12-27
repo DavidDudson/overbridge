@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ob_gh::parse_utc;
+use ob_time::parse_utc;
 use serde::{Deserialize, Serialize};
 
 const HOUR_MS: u64 = 3_600_000;

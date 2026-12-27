@@ -1,6 +1,6 @@
 //! A silenced row is left out of the tab badges.
 
-use ob_gh::parse_utc;
+use ob_time::parse_utc;
 use serde::Deserialize;
 use serde_json::Value;
 

@@ -194,7 +194,7 @@ fn restore(ctx: &mut Ctx<'_>, ws: &str, error: &str) {
         found.insert("removeError".to_owned(), Value::from(error));
         found.insert(
             "removeErrorAt".to_owned(),
-            Value::from(ob_gh::iso_text(now_ms())),
+            Value::from(ob_time::iso_text(now_ms())),
         );
         found.insert("removeFailures".to_owned(), Value::from(failures));
 

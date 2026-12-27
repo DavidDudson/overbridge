@@ -191,7 +191,7 @@ pub(crate) fn ready(
             .cloned();
         let mut mark = Map::new();
         mark.insert("summary".to_owned(), json!(text));
-        mark.insert("at".to_owned(), json!(ob_gh::iso_text(env.now_ms)));
+        mark.insert("at".to_owned(), json!(ob_time::iso_text(env.now_ms)));
         mark.insert("heads".to_owned(), Value::Object(heads));
 
         if let Some(risks) = kept {

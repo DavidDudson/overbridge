@@ -23,6 +23,7 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-gh = { path = "../ob-gh" }
+ob-time = { path = "../ob-time" }
 ob-ids = { path = "../ob-ids" }
 ob-guard = { path = "../ob-guard" }
 ob-git = { path = "../ob-git" }

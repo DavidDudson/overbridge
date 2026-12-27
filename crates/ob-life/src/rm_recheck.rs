@@ -225,7 +225,7 @@ pub(crate) fn created_ms(record: &Record) -> u64 {
     record
         .get("created")
         .and_then(Value::as_str)
-        .and_then(ob_gh::parse_utc)
+        .and_then(ob_time::parse_utc)
         .unwrap_or(0)
 }
 
