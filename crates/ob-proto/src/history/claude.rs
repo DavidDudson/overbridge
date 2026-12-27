@@ -32,6 +32,11 @@ open_enum! {
         Typecheck => "typecheck",
         Format => "format",
         Git => "git",
+        Budget => "budget",
+        Deps => "deps",
+        Visual => "visual",
+        Docs => "docs",
+        Codegen => "codegen",
         Other => "other",
     }
 }

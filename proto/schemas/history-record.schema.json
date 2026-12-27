@@ -228,6 +228,16 @@
           "minimum": 0,
           "type": "integer"
         },
+        "classifier": {
+          "description": "Which classifier set `cls` ([`CLASSIFIER`]); unset on a record from before there was one.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "cls": {
           "$ref": "#/$defs/CommandClass"
         },
@@ -416,6 +426,16 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "classifier": {
+          "description": "Which classifier set `cls` ([`CLASSIFIER`]); unset on a record from before there was one.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "cls": {
           "$ref": "#/$defs/CommandClass"
@@ -665,6 +685,11 @@
         "typecheck",
         "format",
         "git",
+        "budget",
+        "deps",
+        "visual",
+        "docs",
+        "codegen",
         "other"
       ],
       "type": "string"

@@ -10,6 +10,7 @@ use std::{
 use ob_proto::history::{CommandClass, FailReason};
 
 use crate::record::classify_command;
+use ob_shellview::CheckKind;
 
 const ENVIRONMENT: [&str; 8] = [
     "No space left on device",
@@ -96,14 +97,19 @@ impl Failure {
 
 /// The failure of `command`, which exited `code` with `output` (empty when none was captured).
 #[must_use]
-pub fn classify(command: &str, code: i32, output: &str) -> Failure {
+pub fn classify(
+    command: &str,
+    code: i32,
+    output: &str,
+    recipes: &[(String, CheckKind)],
+) -> Failure {
     // the shell's codes for a command it could not run
     if matches!(code, 126 | 127) {
         return FailReason::Environment.into();
     }
     if output.trim().is_empty() {
         // nothing to read: only the kind of command can still name the failure
-        let named = by_class(command);
+        let named = by_class(command, recipes);
 
         return if named == FailReason::Unknown {
             FailReason::Empty.into()
@@ -121,7 +127,9 @@ pub fn classify(command: &str, code: i32, output: &str) -> Failure {
             failed_tests: failed,
         };
     }
-    by_marks(&plain).unwrap_or_else(|| by_class(command)).into()
+    by_marks(&plain)
+        .unwrap_or_else(|| by_class(command, recipes))
+        .into()
 }
 
 /// The reason the output's own wording gives, for a run with no failed test.
@@ -140,11 +148,16 @@ fn by_marks(plain: &str) -> Option<FailReason> {
 }
 
 /// What a failure of this kind of command is when its output says nothing.
-fn by_class(command: &str) -> FailReason {
-    match classify_command(command) {
+fn by_class(command: &str, recipes: &[(String, CheckKind)]) -> FailReason {
+    match classify_command(command, recipes) {
         CommandClass::Lint | CommandClass::Format => FailReason::Lint,
         CommandClass::Typecheck => FailReason::Compile,
+        CommandClass::Budget => FailReason::Budget,
         CommandClass::Test
+        | CommandClass::Deps
+        | CommandClass::Visual
+        | CommandClass::Docs
+        | CommandClass::Codegen
         | CommandClass::Build
         | CommandClass::Git
         | CommandClass::Other
@@ -346,7 +359,7 @@ mod tests {
         #[case] failed_tests: Option<u64>,
     ) {
         assert_eq!(
-            classify(command, code, output),
+            classify(command, code, output, &[]),
             Failure {
                 reason,
                 failed_tests
@@ -361,7 +374,7 @@ mod tests {
         #[case] command: &str,
         #[case] failed_tests: Option<u64>,
     ) {
-        let failure = classify(command, 101, "test result: FAILED. 0 passed; 2 failed");
+        let failure = classify(command, 101, "test result: FAILED. 0 passed; 2 failed", &[]);
 
         assert_eq!(failure.from_tail(command).failed_tests, failed_tests);
     }

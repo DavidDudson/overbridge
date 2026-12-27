@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 ob-fs = { path = "../ob-fs" }
+ob-shellview = { path = "../ob-shellview" }
 ob-table = { path = "../ob-table" }
 indexmap.workspace = true
 thiserror.workspace = true

@@ -892,7 +892,7 @@ mod tests {
     fn a_group_keeps_its_three_newest_distinct_command_lines() {
         let run = |at: u64, full: &str, exit: u64, killed: bool| {
             json!({"kind": "check", "at": at, "repo": "r", "command": "just", "group": "check", "full": full,
-                   "cls": "test", "queuedMs": 5, "runMs": 100, "exit": exit, "killed": killed})
+                   "cls": "test", "classifier": 1, "queuedMs": 5, "runMs": 100, "exit": exit, "killed": killed})
         };
         let text = summary(&[
             run(1, "a", 0, false),

@@ -93,6 +93,12 @@ shell: direnv exec .
 #     "docs/**": [docs-tool]
 # check-defer:                # refused while a task of the workspace's list is still to start (--force runs it)
 #   - cargo clippy
+# What your own recipes check, when the program and recipe name don't say. A key is the command's leading words or a
+# task name; kinds: test, lint, typecheck, format, build, budget, deps, visual, docs, codegen, git, other.
+# check-kinds:
+#   "just check": lint
+#   gui-shots: visual
+
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]
