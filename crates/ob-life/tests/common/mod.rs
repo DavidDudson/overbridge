@@ -118,6 +118,7 @@ pub(crate) fn drive_with(
             host: None,
             obd,
             stdin: &|| stdin.to_owned(),
+            before_window: &|| {},
         },
     )
     .unwrap_or(-1);
