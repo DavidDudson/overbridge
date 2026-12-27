@@ -1702,6 +1702,7 @@ mod tests {
         let mut pane = WorklistPane::new();
 
         pane.refresh(&served(&body));
+        pane.set_show_blocked(true);
 
         assert_eq!(
             ids(&pane),
