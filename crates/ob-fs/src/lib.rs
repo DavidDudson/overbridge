@@ -7,6 +7,7 @@ mod cast;
 mod error;
 pub mod inbox;
 mod jsonl;
+pub mod liveness;
 mod lock;
 mod meta;
 pub mod outcome;
