@@ -15,6 +15,7 @@ pub(crate) enum Screen {
     Checks,
     Finished,
     Perf,
+    Armada,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +28,7 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 9] = [
+pub(crate) const SCREENS: [Row; 10] = [
     Row {
         screen: Screen::Orchestrator,
         label: "Orchestrator",
@@ -81,6 +82,12 @@ pub(crate) const SCREENS: [Row; 9] = [
         label: "Perf",
         key: "f9",
         tab: Some(Tab::Perf),
+    },
+    Row {
+        screen: Screen::Armada,
+        label: "Armada",
+        key: "f10",
+        tab: Some(Tab::Armada),
     },
 ];
 
@@ -151,6 +158,7 @@ mod tests {
                 ("Checks", "F7".to_owned()),
                 ("Finished", "F8".to_owned()),
                 ("Perf", "F9".to_owned()),
+                ("Armada", "F10".to_owned()),
             ]
         );
     }
@@ -162,6 +170,7 @@ mod tests {
             ("f3", Some(Screen::Reviews)),
             ("f4", Some(Screen::Work)),
             ("f9", Some(Screen::Perf)),
+            ("f10", Some(Screen::Armada)),
             ("f7", Some(Screen::Checks)),
             ("f8", Some(Screen::Finished)),
             ("f1", Some(Screen::Orchestrator)),
@@ -195,6 +204,7 @@ mod tests {
             (Some(Tab::Checks), false, 6),
             (Some(Tab::Finished), false, 7),
             (Some(Tab::Perf), false, 8),
+            (Some(Tab::Armada), false, 9),
         ];
 
         for (open, review, expect) in cases {

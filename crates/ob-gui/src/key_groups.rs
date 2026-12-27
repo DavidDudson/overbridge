@@ -27,6 +27,7 @@ pub(crate) enum Place {
     Perf,
     Checks,
     Finished,
+    Armada,
     Top,
     Turns,
     Diff,
@@ -321,10 +322,11 @@ const COMPOSER: &[Row] = &[
 ];
 
 const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
+const ARMADA: &[Row] = &[DOWN, UP, CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 16] = [
+const PANES: [(Place, &str, &[Row]); 17] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -334,6 +336,7 @@ const PANES: [(Place, &str, &[Row]); 16] = [
     (Place::Perf, "Perf", PERF),
     (Place::Checks, "Checks", CHECKS),
     (Place::Finished, "Finished", FINISHED),
+    (Place::Armada, "Armada", ARMADA),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -536,8 +539,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane, PerfView, ProposalsPane,
-        PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
+        ArmadaPane, ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane, PerfView,
+        ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -685,6 +688,12 @@ mod tests {
                 }),
             ),
             (
+                Place::Armada,
+                taken(true, |key| {
+                    ArmadaPane::default().key(key) == KeyOutcome::Consumed
+                }),
+            ),
+            (
                 Place::Top,
                 taken(false, consumes(|| Box::new(TopPane::new("ws")))),
             ),
@@ -751,9 +760,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 19);
+        assert_eq!(from_window.len(), 20);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 19);
+        assert_eq!(from_diff.len(), 20);
     }
 
     #[test]

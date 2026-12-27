@@ -562,6 +562,16 @@ fn armadas_are_read_by_name_past_a_broken_file_and_tag_their_workspaces() -> Res
         .collect();
 
     assert_eq!(names, ["day", "night", "night-2"]);
+    let unreadable: Vec<Option<&Value>> = field(&view, "unreadable")?
+        .as_array()
+        .ok_or("not a list")?
+        .iter()
+        .map(|armada| armada.get("name"))
+        .collect();
+    assert_eq!(
+        unreadable,
+        [Some(&json!("misshapen")), Some(&json!("torn"))]
+    );
 
     let sidebar = get(meta, "sidebar").map_err(|err| err.to_string())?;
     let members: Vec<Option<&Value>> = field(&sidebar, "workspaces")?

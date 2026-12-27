@@ -50,6 +50,7 @@ use crate::agent_picker_view::{self, PickerPress};
 use crate::agent_usage_view::{OnUsage, UsageInput};
 use crate::app_log;
 use crate::apps_menu::{self, AppsMenu};
+use crate::armada_screen::{self, ArmadaInput};
 use crate::bench::Usage;
 use crate::card_menu::pull_request;
 use crate::chords::{
@@ -2191,6 +2192,10 @@ impl Shell {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
             _ => false,
         };
+        let heads = match (key, &body) {
+            (ViewKey::Armadas, Ok(text)) => self.controller.apply_armadas(text),
+            _ => false,
+        };
         let apps = self.apps_read(key, &body, cx);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
@@ -2200,7 +2205,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps {
+        if changed || suggested || apps || heads {
             cx.notify();
         }
     }
@@ -2219,6 +2224,57 @@ impl Shell {
             self.read_picked_summary(cx);
             cx.notify();
         }
+    }
+
+    fn armada_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let on: armada_screen::OnArmada = Rc::new(move |input, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.on_armada(input, window, cx))
+                .unwrap_or_default();
+        });
+        let down = self.daemon.as_ref().is_none_or(Daemon::is_down);
+
+        armada_screen::screen(
+            self.tabs.armada_shown(),
+            down,
+            &self.theme,
+            &Self::graph_sender(cx),
+            &on,
+        )
+    }
+
+    fn on_armada(&mut self, input: ArmadaInput, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let pane = self.tabs.armada();
+        match input {
+            ArmadaInput::Select(name) => pane.select(&name),
+            ArmadaInput::TogglePause => pane.toggle_pause(),
+            ArmadaInput::Retry(item) => pane.retry(&item),
+            ArmadaInput::Item(index) => pane.open_item(index),
+            ArmadaInput::Url(url) => pane.open(Goto::Url(url)),
+            ArmadaInput::Workspace(ws) => pane.open(Goto::Workspace(ws)),
+            ArmadaInput::ToggleLanded => pane.toggle_landed(),
+            ArmadaInput::Orchestrator => self.show(Screen::Orchestrator, window, cx),
+        }
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        if let Some(goto) = self.tabs.take_open() {
+            self.follow(goto, window, cx);
+        }
+        cx.notify();
+    }
+
+    /// A click on a sidebar head shows that armada; on one already shown and open it folds it.
+    fn pick_armada(&mut self, name: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let shown = self.open_tab() == Some(Tab::Armada)
+            && self.tabs.armada_shown().selected() == Some(name);
+        if shown || !self.controller.armada_open(name) {
+            self.controller.toggle_armada(name);
+        }
+        self.tabs.armada().select(name);
+        self.show(Screen::Armada, window, cx);
+        cx.notify();
     }
 
     fn finished_area(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -2401,6 +2457,7 @@ impl Shell {
             Overlay::Tab(Tab::Running) => Place::Running,
             Overlay::Tab(Tab::Repos) => Place::Repos,
             Overlay::Tab(Tab::Finished) => Place::Finished,
+            Overlay::Tab(Tab::Armada) => Place::Armada,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -2462,6 +2519,7 @@ impl Shell {
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
+            Screen::Armada => self.tabs.armada_shown().needs_you(),
             Screen::Orchestrator | Screen::Repos | Screen::Perf | Screen::Finished => 0,
         }
     }
@@ -3257,7 +3315,8 @@ impl Shell {
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
             Event::Read(ViewKey::Armadas, body) => {
-                body.is_ok_and(|text| self.controller.apply_armadas(&text))
+                self.tab_read(&ViewKey::Armadas, body, cx);
+                false
             }
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
@@ -4400,6 +4459,7 @@ impl Shell {
             Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
+            Overlay::Tab(Tab::Armada) => return Some(self.armada_area(cx)),
             Overlay::Tab(Tab::Repos) => {
                 let mains = &self.controller.workspaces().server().mains;
                 return Some(
@@ -4484,8 +4544,8 @@ impl Shell {
     fn graph_sender(cx: &Context<'_, Self>) -> OnInput {
         let shell = cx.entity().downgrade();
 
-        Rc::new(move |input, _, cx| {
-            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, cx));
+        Rc::new(move |input, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| shell.on_graph(input, window, cx));
         })
     }
 
@@ -4748,18 +4808,27 @@ impl Shell {
             .flex_col()
             .size_full()
             .child(lines_view::listed(&table.above, &self.theme))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .child(work_graph(graph, view, &self.theme, &input)),
-            )
+            .child(div().flex_1().min_h_0().child(work_graph(
+                graph,
+                view,
+                &self.theme,
+                &input,
+                &ob_gui_views::EdgeKind::ALL,
+            )))
             .child(lines_view::listed(&table.below, &self.theme))
             .into_any_element()
     }
 
-    fn on_graph(&mut self, input: GraphInput, cx: &mut Context<'_, Self>) {
-        if self.graph_input(input) {
+    fn on_graph(&mut self, input: GraphInput, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let redraw = if self.overlay == Overlay::Tab(Tab::Armada) {
+            self.armada_graph_input(input)
+        } else {
+            self.graph_input(input)
+        };
+        if let Some(goto) = self.tabs.take_open() {
+            self.follow(goto, window, cx);
+        }
+        if redraw {
             cx.notify();
         }
     }
@@ -4769,6 +4838,38 @@ impl Shell {
         self.work_scroll
             .scroll_to_item(self.tabs.work().scroll_row());
         cx.notify();
+    }
+
+    fn armada_graph_input(&mut self, input: GraphInput) -> bool {
+        let pane = self.tabs.armada();
+        match input {
+            GraphInput::Measured(size) => {
+                return pane.graph().is_some_and(|graph| {
+                    pane.graph_view_mut()
+                        .settle(size, (graph.width, graph.height), None)
+                });
+            }
+            GraphInput::Pick(index) => {
+                if pane.graph_view().dragged() {
+                    return false;
+                }
+                pane.open_item(index);
+            }
+            GraphInput::Press(at) => {
+                pane.graph_view_mut().press(at);
+                return false;
+            }
+            GraphInput::Drag(at) => return pane.graph_view_mut().drag(at),
+            GraphInput::Release => {
+                pane.graph_view_mut().release();
+                return false;
+            }
+            GraphInput::Pan(by) => pane.graph_view_mut().move_by(by.0, by.1),
+            GraphInput::Zoom(factor, at) => pane.graph_view_mut().zoom_at(factor, at),
+            GraphInput::Fit => pane.graph_view_mut().ask_fit(),
+        }
+
+        true
     }
 
     fn graph_input(&mut self, input: GraphInput) -> bool {
@@ -8967,10 +9068,9 @@ fn list_pointer(
         toggle_armada: {
             let armada = clicked.clone();
 
-            Rc::new(move |name, _, cx| {
+            Rc::new(move |name, window, cx| {
                 let _gone = armada.update(cx, |shell, cx| {
-                    shell.controller.toggle_armada(name);
-                    cx.notify();
+                    shell.pick_armada(name, window, cx);
                 });
             })
         },
@@ -10935,6 +11035,12 @@ mod tests {
             cx.run_until_parked();
         };
 
+        click(cx, "armada-night");
+        let shown = shell.update(cx, |shell, _| {
+            let selected = shell.tabs.armada_shown().selected().map(str::to_owned);
+            (shell.open_tab(), selected)
+        });
+        assert_eq!(shown, (Some(Tab::Armada), Some("night".to_owned())));
         click(cx, "armada-night");
         let folded = cx.debug_bounds("card-one").is_none();
         click(cx, "armada-night");

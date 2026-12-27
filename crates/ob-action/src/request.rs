@@ -81,10 +81,16 @@ pub enum Action {
     CheckKill,
     GuessDecide,
     LevelMapping,
+    /// Stops an armada starting or thawing items (a human decision).
+    ArmadaPause,
+    /// A human decision.
+    ArmadaResume,
+    /// Tries a stalled armada item again (a human decision).
+    ArmadaRetry,
 }
 
 /// `parse` looks for a name in this order.
-const ALL: [Action; 52] = [
+const ALL: [Action; 55] = [
     Action::Start,
     Action::Rm,
     Action::RmBackup,
@@ -137,6 +143,9 @@ const ALL: [Action; 52] = [
     Action::CheckKill,
     Action::GuessDecide,
     Action::LevelMapping,
+    Action::ArmadaPause,
+    Action::ArmadaResume,
+    Action::ArmadaRetry,
 ];
 
 impl Action {
@@ -201,6 +210,9 @@ impl Action {
             Self::CheckKill => "check-kill",
             Self::GuessDecide => "guess-decide",
             Self::LevelMapping => "level-mapping",
+            Self::ArmadaPause => "armada-pause",
+            Self::ArmadaResume => "armada-resume",
+            Self::ArmadaRetry => "armada-retry",
         }
     }
 
@@ -231,6 +243,9 @@ impl Action {
                 | Self::ReviewAsk
                 | Self::ReviewDraft
                 | Self::ReviewSummary
+                | Self::ArmadaPause
+                | Self::ArmadaResume
+                | Self::ArmadaRetry
         )
     }
 }
@@ -586,7 +601,10 @@ fn top_args(
         | Action::CheckMove
         | Action::CheckKill
         | Action::GuessDecide
-        | Action::LevelMapping => {}
+        | Action::LevelMapping
+        | Action::ArmadaPause
+        | Action::ArmadaResume
+        | Action::ArmadaRetry => {}
     }
     Ok(())
 }
@@ -988,6 +1006,9 @@ fn command_words(action: Action) -> Vec<String> {
         Action::SilenceToggle => vec!["silence".to_owned(), "toggle".to_owned()],
         Action::GuessDecide => vec!["worklist".to_owned(), "guess".to_owned()],
         Action::LevelMapping => vec!["worklist".to_owned(), "levels".to_owned()],
+        Action::ArmadaPause => vec!["armada".to_owned(), "pause".to_owned()],
+        Action::ArmadaResume => vec!["armada".to_owned(), "resume".to_owned()],
+        Action::ArmadaRetry => vec!["armada".to_owned(), "retry".to_owned()],
     }
 }
 
@@ -1041,6 +1062,9 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::CheckMove | Action::CheckKill => check_args(action, args, &mut line)?,
         Action::GuessDecide => guess_args(args, &mut line)?,
         Action::LevelMapping => level_args(args, &mut line)?,
+        Action::ShipRequest | Action::ArmadaPause | Action::ArmadaResume | Action::ArmadaRetry => {
+            words_args(action, args, &mut line)?;
+        }
         Action::LayoutChoose => layout_arg(args, &mut line)?,
         Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::Model => model_args(args, &mut line)?,
@@ -1048,10 +1072,6 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::BindingRun => binding_args(args, &mut line)?,
         Action::ThreadReply | Action::ThreadResolve => thread_args(action, args, &mut line)?,
-        Action::ShipRequest => {
-            only(args, &["workspace"])?;
-            line.push(word(args, "workspace")?.to_owned());
-        }
         Action::DiffPanelClose | Action::DiffPanelTouch => panel_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
@@ -1113,6 +1133,24 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::Start => start_args(args, &mut line)?,
     }
     Ok(line)
+}
+
+/// An action whose arguments are all words, in the order the command takes them.
+fn words_args(
+    action: Action,
+    args: &Map<String, Value>,
+    line: &mut Vec<String>,
+) -> Result<(), Refusal> {
+    let wanted: &[&str] = match (action == Action::ShipRequest, action == Action::ArmadaRetry) {
+        (true, _) => &["workspace"],
+        (_, true) => &["name", "item"],
+        _ => &["name"],
+    };
+    only(args, wanted)?;
+    for key in wanted {
+        line.push(word(args, key)?.to_owned());
+    }
+    Ok(())
 }
 
 fn level_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
@@ -1444,6 +1482,9 @@ mod tests {
     #[case("model", json!({"workspace": "@root", "model": "opus"}), &["model", "@root", "opus", "--when-idle"])]
     #[case("model", json!({"workspace": "w1", "model": "default", "effort": "low"}), &["model", "w1", "default", "--effort", "low", "--when-idle"])]
     #[case("next", json!({}), &["next"])]
+    #[case("armada-pause", json!({"name": "night"}), &["armada", "pause", "night"])]
+    #[case("armada-resume", json!({"name": "night"}), &["armada", "resume", "night"])]
+    #[case("armada-retry", json!({"name": "night", "item": "app#7"}), &["armada", "retry", "night", "app#7"])]
     #[case("silence-toggle", json!({"url": "https://github.com/acme/app/issues/1"}), &["silence", "toggle", "https://github.com/acme/app/issues/1"])]
     #[case("guess-decide", json!({"blocked": "app#1", "blocker": "ENG-2", "verdict": "link"}), &["worklist", "guess", "app#1", "ENG-2", "link"])]
     #[case("level-mapping", json!({"mapping": "{}"}), &["worklist", "levels", "{}"])]
@@ -1566,6 +1607,9 @@ mod tests {
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage"}), 400)]
     #[case("layout-choose", json!({}), 400)]
     #[case("next", json!({"workspace": "w1"}), 400)]
+    #[case("armada-pause", json!({}), 400)]
+    #[case("armada-resume", json!({"name": "--all"}), 400)]
+    #[case("armada-retry", json!({"name": "night"}), 400)]
     #[case("silence-toggle", json!({}), 400)]
     #[case("silence-toggle", json!({"url": "--all"}), 400)]
     #[case("guess-decide", json!({"blocked": "app#1", "verdict": "link"}), 400)]

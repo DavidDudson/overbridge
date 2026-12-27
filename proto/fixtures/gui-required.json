@@ -220,6 +220,7 @@
   "TurnFile": ["added", "deleted", "path", "repo"],
   "TurnSpan": ["at", "clock", "latest"],
   "Turns": ["turns", "ws"],
+  "UnreadableArmada": ["error", "name"],
   "UsageLimits": [],
   "ViewName": [],
   "WorkBadge": ["text"],

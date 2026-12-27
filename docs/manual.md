@@ -1202,6 +1202,10 @@ GUI F5: main CI of claimed repos. `overbridge ci main [repo] [--logs]` (tool `ma
 
 GUI F8: removed workspaces with their ending, steps, outputs and links.
 
+### Armada screen
+
+GUI F10, or a click on an armada in the sidebar: each armada's remaining work, progress and dependency order. Pause or resume it, retry a stalled item, and open an item's workspace or PR.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. The **Orchestration** frame lists Orchestrator (`@root`), Work (`@work`), PRs (`@prs`), Requests (`@requests`), Local review (`@local-review`), Perf (`@perf`) and Explore (`@explore`); the **Workspaces** frame lists workspaces.

@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use ob_gui_api::{Command, Key, KeyOutcome, Pane as _, Target};
 use ob_gui_views::{
-    ActionCall, ChecksPane, Fetch as _, FetchError, FinishedPane, Goto, HeldPane, PerfPane, PrKind,
-    PrsPane, ReviewTarget, ViewKey, ViewLine, WorklistPane,
+    ActionCall, ArmadaPane, ChecksPane, Fetch as _, FetchError, FinishedPane, Goto, HeldPane,
+    PerfPane, PrKind, PrsPane, ReviewTarget, ViewKey, ViewLine, WorklistPane,
 };
 
 use crate::daemon::Daemon;
@@ -32,11 +32,13 @@ pub(crate) enum Tab {
     Checks,
     /// The removed workspaces.
     Finished,
+    /// `@armada`: the armadas and their remaining work.
+    Armada,
     Orchestrator,
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Work,
         Self::Prs,
         Self::Requests,
@@ -45,6 +47,7 @@ impl Tab {
         Self::Perf,
         Self::Checks,
         Self::Finished,
+        Self::Armada,
         Self::Orchestrator,
     ];
 
@@ -59,6 +62,7 @@ impl Tab {
             Self::Perf => "@perf",
             Self::Checks => "@checks",
             Self::Finished => "@finished",
+            Self::Armada => "@armada",
             Self::Orchestrator => ORCHESTRATOR,
         }
     }
@@ -73,6 +77,7 @@ impl Tab {
             Self::Perf => "Perf",
             Self::Checks => "Checks",
             Self::Finished => "Finished",
+            Self::Armada => "Armada",
             Self::Orchestrator => "Orchestrator",
         }
     }
@@ -87,6 +92,7 @@ impl Tab {
             Self::Prs => vec![ViewKey::Prs(PrKind::Prs), ViewKey::Prs(PrKind::Reviews)],
             Self::Requests => vec![ViewKey::Requests],
             Self::Finished => vec![ViewKey::Finished],
+            Self::Armada => vec![ViewKey::Armadas],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
             Self::Perf | Self::Orchestrator | Self::Checks | Self::Repos => Vec::new(),
         }
@@ -141,6 +147,7 @@ pub(crate) struct Tabs {
     perf: PerfPane,
     checks: ChecksPane,
     finished: FinishedPane,
+    armada: ArmadaPane,
     pub(crate) gates: ReadGates,
 }
 
@@ -201,6 +208,14 @@ impl Tabs {
         &self.perf
     }
 
+    pub(crate) const fn armada(&mut self) -> &mut ArmadaPane {
+        &mut self.armada
+    }
+
+    pub(crate) const fn armada_shown(&self) -> &ArmadaPane {
+        &self.armada
+    }
+
     pub(crate) const fn finished_pane(&mut self) -> &mut FinishedPane {
         &mut self.finished
     }
@@ -252,7 +267,12 @@ impl Tabs {
             Tab::Checks => vec![self.checks.view_key()],
             Tab::Finished => self.finished.view_keys(),
             Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
-            Tab::Prs | Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
+            Tab::Prs
+            | Tab::Requests
+            | Tab::Running
+            | Tab::Repos
+            | Tab::Armada
+            | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -300,8 +320,8 @@ impl Tabs {
             ViewKey::Prs(kind) => self.prs.refresh(&fetch, *kind),
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
             ViewKey::Finished | ViewKey::FinishedSummary(_) => self.finished.refresh(&fetch, key),
+            ViewKey::Armadas => self.armada.refresh(&fetch),
             ViewKey::Sidebar
-            | ViewKey::Armadas
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components
@@ -330,6 +350,9 @@ impl Tabs {
         if let Some(call) = self.checks.take_call() {
             return Some((Tab::Checks, call));
         }
+        if let Some(call) = self.armada.take_call() {
+            return Some((Tab::Armada, call));
+        }
         self.held
             .take_call()
             .or_else(|| self.prs.take_call())
@@ -337,7 +360,10 @@ impl Tabs {
     }
 
     pub(crate) fn take_open(&mut self) -> Option<Goto> {
-        self.work.take_open().or_else(|| self.prs.take_open())
+        self.work
+            .take_open()
+            .or_else(|| self.prs.take_open())
+            .or_else(|| self.armada.take_open())
     }
 
     pub(crate) fn review_targets(&self) -> Vec<ReviewTarget> {
@@ -376,6 +402,7 @@ impl Tabs {
             }
             Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
             Tab::Checks => self.checks.posted(result.map(drop)),
+            Tab::Armada => self.armada.posted(result.map(drop)),
             Tab::Work
             | Tab::Requests
             | Tab::Running
@@ -400,6 +427,7 @@ impl Tabs {
             Tab::Perf => self.perf.key(key),
             Tab::Checks => self.checks.key(key),
             Tab::Finished => self.finished.key(key),
+            Tab::Armada => self.armada.key(key),
             Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
@@ -414,6 +442,7 @@ impl Tabs {
             | Tab::Running
             | Tab::Repos
             | Tab::Finished
+            | Tab::Armada
             | Tab::Orchestrator => Vec::new(),
         }
     }
@@ -449,6 +478,7 @@ mod tests {
                 "Tab: @perf Perf",
                 "Tab: @checks Checks",
                 "Tab: @finished Finished",
+                "Tab: @armada Armada",
                 "Tab: @root Orchestrator",
             ]
         );

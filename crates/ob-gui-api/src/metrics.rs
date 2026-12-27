@@ -99,6 +99,12 @@ values! {
     STEP_MARK = 10,
     /// A listed step's name, ahead of its detail.
     STEP_NAME = 168,
+    /// An armada's item table: the number, the state, the workspace, the PR and the retry button.
+    ITEM_NUMBER = 56,
+    ITEM_STATE = 80,
+    ITEM_WORKSPACE = 96,
+    ITEM_PR = 48,
+    ITEM_RETRY = 72,
     /// The pane's step list, past which it scrolls.
     STEP_LIST = 220,
     STATE_PLATE = 28,

@@ -102,9 +102,15 @@ impl Scenario {
 
     #[must_use]
     pub fn opens(self) -> Option<&'static str> {
-        [(Self::Orchestrator, "@root"), (Self::Finished, "@finished")]
-            .into_iter()
-            .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
+        [
+            (Self::Orchestrator, "@root"),
+            (Self::Finished, "@finished"),
+            (Self::ArmadaRunning, "@armada"),
+            (Self::ArmadaBlocked, "@armada"),
+            (Self::ArmadaFinished, "@armada"),
+        ]
+        .into_iter()
+        .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
     }
 
     #[must_use]

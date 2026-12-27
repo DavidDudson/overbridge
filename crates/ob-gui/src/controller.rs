@@ -176,7 +176,7 @@ pub(crate) struct Controller {
 
 const fn listing_of(screen: Screen) -> Listing {
     match screen {
-        Screen::Fleet => Listing::Own,
+        Screen::Fleet | Screen::Armada => Listing::Own,
         Screen::Reviews => Listing::Reviews,
         Screen::Orchestrator => Listing::All,
         Screen::Work
@@ -279,7 +279,7 @@ impl Controller {
         self.screen = screen;
         self.workspaces.set_listing(listing_of(screen));
         self.away = match screen {
-            Screen::Fleet | Screen::Orchestrator => None,
+            Screen::Fleet | Screen::Orchestrator | Screen::Armada => None,
             Screen::Reviews
             | Screen::Work
             | Screen::Repos
@@ -303,7 +303,8 @@ impl Controller {
             | Screen::Running
             | Screen::Checks
             | Screen::Finished
-            | Screen::Perf => None,
+            | Screen::Perf
+            | Screen::Armada => None,
         }
     }
 
@@ -472,6 +473,10 @@ impl Controller {
     pub(crate) fn toggle_armada(&mut self, name: &str) {
         self.release();
         self.workspaces.toggle_armada(name);
+    }
+
+    pub(crate) fn armada_open(&self, name: &str) -> bool {
+        self.workspaces.armada_is_open(name)
     }
 
     /// Falls back to the default sort or the state blocks when the shown decorator gives nothing any more.
@@ -1391,6 +1396,7 @@ mod tests {
             (Screen::Running, None),
             (Screen::Checks, None),
             (Screen::Finished, None),
+            (Screen::Armada, None),
             (Screen::Repos, None),
             (Screen::Perf, None),
         ];
