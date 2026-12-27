@@ -67,7 +67,7 @@ impl CliGit {
     }
 
     /// The commits of HEAD that add something to neither `pr_head` nor `origin/HEAD`, as `<short sha> <subject>`, oldest
-    /// first. A patch either already holds (a rebased copy) and a merge with no hand-made change add nothing.
+    /// first. A patch `pr_head` already holds (a rebased copy) and a merge with no hand-made change add nothing.
     ///
     /// Fetches `pr_head` from origin when missing. `None` when git cannot tell; a missing worktree holds nothing.
     #[must_use]
@@ -100,10 +100,8 @@ impl CliGit {
         if listed.trim().is_empty() {
             return Some(Vec::new());
         }
-        let patches = bases
-            .iter()
-            .map(|base| self.output(wt, &["cherry", base, "HEAD"]))
-            .collect::<Option<String>>()?;
+        // only against the PR head: a patch the default branch took may since have been reverted there
+        let patches = self.output(wt, &["cherry", pr_head, "HEAD"])?;
         let held: HashSet<&str> = patches
             .lines()
             .filter_map(|line| line.strip_prefix("- "))

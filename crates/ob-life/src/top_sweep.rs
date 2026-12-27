@@ -337,24 +337,79 @@ fn apply_marks(
     }
 }
 
-/// Lift each named `check-wait` icebox, in state and in this pass's copy, so the pass removes the workspace.
-fn lift_check_waits(ctx: &mut Ctx<'_>, state: &mut State, merged: &[String]) {
+/// Lift each named `check-wait` icebox, in state and in this pass's copy, so the pass removes the workspace. Returns
+/// the marks it lifted; one changed since it was judged stays.
+fn lift_check_waits(
+    ctx: &mut Ctx<'_>,
+    state: &mut State,
+    merged: &[String],
+) -> Vec<(String, Value)> {
     if merged.is_empty() {
+        return Vec::new();
+    }
+    let mut lifted = Vec::new();
+    let written = update_state(&ctx.env.meta(), |root| {
+        for ws in merged {
+            let Some(record) = root
+                .get_mut("workspaces")
+                .and_then(|all| all.get_mut(ws))
+                .and_then(Value::as_object_mut)
+            else {
+                continue;
+            };
+            let waits = record.get("iceboxed").is_some_and(|mark| {
+                mark.get("reason").and_then(Value::as_str) == Some("check-wait")
+                    && mark
+                        .get("dropped")
+                        .and_then(Value::as_array)
+                        .is_none_or(Vec::is_empty)
+            });
+
+            if waits && let Some(mark) = record.shift_remove("iceboxed") {
+                lifted.push((ws.clone(), mark));
+            }
+        }
+
+        Ok(())
+    });
+
+    if let Err(fault) = written {
+        log(ctx, &format!("sweep: {fault}"));
+        return Vec::new();
+    }
+    for (ws, _) in &lifted {
+        if let Some(workspace) = state.workspaces.get_mut(ws) {
+            workspace.iceboxed = None;
+        }
+        let note = Note::done(
+            ("sweep", "thaw"),
+            "every PR merged while it waited on a check",
+        );
+        journal(ctx).note(&note.ws(ws));
+    }
+
+    lifted
+}
+
+/// Put back each lifted icebox whose removal did not start: nothing else brings that workspace back.
+fn restore_check_waits(ctx: &mut Ctx<'_>, lifted: &[(String, Value)], started: &BTreeSet<String>) {
+    let kept: Vec<&(String, Value)> = lifted
+        .iter()
+        .filter(|(ws, _)| !started.contains(ws))
+        .collect();
+
+    if kept.is_empty() {
         return;
     }
     let written = update_state(&ctx.env.meta(), |root| {
-        for ws in merged {
+        for (ws, mark) in &kept {
             if let Some(record) = root
                 .get_mut("workspaces")
                 .and_then(|all| all.get_mut(ws))
                 .and_then(Value::as_object_mut)
-                && record
-                    .get("iceboxed")
-                    .and_then(|mark| mark.get("reason"))
-                    .and_then(Value::as_str)
-                    == Some("check-wait")
+                && !record.contains_key("iceboxed")
             {
-                record.shift_remove("iceboxed");
+                record.insert("iceboxed".to_owned(), mark.clone());
             }
         }
 
@@ -365,13 +420,10 @@ fn lift_check_waits(ctx: &mut Ctx<'_>, state: &mut State, merged: &[String]) {
         log(ctx, &format!("sweep: {fault}"));
         return;
     }
-    for ws in merged {
-        if let Some(workspace) = state.workspaces.get_mut(ws) {
-            workspace.iceboxed = None;
-        }
-        let note = Note::done(
-            ("sweep", "thaw"),
-            "every PR merged while it waited on a check",
+    for (ws, _) in kept {
+        let note = Note::idle(
+            ("sweep", "freeze"),
+            "its removal did not start, so it stays iceboxed",
         );
         journal(ctx).note(&note.ws(ws));
     }
@@ -508,9 +560,9 @@ fn remove_all(
     session: &dyn Session,
     removals: &[ob_sweep::Removal],
     world: &World<'_>,
-) -> usize {
+) -> BTreeSet<String> {
     let spawn = worker_spawner(ctx.env, own_command(ctx));
-    let mut started = 0_usize;
+    let mut started = BTreeSet::new();
 
     for removal in removals {
         let why = if removal.cause == CleanupCause::Cleanup {
@@ -532,7 +584,7 @@ fn remove_all(
 
         match begin_removal(ctx.env, &removal.ws, &begin, &io) {
             Ok(()) => {
-                started = started.saturating_add(1);
+                started.insert(removal.ws.clone());
                 let note = Note::done(("sweep", "remove"), why);
                 journal(ctx).note(&note.ws(&removal.ws));
                 log(ctx, &format!("removing {}: {why}", removal.ws));
@@ -613,7 +665,7 @@ pub(crate) fn run(
         fresh: &fresh,
     };
     let lifted = merged_check_waits(&state, now_ms, &alive, &world, &mut refresher);
-    lift_check_waits(ctx, &mut state, &lifted);
+    let lifted = lift_check_waits(ctx, &mut state, &lifted);
     let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 
     for fault in &outcome.faults {
@@ -624,7 +676,8 @@ pub(crate) fn run(
     apply_marks(ctx, &state, workspaces, &outcome);
     cancel_merged(ctx, &state, workspaces);
     let started = remove_all(ctx, session, &outcome.removals, &world);
-    record_scan(ctx, &outcome, started);
+    restore_check_waits(ctx, &lifted, &started);
+    record_scan(ctx, &outcome, started.len());
     log(ctx, &summary(&outcome));
 
     Ok(0)

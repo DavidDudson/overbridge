@@ -1911,5 +1911,12 @@
       },
       "changed": false
     }
+  ],
+  "checkWait": [
+    {"name":"a merged clean check-wait is lifted","state":{"version":1,"workspaces":{"w":{"created":"now","repos":{"app":{"branch":"b","pr":1}},"iceboxed":{"since":"x","reason":"check-wait"}}}},"merged":true,"clean":true,"want":["w"]},
+    {"name":"unsaved work keeps the icebox","state":{"version":1,"workspaces":{"w":{"created":"now","repos":{"app":{"branch":"b","pr":1}},"iceboxed":{"since":"x","reason":"check-wait"}}}},"merged":true,"clean":false,"want":[]},
+    {"name":"an open PR keeps the icebox","state":{"version":1,"workspaces":{"w":{"created":"now","repos":{"app":{"branch":"b","pr":1}},"iceboxed":{"since":"x","reason":"check-wait"}}}},"merged":false,"clean":true,"want":[]},
+    {"name":"a hand freeze is never lifted","state":{"version":1,"workspaces":{"w":{"created":"now","repos":{"app":{"branch":"b","pr":1}},"iceboxed":{"since":"x"}}}},"merged":true,"clean":true,"want":[]},
+    {"name":"a dropped worktree keeps the icebox","state":{"version":1,"workspaces":{"w":{"created":"now","repos":{"app":{"branch":"b","pr":1}},"iceboxed":{"since":"x","reason":"check-wait","dropped":[{"repo":"app","branch":"b"}]}}}},"merged":true,"clean":true,"want":[]}
   ]
 }

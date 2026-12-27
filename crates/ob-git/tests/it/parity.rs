@@ -265,6 +265,18 @@ fn only_a_commit_the_pr_head_and_main_lack_is_left_over() -> io::Result<()> {
         assert_eq!(names, vec!["after the merge".to_owned()], "{name}");
     }
 
+    fixture.git(&["checkout", "--quiet", "--detach", "main"])?;
+    fixture.write("e.txt", "five\n")?;
+    let elsewhere = fixture.commit("only main has it")?;
+    fixture.git(&["push", "--quiet", "origin", "HEAD:main"])?;
+    fixture.git(&["revert", "--no-edit", &elsewhere])?;
+    fixture.git(&["push", "--quiet", "origin", "HEAD:main"])?;
+    fixture.git(&["cherry-pick", &elsewhere])?;
+    assert!(
+        !CliGit::default().contained_in_pr_head(fixture.wt(), &pr_head),
+        "work main took and reverted is not saved there"
+    );
+
     fixture.git(&["checkout", "--quiet", "--detach", &old])?;
     fixture.git(&["merge", "--quiet", "--no-ff", "--no-commit", "main"])?;
     fixture.write("c.txt", "edited in the merge\n")?;

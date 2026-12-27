@@ -5,11 +5,11 @@ use std::error::Error;
 
 use ob_proto::state::{CleanupRecord, State, Workspace, WorkspaceBlocker};
 use ob_sweep::{
-    AgentFacts, BlockerFacts, BlockerVerdict, PortError, REMOVING_GRACE_MS, ReapCandidate,
-    ReapPort, Reaper, Removal, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewRow, ReviewRows,
-    ReviewTick, VerdictInput, blocker_verdict, every_claim_has_pr, is_orchestration_tab,
-    merged_prompt, record_marks, refresh_prompt, review_plan, review_prompt, review_tick,
-    single_claim, verdict_for,
+    AgentFacts, AgentSource, BlockerFacts, BlockerVerdict, PortError, REMOVING_GRACE_MS,
+    ReapCandidate, ReapPort, Reaper, Refresh, Removal, ReviewEnvConfig, ReviewOpen, ReviewPort,
+    ReviewRow, ReviewRows, ReviewTick, SweepFacts, VerdictInput, blocker_verdict,
+    every_claim_has_pr, is_orchestration_tab, merged_check_waits, merged_prompt, record_marks,
+    refresh_prompt, review_plan, review_prompt, review_tick, single_claim, verdict_for,
 };
 use pretty_assertions::assert_eq;
 use serde::de::DeserializeOwned;
@@ -19,7 +19,8 @@ type Res<T> = Result<T, Box<dyn Error>>;
 
 const NOW: u64 = 1_800_000_000_000;
 
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 10] = [
+    "checkWait",
     "marks",
     "verdict",
     "claims",
@@ -143,6 +144,56 @@ fn verdicts() -> Res<()> {
         let clean = bool_of(&raw["clean"], "clean")?;
         let got = verdict_for(&input, |_| false, || Ok(clean))?;
         assert_eq!(json!(got), case["verdict"], "{}", case["name"]);
+    }
+    Ok(())
+}
+
+struct Facts {
+    merged: bool,
+    clean: bool,
+}
+
+impl AgentSource for Facts {
+    fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
+        Ok(AgentFacts::default())
+    }
+}
+
+impl SweepFacts for Facts {
+    fn cache_at(&self, _: &str) -> Result<Option<u64>, PortError> {
+        Ok(Some(NOW))
+    }
+
+    fn merged(&self, _: &str) -> Result<bool, PortError> {
+        Ok(self.merged)
+    }
+
+    fn clean(&self, _: &str) -> Result<bool, PortError> {
+        Ok(self.clean)
+    }
+
+    fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
+        Ok(false)
+    }
+}
+
+struct Fresh;
+
+impl Refresh for Fresh {
+    fn refresh(&mut self, _: &str) {}
+}
+
+#[test]
+fn check_waits() -> Res<()> {
+    for case in list(&cases()?["checkWait"])? {
+        let state: State = de(&case["state"])?;
+        let facts = Facts {
+            merged: bool_of(&case["merged"], "merged")?,
+            clean: bool_of(&case["clean"], "clean")?,
+        };
+        let got = merged_check_waits(&state, NOW, &|_| true, &facts, &mut Fresh);
+
+        assert_eq!(json!(got), case["want"], "{}", case["name"]);
     }
     Ok(())
 }
