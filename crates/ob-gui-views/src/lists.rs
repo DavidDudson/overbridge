@@ -975,9 +975,13 @@ impl PrsPane {
         changed
     }
 
+    /// The reviews list is on screen, was read without fault and holds nothing.
     #[must_use]
-    pub fn review_total(&self) -> usize {
-        self.asked.model().map_or(0, |list| list.rows.len())
+    pub fn no_reviews(&self) -> bool {
+        !self.yours
+            && self.asked.error().is_none()
+            && self.refused.is_none()
+            && self.asked.model().is_some_and(|list| list.rows.is_empty())
     }
 
     #[must_use]
@@ -1984,6 +1988,25 @@ mod tests {
         assert_eq!(
             texts(&pane.lines()),
             ["[reviews] prs · sorted by status", "No PRs"]
+        );
+    }
+
+    #[test]
+    fn only_an_empty_reviews_read_is_nothing_to_review() {
+        let empty = r#"{"kind":"reviews","at":1,"rows":[]}"#;
+        let mut pane = PrsPane::new();
+        let unread = pane.no_reviews();
+
+        pane.refresh(&served(empty), PrKind::Reviews);
+        let read = pane.no_reviews();
+        press(&mut pane, &["tab"]);
+        let on_yours = pane.no_reviews();
+        press(&mut pane, &["tab"]);
+        pane.refresh(&served(REVIEWS), PrKind::Reviews);
+
+        assert_eq!(
+            [unread, read, on_yours, pane.no_reviews()],
+            [false, true, false, false]
         );
     }
 

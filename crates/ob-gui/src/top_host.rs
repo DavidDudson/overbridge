@@ -176,9 +176,11 @@ impl TopHost {
                 moved
             }
             // Only the list's worker sends these, and the shell takes them.
-            Event::Stream(_) | Event::Stale(_) | Event::ChecksStale { .. } | Event::AppLogs => {
-                false
-            }
+            Event::Stream(_)
+            | Event::Stale(_)
+            | Event::ChecksStale { .. }
+            | Event::AppLogs
+            | Event::ServerOlder(_) => false,
         }
     }
 

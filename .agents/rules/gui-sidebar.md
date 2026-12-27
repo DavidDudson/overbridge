@@ -26,7 +26,8 @@ paths:
 - Colour a usage-limit ring only by the `risk` the sidebar view sends. The rule is `ob_history::runout`, shared with the sidebar pane.
 - Collapse the sidebar on every screen that draws the list other than Fleet; a manual expand there lasts until the screen changes, and only Fleet keeps its choice (`Controller::enter_screen`). Fleet starts expanded, and a toggle on the Orchestrator screen does nothing.
 - Draw a workspace in the sidebar only with `WorkspaceCard` (`workspace_card.rs`); what it says is decided in `CardLook`.
-- Show the same plates and counts in the collapsed sidebar on every screen: Fleet's workspaces, whatever the screen lists. A click on a plate opens its workspace and one on a count opens the state's first in list order, both on Fleet.
+- Show Fleet's plates and counts in the collapsed sidebar on every screen but Reviews, which shows the review workspaces. A click on a plate opens its workspace and one on a count opens the state's first in list order, each on the screen that lists it.
+- With no review workspace, draw no sidebar or rail on Reviews (`Column::Gone`). The Reviews tab counts review workspaces, the same cards its sidebar lists.
 - Decide what the collapsed sidebar shows in `sidebar::rail`; `rail.rs` only draws it. A workspace-list action expands the sidebar first, so no key acts on a selection the rail hides.
 - Draw an agent in a fleet with `AgentCard` and the projects with their threads with `FleetTree`, ordered by `fleet.rs`. Pass both the seconds since the last change: neither reads a clock.
 - Draw a workspace's inbox, task and acceptance criteria state only with `indicators_view.rs`, what it says decided in `indicators`. Its popover reads `/view/inbox/<ws>` and `/view/tasks/<ws>` only while open, and reading marks nothing.

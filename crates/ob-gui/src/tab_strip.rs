@@ -81,6 +81,14 @@ const fn underline(keyboard: bool) -> Token {
     if keyboard { Token::Focus } else { Token::Line }
 }
 
+/// The title bar marks its selected tab by the underline alone.
+const fn sides(index: usize, active: usize, tall: bool) -> Option<Token> {
+    match (index == active, tall) {
+        (true, false) => Some(Token::Line),
+        _ => None,
+    }
+}
+
 #[derive(IntoElement)]
 pub(crate) struct TabStrip {
     id: SharedString,
@@ -253,7 +261,6 @@ impl Draw<'_> {
             .children(self.close(item.closable, &item.title, on_close));
         let selected = self.index == self.active;
         let padding = if self.tall { space::S16 } else { space::S12 };
-        let side = colour(Token::Line);
         let focus = colour(Token::Focus);
         let group = self.group.clone();
         Tab::new(self.group.clone())
@@ -267,7 +274,7 @@ impl Draw<'_> {
             // Every tab keeps the room for its sides, so none moves when selected.
             .border_r_1()
             .when(self.index > 0, Styled::border_l_1)
-            .border_color(if selected { side } else { paint(self.theme, None) })
+            .border_color(paint(self.theme, sides(self.index, self.active, self.tall)))
             // The narrower padding keeps the label still under the wider ring.
             .focus_visible(move |style| {
                 style
@@ -354,6 +361,20 @@ mod tests {
 
         for (closable, index, shown) in cases {
             assert_eq!(close(closable, index, 1), shown, "{closable} {index}");
+        }
+    }
+
+    #[test]
+    fn only_a_selected_tab_outside_the_title_bar_has_sides() {
+        let cases = [
+            (0, false, None),
+            (0, true, None),
+            (1, false, Some(Token::Line)),
+            (1, true, None),
+        ];
+
+        for (index, tall, side) in cases {
+            assert_eq!(sides(index, 1, tall), side, "{index} {tall}");
         }
     }
 

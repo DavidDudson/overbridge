@@ -1,7 +1,8 @@
 //! The GUI contract: the view models the server publishes and the events that say one changed.
 //!
 //! Source of `proto/schemas/gui-*.schema.json`, held to `proto/fixtures/gui`. A reader ignores unknown
-//! fields, so adding one keeps `SCHEMA_VERSION`; renaming, removing or retyping one bumps it.
+//! fields, so adding one with `#[serde(default)]` keeps `SCHEMA_VERSION`; renaming, removing or
+//! retyping one bumps it.
 
 use std::collections::BTreeMap;
 
@@ -1600,8 +1601,10 @@ pub struct StatsRow {
     pub not_actioned: u64,
     pub pending: u64,
     /// Findings left for the user.
+    #[serde(default)]
     pub left: u64,
     /// Findings the aggregate dropped as duplicates of another reviewer's.
+    #[serde(default)]
     pub duplicates: u64,
     pub by_reason: BTreeMap<String, u64>,
     pub overlapping: u64,
@@ -2457,6 +2460,17 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    #[test]
+    fn a_stats_row_from_an_older_server_reads_its_added_counts_as_zero() {
+        let row: StatsRow = serde_json::from_str(
+            r#"{"key":"k","findings":2,"actioned":1,"notActioned":1,"pending":0,"byReason":{},
+                "overlapping":0,"unique":1,"ignored":0,"noise":0,"decided":2,"uniqueActioned":1}"#,
+        )
+        .expect("reads");
+
+        assert_eq!((row.findings, row.left, row.duplicates), (2, 0, 0));
+    }
 
     #[rstest]
     #[case::same(1, Compat::Match)]

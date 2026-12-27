@@ -164,8 +164,12 @@ pub(crate) struct Rail<'a> {
     pub(crate) rest: Vec<(&'a str, Vec<Badge>)>,
 }
 
-/// Fleet's cards on every screen. Numbers count every card, listed or not, as Alt does.
-pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
+/// The reviews on Reviews, else Fleet's cards. Numbers count every card, listed or not, as Alt does.
+pub(crate) fn rail(cards: &[Card], listing: Listing) -> Rail<'_> {
+    let kind = match listing {
+        Listing::Reviews => Listing::Reviews,
+        Listing::All | Listing::Own | Listing::Nothing => Listing::Own,
+    };
     let mut number = 0_usize;
     let mut plates = Vec::new();
     let mut states: BTreeMap<Group, Vec<String>> = BTreeMap::new();
@@ -175,7 +179,7 @@ pub(crate) fn rail(cards: &[Card]) -> Rail<'_> {
             number = number.saturating_add(1);
             number
         });
-        if !Listing::Own.admits(card) {
+        if !kind.admits(card) {
             continue;
         }
         // By the card's state, not its heading: a decorator's grouping renames `block`.
@@ -649,6 +653,7 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
 
 #[cfg(test)]
 mod tests {
+    use ob_gui_api::Listing;
     use ob_gui_api::{
         Activity, Ci, ContextUse, Face, HoldFace, HoldKind, HoldWait, LastTurn, Priority, Progress,
         Tallies, TaskTally,
@@ -710,7 +715,7 @@ mod tests {
             card.block = Some("infra".to_owned());
         }
 
-        let shown = rail(&cards);
+        let shown = rail(&cards, Listing::Own);
 
         let plates: Vec<_> = shown
             .plates
@@ -753,7 +758,7 @@ mod tests {
             })
             .collect();
 
-        let numbers: Vec<_> = rail(&cards)
+        let numbers: Vec<_> = rail(&cards, Listing::Own)
             .plates
             .iter()
             .map(|(_, number)| *number)
@@ -763,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rail_leaves_reviews_out_and_they_keep_their_number() {
+    fn the_rail_lists_one_kind_and_each_card_keeps_its_number() {
         let card = |ws: &str, review| ob_gui_api::Card {
             ws: ws.to_owned(),
             activity: Activity::Idle,
@@ -781,13 +786,16 @@ mod tests {
         };
         let cards = [card("a", false), card("r", true), card("b", false)];
 
-        let shown: Vec<_> = rail(&cards)
-            .plates
-            .iter()
-            .map(|(card, number)| (card.ws.as_str(), *number))
-            .collect();
+        let shown = |listing| -> Vec<_> {
+            rail(&cards, listing)
+                .plates
+                .iter()
+                .map(|(card, number)| (card.ws.as_str(), *number))
+                .collect()
+        };
 
-        assert_eq!(shown, [("a", Some(1)), ("b", Some(3))]);
+        assert_eq!(shown(Listing::Own), [("a", Some(1)), ("b", Some(3))]);
+        assert_eq!(shown(Listing::Reviews), [("r", Some(2))]);
     }
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
