@@ -286,9 +286,9 @@ fn frame(frame: &GraphFrame, theme: &Theme, view: &GraphView) -> Div {
         )
 }
 
-fn legend(theme: &Theme) -> Div {
+fn legend(theme: &Theme, kinds: &[EdgeKind]) -> Div {
     let paint = |token: Token| rgb(theme.color(token).hex());
-    let keys = EdgeKind::ALL.map(|kind| {
+    let keys = kinds.iter().map(|&kind| {
         let mark = match kind {
             EdgeKind::Waits | EdgeKind::Finished => "──",
             EdgeKind::Guess => "┄┄",
@@ -354,6 +354,7 @@ pub(crate) fn work_graph(
     view: GraphView,
     theme: &Theme,
     input: &OnInput,
+    kinds: &[EdgeKind],
 ) -> AnyElement {
     let graph = Rc::new(graph);
     let origin = Rc::new(Cell::new((0.0_f32, 0.0_f32)));
@@ -405,6 +406,6 @@ pub(crate) fn work_graph(
         .children(frames)
         .child(lines)
         .children(nodes)
-        .child(legend(theme))
+        .child(legend(theme, kinds))
         .into_any_element()
 }

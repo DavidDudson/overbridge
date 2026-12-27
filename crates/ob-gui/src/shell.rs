@@ -151,6 +151,8 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+#[path = "armada_host.rs"]
+mod armada_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "more_host.rs"]
@@ -2167,6 +2169,10 @@ impl Shell {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
             _ => false,
         };
+        let heads = match (key, &body) {
+            (ViewKey::Armadas, Ok(text)) => self.controller.apply_armadas(text),
+            _ => false,
+        };
         let apps = self.apps_read(key, &body, cx);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
@@ -2176,7 +2182,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps {
+        if changed || suggested || apps || heads {
             cx.notify();
         }
     }
@@ -2422,6 +2428,7 @@ impl Shell {
             Overlay::Tab(Tab::Repos) => Place::Repos,
             Overlay::Tab(Tab::Finished) => Place::Finished,
             Overlay::Tab(Tab::Audit) => Place::Audit,
+            Overlay::Tab(Tab::Armada) => Place::Armada,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -2483,6 +2490,7 @@ impl Shell {
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
+            Screen::Armada => self.tabs.armada_shown().needs_you(),
             Screen::Orchestrator
             | Screen::Repos
             | Screen::Perf
@@ -3102,7 +3110,8 @@ impl Shell {
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
             Event::Read(ViewKey::Armadas, body) => {
-                body.is_ok_and(|text| self.controller.apply_armadas(&text))
+                self.tab_read(&ViewKey::Armadas, body, cx);
+                false
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
@@ -3539,6 +3548,14 @@ impl Shell {
                 self.go_to(&ws, window, cx);
             }
             Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
+            Goto::WorkspaceOr(ws, url) => {
+                let goto = if self.controller.open_workspace(&ws) {
+                    Goto::Workspace(ws)
+                } else {
+                    Goto::Url(url)
+                };
+                self.follow(goto, window, cx);
+            }
         }
     }
 
@@ -3946,6 +3963,7 @@ impl Shell {
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
+            Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => {
                 let mains = &self.controller.workspaces().server().mains;
                 return Some(
@@ -6965,10 +6983,9 @@ fn list_pointer(
         toggle_armada: {
             let armada = clicked.clone();
 
-            Rc::new(move |name, _, cx| {
+            Rc::new(move |name, window, cx| {
                 let _gone = armada.update(cx, |shell, cx| {
-                    shell.controller.toggle_armada(name);
-                    cx.notify();
+                    armada_host::pick(shell, name, window, cx);
                 });
             })
         },

@@ -1765,6 +1765,12 @@ fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut Tes
     };
 
     click(cx, "armada-night");
+    let shown = shell.update(cx, |shell, _| {
+        let selected = shell.tabs.armada_shown().selected().map(str::to_owned);
+        (shell.open_tab(), selected)
+    });
+    assert_eq!(shown, (Some(Tab::Armada), Some("night".to_owned())));
+    click(cx, "armada-night");
     let folded = cx.debug_bounds("card-one").is_none();
     click(cx, "armada-night");
     click(cx, "card-one");

@@ -12,6 +12,7 @@
       ["F8", "Finished"],
       ["F9", "Perf"],
       ["F10", "Audit"],
+      ["F11", "Armada"],
       ["Ctrl-K", "Command palette"],
       ["?", "Keyboard shortcuts"],
       ["1-9", "Answer the orchestrator's question"],
@@ -268,6 +269,14 @@
   {
     "title": "Audit",
     "rows": [
+      ["q", "Close"]
+    ]
+  },
+  {
+    "title": "Armada",
+    "rows": [
+      ["j down", "Move down"],
+      ["k up", "Move up"],
       ["q", "Close"]
     ]
   },

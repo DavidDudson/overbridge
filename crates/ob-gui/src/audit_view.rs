@@ -135,11 +135,7 @@ fn link(id: ElementId, label: String, goto: Goto, theme: &Theme, on_act: &OnAct)
         .truncate()
         .clickable(theme)
         .on_click(move |_, window, cx| {
-            let goto = match &goto {
-                Goto::Url(url) => Goto::Url(url.clone()),
-                Goto::Workspace(ws) => Goto::Workspace(ws.clone()),
-            };
-            on_act(Act::Follow(goto), window, cx);
+            on_act(Act::Follow(goto.clone()), window, cx);
         })
         .into_any_element()
 }

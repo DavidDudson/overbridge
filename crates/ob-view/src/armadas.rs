@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use ob_proto::gui::{Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas, RowArmada};
+use ob_proto::gui::{
+    Armada, ArmadaItem, ArmadaMode, ArmadaStatus, Armadas, RowArmada, UnreadableArmada,
+};
 use serde::Deserialize;
 
 /// What is read of `<meta>/armada/<name>.json`; `ob_armada::Armada` owns the shape.
@@ -59,14 +61,24 @@ impl StoredItem {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Input {
     #[serde(default)]
     pub armadas: Vec<Stored>,
+    /// `owner/name` of each registered repo that is on GitHub.
+    #[serde(default)]
+    pub slugs: BTreeMap<String, String>,
+    /// The armada files that did not parse, by name, with why.
+    #[serde(default)]
+    pub unreadable: BTreeMap<String, String>,
 }
 
-fn item(stored: StoredItem) -> ArmadaItem {
+fn item(stored: StoredItem, slugs: &BTreeMap<String, String>) -> ArmadaItem {
     let landed = stored.landed();
+    let pr_url = stored
+        .pr
+        .zip(slugs.get(&stored.repo))
+        .map(|(pr, slug)| format!("https://github.com/{slug}/pull/{pr}"));
 
     ArmadaItem {
         key: stored.key(),
@@ -80,12 +92,20 @@ fn item(stored: StoredItem) -> ArmadaItem {
         reason: stored.why,
         workspace: stored.workspace,
         pr: stored.pr,
+        pr_url,
     }
 }
 
 #[must_use]
 pub fn armadas(input: Input) -> Armadas {
+    let slugs = input.slugs;
+
     Armadas {
+        unreadable: input
+            .unreadable
+            .into_iter()
+            .map(|(name, error)| UnreadableArmada { name, error })
+            .collect(),
         armadas: input
             .armadas
             .into_iter()
@@ -94,7 +114,11 @@ pub fn armadas(input: Input) -> Armadas {
                 mode: stored.mode,
                 paused: stored.paused,
                 focus: stored.focus,
-                items: stored.items.into_iter().map(item).collect(),
+                items: stored
+                    .items
+                    .into_iter()
+                    .map(|stored| item(stored, &slugs))
+                    .collect(),
             })
             .collect(),
     }
@@ -206,6 +230,7 @@ mod tests {
         );
         let served = armadas(Input {
             armadas: vec![stored],
+            ..Input::default()
         });
 
         assert_eq!(
@@ -243,13 +268,16 @@ mod tests {
 
         assert_eq!(
             serde_json::to_value(armadas(Input {
-                armadas: vec![read]
+                armadas: vec![read],
+                slugs: BTreeMap::from([("app".to_owned(), "acme/app".to_owned())]),
+                ..Input::default()
             }))
             .expect("json"),
             json!({ "armadas": [{ "name": "night", "mode": "pr", "paused": true, "focus": "app#9",
                 "items": [{ "key": "app#9", "repo": "app", "id": "9", "title": "Wire the panel",
                     "after": ["app#7"], "status": "pr-open", "held": true, "waiting": true,
-                    "reason": "waits on app#7", "workspace": "gh-app-9", "pr": 12 }] }] })
+                    "reason": "waits on app#7", "workspace": "gh-app-9", "pr": 12,
+                    "prUrl": "https://github.com/acme/app/pull/12" }] }] })
         );
     }
 }
