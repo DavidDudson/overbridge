@@ -16,7 +16,7 @@ use crate::facts::{
 
 const BEFORE_OWNER: &str = r#":repository(owner:""#;
 const BEFORE_NAME: &str = r#"",name:""#;
-const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid url statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}"#;
+const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid url messageHeadline associatedPullRequests(first:1){nodes{number}} statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}}}}}"#;
 
 /// Why a reply could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -121,6 +121,12 @@ pub struct MainRead {
     /// The head commit's page.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The head commit's subject.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
+    /// The PR that brought the head commit in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
     pub checks: Vec<MainCheck>,
     /// Checks past the first page, which were not read.
     #[serde(skip_serializing_if = "is_zero")]
@@ -172,6 +178,8 @@ struct Rollup {
     branch: String,
     head: Option<String>,
     url: Option<String>,
+    headline: Option<String>,
+    pr: Option<u64>,
     unread: u64,
     state: Option<String>,
     failing: Vec<String>,
@@ -221,6 +229,10 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
                 branch,
                 head: text(target, "oid"),
                 url: text(target, "url"),
+                headline: text(target, "messageHeadline"),
+                pr: target
+                    .pointer("/associatedPullRequests/nodes/0/number")
+                    .and_then(Value::as_u64),
                 unread: rollup
                     .get("contexts")
                     .and_then(|ctx| ctx.get("totalCount"))
@@ -305,6 +317,8 @@ pub fn read_main_status(
                     branch: found.branch,
                     head: found.head,
                     url: found.url,
+                    headline: found.headline,
+                    pr: found.pr,
                     checks: found.checks,
                     unread: found.unread,
                 };
@@ -376,6 +390,8 @@ mod tests {
             url: None,
         };
         let want = MainRead {
+            headline: None,
+            pr: None,
             state: MainStatus::Failing,
             branch: "main".to_owned(),
             head: Some("abc123".to_owned()),
@@ -411,7 +427,7 @@ mod tests {
         let got = main_red_query(&slugs(&["o/a", "not a slug", "o2/b.c"]));
         let repo = |alias: &str, owner: &str, name: &str| {
             format!(
-                "{alias}:repository(owner:\"{owner}\",name:\"{name}\"){{defaultBranchRef{{name target{{...on Commit{{oid url statusCheckRollup{{state contexts(first:100){{totalCount nodes{{__typename ...on CheckRun{{name status conclusion startedAt completedAt detailsUrl checkSuite{{workflowRun{{workflow{{name}}}}}}}} ...on StatusContext{{context state createdAt targetUrl}}}}}}}}}}}}}}}}"
+                "{alias}:repository(owner:\"{owner}\",name:\"{name}\"){{defaultBranchRef{{name target{{...on Commit{{oid url messageHeadline associatedPullRequests(first:1){{nodes{{number}}}} statusCheckRollup{{state contexts(first:100){{totalCount nodes{{__typename ...on CheckRun{{name status conclusion startedAt completedAt detailsUrl checkSuite{{workflowRun{{workflow{{name}}}}}}}} ...on StatusContext{{context state createdAt targetUrl}}}}}}}}}}}}}}}}"
             )
         };
         assert_eq!(

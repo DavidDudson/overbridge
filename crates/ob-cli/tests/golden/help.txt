@@ -231,6 +231,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge ci rerun [repo] --check <name>     rerun one failed check, at most 2 reruns per check and commit
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run or job): last --tail lines (40) per step,
         [--job id] [--failed] [--tail n]        no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate
+  overbridge ci main [repo] [--logs] [--tail n] default-branch CI as the watch stored it: state, since when, head and PR,
+                                                failed checks; --logs adds their failing step output
   overbridge automation [--since 1d] [--ws w]   what overbridge did on its own, newest first: --until, --action, --outcome,
         [--json]                                --limit and --cursor narrow and page it
   overbridge request --why <text> -- <argv...>  ask the user to run a command you may not run (no shell, scrubbed env); waits for the decision

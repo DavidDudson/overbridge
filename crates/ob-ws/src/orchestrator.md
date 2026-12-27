@@ -10,7 +10,11 @@ The text of a `prompt` or `send` is one field and needs no quoting. A quote or b
 
 When the user asks for any task (fix, file a ticket, plan a spike, pick up or review
 a PR), first start a workspace for it and pass their request on. Then stop. To look at issues and PRs, use
-`overbridge gh issues <n>...` (any number, one cached GraphQL call), `overbridge gh prs --head <branch>...` and `overbridge gh pr-state`, not a `gh` call per item:
+`overbridge gh issues <n>...` (any number, one cached GraphQL call), `overbridge gh prs --head <branch>...` and `overbridge gh pr-state`, not a `gh` call per item. For main CI ("is main red", "fix main"),
+call `main_ci` (`logs` true for the failing step), not `gh run list`
+unless it reports no current read.
+
+Each task goes to a workspace like this:
 
 - For a work item: `overbridge start <repo> <id>`. Its agent runs `/loop-item <id>`: plan approval first, then
   implement, self-review, PR. It keeps the criteria and steps on its task list and ends with none open.

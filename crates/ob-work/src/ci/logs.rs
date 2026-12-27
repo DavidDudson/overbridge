@@ -12,7 +12,7 @@ use crate::{Exit, Io};
 use ob_gh::{Hint, render_hinted};
 
 /// Failed jobs shown at once.
-const MAX_JOBS: usize = 5;
+pub(super) const MAX_JOBS: usize = 5;
 
 /// What one log is shown as.
 struct Shown<'name> {
@@ -61,7 +61,12 @@ fn show(reply: &Reply, shown: &Shown<'_>, out: &mut String) -> i32 {
 }
 
 /// The log of one run or job.
-fn one_log(host: &dyn Host, slug: &str, target: &LogTarget, tail: usize) -> (String, i32) {
+pub(super) fn one_log(
+    host: &dyn Host,
+    slug: &str,
+    target: &LogTarget,
+    tail: usize,
+) -> (String, i32) {
     let (label, run) = match target {
         LogTarget::Run(run) => (format!("run {run}"), Some(run.as_str())),
         LogTarget::Job(job) => (format!("job {job}"), None),
