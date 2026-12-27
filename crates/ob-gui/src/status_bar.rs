@@ -102,7 +102,7 @@ pub(crate) fn running_count(apps: &Apps) -> usize {
 
 /// Windows not reset by `now` (epoch ms).
 pub(crate) fn limits(facts: &ServerFacts, now: u64) -> Vec<Limit> {
-    [("5h", facts.five_hour), ("Week", facts.weekly)]
+    [("5h", facts.five_hour), ("7d", facts.weekly)]
         .into_iter()
         .filter_map(|(name, window)| {
             window
@@ -511,8 +511,8 @@ mod tests {
                 "5h limit: 43% used, resets in 2h10m, projected 61% by then",
             ),
             (
-                limit_tip("Week", 9, 1_000, None, 2_000),
-                "Week limit: 9% used, resets now",
+                limit_tip("7d", 9, 1_000, None, 2_000),
+                "7d limit: 9% used, resets now",
             ),
         ];
         for (got, expected) in cases {
@@ -634,7 +634,7 @@ mod tests {
             .map(|limit| (limit.name.to_string(), limit.percent, limit.resets_at))
             .collect();
 
-        assert_eq!(got, [("Week".to_owned(), 43, 7)]);
+        assert_eq!(got, [("7d".to_owned(), 43, 7)]);
     }
 
     #[test]

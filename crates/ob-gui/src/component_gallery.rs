@@ -649,7 +649,7 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
         .into(),
         apps,
         errors: Vec::new(),
-        limits: ["5 h", "Week"]
+        limits: ["5h", "7d"]
             .into_iter()
             .zip(percents)
             .map(|(name, percent)| Limit {
