@@ -79,7 +79,7 @@ use crate::indicators;
 use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Column, Layout, diff_files, layout, review_list, running_panel};
+use crate::layout::{Column, Layout, diff_files, layout, running_panel};
 use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
@@ -110,8 +110,6 @@ use crate::removal_view;
 use crate::repos_view::{self, ReposScreen};
 use crate::requests_host::{Job, RequestsHost};
 use crate::requests_view;
-use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
-use crate::review_host::{self, ReviewHost};
 use crate::running::{self, Destination};
 use crate::running_view::{self, RunningScreen};
 use crate::screens::{self, SCREENS, Screen};
@@ -163,10 +161,13 @@ const fn header_height(placement: Placement) -> u16 {
 }
 #[path = "panel_host.rs"]
 mod panel_host;
+#[path = "reviews_host.rs"]
+mod reviews_host;
 #[path = "split_view.rs"]
 mod split_view;
 #[path = "work_host.rs"]
 mod work_host;
+use reviews_host::ReviewsHost;
 use work_host::WorkHost;
 
 const APP_LIMIT: Duration = Duration::from_secs(60);
@@ -428,9 +429,8 @@ pub(crate) struct Shell {
     cover: Cover,
     gallery_scroll: ScrollHandle,
     list_scroll: ScrollHandle,
-    held_scroll: ScrollHandle,
     pane_scrolls: PaneScrolls,
-    review_diff: ReviewDiff,
+    reviews: ReviewsHost,
     dialog: Dialog,
     shortcuts_scroll: ScrollHandle,
     perf_widgets: perf_view::Widgets,
@@ -484,7 +484,6 @@ pub(crate) struct Shell {
     requests: RequestsHost,
     proposals: ProposalsHost,
     panel: PanelScroll,
-    review: ReviewHost,
     overlay: Overlay,
     apps: AppsMenu,
     heading: AgentHeading,
@@ -579,7 +578,7 @@ impl Shell {
         let tab_actions = Arc::new(Mutex::new(Actions::new(root.clone(), daemon.clone())));
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
         let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
-        let review = ReviewHost::new(root.clone(), daemon.clone());
+        let reviews = ReviewsHost::new(root.clone(), daemon.clone());
         let list = listening_link(&launch.settings, cx);
         Self {
             needed: needed::Menu::default(),
@@ -603,9 +602,7 @@ impl Shell {
             cover: Cover::None,
             gallery_scroll: ScrollHandle::new(),
             list_scroll: ScrollHandle::new(),
-            held_scroll: ScrollHandle::new(),
             pane_scrolls: PaneScrolls::default(),
-            review_diff: ReviewDiff::default(),
             dialog: Dialog::Closed,
             shortcuts_scroll: ScrollHandle::new(),
             perf_widgets: perf_view::Widgets::new(Self::perf_filter_field(window, cx)),
@@ -616,7 +613,7 @@ impl Shell {
             requests,
             proposals,
             panel: PanelScroll::default(),
-            review,
+            reviews,
             overlay: Overlay::None,
             apps: AppsMenu::default(),
             heading: AgentHeading::default(),
@@ -2168,7 +2165,7 @@ impl Shell {
             cx.notify();
         }
         if *key == ViewKey::Prs(PrKind::Reviews) {
-            self.review_diff.stale();
+            self.reviews.diff.stale();
             self.tabs.held().stale();
         }
         // the server names one key for every scope's list
@@ -2308,7 +2305,7 @@ impl Shell {
         self.open_tab() == Some(Tab::Prs)
             && self.cover == Cover::None
             && self.controller.prompt().is_none()
-            && self.review_diff.writing()
+            && self.reviews.diff.writing()
     }
 
     fn writing_question(&self) -> bool {
@@ -2336,7 +2333,7 @@ impl Shell {
         let chord =
             key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
         if !chord && self.writing_reply() {
-            self.review_diff.write(&key.name, text);
+            self.reviews.diff.write(&key.name, text);
             return true;
         }
         let Some(workspace) = self.comment_workspace().filter(|_| !chord) else {
@@ -2355,7 +2352,7 @@ impl Shell {
             || (self.overlay == Overlay::Tab(Tab::Work) && self.tabs.prompting());
         let open: Vec<_> = [
             (popup, Field::Popup),
-            (self.review.noting(), Field::Note),
+            (self.reviews.pane.noting(), Field::Note),
             (self.proposals.writing(), Field::Change),
             (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
@@ -2379,7 +2376,7 @@ impl Shell {
         }
         match self.overlay {
             Overlay::Composer => Place::Composer,
-            Overlay::Review if self.review.reading() => Place::Chunks,
+            Overlay::Review if self.reviews.pane.reading() => Place::Chunks,
             Overlay::Review => Place::LocalReview,
             Overlay::Proposals => Place::Proposals,
             Overlay::Requests | Overlay::Tab(Tab::Requests) => Place::Requests,
@@ -2559,66 +2556,12 @@ impl Shell {
         }
         match overlay {
             Overlay::Composer => self.toggle_composer(window, cx),
-            Overlay::Review => self.toggle_review(window, cx),
+            Overlay::Review => reviews_host::toggle_review(self, window, cx),
             Overlay::Proposals => self.toggle_proposals(window, cx),
             Overlay::Requests => self.toggle_tab(Tab::Requests, window, cx),
             Overlay::Tab(tab) => self.toggle_tab(tab, window, cx),
             Overlay::None => {}
         }
-    }
-
-    fn finish_review(&mut self, done: review_host::Done, cx: &mut Context<'_, Self>) {
-        for next in self.review.finish(done) {
-            Self::run_review_job(next, cx);
-        }
-        cx.notify();
-    }
-
-    fn toggle_review(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.overlay = if self.overlay == Overlay::Review {
-            Overlay::None
-        } else {
-            Overlay::Review
-        };
-        if self.overlay == Overlay::Review {
-            window.focus(&self.focus, cx);
-            Self::run_review_job(self.review.reader(), cx);
-        } else {
-            self.focus_tab(window, cx);
-        }
-    }
-
-    fn run_review_job(job: review_host::Job, cx: &Context<'_, Self>) {
-        cx.spawn(async move |this, cx| {
-            let done = cx
-                .background_executor()
-                .spawn(async move { job.run() })
-                .await;
-            this.update(cx, |shell, cx| shell.finish_review(done, cx))
-                .unwrap_or_default();
-        })
-        .detach();
-    }
-
-    /// True when the pane used it.
-    fn review_key(
-        &mut self,
-        key: &Key,
-        text: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        self.measure_review();
-        let (outcome, jobs) = self.review.key(key, text);
-        for job in jobs {
-            Self::run_review_job(job, cx);
-        }
-        if outcome == KeyOutcome::Ignored && key.name == "q" {
-            self.toggle_review(window, cx);
-            return true;
-        }
-
-        outcome == KeyOutcome::Consumed
     }
 
     fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -2832,75 +2775,6 @@ impl Shell {
         }
     }
 
-    /// The head and the note stay in view; the body scrolls between them.
-    /// Tells the pane how much of the chunk the last frame drew whole.
-    fn measure_review(&mut self) {
-        let (clip, body) = &self.review.drawn;
-        let end = clip.bounds().bottom();
-        let shown = (0..)
-            .map_while(|line| body.bounds_for_item(line))
-            .take_while(|line| line.bottom() <= end)
-            .count();
-        if body.bounds_for_item(0).is_some() {
-            self.review.shown(shown.max(1));
-        }
-    }
-
-    fn review_chunk_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let line = f32::from(text::LABEL.line_height);
-        let height = u32::from(window.viewport_size().height);
-        let rows = height.checked_div(u32::from(text::LABEL.line_height));
-        self.review.resize(rows.unwrap_or(height));
-        let parts = self.review.chunk()?;
-        let wheel = cx.listener(move |shell, event: &gpui::ScrollEvent, _, cx| {
-            let pixels = f32::from(event.delta.pixel_delta(px(line)).y);
-            shell.measure_review();
-            shell.review.wheel(pixels, line);
-            cx.notify();
-        });
-        let part = |rows: &[ViewLine]| lines_view::listed_wrapping(rows, &self.theme);
-        Some(
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(part(&parts.head))
-                .child(
-                    div()
-                        .id("review-chunk")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_hidden()
-                        .track_scroll(&self.review.drawn.0)
-                        .on_scroll(wheel)
-                        .child(
-                            part(&parts.body)
-                                .id("review-body")
-                                .track_scroll(&self.review.drawn.1),
-                        ),
-                )
-                .child(part(&parts.foot))
-                .into_any_element(),
-        )
-    }
-
-    fn reveal_review(&mut self) {
-        let held = self.tabs.held().view();
-        if let Some(at) = held.iter().position(|row| row.selected) {
-            self.held_scroll.scroll_to_item(at);
-        }
-        let rows = self.tabs.lines(Tab::Prs);
-        let Some(first) = rows.iter().position(|row| row.selected) else {
-            return;
-        };
-        let line = if first < self.pane_scrolls.reviews.top_item() {
-            first
-        } else {
-            rows.iter().rposition(|row| row.selected).unwrap_or(first)
-        };
-        self.pane_scrolls.reviews.scroll_to_item(line);
-    }
-
     fn reread_checks(&mut self, cx: &Context<'_, Self>) {
         if self.tabs.take_checks_read() {
             self.read_tab(Tab::Checks, cx);
@@ -2909,7 +2783,7 @@ impl Shell {
 
     fn follow_list(&mut self, tab: Tab, outcome: KeyOutcome, cx: &Context<'_, Self>) {
         if tab == Tab::Prs && outcome != KeyOutcome::Ignored {
-            self.reveal_review();
+            reviews_host::reveal_review(self);
         }
         if tab == Tab::Checks {
             self.follow_checks(outcome, cx);
@@ -3041,8 +2915,8 @@ impl Shell {
         if self.binding_prompt_key(tab, keystroke, cx) {
             return true;
         }
-        if tab == Tab::Prs && self.review_diff_key(key, cx) {
-            self.ask_thread_write(window, cx);
+        if tab == Tab::Prs && reviews_host::review_diff_key(self, key, cx) {
+            reviews_host::ask_thread_write(self, window, cx);
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
@@ -3191,7 +3065,7 @@ impl Shell {
             Event::Read(ViewKey::Armadas, body) => {
                 body.is_ok_and(|text| self.controller.apply_armadas(&text))
             }
-            Event::Read(ViewKey::Review, body) => self.review.apply(body),
+            Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
             Event::Read(ViewKey::Thread, body) => self.thread_read(body),
@@ -3934,7 +3808,7 @@ impl Shell {
     /// Shell colours and open diff panes change at once; terminal panes only when started from now on.
     fn apply_theme(&mut self, theme: Theme, cx: &mut Context<'_, Self>) {
         self.diffs.set_theme(theme.clone());
-        self.review_diff.set_theme(theme.clone());
+        self.reviews.diff.set_theme(theme.clone());
         kit::apply(&theme, cx);
         self.terminals.set_theme(theme.clone());
         self.theme = theme;
@@ -3987,158 +3861,6 @@ impl Shell {
         )
     }
 
-    fn review_diff_key(&mut self, key: &Key, cx: &Context<'_, Self>) -> bool {
-        let (used, copied) = self.review_diff.route(key, self.tabs.held());
-        if let Some(text) = copied {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-        }
-        if let Some((from, call)) = self.tabs.take_call() {
-            self.post_tab_call(from, call, cx);
-        }
-        if used && self.review_diff.beneath(self.tabs.held()) {
-            self.reveal_review();
-        }
-        used
-    }
-
-    fn reviews_area(
-        &mut self,
-        rows: &[ViewLine],
-        window: &Window,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        if let Some(job) = self.review_diff.want(self.tabs.review_targets()) {
-            self.load_review_diff(job, cx);
-        }
-        if let Some(view) = self.tabs.want_held() {
-            self.read_view(view, cx);
-        }
-        self.review_diff.mark(self.tabs.held().model());
-        let width = f32::from(window.viewport_size().width);
-        let sidebar = layout(
-            width,
-            f32::from(window.viewport_size().height),
-            self.section.list_width,
-            self.section.top_height,
-            self.controller.column_shown(),
-        )
-        .sidebar;
-        let beside = review_list(width, sidebar);
-        let full = self.review_diff.full();
-        let diff_shown = beside.is_some() || full;
-        let place = diff_shown.then(|| self.review_diff.place()).flatten();
-        self.tabs.held().look_at(place);
-        let shown = self.tabs.held().model().cloned();
-        let spot = shown
-            .filter(|_| beside.is_some() && !full)
-            .and_then(|review| self.review_diff.spot(&review));
-        self.tabs.held().comment_at(spot);
-        if self.controller.review_count() == 0 && self.tabs.prs().no_reviews() {
-            return empty_state::no_reviews(&self.theme).into_any_element();
-        }
-        let ask = self.ask_box(cx);
-        let held = self.tabs.held().view();
-        let findings = (!held.is_empty()).then(|| {
-            lines_view::listed_wrapping(&held, &self.theme)
-                .id("review-held")
-                .max_h(relative(BENEATH))
-                .overflow_y_scroll()
-                .track_scroll(&self.held_scroll)
-        });
-        if full {
-            let beneath = self.review_diff.beneath(self.tabs.held());
-            let asking = self.tabs.asking();
-            return div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(self.review_diff_area(window, "Close", cx))
-                .children(
-                    findings
-                        .filter(|_| beneath)
-                        .map(|findings| findings.min_h(relative(BENEATH))),
-                )
-                .children(ask.filter(|_| asking).map(|ask| {
-                    // the height the diff is sized around; a longer draft keeps its end in view
-                    div()
-                        .h(px(f32::from(ASK_BENEATH)))
-                        .flex_none()
-                        .flex()
-                        .flex_col()
-                        .justify_end()
-                        .overflow_hidden()
-                        .child(ask)
-                }))
-                .into_any_element();
-        }
-        let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
-        let Some(list) = beside.filter(|_| !self.tabs.review_targets().is_empty()) else {
-            return div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(div().flex_1().min_h_0().child(lines()))
-                .children(findings)
-                .children(ask)
-                .into_any_element();
-        };
-        let lines = div()
-            .id("review-list")
-            .w(px(list))
-            .flex_none()
-            .h_full()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .child(div().flex_1().min_h_0().child(lines()))
-            .children(ask)
-            .into_any_element();
-        let diff = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .children(findings)
-            .child(self.review_diff_area(window, "Full diff", cx));
-        div()
-            .size_full()
-            .flex()
-            .flex_row()
-            .child(lines)
-            .child(diff)
-            .into_any_element()
-    }
-
-    /// The box under the review list that asks the agent about the change in view.
-    fn ask_box(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let asking = self.tabs.asking();
-        let line = self.tabs.held().ask_line()?;
-        let place = self.tabs.held().ask_place();
-        let lines: Vec<ViewLine> = place
-            .map(|place| ViewLine::plain(place, Token::InkMuted))
-            .into_iter()
-            .chain([line])
-            .collect();
-
-        Some(
-            lines_view::listed_wrapping(&lines, &self.theme)
-                .id("review-ask")
-                .flex_none()
-                .border_1()
-                .border_color(paint(
-                    &self.theme,
-                    Some(if asking { Token::Focus } else { Token::Line }),
-                ))
-                .clickable(&self.theme)
-                .on_click(cx.listener(|shell, _: &ClickEvent, _, cx| {
-                    shell.tabs.held().ask();
-                    cx.notify();
-                }))
-                .into_any_element(),
-        )
-    }
-
     fn checks_area(&self, cx: &Context<'_, Self>) -> AnyElement {
         let shell = cx.entity().downgrade();
 
@@ -4154,117 +3876,6 @@ impl Shell {
         )
     }
 
-    fn review_diff_area(
-        &mut self,
-        window: &Window,
-        hint: &'static str,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let picker = cx.weak_entity();
-        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
-            picker
-                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, window, cx))
-                .unwrap_or_default();
-        });
-        let status = self.review_diff.status();
-        let scope = self.review_diff.scope();
-        let beside = !self.review_diff.full();
-        let beneath = self.review_diff.beneath(self.tabs.held());
-        let asking = self.tabs.asking();
-        let viewport = window.viewport_size();
-        let width = f32::from(viewport.width);
-        let Some(pane) = self.review_diff.pane() else {
-            return div()
-                .p(px(f32::from(space::S8)))
-                .child(status)
-                .into_any_element();
-        };
-        let height = u32::from(viewport.height)
-            .saturating_sub(u32::from(size::TITLE_BAR))
-            .saturating_sub(u32::from(size::PANE_HEADER));
-        let ask = if !beside && asking {
-            u32::from(ASK_BENEATH)
-        } else {
-            0
-        };
-        let under = if beneath {
-            u32::from(viewport.height).saturating_mul(2) / 5
-        } else {
-            0
-        };
-        pane.resized(Size {
-            width: u32::from(viewport.width),
-            height: height.saturating_sub(under.saturating_add(ask)),
-        });
-        pane.fit_mode(beside);
-        let count = read_label(
-            pane.state().files().len(),
-            pane.hidden().0,
-            pane.state().everything(),
-        );
-        let files = pane.file_column(&on_pick);
-        let body = pane.view_picking(&on_pick);
-        let scope = scope.map(|scope| {
-            Button::new("review-diff-scope", scope, &self.theme)
-                .in_bar()
-                .variant(Variant::Ghost)
-                .on_click(cx.listener(|shell, _, _, cx| {
-                    shell.review_diff.toggle_span();
-                    cx.notify();
-                }))
-        });
-        let full = Button::new("review-diff-full", hint, &self.theme)
-            .in_bar()
-            .variant(Variant::Ghost)
-            .on_click(cx.listener(|shell, _, window, cx| {
-                shell.review_diff.toggle_full();
-                window.focus(&shell.focus, cx);
-                cx.notify();
-            }));
-        full_diff::frame(
-            &self.theme,
-            div()
-                .px(px(f32::from(space::S8)))
-                .flex()
-                .gap(px(f32::from(space::S8)))
-                .children(scope)
-                .child(full),
-            full_diff::Column {
-                width: diff_files(width),
-                count,
-                files,
-            },
-            body,
-        )
-    }
-
-    fn pick_in_review_diff(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(text) = self.review_diff.pick(pick) {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-        }
-        self.ask_thread_write(window, cx);
-        cx.notify();
-    }
-
-    fn load_review_diff(&self, job: DiffJob, cx: &Context<'_, Self>) {
-        let daemon = self.daemon.clone();
-        cx.spawn(async move |this, cx| {
-            let loaded = cx
-                .background_executor()
-                .spawn(async move { job.load(daemon.as_ref()) })
-                .await;
-            this.update(cx, |shell, cx| shell.show_review_diff(loaded, cx))
-                .unwrap_or_default();
-        })
-        .detach();
-    }
-
-    fn show_review_diff(&mut self, loaded: ReadDiffs, cx: &mut Context<'_, Self>) {
-        if self.review_diff.install(loaded, self.theme.clone()) {
-            cx.notify();
-        }
-    }
-
     fn overlay_area(
         &mut self,
         window: &Window,
@@ -4278,12 +3889,12 @@ impl Shell {
             return Some(self.orchestrator_area(window, cx));
         }
         if self.overlay == Overlay::Review
-            && let Some(area) = self.review_chunk_area(window, cx)
+            && let Some(area) = reviews_host::review_chunk_area(self, window, cx)
         {
             return Some(area);
         }
         let rows = match self.overlay {
-            Overlay::Review => self.review.lines(),
+            Overlay::Review => self.reviews.pane.lines(),
             Overlay::Tab(Tab::Running) => return Some(self.running_area(window, cx)),
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
@@ -4299,7 +3910,7 @@ impl Shell {
             }
         };
         if self.overlay == Overlay::Tab(Tab::Prs) {
-            return Some(self.reviews_area(&rows, window, cx));
+            return Some(reviews_host::reviews_area(self, &rows, window, cx));
         }
         if self.overlay == Overlay::Tab(Tab::Checks) {
             return Some(self.checks_area(cx));
@@ -5423,56 +5034,6 @@ impl Shell {
             dialog = dialog.other(lose.label, answer(lose.call));
         }
         dialog.open(&self.theme, window, cx);
-    }
-
-    fn ask_thread_write(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(ask) = self.review_diff.take_ask() else {
-            return;
-        };
-        let shell = cx.entity().downgrade();
-        let call = ask.call;
-        let replying = ask.replying;
-        let said = SharedString::from(ask.said);
-        ConfirmDialog::new(ask.title, "Posted as you", ask.confirm)
-            .body(move || div().child(said.clone()).into_any_element())
-            .on_confirm(move |_, cx| {
-                let replying = replying.clone();
-                let _gone = shell.update(cx, |shell, cx| {
-                    shell.send_thread_write(&call, replying, cx);
-                });
-            })
-            .open(&self.theme, window, cx);
-    }
-
-    fn send_thread_write(
-        &mut self,
-        call: &ActionCall,
-        replying: Option<String>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let pending = match self.actions.prepare(call) {
-            Ok(pending) => pending.within(REMOVAL_LIMIT),
-            Err(message) => {
-                self.report(message);
-                cx.notify();
-                return;
-            }
-        };
-        cx.spawn(async move |this, cx| {
-            let sent = cx
-                .background_executor()
-                .spawn(async move { pending.send() })
-                .await;
-            this.update(cx, |shell, cx| {
-                match sent {
-                    Ok(()) => shell.review_diff.wrote(replying.as_deref()),
-                    Err(message) => shell.report(message),
-                }
-                cx.notify();
-            })
-            .unwrap_or_default();
-        })
-        .detach();
     }
 
     fn send_pr(&mut self, ws: &str, call: &ActionCall, cx: &Context<'_, Self>) {
@@ -6809,7 +6370,7 @@ impl Shell {
             return;
         }
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
-            self.ask_thread_write(window, cx);
+            reviews_host::ask_thread_write(self, window, cx);
             cx.notify();
             return;
         }
@@ -6851,7 +6412,7 @@ impl Shell {
             return;
         }
         if self.overlay == Overlay::Review
-            && self.review_key(&key, keystroke.key_char.as_deref(), window, cx)
+            && reviews_host::review_key(self, &key, keystroke.key_char.as_deref(), window, cx)
         {
             cx.notify();
             return;
@@ -8442,6 +8003,7 @@ mod tests {
 
     use super::*;
     use crate::matches_panel::LevelsPress;
+    use crate::review_diff::ReadDiffs;
 
     #[test]
     fn a_removal_is_leaving_until_its_card_goes_or_shows_a_new_error() {
@@ -9115,7 +8677,8 @@ mod tests {
 
         shell.update_in(cx, |shell, window, cx| {
             let job = shell
-                .review_diff
+                .reviews
+                .diff
                 .want(vec![target.clone()])
                 .expect("a read");
             let read = (
@@ -9127,29 +8690,32 @@ mod tests {
                 ticket: job.ticket,
                 reads: vec![read],
             };
-            assert!(shell.review_diff.install(loaded, Theme::darcula()));
+            assert!(shell.reviews.diff.install(loaded, Theme::darcula()));
             let press = |name: &str, modifiers| Key {
                 name: name.to_owned(),
                 modifiers,
             };
-            shell.review_diff.key(&press("d", Modifiers::SHIFT));
+            shell.reviews.diff.key(&press("d", Modifiers::SHIFT));
             for _ in 0..20 {
                 if shell
-                    .review_diff
+                    .reviews
+                    .diff
                     .pane()
                     .is_some_and(|pane| pane.state().on_thread())
                 {
                     break;
                 }
-                shell.review_diff.key(&press("j", Modifiers::NONE));
+                shell.reviews.diff.key(&press("j", Modifiers::NONE));
             }
             assert!(
                 shell
-                    .review_diff
+                    .reviews
+                    .diff
                     .pane()
                     .is_some_and(|pane| pane.state().on_thread())
             );
-            shell.pick_in_review_diff(
+            reviews_host::pick_in_review_diff(
+                shell,
                 Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
                 window,
                 cx,
@@ -10889,11 +10455,15 @@ mod tests {
         });
         cx.run_until_parked();
         let read = shell.update(cx, |shell, _| {
-            shell.review_diff.pane().is_some_and(|pane| pane.rows() > 1)
+            shell
+                .reviews
+                .diff
+                .pane()
+                .is_some_and(|pane| pane.rows() > 1)
         });
         cx.simulate_keystrokes("shift-d");
         cx.run_until_parked();
-        let full = shell.update(cx, |shell, _| shell.review_diff.full());
+        let full = shell.update(cx, |shell, _| shell.reviews.diff.full());
         let away = shell.update(cx, |shell, _| shell.controller.collapsed());
         cx.simulate_keystrokes("shift-d f2");
         cx.run_until_parked();
