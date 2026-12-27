@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use ob_armada::{Armada, Status};
 use ob_finish::{GitFacts, claims_of, default_base};
 use ob_git::CliGit;
 use ob_guard::ship_ask::mark_live;
@@ -79,29 +78,6 @@ pub(crate) fn holds(machine: Option<&Value>, limits: Option<&MachineConfig>) -> 
         checks: BTreeMap::new(),
         armadas: BTreeMap::new(),
     }
-}
-
-/// The items of the armada files in `dir`, and whether each is stalled.
-pub(crate) fn armadas(dir: &Path) -> BTreeMap<String, BTreeMap<String, bool>> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return BTreeMap::new();
-    };
-
-    entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
-        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
-        .filter_map(|text| serde_json::from_str::<Armada>(&text).ok())
-        .map(|armada| {
-            let items = armada
-                .items
-                .iter()
-                .map(|item| (item.key(), item.status == Status::Stalled))
-                .collect();
-
-            (armada.name, items)
-        })
-        .collect()
 }
 
 /// A float as a whole number; a cast saturates, so a negative or unreadable one is 0.
@@ -232,24 +208,6 @@ mod tests {
                     under: 72,
                 }]
             )
-        );
-    }
-
-    #[test]
-    fn armada_items_are_read_with_their_stall() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let item = |id: &str, status: &str| json!({ "repo": "app", "id": id, "status": status });
-        let armada = json!({ "name": "night", "mode": "pr", "paused": false,
-            "items": [item("7", "running"), item("9", "stalled")] });
-
-        std::fs::write(dir.path().join("night.json"), armada.to_string()).expect("write");
-
-        assert_eq!(
-            armadas(dir.path()),
-            BTreeMap::from([(
-                "night".to_owned(),
-                BTreeMap::from([("app#7".to_owned(), false), ("app#9".to_owned(), true)])
-            )])
         );
     }
 

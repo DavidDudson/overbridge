@@ -6506,6 +6506,7 @@ name = "ob-view"
 version = "0.1.0-dev"
 dependencies = [
  "ob-apps",
+ "ob-armada",
  "ob-config",
  "ob-fs",
  "ob-gh",
@@ -6689,7 +6690,6 @@ dependencies = [
  "ob-action",
  "ob-analytics",
  "ob-apps",
- "ob-armada",
  "ob-automation",
  "ob-bindings",
  "ob-bindings-run",

@@ -565,6 +565,23 @@
       ],
       "type": "object"
     },
+    "RowArmada": {
+      "description": "The armada item a workspace works on.",
+      "properties": {
+        "item": {
+          "description": "The item's key.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "item"
+      ],
+      "type": "object"
+    },
     "RowDecor": {
       "description": "One workspace's decorator sort values and groups, each by decorator id.",
       "properties": {
@@ -652,6 +669,17 @@
       "properties": {
         "agent": {
           "$ref": "#/$defs/RowAgent"
+        },
+        "armada": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowArmada"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The armada the workspace is an item of; absent outside one."
         },
         "blocked": {
           "type": "boolean"
