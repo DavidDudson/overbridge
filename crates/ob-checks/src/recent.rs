@@ -90,13 +90,16 @@ fn failed_text(record: &CheckRecord) -> String {
     let count = record.failed_tests.as_ref().map(millis);
 
     match (reason_word(record.reason.as_ref()), count) {
+        // a longer count would push the next columns right
+        (Some(word), Some(10_000..)) => format!("✗ {word} 10k+"),
         (Some(word), Some(count)) => format!("✗ {word} {count}"),
         (Some(word), None) => format!("✗ {word}"),
         (None, _) => format!("✗ exit {}", record.exit),
     }
 }
 
-/// ` (2 test, 1 unknown)` over the failed runs, or nothing when none has a known reason.
+/// ` (2 test, 1 unknown, 1 stopped)` over the runs that did not pass, or nothing when no failed run
+/// has a known reason.
 fn reason_counts(rows: &[RecentCheck]) -> String {
     let words: Vec<Option<&str>> = rows
         .iter()
@@ -115,9 +118,14 @@ fn reason_counts(rows: &[RecentCheck]) -> String {
         let count = counts.entry(key).or_default();
         *count = count.saturating_add(1);
     }
+    let stopped = rows
+        .iter()
+        .filter(|row| !matches!(outcome(&row.record), Outcome::Passed | Outcome::Failed))
+        .count();
     let parts: Vec<String> = counts
         .into_iter()
         .map(|((_, word), count)| format!("{count} {word}"))
+        .chain((stopped > 0).then(|| format!("{stopped} stopped")))
         .collect();
 
     format!(" ({})", parts.join(", "))
@@ -381,6 +389,8 @@ mod tests {
             run(3, 101, &json!({})),
             run(4, 101, &json!({"reason": "from-a-newer-build"})),
             run(5, 0, &json!({})),
+            run(6, 124, &json!({})),
+            run(7, 101, &json!({"reason": "test", "failedTests": 10000})),
         ];
         let results: Vec<String> = rows
             .iter()
@@ -389,11 +399,19 @@ mod tests {
 
         assert_eq!(
             results,
-            ["✗ test 3", "✗ compile", "✗ exit 101", "✗ exit 101", "✓ ok"]
+            [
+                "✗ test 3",
+                "✗ compile",
+                "✗ exit 101",
+                "✗ exit 101",
+                "✓ ok",
+                "⏱ timeout",
+                "✗ test 10k+"
+            ]
         );
         assert_eq!(
             recent_totals(&rows),
-            "5 runs · 4 not ok (1 compile, 1 test, 2 unknown) · ran 5s · waited 0s"
+            "7 runs · 6 not ok (1 compile, 2 test, 2 unknown, 1 stopped) · ran 7s · waited 0s"
         );
     }
 }

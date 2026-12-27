@@ -80,6 +80,20 @@ fn file_end(path: &Path) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+impl Failure {
+    /// Without the count when only the kept tail was read and more than one test binary may have
+    /// failed, since earlier summaries may be gone.
+    #[must_use]
+    pub fn from_tail(self, command: &str) -> Self {
+        Self {
+            failed_tests: self
+                .failed_tests
+                .filter(|_| !command.contains("--no-fail-fast")),
+            ..self
+        }
+    }
+}
+
 /// The failure of `command`, which exited `code` with `output` (empty when none was captured).
 #[must_use]
 pub fn classify(command: &str, code: i32, output: &str) -> Failure {
@@ -137,7 +151,10 @@ fn is_eslint_total(line: &str) -> bool {
 
 /// `cargo xtask budget`'s report: a `budget (…)` title over `FAIL` lines.
 fn is_budget_gate(plain: &str) -> bool {
-    plain.contains("budget (") && plain.lines().any(|line| line.starts_with("FAIL "))
+    plain.lines().any(|line| {
+        line.starts_with("FAIL ")
+            && (line.contains("arch/budget.toml") || plain.contains("budget ("))
+    })
 }
 
 /// The failed tests of every summary line. Nextest repeats each failure's own `test result:` line,
@@ -146,6 +163,8 @@ fn failed_count(plain: &str) -> Option<u64> {
     let total = |lines: &mut dyn Iterator<Item = &str>| {
         lines.filter_map(failed_in).reduce(u64::saturating_add)
     };
+    // history reads the count as a u32, and drops a whole record that holds a larger one
+    let most = u64::from(u32::MAX);
 
     total(
         &mut plain
@@ -153,9 +172,11 @@ fn failed_count(plain: &str) -> Option<u64> {
             .filter(|line| line.trim_start().starts_with("Summary [")),
     )
     .or_else(|| total(&mut plain.lines()))
+    .map(|count| count.min(most))
 }
 
-/// The failed tests a runner's summary line counts: cargo, nextest, vitest, jest, pytest or bun.
+/// The failed tests a runner's summary line counts: cargo, nextest, vitest, jest, pytest, bun or
+/// `node --test`.
 fn failed_in(line: &str) -> Option<u64> {
     let line = line.trim();
     let words: Vec<&str> = line
@@ -163,7 +184,7 @@ fn failed_in(line: &str) -> Option<u64> {
         .filter(|word| !word.is_empty())
         .collect();
 
-    if let [count, "fail"] = words.as_slice() {
+    if let [count, "fail"] | ["ℹ" | "#", "fail", count] = words.as_slice() {
         return count.parse().ok().filter(|count| *count > 0);
     }
     let summary = line.starts_with("test result: FAILED")
@@ -289,6 +310,22 @@ mod tests {
     )]
     #[case::nextest_summary_cut_off("cargo nextest run", 100, "error: test run failed", Test, None)]
     #[case::pytest_quiet("pytest -q", 1, "2 failed, 3 passed in 0.12s", Test, Some(2))]
+    #[case::node("node --test", 1, "ℹ pass 2\nℹ fail 1", Test, Some(1))]
+    #[case::node_tap("node --test", 1, "# fail 2", Test, Some(2))]
+    #[case::budget_title_cut_off(
+        "just rust-budget",
+        1,
+        "FAIL unique crates 101 is over the cap 100: raise max-unique-crates in arch/budget.toml",
+        Budget,
+        None
+    )]
+    #[case::count_past_history(
+        "vitest run",
+        1,
+        "Tests: 4294967296 failed",
+        Test,
+        Some(4_294_967_295)
+    )]
     #[case::not_captured("just lint", 1, "", Lint, None)]
     #[case::not_captured_other("just docs", 1, "", Unknown, None)]
     fn names_why_a_run_failed(
@@ -305,6 +342,18 @@ mod tests {
                 failed_tests
             }
         );
+    }
+
+    #[rstest]
+    #[case::fail_fast("cargo test", Some(2))]
+    #[case::every_binary("cargo test --no-fail-fast", None)]
+    fn a_tail_that_may_miss_summaries_gives_no_count(
+        #[case] command: &str,
+        #[case] failed_tests: Option<u64>,
+    ) {
+        let failure = classify(command, 101, "test result: FAILED. 0 passed; 2 failed");
+
+        assert_eq!(failure.from_tail(command).failed_tests, failed_tests);
     }
 
     #[test]
