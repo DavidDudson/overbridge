@@ -235,7 +235,10 @@ impl Reads for System<'_> {
 
         Ok(RepoRead {
             ide: ide_of(&config),
-            item_id: ob_cli::item_id_of(&config, at.claim.branch.as_deref().unwrap_or_default()),
+            item_id: ob_config::item_id_of(
+                config.get("projectManagement"),
+                at.claim.branch.as_deref(),
+            ),
             buttons,
             apps,
         })

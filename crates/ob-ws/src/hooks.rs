@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 
 use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
-use crate::item::item_id_of;
+use ob_config::item_id_of;
 
 /// Characters of a failed hook's output kept for the report.
 const OUTPUT_TAIL_CHARS: usize = 400;

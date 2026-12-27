@@ -5745,6 +5745,8 @@ name = "ob-ids"
 version = "0.1.0-dev"
 dependencies = [
  "ob-testkit",
+ "pretty_assertions",
+ "rstest",
  "thiserror 2.0.21",
 ]
 
@@ -6618,6 +6620,7 @@ name = "ob-worklist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-ids",
  "ob-proto",
  "ob-table",
  "ob-termtext",

@@ -236,7 +236,7 @@ impl<'run> Provider<'run> {
                 }
             }
             Kind::Jira => {
-                if !ob_ws::is_jira_key(&key) {
+                if !ob_ws::is_jira_project(&key) {
                     return Err(Refusal(format!(
                         "project-management.project '{project}': for jira expected a project key like ENG"
                     )));

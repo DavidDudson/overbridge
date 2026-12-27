@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use ob_config::{Tracker, item_id_of, tracker};
 use serde_json::Value;
 
 use crate::prlist_refresh::Gh;
@@ -19,23 +20,10 @@ const MAX_LINEAGE: usize = 5;
 
 /// The `project-management` block of a repo's config, as far as a refresh reads it.
 pub(crate) struct Pm {
+    block: Value,
     github: bool,
     project: String,
     base: Option<String>,
-}
-
-/// The work item `branch` names, empty when it names none or the config sets no project management
-/// read here.
-#[must_use]
-pub fn item_id_of(config: &Value, branch: &str) -> String {
-    if branch.is_empty() {
-        return String::new();
-    }
-
-    Pm::of(config)
-        .ok()
-        .flatten()
-        .map_or_else(String::new, |pm| pm.item_id(branch))
 }
 
 /// What a refresh keeps of the item: the headline, the title and the hierarchy rows.
@@ -47,50 +35,30 @@ pub(crate) struct Item {
 }
 
 impl Pm {
-    /// `projectManagement`; None when unset, Err for a provider other than GitHub or Jira, a bad project or a bad branch template.
+    /// `projectManagement`; None when unset, Err for a block no id can be read with or a Jira one with no `url`.
     pub(crate) fn of(config: &Value) -> Result<Option<Self>, ()> {
         let Some(block) = config.get("projectManagement").filter(|pm| !pm.is_null()) else {
             return Ok(None);
         };
         let text = |key: &str| block.get(key).and_then(Value::as_str);
-        let project = text("project").ok_or(())?;
         let base = text("url").map(|url| url.trim_end_matches('/').to_owned());
-        let github = match text("name") {
-            Some("github") => true,
-            Some("jira") => false,
-            _ => return Err(()),
-        };
-        let templated = block.get("branch").is_some_and(|branch| !branch.is_null());
-        let fits = if github {
-            github_project(project) && !templated
-        } else {
-            jira_key(project) && base.is_some()
+        let (github, project) = match tracker(block).ok_or(())? {
+            Tracker::Github => (true, text("project").ok_or(())?.to_owned()),
+            Tracker::Jira(key) if base.is_some() => (false, key),
+            Tracker::Jira(_) => return Err(()),
         };
 
-        fits.then(|| Self {
+        Ok(Some(Self {
+            block: block.clone(),
             github,
-            project: if github {
-                project.to_owned()
-            } else {
-                project.to_uppercase()
-            },
+            project,
             base,
-        })
-        .map(Some)
-        .ok_or(())
+        }))
     }
 
     /// The item a branch names, empty when it names none.
     pub(crate) fn item_id(&self, branch: &str) -> String {
-        self.id_from_branch(branch).unwrap_or_default()
-    }
-
-    fn id_from_branch(&self, branch: &str) -> Option<String> {
-        if self.github {
-            github_id(branch)
-        } else {
-            jira_id(branch, &self.project)
-        }
+        item_id_of(Some(&self.block), Some(branch))
     }
 
     const fn name(&self) -> &'static str {
@@ -106,84 +74,6 @@ impl Pm {
             id.to_uppercase()
         }
     }
-}
-
-/// `owner/repo` or a project number.
-fn github_project(project: &str) -> bool {
-    let part = |text: &str| {
-        !text.is_empty()
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
-    };
-    let number = !project.is_empty() && project.bytes().all(|byte| byte.is_ascii_digit());
-
-    number
-        || project
-            .split_once('/')
-            .is_some_and(|(owner, name)| part(owner) && part(name))
-}
-
-/// `^[A-Z][A-Z0-9_]*$` once upper-cased.
-fn jira_key(project: &str) -> bool {
-    let key = project.to_uppercase();
-    let mut bytes = key.bytes();
-
-    bytes.next().is_some_and(|first| first.is_ascii_uppercase())
-        && bytes.all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
-}
-
-/// Where a match may begin: the start, or just after a byte `after` accepts.
-fn starts<'a>(
-    bytes: &'a [u8],
-    after: impl Fn(u8) -> bool + 'a,
-) -> impl Iterator<Item = usize> + 'a {
-    (0..=bytes.len()).filter(move |start| {
-        *start == 0
-            || bytes
-                .get(start.saturating_sub(1))
-                .is_some_and(|before| after(*before))
-    })
-}
-
-/// `(?:^|[/#])(\d{1,7})(?:-|$)`, first match.
-fn github_id(branch: &str) -> Option<String> {
-    let bytes = branch.as_bytes();
-
-    starts(bytes, |byte| byte == b'/' || byte == b'#').find_map(|start| {
-        let rest = bytes.get(start..)?;
-        let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
-        let ends = rest.get(digits).is_none_or(|byte| *byte == b'-');
-
-        (ends && (1..=7).contains(&digits))
-            .then(|| branch.get(start..)?.get(..digits).map(str::to_owned))
-            .flatten()
-    })
-}
-
-/// `(?:^|[^A-Za-z0-9])(KEY-\d+)(?![0-9])` ignoring case, upper-cased.
-fn jira_id(branch: &str, key: &str) -> Option<String> {
-    let want = format!("{key}-");
-
-    starts(branch.as_bytes(), |byte| !byte.is_ascii_alphanumeric()).find_map(|start| {
-        let rest = branch.get(start..)?;
-
-        if !rest.get(..want.len())?.eq_ignore_ascii_case(&want) {
-            return None;
-        }
-        let digits = rest
-            .get(want.len()..)?
-            .bytes()
-            .take_while(u8::is_ascii_digit)
-            .count();
-
-        (digits > 0)
-            .then(|| {
-                rest.get(..want.len().saturating_add(digits))
-                    .map(str::to_uppercase)
-            })
-            .flatten()
-    })
 }
 
 struct Ticket {
@@ -611,9 +501,11 @@ fn row(url: &str, node: &Node) -> Json {
 /// The item `branch` names, as the headline, the title and the hierarchy rows. The outer None is a
 /// read that cannot be served (an unreadable store, a failed project lookup); the inner one is a branch that names no item.
 pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>, Unserved> {
-    let Some(id) = pm.id_from_branch(branch) else {
+    let id = pm.item_id(branch);
+
+    if id.is_empty() {
         return Ok(None);
-    };
+    }
     let mut provider = Provider {
         pm,
         gh: rd.gh,

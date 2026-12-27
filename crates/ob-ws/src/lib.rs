@@ -10,7 +10,6 @@ mod git_hook;
 mod git_hook_main;
 mod handoff;
 mod hooks;
-mod item;
 mod keep;
 mod launch;
 mod local_work;
@@ -36,7 +35,6 @@ pub use git_env::{Env, GitIn, GitSite, PreCommit, agent_git_env, scratch_env};
 pub use git_hook_main::git_hook_main;
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
-pub use item::{is_jira_key, is_owner_repo, item_id_of, template_fits};
 pub use keep::{
     Conversation, Plan, REOPEN_COOLDOWN_MS, Reopen, agent_command, ensure_agent_pane, find_pane,
     pane_title, placement, plan_reopen,
@@ -52,6 +50,7 @@ pub use local_work::{
     LocalClaim, LocalGit, Snapshot, SystemLocalGit, digest, local_claims, local_work, snapshots,
 };
 pub use ob_config::ConfigError;
+pub use ob_config::{is_jira_project, is_owner_repo, item_id_of, template_fits};
 pub use ob_fs::liveness::{
     AgentDetail, agent_detail, agent_state, agent_state_path, at_rest, turn_over,
 };

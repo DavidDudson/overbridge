@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::worklist::is_jira_key;
 use crate::worklist_board::key_of;
+use ob_ids::is_jira_key;
 
 /// Set on a row whose repo has `project-management.worklist-join: false`.
 pub(crate) const UNJOINED: &str = "unjoined";
