@@ -35,8 +35,9 @@ use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration, thaw_call,
+    ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, PerfWindow, TableSort,
+    TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
+    thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -4409,9 +4410,9 @@ impl Shell {
             let input = Self::graph_sender(cx);
             switches.push(controls(&self.theme, &view, &input).into_any_element());
         } else {
-            let by_epic = self.tabs.work().by_epic();
-            let grouping = group_switch(by_epic, &self.theme, move |by_epic, _, cx| {
-                let _gone = grouper.update(cx, |shell, cx| shell.group_work(by_epic, cx));
+            let chosen = self.tabs.work().grouping();
+            let grouping = group_switch(chosen, &self.theme, move |grouping, _, cx| {
+                let _gone = grouper.update(cx, |shell, cx| shell.group_work(grouping, cx));
             });
             switches.push(grouping.into_any_element());
             switches.push(self.show_blocked_button(cx));
@@ -4650,8 +4651,8 @@ impl Shell {
         }
     }
 
-    fn group_work(&mut self, by_epic: bool, cx: &mut Context<'_, Self>) {
-        self.tabs.work().set_by_epic(by_epic);
+    fn group_work(&mut self, grouping: Grouping, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_grouping(grouping);
         self.work_scroll
             .scroll_to_item(self.tabs.work().scroll_row());
         cx.notify();

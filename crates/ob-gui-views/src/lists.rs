@@ -11,7 +11,6 @@ use ob_worklist::{SortState, age_since};
 use crate::bound::Bound;
 use crate::call::{ActionCall, guess_decide_call, silence_toggle_call};
 use crate::epic_graph;
-use crate::epics::{self, EpicHead};
 use crate::fetch::Fetch;
 use crate::graph_view::GraphView;
 use crate::key::{PrKind, ViewKey};
@@ -22,6 +21,7 @@ use crate::reviews::{Bucket, ReviewTarget, Sort, arranged, change_lines, row_lin
 use crate::slot::Slot;
 use crate::work_detail::{self, WorkDetail};
 use crate::work_graph::{self, WorkGraph};
+use crate::work_groups::{self, GroupHead, Grouping};
 use crate::work_picks::{self, Picks};
 use crate::work_start::{PickKey, Starts};
 use crate::work_table::{self, DEFAULT_SORT, WorkLine, WorkTable};
@@ -104,8 +104,8 @@ pub struct WorklistPane {
     wants_refresh: bool,
     open: Option<Goto>,
     bound: Bound,
-    by_epic: bool,
-    folded: BTreeSet<String>,
+    grouping: Grouping,
+    folded: BTreeSet<(Grouping, String)>,
     reopen: Option<(String, usize)>,
     needs_you: BTreeSet<String>,
     starts: Starts,
@@ -149,7 +149,7 @@ impl Default for WorklistPane {
             wants_refresh: false,
             open: None,
             bound: Bound::default(),
-            by_epic: false,
+            grouping: Grouping::default(),
             folded: BTreeSet::new(),
             reopen: None,
             needs_you: BTreeSet::new(),
@@ -467,7 +467,7 @@ impl WorklistPane {
         self.graph_view.ask_reveal();
     }
 
-    fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<EpicHead>) {
+    fn arranged<'model>(&self, list: &'model Worklist) -> (Vec<Row<'model>>, Vec<GroupHead>) {
         let mut rows = ticket_rows(list, &self.query, &self.chips, &self.needs_you);
         if self.hides_blocked() {
             rows.retain(|row| !blocked(row.work));
@@ -479,11 +479,11 @@ impl WorklistPane {
                 epic_graph::epic_of(row.work).is_some_and(|key| drawn.contains(&key))
             });
         }
-        if !self.by_epic || self.graph_on() {
+        if self.graph_on() {
             return (rows, Vec::new());
         }
 
-        epics::grouped(list, rows, &self.folded, &self.needs_you)
+        work_groups::grouped(list, rows, self.grouping, &self.folded, &self.needs_you)
     }
 
     /// The graph draws what blocks what, and the Blocked chip asks for them.
@@ -517,13 +517,13 @@ impl WorklistPane {
     }
 
     #[must_use]
-    pub const fn by_epic(&self) -> bool {
-        self.by_epic
+    pub const fn grouping(&self) -> Grouping {
+        self.grouping
     }
 
-    pub fn set_by_epic(&mut self, by_epic: bool) {
+    pub fn set_grouping(&mut self, grouping: Grouping) {
         let kept = self.selected_key();
-        self.by_epic = by_epic;
+        self.grouping = grouping;
         self.reselect(kept.as_deref());
     }
 
@@ -671,20 +671,20 @@ impl WorklistPane {
         true
     }
 
-    pub fn fold(&mut self, epic: &str) {
+    pub fn fold(&mut self, group: &str) {
         let kept = self.selected_key();
-        if !self.folded.remove(epic) {
-            self.folded.insert(epic.to_owned());
+        let entry = (self.grouping, group.to_owned());
+        if !self.folded.remove(&entry) {
+            self.folded.insert(entry);
         }
         self.reselect(kept.as_deref());
     }
 
-    fn epic_keys(&mut self, name: &str) -> bool {
+    fn group_keys(&mut self, name: &str) -> bool {
         match name {
-            "e" => self.set_by_epic(!self.by_epic),
-            "z" if self.by_epic => self.fold_selected(),
-            "Z" if self.by_epic => self.fold_all(),
-            "z" | "Z" => {}
+            "e" => self.set_grouping(self.grouping.next()),
+            "z" => self.fold_selected(),
+            "Z" => self.fold_all(),
             _other => return false,
         }
 
@@ -692,50 +692,47 @@ impl WorklistPane {
     }
 
     fn fold_selected(&mut self) {
-        if let Some((epic, at)) = self.reopen.take()
+        if let Some((group, at)) = self.reopen.take()
             && at == self.cursor
-            && self.folded.contains(&epic)
+            && self.folded.remove(&(self.grouping, group.clone()))
         {
-            self.folded.remove(&epic);
-            self.select_epic(&epic);
+            self.select_group(&group);
             return;
         }
-        let epic = self.slot.model().and_then(|list| {
+        let group = self.slot.model().and_then(|list| {
             let shown = self.shown(list);
             let row = shown.get(self.cursor)?;
 
-            Some(epics::epic_key(row.work).to_owned())
+            self.grouping.key(row.work).map(Cow::into_owned)
         });
-        if let Some(epic) = epic {
-            self.fold(&epic);
-            self.select_epic(&epic);
-            self.reopen = Some((epic, self.cursor));
+        if let Some(group) = group {
+            self.fold(&group);
+            self.select_group(&group);
+            self.reopen = Some((group, self.cursor));
         }
     }
 
-    fn select_epic(&mut self, epic: &str) {
+    fn select_group(&mut self, group: &str) {
         let Some(list) = self.slot.model() else {
             return;
         };
         let (rows, heads) = self.arranged(list);
         let start = heads
             .iter()
-            .find(|head| head.key == epic)
+            .find(|head| head.key == group)
             .map_or(self.cursor, |head| head.before);
         self.cursor = start.min(rows.len().saturating_sub(1));
     }
 
     fn fold_all(&mut self) {
         let kept = self.selected_key();
-        if self.folded.is_empty() {
-            self.folded = self.slot.model().map_or_default(|list| {
-                list.rows
-                    .iter()
-                    .map(|work| epics::epic_key(work).to_owned())
-                    .collect()
-            });
-        } else {
-            self.folded.clear();
+        let grouping = self.grouping;
+        if self.folded.iter().any(|(of, _)| *of == grouping) {
+            self.folded.retain(|(of, _)| *of != grouping);
+        } else if let Some(list) = self.slot.model() {
+            let keys = list.rows.iter().filter_map(|work| grouping.key(work));
+            self.folded
+                .extend(keys.map(|key| (grouping, key.into_owned())));
         }
         self.reselect(kept.as_deref());
     }
@@ -754,7 +751,7 @@ impl WorklistPane {
             self.toggle(chip);
         } else if name == "/" {
             self.wants_filter = true;
-        } else if self.graph_keys(name) || self.epic_keys(name) || self.panel_keys(name) {
+        } else if self.graph_keys(name) || self.group_keys(name) || self.panel_keys(name) {
         } else if name == "x" {
             self.call = self.silence_call();
         } else if name == "n" {
@@ -1409,7 +1406,8 @@ mod tests {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(&by_epic_model()));
         pane.set_needs_you(BTreeSet::from(["u4".to_owned()]));
-        press(&mut pane, &["e", "k", "k", "k"]);
+        pane.set_grouping(Grouping::Epic);
+        press(&mut pane, &["k", "k", "k"]);
 
         pane
     }
@@ -1458,11 +1456,57 @@ mod tests {
         assert_eq!(shown, expected);
     }
 
+    fn by_repo_pane() -> WorklistPane {
+        let row = |id: &str, repos: &[&str]| {
+            json!({
+                "repo": repos[0], "repos": repos, "id": id, "title": id, "url": format!("u{id}"),
+                "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "",
+            })
+        };
+        let rows = [
+            row("1", &["web"]),
+            row("2", &["api"]),
+            row("3", &["web", "api"]),
+            row("4", &["web"]),
+        ];
+        let body = json!({"at": 0, "rows": rows, "notes": []}).to_string();
+        let mut pane = WorklistPane::new();
+        pane.refresh(&served(&body));
+
+        pane
+    }
+
+    #[rstest]
+    #[case::by_default(&[], &["▾ web  2 tickets, 0 need you", "1", "4", "▾ api  1 ticket, 0 need you", "2", "▾ api, web  1 ticket, 0 need you", "3"])]
+    #[case::fold_selected(&["z"], &["▸ web  2 tickets, 0 need you", "▾ api  1 ticket, 0 need you", "2", "▾ api, web  1 ticket, 0 need you", "3"])]
+    #[case::next_up(&["e"], &["1", "2", "3", "4"])]
+    #[case::folds_are_per_grouping(&["z", "e", "e", "e"], &["▸ web  2 tickets, 0 need you", "▾ api  1 ticket, 0 need you", "2", "▾ api, web  1 ticket, 0 need you", "3"])]
+    fn tickets_are_listed_once_under_their_repos(#[case] keys: &[&str], #[case] expected: &[&str]) {
+        let mut pane = by_repo_pane();
+
+        press(&mut pane, keys);
+
+        let shown: Vec<_> = texts(&pane.lines())
+            .into_iter()
+            .map(|line| {
+                if line.starts_with(['▾', '▸']) {
+                    line
+                } else {
+                    line.split_whitespace()
+                        .nth(2)
+                        .unwrap_or_default()
+                        .to_owned()
+                }
+            })
+            .collect();
+        assert_eq!(shown, expected);
+    }
+
     #[test]
     fn the_graph_shows_the_tables_tickets_ungrouped_and_keeps_the_selection() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(&by_epic_model()));
-        press(&mut pane, &["e"]);
+        pane.set_grouping(Grouping::Epic);
         let picked = pane.selected_key();
 
         press(&mut pane, &["v", "z"]);
@@ -1500,6 +1544,7 @@ mod tests {
     fn switching_to_epics_keeps_the_selected_ticket() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(&by_epic_model()));
+        pane.set_grouping(Grouping::Flat);
         press(&mut pane, &["e"]);
 
         assert_eq!(pane.cursor(), 3);
@@ -1519,6 +1564,7 @@ mod tests {
         assert_eq!(texts(&pane.lines()), ["Loading tickets…"]);
 
         assert!(pane.refresh(&served(WORKLIST)));
+        pane.set_grouping(Grouping::Flat);
         press(&mut pane, &["j", "j", "j"]);
 
         assert_eq!(
@@ -2060,6 +2106,7 @@ mod tests {
     fn a_silenced_ticket_is_marked_and_muted() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(RANKED));
+        pane.set_grouping(Grouping::Flat);
         pane.set_show_blocked(true);
 
         let marked: Vec<bool> = pane
@@ -2084,6 +2131,7 @@ mod tests {
     fn a_refused_toggle_shows_until_one_goes_through() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(WORKLIST));
+        pane.set_grouping(Grouping::Flat);
 
         pane.posted(Err("no obd socket".to_owned()));
         assert_eq!(texts(&pane.lines())[0], "! no obd socket");
@@ -2099,6 +2147,7 @@ mod tests {
     fn the_sort_key_reorders_by_ticket_and_the_cursor_follows_its_ticket() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(WORKLIST));
+        pane.set_grouping(Grouping::Flat);
 
         press(&mut pane, &["s", "s", "s"]);
 
