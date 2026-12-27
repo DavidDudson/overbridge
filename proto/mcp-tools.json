@@ -2777,7 +2777,7 @@
       "flags": [
         {
           "name": "by",
-          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity",
+          "description": "Grouping: repo, commands, total, type, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, asks, flaky, cache, blocked, hooks, jobs, gh, calls, context, capacity",
           "type": "string",
           "example": "commands"
         },

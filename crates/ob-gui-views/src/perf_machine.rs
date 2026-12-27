@@ -1,5 +1,5 @@
-use ob_gui_api::Resource;
 use ob_gui_api::metrics::{size, text};
+use ob_gui_api::{Resource, Token};
 use ob_proto::gui::Figure;
 use ob_proto::gui::perf::{Perf, PerfGraph, PerfMachine, PerfStat, PerfThresholdKind};
 
@@ -14,6 +14,15 @@ pub struct Level {
     pub label_top: f32,
 }
 
+/// One group's share of one bucket, as fractions of the plot's height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bar {
+    pub at: usize,
+    pub from: f32,
+    pub to: f32,
+    pub token: Token,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Graph {
     pub name: &'static str,
@@ -26,6 +35,9 @@ pub struct Graph {
     pub top: String,
     pub levels: Vec<Level>,
     pub runs: Vec<Vec<(f32, f32)>>,
+    /// Draws stacked bars in place of lines, even when every bar is zero.
+    pub split: bool,
+    pub bars: Vec<Bar>,
 }
 
 pub(crate) type Hovered = Option<(usize, usize)>;
@@ -167,6 +179,8 @@ fn drawn(found: &PerfMachine, now: i64, picked: Option<usize>, plot: Plot<'_>) -
                 .collect(),
         ),
         runs: runs(series, top),
+        split: false,
+        bars: Vec::new(),
     }
 }
 

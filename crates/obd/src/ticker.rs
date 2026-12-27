@@ -18,11 +18,12 @@ use crate::reclaim_run::{self, Taken};
 use crate::{priority_run, reap_run, usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
-pub const SUPPORTED: [pass::Name; 5] = [
+pub const SUPPORTED: [pass::Name; 6] = [
     pass::Name::Usage,
     pass::Name::Reap,
     pass::Name::Reclaim,
     pass::Name::Priority,
+    pass::Name::Tracker,
     pass::Name::Export,
 ];
 
@@ -155,6 +156,10 @@ impl SystemDeps {
                     self.core.machine().keep_pressure(pressure);
                 }
             }),
+            (pass::Name::Tracker, _) => {
+                crate::tracker_run::start(&self.root, &self.rt, &self.core);
+                Ok(())
+            }
             (pass::Name::Reap, Some(procs)) => {
                 reap_run::run(&self.root, &self.meta, &self.rt, procs)
             }

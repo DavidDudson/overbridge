@@ -9,6 +9,7 @@ targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-app
 unmaintained = "all"
 yanked = "deny"
 ignore = [
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5: pulled in by GPUI's Linux portal and accessibility stack; no patched 5.x release" },
   { id = "RUSTSEC-2024-0436", reason = "paste: a proc-macro gpui-component still depends on; unmaintained, no vulnerability" },
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser: GPUI's font stack (cosmic-text) has no maintained alternative yet" },
   { id = "RUSTSEC-2026-0370", reason = "zvariant: pulled in by GPUI's Linux portal and accessibility stack (zbus)" },

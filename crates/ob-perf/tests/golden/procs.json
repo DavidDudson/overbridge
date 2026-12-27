@@ -240,7 +240,7 @@
     "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree on                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -484,7 +484,7 @@
     "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree on                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -803,7 +803,7 @@
     "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree on                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1167,7 +1167,7 @@
     "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree off                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -1718,7 +1718,7 @@
     "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                         \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                    \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S…\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t …\u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2061,7 +2061,7 @@
     "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree off                                 \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   },
@@ -2305,7 +2305,7 @@
     "\u001b[38;5;245m│\u001b[0m total   12 processes   cpu 245%   mem 4.1G                                                                 \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m│\u001b[0m                                                                                                            \u001b[38;5;245m│\u001b[0m",
-    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   </> column   ␣ expand   v view   s sort   S asc/desc   r refresh   q quit   t tree …\u001b[0m \u001b[38;5;245m│\u001b[0m",
+    "\u001b[38;5;245m│\u001b[0m \u001b[2mj/k move   g/G ends   ␣ expand   v view   r refresh   q quit   t tree on                                  \u001b[0m \u001b[38;5;245m│\u001b[0m",
     "\u001b[38;5;245m╰─\u001b[0m\u001b[33m 6 groups \u001b[0m\u001b[38;5;245m─────────────────────────────────────────────────────────────────────────────────────────────────╯\u001b[0m"
    ]
   }

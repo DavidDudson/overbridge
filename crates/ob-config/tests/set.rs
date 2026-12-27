@@ -25,6 +25,11 @@ fn problem(key: &str) -> Option<String> {
 #[case("guard.read-paths")]
 #[case("github-orgs")]
 #[case("version")]
+#[case("stack.style")]
+#[case("stack.thresholds.max-lines")]
+#[case("repos.web.stack.max-depth")]
+#[case("owners.DavidDudson.stack.style")]
+#[case("mux.hidden-poll")]
 fn the_schema_knows(#[case] key: &str) {
     assert_eq!(problem(key), None);
 }
@@ -45,6 +50,8 @@ fn the_schema_refuses(#[case] key: &str, #[case] want: &str) {
 
 #[rstest]
 #[case("x-acme.squad", "unknown key 'x-acme'")]
+#[case("defaults.stack.style", "unknown key 'stack' under defaults")]
+#[case("repos.web.mux", "unknown key 'mux' under repos.web")]
 #[case("guard.allow", "unknown key 'allow' under guard")]
 fn the_schema_refuses_with_a_prefix(#[case] key: &str, #[case] prefix: &str) {
     assert!(problem(key).is_some_and(|text| text.starts_with(prefix)));

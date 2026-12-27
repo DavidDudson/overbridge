@@ -12,7 +12,6 @@ mod findings;
 mod fmt;
 mod frame;
 pub mod gui;
-mod hooks;
 mod human;
 mod machine;
 mod marks;
@@ -50,10 +49,6 @@ pub use findings::{
     FindingsTotals, list_findings, render_findings,
 };
 pub use frame::{ListCursor, VIEW_CHROME, ViewFrame};
-pub use hooks::{
-    HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, HookExtras, HookOffender, HookRow, list_hooks,
-    render_hooks,
-};
 pub use human::{
     HUMAN_COLUMNS, HUMAN_DEFAULT, HUMAN_PRESETS, HumanInput, HumanScreen, HumanStats, list_human,
     render_human,
