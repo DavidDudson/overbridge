@@ -394,25 +394,6 @@
       ],
       "type": "object"
     },
-    "RecentTool": {
-      "description": "One tool call an agent made, newest first in a list.",
-      "properties": {
-        "label": {
-          "description": "The program and subcommand of a shell call, or the skill; absent for other tools.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "tool": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "tool"
-      ],
-      "type": "object"
-    },
     "RepoClaim": {
       "description": "One repo a workspace has claimed.",
       "properties": {
@@ -750,13 +731,6 @@
               "type": "null"
             }
           ]
-        },
-        "recentTools": {
-          "description": "The last few tool calls, newest first.",
-          "items": {
-            "$ref": "#/$defs/RecentTool"
-          },
-          "type": "array"
         },
         "removeError": {
           "description": "Why the last removal failed, until the next one begins.",

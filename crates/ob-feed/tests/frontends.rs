@@ -71,7 +71,7 @@ async fn the_gui_and_the_tui_see_the_same_changes() -> Res {
     tui.read(2).await?;
 
     let want = vec![
-        Update::Hello(1),
+        Update::Hello(2),
         Update::Reload,
         changed("top:w1"),
         changed("worklist"),
@@ -104,7 +104,7 @@ async fn a_frontend_that_reconnects_gets_only_what_it_missed() -> Res {
 
     assert_eq!(
         gui.take(),
-        [Update::Hello(1), changed("b"), changed("c")],
+        [Update::Hello(2), changed("b"), changed("c")],
         "a reconnect says hello again, then only the two it missed"
     );
     assert_eq!(tui.take(), [changed("b"), changed("c")]);
@@ -145,7 +145,7 @@ async fn a_frontend_dropped_for_being_slow_reloads_and_the_other_is_untouched() 
     gui.take();
     gui.connect(&hub);
     gui.read(2 + 2).await?;
-    assert_eq!(gui.take(), [Update::Hello(1), Update::Reload]);
+    assert_eq!(gui.take(), [Update::Hello(2), Update::Reload]);
 
     Ok(())
 }

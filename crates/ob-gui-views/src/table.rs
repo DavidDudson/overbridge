@@ -1,4 +1,4 @@
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Token, key_name};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Resource, Token, key_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -6,6 +6,18 @@ pub enum Kind {
     Number,
     /// A check's command, drawn after its icon; the cell's token is the icon's colour.
     Check,
+    /// A number of a machine resource, headed with its icon.
+    Resource(Resource),
+}
+
+impl Kind {
+    #[must_use]
+    pub const fn resource(self) -> Option<Resource> {
+        match self {
+            Self::Resource(resource) => Some(resource),
+            Self::Text | Self::Number | Self::Check => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,7 +99,7 @@ impl TableState {
         };
         let descending = match self.sort {
             Some(sort) if sort.column == column => !sort.descending,
-            _ => picked.kind == Kind::Number,
+            _ => matches!(picked.kind, Kind::Number | Kind::Resource(_)),
         };
         self.sort = Some(Sort { column, descending });
     }
@@ -259,6 +271,19 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn a_resource_column_sorts_largest_first_like_a_number() {
+        let columns = [Column {
+            title: "CPU",
+            kind: Kind::Resource(Resource::Cpu),
+        }];
+        let mut state = TableState::default();
+
+        state.sort_by(&columns, 0);
+
+        assert_eq!(state.sort().map(|sort| sort.descending), Some(true));
     }
 
     #[test]

@@ -626,7 +626,7 @@ fn mark_live(facts: &WorkspaceFacts) -> bool {
         .as_ref()
         .and_then(|mark| mark.get("heads"))
         .and_then(Value::as_object)
-        .filter(|named| !named.is_empty())
+        .filter(|named| !named.is_empty() || facts.repos.is_empty())
     else {
         return false;
     };
@@ -888,6 +888,21 @@ mod tests {
         };
 
         assert!(explain(&classify(&input)).contains("proposals: 2 waiting for review"));
+    }
+
+    #[rstest]
+    #[case::no_repo(Vec::new(), "w1: remove (agent-recommended)")]
+    #[case::repo_added(vec![repo(StackState::Alone, None)], "w1: keep (in-progress)")]
+    fn a_mark_with_no_heads_lasts_while_no_repo_is_held(
+        #[case] repos: Vec<RepoFacts>,
+        #[case] want: &str,
+    ) {
+        let input = WorkspaceFacts {
+            mark: Some(serde_json::json!({"reason": "filed", "at": "t", "heads": {}})),
+            ..facts(repos, true)
+        };
+
+        assert!(explain(&classify(&input)).starts_with(want));
     }
 
     #[rstest]

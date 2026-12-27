@@ -7,8 +7,8 @@ use ob_gui_api::{
 };
 use ob_gui_views::{header_job, step_list};
 use ob_proto::gui::{
-    MainCheckResult, MainCiState, Prs, RecentTool, RepoClaim, RowDecor, Sidebar, SidebarDecorator,
-    SidebarRow, Top,
+    MainCheckResult, MainCiState, Prs, RepoClaim, RowDecor, Sidebar, SidebarDecorator, SidebarRow,
+    Top,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -584,7 +584,6 @@ fn face(row: &SidebarRow) -> Face {
         inbox: row.inbox_unread.unwrap_or(0),
         task_tally: task_tally(row),
         tallies: tallies(row),
-        tools: row.recent_tools.iter().map(tool_line).collect(),
         hold: row.hold.as_ref().map(crate::hold::words),
     }
 }
@@ -608,20 +607,6 @@ fn task_tally(row: &SidebarRow) -> Option<TaskTally> {
         .saturating_add(counts.blocked);
 
     (total > 0).then_some(TaskTally { done, total })
-}
-
-/// A shell call by what it ran, any other by its name.
-fn tool_line(call: &RecentTool) -> String {
-    let verb = if call.tool == "Bash" {
-        "run".to_owned()
-    } else {
-        call.tool.to_lowercase()
-    };
-
-    match &call.label {
-        Some(label) => format!("{verb}  {label}"),
-        None => verb,
-    }
 }
 
 fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
@@ -866,7 +851,6 @@ mod tests {
                     acs_open: 1,
                     ..Tallies::default()
                 },
-                tools: vec!["run  cargo clippy".to_owned(), "edit".to_owned()],
                 hold: Some(HoldFace {
                     kind: HoldKind::Asleep,
                     label: "stopped, machine pressure".to_owned(),

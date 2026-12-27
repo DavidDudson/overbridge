@@ -5,8 +5,8 @@ use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
     Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, LimitRisk,
-    LimitWindow, MainCi, Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar,
-    SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
+    LimitWindow, MainCi, Priority, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator,
+    SidebarRow, StateCard, TopJob, UsageLimits,
 };
 use ob_state::{
     Finish, Flags, Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of,
@@ -240,9 +240,6 @@ pub struct Input {
     /// Unread events delivery gave up on, by workspace.
     #[serde(default)]
     pub stuck: BTreeMap<String, u64>,
-    /// The last few tool calls, newest first, by workspace.
-    #[serde(default)]
-    pub tools: BTreeMap<String, Vec<RecentTool>>,
     /// Only fresh readings.
     #[serde(default)]
     pub contexts: BTreeMap<String, Gauge>,
@@ -563,7 +560,6 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     remove_error: work.remove_error.clone().filter(|why| !why.is_empty()),
                     inbox_unread: input.inbox.get(ws).copied(),
                     inbox_stuck: input.stuck.get(ws).copied(),
-                    recent_tools: input.tools.get(ws).cloned().unwrap_or_default(),
                     repos: work
                         .repos
                         .iter()

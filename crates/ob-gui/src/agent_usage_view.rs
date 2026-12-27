@@ -17,6 +17,7 @@ use crate::fonts::Typeset as _;
 use crate::lucide::Lucide;
 use crate::overlays::surface;
 use crate::perf_machine::trace;
+use crate::resource_icon::{resource_icon, resource_label};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UsageInput {
@@ -29,14 +30,6 @@ pub(crate) enum UsageInput {
 }
 
 pub(crate) type OnUsage = Rc<dyn Fn(UsageInput, &mut Window, &mut App)>;
-
-const fn icon(measure: Measure) -> Lucide {
-    match measure {
-        Measure::Cpu => Lucide::Cpu,
-        Measure::Memory => Lucide::MemoryStick,
-        Measure::Procs => Lucide::Layers,
-    }
-}
 
 const fn token(heat: Heat) -> Token {
     match heat {
@@ -64,11 +57,15 @@ fn chip(found: &UsageChip, theme: &Theme) -> AnyElement {
         .gap(px(f32::from(space::S4)))
         .typeset(text::LABEL)
         .text_color(ink)
-        .child(
-            Icon::new(icon(found.measure))
-                .with_size(px(f32::from(size::ICON)))
-                .text_color(ink),
-        )
+        // a resource keeps its own colour; the figure carries the load level
+        .child(found.measure.resource().map_or_else(
+            || {
+                Icon::new(Lucide::Layers)
+                    .with_size(px(f32::from(size::ICON)))
+                    .text_color(ink)
+            },
+            |resource| resource_icon(resource, theme),
+        ))
         .child(found.text.clone())
         .into_any_element()
 }
@@ -90,9 +87,8 @@ fn graph(found: &UsageGraph, theme: &Theme) -> AnyElement {
                 .flex()
                 .justify_between()
                 .child(
-                    div()
-                        .text_color(paint(Token::InkBright))
-                        .child(name(found.measure)),
+                    resource_label(found.measure.resource(), name(found.measure), theme)
+                        .text_color(paint(Token::InkBright)),
                 )
                 .child(div().text_color(ink).child(found.text.clone())),
         )
