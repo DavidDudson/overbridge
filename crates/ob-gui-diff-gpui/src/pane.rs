@@ -1770,7 +1770,9 @@ impl DiffPane {
         self.keep_in_view();
         if effect == Effect::Follow {
             self.follow = !self.follow;
-            self.goto_latest();
+            if !self.writing() {
+                self.goto_latest();
+            }
         }
         if effect != Effect::None {
             self.effects.push(effect);

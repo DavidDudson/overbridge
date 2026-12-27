@@ -464,6 +464,9 @@ impl ReviewDiff {
     }
 
     pub(crate) fn toggle_full(&mut self) {
+        if self.writing() {
+            return;
+        }
         self.shown = if self.full() {
             Shown::Beside
         } else {
@@ -587,6 +590,9 @@ impl ReviewDiff {
     pub(crate) fn pick(&mut self, pick: Pick) -> Option<String> {
         if let Some(pane) = &mut self.pane {
             pane.pick(pick);
+        }
+        if !self.full() && self.pane.as_ref().is_some_and(DiffPane::writing) {
+            self.shown = Shown::Full;
         }
         self.take_copy()
     }
@@ -1096,9 +1102,11 @@ mod tests {
             }
             diff.key(&bare("j"));
         }
-        diff.key(&bare("r"));
+        diff.key(&shifted("d"));
+        diff.pick(Pick::Command(ob_gui_diff_gpui::Command::Reply));
         diff.write("o", Some("o"));
-        assert!(diff.writing(), "no reply was opened");
+        diff.toggle_full();
+        assert!(diff.writing(), "the picked reply left the full diff");
         let mut narrowed = one;
         narrowed.since = Some("ab12".to_owned());
 

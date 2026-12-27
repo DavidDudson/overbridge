@@ -4231,9 +4231,9 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let picker = cx.weak_entity();
-        let on_pick: OnPick = Rc::new(move |pick, _, cx| {
+        let on_pick: OnPick = Rc::new(move |pick, window, cx| {
             picker
-                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, cx))
+                .update(cx, |shell, cx| shell.pick_in_review_diff(pick, window, cx))
                 .unwrap_or_default();
         });
         let status = self.review_diff.status();
@@ -4308,10 +4308,16 @@ impl Shell {
         )
     }
 
-    fn pick_in_review_diff(&mut self, pick: Pick, cx: &mut Context<'_, Self>) {
+    fn pick_in_review_diff(
+        &mut self,
+        pick: Pick,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if let Some(text) = self.review_diff.pick(pick) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
+        self.ask_thread_write(window, cx);
         cx.notify();
     }
 
