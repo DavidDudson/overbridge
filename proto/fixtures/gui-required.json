@@ -129,7 +129,6 @@
   "QueuedCheck": ["check", "elapsedMs", "id", "repo", "running", "ws"],
   "Reapproval": ["commit", "dismissed"],
   "ReasonCount": ["n", "reason"],
-  "RecentTool": ["tool"],
   "RepoClaim": ["repo"],
   "RepoDiff": ["diff", "repo"],
   "RepoLocalWork": ["commits", "repo", "safe", "uncommitted", "untracked"],
