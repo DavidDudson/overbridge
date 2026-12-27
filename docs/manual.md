@@ -762,7 +762,7 @@ defaults:
 
 **CPU priority.** Every 20 seconds the server renices processes: interface 1, server 2, orchestrator 3, workspace agents by class (4, 8, 12, ... or the class's `nice`), their subprocesses agent + 2. `background: true` uses Darwin background on macOS. A raised class needs a restart (only root can lower nice). `overbridge priority` shows the last pass, `priority apply` runs one, `cpu-priority: false` stops them.
 
-**Queue view** (`@perf`, `v`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. Perf also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output), `t` for the threshold and `w` for the window (1h, 24h, 7d, all).
+**Queue view** (`@perf`, `v`): `j`/`k` select, `K`/`J` move a waiting check, `T` top, `B` bottom, `d` then `y` kill. Rows show `est` and `eta`. Perf also has check runs and bash, repl and tool call views, with `/` to filter problem rows (slow, failed, retried, large output, and on check runs one outcome), `t` for the threshold or outcome and `w` for the window (1h, 24h, 7d, all). A check run ends passed, failed, never ran (exit 75), timed out (124), stalled (137), killed, missing tool (127), reused or replayed; the pass rate counts only passed, failed, timed out, stalled and missing tool.
 
 ### Keys and defaults
 
@@ -1135,6 +1135,7 @@ Flags: `--ws`, `--hours`, `--tool bash|repl|poll|all`, `--slower-than`, `--large
 | --- | --- |
 | `total`, `repo`, `commands`, `calls`, `prs`, `skills` | time by total, repo check runs, command, call, PR and skill |
 | `queue`, `blocked`, `cache`, `capacity` | queue pressure, waits, Nx cache, workspace capacity |
+| `flaky` | commands that failed and passed on the same tree, and the time spent rerunning after a failure |
 | `patterns`, `output`, `retries`, `repl`, `chains`, `failures`, `scripts` | how agents used tools |
 | `usage`, `machine`, `jobs`, `hooks`, `gh`, `lsp`, `context` | resource, server and context cost |
 | `denials`, `errors`, `reviews`, `asks`, `gates` | refused calls, internal errors, reviews, questions asked, gates |

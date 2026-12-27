@@ -131,7 +131,11 @@ fn split<'a>(
 /// `since_ms` 0 means all of history, which starts at the first run queued.
 #[must_use]
 pub(crate) fn trends(found: &[RecentCheck], since_ms: i64, now_ms: i64) -> Trends {
-    let runs: Vec<Run<'_>> = found.iter().map(run_of).collect();
+    let runs: Vec<Run<'_>> = found
+        .iter()
+        .filter(|row| row.reuse.is_none())
+        .map(run_of)
+        .collect();
     let to = to_f64(now_ms);
     let from = if since_ms > 0 {
         to_f64(since_ms)

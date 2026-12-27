@@ -1728,6 +1728,8 @@ pub struct AppUsage {
     pub cpu_pct: Option<Figure>,
     pub memory_kb: u64,
     pub up_seconds: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_pct: Option<Figure>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

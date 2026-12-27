@@ -1,6 +1,6 @@
 //! `tests/fixtures/golden.json` is edited by hand, with its test.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ob_proc::model::{PROC_ENV_NAMES, ProcInfo};
 use ob_proc::parse;
@@ -133,6 +133,7 @@ fn usage_snapshots_match_ts() {
             known: &known,
             subagents: &subagents,
             previous: previous.as_ref(),
+            gpu: None,
             now: input["now"].as_f64().expect("now"),
         });
         assert_eq!(
@@ -142,6 +143,53 @@ fn usage_snapshots_match_ts() {
             case["name"]
         );
     }
+}
+
+#[test]
+fn a_process_gpu_share_counts_for_its_group_alone_and_none_without_a_reading() {
+    let fixture = fixture();
+    let input = &fixture["usage"][0]["input"];
+    let procs = procs_of(&input["procs"]);
+    let known = strings(&input["known"]);
+    let shares = |gpu: Option<&BTreeMap<u32, f64>>| {
+        usage::snapshot(&usage::Input {
+            procs: &procs,
+            root: input["root"].as_str().expect("root"),
+            server_pid: opt_pid(&input["serverPid"]),
+            live_host: opt_pid(&input["liveHost"]),
+            known: &known,
+            subagents: &|_| Vec::new(),
+            previous: None,
+            gpu,
+            now: 0.0,
+        })
+        .groups
+        .into_iter()
+        .map(|group| group.gpu_percent)
+        .collect::<Vec<_>>()
+    };
+    let first = shares(Some(&BTreeMap::new()));
+    let member = usage::snapshot(&usage::Input {
+        procs: &procs,
+        root: input["root"].as_str().expect("root"),
+        server_pid: opt_pid(&input["serverPid"]),
+        live_host: opt_pid(&input["liveHost"]),
+        known: &known,
+        subagents: &|_| Vec::new(),
+        previous: None,
+        gpu: None,
+        now: 0.0,
+    })
+    .groups[0]
+        .roots[0]
+        .pid;
+
+    let read = shares(Some(&BTreeMap::from([(member, 7.0)])));
+
+    assert_eq!(first, vec![Some(0.0); first.len()]);
+    assert_eq!(read[0], Some(7.0));
+    assert_eq!(read[1..], vec![Some(0.0); first.len() - 1]);
+    assert_eq!(shares(None), vec![None; first.len()]);
 }
 
 #[test]

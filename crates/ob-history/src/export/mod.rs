@@ -7,6 +7,9 @@
 use ob_table::Outcome;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
+use std::collections::HashSet;
+
+use crate::attempts;
 
 use crate::asked::Turns;
 use crate::num::{js_str, num, to_i64};
@@ -363,6 +366,10 @@ struct Joined<'a> {
     /// Queue depth, cap wait and gate wait, for a run that queued.
     wait: Option<(f64, Option<f64>, Option<f64>)>,
     turn_category: Option<&'a str>,
+    /// It came after a failed run of the same command.
+    rerun: bool,
+    /// Its command both failed and passed on its tree.
+    flaky: bool,
 }
 
 /// How the run was asked for, as far as it was recorded.
@@ -380,13 +387,21 @@ fn insert_how_run(extra: &mut Map<String, Value>, row: &Check, turn_category: Op
     }
 }
 
-fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) -> Value {
-    let Joined {
-        wait,
-        turn_category,
-    } = joined;
-    let status = ctrf_status(row);
-    let start = row.at - row.run_ms;
+fn insert_nx(extra: &mut Map<String, Value>, row: &Check) {
+    if let Some(nx) = &row.nx {
+        extra.insert("nx_hit".to_owned(), num(nx.hit));
+        extra.insert("nx_miss".to_owned(), num(nx.miss));
+        extra.insert("nx_replay".to_owned(), num(nx.replay));
+        if let Some(string) = nx.startup_ms {
+            extra.insert("nx_startup_ms".to_owned(), num(string));
+        }
+        if let Some(data) = nx.daemon {
+            extra.insert("nx_daemon".to_owned(), Value::Bool(data));
+        }
+    }
+}
+
+fn ctrf_extra(row: &Check, full: bool, joined: &Joined<'_>) -> Map<String, Value> {
     let mut extra = Map::new();
     extra.insert("cls".to_owned(), text(&row.cls));
     let command = if full {
@@ -400,8 +415,8 @@ fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) 
     extra.insert("outcome".to_owned(), text(outcome.name()));
     extra.insert("queue_ms".to_owned(), num(row.queued_ms));
     extra.insert("killed".to_owned(), Value::Bool(row.killed == Some(true)));
-    insert_how_run(&mut extra, row, turn_category);
-    if let Some((depth, cap, gate)) = wait {
+    insert_how_run(&mut extra, row, joined.turn_category);
+    if let Some((depth, cap, gate)) = joined.wait {
         extra.insert("queue_depth".to_owned(), num(depth));
         if let Some(ch) = cap {
             extra.insert("cap_wait_ms".to_owned(), num(ch));
@@ -416,17 +431,16 @@ fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) 
     if let Some(count) = row.failed_tests {
         extra.insert("failed_tests".to_owned(), num(f64::from(count)));
     }
-    if let Some(nx) = &row.nx {
-        extra.insert("nx_hit".to_owned(), num(nx.hit));
-        extra.insert("nx_miss".to_owned(), num(nx.miss));
-        extra.insert("nx_replay".to_owned(), num(nx.replay));
-        if let Some(string) = nx.startup_ms {
-            extra.insert("nx_startup_ms".to_owned(), num(string));
-        }
-        if let Some(data) = nx.daemon {
-            extra.insert("nx_daemon".to_owned(), Value::Bool(data));
-        }
+    insert_nx(&mut extra, row);
+    if joined.rerun {
+        extra.insert("rerun".to_owned(), Value::Bool(true));
     }
+    extra
+}
+
+fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) -> Value {
+    let status = ctrf_status(row);
+    let start = row.at - row.run_ms;
     envelope(&Report {
         ws,
         seed: format!("{ws}|check|{}|{}|{}", js_str(row.at), row.repo, row.command),
@@ -438,7 +452,8 @@ fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) 
         repo: &row.repo,
         duration: row.run_ms,
         queued: row.queued_ms,
-        extra,
+        extra: ctrf_extra(row, full, &joined),
+        flaky: joined.flaky,
     })
 }
 
@@ -480,6 +495,7 @@ fn reuse_report(ws: &str, row: &CheckReuse, now: f64, full: bool) -> Value {
         duration: 0.0,
         queued: 0.0,
         extra,
+        flaky: false,
     })
 }
 
@@ -496,6 +512,7 @@ struct Report<'a> {
     duration: f64,
     queued: f64,
     extra: Map<String, Value>,
+    flaky: bool,
 }
 
 fn envelope(report: &Report<'_>) -> Value {
@@ -509,6 +526,18 @@ fn envelope(report: &Report<'_>) -> Value {
         hours.get(16..20).unwrap_or_default(),
         hours.get(20..32).unwrap_or_default()
     );
+    let mut test = json!({
+        "name": report.name,
+        "status": status,
+        "duration": num(report.duration),
+        "suite": report.repo,
+        "extra": Value::Object(report.extra.clone()),
+    });
+    if report.flaky
+        && let Some(test) = test.as_object_mut()
+    {
+        test.insert("flaky".to_owned(), Value::Bool(true));
+    }
     json!({
         "reportFormat": "CTRF",
         "specVersion": "0.0.0",
@@ -527,13 +556,7 @@ fn envelope(report: &Report<'_>) -> Value {
                 "start": num(report.start),
                 "stop": num(report.stop),
             },
-            "tests": [{
-                "name": report.name,
-                "status": status,
-                "duration": num(report.duration),
-                "suite": report.repo,
-                "extra": Value::Object(report.extra.clone()),
-            }],
+            "tests": [test],
             "extra": {"workspace": report.ws, "repo": report.repo, "queue_ms": num(report.queued)},
         },
     })
@@ -909,22 +932,9 @@ fn same_time(left: f64, right: f64) -> bool {
     left.partial_cmp(&right) == Some(std::cmp::Ordering::Equal)
 }
 
-/// Every line of an export, manifest first. Pure.
-#[must_use]
-pub fn build(input: &Input<'_>) -> Vec<Value> {
-    let from = input.since.unwrap_or(0.0);
-    let prices = input.prices;
-    let windows: Vec<(&Workspace<'_>, Vec<&Record>)> = input
-        .workspaces
-        .iter()
-        .map(|ws| (ws, ws.all.iter().filter(|rc| rc.at() >= from).collect()))
-        .collect();
-
-    let mut lines = vec![manifest_line(input)];
-
-    // every workspace's runs share one queue, so depth and waits are read across all of them
+fn queue_runs<'a>(windows: &[(&Workspace<'a>, Vec<&'a Record>)]) -> Vec<Run<'a>> {
     let mut runs: Vec<Run<'_>> = Vec::new();
-    for (ws, records) in &windows {
+    for (ws, records) in windows {
         for rc in records {
             let Record::Check(ch) = rc else { continue };
             let run_start = ch.at - ch.run_ms;
@@ -941,6 +951,24 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
             });
         }
     }
+    runs
+}
+
+/// Every line of an export, manifest first. Pure.
+#[must_use]
+pub fn build(input: &Input<'_>) -> Vec<Value> {
+    let from = input.since.unwrap_or(0.0);
+    let prices = input.prices;
+    let windows: Vec<(&Workspace<'_>, Vec<&Record>)> = input
+        .workspaces
+        .iter()
+        .map(|ws| (ws, ws.all.iter().filter(|rc| rc.at() >= from).collect()))
+        .collect();
+
+    let mut lines = vec![manifest_line(input)];
+
+    // every workspace's runs share one queue, so depth and waits are read across all of them
+    let runs = queue_runs(&windows);
     let spans: Vec<Span<'_>> = runs
         .iter()
         .map(|rc| Span {
@@ -952,8 +980,20 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
         })
         .collect();
 
+    let flaky = attempts::flaky(
+        input
+            .workspaces
+            .iter()
+            .flat_map(|ws| attempts::runs(ws.all)),
+    );
+
     for (ws, records) in &windows {
         lines.extend(trace_lines(ws, records, prices));
+        let reruns: HashSet<*const Check> =
+            attempts::reruns(&attempts::runs(ws.all), attempts::command_key)
+                .into_iter()
+                .map(std::ptr::from_ref)
+                .collect();
         let turns = Turns::of(ws.all.iter());
         for rc in records {
             if let Record::CheckReuse(hit) = rc {
@@ -975,6 +1015,8 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
             let joined = Joined {
                 wait,
                 turn_category: (!turns.is_empty()).then(|| turns.category(ch)),
+                rerun: reruns.contains(&std::ptr::from_ref(&**ch)),
+                flaky: attempts::tree_key(ch).is_some_and(|key| flaky.contains(&key)),
             };
             lines.push(ctrf_report(
                 ws.ws,

@@ -265,6 +265,8 @@ pub struct Check {
     pub reason: Option<Box<str>>,
     #[serde(rename = "failedTests")]
     pub failed_tests: Option<u32>,
+    pub tree: Option<String>,
+    pub dir: Option<String>,
     pub mode: Option<String>,
     pub detached: Option<bool>,
 }
@@ -658,6 +660,7 @@ pub struct UsageSample {
     pub rss_kb: f64,
     pub cpu: f64,
     pub procs: f64,
+    pub gpu: Option<f64>,
 }
 
 /// `MachineSampleRecord`: the whole machine at one moment.
@@ -680,6 +683,7 @@ pub struct MachineSample {
     pub psi_cpu: Option<f64>,
     #[serde(rename = "psiIo")]
     pub psi_io: Option<f64>,
+    pub gpu: Option<f64>,
 }
 
 /// One usage-limit window as the statusline reported it.

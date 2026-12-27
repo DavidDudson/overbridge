@@ -1317,6 +1317,12 @@
             "null"
           ]
         },
+        "gpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "load1": {
           "type": [
             "number",
@@ -2412,6 +2418,12 @@
         "cpu": {
           "description": "CPU share over the last interval, percent of one core.",
           "type": "number"
+        },
+        "gpu": {
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "procs": {
           "format": "uint64",

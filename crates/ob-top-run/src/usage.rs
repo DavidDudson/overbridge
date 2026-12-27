@@ -21,6 +21,7 @@ struct Group {
     kind: Kind,
     cpu_percent: f64,
     rss_kb: f64,
+    gpu_percent: Option<f64>,
     procs: u64,
     subagents: usize,
 }
@@ -77,6 +78,7 @@ fn group_of(raw: &Value) -> Option<Group> {
         kind: kind_of(raw.get("kind")?.as_str()?)?,
         cpu_percent: number("cpuPercent")?,
         rss_kb: number("rssKb")?,
+        gpu_percent: number("gpuPercent"),
         procs: raw.get("procs")?.as_u64()?,
         subagents: subagents.len(),
     })
@@ -153,8 +155,12 @@ pub fn usage_title(usage: Option<&Usage>, ws: &str) -> String {
             many => format!(" \u{b7} {many} subagents"),
         };
 
+        let gpu = group.gpu_percent.map_or_else(String::new, |share| {
+            format!(" \u{b7} gpu {}", format_cpu(share))
+        });
+
         format!(
-            "cpu {} \u{b7} {} \u{b7} {} procs{subs}",
+            "cpu {} \u{b7} {}{gpu} \u{b7} {} procs{subs}",
             format_cpu(group.cpu_percent),
             format_kb(group.rss_kb),
             group.procs

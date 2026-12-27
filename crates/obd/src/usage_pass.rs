@@ -1,6 +1,6 @@
 //! The usage pass: sample every process into `<meta>/usage.json`; the series is `usage_record`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -47,6 +47,25 @@ pub fn server_pid(meta: &Path) -> Option<u32> {
         .filter(|item| *item > 0)
 }
 
+/// What a sample is read against.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Against<'a> {
+    pub previous: Option<&'a usage::Snapshot>,
+    /// GPU share by pid; none where it cannot be read.
+    pub gpu: Option<&'a BTreeMap<u32, f64>>,
+}
+
+impl<'a> Against<'a> {
+    /// For a sample nobody reads GPU figures from.
+    #[must_use]
+    pub const fn cpu(previous: Option<&'a usage::Snapshot>) -> Self {
+        Self {
+            previous,
+            gpu: None,
+        }
+    }
+}
+
 /// Sample `procs` now, measured against `previous` (CPU shares need an earlier sample to average over).
 #[must_use]
 pub fn sample(
@@ -54,7 +73,7 @@ pub fn sample(
     meta: &Path,
     procs: &[ProcInfo],
     now_ms: f64,
-    previous: Option<&usage::Snapshot>,
+    Against { previous, gpu }: Against<'_>,
 ) -> usage::Snapshot {
     let previous = previous.filter(|item| now_ms - item.at < COMPARABLE_MS);
     let root_text = root.to_string_lossy();
@@ -78,6 +97,7 @@ pub fn sample(
         known: &known,
         subagents: &subagents,
         previous,
+        gpu,
         now: now_ms,
     })
 }

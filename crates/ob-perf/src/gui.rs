@@ -489,6 +489,8 @@ fn usage(found: &UsageRow, now: i64) -> PerfUsage {
         last_mem_kb: Figure::from(found.last_mem_kb),
         last_cpu: Figure::from(found.last_cpu),
         last_procs: found.last_procs,
+        gpu: found.gpu.map(stat),
+        last_gpu: found.last_gpu.map(Figure::from),
         marks: PerfMarks::default(),
     };
 
@@ -541,6 +543,9 @@ fn machine(found: &MachineView) -> PerfMachine {
         mem: series(&found.mem),
         load: series(&found.load),
         stall: series(&found.stall),
+        gpu_stat: stats.gpu.map(stat),
+        last_gpu: stats.last.gpu.map(Figure::from),
+        gpu: series(&found.gpu),
         from: opt(found.from),
         to: opt(found.to),
         thresholds: Vec::new(),
@@ -645,6 +650,7 @@ fn process(found: &ProcNode) -> PerfProc {
         cpu_pct: Figure::from(found.cpu_percent),
         rss_kb: Figure::from(found.rss_kb),
         elapsed_seconds: Figure::from(found.elapsed_seconds),
+        gpu_pct: found.gpu_percent.map(Figure::from),
         children: by_cpu(&found.children).into_iter().map(process).collect(),
     }
 }
@@ -658,6 +664,7 @@ fn group(found: &UsageGroup) -> PerfProcGroup {
         procs: found.procs,
         cpu_pct: Figure::from(found.cpu_percent),
         rss_kb: Figure::from(found.rss_kb),
+        gpu_pct: found.gpu_percent.map(Figure::from),
         roots: all(&found.roots, process),
         subagents: all(&found.subagents, |agent| PerfSubagent {
             id: agent.id.clone(),

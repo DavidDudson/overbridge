@@ -3,9 +3,8 @@
 use std::collections::BTreeMap;
 
 use ob_checkq::estimate::{format_duration, format_elapsed};
-use ob_checkq::watch::{Outcome, outcome_of};
-use ob_proto::history::{CheckRecord, FailReason};
-use ob_table::{Cell, Column, Kind, mark_cell, sort_title};
+use ob_proto::history::{CheckRecord, CheckReuseRecord, FailReason, ReuseOutcome};
+use ob_table::{Cell, Column, Kind, Outcome, mark_cell, pass_pct, sort_title};
 use ob_termtext::{
     Color, box_bottom, box_row, box_top, cell, colorize, dim, fit, inverse, strip_control,
 };
@@ -43,6 +42,59 @@ pub struct RecentCheck {
     /// Its place in the context, when its turn's transcript was read.
     #[serde(default)]
     pub ctx: Option<ContextCall>,
+    /// How a store answered the call, for a row that ran nothing; `record` then has no times.
+    #[serde(default)]
+    pub reuse: Option<ReuseOutcome>,
+}
+
+impl RecentCheck {
+    /// The row of a check answered from the pass or failure store.
+    #[must_use]
+    pub fn reused(ws: &str, record: CheckReuseRecord) -> Self {
+        let replayed = record.outcome == ReuseOutcome::Replayed;
+
+        Self {
+            ws: ws.to_owned(),
+            ctx: None,
+            reuse: Some(record.outcome),
+            record: CheckRecord {
+                at: record.at,
+                repo: record.repo,
+                command: record.command,
+                full: record.full,
+                group: record.group,
+                cls: record.cls,
+                queued_ms: 0.into(),
+                waits_ms: None,
+                head_ms: None,
+                heavy: None,
+                run_ms: 0.into(),
+                exit: i64::from(replayed),
+                killed: None,
+                limit_s: None,
+                nx: None,
+                peak_bytes: None,
+                cpu_ms: None,
+                reason: None,
+                failed_tests: None,
+                tree: None,
+                dir: None,
+                tool: None,
+                targets: None,
+                counts: None,
+                extra: serde_json::Map::new(),
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn outcome(&self) -> Outcome {
+        match self.reuse {
+            Some(ReuseOutcome::Replayed) => Outcome::Replayed,
+            Some(ReuseOutcome::Reused) => Outcome::Reused,
+            None => Outcome::of(self.record.exit, self.record.killed == Some(true)),
+        }
+    }
 }
 
 /// Stable across re-reads, so the cursor can stay on the run.
@@ -51,25 +103,17 @@ pub fn recent_key(row: &RecentCheck) -> String {
     format!("{}@{}", row.ws, row.record.at)
 }
 
-pub(crate) fn outcome(record: &CheckRecord) -> Outcome {
-    outcome_of(
-        i32::try_from(record.exit).unwrap_or(i32::MAX),
-        record.killed == Some(true),
-    )
-}
-
-pub(crate) fn passed(record: &CheckRecord) -> bool {
-    outcome(record) == Outcome::Passed
-}
-
-fn outcome_text(record: &CheckRecord) -> String {
-    match outcome(record) {
+fn outcome_text(row: &RecentCheck) -> String {
+    match row.outcome() {
         Outcome::Passed => "✓ ok".to_owned(),
-        Outcome::Failed => failed_text(record),
+        Outcome::Failed => failed_text(&row.record),
         Outcome::TimedOut => "⏱ timeout".to_owned(),
         Outcome::Stalled => "⏸ stalled".to_owned(),
-        Outcome::GaveUp => "⧗ gave up".to_owned(),
+        Outcome::NeverRan => "⧗ gave up".to_owned(),
         Outcome::Killed => "■ killed".to_owned(),
+        Outcome::MissingTool => "✗ no tool".to_owned(),
+        Outcome::Reused => "↺ reused".to_owned(),
+        Outcome::Replayed => "↺ replayed".to_owned(),
     }
 }
 
@@ -99,12 +143,19 @@ fn failed_text(record: &CheckRecord) -> String {
     }
 }
 
+const fn failed_run(outcome: Outcome) -> bool {
+    matches!(
+        outcome,
+        Outcome::Failed | Outcome::MissingTool | Outcome::Replayed
+    )
+}
+
 /// ` (2 test, 1 unknown, 1 stopped)` over the runs that did not pass, or nothing when no failed run
 /// has a known reason.
 fn reason_counts(rows: &[RecentCheck]) -> String {
     let words: Vec<Option<&str>> = rows
         .iter()
-        .filter(|row| outcome(&row.record) == Outcome::Failed)
+        .filter(|row| failed_run(row.outcome()))
         .map(|row| reason_word(row.record.reason.as_ref()))
         .collect();
 
@@ -121,7 +172,7 @@ fn reason_counts(rows: &[RecentCheck]) -> String {
     }
     let stopped = rows
         .iter()
-        .filter(|row| !matches!(outcome(&row.record), Outcome::Passed | Outcome::Failed))
+        .filter(|row| row.outcome().not_ok() && !failed_run(row.outcome()))
         .count();
     let parts: Vec<String> = counts
         .into_iter()
@@ -132,12 +183,16 @@ fn reason_counts(rows: &[RecentCheck]) -> String {
     format!(" ({})", parts.join(", "))
 }
 
-fn outcome_color(record: &CheckRecord) -> Color {
-    match outcome(record) {
+fn outcome_color(row: &RecentCheck) -> Color {
+    match row.outcome() {
         Outcome::Passed => Color::Green,
-        Outcome::Failed | Outcome::TimedOut | Outcome::Stalled => Color::Red,
-        Outcome::GaveUp => Color::Yellow,
-        Outcome::Killed => Color::Grey,
+        Outcome::Failed
+        | Outcome::TimedOut
+        | Outcome::Stalled
+        | Outcome::MissingTool
+        | Outcome::Replayed => Color::Red,
+        Outcome::NeverRan => Color::Yellow,
+        Outcome::Killed | Outcome::Reused => Color::Grey,
     }
 }
 
@@ -194,7 +249,7 @@ pub fn recent_columns() -> [Column<RecentCheck>; 8] {
             label: "result",
             kind: Kind::Text,
             starts_asc: false,
-            value: |row| Some(Cell::Text(outcome_text(&row.record))),
+            value: |row| Some(Cell::Text(outcome_text(row))),
         },
         Column {
             id: "wait",
@@ -239,7 +294,7 @@ pub(crate) fn recent_cells(row: &RecentCheck, now: i64) -> [String; 8] {
         format!("{} ago", since(now, record.at)),
         strip_control(&row.ws),
         strip_control(&record.repo),
-        outcome_text(record),
+        outcome_text(row),
         format_duration(millis(&record.queued_ms)),
         if run == 0 {
             "-".to_owned()
@@ -270,15 +325,14 @@ fn row_text(row: &RecentCheck, now: i64) -> String {
 /// The bottom border's totals.
 #[must_use]
 pub fn recent_totals(rows: &[RecentCheck]) -> String {
-    let failed = rows
-        .iter()
-        .filter(|row| outcome(&row.record) != Outcome::Passed)
-        .count();
+    let failed = rows.iter().filter(|row| row.outcome().not_ok()).count();
+    let rate = pass_pct(rows.iter().map(RecentCheck::outcome))
+        .map_or_else(String::new, |pct| format!(" · {pct}% passed"));
     let run: u64 = rows.iter().map(|row| millis(&row.record.run_ms)).sum();
     let queued: u64 = rows.iter().map(|row| millis(&row.record.queued_ms)).sum();
 
     format!(
-        "{} runs · {failed} not ok{} · ran {} · waited {}",
+        "{} runs{rate} · {failed} not ok{} · ran {} · waited {}",
         rows.len(),
         reason_counts(rows),
         format_duration(run),
@@ -317,7 +371,7 @@ pub fn render_recent(rows: &[RecentCheck], view: &ChecksView<'_>) -> Vec<String>
             box_row(&if view.offset.saturating_add(at) == view.selected {
                 inverse(&text)
             } else {
-                colorize(&text, outcome_color(&row.record))
+                colorize(&text, outcome_color(row))
             })
         })
         .collect();
@@ -368,6 +422,7 @@ pub fn render_recent(rows: &[RecentCheck], view: &ChecksView<'_>) -> Vec<String>
 
 #[cfg(test)]
 mod tests {
+    use ob_table::Outcome;
     use pretty_assertions::assert_eq;
     use serde_json::{Value, json};
 
@@ -393,10 +448,7 @@ mod tests {
             run(6, 124, &json!({})),
             run(7, 101, &json!({"reason": "test", "failedTests": 10000})),
         ];
-        let results: Vec<String> = rows
-            .iter()
-            .map(|row| super::outcome_text(&row.record))
-            .collect();
+        let results: Vec<String> = rows.iter().map(super::outcome_text).collect();
 
         assert_eq!(
             results,
@@ -412,7 +464,31 @@ mod tests {
         );
         assert_eq!(
             recent_totals(&rows),
-            "7 runs · 6 not ok (1 compile, 2 test, 2 unknown, 1 stopped) · ran 7s · waited 0s"
+            "7 runs · 14% passed · 6 not ok (1 compile, 2 test, 2 unknown, 1 stopped) · ran 7s · waited 0s"
         );
+    }
+
+    #[test]
+    fn a_reused_result_is_listed_but_leaves_the_pass_rate_alone() -> serde_json::Result<()> {
+        let rows = ["reused", "replayed"]
+            .into_iter()
+            .map(|outcome| {
+                serde_json::from_value(json!({
+                    "at": 5, "repo": "web", "command": "c", "cls": "test", "outcome": outcome,
+                }))
+                .map(|hit| RecentCheck::reused("a", hit))
+            })
+            .collect::<serde_json::Result<Vec<_>>>()?;
+
+        assert_eq!(
+            rows.iter().map(RecentCheck::outcome).collect::<Vec<_>>(),
+            [Outcome::Reused, Outcome::Replayed]
+        );
+        assert_eq!(
+            recent_totals(&rows),
+            "2 runs · 1 not ok · ran 0s · waited 0s"
+        );
+
+        Ok(())
     }
 }

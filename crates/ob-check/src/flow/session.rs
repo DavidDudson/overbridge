@@ -16,8 +16,8 @@ use crate::reason;
 use ob_checkq::cgroup::Usage;
 use ob_checkq::run::Compiles;
 use ob_checkq::sccache;
-use ob_checkq::watch::{Outcome as Verdict, outcome_of};
 use ob_proto::history::{CheckCounts, NxStats};
+use ob_table::Outcome as Verdict;
 use ob_turn::snapshot::{Options, worktree_tree};
 use std::cell::OnceCell;
 
@@ -477,7 +477,11 @@ impl Session<'_, '_> {
         }
         // rustc ran in the server, so the scope's figures would understate the next run's peak
         let usage = usage.filter(|_| spec.compiles == Compiles::InGroup);
-        let failure = (outcome_of(code, false) == Verdict::Failed).then(|| {
+        let failure = matches!(
+            Verdict::of(i64::from(code), false),
+            Verdict::Failed | Verdict::MissingTool
+        )
+        .then(|| {
             let seen = output.as_deref().filter(|text| !text.is_empty());
 
             let text = reason::with_stdout(self.ctx.stdout_file, seen.unwrap_or(&tail));
