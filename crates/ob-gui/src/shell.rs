@@ -3832,6 +3832,7 @@ impl Shell {
         });
         let status = self.review_diff.status();
         let scope = self.review_diff.scope();
+        let beside = !self.review_diff.full();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let Some(pane) = self.review_diff.pane() else {
@@ -3846,6 +3847,7 @@ impl Shell {
                 .saturating_sub(u32::from(size::TITLE_BAR))
                 .saturating_sub(u32::from(size::PANE_HEADER)),
         });
+        pane.fit_mode(beside);
         let count = read_label(
             pane.state().files().len(),
             pane.hidden().0,
@@ -4560,6 +4562,11 @@ impl Shell {
         if let Some(pane) = self.diffs.get(workspace) {
             pane.pick(pick);
         }
+        // The wheel reads; only a click takes the keyboard.
+        if matches!(pick, Pick::Wheel(_) | Pick::ColumnWheel(_)) {
+            cx.notify();
+            return;
+        }
         self.run_diff_effects(workspace, cx);
         self.focus_top(false);
         self.focus_turns(false);
@@ -4613,7 +4620,7 @@ impl Shell {
     }
 
     fn diff_area(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let (header, body) = self.diff_parts(workspace, cx)?;
+        let (header, body) = self.diff_parts(workspace, true, cx)?;
         Some(
             div()
                 .size_full()
@@ -4627,7 +4634,7 @@ impl Shell {
 
     fn full_diff_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let workspace = self.full_diff()?.to_owned();
-        let (header, body) = self.diff_parts(&workspace, cx)?;
+        let (header, body) = self.diff_parts(&workspace, false, cx)?;
         let picker = cx.weak_entity();
         let diff_of = workspace.clone();
         let on_pick: OnPick = Rc::new(move |pick, window, cx| {
@@ -4672,8 +4679,14 @@ impl Shell {
         ))
     }
 
-    fn diff_parts(&mut self, workspace: &str, cx: &Context<'_, Self>) -> Option<(Div, AnyElement)> {
+    fn diff_parts(
+        &mut self,
+        workspace: &str,
+        narrow: bool,
+        cx: &Context<'_, Self>,
+    ) -> Option<(Div, AnyElement)> {
         let pane = self.diffs.get(workspace)?;
+        pane.fit_mode(narrow);
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())

@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::ops::{Range, RangeInclusive};
 
-use ob_diff::{FileDiff, LineKind};
+use ob_diff::{FileDiff, FileStatus, Hunk, LineKind};
 use ob_diffview::{Extras, Folds, HunkId, Layout, Mode, Row, Shown, line_of};
 use ob_proto::gui::{ItemNote, ItemStatus};
 
@@ -15,9 +15,9 @@ use crate::focus::{
     FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
 };
 use crate::fold::{Own, pad, places};
-use crate::list::{ListRow, RepoSection, list_rows};
+use crate::list::{ListRow, RepoSection, list_rows, repo_of};
 use crate::marks::{Mark, gutter, minimap};
-use crate::patch::hunk_patch;
+use crate::patch::{self, PatchRefusal};
 use crate::risks::Risks;
 use crate::threads::Thread;
 use crate::threads::{Placed, Threads, toggle_key};
@@ -26,6 +26,50 @@ use crate::threads::{Placed, Threads, toggle_key};
 pub enum Move {
     Down(usize),
     Up(usize),
+}
+
+/// A repo's name and, on a review, its PR number.
+type RepoKey = (String, Option<u64>);
+
+fn repo_key(repos: &[RepoSection], file: usize) -> RepoKey {
+    repo_of(repos, file).map_or_else(Default::default, |repo| {
+        let number = repo.head.as_ref().map(|head| head.number);
+        (repo.name.clone(), number)
+    })
+}
+
+fn body_of(hunk: &Hunk) -> String {
+    hunk.lines
+        .iter()
+        .flat_map(|line| {
+            let sign = match line.kind {
+                LineKind::Added => "+",
+                LineKind::Removed => "-",
+                LineKind::Context => " ",
+            };
+            [sign, line.text.as_str(), "\n"]
+        })
+        .collect()
+}
+
+/// Where the cursor is, by what outlives a new read.
+struct Place {
+    repo: RepoKey,
+    path: String,
+    on: On,
+    /// Rows from the top of the window.
+    offset: usize,
+}
+
+enum On {
+    File,
+    Hidden,
+    Hunk(String, usize),
+    Line(LineKind, String, usize),
+    Thread(String, usize),
+    Item(String, u32),
+    Note(usize),
+    Risk(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -92,19 +136,169 @@ impl DiffState {
     /// Over another diff, laid out as this one.
     #[must_use]
     pub fn replaced(&self, files: Vec<FileDiff>, focus: Vec<Option<FileFocus>>) -> Self {
+        self.reloaded(files, focus, self.repos.clone(), 1)
+    }
+
+    /// [`Self::replaced`] with the new diff's repo sections. A file is matched by repo and path, a fold by what its
+    /// hunk says, and the cursor keeps its line and its distance from the top of `height` rows.
+    #[must_use]
+    pub fn reloaded(
+        &self,
+        files: Vec<FileDiff>,
+        focus: Vec<Option<FileFocus>>,
+        repos: Vec<RepoSection>,
+        height: usize,
+    ) -> Self {
+        let place = self.place();
         let mut next = Self::new(files, self.mode);
         next.everything = self.everything;
         next.relaxed = self.relaxed;
         next.opened.clone_from(&self.opened);
         next.opened_lines.clone_from(&self.opened_lines);
         next.comments.clone_from(&self.comments);
-        next.repos.clone_from(&self.repos);
+        next.repos = repos;
+        next.threads.clone_from(&self.threads);
         next.threads_hidden = self.threads_hidden;
         next.toggled_threads.clone_from(&self.toggled_threads);
         next.set_findings(self.findings.clone(), 1);
         next.set_risks(self.risks.clone(), 1);
         next.set_focus(focus, 1);
+        next.folds = self.folds_in(&next);
+        next.relayout(1);
+        next.top = next.top.min(next.max_top(height.max(1)));
+        if let Some(place) = place {
+            next.restore(place, height.max(1));
+        }
         next
+    }
+
+    fn folds_in(&self, next: &Self) -> Folds {
+        let held: HashSet<(RepoKey, &str, String)> = self
+            .folds
+            .iter()
+            .filter_map(|id| {
+                let file = self.source.get(id.file)?;
+                let body = body_of(file.hunks.get(id.hunk)?);
+                Some((repo_key(&self.repos, id.file), file.path.as_str(), body))
+            })
+            .collect();
+        next.source
+            .iter()
+            .enumerate()
+            .flat_map(|(at, file)| {
+                let wanted = &held;
+                file.hunks
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(hunk, found)| {
+                        let key = (
+                            repo_key(&next.repos, at),
+                            file.path.as_str(),
+                            body_of(found),
+                        );
+                        wanted.contains(&key).then_some(HunkId { file: at, hunk })
+                    })
+            })
+            .collect()
+    }
+
+    fn place(&self) -> Option<Place> {
+        let row = self.layout.row(self.cursor)?;
+        let file = self.current_file()?;
+        let on = match (row, anchor_of(row)) {
+            (Row::Hidden { .. } | Row::Why { .. }, _) => On::Hidden,
+            (Row::Thread { thread, part, .. }, _) => {
+                On::Thread(self.threads.get(*thread)?.id.clone(), *part)
+            }
+            (_, Anchor::Line(id, line)) => {
+                let line = line_of(&self.files, id, line)?;
+                On::Line(line.kind, line.text.clone(), line.no)
+            }
+            (_, Anchor::Hunk(id)) => {
+                let hunk = self.files.get(id.file)?.hunks.get(id.hunk)?;
+                On::Hunk(body_of(hunk), hunk.lines.first().map_or(0, |line| line.no))
+            }
+            (Row::Item { file, item }, _) => {
+                let found = self.item(*file, *item)?;
+                On::Item(found.name.clone(), found.start)
+            }
+            (_, Anchor::Note(_, note)) => On::Note(note),
+            (_, Anchor::Risk(_, risk)) => On::Risk(risk),
+            _ => On::File,
+        };
+        Some(Place {
+            repo: repo_key(&self.repos, file),
+            path: self.files.get(file)?.path.clone(),
+            on,
+            offset: self.cursor.saturating_sub(self.top),
+        })
+    }
+
+    fn restore(&mut self, place: Place, height: usize) {
+        let found = self.files.iter().enumerate().position(|(at, file)| {
+            file.path == place.path && repo_key(&self.repos, at) == place.repo
+        });
+        let Some(file) = found else {
+            return;
+        };
+        match place.on {
+            On::Hidden if self.goto_hidden(file, height) => {}
+            On::Thread(id, part) => {
+                self.cursor = self.layout.file_row(file).unwrap_or(self.cursor);
+                self.follow_thread(&id, part, height);
+            }
+            on @ (On::File
+            | On::Hidden
+            | On::Hunk(..)
+            | On::Line(..)
+            | On::Item(..)
+            | On::Note(_)
+            | On::Risk(_)) => {
+                let rows = self.layout.window(0, self.layout.len());
+                let row = self
+                    .anchor_in(file, &on)
+                    .and_then(|anchor| anchor::find(rows, anchor))
+                    .or_else(|| self.layout.file_row(file));
+                self.cursor = row.unwrap_or(self.cursor);
+            }
+        }
+        self.top = self
+            .cursor
+            .saturating_sub(place.offset)
+            .min(self.max_top(height));
+        self.reveal(height);
+    }
+
+    /// The same line or hunk where it is still there, else the one nearest its number.
+    fn anchor_in(&self, file: usize, on: &On) -> Option<Anchor> {
+        let hunks = self.files.get(file)?.hunks.iter().enumerate();
+        match on {
+            On::Line(kind, text, no) => hunks
+                .flat_map(|(hunk, found)| {
+                    let id = HunkId { file, hunk };
+                    let lines = found.lines.iter().enumerate();
+                    lines.map(move |(at, line)| (id, at, line))
+                })
+                .min_by_key(|(_, _, line)| {
+                    let same = line.kind == *kind && line.text == *text;
+                    (!same, line.no.abs_diff(*no))
+                })
+                .map(|(id, line, _)| Anchor::Line(id, line)),
+            On::Hunk(body, no) => hunks
+                .min_by_key(|(_, found)| {
+                    let first = found.lines.first().map_or(0, |line| line.no);
+                    (body_of(found) != *body, first.abs_diff(*no))
+                })
+                .map(|(hunk, _)| Anchor::Hunk(HunkId { file, hunk })),
+            On::Item(name, start) => (0..)
+                .map_while(|item| Some((item, self.item(file, item)?)))
+                .filter(|(_, found)| found.name == *name)
+                .min_by_key(|(_, found)| found.start.abs_diff(*start))
+                .map(|(item, _)| Anchor::Item(file, item)),
+            On::Note(note) => Some(Anchor::Note(file, *note)),
+            On::Risk(risk) => Some(Anchor::Risk(file, *risk)),
+            On::File | On::Hidden | On::Thread(..) => None,
+        }
     }
 
     pub fn set_focus(&mut self, focus: Vec<Option<FileFocus>>, height: usize) {
@@ -578,11 +772,17 @@ impl DiffState {
                 .map(|found| (found.id.clone(), *part)),
             _ => None,
         };
+        let offset = self.cursor.saturating_sub(self.top);
         self.threads = threads;
         self.relayout(height);
         if let Some((id, part)) = held {
             self.follow_thread(&id, part, height);
         }
+        self.top = self
+            .cursor
+            .saturating_sub(offset)
+            .min(self.max_top(height.max(1)));
+        self.reveal(height);
         true
     }
 
@@ -926,9 +1126,27 @@ impl DiffState {
     /// For `PatchAction`. `None` on a file header or a file that cannot be patched by hunk.
     #[must_use]
     pub fn cursor_hunk_patch(&self) -> Option<String> {
-        let row = self.layout.row(self.cursor)?;
-        let id = hunk_of(row)?;
-        let own = self.own(id)?;
+        self.cursor_patch().ok()
+    }
+
+    /// [`Self::cursor_hunk_patch`], or why there is none.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none.
+    pub fn cursor_patch(&self) -> Result<String, PatchRefusal> {
+        let file = self.current_file().and_then(|file| self.source.get(file));
+        if let Some(file) = file {
+            if file.binary {
+                return Err(PatchRefusal::Binary);
+            }
+            if file.status == FileStatus::Renamed {
+                return Err(PatchRefusal::Renamed);
+            }
+        }
+        let row = self.layout.row(self.cursor).ok_or(PatchRefusal::NoHunk)?;
+        let id = hunk_of(row).ok_or(PatchRefusal::NoHunk)?;
+        let own = self.own(id).ok_or(PatchRefusal::NoHunk)?;
         let held = |line: Option<usize>| line.is_some_and(|line| own.contains(&line));
         let on_hunk = match *row {
             Row::Context { line, .. } | Row::Removed { line, .. } | Row::Added { line, .. } => {
@@ -948,9 +1166,8 @@ impl DiffState {
             | Row::Risk { .. }
             | Row::Hunk { .. } => true,
         };
-        on_hunk
-            .then(|| hunk_patch(self.source.get(id.file)?, id.hunk))
-            .flatten()
+        let source = self.source.get(id.file).filter(|_| on_hunk);
+        patch::patch_or_reason(source.ok_or(PatchRefusal::NoHunk)?, id.hunk)
     }
 
     /// New-file line of a context or added row, first line of a header's hunk, none on a file header. A removed row gives its old number, the nearest place the file still has.
@@ -1415,6 +1632,15 @@ diff --git a/b.rs b/b.rs
         let mut draft = diff.draft_comment(side).expect("a line");
         draft.body = body.to_owned();
         diff.save_comment(draft);
+    }
+
+    #[test]
+    fn a_change_of_layout_ends_the_selection() {
+        let mut shown = state();
+        shown.toggle_selection();
+        shown.set_mode(Mode::Inline, 20);
+
+        assert_eq!(shown.selection(), None);
     }
 
     #[test]

@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -34,24 +35,30 @@ fn git(dir: &Path, words: &[&str], stdin: &str) -> Res<String> {
 
 const LINES: usize = 20;
 
-/// Committed 20-line file with lines 2 and 19 then changed: two hunks.
-fn repo() -> Res<TempDir> {
+/// A repo whose one commit holds `f.txt`.
+fn committed(text: &str) -> Res<TempDir> {
     let dir = TempDir::new()?;
     let path = dir.path();
     git(path, &["init", "-q"], "")?;
     git(path, &["config", "user.email", "t@example.com"], "")?;
     git(path, &["config", "user.name", "t"], "")?;
+    fs::write(path.join("f.txt"), text)?;
+    git(path, &["add", "."], "")?;
+    git(path, &["commit", "-q", "-m", "base"], "")?;
+    Ok(dir)
+}
+
+/// Committed 20-line file with lines 2 and 19 then changed: two hunks.
+fn repo() -> Res<TempDir> {
     let mut text = String::new();
     for no in 1..=LINES {
         writeln!(text, "line {no}")?;
     }
-    fs::write(path.join("f.txt"), &text)?;
-    git(path, &["add", "."], "")?;
-    git(path, &["commit", "-q", "-m", "base"], "")?;
+    let dir = committed(&text)?;
     let changed = text
         .replace("line 2\n", "second\n")
         .replace("line 19\n", "nineteenth\n");
-    fs::write(path.join("f.txt"), changed)?;
+    fs::write(dir.path().join("f.txt"), changed)?;
     Ok(dir)
 }
 
@@ -100,19 +107,57 @@ fn stage_unstage_and_revert_one_hunk() -> Res<()> {
 }
 
 #[test]
-fn a_file_without_a_final_newline_fails_loudly_and_changes_nothing() -> Res<()> {
-    let dir = TempDir::new()?;
+fn a_file_without_a_final_newline_keeps_it_that_way() -> Res<()> {
+    let dir = committed("one\ntwo")?;
     let path = dir.path();
-    git(path, &["init", "-q"], "")?;
-    git(path, &["config", "user.email", "t@example.com"], "")?;
-    git(path, &["config", "user.name", "t"], "")?;
-    fs::write(path.join("f.txt"), "one\ntwo")?;
-    git(path, &["add", "."], "")?;
-    git(path, &["commit", "-q", "-m", "base"], "")?;
     fs::write(path.join("f.txt"), "one\nTWO")?;
-    // ob-diff drops the "\ No newline at end of file" marker, so the patch cannot carry it: git refuses it.
-    assert!(apply(path, PatchAction::Stage, &hunk(path, false, 0)?).is_err());
+
+    apply(path, PatchAction::Stage, &hunk(path, false, 0)?)?;
+    assert_eq!(git(path, &["show", ":f.txt"], "")?, "one\nTWO");
+    apply(path, PatchAction::Unstage, &hunk(path, true, 0)?)?;
     assert_eq!(git(path, &["show", ":f.txt"], "")?, "one\ntwo");
+    apply(path, PatchAction::Revert, &hunk(path, false, 0)?)?;
+    assert_eq!(fs::read_to_string(path.join("f.txt"))?, "one\ntwo");
+    Ok(())
+}
+
+fn tracked(dir: &Path) -> Res<String> {
+    git(dir, &["ls-files", "--stage"], "")
+}
+
+#[test]
+fn stage_unstage_and_revert_an_added_file() -> Res<()> {
+    let dir = committed("x\n")?;
+    let path = dir.path();
+    let added = path.join("new.sh");
+    fs::write(&added, "echo\n")?;
+    fs::set_permissions(&added, fs::Permissions::from_mode(0o755))?;
+    git(path, &["add", "--intent-to-add", "new.sh"], "")?;
+
+    apply(path, PatchAction::Stage, &hunk(path, false, 0)?)?;
+    assert!(tracked(path)?.contains("100755 "), "{}", tracked(path)?);
+    assert_eq!(git(path, &["show", ":new.sh"], "")?, "echo\n");
+    apply(path, PatchAction::Unstage, &hunk(path, true, 0)?)?;
+    assert!(!tracked(path)?.contains("new.sh"));
+    git(path, &["add", "--intent-to-add", "new.sh"], "")?;
+    apply(path, PatchAction::Revert, &hunk(path, false, 0)?)?;
+    assert!(!added.exists() && !path.join("dev").exists());
+    Ok(())
+}
+
+#[test]
+fn stage_unstage_and_revert_a_deleted_file() -> Res<()> {
+    let dir = committed("x\n")?;
+    let path = dir.path();
+    fs::remove_file(path.join("f.txt"))?;
+
+    apply(path, PatchAction::Stage, &hunk(path, false, 0)?)?;
+    assert_eq!(tracked(path)?, "");
+    apply(path, PatchAction::Unstage, &hunk(path, true, 0)?)?;
+    assert!(tracked(path)?.contains("\tf.txt"), "{}", tracked(path)?);
+    apply(path, PatchAction::Revert, &hunk(path, false, 0)?)?;
+    assert_eq!(fs::read_to_string(path.join("f.txt"))?, "x\n");
+    assert!(!path.join("dev").exists());
     Ok(())
 }
 

@@ -26,6 +26,7 @@ paths:
 - Gate heavy checks on `MemAvailable` less the recorded peak, never on swap in use or memory PSI alone. Never hold a check with no recorded peak, or the first run of an idle queue.
 - Measure a check only from its own cgroup scope (`crates/ob-checkq/src/cgroup.rs`); where the probe fails, run the command unwrapped and record no usage.
 - Kill a check's scope (`cgroup.kill`) wherever its group is killed for a timeout, stall or signal, or for a dead owner; never after a normal exit. A daemon that the killed run started dies with it.
+- Start the sccache server (`crates/ob-checkq/src/sccache.rs`) from the check process before the run's scope, never inside it, and only when nothing answers: a second server takes over a Unix socket. Count its process group's CPU against the stall of a run that uses it.
 - Give every run its own jobserver FIFO (`crates/ob-checkq/src/jobserver.rs`) and count a run's tokens only while its record is locked; never share one FIFO, which a killed run drains.
 - Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
 - Let a heavy check skip the queue only through `heavy_skips_queue` (`crates/ob-checkq/src/gate.rs`): every kept run quick, the memory floor held, running heavy checks within `heavy-max-parallel`.
@@ -38,6 +39,7 @@ paths:
 - A detached holder keeps its place past `wait-seconds` and settles its wake on every exit but a signal (which the wake reports lost).
 - Deliver no wake result while there is no session, and count a finished but undelivered result as work that keeps the workspace.
 - Hold a wake result back only for a turn in progress. A live background shell is not one: deliver to that agent, and never icebox it.
+- Keep a queued check's 1 s poll except where a freed turn would sit idle: at or next to the head, and before the first CPU sample (`nap_ms`, `crates/ob-check/src/queue.rs`).
 - Test queue logic as pure functions; `crates/ob-check/tests` drive the real queue.
 - Never weaken `crates/ob-checks/tests/golden`: they are frozen from the TypeScript output that is gone.
 

@@ -20,8 +20,14 @@ use ob_checkq::ticket::{
 /// How long the wait sleeps between two looks at the queue.
 pub const TURN_POLL_MS: u64 = 1_000;
 
+/// The poll of a ticket at or next to the head of the queue, so a freed turn is not left idle for a whole poll.
+pub const NEXT_IN_LINE_POLL_MS: u64 = 200;
+
 /// Below this many ms per core, a CPU reading spans a scheduler tick or two and reads as 0% or 100%.
 pub const MIN_CPU_WINDOW_MS: f64 = 500.0;
+
+/// The nap until the first CPU sample: just past `MIN_CPU_WINDOW_MS`, as the CPU counters move in 10 ms ticks.
+pub const CPU_SAMPLE_NAP_MS: u64 = 550;
 
 /// Milliseconds per `/proc/stat` tick, for the usual 100 ticks per second.
 const MS_PER_TICK: f64 = 10.0;
@@ -292,6 +298,20 @@ pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<W
     }
 }
 
+/// How long to sleep before the next look.
+#[must_use]
+pub fn nap_ms(gate: Gate, cpu_sampled: bool, ahead: &[&Ticket]) -> u64 {
+    match gate {
+        Gate::Cpu if !cpu_sampled => CPU_SAMPLE_NAP_MS,
+        // `decide` names a full slot only when everything ahead runs, so this ticket is the head
+        Gate::Parallel | Gate::Heavy => NEXT_IN_LINE_POLL_MS,
+        Gate::Queue if ahead.iter().filter(|task| !task.is_running()).count() == 1 => {
+            NEXT_IN_LINE_POLL_MS
+        }
+        Gate::Start | Gate::Queue | Gate::Load | Gate::Cpu | Gate::Memory => TURN_POLL_MS,
+    }
+}
+
 /// The gap since the last poll, charged to the cause that poll saw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Open {
@@ -455,6 +475,8 @@ pub fn wait_for_start(
     let mut announced: Option<(Gate, Vec<String>)> = None;
     let mut waits_ms = WaitsMs::new();
     let mut last: Option<Open> = None;
+    // a poll shorter than the CPU window has no new reading, so the one before it stands
+    let mut last_cpu = None;
 
     loop {
         let overrides = read_overrides(cfg.dir);
@@ -466,7 +488,8 @@ pub fn wait_for_start(
 
         let now = env.clock.now_ms();
         let load1 = env.host.load1();
-        let cpu_percent = read_cpu();
+        let cpu_percent = read_cpu().or(last_cpu);
+        last_cpu = cpu_percent;
         let machine = Machine {
             load1,
             cores,
@@ -545,7 +568,7 @@ pub fn wait_for_start(
             announced = Some(key);
         }
 
-        let poll = i64::try_from(TURN_POLL_MS).unwrap_or(i64::MAX);
+        let poll = i64::try_from(nap_ms(gate, cpu_percent.is_some(), &ahead)).unwrap_or(i64::MAX);
         let nap = cfg.deadline_ms.saturating_sub(now).clamp(0, poll);
         env.clock.sleep_ms(u64::try_from(nap).unwrap_or(0));
     }
@@ -605,6 +628,8 @@ mod tests {
     struct FakeHost {
         load1: f64,
         dead: Vec<i64>,
+        /// The CPU counters stand still for this many reads, then move by a full window.
+        still_reads: Cell<u32>,
     }
 
     impl Host for FakeHost {
@@ -617,9 +642,12 @@ mod tests {
         }
 
         fn cpu_times(&self) -> CpuTimes {
+            let left = self.still_reads.get();
+            self.still_reads.set(left.saturating_sub(1));
+            let moved = if left == 0 { 8_000.0 } else { 0.0 };
             CpuTimes {
-                idle_ms: 0.0,
-                total_ms: 0.0,
+                idle_ms: moved,
+                total_ms: moved,
             }
         }
 
@@ -694,6 +722,7 @@ mod tests {
         FakeHost {
             load1,
             dead: dead.to_vec(),
+            still_reads: Cell::new(u32::MAX),
         }
     }
 
@@ -793,15 +822,78 @@ mod tests {
             (
                 WaitOutcome {
                     started: true,
-                    waits_ms: waits(&[(WaitCause::Queue, 2_000)])
+                    waits_ms: waits(&[(WaitCause::Queue, 400)])
                 },
                 vec![
                     "overbridge check: waiting behind 1 in the queue. Nothing running yet"
                         .to_owned()
                 ],
-                2_000
+                400
             )
         );
+    }
+
+    #[test]
+    fn a_contested_start_waits_one_cpu_sample_not_a_full_poll() {
+        let holder = ticket(50, 500, Some(0));
+        let query = queue(&[&holder]);
+        me_in(&query);
+        let mut settings = settings(None);
+        settings.max_cpu_percent = 100.0;
+        let mut host = host(0.0, &[]);
+        // the baseline and the first poll's reading
+        host.still_reads = Cell::new(2);
+        let result = run(&query, &settings, &host, 60, Box::new(|_| ()));
+        assert_eq!(
+            (result.outcome.started, result.outcome.waits_ms, result.now),
+            (true, waits(&[(WaitCause::Cpu, 550)]), 550)
+        );
+    }
+
+    #[test]
+    fn a_slot_freed_between_cpu_samples_is_taken_on_the_last_reading() {
+        let staying = ticket(50, 500, Some(0));
+        let leaving = ticket(60, 600, Some(0));
+        let query = queue(&[&staying, &leaving]);
+        me_in(&query);
+        let mut settings = settings(Some(2));
+        settings.max_cpu_percent = 100.0;
+        let mut host = host(0.0, &[]);
+        host.still_reads = Cell::new(2);
+        let gone = query.dir.join(file_name(&leaving));
+        let result = run(
+            &query,
+            &settings,
+            &host,
+            60,
+            Box::new(move |num| {
+                if num == 2 {
+                    drop(fs::remove_file(&gone));
+                }
+            }),
+        );
+        assert_eq!(
+            (result.outcome.waits_ms, result.now),
+            (waits(&[(WaitCause::Parallel, 400)]), 400)
+        );
+    }
+
+    #[rstest]
+    #[case::no_cpu_sample_yet(Gate::Cpu, false, &[], 550)]
+    #[case::busy_cpu(Gate::Cpu, true, &[], 1_000)]
+    #[case::next_in_line(Gate::Queue, true, &[None, Some(0)], 200)]
+    #[case::further_back(Gate::Queue, true, &[None, None], 1_000)]
+    #[case::slots_full(Gate::Parallel, true, &[Some(0)], 200)]
+    #[case::heavy_slot_full(Gate::Heavy, true, &[Some(0)], 200)]
+    fn naps_by_what_holds_the_start(
+        #[case] gate: Gate,
+        #[case] cpu_sampled: bool,
+        #[case] ahead: &[Option<i64>],
+        #[case] expected: u64,
+    ) {
+        let tickets: Vec<Ticket> = ahead.iter().map(|since| ticket(50, 500, *since)).collect();
+        let ahead: Vec<&Ticket> = tickets.iter().collect();
+        assert_eq!(nap_ms(gate, cpu_sampled, &ahead), expected);
     }
 
     #[test]
