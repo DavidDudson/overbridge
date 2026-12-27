@@ -22,7 +22,6 @@ pub use ob_history::perf::Parts;
 use ob_history::prices::Prices;
 use ob_history::views::{self, Env, Options, Ran};
 use ob_history::{hooks, lsp, store};
-use ob_proto::gui::TaskCounts;
 
 mod export_cmd;
 mod lifecycle_query;
@@ -296,41 +295,12 @@ impl fmt::Display for Declined {
     }
 }
 
-/// Supplied by the caller: the task rules live in `ob-task`, a layer this crate cannot depend on.
-pub type CountTasks = fn(&[Value]) -> Option<TaskCounts>;
-
-/// Empty without `state.json`; an unreadable one errors, so a live workspace is never taken for a removed one.
-fn task_counts(
-    meta: &Path,
-    count: CountTasks,
-) -> std::io::Result<Vec<(String, Option<TaskCounts>)>> {
-    let state: Option<Value> = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => Some(serde_json::from_str(&text)?),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(err) => return Err(err),
-    };
-    let workspaces = state
-        .as_ref()
-        .and_then(|state| state.get("workspaces"))
-        .and_then(Value::as_object);
-
-    Ok(workspaces
-        .into_iter()
-        .flatten()
-        .map(|(ws, record)| {
-            let rows = record.get("tasks").and_then(Value::as_array);
-
-            (ws.clone(), rows.and_then(|rows| count(rows)))
-        })
-        .collect())
-}
-
 /// Rebuilds `<meta>/perf.json`, written by rename.
 ///
 /// # Errors
 /// `state.json` cannot be read, or a view or the write failed.
-pub fn fold_perf(meta: &Path, count: CountTasks, tops: &Tops<'_>) -> Result<String, Declined> {
-    fold_perf_from(meta, &store::Files(meta), count, tops)
+pub fn fold_perf(meta: &Path, tops: &Tops<'_>) -> Result<String, Declined> {
+    fold_perf_from(meta, &store::Files(meta), tops)
 }
 
 /// # Errors
@@ -338,10 +308,9 @@ pub fn fold_perf(meta: &Path, count: CountTasks, tops: &Tops<'_>) -> Result<Stri
 pub fn fold_perf_from(
     meta: &Path,
     logs: &dyn store::Logs,
-    count: CountTasks,
     tops: &Tops<'_>,
 ) -> Result<String, Declined> {
-    fold_perf_clocked(meta, logs, count, tops, &now_ms)
+    fold_perf_clocked(meta, logs, tops, &now_ms)
 }
 
 /// [`fold_perf_from`] on a clock of the caller's.
@@ -351,11 +320,10 @@ pub fn fold_perf_from(
 pub fn fold_perf_clocked(
     meta: &Path,
     logs: &dyn store::Logs,
-    count: CountTasks,
     tops: &Tops<'_>,
     clock: &dyn Fn() -> f64,
 ) -> Result<String, Declined> {
-    fold_held(meta, (logs, &Parts::default()), count, tops, clock)
+    fold_held(meta, (logs, &Parts::default()), tops, clock)
 }
 
 /// [`fold_perf_from`], reading only what changed since `parts` was last used.
@@ -366,16 +334,14 @@ pub fn fold_perf_held(
     meta: &Path,
     logs: &dyn store::Logs,
     parts: &Parts,
-    count: CountTasks,
     tops: &Tops<'_>,
 ) -> Result<String, Declined> {
-    fold_held(meta, (logs, parts), count, tops, &now_ms)
+    fold_held(meta, (logs, parts), tops, &now_ms)
 }
 
 fn fold_held(
     meta: &Path,
     (logs, parts): (&dyn store::Logs, &Parts),
-    count: CountTasks,
     tops: &Tops<'_>,
     clock: &dyn Fn() -> f64,
 ) -> Result<String, Declined> {
@@ -408,10 +374,6 @@ fn fold_held(
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims: claims(meta).unwrap_or_default(),
-        tasks: Ordered::from_entries(
-            task_counts(meta, count)
-                .map_err(|err| Declined(format!("cannot read state.json: {err}")))?,
-        ),
     };
     let mut views = ob_history::perf::compute_held(logs, parts, &deps, now)
         .map_err(|err| Declined(err.to_string()))?;
@@ -676,7 +638,6 @@ fn answer(
         working_hours: settings.working_hours.clone(),
         idle_days: settings.idle_days,
         claims,
-        tasks: Ordered::default(),
     };
     let env = Env {
         meta,
@@ -719,20 +680,6 @@ mod tests {
     #[case("status", false)]
     fn parses_only_what_it_takes(#[case] line: &str, #[case] taken: bool) {
         assert_eq!(parse(&words(line)).is_some(), taken);
-    }
-
-    #[test]
-    fn a_state_file_that_cannot_be_read_is_an_error_not_an_empty_census() {
-        let dir = tempfile::tempdir().unwrap();
-        let census = || {
-            task_counts(dir.path(), |_| None)
-                .map(|rows| rows.len())
-                .ok()
-        };
-
-        assert_eq!(census(), Some(0));
-        std::fs::write(dir.path().join("state.json"), "{torn").unwrap();
-        assert_eq!(census(), None);
     }
 
     #[test]

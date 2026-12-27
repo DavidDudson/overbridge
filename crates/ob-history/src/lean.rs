@@ -111,6 +111,7 @@ impl LeanCheck {
             run_start,
             end: self.at,
             waits: self.waits.as_deref(),
+            head: None,
         }
     }
 }

@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ob_analytics::{AnalyticsError, Store};
 use ob_cache::{Cache, GetOptions, Options};
@@ -32,19 +32,31 @@ pub(crate) fn shared_reads() -> Cache<Reply> {
 #[derive(Debug)]
 struct Snapshot<'a> {
     analytics: &'a AnalyticsHandle,
-    reader: Mutex<Store>,
+    /// Connections no query holds; each thread of a fold reads on its own.
+    idle: Mutex<Vec<Store>>,
     failed: AtomicBool,
 }
 
 impl Snapshot<'_> {
     fn read(&self, query: impl FnOnce(&Store) -> Result<Vec<u8>, AnalyticsError>) -> Vec<u8> {
-        let reader = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = self.idle().pop();
+        let got = held
+            .map_or_else(|| self.analytics.reader(), Ok)
+            .and_then(|reader| {
+                let lines = query(&reader)?;
+                self.idle().push(reader);
+                Ok(lines)
+            });
 
-        query(&reader).unwrap_or_else(|err| {
+        got.unwrap_or_else(|err| {
             tracing::warn!("analytics read: {err}");
             self.failed.store(true, Ordering::Relaxed);
             Vec::new()
         })
+    }
+
+    fn idle(&self) -> MutexGuard<'_, Vec<Store>> {
+        self.idle.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -59,6 +71,10 @@ impl Logs for Snapshot<'_> {
 
     fn lines_since(&self, dir: &str, ws: &str, since_ms: i64) -> Vec<u8> {
         self.read(|reader| reader.window(dir, &safe_name(ws), since_ms))
+    }
+
+    fn lines_from(&self, dir: &str, ws: &str, since_ms: i64) -> Vec<u8> {
+        self.read(|reader| reader.lines_since(dir, &safe_name(ws), since_ms.div_euclid(1000)))
     }
 
     fn skill_starts(&self, dir: &str, ws: &str) -> Vec<u8> {
@@ -106,7 +122,7 @@ fn answer(analytics: &AnalyticsHandle, body: &[u8], tops: &TopStore) -> Reply {
     };
     let snapshot = Snapshot {
         analytics,
-        reader: Mutex::new(reader),
+        idle: Mutex::new(vec![reader]),
         failed: AtomicBool::new(false),
     };
     let served = serve_logs(

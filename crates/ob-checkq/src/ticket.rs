@@ -193,8 +193,8 @@ pub fn ahead_of<'a>(me: &Ticket, live: &'a [Ticket], cmp: Comparator<'_>) -> Vec
         .collect()
 }
 
-/// The tickets ahead that `me` waits for: a light ticket skips heavy ones held by a full heavy slot
-/// or the memory floor, never one that could start, so lights cannot starve it.
+/// The tickets ahead that `me` waits for: a light ticket skips heavy ones held by a full heavy slot,
+/// a full heavy lane or the memory floor, never one that could start, so lights cannot starve it.
 #[must_use]
 pub fn blockers_of<'a>(
     me: &Ticket,

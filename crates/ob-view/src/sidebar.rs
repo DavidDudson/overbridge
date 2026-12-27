@@ -5,8 +5,8 @@ use ob_history::runout::{LimitSpan, Risk, outlook};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
     Agent, AgentSettings, AgentState, BrowserCard, ClaimJobs, ContextUse, Figure, LimitRisk,
-    LimitWindow, MainCi, Priority, RecentTool, RepoClaim, RowAgent, RowDecor, Sidebar,
-    SidebarDecorator, SidebarRow, StateCard, TopJob, UsageLimits,
+    LimitWindow, MainCi, Priority, RepoClaim, RowAgent, RowDecor, Sidebar, SidebarDecorator,
+    SidebarRow, StateCard, TopJob, UsageLimits,
 };
 use ob_state::{
     Finish, Flags, Gauge, GroupFacts, Headline, Limit, Limits, busy_headline, card_id, rank_of,
@@ -178,6 +178,8 @@ pub struct LinkPrIn {
     pub repo: String,
     pub number: u64,
     #[serde(default)]
+    pub stack: Vec<u64>,
+    #[serde(default)]
     pub checks: Option<LinkChecksIn>,
 }
 
@@ -240,9 +242,6 @@ pub struct Input {
     /// Unread events delivery gave up on, by workspace.
     #[serde(default)]
     pub stuck: BTreeMap<String, u64>,
-    /// The last few tool calls, newest first, by workspace.
-    #[serde(default)]
-    pub tools: BTreeMap<String, Vec<RecentTool>>,
     /// Only fresh readings.
     #[serde(default)]
     pub contexts: BTreeMap<String, Gauge>,
@@ -463,12 +462,20 @@ fn usage(input: &Input) -> Option<UsageLimits> {
 
 /// The checks of PR `pr` in `repo`, as the workspace's top cache holds them.
 fn job_list(top: Option<&TopIn>, repo: &str, pr: Option<u64>) -> Vec<TopJob> {
+    linked_pr(top, repo, pr)
+        .and_then(|found| found.checks.as_ref())
+        .map_or_default(|checks| checks.jobs.clone())
+}
+
+fn linked_pr<'top>(
+    top: Option<&'top TopIn>,
+    repo: &str,
+    pr: Option<u64>,
+) -> Option<&'top LinkPrIn> {
     top.into_iter()
         .flat_map(|top| &top.links)
         .filter_map(|link| link.pr.as_ref())
         .find(|found| found.repo == repo && Some(found.number) == pr)
-        .and_then(|found| found.checks.as_ref())
-        .map_or_default(|checks| checks.jobs.clone())
 }
 
 /// A claim with what the PR list says of its checks, and the top cache of each one.
@@ -481,6 +488,7 @@ fn claimed(repo: &str, claim: &ClaimIn, checks: &[CheckIn], top: Option<&TopIn>)
 
     RepoClaim {
         job_list: job_list(top, repo, claim.pr),
+        stack: linked_pr(top, repo, claim.pr).map_or_default(|found| found.stack.clone()),
         repo: repo.to_owned(),
         branch: claim.branch.clone(),
         pr: claim.pr,
@@ -563,7 +571,6 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     remove_error: work.remove_error.clone().filter(|why| !why.is_empty()),
                     inbox_unread: input.inbox.get(ws).copied(),
                     inbox_stuck: input.stuck.get(ws).copied(),
-                    recent_tools: input.tools.get(ws).cloned().unwrap_or_default(),
                     repos: work
                         .repos
                         .iter()

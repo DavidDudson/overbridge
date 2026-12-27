@@ -83,6 +83,14 @@ impl History {
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns
+            | PerfView::Stages
+            | PerfView::Cycles
+            | PerfView::Prs
+            | PerfView::Tokens
+            | PerfView::Skills
+            | PerfView::Reclaimed
+            | PerfView::Idle
+            | PerfView::QueueHours
             | PerfView::Findings => None,
         }
     }

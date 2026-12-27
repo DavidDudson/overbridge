@@ -4,6 +4,7 @@ use gpui::{
     App, ClickEvent, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
+use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{running, space, text};
 use ob_gui_api::{Theme, Token};
 
@@ -17,6 +18,7 @@ use crate::resource_icon::resource_label;
 use crate::running::{Destination, Entry, Intent, Running, starter_name};
 use crate::running_list;
 use crate::running_panel_view::{self, Panel};
+use crate::status_bar;
 
 pub(crate) type OnIntent = Rc<dyn Fn(Intent, &mut Window, &mut App)>;
 
@@ -30,7 +32,16 @@ fn line() -> Div {
 }
 
 fn cells(
-    [app, port, owner, started, status, problem, actions]: [Div; 7],
+    [
+        app,
+        port,
+        owner,
+        started,
+        started_at,
+        status,
+        problem,
+        actions,
+    ]: [Div; 8],
     figures: [Div; 3],
 ) -> Div {
     let [cpu, memory, up] = figures;
@@ -39,6 +50,7 @@ fn cells(
         .child(port.w(px(running::PORT)))
         .child(owner.w(px(running::OWNER)).min_w_0().truncate())
         .child(started.w(px(running::STARTED)).flex_none().truncate())
+        .child(started_at.w(px(running::STARTED_AT)).flex_none().truncate())
         .child(cpu.w(px(running::CPU)).flex_none())
         .child(memory.w(px(running::MEMORY)).flex_none())
         .child(up.w(px(running::UP)).flex_none())
@@ -55,20 +67,39 @@ fn cells(
 }
 
 fn headings(running: &Running, theme: &Theme, on_intent: &OnIntent) -> Div {
-    let [app, port, owner, started, cpu, memory, up, status, problem] =
-        running.headings().map(|(at, label)| {
-            let on_intent = Rc::clone(on_intent);
-            let head = resource_label(running_list::resource_of(at), label, theme)
-                .text_color(paint(theme, Some(Token::InkMuted)))
-                .id(("running-head", at))
-                .clickable(theme)
-                .on_click(move |_, window, cx| on_intent(Intent::Sort(at), window, cx));
+    let [
+        app,
+        port,
+        owner,
+        started,
+        started_at,
+        cpu,
+        memory,
+        up,
+        status,
+        problem,
+    ] = running.headings().map(|(at, label)| {
+        let on_intent = Rc::clone(on_intent);
+        let head = resource_label(running_list::resource_of(at), label, theme)
+            .text_color(paint(theme, Some(Token::InkMuted)))
+            .id(("running-head", at))
+            .clickable(theme)
+            .on_click(move |_, window, cx| on_intent(Intent::Sort(at), window, cx));
 
-            div().child(head)
-        });
+        div().child(head)
+    });
 
     cells(
-        [app, port, owner, started, status, problem, div()],
+        [
+            app,
+            port,
+            owner,
+            started,
+            started_at,
+            status,
+            problem,
+            div(),
+        ],
         [cpu, memory, up],
     )
 }
@@ -109,6 +140,8 @@ fn button(
 }
 
 struct Look<'a> {
+    now_ms: u64,
+    zone: TimeZone,
     cursor: Option<usize>,
     down: bool,
     theme: &'a Theme,
@@ -117,10 +150,12 @@ struct Look<'a> {
 
 fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement + use<> {
     let &Look {
+        now_ms,
         cursor,
         down,
         theme,
         on_intent,
+        ..
     } = look;
     let app = &entry.app;
     let open = app.url.clone().map(|url| {
@@ -183,6 +218,7 @@ fn entry_row(index: usize, entry: &Entry, look: &Look<'_>) -> impl IntoElement +
                 starter_name(entry.started_by).unwrap_or_default(),
                 theme,
             ),
+            ink(Token::InkMuted, entry.started_at(now_ms, &look.zone), theme),
             ink(state, app.state, theme),
             ink(Token::InkMuted, logged(entry.problem), theme),
             div().children(open).child(toggle).children(go),
@@ -336,6 +372,8 @@ pub(crate) fn screen(
     let count = count_line(running);
     let entries = running.entries();
     let look = Look {
+        now_ms: status_bar::epoch_ms(),
+        zone: TimeZone::system(),
         cursor,
         down,
         theme,

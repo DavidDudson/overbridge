@@ -26,7 +26,7 @@ use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
     Activity, Card, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
     Theme, Token, key_name,
@@ -34,9 +34,11 @@ use ob_gui_api::{
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration, thaw_call,
+    ActionCall, FetchError, Goto, Grouping, GuessLine, GuiViewsSection, PerfView, PerfWindow,
+    TableSort, TopView, TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call,
+    std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -131,7 +133,9 @@ use crate::top_keys::{self, Pressed};
 use crate::top_state::{Drawer, TopState};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
-use crate::work_bar::{group_switch, level_switch, scope_switch, view_switch, work_bar};
+use crate::work_bar::{
+    blocked_toggle, group_switch, level_switch, scope_switch, view_switch, work_bar,
+};
 use crate::work_detail::{PanelActions, work_detail};
 use crate::work_graph::{GraphInput, OnInput, controls, work_graph};
 use crate::work_picks::{PickActions, work_picks};
@@ -180,6 +184,10 @@ const SETTLE: Duration = Duration::from_secs(3);
 const REPORT_GRACE: Duration = Duration::from_secs(5);
 /// How long a bench visit keeps a workspace shown, so its reads answer and its frames are drawn.
 const VISIT_HOLD: Duration = Duration::from_millis(150);
+/// Long enough for a screen's read, or a terminal's replay, to draw.
+const SCREEN_HOLD: Duration = Duration::from_secs(1);
+/// Shell panes the bench opens and holds live at once.
+const BENCH_TERMINALS: usize = 8;
 
 const MERGE_TIMEOUT: Duration = Duration::from_secs(610);
 
@@ -3082,6 +3090,7 @@ impl Shell {
             return true;
         }
         let window_before = self.tabs.perf_shown().window();
+        let view_before = self.tabs.perf_shown().view_shown();
         let sort_before = self.perf_sort();
         let outcome = if tab == Tab::Running {
             self.running_key(key, window, cx)
@@ -3099,7 +3108,7 @@ impl Shell {
             outcome
         };
         if tab == Tab::Perf && outcome == KeyOutcome::Consumed {
-            self.after_perf(window_before, sort_before, cx);
+            self.after_perf(window_before, view_before, sort_before, cx);
             self.sync_perf_filter(window, cx);
         }
         if tab == Tab::Work {
@@ -3134,12 +3143,13 @@ impl Shell {
         cx: &mut Context<'_, Self>,
     ) {
         let window_before = self.tabs.perf_shown().window();
+        let view_before = self.tabs.perf_shown().view_shown();
         let sort_before = self.perf_sort();
         pick.apply(self.tabs.perf());
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
-        self.after_perf(window_before, sort_before, cx);
+        self.after_perf(window_before, view_before, sort_before, cx);
         self.sync_perf_filter(window, cx);
         cx.notify();
     }
@@ -3165,9 +3175,14 @@ impl Shell {
     fn after_perf(
         &mut self,
         window_before: PerfWindow,
+        view_before: PerfView,
         sort_before: Option<TableSort>,
         cx: &Context<'_, Self>,
     ) {
+        let moved = self.tabs.perf_shown().view_shown() != view_before;
+        if moved {
+            self.perf_widgets.scrolls.rewind();
+        }
         if let Some(table) = self.tabs.perf_shown().table() {
             if let Some(at) = table.selected {
                 self.perf_widgets
@@ -3175,7 +3190,7 @@ impl Shell {
                     .list
                     .scroll_to_item(at, ScrollStrategy::Nearest);
             }
-            if let Some(sort) = table.sort.filter(|_| table.sort != sort_before) {
+            if let Some(sort) = table.sort.filter(|_| moved || table.sort != sort_before) {
                 table_view::reveal_column(
                     &self.perf_widgets.scrolls.columns,
                     &table.columns,
@@ -3590,6 +3605,20 @@ impl Shell {
         self.open_needed(item, window, cx);
     }
 
+    /// Runs as a frame starts, since every read that changes the list draws one.
+    fn watch_needed(&mut self, cx: &Context<'_, Self>) {
+        let items = self.needed_items();
+        if self.needed.bell.read(&items) {
+            self.needed.timer = Some(bell_timer(cx));
+        }
+    }
+
+    /// False once the flash is over.
+    fn bell_tick(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        cx.notify();
+        self.needed.bell.tick()
+    }
+
     fn needed_button(&self, cx: &Context<'_, Self>) -> Stateful<Div> {
         let count = self.needed_items().len();
         let shell = cx.entity().downgrade();
@@ -3604,6 +3633,7 @@ impl Shell {
             .child(
                 Button::new("title-needed", count.to_string(), &self.theme)
                     .icon(Lucide::Bell)
+                    .variant(Variant::Bell(self.needed.bell.look()))
                     .on_click(move |_, _, cx| {
                         let _gone = shell.update(cx, |shell, cx| {
                             shell.needed.open = !shell.needed.open;
@@ -4480,15 +4510,29 @@ impl Shell {
             let input = Self::graph_sender(cx);
             switches.push(controls(&self.theme, &view, &input).into_any_element());
         } else {
-            let by_epic = self.tabs.work().by_epic();
-            let grouping = group_switch(by_epic, &self.theme, move |by_epic, _, cx| {
-                let _gone = grouper.update(cx, |shell, cx| shell.group_work(by_epic, cx));
+            let chosen = self.tabs.work().grouping();
+            let grouping = group_switch(chosen, &self.theme, move |grouping, _, cx| {
+                let _gone = grouper.update(cx, |shell, cx| shell.group_work(grouping, cx));
             });
             switches.push(grouping.into_any_element());
+            switches.push(self.show_blocked_button(cx));
         }
         switches.push(self.matches_button(cx));
 
         switches
+    }
+
+    fn show_blocked_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
+        let show = self.tabs.work().shows_blocked();
+
+        blocked_toggle(show, &self.theme, move |show, _, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.tabs.work().set_show_blocked(show);
+                cx.notify();
+            });
+        })
+        .into_any_element()
     }
 
     fn matches_button(&mut self, cx: &Context<'_, Self>) -> AnyElement {
@@ -4707,8 +4751,8 @@ impl Shell {
         }
     }
 
-    fn group_work(&mut self, by_epic: bool, cx: &mut Context<'_, Self>) {
-        self.tabs.work().set_by_epic(by_epic);
+    fn group_work(&mut self, grouping: Grouping, cx: &mut Context<'_, Self>) {
+        self.tabs.work().set_grouping(grouping);
         self.work_scroll
             .scroll_to_item(self.tabs.work().scroll_row());
         cx.notify();
@@ -7538,6 +7582,9 @@ impl Shell {
             if Self::visit_rounds(&this, rounds, &listed, cx)
                 .await
                 .is_err()
+                || Self::bench_scenario(&this, &listed, hold, cx)
+                    .await
+                    .is_err()
             {
                 return;
             }
@@ -7613,6 +7660,132 @@ impl Shell {
             .unwrap_or_default();
         })
         .map_err(gone)
+    }
+
+    /// The figures only the `bench` stub can give, since they need a session host and diffs with their text.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn bench_scenario(
+        this: &WeakEntity<Self>,
+        listed: &[String],
+        hold: Duration,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        let bench = this
+            .update(cx, |shell, _| {
+                shell
+                    .stub
+                    .as_ref()
+                    .is_some_and(|stub| stub.scenario() == Scenario::Bench)
+            })
+            .map_err(drop)?;
+        if !bench {
+            return Ok(());
+        }
+        this.update(cx, |shell, _| shell.terminals.keep_up_to(BENCH_TERMINALS))
+            .map_err(drop)?;
+        Self::terminal_panes(this, listed, cx).await?;
+        Self::focused_cursor(this, hold, cx).await?;
+        Self::other_screens(this, cx).await
+    }
+
+    /// Opens a shell pane on one workspace after another, printing the memory as they add up.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn terminal_panes(
+        this: &WeakEntity<Self>,
+        listed: &[String],
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        for (opened, ws) in (1..).zip(listed.iter().take(BENCH_TERMINALS)) {
+            this.update_in(cx, |shell, window, cx| {
+                shell.go_to(ws, window, cx);
+                shell.shell_chord(window, cx);
+            })
+            .map_err(drop)?;
+            cx.background_executor().timer(SCREEN_HOLD).await;
+            this.update(cx, |shell, _| {
+                writeln!(
+                    std::io::stderr(),
+                    "terminals={opened} live={} anon_kib={}",
+                    shell.terminals.live(),
+                    Usage::now().anon_kib
+                )
+                .unwrap_or_default();
+            })
+            .map_err(drop)?;
+        }
+
+        Ok(())
+    }
+
+    /// The window idle with the last terminal's cursor blinking.
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn focused_cursor(
+        this: &WeakEntity<Self>,
+        hold: Duration,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), ()> {
+        let (before, renders) = this
+            .update(cx, |shell, _| (Usage::now(), shell.stats.renders()))
+            .map_err(drop)?;
+        cx.background_executor().timer(hold).await;
+        this.update(cx, |shell, _| {
+            writeln!(
+                std::io::stderr(),
+                "cursor_idle_renders={} cursor_idle_cpu_ms={}",
+                shell.stats.renders().saturating_sub(renders),
+                Usage::now().cpu_ms.saturating_sub(before.cpu_ms)
+            )
+            .unwrap_or_default();
+        })
+        .map_err(drop)
+    }
+
+    #[expect(
+        clippy::future_not_send,
+        reason = "a window's context stays on its thread"
+    )]
+    async fn other_screens(this: &WeakEntity<Self>, cx: &mut AsyncWindowContext) -> Result<(), ()> {
+        let measured = [
+            Screen::Reviews,
+            Screen::Running,
+            Screen::Checks,
+            Screen::Perf,
+        ];
+        for row in SCREENS.iter().filter(|row| measured.contains(&row.screen)) {
+            let (before, renders) = this
+                .update_in(cx, |shell, window, cx| {
+                    let start = (Usage::now(), shell.stats.renders());
+                    shell.show_screen(row, window, cx);
+                    start
+                })
+                .map_err(drop)?;
+            cx.background_executor().timer(SCREEN_HOLD).await;
+            this.update(cx, |shell, _| {
+                let usage = Usage::now();
+                writeln!(
+                    std::io::stderr(),
+                    "screen={} cpu_ms={} renders={} build_p95_us={} anon_kib={}",
+                    row.label,
+                    usage.cpu_ms.saturating_sub(before.cpu_ms),
+                    shell.stats.renders().saturating_sub(renders),
+                    shell.stats.p95_micros_since(renders),
+                    usage.anon_kib
+                )
+                .unwrap_or_default();
+            })
+            .map_err(drop)?;
+        }
+
+        Ok(())
     }
 
     fn open_stub_screen(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -8791,6 +8964,18 @@ fn on_first_frame(options: Options, started: Instant, cx: &App) {
     }
 }
 
+fn bell_timer(cx: &Context<'_, Shell>) -> Task<()> {
+    let half = Duration::from_millis(u64::from(motion::BELL_BLINK_MS));
+    cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor().timer(half).await;
+            if !matches!(this.update(cx, Shell::bell_tick), Ok(true)) {
+                break;
+            }
+        }
+    })
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let begun = Instant::now();
@@ -8805,6 +8990,7 @@ impl Render for Shell {
         {
             cx.defer_in(window, Self::focus_tab);
         }
+        self.watch_needed(cx);
         let element = self.build(window, cx);
         self.stats.record(begun.elapsed());
 
@@ -9709,6 +9895,30 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
+        use crate::controls::button::Bell::{Flash, Lit, Quiet};
+        let (shell, cx) = bare_shell(cx);
+        let look = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| shell.needed.bell.look())
+        };
+        let before = look(cx);
+
+        shell.update(cx, |shell, cx| {
+            let waiting = listed(&[("asks", "waiting-for-input")]);
+            shell.take_sidebar(&waiting, cx).expect("reads");
+        });
+        let arrived = look(cx);
+        let ticks = [(); 4].map(|()| {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            look(cx)
+        });
+
+        assert_eq!((before, arrived), (Quiet, Flash));
+        assert_eq!(ticks, [Lit, Flash, Lit, Lit]);
+    }
+
+    #[gpui::test]
     fn alt_space_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
         let (shell, cx) = bare_shell(cx);
         let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
@@ -10475,7 +10685,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        cx.simulate_keystrokes("j j j j j g");
+        cx.simulate_keystrokes("6 j g");
         cx.run_until_parked();
 
         let (open, marked) = shell.update(cx, |shell, _| {
@@ -10637,11 +10847,8 @@ mod tests {
         };
 
         let clicked = open(None, true);
-        let server = ob_gui_fixture::Server::start(
-            &dir.join("obd.sock"),
-            ob_gui_fixture::Scenario::Orchestrator,
-        )
-        .expect("starts");
+        let server = ob_gui_fixture::Server::start(&dir.join("obd.sock"), Scenario::Orchestrator)
+            .expect("starts");
         let scenario = open(Some(server), false);
 
         let _removed = std::fs::remove_dir_all(&dir);
@@ -11150,8 +11357,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let sock = PathBuf::from("/tmp").join(format!("obg-rd-{}.sock", std::process::id()));
-        let _server =
-            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
@@ -11213,8 +11419,7 @@ mod tests {
     #[gpui::test]
     fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
         let sock = PathBuf::from("/tmp").join(format!("obg-picks-{}.sock", std::process::id()));
-        let _server =
-            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Full).expect("binds");
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
@@ -11272,8 +11477,7 @@ mod tests {
     #[gpui::test]
     fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
         let sock = PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
-        let _server =
-            ob_gui_fixture::Server::start(&sock, ob_gui_fixture::Scenario::Errors).expect("binds");
+        let _server = ob_gui_fixture::Server::start(&sock, Scenario::Errors).expect("binds");
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);

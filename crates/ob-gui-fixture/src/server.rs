@@ -15,7 +15,7 @@ const MAX_HEAD: usize = 8 * 1024;
 const MAX_BODY: u64 = 8 * 1024;
 /// A silent stream gets a keep-alive comment, as obd's heartbeat does.
 const HEARTBEAT: Duration = Duration::from_secs(15);
-const HELLO_FRAME: &str = ": connected\n\nevent: hello\ndata: {\"schemaVersion\":1}\n\n";
+const HELLO_FRAME: &str = ": connected\n\nevent: hello\ndata: {\"schemaVersion\":2}\n\n";
 const HELLO_BODY: &str = "{\"version\":\"fixture\",\"protocol\":1}";
 
 struct State {

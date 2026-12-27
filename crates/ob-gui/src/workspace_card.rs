@@ -2,9 +2,9 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, InteractiveElement as _, IntoElement, ParentElement as _};
 use gpui::{Div, SharedString, Styled as _, div, px, rgb};
 use gpui_component::{Icon, Sizable as _};
-use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::metrics::{radius, size, space, text};
 use ob_gui_api::{
-    Activity, Card, CiMark, CiState, Face, HoldFace, Priority, StepList, Theme, Token,
+    Activity, Card, CiMark, CiState, Claim, Face, HoldFace, Priority, StepList, Theme, Token,
 };
 use ob_state::{Block, Group, Segment, StageGroup, segments};
 
@@ -19,6 +19,70 @@ use crate::overlays::tooltip::Tooltip;
 use crate::sidebar::opens_first;
 use crate::state_plate::{PlateState, StatePlate};
 use crate::step_list::meter;
+
+/// The box under the plate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Tag {
+    /// The ticket, else the first PR.
+    label: String,
+    /// What the hover lists; set with more than one PR, which draws the box double.
+    list: Option<String>,
+}
+
+/// `repo #1 #2` for each claim, a stack's PRs bottom first.
+fn repo_line(claims: &[Claim]) -> Option<String> {
+    let repos: Vec<String> = claims
+        .iter()
+        .map(|claim| {
+            let numbers = prs_of(claim).iter().map(|pr| format!(" #{pr}"));
+
+            one_line(&claim.repo) + &numbers.collect::<String>()
+        })
+        .collect();
+
+    (!repos.is_empty()).then(|| repos.join(" \u{b7} "))
+}
+
+fn prs_of(claim: &Claim) -> &[u64] {
+    if claim.stack.is_empty() {
+        claim.pr.as_slice()
+    } else {
+        &claim.stack
+    }
+}
+
+fn tag_of(item: Option<&str>, claims: &[Claim]) -> Option<Tag> {
+    let prs: Vec<String> = claims
+        .iter()
+        .flat_map(|claim| {
+            let numbers = prs_of(claim);
+            let of = numbers.len();
+
+            numbers.iter().zip(1..).map(move |(pr, layer)| {
+                let place = if claim.stack.is_empty() {
+                    String::new()
+                } else {
+                    format!(" \u{b7} {layer} of {of}")
+                };
+
+                format!("{} #{pr}{place}", one_line(&claim.repo))
+            })
+        })
+        .collect();
+    let label = item.map(one_line).or_else(|| {
+        claims
+            .iter()
+            .find_map(|claim| prs_of(claim).first())
+            .map(|pr| format!("#{pr}"))
+    })?;
+    let list = (prs.len() > 1).then(|| {
+        let lines: Vec<String> = item.map(one_line).into_iter().chain(prs).collect();
+
+        lines.join("\n")
+    });
+
+    Some(Tag { label, list })
+}
 
 /// By priority class name: mark and whether it stands out. An unknown name draws as the middle one.
 const PRIORITIES: [(&str, Lucide, bool); 6] = [
@@ -44,6 +108,8 @@ pub(crate) struct CardLook {
     priority: Option<PriorityMark>,
     title: String,
     title_ink: Token,
+    repos: Option<String>,
+    tag: Option<Tag>,
     detail: String,
     detail_ink: Token,
     hold: Option<(Lucide, Token)>,
@@ -60,7 +126,7 @@ pub(crate) struct CardLook {
     attaching: bool,
 }
 
-/// Card lines are cut, never wrapped, and a server or agent wrote them.
+/// Control characters are dropped, as a server or agent wrote the text.
 pub(crate) fn one_line(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
@@ -145,6 +211,8 @@ impl CardLook {
             priority: priority_mark(face),
             title: one_line(face.title.as_deref().unwrap_or(&card.ws)),
             title_ink: Token::Ink,
+            repos: repo_line(&card.claims),
+            tag: tag_of(face.item.as_deref(), &card.claims),
             detail,
             detail_ink,
             tasks: card.tasks.clone(),
@@ -342,16 +410,13 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
     });
     let first = div()
         .flex()
-        .items_center()
+        .items_start()
         .gap(px(f32::from(space::S6)))
-        .children(look.item.map(|item| {
-            line(Token::InkMuted)
-                .flex_none()
-                .typeset(text::READOUT)
-                .child(item)
-        }))
         .children(priority)
-        .child(line(look.title_ink).flex_1().truncate().child(look.title));
+        .child(line(look.title_ink).flex_1().child(look.title));
+    let repos = look
+        .repos
+        .map(|repos| line(Token::InkMuted).typeset(text::CAPTION).child(repos));
     let second = div()
         .flex()
         .items_center()
@@ -399,22 +464,57 @@ fn full_body(ws: &str, look: CardLook, group: &SharedString, theme: &Theme) -> D
         .min_w_0()
         .gap(px(f32::from(space::S4)))
         .child(first)
+        .children(repos)
         .child(second)
         .children(third)
 }
 
+/// A second box behind it says there is more than one PR.
+fn tag_box(ws: &str, tag: Tag, theme: &Theme) -> AnyElement {
+    let outline = || {
+        div()
+            .border_1()
+            .border_color(ink(theme, Token::Edge))
+            .rounded(px(f32::from(radius::CONTROL)))
+    };
+    let label = div()
+        .whitespace_nowrap()
+        .typeset(text::READOUT)
+        .text_color(ink(theme, Token::InkMuted))
+        .child(tag.label);
+    let Some(list) = tag.list else {
+        return label.into_any_element();
+    };
+    let offset = px(f32::from(space::S4));
+    let boxed = div()
+        .relative()
+        .mr(offset)
+        .mb(offset)
+        .child(
+            outline()
+                .absolute()
+                .top(offset)
+                .left(offset)
+                .right(px(-f32::from(space::S4)))
+                .bottom(px(-f32::from(space::S4))),
+        )
+        .child(
+            outline()
+                .relative()
+                .px(px(f32::from(space::S4)))
+                .bg(ink(theme, Token::Deck))
+                .child(label),
+        );
+    let id = SharedString::from(format!("stack-{ws}"));
+
+    Tooltip::new(id, list, boxed, theme).into_any_element()
+}
+
 pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> AnyElement {
     let group = SharedString::from(format!("workspace-card-{ws}"));
-    let tall = look.ask.is_some();
-    let height = if marks.compact {
-        size::CARD_COMPACT
-    } else if tall {
-        size::CARD_TALL
-    } else {
-        size::CARD
-    };
     let plate = look.plate;
     let attaching = look.attaching;
+    let tag = look.tag.clone().filter(|_| !marks.compact);
     let body = if marks.compact {
         compact_body(ws, &look, &group, theme)
     } else {
@@ -424,9 +524,16 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
         .group(group)
         .flex()
         .flex_none()
-        .items_center()
         .w_full()
-        .h(px(f32::from(height)))
+        .map(|face| {
+            if marks.compact {
+                face.items_center().h(px(f32::from(size::CARD_COMPACT)))
+            } else {
+                face.items_start()
+                    .min_h(px(f32::from(size::CARD)))
+                    .py(px(f32::from(space::S8)))
+            }
+        })
         .gap(px(f32::from(size::CARD_GAP)))
         .pl(px(f32::from(space::S12)))
         .pr(px(f32::from(size::CARD_GAP)))
@@ -438,10 +545,27 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
             }
         })
         .clickable_unless(marks.selected, theme)
-        .child(if attaching {
-            StatePlate::new(theme, plate).icon(Lucide::Ellipsis)
-        } else {
-            StatePlate::new(theme, plate)
+        .map(|face| {
+            let plate = if attaching {
+                StatePlate::new(theme, plate).icon(Lucide::Ellipsis)
+            } else {
+                StatePlate::new(theme, plate)
+            };
+            if marks.compact {
+                face.child(plate)
+            } else {
+                face.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(f32::from(space::S4)))
+                        .min_w(px(f32::from(size::CARD_LEAD)))
+                        .child(plate)
+                        .children(tag.map(|tag| tag_box(ws, tag, theme))),
+                )
+            }
         })
         .child(body);
     let ring = marks.ringed.then(|| ink(theme, Token::Focus).into());
@@ -452,7 +576,8 @@ pub(crate) fn card(ws: &str, look: CardLook, marks: Marks, theme: &Theme) -> Any
 #[cfg(test)]
 mod tests {
     use ob_gui_api::{
-        Activity, Card, ContextUse, Face, HoldFace, HoldKind, Priority, Progress, StepList, Token,
+        Activity, Card, Claim, ContextUse, Face, HoldFace, HoldKind, Priority, Progress, StepList,
+        Token,
     };
     use pretty_assertions::assert_eq;
 
@@ -540,6 +665,62 @@ mod tests {
         );
     }
 
+    fn claim(repo: &str, pr: Option<u64>, stack: &[u64]) -> Claim {
+        Claim {
+            repo: repo.to_owned(),
+            branch: None,
+            pr,
+            stack: stack.to_vec(),
+            ci: None,
+            failing: Vec::new(),
+            jobs: None,
+            job_list: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_card_names_its_repos_and_boxes_the_ticket_or_first_pr() {
+        let cases = [
+            (None, vec![], None, None),
+            (None, vec![claim("app", None, &[])], Some("app"), None),
+            (
+                None,
+                vec![claim("app", Some(7), &[])],
+                Some("app #7"),
+                Some(("#7", None)),
+            ),
+            (
+                Some("#1"),
+                vec![claim("app", Some(8), &[7, 8])],
+                Some("app #7 #8"),
+                Some(("#1", Some("#1\napp #7 \u{b7} 1 of 2\napp #8 \u{b7} 2 of 2"))),
+            ),
+            (
+                None,
+                vec![claim("app", Some(7), &[]), claim("web", Some(3), &[])],
+                Some("app #7 \u{b7} web #3"),
+                Some(("#7", Some("app #7\nweb #3"))),
+            ),
+        ];
+        for (item, claims, repos, tag) in cases {
+            let face = Face {
+                item: item.map(str::to_owned),
+                ..Face::default()
+            };
+            let card = Card {
+                claims,
+                ..workspace("working", "active", face)
+            };
+            let look = CardLook::of(&card);
+            let boxed = look
+                .tag
+                .as_ref()
+                .map(|tag| (tag.label.as_str(), tag.list.as_deref()));
+
+            assert_eq!((look.repos.as_deref(), boxed), (repos, tag));
+        }
+    }
+
     #[test]
     fn a_card_carries_its_task_counts() {
         let card = Card {
@@ -619,7 +800,7 @@ mod tests {
     }
 
     #[test]
-    fn the_title_is_one_line_and_falls_back_to_the_workspace() {
+    fn the_title_drops_control_characters_and_falls_back_to_the_workspace() {
         let cases = [
             (None, "ws1"),
             (Some("add x"), "add x"),

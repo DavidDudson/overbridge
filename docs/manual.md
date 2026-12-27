@@ -887,15 +887,16 @@ defaults:
    below `max-cpu-percent` and the 1-minute load average is under `max-load-percent` of the cores. The load
    average also counts threads waiting on disk and locks, so a busy Mac shows about twice the CPU use; it
    is only a backstop. Neither measure shows new runs immediately, so each run started in the last minute counts
-   as up to one extra busy core. `max-parallel` caps how many run at once;
-   `max-parallel: 1` runs them one at a time.
+   as up to one extra busy core. `max-parallel` caps how many run at once in each lane
+   (heavy and light); `max-parallel: 1` runs one of each at a time.
 3. **Run.** The command runs in the repo's dev shell, as with `overbridge shell`, in its own process group. A
    command started inside a held run, such as a git hook, runs straight away instead of queueing behind its parent.
 4. **Stop.** The command is killed (TERM, then KILL after 10 seconds) when it runs past `timeout-seconds` (exit 124),
    or when its process group uses no CPU for `stall-seconds` (exit 137). A call unable to start within `wait-seconds`
    gives up with exit 75. Otherwise it exits with the command's code. Each run's history record splits its
    wait by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`, `memory` floor,
-   `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Perf tab sum by hour.
+   `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Perf tab sum by hour. `headMs` splits the `queue`
+   order part by what held the first unstarted check ahead, which `history --by queue` shows.
 5. **Wake.** An agent never waits on a busy queue. Its check waits at most `check-wake.agent-wait-seconds` (30), then
    keeps its place as a detached run and exits 75, and the agent ends its turn. `check --changed` queues its remaining
    steps the same way and lists them as `queued`. When all the call's checks end, the watch tick puts the
@@ -910,7 +911,7 @@ defaults:
    `heavy-memory-floor-mb`, and no more than `heavy-max-parallel` heavy checks are running. A heavy run that does
    not pass and runs past that limit is kept as a run time, so the command queues again.
 6. **Heavy checks.** A compile or whole-suite command (`ng`, `ngc`, `nx run`/`run-many`/`affected`, `tsc`, bundlers, test runners, a `cargo` command that compiles or tests, a `just` recipe, a `build` or `test` script) is marked heavy in its ticket; `nx graph`/`show`, `--version`, `cargo fmt`/`metadata`/`tree`/`update` and the like, `just --list` and formatting recipes (name holds `fmt` or `format`) are light. At most `check-queue.heavy-max-parallel` (default 1) heavy checks run at once across every workspace. A heavy check runs with `heavy-threads` workers (default 1) and `NODE_OPTIONS=--max-old-space-size=<heavy-memory-mb>` (default 4096) unless the caller already sets a heap size. With `heavy-max-parallel` above 1, a check also gets `CARGO_BUILD_JOBS` (which a shared `job-budget` jobserver replaces for a heavy cargo run), `NEXTEST_TEST_THREADS` and `RUST_TEST_THREADS` set to the cores divided by it, unless the caller already sets them or the thread cap that applies to the check is 0. At 1 or 0 they are left to cargo and the repo's own config.
-   **Lanes.** Heavy and light checks queue in two lanes of the one queue. A light check (lint, a one-file test, `nx graph`) does not wait behind a heavy check waiting for a full heavy slot, so it cannot hold the head of the queue. `max-parallel` also counts per lane: a heavy check counts every run going, a light one only light runs. A light check passes a heavy one only while the heavy slot is full: once the slot is free the heavy check holds its place and starts next. `overbridge history --by queue` shows the `headOfLine` share of the wait shrinking.
+   **Lanes.** Heavy and light checks queue in two lanes of the one queue. A light check (lint, a one-file test, `nx graph`) does not wait behind a heavy check waiting for a full heavy slot, so it cannot hold the head of the queue. `max-parallel` also counts per lane: heavy checks count only running heavy ones, light checks only running light ones. A light check passes a heavy one only while the heavy slot or the heavy lane is full, or its recorded peak does not fit in memory: once it can start, it holds its place and starts next. `overbridge history --by queue` shows the `headOfLine` share of the wait shrinking.
    **Builds one project at a time.** `overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]` reads the project graph (`nx graph --file`, one check), then runs `nx run <project>:<target>` for each project as its own check, dependencies first, stopping at the first failure. `-p` names the projects (their dependencies come first unless `--only`). `--affected` builds the projects `nx show projects --affected --base <ref> --with-target <target>` lists. A call with a configuration or another nx option (`web:build:production`, `--parallel`) is not rewritten as `--graph-build`: the guard suggests a plain check with the original arguments. Every step is queued, so other workspaces' checks run in between; steps already passed on this tree are skipped.
    **Assertion gate.** `overbridge check [repo] --assertions [--base ref]` (also run first by `--changed`) reads the diff since the branch left `--base` (default `origin/<default branch>`).
    - Fails on a test added or changed with no assertion (`expect`, `assert`, `t.is` and friends, or a name in `helpers`) and on a lowered or removed coverage threshold (`vitest`/`jest` config, `bunfig.toml`, `package.json`, `.nycrc`, `.c8rc`).
@@ -1077,7 +1078,7 @@ out; move it up if it must run.
 | `project-management.worklist-statuses` | every Status but Done | With `worklist-project`: the board Status values to list, such as `[Backlog, Ready]` |
 | `project-management.worklist-join` | `true` | `@work` joins a GitHub issue or PR naming a Jira key into that ticket's row. `false` keeps this repo's issues as their own rows and leaves its PRs unlinked |
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira only: JQL that narrows `@work` to some of your open tickets. `""` lists every open ticket. A switched Unassigned or All list drops the default and keeps one you set. Repos on the same project and filter share one read, so each ticket appears once and `n` asks which repo to start it in |
-| `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's; `all` is every open issue. The GUI's Work screen switches between Mine, Unassigned and All and narrows to one repo; a switched list reads the repo's issues (also on Jira), not its `worklist-project` board |
+| `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's; `all` is every open issue. The GUI's Work screen switches between Mine, Unassigned and All and narrows to one repo; a switched list reads the repo's issues (also on Jira), not its `worklist-project` board. The list hides blocked tickets until **Show blocked** is on; the graph always draws them |
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats them as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in `overbridge.yml` and in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) |
 | `loop.pr` | `true` | `true`: it then implements, self-reviews and opens the PR. `false`: it stops after self-review with the work committed on the branch and no PR (same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
@@ -1090,7 +1091,7 @@ out; move it up if it must run.
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | shell commands for the skills' change checks; missing means the repo has none |
 | `check-queue.max-load-percent` | `300` | beside a running check, start another only while the 1-minute load average is under this share of the cores (with none running, the first in line always starts); over 100 allows more load than cores. See [Check queue](#check-queue) |
 | `check-queue.max-cpu-percent` | `75` | beside a running check, start another only while the CPU, measured over the last second, is less busy than this; over 100 turns the gate off |
-| `check-queue.max-parallel` | none | max commands at once, per lane: a heavy check counts every run going, a light one only the light runs (see Heavy checks and lanes). Unset, the default, leaves the load and CPU gates as the only limit: they already stop a start the machine cannot take. Set it for a hard ceiling (with `heavy-max-parallel` heavy runs beside `max-parallel` light ones, the machine can run more than `max-parallel` at once) |
+| `check-queue.max-parallel` | none | max commands at once, per lane: heavy and light checks each count only their own running ones (see Heavy checks and lanes). Unset, the default, leaves the load and CPU gates as the only limit: they already stop a start the machine cannot take. Set it for a hard ceiling (with `heavy-max-parallel` heavy runs beside `max-parallel` light ones, the machine can run more than `max-parallel` at once) |
 | `check-queue.timeout-seconds` | `120` | kill a queued run after this long; root `config.yml` only, and `--timeout-seconds` can only lower it |
 | `check-queue.heavy-timeout-seconds` | `360` | a heavy check's time limit when longer than `timeout-seconds`; root `config.yml` only |
 | `check-queue.timeout-rules` | none | list of `{ match, seconds }`: a command containing `match` gets `seconds` (first match wins, beats every other limit, not capped); root `config.yml` only |
@@ -1942,6 +1943,8 @@ state:
     - { kind: performance, words: [speed] }
 ```
 
+In the GUI, a sidebar card writes its title in full, then its repos and PR numbers. The ticket, else the first PR, sits under
+the state icon, boxed twice with more than one PR; hovering the box lists the ticket and every PR, a stack's bottom first.
 In the GUI, a sidebar card draws the owed steps as a meter with a done/total count. The hover card and the workspace's ticket
 pane list each one with its state as a shape and colour and one line on what is left.
 
