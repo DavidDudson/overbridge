@@ -190,6 +190,8 @@ pub struct MachineSampleRecord {
     pub psi_cpu: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psi_io: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<Number>,
     #[serde(flatten)]
     pub extra: Extra,
 }

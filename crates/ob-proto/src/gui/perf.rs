@@ -603,6 +603,13 @@ pub struct PerfMachine {
     pub mem: Vec<Option<Figure>>,
     pub load: Vec<Option<Figure>>,
     pub stall: Vec<Option<Figure>>,
+    /// The GPU fields stay away when no GPU could be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_stat: Option<PerfStat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_gpu: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gpu: Vec<Option<Figure>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -617,6 +624,7 @@ wire_enum! {
         Memory => "memory",
         Load => "load",
         Pressure => "pressure",
+        Gpu => "gpu",
     }
 }
 

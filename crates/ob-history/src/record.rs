@@ -682,6 +682,7 @@ pub struct MachineSample {
     pub psi_cpu: Option<f64>,
     #[serde(rename = "psiIo")]
     pub psi_io: Option<f64>,
+    pub gpu: Option<f64>,
 }
 
 /// One usage-limit window as the statusline reported it.

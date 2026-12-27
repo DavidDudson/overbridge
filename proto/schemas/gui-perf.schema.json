@@ -535,6 +535,7 @@
         "memory",
         "load",
         "pressure",
+        "gpu",
         "unknown"
       ],
       "type": "string"
@@ -773,11 +774,37 @@
             "null"
           ]
         },
+        "gpu": {
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "gpuStat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfStat"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The GPU fields stay away when no GPU could be read."
+        },
         "lastAt": {
           "format": "int64",
           "type": "integer"
         },
         "lastCpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lastGpu": {
           "type": [
             "number",
             "null"
