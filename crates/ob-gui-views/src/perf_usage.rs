@@ -1,14 +1,14 @@
-use ob_gui_api::Token;
+use ob_gui_api::{Resource, Token};
 use ob_proto::gui::perf::{Perf, PerfLimit, PerfMarks, PerfUsage};
 
 use crate::perf_fmt::duration;
 use crate::perf_history::now;
 use crate::table::{Cell, Column, Kind, Row, Value};
 
-const fn number(title: &'static str) -> Column {
+const fn resource(title: &'static str, of: Resource) -> Column {
     Column {
         title,
-        kind: Kind::Number,
+        kind: Kind::Resource(of),
     }
 }
 
@@ -17,14 +17,14 @@ pub(crate) const COLUMNS: [Column; 9] = [
         title: "Workspace",
         kind: Kind::Text,
     },
-    number("Mem now"),
-    number("Mem avg"),
-    number("Mem p95"),
-    number("Mem max"),
-    number("CPU now"),
-    number("CPU avg"),
-    number("CPU p95"),
-    number("CPU max"),
+    resource("Mem now", Resource::Memory),
+    resource("Mem avg", Resource::Memory),
+    resource("Mem p95", Resource::Memory),
+    resource("Mem max", Resource::Memory),
+    resource("CPU now", Resource::Cpu),
+    resource("CPU avg", Resource::Cpu),
+    resource("CPU p95", Resource::Cpu),
+    resource("CPU max", Resource::Cpu),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

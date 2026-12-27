@@ -12,6 +12,7 @@ use ob_gui_views::{DashItem, DashSection, Dashboard, PerfView, Tile};
 
 use crate::controls::clickable::Clickable as _;
 use crate::fonts::{self, Typeset as _};
+use crate::resource_icon::resource_label;
 
 const CARD_MIN: f32 = 560.0;
 const NAME: f32 = 180.0;
@@ -87,6 +88,11 @@ fn row(found: &DashItem, theme: &Theme) -> Div {
                 .text_color(paint(ink))
                 .child(found.value.clone()),
         )
+        .children(found.used.iter().map(|(resource, figure)| {
+            resource_label(Some(*resource), figure.clone(), theme)
+                .flex_none()
+                .text_color(paint(Token::InkMuted))
+        }))
         .child(
             div()
                 .flex_1()
