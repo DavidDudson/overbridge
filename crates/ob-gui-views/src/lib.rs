@@ -61,7 +61,8 @@ mod worklist;
 pub use call::{
     ActionCall, Verdict, app_call, check_kill_call, check_move_call, cleanup_call,
     guess_decide_call, icebox_call, kill_call, proposal_decide_call, relaunch_call,
-    review_approve_call, review_ask_call, review_dismiss_call, review_send_call,
+    review_approve_call, review_ask_call, review_dismiss_call, review_draft_call, review_send_call,
+    review_summary_call,
     review_toggle_call, rm_backup_call, rm_call, send_call, ship_request_call, silence_toggle_call,
     start_call, thaw_call, thaw_prompt_call,
 };
@@ -73,7 +74,7 @@ pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use finished::{FinishedPane, LinkTarget, link_target, step_state};
 pub use graph_view::{GraphView, wheel_factor};
-pub use held::HeldPane;
+pub use held::{HeldPane, Spot};
 pub use key::{PerfWindow, PrKind, ViewKey};
 pub use lines::{Mark, Span, ViewLine};
 pub use lists::{Goto, PrsPane, WorklistPane};

@@ -3820,6 +3820,11 @@ impl Shell {
         let beside = review_list(width, sidebar);
         let place = beside.and_then(|_| self.review_diff.place());
         self.tabs.held().look_at(place);
+        let shown = self.tabs.held().model().cloned();
+        let spot = shown
+            .filter(|_| beside.is_some() && !self.review_diff.full())
+            .and_then(|review| self.review_diff.spot(&review));
+        self.tabs.held().comment_at(spot);
         let ask = self.ask_box(cx);
         let held = self.tabs.held().view();
         if self.review_diff.full() {
