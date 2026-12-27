@@ -118,13 +118,10 @@ fn checks(
     held: &ChecksCache,
 ) -> Result<Value, ViewError> {
     let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
-    let disk = analytics.map_or_else(
-        || checks_view::disk(meta),
-        |analytics| checks_view::disk(meta).reading(Box::new(Windowed::new(analytics))),
-    );
+    let history = Windowed::new(meta, analytics);
+    let mut source = Cached::new(checks_view::disk(meta), held, meta, history);
 
-    checks_view::model(&mut Cached::new(disk, held, meta), rest, now)
-        .ok_or_else(|| ViewError::NoView(rest.to_owned()))
+    checks_view::model(&mut source, rest, now).ok_or_else(|| ViewError::NoView(rest.to_owned()))
 }
 
 fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewError> {

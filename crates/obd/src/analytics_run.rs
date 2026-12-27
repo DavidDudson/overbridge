@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
-use ob_analytics::{AnalyticsError, Source, Store};
+use ob_analytics::{AnalyticsError, Resume, Source, Store};
 use ob_cache::Cache;
 use ob_history::store::{Logs, Stamp};
 use serde_json::json;
@@ -126,12 +126,16 @@ impl AnalyticsHandle {
             .inspect_err(|err| tracing::warn!("analytics read: {err}"))
     }
 
-    pub(crate) fn try_lines_since(&self, dir: &str, ws: &str, since_ts: i64) -> Option<Vec<u8>> {
+    pub(crate) fn try_lines_to_resume(
+        &self,
+        log: &Source,
+        since_ts: i64,
+    ) -> Option<(Vec<u8>, Resume)> {
         self.lock()
             .as_ref()?
-            .lines_since(dir, ws, since_ts)
+            .lines_to_resume(log, since_ts)
             .inspect_err(|err| tracing::warn!("analytics read: {err}"))
-            .ok()
+            .ok()?
     }
 
     pub(crate) fn caught_up(&self) -> bool {
