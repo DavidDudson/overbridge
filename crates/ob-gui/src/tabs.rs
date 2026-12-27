@@ -575,10 +575,7 @@ mod tests {
             tabs.apply(&key, Ok(body.to_owned()));
         }
 
-        assert_eq!(
-            [tabs.work_total(), tabs.check_total()],
-            [2, 3]
-        );
+        assert_eq!([tabs.work_total(), tabs.check_total()], [2, 3]);
     }
 
     #[test]

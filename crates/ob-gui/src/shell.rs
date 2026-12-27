@@ -78,8 +78,8 @@ use crate::indicators;
 use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
-use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
 use crate::layout::{Column, Layout, diff_files, layout, review_list, running_panel};
+use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
 use crate::layout_file::{self, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
@@ -4016,7 +4016,7 @@ impl Shell {
             .filter(|_| beside.is_some() && !self.review_diff.full())
             .and_then(|review| self.review_diff.spot(&review));
         self.tabs.held().comment_at(spot);
-        if self.tabs.prs().no_reviews() {
+        if self.controller.review_count() == 0 && self.tabs.prs().no_reviews() {
             return empty_state::no_reviews(&self.theme).into_any_element();
         }
         let ask = self.ask_box(cx);
@@ -8074,7 +8074,11 @@ impl Shell {
             .children(pane.map(|pane| div().flex_1().min_h_0().w_full().child(pane)))
             .children(top)
             .children(orchestrating.then(|| self.prompt_line()).flatten())
-            .children(orchestrating.then(|| self.list_note()).flatten())
+            .children(
+                (orchestrating || self.controller.column_shown() == Column::Gone)
+                    .then(|| self.list_note())
+                    .flatten(),
+            )
             .children(match bottom {
                 Fit::Beside(height) => Some(self.bottom_handle(height, cx)),
                 Fit::Over | Fit::Hidden => None,

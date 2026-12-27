@@ -743,7 +743,9 @@ impl Controller {
         if hidden {
             self.leave_list();
         }
-        self.set_column(Column::List);
+        if self.column_shown() != Column::Gone {
+            self.set_column(Column::List);
+        }
         hidden
     }
 
@@ -918,8 +920,8 @@ fn restart_card(card: &Card) -> Outcome {
 
 #[cfg(test)]
 mod tests {
-    use crate::layout::Column;
     use crate::controller::{MORE_COMMAND, TOGGLE_SIDEBAR_COMMAND};
+    use crate::layout::Column;
     use std::sync::LazyLock;
     use std::time::{Duration, Instant};
 
@@ -1329,6 +1331,9 @@ mod tests {
         press(&mut none, "n", Modifiers::NONE, None);
         let gone = (none.column_shown(), none.review_count(), none.prompt());
         assert_eq!(gone, (Column::Gone, 0, None));
+        let arrived = controller_of(true).workspaces().cards().to_vec();
+        none.workspaces.replace(arrived);
+        assert_eq!(none.column_shown(), Column::Rail);
 
         none.enter_screen(Screen::Fleet);
         assert_eq!(none.column_shown(), Column::List);

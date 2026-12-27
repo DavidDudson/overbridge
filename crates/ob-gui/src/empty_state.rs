@@ -1,4 +1,7 @@
-use gpui::{AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div, px, rgb};
+use gpui::{
+    AnyElement, Div, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div,
+    px, rgb,
+};
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Theme, Token};
 use ob_proto::gui::{Restore, WorkRow};
