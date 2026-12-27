@@ -23,12 +23,11 @@ pub(crate) struct Source<'a> {
 type Stamps = Vec<Option<(u64, SystemTime)>>;
 
 fn stamps(source: Source<'_>) -> Stamps {
-    source
-        .diff
-        .lines()
-        .filter_map(|line| line.strip_prefix("+++ b/"))
-        .map(|path| {
-            let found = std::fs::symlink_metadata(source.dir.join(path)).ok()?;
+    ob_diff::parse_diff(source.diff)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|file| {
+            let found = std::fs::symlink_metadata(source.dir.join(file.path)).ok()?;
             Some((found.len(), found.modified().ok()?))
         })
         .collect()
@@ -116,14 +115,14 @@ mod tests {
         let settings = Settings::defaults();
         let source = Source {
             dir: dir.path(),
-            diff: "+++ b/a.rs\n",
+            diff: "diff --git a/a b.rs b/a b.rs\n--- a/a b.rs\t\n+++ b/a b.rs\t\n@@ -1 +1 @@\n-x\n+y\n",
             settings: &settings,
         };
         let mut builds = 0;
         // (text written before the read, builds so far)
         for (text, want) in [("one", 1), ("", 1), ("three", 2)] {
             if !text.is_empty() {
-                std::fs::write(dir.path().join("a.rs"), text).expect("write");
+                std::fs::write(dir.path().join("a b.rs"), text).expect("write");
             }
             cache.notes(source, || {
                 builds += 1;
