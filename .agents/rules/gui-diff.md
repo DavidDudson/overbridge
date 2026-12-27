@@ -12,6 +12,7 @@ paths:
   - "crates/ob-gui/src/daemon.rs"
   - "crates/ob-gui/src/launch.rs"
   - "crates/ob-gui-views/src/held.rs"
+  - "crates/ob-gui/src/reviews_host.rs"
 ---
 
 - Read the diff pane's `/view/diff/<ws>` with `Daemon::view`, which sends this build's `BuildId::stamp` and takes rkyv or JSON. Do not send the version headers on it: they would make another build's read a 409 or drain obd. In the packaged window set `OB_GUI_BUILD_VERSION` and `OB_GUI_BUILD_TIME` to the values the `overbridge` wrapper sets, and only for a clean flake: a dirty tree keeps HEAD's timestamp. Never set the `OVERBRIDGE_*` identity there, since programs the window starts inherit it.
