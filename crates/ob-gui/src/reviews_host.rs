@@ -1,0 +1,491 @@
+//! The window glue of both reviews: the chunk pane over a tab and the Reviews screen.
+
+use crate::controls::button::{Button, Variant};
+use crate::controls::clickable::Clickable as _;
+use crate::controls::paint;
+use crate::daemon::Daemon;
+use crate::empty_state;
+use crate::full_diff::{self, read_label};
+use crate::layout::{diff_files, layout, review_list};
+use crate::lines_view;
+use crate::overlays::dialog::Dialog as ConfirmDialog;
+use crate::review_diff::{DiffJob, ReadDiffs, ReviewDiff};
+use crate::review_host::{self, ReviewHost};
+use crate::tabs::Tab;
+use gpui::{
+    AnyElement, ClickEvent, ClipboardItem, Context, IntoElement as _, ScrollHandle, SharedString,
+    Window, div, px, relative,
+};
+use gpui::{
+    InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+};
+use ob_gui_api::metrics::{size, space, text};
+use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
+use ob_gui_diff_gpui::{OnPick, Pick};
+use ob_gui_views::{ActionCall, ViewLine};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell};
+
+/// What the reviews keep in the window.
+pub(super) struct ReviewsHost {
+    pub(super) pane: ReviewHost,
+    pub(super) diff: ReviewDiff,
+    pub(super) held_scroll: ScrollHandle,
+}
+
+impl ReviewsHost {
+    pub(super) fn new(root: PathBuf, daemon: Option<Daemon>) -> Self {
+        Self {
+            pane: ReviewHost::new(root, daemon),
+            diff: ReviewDiff::default(),
+            held_scroll: ScrollHandle::new(),
+        }
+    }
+}
+
+fn finish_review(this: &mut Shell, done: review_host::Done, cx: &mut Context<'_, Shell>) {
+    for next in this.reviews.pane.finish(done) {
+        run_review_job(next, cx);
+    }
+    cx.notify();
+}
+
+pub(super) fn toggle_review(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    this.overlay = if this.overlay == Overlay::Review {
+        Overlay::None
+    } else {
+        Overlay::Review
+    };
+    if this.overlay == Overlay::Review {
+        window.focus(&this.focus, cx);
+        run_review_job(this.reviews.pane.reader(), cx);
+    } else {
+        this.focus_tab(window, cx);
+    }
+}
+
+fn run_review_job(job: review_host::Job, cx: &Context<'_, Shell>) {
+    cx.spawn(async move |this, cx| {
+        let done = cx
+            .background_executor()
+            .spawn(async move { job.run() })
+            .await;
+        this.update(cx, |shell, cx| finish_review(shell, done, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+/// True when the pane used it.
+pub(super) fn review_key(
+    this: &mut Shell,
+    key: &Key,
+    text: Option<&str>,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) -> bool {
+    measure_review(this);
+    let (outcome, jobs) = this.reviews.pane.key(key, text);
+    for job in jobs {
+        run_review_job(job, cx);
+    }
+    if outcome == KeyOutcome::Ignored && key.name == "q" {
+        toggle_review(this, window, cx);
+        return true;
+    }
+
+    outcome == KeyOutcome::Consumed
+}
+
+/// The head and the note stay in view; the body scrolls between them.
+/// Tells the pane how much of the chunk the last frame drew whole.
+fn measure_review(this: &mut Shell) {
+    let (clip, body) = &this.reviews.pane.drawn;
+    let end = clip.bounds().bottom();
+    let shown = (0..)
+        .map_while(|line| body.bounds_for_item(line))
+        .take_while(|line| line.bottom() <= end)
+        .count();
+    if body.bounds_for_item(0).is_some() {
+        this.reviews.pane.shown(shown.max(1));
+    }
+}
+
+pub(super) fn review_chunk_area(
+    this: &mut Shell,
+    window: &Window,
+    cx: &Context<'_, Shell>,
+) -> Option<AnyElement> {
+    let line = f32::from(text::LABEL.line_height);
+    let height = u32::from(window.viewport_size().height);
+    let rows = height.checked_div(u32::from(text::LABEL.line_height));
+    this.reviews.pane.resize(rows.unwrap_or(height));
+    let parts = this.reviews.pane.chunk()?;
+    let wheel = cx.listener(move |shell, event: &gpui::ScrollEvent, _, cx| {
+        let pixels = f32::from(event.delta.pixel_delta(px(line)).y);
+        measure_review(shell);
+        shell.reviews.pane.wheel(pixels, line);
+        cx.notify();
+    });
+    let part = |rows: &[ViewLine]| lines_view::listed_wrapping(rows, &this.theme);
+    Some(
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(part(&parts.head))
+            .child(
+                div()
+                    .id("review-chunk")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .track_scroll(&this.reviews.pane.drawn.0)
+                    .on_scroll(wheel)
+                    .child(
+                        part(&parts.body)
+                            .id("review-body")
+                            .track_scroll(&this.reviews.pane.drawn.1),
+                    ),
+            )
+            .child(part(&parts.foot))
+            .into_any_element(),
+    )
+}
+
+pub(super) fn reveal_review(this: &mut Shell) {
+    let held = this.tabs.held().view();
+    if let Some(at) = held.iter().position(|row| row.selected) {
+        this.reviews.held_scroll.scroll_to_item(at);
+    }
+    let rows = this.tabs.lines(Tab::Prs);
+    let Some(first) = rows.iter().position(|row| row.selected) else {
+        return;
+    };
+    let line = if first < this.pane_scrolls.reviews.top_item() {
+        first
+    } else {
+        rows.iter().rposition(|row| row.selected).unwrap_or(first)
+    };
+    this.pane_scrolls.reviews.scroll_to_item(line);
+}
+
+pub(super) fn review_diff_key(this: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -> bool {
+    let (used, copied) = this.reviews.diff.route(key, this.tabs.held());
+    if let Some(text) = copied {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+    if let Some((from, call)) = this.tabs.take_call() {
+        this.post_tab_call(from, call, cx);
+    }
+    if used && this.reviews.diff.beneath(this.tabs.held()) {
+        reveal_review(this);
+    }
+    used
+}
+
+pub(super) fn reviews_area(
+    this: &mut Shell,
+    rows: &[ViewLine],
+    window: &Window,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    if let Some(job) = this.reviews.diff.want(this.tabs.review_targets()) {
+        load_review_diff(this, job, cx);
+    }
+    if let Some(view) = this.tabs.want_held() {
+        this.read_view(view, cx);
+    }
+    this.reviews.diff.mark(this.tabs.held().model());
+    let width = f32::from(window.viewport_size().width);
+    let sidebar = layout(
+        width,
+        f32::from(window.viewport_size().height),
+        this.section.list_width,
+        this.section.top_height,
+        this.controller.column_shown(),
+    )
+    .sidebar;
+    let beside = review_list(width, sidebar);
+    let full = this.reviews.diff.full();
+    let diff_shown = beside.is_some() || full;
+    let place = diff_shown.then(|| this.reviews.diff.place()).flatten();
+    this.tabs.held().look_at(place);
+    let shown = this.tabs.held().model().cloned();
+    let spot = shown
+        .filter(|_| beside.is_some() && !full)
+        .and_then(|review| this.reviews.diff.spot(&review));
+    this.tabs.held().comment_at(spot);
+    if this.controller.review_count() == 0 && this.tabs.prs().no_reviews() {
+        return empty_state::no_reviews(&this.theme).into_any_element();
+    }
+    let ask = ask_box(this, cx);
+    let held = this.tabs.held().view();
+    let findings = (!held.is_empty()).then(|| {
+        lines_view::listed_wrapping(&held, &this.theme)
+            .id("review-held")
+            .max_h(relative(BENEATH))
+            .overflow_y_scroll()
+            .track_scroll(&this.reviews.held_scroll)
+    });
+    if full {
+        let beneath = this.reviews.diff.beneath(this.tabs.held());
+        let asking = this.tabs.asking();
+        return div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(review_diff_area(this, window, "Close", cx))
+            .children(
+                findings
+                    .filter(|_| beneath)
+                    .map(|findings| findings.min_h(relative(BENEATH))),
+            )
+            .children(ask.filter(|_| asking).map(|ask| {
+                // the height the diff is sized around; a longer draft keeps its end in view
+                div()
+                    .h(px(f32::from(ASK_BENEATH)))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .justify_end()
+                    .overflow_hidden()
+                    .child(ask)
+            }))
+            .into_any_element();
+    }
+    let lines = || lines_view::scrolled(rows, &this.theme, &this.pane_scrolls.reviews);
+    let Some(list) = beside.filter(|_| !this.tabs.review_targets().is_empty()) else {
+        return div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h_0().child(lines()))
+            .children(findings)
+            .children(ask)
+            .into_any_element();
+    };
+    let lines = div()
+        .id("review-list")
+        .w(px(list))
+        .flex_none()
+        .h_full()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .child(div().flex_1().min_h_0().child(lines()))
+        .children(ask)
+        .into_any_element();
+    let diff = div()
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .flex_col()
+        .children(findings)
+        .child(review_diff_area(this, window, "Full diff", cx));
+    div()
+        .size_full()
+        .flex()
+        .flex_row()
+        .child(lines)
+        .child(diff)
+        .into_any_element()
+}
+
+/// The box under the review list that asks the agent about the change in view.
+fn ask_box(this: &mut Shell, cx: &Context<'_, Shell>) -> Option<AnyElement> {
+    let asking = this.tabs.asking();
+    let line = this.tabs.held().ask_line()?;
+    let place = this.tabs.held().ask_place();
+    let lines: Vec<ViewLine> = place
+        .map(|place| ViewLine::plain(place, Token::InkMuted))
+        .into_iter()
+        .chain([line])
+        .collect();
+
+    Some(
+        lines_view::listed_wrapping(&lines, &this.theme)
+            .id("review-ask")
+            .flex_none()
+            .border_1()
+            .border_color(paint(
+                &this.theme,
+                Some(if asking { Token::Focus } else { Token::Line }),
+            ))
+            .clickable(&this.theme)
+            .on_click(cx.listener(|shell, _: &ClickEvent, _, cx| {
+                shell.tabs.held().ask();
+                cx.notify();
+            }))
+            .into_any_element(),
+    )
+}
+
+fn review_diff_area(
+    this: &mut Shell,
+    window: &Window,
+    hint: &'static str,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let picker = cx.weak_entity();
+    let on_pick: OnPick = Rc::new(move |pick, window, cx| {
+        picker
+            .update(cx, |shell, cx| pick_in_review_diff(shell, pick, window, cx))
+            .unwrap_or_default();
+    });
+    let status = this.reviews.diff.status();
+    let scope = this.reviews.diff.scope();
+    let beside = !this.reviews.diff.full();
+    let beneath = this.reviews.diff.beneath(this.tabs.held());
+    let asking = this.tabs.asking();
+    let viewport = window.viewport_size();
+    let width = f32::from(viewport.width);
+    let Some(pane) = this.reviews.diff.pane() else {
+        return div()
+            .p(px(f32::from(space::S8)))
+            .child(status)
+            .into_any_element();
+    };
+    let height = u32::from(viewport.height)
+        .saturating_sub(u32::from(size::TITLE_BAR))
+        .saturating_sub(u32::from(size::PANE_HEADER));
+    let ask = if !beside && asking {
+        u32::from(ASK_BENEATH)
+    } else {
+        0
+    };
+    let under = if beneath {
+        u32::from(viewport.height).saturating_mul(2) / 5
+    } else {
+        0
+    };
+    pane.resized(Size {
+        width: u32::from(viewport.width),
+        height: height.saturating_sub(under.saturating_add(ask)),
+    });
+    pane.fit_mode(beside);
+    let count = read_label(
+        pane.state().files().len(),
+        pane.hidden().0,
+        pane.state().everything(),
+    );
+    let files = pane.file_column(&on_pick);
+    let body = pane.view_picking(&on_pick);
+    let scope = scope.map(|scope| {
+        Button::new("review-diff-scope", scope, &this.theme)
+            .in_bar()
+            .variant(Variant::Ghost)
+            .on_click(cx.listener(|shell, _, _, cx| {
+                shell.reviews.diff.toggle_span();
+                cx.notify();
+            }))
+    });
+    let full = Button::new("review-diff-full", hint, &this.theme)
+        .in_bar()
+        .variant(Variant::Ghost)
+        .on_click(cx.listener(|shell, _, window, cx| {
+            shell.reviews.diff.toggle_full();
+            window.focus(&shell.focus, cx);
+            cx.notify();
+        }));
+    full_diff::frame(
+        &this.theme,
+        div()
+            .px(px(f32::from(space::S8)))
+            .flex()
+            .gap(px(f32::from(space::S8)))
+            .children(scope)
+            .child(full),
+        full_diff::Column {
+            width: diff_files(width),
+            count,
+            files,
+        },
+        body,
+    )
+}
+
+pub(super) fn pick_in_review_diff(
+    this: &mut Shell,
+    pick: Pick,
+    window: &mut Window,
+    cx: &mut Context<'_, Shell>,
+) {
+    if let Some(text) = this.reviews.diff.pick(pick) {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+    ask_thread_write(this, window, cx);
+    cx.notify();
+}
+
+fn load_review_diff(this: &Shell, job: DiffJob, cx: &Context<'_, Shell>) {
+    let daemon = this.daemon.clone();
+    cx.spawn(async move |this, cx| {
+        let loaded = cx
+            .background_executor()
+            .spawn(async move { job.load(daemon.as_ref()) })
+            .await;
+        this.update(cx, |shell, cx| show_review_diff(shell, loaded, cx))
+            .unwrap_or_default();
+    })
+    .detach();
+}
+
+fn show_review_diff(this: &mut Shell, loaded: ReadDiffs, cx: &mut Context<'_, Shell>) {
+    if this.reviews.diff.install(loaded, this.theme.clone()) {
+        cx.notify();
+    }
+}
+
+pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    let Some(ask) = this.reviews.diff.take_ask() else {
+        return;
+    };
+    let shell = cx.entity().downgrade();
+    let call = ask.call;
+    let replying = ask.replying;
+    let said = SharedString::from(ask.said);
+    ConfirmDialog::new(ask.title, "Posted as you", ask.confirm)
+        .body(move || div().child(said.clone()).into_any_element())
+        .on_confirm(move |_, cx| {
+            let replying = replying.clone();
+            let _gone = shell.update(cx, |shell, cx| {
+                send_thread_write(shell, &call, replying, cx);
+            });
+        })
+        .open(&this.theme, window, cx);
+}
+
+fn send_thread_write(
+    this: &mut Shell,
+    call: &ActionCall,
+    replying: Option<String>,
+    cx: &mut Context<'_, Shell>,
+) {
+    let pending = match this.actions.prepare(call) {
+        Ok(pending) => pending.within(REMOVAL_LIMIT),
+        Err(message) => {
+            this.report(message);
+            cx.notify();
+            return;
+        }
+    };
+    cx.spawn(async move |this, cx| {
+        let sent = cx
+            .background_executor()
+            .spawn(async move { pending.send() })
+            .await;
+        this.update(cx, |shell, cx| {
+            match sent {
+                Ok(()) => shell.reviews.diff.wrote(replying.as_deref()),
+                Err(message) => shell.report(message),
+            }
+            cx.notify();
+        })
+        .unwrap_or_default();
+    })
+    .detach();
+}
