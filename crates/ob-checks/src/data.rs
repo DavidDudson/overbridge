@@ -182,6 +182,7 @@ impl WsHistory {
                     | HistoryRecord::Job(_)
                     | HistoryRecord::Call(_)
                     | HistoryRecord::EngineError(_)
+                    | HistoryRecord::Turn(_)
                     | HistoryRecord::UsageSample(_)
                     | HistoryRecord::MachineSample(_)
                     | HistoryRecord::LimitSample(_)

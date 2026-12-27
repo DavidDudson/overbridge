@@ -64,6 +64,7 @@ impl RecentCheck {
                 full: record.full,
                 group: record.group,
                 cls: record.cls,
+                classifier: record.classifier,
                 queued_ms: 0.into(),
                 waits_ms: None,
                 head_ms: None,
@@ -82,6 +83,8 @@ impl RecentCheck {
                 tool: None,
                 targets: None,
                 counts: None,
+                mode: None,
+                detached: None,
                 extra: serde_json::Map::new(),
             },
         }
