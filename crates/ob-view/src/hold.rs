@@ -1,6 +1,6 @@
 //! Why a workspace is frozen, paused or stopped, and what it waits on.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use ob_proto::gui::{Hold, HoldPr, HoldReading, HoldReason};
 use ob_proto::state::Blocked;
@@ -20,8 +20,8 @@ pub struct Holds {
     pub machine: Vec<HoldReading>,
     /// The programs of each workspace's queued or running checks.
     pub checks: BTreeMap<String, Vec<String>>,
-    /// The armada and key of each stalled item, which will not land by itself.
-    pub stalled: BTreeSet<(String, String)>,
+    /// Each armada's item keys, by name, and whether the item is stalled.
+    pub armadas: BTreeMap<String, BTreeMap<String, bool>>,
 }
 
 const fn blank(reason: HoldReason, since: Option<u64>) -> Hold {
@@ -71,7 +71,7 @@ fn iced(ws: &str, iceboxed: &IceboxIn, holds: &Holds) -> Hold {
                 ..hold
             };
 
-            unless_stalled(
+            unless_lost(
                 waiting_on(hold, raw.and_then(|raw| Blocked::deserialize(raw).ok())),
                 holds,
             )
@@ -109,15 +109,17 @@ fn waiting_on(hold: Hold, blocked: Option<Blocked>) -> Hold {
     }
 }
 
-fn unless_stalled(hold: Hold, holds: &Holds) -> Hold {
-    let stalled = hold
+/// A stalled or dropped item will not land by itself. An armada that was not read says nothing.
+fn unless_lost(hold: Hold, holds: &Holds) -> Hold {
+    let lost = hold
         .armada
-        .clone()
-        .zip(hold.item.clone())
-        .is_some_and(|item| holds.stalled.contains(&item));
+        .as_ref()
+        .and_then(|name| holds.armadas.get(name))
+        .zip(hold.item.as_ref())
+        .is_some_and(|(items, item)| items.get(item).copied().unwrap_or(true));
 
     Hold {
-        gone: hold.gone || stalled,
+        gone: hold.gone || lost,
         ..hold
     }
 }
@@ -151,7 +153,10 @@ mod tests {
                 under: 72,
             }],
             checks: BTreeMap::from([("w".to_owned(), vec!["cargo".to_owned()])]),
-            stalled: BTreeSet::from([("night".to_owned(), "app#9".to_owned())]),
+            armadas: BTreeMap::from([(
+                "night".to_owned(),
+                BTreeMap::from([("app#7".to_owned(), false), ("app#9".to_owned(), true)]),
+            )]),
         };
 
         hold_of("w", Some(&iceboxed), &holds)
@@ -190,6 +195,15 @@ mod tests {
                 json!({"reason": "blocked", "blocked": {"on": {"ws": "b"}, "gone": {"at": "x", "why": "removed"}}}),
                 Hold {
                     workspace: Some("b".to_owned()),
+                    gone: true,
+                    ..blank(HoldReason::Blocked, None)
+                },
+            ),
+            (
+                json!({"reason": "blocked", "blocked": {"armada": "night", "onItem": "app#5"}}),
+                Hold {
+                    armada: Some("night".to_owned()),
+                    item: Some("app#5".to_owned()),
                     gone: true,
                     ..blank(HoldReason::Blocked, None)
                 },
