@@ -1,0 +1,2579 @@
+use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
+use ob_gui_api::Workspaces;
+use pretty_assertions::assert_eq;
+
+use super::*;
+use crate::agent_picker;
+use crate::agent_picker_view::PickerPress;
+use crate::matches_panel::LevelsPress;
+use crate::pr_header_view::Press;
+use crate::review_diff::ReadDiffs;
+
+#[test]
+fn a_removal_is_leaving_until_its_card_goes_or_shows_a_new_error() {
+    let mut card = work_card();
+    let ws = card.ws.clone();
+    let mut before = Some("old".to_owned());
+    let mut leaving = |error: Option<&str>| {
+        card.face.remove_error = error.map(str::to_owned);
+        still_leaving(std::slice::from_ref(&card), &ws, &mut before)
+    };
+
+    assert_eq!(
+        [Some("old"), None, Some("old")].map(&mut leaving),
+        [true, true, false]
+    );
+    assert!(!still_leaving(&[], &ws, &mut None));
+}
+
+#[test]
+fn a_start_answer_goes_back_to_the_ticket_it_was_for() {
+    let reply = Reply::of(Tab::Work, &start_call("app", "7"));
+
+    assert_eq!(
+        reply,
+        Reply::Started {
+            repo: "app".to_owned(),
+            id: "7".to_owned()
+        }
+    );
+}
+
+#[test]
+fn a_refresh_posts_a_forced_worklist_read_and_is_refused_with_no_server() {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    let dir = PathBuf::from("/tmp").join(format!("obg-refresh-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let sock = dir.join("obd.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&sock).expect("binds");
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accepts");
+        let head: Vec<String> = BufReader::new(&stream)
+            .lines()
+            .map(|line| line.expect("reads"))
+            .take_while(|line| !line.is_empty())
+            .collect();
+        stream
+            .write_all(b"HTTP/1.0 202 Accepted\r\n\r\n")
+            .expect("writes");
+        head
+    });
+    let daemon = Daemon::new(sock, Duration::from_secs(2));
+
+    assert_eq!(work_host::post_refresh(Some(&daemon), None, true), Ok(()));
+    assert_eq!(
+        server.join().expect("server").first().map(String::as_str),
+        Some("POST /refresh/worklist?force=1 HTTP/1.0")
+    );
+    assert_eq!(
+        work_host::post_refresh(None, None, true),
+        Err(DOWN.to_owned())
+    );
+    std::fs::remove_dir_all(&dir).expect("removes");
+}
+
+fn newest_error(shell: &Shell) -> Option<String> {
+    shell
+        .errors
+        .newest()
+        .next()
+        .map(|fault| fault.message.clone())
+}
+
+#[gpui::test]
+fn ctrl_k_opens_the_palette_and_enter_runs_the_entry(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("ctrl-k");
+    cx.run_until_parked();
+    assert!(shell.read_with(cx, |shell, _| shell.palette.is_some()));
+
+    cx.simulate_input("keyboard shortcuts");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    assert_eq!(
+        shell.read_with(cx, |shell, _| shell.cover),
+        Cover::Shortcuts
+    );
+
+    // Over the shortcuts sheet.
+    cx.simulate_keystrokes("ctrl-k");
+    cx.run_until_parked();
+    cx.simulate_input("new");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_input("ab");
+    cx.simulate_keystrokes("alt-s ctrl-k");
+    cx.simulate_input("c");
+
+    assert_eq!(
+        shell.read_with(cx, |shell, _| (
+            shell.cover,
+            shell.controller.prompt().map(str::to_owned)
+        )),
+        (Cover::None, Some("abc".to_owned()))
+    );
+}
+
+const DIFF_REPLY: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n"}]}"#;
+
+fn work_shell(
+    cx: &mut TestAppContext,
+    sock: Option<PathBuf>,
+) -> (Entity<Shell>, &mut VisualTestContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        controller.open_workspace("work");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    cx.run_until_parked();
+    (made.expect("a shell"), cx)
+}
+
+fn work_card() -> Card {
+    Card {
+        ws: "work".to_owned(),
+        activity: Activity::from_name("idle"),
+        claims: Vec::new(),
+        iceboxed: false,
+        blocked: false,
+        review: false,
+        group: None,
+        waiting_since: None,
+        face: ob_gui_api::Face::default(),
+        block: None,
+        tasks: None,
+        since: None,
+        background: false,
+    }
+}
+
+#[gpui::test]
+fn the_filter_key_types_into_the_field_and_alt_t_unfolds_the_panel(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        controller.open_workspace("work");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.run_until_parked();
+    let mut after = |keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let shell = shell.read(cx);
+            (
+                shell.context.filter.focus_handle(cx).is_focused(window),
+                shell.context.filter.read(cx).value().to_string(),
+                shell.top.as_ref().map(|top| top.host.filter().to_owned()),
+            )
+        })
+    };
+    let typed = |focused, text: &str| (focused, text.to_owned(), Some(text.to_owned()));
+
+    assert_eq!(after("alt-t /"), typed(true, ""));
+    assert_eq!(after("a b"), typed(true, "ab"));
+    assert_eq!(after("escape"), typed(false, "ab"));
+    assert_eq!(
+        after("escape"),
+        typed(false, "ab"),
+        "first closes the diff panel"
+    );
+    assert_eq!(after("escape"), typed(false, ""));
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.click_top(Click::Sort(ob_gui_views::Sort::Priority), window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+
+    cx.simulate_keystrokes("/");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            header_host::header_press(shell, Press::Collapse, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| {
+        let shell = shell.read(cx);
+        shell.context.fold == Fold::Folded
+            && !shell.top_focused
+            && !shell.context.filter.focus_handle(cx).is_focused(window)
+    }));
+    cx.simulate_keystrokes("alt-t");
+    assert!(shell.read_with(cx, |shell, _| {
+        shell.context.fold == Fold::Open && shell.top_focused
+    }));
+}
+
+#[gpui::test]
+fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-panel-{}", std::process::id()));
+    let (_, posted) =
+        crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, DIFF_REPLY);
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings {
+                sock: Some(dir.join("obd.sock")),
+            },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        controller.open_workspace("work");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-d shift-d f");
+    cx.run_until_parked();
+
+    let held = shell.update(cx, |shell, cx| {
+        panel_host::read_panel(shell, "work", r#"{"seq":1,"open":true,"title":"t"}"#, cx);
+        panel_host::read_panel(shell, "work", r#"{"seq":2,"open":true,"title":"u"}"#, cx);
+        cx.notify();
+        shell.follow_loaded("work", Err("gone".to_owned()), cx);
+        (
+            shell.over.peek.state.open("work").is_some(),
+            shell.diff_error.is_some(),
+            shell.over.peek.ticking.is_some(),
+        )
+    });
+    cx.run_until_parked();
+    let body = cx.debug_bounds("diff-panel").expect("the panel is drawn");
+    cx.simulate_event(gpui::ScrollEvent {
+        position: body.center(),
+        delta: gpui::ScrollDelta::Lines(gpui::point(0.0, -3.0)),
+        ..gpui::ScrollEvent::default()
+    });
+    let scrolled = shell.update(cx, |shell, _| {
+        shell.over.peek.state.due_touch(Instant::now())
+    });
+    assert_eq!(scrolled, Some(("work".to_owned(), 2)));
+    shell.update(cx, |shell, _| {
+        if let Some(daemon) = &shell.daemon {
+            daemon.set_down(false);
+        }
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let after = shell.update(cx, |shell, cx| {
+        let open = shell.over.peek.state.open("work").is_some();
+        let full = shell.full_diff().is_some();
+        shell.follow_loaded("work", Err("gone".to_owned()), cx);
+        (open, full, shell.diff_error.is_some())
+    });
+    let closes = posted
+        .lock()
+        .expect("lock")
+        .iter()
+        .filter(|body| body["action"] == "diff-panel-close")
+        .count();
+
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        (held, after, closes),
+        ((true, false, true), (false, true, true), 1)
+    );
+}
+
+#[gpui::test]
+fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-open-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+    let files = |shell: &mut Shell| {
+        shell
+            .diffs
+            .get("work")
+            .map(|pane| pane.state().files().len())
+    };
+    let open = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.diff_column.split.shows = Shows::Left;
+                shell.open_full_diff(window, cx);
+                // A new pane stays empty until the read lands.
+                (shell.full_diff().is_some(), files(shell))
+            })
+        })
+    };
+
+    shell.update(cx, |shell, _| shell.diffs.retain(|_| false));
+    let asked = open(cx);
+    cx.run_until_parked();
+    let read = shell.update(cx, |shell, _| files(shell));
+    assert_eq!((asked, read), ((true, Some(0)), Some(1)));
+
+    shell.update(cx, |shell, _| {
+        shell.over.full = None;
+        shell.diffs = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+    });
+    let before = cx.update(|window, cx| window.focused(cx));
+    open(cx);
+    cx.run_until_parked();
+    let after = cx.update(|window, cx| window.focused(cx));
+    let covered = shell.update(cx, |shell, _| shell.full_diff().is_some());
+    let said = shell.update(cx, |shell, _| {
+        shell
+            .errors
+            .newest()
+            .any(|fault| fault.message == "work: No server: cannot load the diff")
+    });
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert_eq!((covered, after == before), (false, true));
+    assert!(said);
+}
+
+#[gpui::test]
+fn a_failed_read_after_a_toggle_or_an_editor_leaves_the_error_on_the_diff(cx: &mut TestAppContext) {
+    let (shell, cx) = work_shell(cx, None);
+    let failed = |cx: &mut VisualTestContext, from: Opening| {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.diffs = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+                shell.diff_error = None;
+                match from {
+                    Opening::Editor => shell.reopen_diff("work", window, cx),
+                    Opening::Toggle | Opening::Cover => {
+                        shell.start_open("work".to_owned(), from, cx);
+                    }
+                }
+            });
+        });
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            shell.diff_error.take().map(|(_, message)| message)
+        })
+    };
+
+    let said = [Opening::Toggle, Opening::Editor].map(|from| failed(cx, from));
+
+    let expected = Some("No server: cannot load the diff".to_owned());
+    assert_eq!(said, [expected.clone(), expected]);
+}
+
+#[gpui::test]
+fn a_turn_follow_or_a_reopen_leaves_the_read_in_flight_its_job(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-pending-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+
+    cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.diffs.retain(|_| false);
+            shell.start_open("work".to_owned(), Opening::Toggle, cx);
+            shell.follow_turn_diff("work", 1, None, cx);
+        });
+    });
+    cx.run_until_parked();
+    let followed = shell.update(cx, |shell, _| {
+        shell
+            .diffs
+            .get("work")
+            .map(|pane| pane.state().files().len())
+    });
+    cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.switch_scope("work", Scope::Uncommitted, cx);
+            shell.start_open("work".to_owned(), Opening::Toggle, cx);
+        });
+    });
+    cx.run_until_parked();
+    let reopened = shell.update(cx, |shell, _| shell.diffs.scope("work"));
+
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert_eq!((followed, reopened), (Some(1), Scope::Uncommitted));
+}
+
+#[gpui::test]
+fn the_full_diff_closes_back_to_where_it_was_opened(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-full-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings {
+                sock: Some(dir.join("obd.sock")),
+            },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        controller.open_workspace("work");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.run_until_parked();
+    let headed = shell.update(cx, |shell, _| {
+        let agent = shell.shows_agent("work");
+        shell.toggle_shell();
+        let terminal = shell.shows_agent("work");
+        shell.toggle_shell();
+        (agent, terminal)
+    });
+    assert_eq!(headed, (true, false));
+    let mut after = |keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            (
+                shell.full_diff().is_some(),
+                shell.placement("work") != Placement::Hidden,
+                shell.diffs.get("work").map(|pane| pane.scope()),
+            )
+        })
+    };
+
+    let seen = [
+        after("alt-d"),
+        after("shift-d"),
+        after("t"),
+        after("q"),
+        after("alt-shift-d"),
+        after("escape"),
+        after("alt-d"),
+        after("alt-shift-d"),
+        after("shift-d"),
+    ];
+
+    let followed = shell.update(cx, |shell, cx| {
+        shell.over.full = Some("work".to_owned());
+        shell.follow_loaded("work", Err("gone".to_owned()), cx);
+        shell.diff_error.take().map(|(_, message)| message)
+    });
+    let left = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.over.full = Some("work".to_owned());
+            shell.go_to("work", window, cx);
+            let by_notice = shell.full_diff().is_none();
+            shell.over.full = Some("work".to_owned());
+            shell.replay("alt-d", window, cx);
+            (by_notice, shell.full_diff().is_none())
+        })
+    });
+
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert_eq!((followed, left), (Some("gone".to_owned()), (true, true)));
+    let branch = Some(Scope::Branch);
+    let uncommitted = Some(Scope::Uncommitted);
+    assert_eq!(
+        seen,
+        [
+            (false, true, branch),
+            (true, true, branch),
+            (true, true, uncommitted),
+            (false, true, uncommitted),
+            (true, true, uncommitted),
+            (false, true, uncommitted),
+            (false, false, uncommitted),
+            (true, false, uncommitted),
+            (false, false, uncommitted),
+        ]
+    );
+}
+
+#[gpui::test]
+fn the_orchestrator_screen_asks_obd_for_the_session_and_a_workspace_leaves_it(
+    cx: &mut TestAppContext,
+) {
+    let dir = std::env::temp_dir().join(format!("obg-orch-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, r#"{"error":"none"}"#, "{}");
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings {
+                sock: Some(dir.join("obd.sock")),
+            },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        controller.open_workspace("work");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.run_until_parked();
+    let mut after = |keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        shell.update(cx, |shell, _| {
+            let asked = shell
+                .terminals
+                .take_failure(&Terminals::orchestrator_id())
+                .is_some_and(|message| message.contains("agent reply"));
+            (shell.open_tab(), asked)
+        })
+    };
+
+    let seen = [after("f1"), after("f2"), after("f1"), after("alt-1")];
+
+    let _removed = std::fs::remove_dir_all(&dir);
+    let asked_obd = (Some(Tab::Orchestrator), true);
+    assert_eq!(seen, [asked_obd, (None, false), asked_obd, (None, false)]);
+}
+
+#[gpui::test]
+fn the_orchestrator_pane_reaches_the_right_edge_of_the_window(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let controller = Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        gpui_component::Root::new(shell, window, cx)
+    });
+    cx.simulate_keystrokes("f1");
+    cx.run_until_parked();
+
+    let pane = cx.debug_bounds("orchestrator-pane").expect("the pane");
+    let window_width = cx.update(|window, _| window.viewport_size().width);
+    assert_eq!(pane.right(), window_width);
+}
+
+#[gpui::test]
+fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let target = ob_gui_views::ReviewTarget {
+        repo: "acme/api".to_owned(),
+        number: 1,
+        order: Some(1),
+        ci: None,
+        updated: String::new(),
+        since: None,
+    };
+    let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
+    let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
+    let said = include_str!("../../../proto/fixtures/gui/gui-pr-threads.full.json")
+        .replace("src/app.ts", "a.rs")
+        .replace("\"line\": 12", "\"line\": 1")
+        .replace("\"resolved\": true", "\"resolved\": false");
+
+    shell.update_in(cx, |shell, window, cx| {
+        let job = shell
+            .reviews
+            .diff
+            .want(vec![target.clone()])
+            .expect("a read");
+        let read = (
+            target,
+            serde_json::from_value(view).map_err(|error| error.to_string()),
+            Ok(serde_json::from_str(&said).expect("fixture")),
+        );
+        let loaded = ReadDiffs {
+            ticket: job.ticket,
+            reads: vec![read],
+        };
+        assert!(shell.reviews.diff.install(loaded, Theme::darcula()));
+        let press = |name: &str, modifiers| Key {
+            name: name.to_owned(),
+            modifiers,
+        };
+        shell.reviews.diff.key(&press("d", Modifiers::SHIFT));
+        for _ in 0..20 {
+            if shell
+                .reviews
+                .diff
+                .pane()
+                .is_some_and(|pane| pane.state().on_thread())
+            {
+                break;
+            }
+            shell.reviews.diff.key(&press("j", Modifiers::NONE));
+        }
+        assert!(
+            shell
+                .reviews
+                .diff
+                .pane()
+                .is_some_and(|pane| pane.state().on_thread())
+        );
+        reviews_host::pick_in_review_diff(
+            shell,
+            Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+
+    assert!(cx.update(Window::has_active_dialog));
+}
+
+fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    // A shown workspace attaches its terminal, which must never reach this machine's sessions.
+    shell.update(cx, |shell, _| {
+        shell.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
+        shell.diff_column.split = Split::default();
+        shell.root = PathBuf::from("/dev/null/obg");
+    });
+    (shell, cx)
+}
+
+#[gpui::test]
+fn the_turns_drawer_stays_open_across_a_screen_without_panels(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        shell.controller.open_workspace("work");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.toggle_turns(window, cx)));
+
+    for screen in [Screen::Work, Screen::Fleet] {
+        let row = SCREENS
+            .iter()
+            .find(|row| row.screen == screen)
+            .expect("a row");
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.show_screen(row, window, cx));
+        });
+        cx.run_until_parked();
+    }
+
+    let open = shell.read_with(cx, |shell, _| {
+        shell.top.as_ref().map(|top| top.drawer != Drawer::Shut)
+    });
+    assert_eq!(open, Some(true));
+}
+
+#[gpui::test]
+fn a_left_click_on_a_card_opens_its_workspace_and_a_right_click_does_not(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let focused = |shell: &Shell| shell.controller.workspaces().focused().map(str::to_owned);
+
+    let full = cx.debug_bounds("card-work").expect("a card");
+    cx.simulate_mouse_down(
+        full.center(),
+        MouseButton::Right,
+        gpui::Modifiers::default(),
+    );
+    cx.simulate_mouse_up(
+        full.center(),
+        MouseButton::Right,
+        gpui::Modifiers::default(),
+    );
+    cx.run_until_parked();
+    let after_right = shell.read_with(cx, |shell, _| focused(shell));
+    cx.simulate_keystrokes("escape");
+
+    // Work lists nothing, so the other screen a card is clicked from is Reviews.
+    shell.update(cx, |shell, cx| {
+        let review = r#"{"workspaces":[{"ws":"work","agent":{"state":"idle"},"repos":[],"iceboxed":false,"blocked":false,"review":true}]}"#;
+        shell.controller.apply_sidebar(review).expect("reads");
+        cx.notify();
+    });
+    let seen: Vec<_> = [false, true]
+        .into_iter()
+        .map(|compact| {
+            if compact {
+                shell.update(cx, |shell, cx| {
+                    shell.controller.close_tab();
+                    cx.notify();
+                });
+                cx.update(|window, cx| {
+                    shell.update(cx, |shell, cx| shell.replay("v", window, cx));
+                });
+            }
+            shell.update(cx, |shell, cx| {
+                shell.overlay = Overlay::Tab(Tab::Prs);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            // The Reviews screen starts with the sidebar collapsed.
+            shell.update(cx, |shell, cx| {
+                shell.controller.toggle_sidebar();
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let card = cx.debug_bounds("card-work").expect("a card");
+            cx.simulate_click(card.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            shell.read_with(cx, |shell, _| {
+                (focused(shell), shell.open_tab(), shell.controller.compact())
+            })
+        })
+        .collect();
+
+    let work = Some("work".to_owned());
+    assert_eq!(after_right, None);
+    assert_eq!(seen, [(work.clone(), None, false), (work, None, true)]);
+}
+
+#[gpui::test]
+fn an_arrival_flashes_the_bell_until_its_timer_runs_out(cx: &mut TestAppContext) {
+    use crate::controls::button::Bell::{Flash, Lit, Quiet};
+    let (shell, cx) = bare_shell(cx);
+    let look = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.needed.bell.look())
+    };
+    let before = look(cx);
+
+    shell.update(cx, |shell, cx| {
+        let waiting = listed(&[("asks", "waiting-for-input")]);
+        shell.take_sidebar(&waiting, cx).expect("reads");
+    });
+    let arrived = look(cx);
+    let ticks = [(); 4].map(|()| {
+        cx.executor().advance_clock(Duration::from_millis(200));
+        look(cx)
+    });
+
+    assert_eq!((before, arrived), (Quiet, Flash));
+    assert_eq!(ticks, [Lit, Flash, Lit, Lit]);
+}
+
+#[gpui::test]
+fn alt_space_opens_what_needs_you_first_and_again_the_next(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let fixture = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let mut sidebar: serde_json::Value = serde_json::from_str(fixture).expect("the fixture");
+    let first = sidebar["workspaces"][0].clone();
+    let row = |ws: &str, since: u64| {
+        let mut row = first.clone();
+        row["ws"] = ws.into();
+        row["group"] = "waiting-for-input".into();
+        row["waitingSince"] = since.into();
+        row
+    };
+    sidebar["workspaces"] = vec![row("late", 9), row("early", 2)].into();
+    shell.update(cx, |shell, _| {
+        shell
+            .controller
+            .apply_sidebar(&sidebar.to_string())
+            .expect("a sidebar");
+    });
+    let focused = |cx: &mut VisualTestContext, chord: &str| {
+        cx.simulate_keystrokes(chord);
+        shell.read_with(cx, |shell, _| {
+            shell.controller.workspaces().focused().map(str::to_owned)
+        })
+    };
+    let before = focused(cx, "alt-g");
+
+    let got = [focused(cx, "alt-space"), focused(cx, "alt-space")];
+
+    assert_ne!(before, Some("early".to_owned()));
+    assert_eq!(got, [Some("early".to_owned()), Some("late".to_owned())]);
+}
+
+#[gpui::test]
+fn a_workspace_that_leaves_the_list_takes_its_held_state(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let (shell, cx) = bare_shell(cx);
+
+    let held = shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        let listed = shell.controller.workspaces().cards()[0].ws.clone();
+        shell.diffs.set_cap(2);
+        for ws in [listed.as_str(), "gone"] {
+            shell.shells.insert(ws.to_owned());
+            shell.diffs.ensure(ws);
+        }
+        shell.root_composer();
+        shell.forget_unlisted();
+
+        (
+            [listed.as_str(), "gone"].map(|ws| (shell.shells.contains(ws), shell.diffs.has(ws))),
+            shell.composers.contains_key(ORCHESTRATOR),
+        )
+    });
+
+    assert_eq!(held, ([(true, true), (false, false)], true));
+}
+
+/// Own workspaces in this order, each with its attention group.
+fn listed(rows: &[(&str, &str)]) -> String {
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|(ws, group)| {
+            serde_json::json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                "blocked": false, "group": group})
+        })
+        .collect();
+
+    serde_json::json!({ "workspaces": rows }).to_string()
+}
+
+fn shown_ws(shell: &Shell) -> Option<String> {
+    shell
+        .controller
+        .workspaces()
+        .focused_listed()
+        .map(str::to_owned)
+}
+
+#[gpui::test]
+fn the_first_list_shows_the_waiting_workspace_and_a_later_one_keeps_it(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+
+    let (first, later, expanded) = shell.update(cx, |shell, cx| {
+        let one = listed(&[("idle", "idle"), ("asks", "waiting-for-input")]);
+        shell.take_sidebar(&one, cx).expect("reads");
+        let first = shown_ws(shell);
+        let two = listed(&[("idle", "waiting-for-input"), ("asks", "idle")]);
+        shell.take_sidebar(&two, cx).expect("reads");
+
+        (first, shown_ws(shell), !shell.controller.collapsed())
+    });
+
+    assert_eq!(first.as_deref(), Some("asks"));
+    assert_eq!(later.as_deref(), Some("asks"));
+    assert!(expanded);
+}
+
+#[gpui::test]
+fn losing_the_only_shown_workspace_shows_another(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+
+    let shown = shell.update(cx, |shell, cx| {
+        let one = listed(&[("a", "idle"), ("b", "idle")]);
+        shell.take_sidebar(&one, cx).expect("reads");
+        let two = listed(&[("b", "idle")]);
+        shell.take_sidebar(&two, cx).expect("reads");
+
+        shown_ws(shell)
+    });
+
+    assert_eq!(shown.as_deref(), Some("b"));
+}
+
+#[gpui::test]
+fn the_fleet_tab_moves_to_what_needs_you_and_a_picked_workspace_stays(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let fleet = SCREENS
+        .iter()
+        .find(|row| row.screen == Screen::Fleet)
+        .expect("a row");
+
+    shell.update(cx, |shell, cx| {
+        let one = listed(&[("idle", "idle"), ("asks", "waiting-for-input")]);
+        shell.take_sidebar(&one, cx).expect("reads");
+    });
+    let picked = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.follow(Goto::Workspace("idle".to_owned()), window, cx);
+
+            shown_ws(shell)
+        })
+    });
+    let clicked = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.show_screen(fleet, window, cx);
+
+            shown_ws(shell)
+        })
+    });
+
+    assert_eq!(picked.as_deref(), Some("idle"));
+    assert_eq!(clicked.as_deref(), Some("asks"));
+}
+
+#[gpui::test]
+fn the_tab_that_takes_over_from_a_removed_workspace_has_a_terminal(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+    without["workspaces"]
+        .as_array_mut()
+        .expect("rows")
+        .retain(|row| row["ws"] != "ws2");
+    let (shell, cx) = bare_shell(cx);
+
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        shell.controller.open_workspace("ws2");
+        shell.take_sidebar(&without.to_string(), cx).expect("reads");
+    });
+    cx.run_until_parked();
+    let started = shell.update(cx, |shell, _| {
+        let id = session_id("ws1", shell.kind_of("ws1"));
+
+        !matches!(shell.terminals.view(&id), Err(message) if message == "Not started")
+    });
+
+    assert!(started);
+}
+
+#[gpui::test]
+fn an_agent_read_swaps_the_exited_pane_for_its_replacement(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    cx.executor().allow_parking();
+    let root = PathBuf::from("/tmp").join(format!("obg-swap-{}", std::process::id()));
+    std::fs::remove_dir_all(&root).unwrap_or_default();
+    let _host = crate::test_ptyd::fake_host(&root, [crate::test_ptyd::Attach::Exit]);
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        shell.terminals = Terminals::new(root.clone(), Theme::darcula());
+        shell.terminals.ensure("ws1", PaneKind::Claude, cx);
+    });
+    let begun = Instant::now();
+    while !shell.read_with(cx, |shell, _| shell.terminals.is_over("agent-ws1")) {
+        assert!(begun.elapsed() < Duration::from_secs(5), "no exit");
+        cx.run_until_parked();
+        std::thread::yield_now();
+    }
+
+    shell.update(cx, |shell, cx| {
+        let changed = Event::Read(ViewKey::Agent("ws1".to_owned()), Ok("busy".to_owned()));
+        shell.on_event(changed, cx);
+    });
+    cx.run_until_parked();
+
+    assert!(shell.read_with(cx, |shell, _| shell.terminals.type_into("agent-ws1", "")));
+    std::fs::remove_dir_all(&root).expect("removes");
+}
+
+#[gpui::test]
+fn a_focus_move_on_the_orchestrator_screen_attaches_no_workspace_terminal(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+    without["workspaces"]
+        .as_array_mut()
+        .expect("rows")
+        .retain(|row| row["ws"] != "ws2");
+    let (shell, cx) = bare_shell(cx);
+
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        shell.controller.open_workspace("ws2");
+        shell.overlay = Overlay::Tab(Tab::Orchestrator);
+        shell.take_sidebar(&without.to_string(), cx).expect("reads");
+    });
+    cx.run_until_parked();
+    let attached = shell.update(cx, |shell, _| {
+        let id = session_id("ws1", shell.kind_of("ws1"));
+        shell.terminals.has(&id)
+    });
+
+    assert!(!attached);
+}
+
+#[gpui::test]
+fn the_orchestrators_model_is_sent_only_once_its_restart_is_confirmed(cx: &mut TestAppContext) {
+    const AGENT: &str = include_str!("../../../proto/fixtures/gui/gui-agent.waiting.json");
+    let mut view: serde_json::Value = serde_json::from_str(AGENT).expect("json");
+    let setting = serde_json::json!({"value": "opus", "source": "role"});
+    view["settings"] = serde_json::json!({"model": setting, "effort": setting});
+    let (shell, cx) = bare_shell(cx);
+    let sent = |cx: &mut VisualTestContext| shell.update(cx, |shell, _| shell.actions.sent());
+    let choose = |cx: &mut VisualTestContext| {
+        shell.update_in(cx, |shell, window, cx| {
+            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.apply_orchestrator(&view.to_string(), cx);
+            more_host::click_picker(shell, ORCHESTRATOR, window, cx);
+            more_host::picker_press(
+                shell,
+                PickerPress::Choose(agent_picker::Field::Model, "haiku"),
+                window,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+    };
+
+    choose(cx);
+    let asked = sent(cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let cancelled = sent(cx);
+    choose(cx);
+    cx.simulate_keystrokes("enter");
+    // a focused button is pressed when the key comes up
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").expect("a key"),
+    });
+    cx.run_until_parked();
+    let confirmed = sent(cx);
+
+    assert_eq!((asked, cancelled, confirmed), (0, 0, 1));
+}
+
+#[gpui::test]
+fn a_composer_with_nothing_to_draw_for_the_new_focus_attaches_its_terminal(
+    cx: &mut TestAppContext,
+) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let mut without: serde_json::Value = serde_json::from_str(SIDEBAR).expect("json");
+    without["workspaces"]
+        .as_array_mut()
+        .expect("rows")
+        .retain(|row| row["ws"] != "ws2");
+    let (shell, cx) = bare_shell(cx);
+
+    shell.update(cx, |shell, cx| {
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        shell.controller.open_workspace("ws2");
+        shell.overlay = Overlay::Composer;
+        shell.take_sidebar(&without.to_string(), cx).expect("reads");
+    });
+    cx.run_until_parked();
+    let attached = shell.update(cx, |shell, _| {
+        let id = session_id("ws1", shell.kind_of("ws1"));
+        shell.terminals.has(&id)
+    });
+
+    assert!(attached);
+}
+
+#[gpui::test]
+fn each_side_hides_maximizes_and_comes_back_by_mouse_and_key(cx: &mut TestAppContext) {
+    use Shows::{Both, Left, Right};
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.root = root.path().to_path_buf();
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let saved = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        layout_file::load(root.path()).split.shows
+    };
+    let click = |cx: &mut VisualTestContext, button: &'static str| {
+        let at = cx.debug_bounds(button).expect(button).center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+        saved(cx)
+    };
+    let press = |cx: &mut VisualTestContext, key: &str| {
+        cx.simulate_keystrokes(key);
+        saved(cx)
+    };
+
+    let seen = [
+        click(cx, "left-hide"),
+        click(cx, "left-show"),
+        click(cx, "right-hide"),
+        click(cx, "right-show"),
+        click(cx, "right-maximize"),
+        click(cx, "split-restore"),
+        click(cx, "left-maximize"),
+        click(cx, "split-restore"),
+        press(cx, "alt-a"),
+        press(cx, "alt-a"),
+        press(cx, "alt-d"),
+        press(cx, "alt-d"),
+        press(cx, "alt-z"),
+        press(cx, "alt-z"),
+        press(cx, "alt-z"),
+        press(cx, "alt-d"),
+        press(cx, "alt-z"),
+    ];
+
+    let kept = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.go_to("ws1", window, cx);
+            (shell.diff_column.split.shows, shell.diff_workspace())
+        })
+    });
+
+    assert_eq!(kept, (Right, Some("ws1".to_owned())));
+    assert_eq!(
+        seen,
+        [
+            Right, Both, Left, Both, Right, Both, Left, Both, Right, Both, Both, Left, Both, Left,
+            Both, Both, Right
+        ]
+    );
+}
+
+#[gpui::test]
+fn a_diff_on_the_left_hides_and_comes_back_by_key(cx: &mut TestAppContext) {
+    use Shows::{Both, Left, Right};
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.root = root.path().to_path_buf();
+        shell.diff_column.sides = Sides::default().picked(Side::Left, Content::Diff);
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let seen = ["alt-d", "alt-d", "alt-d", "alt-a", "alt-d"].map(|key| {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            (
+                shell.diff_column.split.shows,
+                shell.diff_workspace().is_some(),
+            )
+        })
+    });
+
+    assert_eq!(
+        seen,
+        [
+            (Both, true),
+            (Right, false),
+            (Both, true),
+            (Left, true),
+            (Right, false)
+        ]
+    );
+}
+
+#[gpui::test]
+fn what_draws_on_the_agent_side_brings_it_back_and_a_covered_pane_keeps_it(
+    cx: &mut TestAppContext,
+) {
+    use Shows::{Both, Right};
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.root = root.path().to_path_buf();
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let shows = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.diff_column.split.shows)
+    };
+
+    cx.simulate_keystrokes("alt-a");
+    let hidden = shows(cx);
+    cx.simulate_keystrokes("ctrl-alt-c");
+    let resumed = shows(cx);
+    cx.simulate_keystrokes("alt-a");
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.leader_shell(window, cx)));
+    let led = shows(cx);
+    cx.simulate_keystrokes("alt-a");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| more_host::open_more(shell, window, cx));
+    });
+    let menu = shows(cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.more.menu.open = None;
+            shell.toggle_agent(window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let covered = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.overlay = Overlay::Tab(Tab::Orchestrator);
+            shell.toggle_agent(window, cx);
+            (shell.diff_column.split.shows, shell.overlay.covers())
+        })
+    });
+
+    assert_eq!(
+        (hidden, resumed, led, menu, covered),
+        (Right, Both, Both, Both, (Right, true))
+    );
+}
+
+#[gpui::test]
+fn a_turn_opens_the_full_diff_and_the_leader_keeps_a_side_shell(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.diff_column.sides = Sides::default().picked(Side::Right, Content::Shell);
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let seen = shell.update_in(cx, |shell, window, cx| {
+        shell.leader_shell(window, cx);
+        let flagged = shell.shells.contains("ws1");
+        shell.show_turn_diff("ws1", 1, None, cx);
+        (flagged, shell.full_diff().map(str::to_owned))
+    });
+
+    assert_eq!(seen, (false, Some("ws1".to_owned())));
+}
+
+#[gpui::test]
+fn picking_the_other_sides_content_swaps_them_and_saves_it(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.root = root.path().to_path_buf();
+        shell.diff_column.sides = Sides::default();
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let pick = cx.debug_bounds("side-left-picker").expect("a picker");
+    cx.simulate_click(pick.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+    let open = shell.read_with(cx, |shell, _| shell.more.menu.sides.open.is_some());
+    cx.simulate_keystrokes("down down enter");
+    cx.run_until_parked();
+    let shown = shell.read_with(cx, |shell, _| shell.diff_column.sides);
+
+    assert_eq!(
+        (open, shown, layout_file::load(root.path()).sides),
+        (
+            true,
+            Sides::default().picked(Side::Left, Content::Diff),
+            shown
+        )
+    );
+}
+
+#[gpui::test]
+fn dragging_the_divider_resizes_the_split_and_a_double_click_resets_it(cx: &mut TestAppContext) {
+    const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.root = root.path().to_path_buf();
+        shell.diff_column.split = Split::default();
+        shell.take_sidebar(SIDEBAR, cx).expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let width = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.diff_column.px)
+    };
+    let drag_to = |cx: &mut VisualTestContext, left: f32| {
+        let from = cx.debug_bounds("split-handle").expect("a handle").center();
+        let to = gpui::point(px(left), from.y);
+        let held = Some(MouseButton::Left);
+        cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+    };
+
+    let before = width(cx);
+    drag_to(cx, 1000.0);
+    let dragged = width(cx);
+    let saved = layout_file::load(root.path()).split != Split::default();
+    drag_to(cx, 1599.0);
+    let narrowest = width(cx);
+    let handle = cx.debug_bounds("split-handle").expect("a handle").center();
+    cx.simulate_event(gpui::MouseDownEvent {
+        position: handle,
+        button: MouseButton::Left,
+        click_count: 2,
+        ..Default::default()
+    });
+    cx.simulate_event(MouseUpEvent {
+        position: handle,
+        button: MouseButton::Left,
+        click_count: 2,
+        ..Default::default()
+    });
+    let reset = width(cx);
+    let from = cx.debug_bounds("split-handle").expect("a handle").center();
+    let to = gpui::point(px(1000.0), from.y);
+    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), gpui::Modifiers::default());
+    cx.simulate_resize(gpui::size(px(900.0), px(900.0)));
+    cx.run_until_parked();
+    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    let saved_without_split = layout_file::load(root.path()).split != Split::default();
+
+    assert_eq!(
+        (
+            before,
+            dragged,
+            saved,
+            narrowest,
+            reset,
+            saved_without_split
+        ),
+        (432.0, 600.0, true, 320.0, 432.0, true)
+    );
+}
+
+#[gpui::test]
+fn typing_under_the_thread_sends_the_message_to_the_orchestrator(cx: &mut TestAppContext) {
+    let dir = PathBuf::from("/tmp").join(format!("obg-root-say-{}", std::process::id()));
+    let (daemon, posted) = crate::test_obd::fake_obd(&dir, r#"{"id":"act-1","status":"ok"}"#, "{}");
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        shell.chat.enabled = true;
+        shell.root.clone_from(&dir);
+        shell.daemon = Some(daemon);
+        shell.thread_read(Ok(r#"{"events":[{"type":"user","text":"hi"}]}"#.to_owned()));
+        cx.notify();
+    });
+
+    cx.simulate_keystrokes("f1");
+    shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+    cx.simulate_keystrokes("n o enter escape");
+    cx.simulate_keystrokes("g o ? enter");
+    cx.run_until_parked();
+
+    let stayed = cx.debug_bounds("orchestrator-thread").is_some()
+        && cx.debug_bounds("orchestrator-prompt").is_some();
+    let sent: Vec<_> = posted
+        .lock()
+        .expect("lock")
+        .iter()
+        .filter(|body| body["action"] == "send")
+        .map(|body| body["args"].clone())
+        .collect();
+    std::fs::remove_dir_all(&dir).unwrap_or_default();
+    assert_eq!(
+        (stayed, sent),
+        (
+            true,
+            vec![serde_json::json!({ "workspace": "@root", "text": "go?" })]
+        )
+    );
+}
+
+#[gpui::test]
+fn the_orchestrator_screen_draws_the_thread_and_enter_returns_to_the_terminal(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        shell.chat.enabled = true;
+        let said = r#"{"events":[{"type":"user","text":"hi"}]}"#;
+        shell.thread_read(Ok(said.to_owned()));
+        cx.notify();
+    });
+    let mut after = |keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        cx.debug_bounds("orchestrator-thread").is_some()
+    };
+    let opened = [after("f1"), after("enter")];
+    shell.update(cx, |shell, cx| {
+        shell.thread = OrchestratorThread::default();
+        let grown = r#"{"events":[{"type":"tool-start","id":"t1","name":"Bash"}]}"#;
+        shell.thread_read(Ok(grown.to_owned()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let arrived = cx.debug_bounds("orchestrator-thread").is_some();
+
+    assert_eq!((opened, arrived), ([true, false], false));
+}
+
+#[gpui::test]
+fn a_digit_on_the_thread_answers_the_pending_question(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.simulate_keystrokes("f1");
+    shell.update(cx, |shell, cx| {
+        shell.chat.enabled = true;
+        let asked = r#"{"events":[{"type":"tool-start","id":"q1","name":"AskUserQuestion","input":"{\"questions\":[{\"question\":\"Go?\",\"options\":[{\"label\":\"Yes\"}]}]}"}]}"#;
+        shell.thread = OrchestratorThread::default();
+        shell.thread_read(Ok(asked.to_owned()));
+        shell.thread.show_terminal(false);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let listed = cx.debug_bounds("orchestrator-choice-2").is_some();
+    shell.update(cx, |shell, _| shell.cover = Cover::Gallery);
+    cx.simulate_keystrokes("1");
+    cx.run_until_parked();
+    let covered = shell.update(cx, |shell, _| {
+        shell.cover = Cover::None;
+        shell.notice.clone()
+    });
+    cx.simulate_keystrokes("1");
+    cx.run_until_parked();
+    let told = shell.update(cx, |shell, _| newest_error(shell));
+    cx.simulate_keystrokes("a 1");
+    cx.run_until_parked();
+    let drafting = shell.read_with(cx, |shell, _| shell.notice.clone());
+
+    assert_eq!(
+        (listed, covered, told.as_deref(), drafting),
+        (true, None, Some(NO_ORCHESTRATOR), None)
+    );
+}
+
+#[gpui::test]
+fn the_running_count_in_the_status_bar_opens_the_running_screen(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    shell.update(cx, |shell, cx| {
+        shell.running_apps = Some(2);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let count = cx.debug_bounds("status-apps").expect("a count");
+
+    cx.simulate_click(count.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let open = shell.update(cx, |shell, _| shell.open_tab());
+    assert_eq!(open, Some(Tab::Running));
+}
+
+#[gpui::test]
+fn go_to_on_a_main_row_opens_its_repo_on_the_repos_screen(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    let apps = include_str!("../../../proto/fixtures/gui/gui-apps.full.json");
+    shell.update_in(cx, |shell, window, cx| {
+        shell.toggle_tab(Tab::Running, window, cx);
+        assert!(shell.running.model.apply(&Ok(apps.to_owned())));
+    });
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("6 j g");
+    cx.run_until_parked();
+
+    let (open, marked) = shell.update(cx, |shell, _| {
+        (shell.open_tab(), shell.repos.marked.clone())
+    });
+    let listed = cx.debug_bounds("repos-web").is_some();
+    assert_eq!(
+        (open, marked.as_deref(), listed),
+        (Some(Tab::Repos), Some("web"), true)
+    );
+}
+
+#[gpui::test]
+fn main_ci_in_the_status_bar_opens_the_repos_screen(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let one = r#"{"workspaces":[],"mains":[{"repo":"app","state":"failing"}]}"#;
+        shell.controller.apply_sidebar(one).expect("reads");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let main = cx.debug_bounds("status-main-app").expect("main CI");
+
+    cx.simulate_click(main.center(), gpui::Modifiers::default());
+    cx.run_until_parked();
+
+    let open = shell.update(cx, |shell, _| shell.open_tab());
+    let listed = cx.debug_bounds("repos-app").is_some();
+    assert_eq!((open, listed), (Some(Tab::Repos), true));
+}
+
+#[gpui::test]
+fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        controller
+            .apply_sidebar(include_str!(
+                "../../../proto/fixtures/gui/gui-sidebar.full.json"
+            ))
+            .expect("reads the fixture");
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
+    cx.simulate_keystrokes("f1");
+    cx.run_until_parked();
+    let still_held = shell.update(cx, |shell, _| shell.controller.hover("ws1", false));
+    // The Orchestrator, then Work: each draws the rail and each count leads to Fleet.
+    let opened = ["f1", "f4"].map(|screen| {
+        shell.update(cx, |shell, _| shell.controller.open_workspace("ws1"));
+        cx.simulate_keystrokes(screen);
+        cx.run_until_parked();
+        let count = cx.debug_bounds("rail-iceboxed").expect("a count");
+
+        shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
+        cx.simulate_click(count.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        shell.update(cx, |shell, _| {
+            let selected = shell.controller.workspaces().selected();
+            let selected = selected.map(|card| card.ws.clone());
+            let held = shell.controller.hover("ws1", false);
+            let collapsed = shell.controller.collapsed();
+            (shown_ws(shell), selected, held, shell.open_tab(), collapsed)
+        })
+    });
+
+    let ws2 = || Some("ws2".to_owned());
+    let fleet = (ws2(), ws2(), false, None, false);
+    assert_eq!((still_held, opened), (false, [fleet.clone(), fleet]));
+
+    shell.update(cx, |shell, cx| {
+        let read = listed(&[("asks", "waiting-for-input"), ("ice", "iceboxed")]);
+        shell.take_sidebar(&read, cx).expect("reads");
+    });
+    cx.simulate_keystrokes("f1");
+    cx.run_until_parked();
+    let centres = [
+        "rail-plate-asks",
+        "rail-iceboxed-icon",
+        "rail-iceboxed-count",
+    ]
+    .map(|part| cx.debug_bounds(part).map(|bounds| bounds.center().x));
+
+    // Half of the rail's width inside its border.
+    assert_eq!(centres, [Some(px(25.5)); 3]);
+}
+
+#[gpui::test]
+fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut TestAppContext) {
+    let (shell, cx) = bare_shell(cx);
+    shell.update(cx, |shell, cx| {
+        let read = listed(&[("one", "idle"), ("two", "idle")]);
+        shell.take_sidebar(&read, cx).expect("reads");
+        let armadas = serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+            "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                "title": "t", "status": "running", "workspace": "one"}]}]});
+        assert!(shell.controller.apply_armadas(&armadas.to_string()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut VisualTestContext, part: &'static str| {
+        let at = cx.debug_bounds(part).expect("drawn").center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    click(cx, "armada-night");
+    let shown = shell.update(cx, |shell, _| {
+        let selected = shell.tabs.armada_shown().selected().map(str::to_owned);
+        (shell.open_tab(), selected)
+    });
+    assert_eq!(shown, (Some(Tab::Armada), Some("night".to_owned())));
+    click(cx, "armada-night");
+    let folded = cx.debug_bounds("card-one").is_none();
+    click(cx, "armada-night");
+    click(cx, "card-one");
+    let opened = shell.update(cx, |shell, _| shown_ws(shell));
+    shell.update(cx, |shell, cx| {
+        shell.controller.open_workspace("two");
+        shell.controller.toggle_sidebar();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "rail-armada-night");
+    let from_rail = shell.update(cx, |shell, _| shown_ws(shell));
+
+    let one = Some("one".to_owned());
+    assert_eq!((folded, opened, from_rail), (true, one.clone(), one));
+}
+
+#[gpui::test]
+fn the_empty_screen_button_and_the_fixture_scenario_open_the_orchestrator(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-ask-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+
+    let mut open = |stub: Option<ob_gui_fixture::Server>, click: bool| {
+        let theme = theme.clone();
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    visit_rounds: 0,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings { sock: None },
+                stub,
+                theme_changes: None,
+            };
+            let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        if click {
+            shell.update(cx, |shell, cx| {
+                shell.list_state = ListState::Ready;
+                shell.link = ServerLink::new(Server::Connecting);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let button = cx.debug_bounds("ask-orchestrator").expect("a button");
+            cx.simulate_click(button.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            let clicked = shell.read_with(cx, |shell, _| shell.open_tab());
+            cx.simulate_keystrokes("alt-1 f3");
+            cx.run_until_parked();
+            return (clicked, shell.read_with(cx, |shell, _| shell.open_tab()));
+        }
+        (shell.read_with(cx, |shell, _| shell.open_tab()), None)
+    };
+
+    let clicked = open(None, true);
+    let server = ob_gui_fixture::Server::start(&dir.join("obd.sock"), Scenario::Orchestrator)
+        .expect("starts");
+    let scenario = open(Some(server), false);
+
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        (clicked, scenario),
+        (
+            (Some(Tab::Orchestrator), Some(Tab::Prs)),
+            (Some(Tab::Orchestrator), None)
+        )
+    );
+}
+
+#[gpui::test]
+fn change_levels_edits_the_mapping_until_saved_or_escaped(cx: &mut TestAppContext) {
+    let sock = PathBuf::from("/tmp").join(format!("obg-levels-{}.sock", std::process::id()));
+    let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
+    let (shell, cx) = bare_shell(cx);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+            shell.toggle_tab(Tab::Work, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("m");
+    cx.run_until_parked();
+    let press = |cx: &mut VisualTestContext, press| {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                work_host::press_levels(shell, press, window, cx);
+            });
+        });
+        cx.run_until_parked();
+    };
+    let editing = |cx: &mut VisualTestContext| {
+        shell.update(cx, |shell, cx| {
+            shell
+                .work
+                .levels_fields
+                .as_ref()
+                .map(|fields| fields[2].read(cx).value().to_string())
+        })
+    };
+
+    press(cx, LevelsPress::Change);
+    let opened = editing(cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let escaped = editing(cx);
+    press(cx, LevelsPress::Change);
+    press(cx, LevelsPress::Save);
+    let refused = editing(cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let left = editing(cx);
+    press(cx, LevelsPress::Change);
+    shell.update(cx, |shell, cx| work_host::reread_mapped(shell, true, cx));
+    let saved = editing(cx);
+    std::fs::remove_file(&sock).unwrap_or_default();
+
+    assert_eq!(
+        (opened, escaped, refused, left, saved),
+        (
+            Some("Feature".to_owned()),
+            None,
+            Some("Feature".to_owned()),
+            None,
+            None
+        )
+    );
+}
+
+#[gpui::test]
+fn the_ticket_filter_takes_typing_until_escape_or_enter(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Work, window, cx));
+    });
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_input("label:ui");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let entered = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+    cx.simulate_input("x");
+    cx.run_until_parked();
+    let after_enter = shell.update(cx, |shell, _| shell.tabs.work().filter().to_owned());
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let escaped = shell.update(cx, |shell, cx| {
+        (
+            shell.tabs.work().filter().to_owned(),
+            shell.work.filter.read(cx).value().to_string(),
+        )
+    });
+
+    cx.simulate_keystrokes("/");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| shell.read(cx).focus.is_focused(window)));
+
+    assert_eq!(
+        (entered, after_enter, escaped),
+        (
+            "label:ui".to_owned(),
+            "label:ui".to_owned(),
+            (String::new(), String::new())
+        )
+    );
+}
+
+#[test]
+fn what_focus_leaves_out_is_counted_in_files_and_lines() {
+    assert_eq!(
+        [hidden_label(1, 1), hidden_label(0, 4)],
+        ["1 file, 1 line hidden", "0 files, 4 lines hidden"]
+    );
+}
+
+#[test]
+fn a_question_mark_is_text_only_while_a_field_has_the_keyboard() {
+    let cases: [(Overlay, &[Field], bool); 10] = [
+        (Overlay::None, &[], false),
+        (Overlay::None, &[Field::Popup], true),
+        (Overlay::None, &[Field::Filter], true),
+        (Overlay::Composer, &[], true),
+        (Overlay::Review, &[], false),
+        (Overlay::Review, &[Field::Note], true),
+        (Overlay::Proposals, &[], false),
+        (Overlay::Proposals, &[Field::Change], true),
+        (Overlay::Requests, &[Field::Note], false),
+        (Overlay::Requests, &[Field::Denial], true),
+    ];
+
+    for (overlay, open, expect) in cases {
+        assert_eq!(is_typing(overlay, open), expect, "{open:?}");
+    }
+}
+
+#[gpui::test]
+fn the_right_drawer_is_dragged_reset_and_opened_again_from_the_saved_layout(
+    cx: &mut TestAppContext,
+) {
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, _| {
+        shell.root = root.path().to_path_buf();
+        shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+        shell.controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+        shell
+            .controller
+            .apply_sidebar(include_str!(
+                "../../../proto/fixtures/gui/gui-sidebar.full.json"
+            ))
+            .expect("reads the fixture");
+        shell.controller.open_workspace("ws1");
+    });
+    cx.simulate_keystrokes("alt-r");
+    cx.run_until_parked();
+    let right_edge = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let handle = cx.debug_bounds("right-handle").expect("a handle").center();
+        (1600.0 - f32::from(handle.x)).round()
+    };
+
+    let before = right_edge(cx);
+    let from = cx.debug_bounds("right-handle").expect("a handle").center();
+    let to = gpui::point(px(1000.0), from.y);
+    let held = Some(MouseButton::Left);
+    cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+    cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+    cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+    let dragged = right_edge(cx);
+    let saved = layout_file::load(root.path());
+    cx.simulate_keystrokes("alt-r");
+    cx.run_until_parked();
+    let shut = layout_file::load(root.path()).right.shows;
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.drawers.right = saved.right;
+            shell.reopen_right_drawer(window, cx);
+            cx.notify();
+        });
+    });
+    let reopened = right_edge(cx);
+    let left_on_list = shell.read_with(cx, |shell, _| shell.panel_left());
+    let handle = cx.debug_bounds("right-handle").expect("a handle").center();
+    for click_count in [2, 2] {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: handle,
+            button: MouseButton::Left,
+            click_count,
+            ..Default::default()
+        });
+        cx.simulate_event(MouseUpEvent {
+            position: handle,
+            button: MouseButton::Left,
+            click_count,
+            ..Default::default()
+        });
+    }
+    let reset = right_edge(cx);
+
+    assert!(left_on_list);
+    assert_eq!(
+        (before, dragged, saved.right.shows, shut, reopened, reset),
+        (432.0, 600.0, Some(RightPanel::Requests), None, 600.0, 432.0)
+    );
+}
+
+#[gpui::test]
+fn the_turns_and_top_drawers_drag_persist_and_give_way_in_a_narrow_window(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = bare_shell(cx);
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    shell.update(cx, |shell, cx| {
+        shell.root = root.path().to_path_buf();
+        shell
+            .take_sidebar(
+                include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json"),
+                cx,
+            )
+            .expect("reads");
+        shell.controller.open_workspace("ws1");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-n");
+    cx.run_until_parked();
+    let drag = |cx: &mut VisualTestContext, handle: &'static str, by: (f32, f32)| {
+        let from = cx.debug_bounds(handle).expect("a handle").center();
+        let to = gpui::point(px(f32::from(from.x) + by.0), px(f32::from(from.y) + by.1));
+        let held = Some(MouseButton::Left);
+        cx.simulate_mouse_down(from, MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+        cx.simulate_mouse_move(to, held, gpui::Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, gpui::Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    drag(cx, "left-handle", (50.0, 0.0));
+    drag(cx, "bottom-handle", (0.0, -40.0));
+    let kept = layout_file::load(root.path());
+    let fits = |cx: &mut VisualTestContext, width: f32| {
+        shell.read_with(cx, |shell, _| {
+            let sizes = layout(width, 900.0, 360, 300, Column::List);
+            shell.left_fit(sizes, width)
+        })
+    };
+    let wide = fits(cx, 1600.0);
+    let beside_column = fits(cx, 1280.0);
+    let focused = fits(cx, 850.0);
+    shell.update(cx, |shell, _| shell.focus_turns(false));
+    let blurred = fits(cx, 850.0);
+    cx.simulate_keystrokes("alt-n alt-n");
+    cx.run_until_parked();
+    let shut = layout_file::load(root.path()).left;
+    cx.simulate_resize(gpui::size(px(850.0), px(900.0)));
+    cx.simulate_keystrokes("alt-r");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-n");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-r");
+    cx.run_until_parked();
+    let asked_again = shell.read_with(cx, |shell, _| (shell.overlay, shell.turns_focused()));
+
+    assert!(asked_again == (Overlay::Requests, false));
+    assert!(kept.left.open && kept.bottom.open);
+    assert_eq!(
+        (kept.left.size, kept.bottom.size.is_some()),
+        (Some(350.0), true)
+    );
+    assert_eq!(
+        (wide, beside_column, focused, blurred, shut.open),
+        (
+            Fit::Beside(350.0),
+            Fit::Beside(240.0),
+            Fit::Over,
+            Fit::Hidden,
+            false
+        )
+    );
+}
+
+#[gpui::test]
+fn alt_r_opens_the_panel_beside_the_pane_on_the_selected_workspace(cx: &mut TestAppContext) {
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    controller
+        .apply_sidebar(include_str!(
+            "../../../proto/fixtures/gui/gui-sidebar.full.json"
+        ))
+        .expect("reads the fixture");
+    let ws = controller.workspaces().cards()[0].ws.clone();
+    controller.open_workspace(&ws);
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme,
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let reborrowed = &mut *window;
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    let rows = include_str!("../../../proto/fixtures/gui/gui-requests.full.json")
+        .replacen("\"ws1\"", "\"other\"", 1)
+        .replacen("\"ws1\"", &format!("\"{ws}\""), 1);
+    let shown = |shell: &Shell| {
+        (
+            shell.overlay.is_panel(),
+            shell.overlay.covers(),
+            shell.requests.waiting_in(&ws),
+            shell.requests.cursor(),
+        )
+    };
+
+    shell.update(cx, |shell, _| {
+        shell.requests = RequestsHost::new(std::env::temp_dir(), None, false);
+    });
+    cx.simulate_keystrokes("alt-r");
+    shell.update(cx, |shell, _| shell.requests.apply(Ok(rows)));
+    let opened = shell.read_with(cx, |shell, _| shown(shell));
+    let press = |cx: &mut VisualTestContext, top_focused: bool| {
+        shell.update(cx, |shell, _| shell.top_focused = top_focused);
+        cx.simulate_keystrokes("k");
+        shell.read_with(cx, |shell, _| shell.requests.cursor())
+    };
+    let moved = [press(cx, true), press(cx, false)];
+    cx.simulate_keystrokes("alt-r");
+    let closed = shell.read_with(cx, |shell, _| shell.overlay.is_panel());
+
+    assert_eq!((opened, closed), ((true, false, 1, 1), false));
+    assert_eq!(moved, [1, 0]);
+
+    cx.simulate_keystrokes("alt-r");
+    cx.run_until_parked();
+    let mut armed = |height: f32| {
+        cx.simulate_resize(gpui::size(px(1600.0), px(height)));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape a");
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.requests.wants_escape())
+    };
+
+    assert_eq!([armed(1000.0), armed(160.0)], [true, false]);
+    assert!(armed(1000.0));
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let once = cx
+        .debug_bounds("request-button-0")
+        .expect("a button")
+        .center();
+    cx.simulate_click(once, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_event(gpui::MouseDownEvent {
+        position: once,
+        click_count: 2,
+        ..Default::default()
+    });
+    cx.simulate_event(MouseUpEvent {
+        position: once,
+        click_count: 2,
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let repeated = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+    shell.update(cx, |shell, cx| {
+        shell.press_request("escape", cx);
+        shell.cover = Cover::Gallery;
+        shell.press_request("a", cx);
+    });
+    let covered = shell.read_with(cx, |shell, _| shell.requests.wants_escape());
+
+    assert_eq!([repeated, covered], [true, false]);
+
+    assert_proposal_clicks(&shell, cx);
+}
+
+/// The proposals panel by mouse, in the window the requests test built.
+fn assert_proposal_clicks(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    shell.update(cx, |shell, _| {
+        shell.cover = Cover::None;
+        shell.proposals = ProposalsHost::new(std::env::temp_dir(), None, false);
+    });
+    cx.simulate_keystrokes("alt-r alt-p");
+    shell.update(cx, |shell, cx| {
+        let rows = include_str!("../../../proto/fixtures/gui/gui-proposals.full.json");
+        shell.proposals.apply(Ok(rows.to_owned()));
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(1600.0), px(1000.0)));
+    cx.run_until_parked();
+    let mut click = |selector: &'static str| {
+        let at = cx.debug_bounds(selector).expect(selector).center();
+        cx.simulate_click(at, gpui::Modifiers::default());
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| {
+            (shell.proposals.wants_escape(), shell.proposals.writing())
+        })
+    };
+
+    // Approve, cancel it, then note the added line under the three header lines of the diff.
+    assert_eq!(
+        [
+            click("proposal-button-0"),
+            click("proposal-button-1"),
+            click("proposal-line-4")
+        ],
+        [(true, false), (false, false), (true, true)]
+    );
+}
+
+#[gpui::test]
+fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut TestAppContext) {
+    const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
+    let dir = PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
+    let (daemon, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    controller
+        .apply_sidebar(include_str!(
+            "../../../proto/fixtures/gui/gui-sidebar.full.json"
+        ))
+        .expect("reads the fixture");
+    let ws = controller.workspaces().cards()[0].ws.clone();
+    controller.open_workspace(&ws);
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme: theme.clone(),
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let reborrowed = &mut *window;
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    let files = |shell: &mut Shell| shell.diffs.get(&ws).map(|pane| pane.state().files().len());
+
+    shell.update(cx, |shell, cx| {
+        shell.diffs = Diffs::new(dir.clone(), theme.clone(), Some(daemon));
+        shell.diff_column.read = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let loaded = shell.update(cx, |shell, _| files(shell));
+
+    shell.update(cx, |shell, cx| {
+        if let Some(pane) = shell.diffs.get(&ws) {
+            pane.set_files(Vec::new(), Vec::new());
+        }
+        let changed = Event::Read(ViewKey::Agent(ws.clone()), Ok("busy".to_owned()));
+        shell.on_event(changed, cx);
+    });
+    cx.run_until_parked();
+    let reloaded = shell.update(cx, |shell, _| files(shell));
+
+    let scope = |shell: &mut Shell| shell.diffs.scope(&ws);
+    let asked = shell.update(cx, |shell, cx| {
+        shell.switch_scope(&ws, Scope::Uncommitted, cx);
+        scope(shell)
+    });
+    cx.run_until_parked();
+    let switched = shell.update(cx, |shell, _| scope(shell));
+
+    let kept = shell.update(cx, |shell, cx| {
+        shell.switch_error = Some(("other".to_owned(), "failed".to_owned()));
+        shell.switch_scope(&ws, Scope::Uncommitted, cx);
+        cx.notify();
+        shell.switch_error.clone()
+    });
+    cx.run_until_parked();
+    let still = shell.update(cx, |shell, _| shell.switch_error.take());
+
+    let turn_asked = shell.update(cx, |shell, cx| {
+        shell.show_turn_diff(&ws, 1, None, cx);
+        scope(shell)
+    });
+    cx.run_until_parked();
+    let turn_shown = shell.update(cx, |shell, _| scope(shell));
+
+    let posts = || posted.lock().expect("lock").len();
+    let posting = shell.update(cx, |shell, cx| {
+        shell.apply_patch(&ws, PatchAction::Stage, "patch", cx);
+        posts()
+    });
+    cx.run_until_parked();
+    let landed = posts();
+    std::fs::remove_dir_all(&dir).unwrap_or_default();
+
+    assert_eq!((loaded, reloaded), (Some(1), Some(1)));
+    assert_eq!((asked, switched), (Scope::Branch, Scope::Uncommitted));
+    assert_eq!((turn_asked, turn_shown), (Scope::Uncommitted, Scope::Turn));
+    assert_eq!((posting, landed), (0, 1));
+    assert_eq!(still, kept);
+}
+
+#[gpui::test]
+fn the_reviews_screen_reads_the_selected_reviews_diff_and_d_fills_the_window(
+    cx: &mut TestAppContext,
+) {
+    let sock = PathBuf::from("/tmp").join(format!("obg-rd-{}.sock", std::process::id()));
+    let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme: theme.clone(),
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let reborrowed = &mut *window;
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+            shell.toggle_tab(Tab::Prs, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let read = shell.update(cx, |shell, _| {
+        shell
+            .reviews
+            .diff
+            .pane()
+            .is_some_and(|pane| pane.rows() > 1)
+    });
+    cx.simulate_keystrokes("shift-d");
+    cx.run_until_parked();
+    let full = shell.update(cx, |shell, _| shell.reviews.diff.full());
+    let away = shell.update(cx, |shell, _| shell.controller.collapsed());
+    cx.simulate_keystrokes("shift-d f2");
+    cx.run_until_parked();
+    let back = shell.update(cx, |shell, _| shell.controller.collapsed());
+    cx.simulate_keystrokes("f4");
+    cx.run_until_parked();
+    let compact = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.press_in_list("v", window, cx);
+            shell.controller.compact()
+        })
+    });
+
+    assert_eq!(
+        (read, full, away, back, compact),
+        (true, true, true, false, true)
+    );
+}
+
+#[gpui::test]
+fn a_suggestions_button_posts_its_start(cx: &mut TestAppContext) {
+    let sock = PathBuf::from("/tmp").join(format!("obg-picks-{}.sock", std::process::id()));
+    let _server = ob_gui_fixture::Server::start(&sock, Scenario::Full).expect("binds");
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme: theme.clone(),
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let reborrowed = &mut *window;
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+            shell.toggle_tab(Tab::Work, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let noted = |shell: &mut Shell| {
+        shell
+            .tabs
+            .work()
+            .picks()
+            .map(|found| !found.picks[0].notes.is_empty())
+    };
+    let before = shell.update(cx, |shell, _| noted(shell));
+
+    let button = cx
+        .debug_bounds("work-pick-start-0")
+        .expect("a button")
+        .center();
+    cx.simulate_click(button, gpui::Modifiers::default());
+    cx.run_until_parked();
+    let after = shell.update(cx, |shell, _| noted(shell));
+    std::fs::remove_file(&sock).unwrap_or_default();
+
+    assert_eq!((before, after), (Some(false), Some(true)));
+}
+
+#[gpui::test]
+fn the_perf_window_key_reads_the_new_window_and_reload_needs_a_server(cx: &mut TestAppContext) {
+    let sock = PathBuf::from("/tmp").join(format!("obg-perf-{}.sock", std::process::id()));
+    let _server = ob_gui_fixture::Server::start(&sock, Scenario::Errors).expect("binds");
+    let theme = Theme::darcula();
+    cx.update(|cx| kit::init(&theme, cx));
+    let controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let launch = Launch {
+            started: Instant::now(),
+            options: Options {
+                exit_after_first_frame: false,
+                report_first_frame: false,
+                idle_seconds: None,
+                visit_rounds: 0,
+                watch_theme: false,
+            },
+            theme: theme.clone(),
+            settings: Settings { sock: None },
+            stub: None,
+            theme_changes: None,
+        };
+        let reborrowed = &mut *window;
+        let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), reborrowed, cx));
+        made = Some(shell.clone());
+        gpui_component::Root::new(shell, window, cx)
+    });
+    let shell = made.expect("a shell");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.toggle_tab(Tab::Perf, window, cx));
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("r");
+    cx.run_until_parked();
+    let without_server = shell.update(cx, |shell, _| newest_error(shell));
+
+    shell.update(cx, |shell, _| {
+        shell.daemon = Some(Daemon::new(sock.clone(), Duration::from_secs(2)));
+    });
+    cx.simulate_keystrokes("w");
+    cx.run_until_parked();
+    let notes = shell.update(cx, |shell, _| {
+        format!("{:?}", shell.tabs.perf_shown().notes())
+    });
+    std::fs::remove_file(&sock).unwrap_or_default();
+
+    assert_eq!(without_server.as_deref(), Some(DOWN));
+    assert!(
+        notes.contains("fails every read"),
+        "the new window was read: {notes}"
+    );
+}

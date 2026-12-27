@@ -2,6 +2,7 @@
 paths:
   - "crates/ob-gui/src/sidebar.rs"
   - "crates/ob-gui/src/rail.rs"
+  - "crates/ob-gui/src/header_host.rs"
   - "crates/ob-gui/src/armada*.rs"
   - "crates/ob-gui-api/src/armada.rs"
   - "crates/ob-gui-api/src/workspaces.rs"
