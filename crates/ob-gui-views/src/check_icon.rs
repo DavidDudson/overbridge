@@ -190,6 +190,11 @@ impl CheckIcon {
         Self {
             scope: CheckScope::Unknown,
             kind: ob_shellview::kind_of_name(&spaced)
+                .or_else(|| {
+                    spaced
+                        .contains("cargo check")
+                        .then_some(ob_shellview::CheckKind::Typecheck)
+                })
                 .and_then(drawn_as)
                 .unwrap_or(CheckKind::Other),
         }
