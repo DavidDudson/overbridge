@@ -2,6 +2,9 @@
 paths:
   - "crates/ob-gui/src/sidebar.rs"
   - "crates/ob-gui/src/rail.rs"
+  - "crates/ob-gui/src/armada*.rs"
+  - "crates/ob-gui-api/src/armada.rs"
+  - "crates/ob-gui-api/src/workspaces.rs"
   - "crates/ob-gui/src/fleet*.rs"
   - "crates/ob-gui/src/workspace_card.rs"
   - "crates/ob-gui/src/step_list.rs"
@@ -33,3 +36,7 @@ paths:
 - Draw a workspace's inbox, task and acceptance criteria state only with `indicators_view.rs`, what it says decided in `indicators`. Its popover reads `/view/inbox/<ws>` and `/view/tasks/<ws>` only while open, and reading marks nothing.
 - Draw a workspace's steps only with `step_list.rs` (the card's meter, the hover card's and ticket pane's rows); a state is a shape as well as a colour. A card with steps draws no stage track. List no step the work does not owe.
 - Word why a workspace is held only in `hold.rs`, from the row's `hold`: an icon and line on the card, the reason, waits, age and way out in the hover card and in `hold_banner.rs` above the pane. Links and Thaw go on the banner, since the hover card takes no pointer. A lost blocker never reads as still waiting.
+- List each armada from `/view/armadas` under an "Armadas" label above the state heads: its head, then its workspaces indented. A workspace in an armada is listed only there and counts in no block head. "Not in an armada" shows only beside an armada. A merged or dropped item counts as landed and takes its workspace out of the armada; pending items are only counted. Reviews are never in an armada.
+- Order armadas by their most urgent workspace, ones with none after, finished ones last. The list sort applies inside each; a decorator grouping regroups only what is outside them.
+- An unfinished armada starts open and a finished one folded; a fold lasts for the window session. A head is a stop only when folded or with no workspace listed. Alt-1..9 count down the drawn order, folded armadas included.
+- On the collapsed rail, draw one flag plate per armada in its worst state (stalled, then its most urgent workspace), then a rule, then the plates of the workspaces outside armadas. A click on a flag plate opens the armada's first workspace.

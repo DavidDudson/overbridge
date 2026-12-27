@@ -48,6 +48,7 @@ lucide! {
     FileDiff => "file-diff",
     FileText => "file-text",
     FolderGit2 => "folder-git-2",
+    Flag => "flag",
     GitBranch => "git-branch",
     GitMerge => "git-merge",
     GitPullRequest => "git-pull-request",

@@ -1,0 +1,243 @@
+//! What the sidebar says of each armada, and the order its workspaces lead the list in.
+use ob_gui_api::{ArmadaHead, Card};
+use ob_proto::gui::{ArmadaStatus, Armadas};
+use ob_state::{Block, Group};
+
+use crate::sidebar::{Arrangement, Decorations, arranged};
+use crate::state_plate::PlateState;
+
+/// A workspace is a member of the first armada that names it in an item that has not landed.
+pub(crate) fn heads(view: &Armadas) -> Vec<ArmadaHead> {
+    view.armadas
+        .iter()
+        .fold(Vec::new(), |mut heads: Vec<ArmadaHead>, armada| {
+            let count = |status: ArmadaStatus| {
+                armada
+                    .items
+                    .iter()
+                    .filter(|item| item.status == status)
+                    .count()
+            };
+            let members = armada
+                .items
+                .iter()
+                .filter(|item| !matches!(item.status, ArmadaStatus::Merged | ArmadaStatus::Dropped))
+                .filter_map(|item| item.workspace.clone())
+                .filter(|ws| !heads.iter().any(|head| head.members.contains(ws)))
+                .collect();
+
+            heads.push(ArmadaHead {
+                name: armada.name.replace(char::is_control, " "),
+                members,
+                total: armada.items.len(),
+                landed: count(ArmadaStatus::Merged).saturating_add(count(ArmadaStatus::Dropped)),
+                pr_open: count(ArmadaStatus::PrOpen),
+                running: count(ArmadaStatus::Running),
+                stalled: count(ArmadaStatus::Stalled),
+                paused: armada.paused,
+            });
+            heads
+        })
+}
+
+fn group(card: &Card) -> Option<Group> {
+    card.group.as_deref().and_then(Group::from_key)
+}
+
+fn urgency(card: &Card) -> (Group, u64) {
+    (
+        group(card).unwrap_or(Group::Iceboxed),
+        card.waiting_since.unwrap_or(u64::MAX),
+    )
+}
+
+/// Armada cards first, armada by armada with the list sort inside each, then the rest as `arranged` lays them out.
+/// Armadas order by their most urgent workspace, finished ones last.
+pub(crate) fn listed(
+    list: Vec<Card>,
+    held: Option<&Card>,
+    how: &Arrangement,
+    decor: &Decorations,
+    armadas: &[ArmadaHead],
+) -> (Vec<Card>, Vec<ArmadaHead>) {
+    let (crews, rest): (Vec<Card>, Vec<Card>) = list.into_iter().partition(|card| {
+        !card.review && armadas.iter().any(|head| head.members.contains(&card.ws))
+    });
+    // A decorator's grouping regroups only what is outside an armada.
+    let within = Arrangement {
+        sort: how.sort.clone(),
+        grouping: None,
+    };
+    let crews = arranged(crews, held, &within, decor);
+    let mut led: Vec<(ArmadaHead, Vec<Card>)> = armadas
+        .iter()
+        .map(|head| {
+            let crew = crews
+                .iter()
+                .filter(|card| head.members.contains(&card.ws))
+                .cloned()
+                .collect();
+
+            (head.clone(), crew)
+        })
+        .collect();
+
+    led.sort_by_cached_key(|(head, crew)| {
+        let most = crew.iter().map(urgency).min();
+
+        (head.finished(), most.is_none(), most, head.name.clone())
+    });
+
+    let (heads, crews): (Vec<ArmadaHead>, Vec<Vec<Card>>) = led.into_iter().unzip();
+    let cards = crews
+        .into_iter()
+        .flatten()
+        .chain(arranged(rest, held, how, decor))
+        .collect();
+
+    (cards, heads)
+}
+
+fn crew<'a>(head: &'a ArmadaHead, cards: &'a [Card]) -> impl Iterator<Item = &'a Card> {
+    cards.iter().filter(|card| head.members.contains(&card.ws))
+}
+
+/// Its workspaces that wait on the user; a stalled item is counted apart.
+pub(crate) fn needs_you(head: &ArmadaHead, cards: &[Card]) -> usize {
+    crew(head, cards)
+        .filter_map(group)
+        .filter(|group| group.block() == Block::NeedsYou && *group != Group::Stuck)
+        .count()
+}
+
+/// The plate of its worst state: stalled, then its most urgent workspace.
+pub(crate) fn worst(head: &ArmadaHead, cards: &[Card]) -> PlateState {
+    if head.stalled > 0 {
+        return PlateState::Stuck;
+    }
+
+    crew(head, cards).filter_map(group).min().map_or_else(
+        || {
+            if head.finished() {
+                PlateState::Done
+            } else {
+                PlateState::Idle
+            }
+        },
+        PlateState::of,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_gui_api::{ArmadaHead, Card};
+    use ob_proto::gui::Armadas;
+
+    use super::{heads, listed, needs_you, worst};
+    use crate::sidebar::{Arrangement, Decorations, ListSort, cards};
+    use crate::state_plate::PlateState;
+
+    fn view(armadas: &serde_json::Value) -> Result<Armadas, serde_json::Error> {
+        serde_json::from_value(serde_json::json!({ "armadas": armadas }))
+    }
+
+    fn item(id: u32, status: &str, ws: &str) -> serde_json::Value {
+        serde_json::json!({"key": format!("app#{id}"), "repo": "app", "id": id.to_string(),
+            "title": "t", "status": status, "workspace": ws})
+    }
+
+    fn armada(name: &str, items: &[serde_json::Value]) -> serde_json::Value {
+        serde_json::json!({"name": name, "mode": "pr", "paused": false, "items": items})
+    }
+
+    fn list(rows: &[(&str, &str)]) -> Result<Vec<Card>, serde_json::Error> {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(ws, group)| {
+                serde_json::json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                    "blocked": false, "group": group})
+            })
+            .collect();
+
+        Ok(cards(
+            &serde_json::from_value(serde_json::json!({ "workspaces": rows }))?,
+            None,
+        ))
+    }
+
+    fn names(cards: &[Card]) -> Vec<&str> {
+        cards.iter().map(|card| card.ws.as_str()).collect()
+    }
+
+    fn head_names(heads: &[ArmadaHead]) -> Vec<&str> {
+        heads.iter().map(|head| head.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_head_counts_its_items_and_keeps_only_unlanded_workspaces() -> Result<(), serde_json::Error>
+    {
+        let view = view(&serde_json::json!([
+            armada(
+                "a",
+                &[
+                    item(1, "merged", "gone"),
+                    item(2, "dropped", "out"),
+                    item(3, "running", "one"),
+                    item(4, "stalled", "two"),
+                    item(5, "pr-open", "three")
+                ]
+            ),
+            armada("b", &[item(6, "running", "one")]),
+        ]))?;
+
+        let found = heads(&view);
+        let first = &found[0];
+
+        assert_eq!(
+            (
+                first.total,
+                first.landed,
+                first.running,
+                first.stalled,
+                first.pr_open
+            ),
+            (5, 2, 1, 1, 1)
+        );
+        assert_eq!(
+            first.members.iter().collect::<Vec<_>>(),
+            ["one", "three", "two"]
+        );
+        assert_eq!(found[1].members.len(), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn armadas_lead_by_urgency_with_the_sort_inside_each_and_finished_ones_last()
+    -> Result<(), serde_json::Error> {
+        let found = heads(&view(&serde_json::json!([
+            armada("done", &[item(1, "merged", "old")]),
+            armada("calm", &[item(2, "running", "d"), item(3, "running", "a")]),
+            armada("urgent", &[item(4, "running", "c")]),
+        ]))?);
+        let list = list(&[
+            ("old", "idle"),
+            ("a", "idle"),
+            ("b", "waiting-for-input"),
+            ("c", "waiting-for-input"),
+            ("d", "burning-tokens"),
+        ])?;
+        let by_name = Arrangement {
+            sort: ListSort::Name,
+            grouping: None,
+        };
+
+        let (cards, order) = listed(list, None, &by_name, &Decorations::default(), &found);
+
+        assert_eq!(head_names(&order), ["urgent", "calm", "done"]);
+        assert_eq!(names(&cards), ["c", "d", "a", "b", "old"]);
+        assert_eq!(needs_you(&order[0], &cards), 1);
+        assert_eq!(worst(&order[1], &cards), PlateState::BurningTokens);
+        assert_eq!(worst(&order[2], &cards), PlateState::Done);
+        Ok(())
+    }
+}
