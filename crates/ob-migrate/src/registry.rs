@@ -4,7 +4,7 @@ use crate::{Migration, unread_keys};
 pub const MIGRATIONS: &[Migration] = &[Migration {
     id: "unread-config-keys",
     summary: "drop config keys nothing reads",
-    guide: "https://github.com/DavidDudson/overbridge/issues/3071",
+    guide: "https://daviddudson.github.io/overbridge/migrations/config-keys/",
     gated: true,
     plan: unread_keys::plan,
 }];

@@ -1,0 +1,28 @@
++++
+title = "Armadas"
+description = "Run an epic or a set of tickets as dependency-ordered workspaces."
+weight = 3
++++
+
+An armada runs an epic or a set of tickets. Each item gets a workspace once what it waits on allows.
+
+## Create one
+
+In the orchestrator tab, run `/armada`. It reads the items and their blockers, proposes any missing dependencies and a mode, and creates the armada once you agree.
+
+- `merge` mode: an item starts once its blockers merge.
+- `pr` mode: it starts once a blocker's pull request is open, on top of that branch.
+
+## Follow and change it
+
+```sh
+overbridge armada ls
+overbridge armada status <name>
+overbridge armada focus <name> <item>
+```
+
+`add`, `drop`, `dep`, `retry`, `pause`, `resume` and `rm` change it. A focus item holds the others until it lands.
+
+The [watch](@/docs/concepts/watch.md) drives it. [`armada.mode` and `armada.max-parallel`](@/docs/reference/configuration.md) set the defaults, and no item starts while the machine is at its ideal workspace count.
+
+Full command list: [manual](@/docs/reference/manual.md#armada).

@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. Ctrl+K opens the command palette, and running Scenario: many raises the count to eighty workspaces."
+width = 1280
+height = 720
+video = "gui-palette-4c70f8eb.mp4"
+video_sha256 = "4c70f8eb36850a871be6ebe9201f5ab5913acfaae14de5f70b119801a0fbde9d"
+poster = "gui-palette-36d26b01.png"
+poster_sha256 = "36d26b016e85f1785ba1ed79f27ed4e7f8b3b04daace116329862aa43d3d0a9a"

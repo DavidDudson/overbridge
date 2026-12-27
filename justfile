@@ -9,6 +9,7 @@ test: lint-config test-mods
 lint:
     bash .github/scripts/docs-allowlist.sh
     bash .github/scripts/prompt-lint.sh
+    bash .github/scripts/demo.sh check
 
 # The lint target of `check --changed`: a subset of CI's static gates.
 static: lint rs-fmt rs-doc rs-machete rs-arch
@@ -17,7 +18,7 @@ static: lint rs-fmt rs-doc rs-machete rs-arch
 docs-gen:
     bash site/scripts/gen-reference.sh
 
-docs-meta: docs-gen
+docs-meta: docs-gen demo-fetch
     mkdir -p site/data
     printf 'version = "%s"\n' "$( (git tag --list 'v[0-9]*' --sort=-v:refname 2>/dev/null; grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2) | sed '/-nightly/d; s/^v//' | sed -n 1p)" > site/data/version.toml
 
@@ -111,6 +112,26 @@ gui-scenarios:
 gui-shot scenario="full" size="1280x720":
     cargo build -p ob-gui
     .github/scripts/gui-shot.sh {{scenario}} target/gui-shots/{{scenario}}-{{size}}.png {{size}}
+
+# A feature demo: demos/<name>.sh played headless against stub data (.github/scripts/demo.sh). Run in the dev shell.
+demo-gui name:
+    cargo build -p ob-gui
+    .github/scripts/demo.sh record gui {{name}}
+
+demo-tui name:
+    cargo build -p ob
+    .github/scripts/demo.sh record tui {{name}}
+
+# Uploads the recorded media to the `demos` release; the manifest in site/demos/ is what you commit.
+demo-publish name:
+    .github/scripts/demo.sh publish {{name}}
+
+demo-fetch:
+    bash .github/scripts/demo.sh fetch
+
+# For a GitHub release or a README, which cannot play the site's video.
+demo-gif name:
+    .github/scripts/demo.sh gif {{name}}
 
 # A PNG of each scenario at the default size, for a look at all of them at once.
 gui-shots:

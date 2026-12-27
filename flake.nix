@@ -182,10 +182,10 @@
           guiNative = with pkgs; [ pkg-config cmake clang wayland libxkbcommon vulkan-loader fontconfig freetype libxcb libx11 ];
         in {
           # The docs site only: Zola and just, so its CI job skips the GUI libraries.
-          docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq ]; };
+          docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq pkgs.curl ]; };
           default = pkgs.mkShell {
             packages = [ pkgs.nodejs pkgs.just pkgs.zola pkgs.gawk (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny pkgs.cargo-machete pkgs.cargo-nextest pkgs.taplo pkgs.cargo-watch ]
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (guiNative ++ [ pkgs.cage pkgs.grim pkgs.wlr-randr pkgs.wtype ]);
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (guiNative ++ [ pkgs.cage pkgs.grim pkgs.wlr-randr pkgs.wtype pkgs.wf-recorder pkgs.foot pkgs.ffmpeg-headless ]);
             # The GUI crate's native libraries are found at build time through pkg-config and loaded at run time from the library path.
             LD_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (pkgs.lib.makeLibraryPath guiNative);
             # The CPU Vulkan driver `just gui-shot` renders with, so a screenshot does not depend on the GPU.
