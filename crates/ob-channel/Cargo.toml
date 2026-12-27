@@ -1,0 +1,13 @@
+[package]
+name = "ob-channel"
+description = "The release channel: whether breaking changes are on"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

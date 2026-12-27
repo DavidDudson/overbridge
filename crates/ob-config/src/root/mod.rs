@@ -327,7 +327,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     };
     let mut pred = Problems::new(false);
 
-    pred.unknown_keys(raw, ROOT_KEYS, "");
+    pred.unknown_keys(raw, &root_keys(pred.next_major), "");
 
     if let Some(val) = raw.get("version")
         && val.as_i64() != Some(CONFIG_VERSION)
@@ -376,6 +376,15 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     validate_layers(file, defaults.as_ref(), &owners, &repos)?;
 
     Ok(assemble(file, out, defaults, owners, repos))
+}
+
+/// The next major refuses `logs`, which nothing reads.
+fn root_keys(next_major: bool) -> Vec<&'static str> {
+    ROOT_KEYS
+        .iter()
+        .copied()
+        .filter(|key| !next_major || *key != "logs")
+        .collect()
 }
 
 /// `max-workspaces` is kept only when set: unset reads as `dynamic`.
@@ -441,4 +450,20 @@ fn parse_root_agent_settings(pred: &mut Problems, raw: &Obj, out: &mut Obj) -> O
     }
 
     classes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::root_keys;
+
+    #[test]
+    fn only_the_next_major_drops_the_logs_block() {
+        for (next_major, want) in [(false, true), (true, false)] {
+            assert_eq!(
+                root_keys(next_major).contains(&"logs"),
+                want,
+                "{next_major}"
+            );
+        }
+    }
 }

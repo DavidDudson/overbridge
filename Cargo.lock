@@ -5209,6 +5209,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-channel"
+version = "0.1.0-dev"
+
+[[package]]
 name = "ob-check"
 version = "0.1.0-dev"
 dependencies = [
@@ -5324,6 +5328,7 @@ name = "ob-config"
 version = "0.1.0-dev"
 dependencies = [
  "granit-parser 3.1.0",
+ "ob-channel",
  "ob-ids",
  "ob-request-policy",
  "ob-section",
@@ -5928,6 +5933,8 @@ dependencies = [
  "ob-fs",
  "pretty_assertions",
  "serde",
+ "serde-saphyr 3.1.0",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -6023,6 +6030,7 @@ dependencies = [
 name = "ob-proc"
 version = "0.1.0-dev"
 dependencies = [
+ "ob-channel",
  "pretty_assertions",
  "rstest",
  "serde",

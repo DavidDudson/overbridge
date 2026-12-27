@@ -148,6 +148,11 @@ pub fn unknown_key_problem(path: &[&str]) -> Option<String> {
     let layer: Value = serde_json::from_str(LAYER_SCHEMA).ok()?;
     let (root_schema, layer) = (&root_schema, &layer);
 
+    // Sections are not read from `defaults`.
+    if matches!(path, ["defaults", "stack", ..]) {
+        return Some("unknown key 'stack' under defaults".to_owned());
+    }
+
     let docs = [root_schema, layer];
     let mut schema = root_schema.clone();
 

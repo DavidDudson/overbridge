@@ -882,7 +882,7 @@ repos:
 | `sandbox`, `reclaim`, `reap` | [sandbox](#sandbox-observe-mode), [server](#the-server) |
 | `native-tools`, `gh-bulk` | [tools](#native-tools-ob-mcp), [bulk reads](#bulk-github-reads-overbridge-gh) |
 | `timeouts` | `refresh-seconds` (180) and `git-seconds` (30) for server children |
-| `prices`, `perf`, `pty`, `logs`, `automation` | [history](#history), [PTY](#pty-host), logs |
+| `prices`, `perf`, `pty`, `automation`, `logs` (ignored) | [history](#history), [PTY](#pty-host), logs |
 | `stack`, `armada`, `mux`, `life`, `lsp`, `state`, `gui-views`, `gui-chat`, `sidebar-run` | [generated reference](config-sections-reference.md) |
 
 Keys that could loosen safety are read only from the root file.

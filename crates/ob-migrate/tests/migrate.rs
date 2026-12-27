@@ -235,3 +235,41 @@ fn a_rewritten_file_keeps_its_mode() {
         0o666
     );
 }
+
+#[test]
+fn the_unread_keys_are_listed_only_where_set() {
+    let root = tempfile::tempdir().unwrap();
+    let row = &ob_migrate::MIGRATIONS[0];
+    let paths = Paths {
+        root: root.path().to_path_buf(),
+        home: root.path().to_path_buf(),
+    };
+    let step = |key: &str, file: &str| Change::Manual {
+        step: format!("remove `{key}` from {file}"),
+    };
+
+    assert!(row.gated);
+    assert_eq!((row.plan)(&paths).unwrap(), []);
+    fs::write(
+        root.path().join("config.yml"),
+        "logs: {}\ntimeouts: {gh-seconds: 5, git-seconds: 5}\nrepos: {web: {browser: {mode: auto}}}\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.path().join("ws/web")).unwrap();
+    fs::write(
+        root.path().join("ws/web/overbridge.yml"),
+        "browser: {idle-close-minutes: 5}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        (row.plan)(&paths).unwrap(),
+        [
+            step("logs", "config.yml"),
+            step("timeouts.gh-seconds", "config.yml"),
+            step("browser.mode: auto", "config.yml"),
+            step("browser.idle-close-minutes", "ws/web/overbridge.yml")
+        ]
+    );
+    fs::write(root.path().join("config.yml"), "logs: [\n").unwrap();
+    assert!(matches!((row.plan)(&paths), Err(MigrateError::Plan(_))));
+}
