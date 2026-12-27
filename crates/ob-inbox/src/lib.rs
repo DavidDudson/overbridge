@@ -8,13 +8,13 @@ use std::time::SystemTime;
 
 use ob_fs::inbox::{self, Notice, Once};
 use ob_fs::{LockPolicy, Pace, UpdateError, update_json_then};
-use ob_gh::iso_text;
 use ob_history::store::file_for;
 use ob_proto::Extra;
 use ob_proto::gui::TaskCounts;
 use ob_proto::history::{HistoryRecord, TasksRecord};
 use ob_proto::state::{Task, TaskKind};
 use ob_task::New;
+use ob_time::iso_text;
 use serde_json::{Value, json};
 
 #[cfg(test)]

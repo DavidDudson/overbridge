@@ -10,6 +10,7 @@ paths:
   - "proto/fixtures/hook/**"
   - "proto/fixtures/orchestrator/**"
   - "crates/obd-client/**"
+  - "crates/ob-daemon-proto/**"
   - "crates/ob-hook/src/agent_gate.rs"
   - "crates/ob-hook/tests/agent_gate.rs"
   - "crates/ob-hook/src/cpu.rs"
@@ -39,7 +40,7 @@ paths:
 - Each workspace's scratch folder (`wsTmpPath`) is readable and writable by that workspace only. `removeWorkspace` deletes it.
 - Any new path that removes or lists workspaces must skip admin workspaces (`isAdmin`).
 
-- Keep `ob-hook` free of a tokio runtime. It links `obd` for `obd::files` only; never start a runtime in it, because it runs on every tool call.
+- Keep `ob-hook` free of a tokio runtime. It reaches the daemon through `ob-daemon-proto` and `obd-client`, never `obd`; never start a runtime in it, because it runs on every tool call. Keep `obd` a dev-dependency of `obd-client`.
 - Exit 0 from the recording hook on every failure, unknown event and non-object payload. Only the guard path exits 2.
 - Deliver the inbox as `additionalContext` to Claude's main session only, never a subagent, and wake an idle one with the `asyncRewake` `inbox-wait` hook. It marks events read only while its Claude is alive and no newer waiter replaced it.
 - Sign a ship request only with `ob_fs::inbox::push_typed`, called from a person's key press or the daemon's `ship-request` action, never from a command an agent can run (`send`, `inbox push`). A delivery that holds a valid one starts with `VERIFIED_SHIP`.

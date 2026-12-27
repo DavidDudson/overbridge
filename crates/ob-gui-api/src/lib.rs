@@ -1,5 +1,6 @@
 //! The contract between the GUI shell and its panes. No toolkit, window system or I/O: a toolkit change touches only `ob-gui` and the panes' render functions.
 
+mod armada;
 mod ci;
 mod geometry;
 mod header;
@@ -15,6 +16,7 @@ mod resource;
 mod steps;
 mod theme;
 mod workspaces;
+pub use armada::ArmadaHead;
 
 pub use ci::{CiMark, CiState, ClaimJobs, HeaderJob, JobGroup, JobState, job_groups};
 pub use geometry::{Axis, Direction, PaneId, Rect};

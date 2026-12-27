@@ -15,8 +15,7 @@ use tokio::net::UnixStream;
 use crate::files::read_pid;
 use ob_fs::liveness::pid_alive;
 
-/// A client starts the server at most this often; obd does the same for the one it fronts.
-pub const START_LOCK: Duration = Duration::from_secs(30);
+pub use ob_daemon_proto::wire::START_LOCK;
 
 /// The body type every response uses, so a proxied reply and an obd-made one are one type.
 pub type Body = UnsyncBoxBody<Bytes, hyper::Error>;

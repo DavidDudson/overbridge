@@ -12,6 +12,8 @@ use ob_gui_api::{Action, Card, Row, Theme, Token, Workspaces};
 use ob_proto::gui::Restore;
 use ob_state::{Group, REVIEWS};
 
+use crate::armada_view;
+use crate::armadas;
 use crate::card_menu::{choices, pull_request};
 use crate::controls::clickable::Clickable as _;
 use crate::controls::ringed_field;
@@ -35,6 +37,7 @@ type Open = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 #[derive(Clone)]
 pub(crate) struct Pointer {
     pub(crate) toggle: Toggle,
+    pub(crate) toggle_armada: Toggle,
     pub(crate) open: Open,
     /// `true` when the pointer came onto a card, `false` when it left.
     pub(crate) hover: Hover,
@@ -255,6 +258,22 @@ pub(crate) fn list(
         .rows()
         .into_iter()
         .map(|line| match line {
+            Row::Label(text) => armada_view::label(text, theme).into_any_element(),
+            Row::Armada {
+                head,
+                open,
+                selected,
+            } => {
+                let needs_you = armadas::needs_you(head, workspaces.cards());
+                let toggle = Rc::clone(&pointer.toggle_armada);
+                let name = head.name.clone();
+                let face = armada_view::head(head, open, needs_you, theme)
+                    .on_click(move |_, window, cx| toggle(&name, window, cx));
+
+                ring(face, selected && keyboard, theme)
+                    .flex_none()
+                    .into_any_element()
+            }
             Row::Head {
                 block,
                 open,
@@ -271,7 +290,12 @@ pub(crate) fn list(
                     open,
                     count,
                     ringed: selected && keyboard,
-                    badges: badges(workspaces.shown(), block),
+                    badges: badges(
+                        workspaces
+                            .shown()
+                            .filter(|card| !workspaces.in_armada(card)),
+                        block,
+                    ),
                 };
                 let toggle = Rc::clone(&pointer.toggle);
                 let name = block.to_owned();
@@ -294,30 +318,14 @@ pub(crate) fn list(
                 } else if restore.is_some_and(|restore| restore.pending.contains(&card.ws)) {
                     CardLook::attaching(card)
                 } else {
-                    CardLook::of(card)
+                    workspaces
+                        .stall_of(&card.ws)
+                        .map_or_else(|| CardLook::of(card), |why| CardLook::stalled(card, why))
                 };
-                let hover = Rc::clone(&pointer.hover);
-                let name = card.ws.clone();
-                let open = Rc::clone(&pointer.open);
-                let opened = card.ws.clone();
-                let shown = (view.peek == Some(card.ws.as_str()))
-                    .then(|| beside(hover_card(HoverLook::of(card), theme)));
+                let peeked = view.peek == Some(card.ws.as_str());
+                let row = card_row(card, (look, marks), peeked, theme, pointer);
 
-                let face = div()
-                    .id(SharedString::from(format!("card-{}", card.ws)))
-                    .debug_selector({
-                        let ws = card.ws.clone();
-                        move || format!("card-{ws}")
-                    })
-                    .relative()
-                    .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
-                    .on_click(move |_, window, cx| open(&opened, window, cx))
-                    .flex_none()
-                    .child(workspace_card::card(&card.ws, look, marks, theme))
-                    .children(shown);
-                let id = SharedString::from(format!("card-menu-{}", card.ws));
-
-                ContextMenu::new(id, face, menu(card, pointer), theme).into_any_element()
+                nested(row, workspaces.in_armada(card))
             }
         })
         .collect();
@@ -331,6 +339,49 @@ pub(crate) fn list(
         .track_scroll(view.scroll)
         .children(caption)
         .children(rows)
+}
+
+fn card_row(
+    card: &Card,
+    (look, marks): (CardLook, Marks),
+    peeked: bool,
+    theme: &Theme,
+    pointer: &Pointer,
+) -> impl IntoElement {
+    let hover = Rc::clone(&pointer.hover);
+    let name = card.ws.clone();
+    let open = Rc::clone(&pointer.open);
+    let opened = card.ws.clone();
+    let shown = peeked.then(|| beside(hover_card(HoverLook::of(card), theme)));
+
+    let face = div()
+        .id(SharedString::from(format!("card-{}", card.ws)))
+        .debug_selector({
+            let ws = card.ws.clone();
+            move || format!("card-{ws}")
+        })
+        .relative()
+        .on_hover(move |over, window, cx| hover(&name, *over, window, cx))
+        .on_click(move |_, window, cx| open(&opened, window, cx))
+        .flex_none()
+        .child(workspace_card::card(&card.ws, look, marks, theme))
+        .children(shown);
+    let id = SharedString::from(format!("card-menu-{}", card.ws));
+
+    ContextMenu::new(id, face, menu(card, pointer), theme)
+}
+
+/// A workspace under its armada's head sits indented.
+fn nested(row: impl IntoElement, under_a_head: bool) -> AnyElement {
+    if under_a_head {
+        div()
+            .flex_none()
+            .pl(px(f32::from(space::S12)))
+            .child(row)
+            .into_any_element()
+    } else {
+        row.into_any_element()
+    }
 }
 
 #[cfg(test)]

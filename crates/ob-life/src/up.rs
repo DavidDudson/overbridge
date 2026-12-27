@@ -141,7 +141,7 @@ fn record_launch(ctx: &Ctx<'_>, session: &str, action: &str) {
     let line = format!(
         "{} tmux {session} {action} pid={} ppid={}\n",
         // the clock at the write, not at start: a reap before it can take seconds
-        ob_gh::iso_text(
+        ob_time::iso_text(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .ok()

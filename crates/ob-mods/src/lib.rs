@@ -132,7 +132,7 @@ fn print_mods(deps: &Deps<'_>) -> Res<()> {
 
 /// ISO time with `:` and `.` written as `-`, safe in a folder name.
 fn stamp(now_ms: u64) -> String {
-    ob_gh::iso_text(now_ms).replace([':', '.'], "-")
+    ob_time::iso_text(now_ms).replace([':', '.'], "-")
 }
 
 fn upgrade_command(ctx: &Ctx, runner: &dyn Runner, io: &Io<'_>, rest: &[String]) -> Res<i32> {
