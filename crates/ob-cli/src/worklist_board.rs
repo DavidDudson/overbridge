@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use ob_proto::gui::LevelNames;
 use serde_json::{Map, Value, json};
 
 use crate::gh_facts;
@@ -449,7 +450,16 @@ fn has_grandchildren(issue: &Value) -> bool {
         })
 }
 
-fn is_epic(issue: &Value) -> Result<bool, Fail> {
+/// The level the user listed the issue's type under.
+fn mapped(issue: &Value, levels: &LevelNames) -> Result<Option<&'static str>, Fail> {
+    Ok(type_of(issue)?.and_then(|kind| levels.level_of(&kind)))
+}
+
+fn is_epic(issue: &Value, levels: &LevelNames) -> Result<bool, Fail> {
+    if let Some(level) = mapped(issue, levels)? {
+        return Ok(level == "epic");
+    }
+
     Ok(match type_of(issue)?.as_deref() {
         Some("epic") => true,
         Some("initiative") => false,
@@ -457,8 +467,11 @@ fn is_epic(issue: &Value) -> Result<bool, Fail> {
     })
 }
 
-fn is_initiative(issue: &Value) -> Result<bool, Fail> {
-    Ok(type_of(issue)?.as_deref() == Some("initiative"))
+fn is_initiative(issue: &Value, levels: &LevelNames) -> Result<bool, Fail> {
+    Ok(match mapped(issue, levels)? {
+        Some(level) => level == "initiative",
+        None => type_of(issue)?.as_deref() == Some("initiative"),
+    })
 }
 
 fn repo_of(node: &Value) -> Option<&str> {
@@ -471,10 +484,14 @@ fn elsewhere(issue: &Value, node: &Value) -> bool {
     matches!((repo_of(issue), repo_of(node)), (Some(own), Some(other)) if own != other)
 }
 
-fn level_of(issue: &Value, under_task: bool) -> Result<&'static str, Fail> {
-    Ok(if is_initiative(issue)? {
+fn level_of(issue: &Value, under_task: bool, levels: &LevelNames) -> Result<&'static str, Fail> {
+    if let Some(level) = mapped(issue, levels)? {
+        return Ok(level);
+    }
+
+    Ok(if is_initiative(issue, levels)? {
         "initiative"
-    } else if is_epic(issue)? {
+    } else if is_epic(issue, levels)? {
         "epic"
     } else if under_task {
         "subtask"
@@ -527,19 +544,29 @@ fn progress_of(epic: &Value) -> Option<Value> {
 }
 
 /// The level, epic and initiative of an issue, then the `text` and `pulls` the join reads.
-fn hierarchy(repo: &str, issue: &Value) -> Result<Vec<(&'static str, Value)>, Fail> {
+fn hierarchy(
+    repo: &str,
+    issue: &Value,
+    levels: &LevelNames,
+) -> Result<Vec<(&'static str, Value)>, Fail> {
     let parent = member(Some(issue), "parent")?;
-    let parent_is_epic = parent.map(is_epic).transpose()?.unwrap_or(false);
-    let parent_is_initiative = parent.map(is_initiative).transpose()?.unwrap_or(false);
+    let parent_is_epic = parent
+        .map(|parent| is_epic(parent, levels))
+        .transpose()?
+        .unwrap_or(false);
+    let parent_is_initiative = parent
+        .map(|parent| is_initiative(parent, levels))
+        .transpose()?
+        .unwrap_or(false);
     let under_task = parent.is_some() && !parent_is_epic && !parent_is_initiative;
-    let level = level_of(issue, under_task)?;
+    let level = level_of(issue, under_task, levels)?;
     let mut fields = vec![("level", json!(level))];
     // a grandparent has sub-issues with their own, so it is an epic unless its type says initiative
     let epic = match parent {
         _ if level == "epic" || level == "initiative" || parent_is_initiative => None,
         Some(parent) if parent_is_epic => Some(parent),
         _ => match member(parent, "parent")? {
-            Some(above) if !is_initiative(above)? => Some(above),
+            Some(above) if !is_initiative(above, levels)? => Some(above),
             _ => None,
         },
     }
@@ -675,6 +702,7 @@ pub(crate) fn add_hierarchy(
     rows: &mut [Value],
 ) -> Result<(), Fail> {
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
+    let levels = ctx.values.mapping().github;
 
     for chunk in rows.chunks_mut(50) {
         let issues = chunk
@@ -716,7 +744,7 @@ pub(crate) fn add_hierarchy(
                 .filter(|parent| !elsewhere(issue, parent))
                 .map(|parent| id_of(parent.get("number")))
                 .transpose()?;
-            let fields = hierarchy(repo, issue)?;
+            let fields = hierarchy(repo, issue, &levels)?;
             let Value::Object(row) = row else {
                 continue;
             };
@@ -740,6 +768,7 @@ fn rows_from_graphql(
     repo: &str,
     columns: &Columns,
     scope: Scope,
+    levels: &LevelNames,
 ) -> Result<Vec<Value>, Fail> {
     let nodes = match member(nodes_of(reply)?, "nodes")? {
         None => return Ok(Vec::new()),
@@ -792,7 +821,7 @@ fn rows_from_graphql(
         {
             fields.push(("parent", json!(key_of(repo, &id_of(parent.get("number"))?))));
         }
-        fields.extend(hierarchy(repo, count)?);
+        fields.extend(hierarchy(repo, count, levels)?);
 
         rows.push(row_json(fields));
     }
@@ -886,7 +915,9 @@ pub fn github_rows(ctx: &Ctx<'_>, slug: &str, repo: &str, columns: &Columns, sco
         }
         let reply = parse(&row.stdout)?;
 
-        rows.extend(rows_from_graphql(&reply, repo, columns, scope)?);
+        let levels = ctx.values.mapping().github;
+
+        rows.extend(rows_from_graphql(&reply, repo, columns, scope, &levels)?);
         after = next_cursor(&reply)?;
 
         if after.is_none() {
@@ -1110,7 +1141,7 @@ mod tests {
         #[case] level: &str,
         #[case] epic: Option<&str>,
     ) {
-        let fields = row_json(hierarchy("app", &issue).unwrap());
+        let fields = row_json(hierarchy("app", &issue, &LevelNames::default()).unwrap());
         let text = |key: &str| fields.get(key).and_then(Value::as_str);
 
         assert_eq!((text("level"), text("epic")), (Some(level), epic));
@@ -1171,7 +1202,7 @@ mod tests {
     fn the_epic_brings_its_progress(#[case] summary: Value, #[case] progress: Option<Value>) {
         let issue =
             json!({"parent":{"number":2,"issueType":{"name":"Epic"},"subIssuesSummary":summary}});
-        let fields = row_json(hierarchy("app", &issue).unwrap());
+        let fields = row_json(hierarchy("app", &issue, &LevelNames::default()).unwrap());
 
         assert_eq!(fields.get("epicProgress"), progress.as_ref());
     }
@@ -1183,7 +1214,7 @@ mod tests {
             json!({"number":2,"issueType":{"name":"Initiative"},"subIssues":{"nodes":[{"subIssuesSummary":{"total":1}}]}}),
         ] {
             let issue = json!({"repository":{"nameWithOwner":"acme/app"},"parent":parent});
-            let fields = hierarchy("app", &issue).unwrap();
+            let fields = hierarchy("app", &issue, &LevelNames::default()).unwrap();
 
             assert!(fields.iter().all(|(key, _)| *key != "epic"), "{parent}");
         }
@@ -1194,7 +1225,7 @@ mod tests {
         let read = ["acme", "globex"].map(|owner| {
             let project = json!({"number":1,"title":owner,"resourcePath":format!("/orgs/{owner}/projects/1")});
             let issue = json!({"projectItems":{"nodes":[{"project":project}]}});
-            let fields = row_json(hierarchy("app", &issue).unwrap());
+            let fields = row_json(hierarchy("app", &issue, &LevelNames::default()).unwrap());
 
             ["initiative", "initiativeTitle"]
                 .map(|key| fields.get(key).and_then(Value::as_str).map(str::to_owned))
@@ -1275,7 +1306,14 @@ mod tests {
             {"number":2,"title":"b","url":"u2","updatedAt":"t","projectItems":{"nodes":[null]},
              "labels":{"nodes":[{"name":"In Progress"}]},"parent":null,"blockedBy":{"nodes":[]}}
         ]}}}});
-        let rows = rows_from_graphql(&reply, "app", &Columns::new(), Scope::Assigned).unwrap();
+        let rows = rows_from_graphql(
+            &reply,
+            "app",
+            &Columns::new(),
+            Scope::Assigned,
+            &LevelNames::default(),
+        )
+        .unwrap();
         let status = |index: usize| rows.get(index).and_then(|row| row.get("status")).cloned();
 
         assert_eq!(
@@ -1309,7 +1347,13 @@ mod tests {
         let reply = json!({"data":{"repository":{"issues":{"nodes":[{"number":1}]}}}});
 
         assert_eq!(
-            rows_from_graphql(&reply, "app", &Columns::new(), Scope::All),
+            rows_from_graphql(
+                &reply,
+                "app",
+                &Columns::new(),
+                Scope::All,
+                &LevelNames::default()
+            ),
             Err(Fail::Unsupported)
         );
     }
@@ -1340,6 +1384,22 @@ mod tests {
         assert_eq!(
             (next_cursor(&more), next_cursor(&last)),
             (Ok(Some("c1".to_owned())), Ok(None))
+        );
+    }
+
+    #[test]
+    fn a_listed_type_sets_the_level_of_an_issue_and_its_children() {
+        let levels = LevelNames {
+            epic: vec!["Feature".to_owned()],
+            ..LevelNames::default()
+        };
+        let issue = json!({"number":3,"issueType":{"name":"Task"},"parent":{"number":2,"issueType":{"name":"feature"}}});
+
+        let fields = row_json(hierarchy("app", &issue, &levels).unwrap());
+
+        assert_eq!(
+            (fields["level"].as_str(), fields["epic"].as_str()),
+            (Some("task"), Some("app#2"))
         );
     }
 }

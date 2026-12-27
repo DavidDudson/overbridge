@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ob_proto::gui::LevelNames;
 use serde_json::{Value, json};
 
 use crate::worklist_board::{
@@ -45,12 +46,18 @@ struct Info {
     subtask: bool,
     /// The type's `hierarchyLevel`: -1 subtask, 0 task, 1 epic, above that an initiative.
     tier: Option<i64>,
+    /// The level the user listed the type's name under.
+    mapped: Option<&'static str>,
 }
 
 impl Info {
     /// The level from the type's place in the hierarchy, else its name and `subtask` flag.
     fn level(&self) -> &'static str {
         let kind = self.kind.as_deref().unwrap_or("").to_lowercase();
+
+        if let Some(level) = self.mapped {
+            return level;
+        }
 
         match kind.as_str() {
             _ if self.tier.is_some_and(|tier| tier >= 2) => "initiative",
@@ -74,7 +81,7 @@ impl Info {
 }
 
 /// The type name (`issueType`, else `issuetype`) and the other fields a listed ticket is read by.
-fn info_of(issue: &Value) -> Result<Info, Fail> {
+fn info_of(issue: &Value, levels: &LevelNames) -> Result<Info, Fail> {
     let key = issue
         .get("key")
         .and_then(Value::as_str)
@@ -85,10 +92,13 @@ fn info_of(issue: &Value) -> Result<Info, Fail> {
     let kind_obj = opt_obj(field("issueType"))?
         .map_or_else(|| opt_obj(field("issuetype")), |obj| Ok(Some(obj)))?;
 
+    let kind = opt_str(kind_obj.and_then(|obj| obj.get("name")))?;
+
     Ok(Info {
         key,
+        mapped: kind.as_deref().and_then(|kind| levels.level_of(kind)),
         summary: opt_str(field("summary"))?,
-        kind: opt_str(kind_obj.and_then(|obj| obj.get("name")))?,
+        kind,
         parent: opt_str(opt_obj(field("parent"))?.and_then(|part| part.get("key")))?,
         subtask: kind_obj
             .and_then(|obj| obj.get("subtask"))
@@ -153,6 +163,7 @@ fn parse_ticket(text: &str) -> Option<Info> {
         ),
         kind: Some(kind),
         parent,
+        mapped: None,
     })
 }
 
@@ -205,6 +216,12 @@ fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
     stored
         .filter(|string| !string.is_empty())
         .and_then(|string| parse_ticket(&string))
+        .map(|info| {
+            let kind = info.kind.as_deref().unwrap_or("");
+            let mapped = ctx.values.mapping().jira.level_of(kind);
+
+            Info { mapped, ..info }
+        })
 }
 
 /// The tickets above `issues` up to their initiatives, one level at a time.
@@ -553,7 +570,11 @@ pub(crate) fn jira_rows(
     site: Option<&str>,
 ) -> Result<(Vec<Value>, Walk<String>), Fail> {
     let issues = search(ctx, jql, project)?;
-    let listed = issues.iter().map(info_of).collect::<Result<Vec<_>, _>>()?;
+    let levels = ctx.values.mapping().jira;
+    let listed = issues
+        .iter()
+        .map(|issue| info_of(issue, &levels))
+        .collect::<Result<Vec<_>, _>>()?;
     let keys: HashSet<String> = listed.iter().map(|index| index.key.clone()).collect();
     let mut walk = Walk::default();
 
@@ -942,7 +963,7 @@ mod tests {
         let level = |tier: i64| {
             let issue = json!({"key":"ENG-1","fields":{"issuetype":{"name":"Theme","hierarchyLevel":tier}}});
 
-            info_of(&issue).unwrap().level()
+            info_of(&issue, &LevelNames::default()).unwrap().level()
         };
 
         assert_eq!(

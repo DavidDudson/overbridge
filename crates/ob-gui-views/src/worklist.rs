@@ -379,6 +379,7 @@ mod tests {
             scope: None,
             rows,
             notes: Vec::new(),
+            levels: ob_proto::gui::LevelMapping::default(),
         }
     }
 
