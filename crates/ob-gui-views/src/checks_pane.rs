@@ -802,6 +802,7 @@ impl Pane<ChecksScreen> for ChecksPane {
 
 #[cfg(test)]
 mod tests {
+    use ob_action::Action;
     use ob_gui_api::Modifiers;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -866,7 +867,7 @@ mod tests {
         pane.screen().message
     }
 
-    fn sent(pane: &mut ChecksPane) -> Option<(&'static str, serde_json::Value)> {
+    fn sent(pane: &mut ChecksPane) -> Option<(Action, serde_json::Value)> {
         pane.take_call()
             .map(|call| (call.action, serde_json::Value::Object(call.args)))
     }
@@ -882,7 +883,7 @@ mod tests {
         assert_eq!(
             sent(&mut pane),
             Some((
-                "check-move",
+                Action::CheckMove,
                 serde_json::json!({"to": step, "id": "000000000002000-12.json"})
             ))
         );
@@ -910,7 +911,7 @@ mod tests {
         assert_eq!(
             sent(&mut pane),
             Some((
-                "check-kill",
+                Action::CheckKill,
                 serde_json::json!({"id": "000000000002000-12.json"})
             ))
         );
@@ -980,7 +981,7 @@ mod tests {
         pane.answer(true);
         assert_eq!(
             sent(&mut pane).map(|(action, _)| action),
-            Some("check-kill")
+            Some(Action::CheckKill)
         );
     }
 
