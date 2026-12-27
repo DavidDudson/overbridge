@@ -41,10 +41,11 @@ Read the whole file, then act on `verdict`:
 
 - `match` → carry on.
 - `moved-forward` → mention it and carry on.
-- `drift` → stop and show the user each repo's `why`. Don't continue on a checkout the handoff doesn't describe. To get back on a branch, use `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`; never `git switch`.
+- `drift` where every `why` is `unlisted changes` or `HEAD moved forward`, and this conversation shows you made each listed edit → mention it and carry on.
+- Any other `drift` → stop and show the user each repo's `why`. Don't continue on a checkout the handoff doesn't describe. To get back on a branch, use `mcp__overbridge__checkout {"repo": "<repo>", "ref": "<branch>"}`; never `git switch`.
 - null → the handoff has no `## State` rows: say so and carry on with care.
 
-`ext: resume`: once the checkout matches or has moved forward, follow `ext.resume` from `skill begin` if present. It can give a check to run first, or how to treat a section a `write` extension added. If it stops you, stop here: Step 4 has not marked the handoff picked up, so the next session can read it again.
+`ext: resume`: once Step 3 lets you carry on, follow `ext.resume` from `skill begin` if present. It can give a check to run first, or how to treat a section a `write` extension added. If it stops you, stop here: Step 4 has not marked the handoff picked up, so the next session can read it again.
 
 ## Step 4: Mark it picked up
 
