@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, div, px, rgb, svg,
 };
-use ob_gui_api::{Theme, Token, metrics::size};
+use ob_gui_api::{Theme, Token};
 use ob_gui_views::{CheckIcon, CheckKind, CheckScope};
 
 use crate::overlays::tooltip;
@@ -32,6 +32,7 @@ const fn kind(kind: CheckKind) -> Drawing {
         CheckKind::GraphBuild => asset!("graph-build"),
         CheckKind::PreCommit => asset!("pre-commit"),
         CheckKind::Assertions => asset!("assertions"),
+        CheckKind::Refused => asset!("refused"),
     }
 }
 
@@ -45,7 +46,7 @@ const fn line(scope: CheckScope) -> Option<Drawing> {
     }
 }
 
-const KINDS: [CheckKind; 10] = [
+pub(crate) const KINDS: [CheckKind; 11] = [
     CheckKind::Test,
     CheckKind::Lint,
     CheckKind::Typecheck,
@@ -56,6 +57,7 @@ const KINDS: [CheckKind; 10] = [
     CheckKind::GraphBuild,
     CheckKind::PreCommit,
     CheckKind::Assertions,
+    CheckKind::Refused,
 ];
 
 const SCOPES: [CheckScope; 3] = [CheckScope::Full, CheckScope::Partial, CheckScope::Single];
@@ -67,10 +69,10 @@ pub(crate) fn drawings() -> impl Iterator<Item = Drawing> {
         .chain(SCOPES.into_iter().filter_map(line))
 }
 
-/// The two layers of `icon` in `token`, with nothing on hover.
-pub(crate) fn drawn(icon: CheckIcon, token: Token, theme: &Theme) -> Div {
+/// The two layers of `icon` in `token` on a square of `edge` pixels, with nothing on hover.
+pub(crate) fn drawn(icon: CheckIcon, edge: u16, token: Token, theme: &Theme) -> Div {
     let colour = rgb(theme.color(token).hex());
-    let edge = px(f32::from(size::CHECK_ICON));
+    let edge = px(f32::from(edge));
     let layer = move |(path, _): Drawing| {
         svg()
             .path(path)
@@ -90,10 +92,10 @@ pub(crate) fn drawn(icon: CheckIcon, token: Token, theme: &Theme) -> Div {
 }
 
 /// The icon of `command` in the `token` of its result. Words on hover say what it shows.
-pub(crate) fn check_icon(command: &str, token: Token, theme: &Theme) -> AnyElement {
+pub(crate) fn check_icon(command: &str, edge: u16, token: Token, theme: &Theme) -> AnyElement {
     let icon = CheckIcon::of(command);
     let words = SharedString::from(icon.words());
-    let drawing = drawn(icon, token, theme);
+    let drawing = drawn(icon, edge, token, theme);
     let theme = theme.clone();
 
     drawing

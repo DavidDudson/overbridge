@@ -17,8 +17,9 @@ pub use claude::{ClaudeEvent, ClaudeRecord, CommandClass, ScriptProfile};
 pub use ops::{
     AuditAction, AuditRecord, CallCaller, CallOutcome, CallRecord, CallRoute, CallSurface,
     CheckRecord, CheckReuseRecord, CheckRunMode, DenialRecord, DenialSource, EngineErrorOp,
-    EngineErrorRecord, HookImpl, HookName, HookOutcome, HookRecord, JobOutcome, JobRecord, NxStats,
-    ReclaimRecord, RequestHistoryRecord, ReuseOutcome, StageRecord, TasksRecord, TurnRecord,
+    EngineErrorRecord, FailReason, HookImpl, HookName, HookOutcome, HookRecord, JobOutcome,
+    JobRecord, NxStats, ReclaimRecord, RequestHistoryRecord, ReuseOutcome, StageRecord,
+    TasksRecord, TurnRecord,
 };
 pub use review::{
     FindingOutcome, FindingRecord, ReviewOutcomeItem, ReviewOutcomeRecord, ReviewRecord,

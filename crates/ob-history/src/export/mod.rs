@@ -364,6 +364,21 @@ struct Joined<'a> {
     turn_category: Option<&'a str>,
 }
 
+/// How the run was asked for, as far as it was recorded.
+fn insert_how_run(extra: &mut Map<String, Value>, row: &Check, turn_category: Option<&str>) {
+    if let Some(mode) = &row.mode {
+        extra.insert("run_mode".to_owned(), text(mode));
+        extra.insert(
+            "detached".to_owned(),
+            Value::Bool(row.detached == Some(true)),
+        );
+    }
+
+    if let Some(category) = turn_category {
+        extra.insert("turn_category".to_owned(), text(category));
+    }
+}
+
 fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) -> Value {
     let Joined {
         wait,
@@ -382,16 +397,7 @@ fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) 
     extra.insert("exit".to_owned(), num(row.exit));
     extra.insert("queue_ms".to_owned(), num(row.queued_ms));
     extra.insert("killed".to_owned(), Value::Bool(row.killed == Some(true)));
-    if let Some(mode) = &row.mode {
-        extra.insert("run_mode".to_owned(), text(mode));
-        extra.insert(
-            "detached".to_owned(),
-            Value::Bool(row.detached == Some(true)),
-        );
-    }
-    if let Some(category) = turn_category {
-        extra.insert("turn_category".to_owned(), text(category));
-    }
+    insert_how_run(&mut extra, row, turn_category);
     if let Some((depth, cap, gate)) = wait {
         extra.insert("queue_depth".to_owned(), num(depth));
         if let Some(ch) = cap {
@@ -400,6 +406,12 @@ fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) 
         if let Some(grp) = gate {
             extra.insert("gate_wait_ms".to_owned(), num(grp));
         }
+    }
+    if let Some(reason) = &row.reason {
+        extra.insert("reason".to_owned(), text(reason));
+    }
+    if let Some(count) = row.failed_tests {
+        extra.insert("failed_tests".to_owned(), num(f64::from(count)));
     }
     if let Some(nx) = &row.nx {
         extra.insert("nx_hit".to_owned(), num(nx.hit));

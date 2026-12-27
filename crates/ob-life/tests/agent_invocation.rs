@@ -190,6 +190,7 @@ fn launched(name: &str, case: &Value) -> Res<Value> {
             host: None,
             obd: None,
             stdin: &String::new,
+            before_window: &|| {},
         },
         ws,
         &extra,

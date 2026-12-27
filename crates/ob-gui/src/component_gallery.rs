@@ -18,12 +18,14 @@ use ob_gui_api::{
 use ob_gui_diff::{Findings, HeldMark, Tier};
 use ob_gui_diff_gpui::DiffPane;
 use ob_gui_fixture::{DIFF_PATCH, TERMINAL_OUTPUT};
+use ob_gui_views::{CheckIcon, CheckKind};
 use ob_proto::gui::{LocalCommit, LocalFile, LocalWork, RepoLocalWork, SafeWork};
 use ob_terminal::{Screen, ScreenConfig, Snapshot};
 use ob_terminal_gpui::{Palette, PaneKind, TerminalView};
 
 use crate::agent_card::{Agent, AgentCard};
 use crate::agent_status::{AgentState, AgentStatus};
+use crate::check_icon;
 use crate::context_gauge::ContextGauge;
 use crate::controls::button::{Bell, Button, Variant};
 use crate::controls::checkbox::Checkbox;
@@ -86,7 +88,7 @@ const TERMINAL_HEIGHT: f32 = 216.0;
 
 type Widget = (&'static str, fn(&Theme) -> Vec<AnyElement>);
 
-const WIDGETS: [Widget; 37] = [
+const WIDGETS: [Widget; 38] = [
     ("Button", buttons),
     ("Clickable", clickables),
     ("IconButton", icon_buttons),
@@ -98,6 +100,7 @@ const WIDGETS: [Widget; 37] = [
     ("Select", selects),
     ("Tag", tags),
     ("Icon", icons),
+    ("CheckIcon", check_icons),
     ("AgentStatus", statuses),
     ("PaneFrame", pane_frames),
     ("Hatch", hatches),
@@ -384,6 +387,40 @@ fn icons(_: &Theme) -> Vec<AnyElement> {
                 .with_size(px(f32::from(size::ICON)))
                 .into_any_element()
         })
+        .collect()
+}
+
+/// Every kind at full scope, then each size, then each result.
+fn check_icons(theme: &Theme) -> Vec<AnyElement> {
+    let test = CheckIcon::of("cargo test");
+    let kinds = check_icon::KINDS.into_iter().map(|kind| {
+        let icon = if kind == CheckKind::Refused {
+            CheckIcon::REFUSED
+        } else {
+            CheckIcon { kind, ..test }
+        };
+        (icon, size::CHECK_ICON, Token::Ink)
+    });
+    let sizes = [
+        size::CHECK_ICON_LARGE,
+        size::CHECK_ICON_SMALL,
+        size::CHECK_ICON_SMALLEST,
+    ]
+    .into_iter()
+    .map(|edge| (test, edge, Token::Ink));
+    let results = [
+        Token::InkMuted,
+        Token::StatusRunning,
+        Token::StatusDone,
+        Token::StatusFailed,
+    ]
+    .into_iter()
+    .map(|token| (test, size::CHECK_ICON, token));
+
+    kinds
+        .chain(sizes)
+        .chain(results)
+        .map(|(icon, edge, token)| check_icon::drawn(icon, edge, token, theme).into_any_element())
         .collect()
 }
 

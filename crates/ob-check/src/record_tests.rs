@@ -1,3 +1,4 @@
+use ob_proto::history::FailReason;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::json;
@@ -120,6 +121,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended: Ended::Exited {
                 nx: None,
                 limit_seconds: Some(120),
+                failure: None,
             },
             usage: Some(Usage {
                 peak_bytes: 2048,
@@ -148,6 +150,10 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
             ended: Ended::Exited {
                 nx: None,
                 limit_seconds: None,
+                failure: Some(Failure {
+                    reason: FailReason::Test,
+                    failed_tests: Some(2),
+                }),
             },
             usage: None,
             mode: CheckRunMode::PreCommit,
@@ -163,7 +169,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
         "\n",
         r#"{"kind":"check","at":5000,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":4000,"runMs":0,"exit":143,"killed":true,"waitsMs":{"cpu":7,"detached":3993},"mode":"single","detached":true}"#,
         "\n",
-        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000},"mode":"pre-commit"}"#,
+        r#"{"kind":"check","at":2500,"repo":"overbridge","command":"cargo test","full":"cargo test -p ob-check record","group":"cargo test","cls":"test","queuedMs":1000,"runMs":500,"exit":1,"waitsMs":{"overhead":1000},"reason":"test","failedTests":2,"mode":"pre-commit"}"#,
         "\n",
     );
 

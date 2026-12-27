@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use ob_proto::gui::{StateStep, StateSteps, StepStatus};
+use ob_proto::gui::{StateStep, StateSteps, StepCheck, StepStatus};
 use ob_state::{
-    EndMark, Evidence, KindWords, StepFacts, StepNotes, StepRecord, StepState, Steps, UserReview,
-    WorkKind,
+    EndMark, Evidence, KindWords, Step, StepFacts, StepKey, StepNotes, StepRecord, StepState,
+    Steps, UserReview, WorkKind,
 };
 use serde_json::Value;
 
@@ -151,7 +151,22 @@ fn name_of(named: &impl serde::Serialize) -> String {
         .unwrap_or_default()
 }
 
-pub(crate) fn wire(steps: &Steps) -> StateSteps {
+/// The recorded checks sit on the checks step, when the work owes one.
+fn checks_of_step(step: &Step, notes: &StepNotes) -> Vec<StepCheck> {
+    match (step.key, step.state) {
+        (StepKey::Checks, state) if state != StepState::NotNeeded => notes
+            .checks
+            .iter()
+            .map(|check| StepCheck {
+                command: check.command.clone(),
+                passed: check.passed,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn wire(steps: &Steps, notes: &StepNotes) -> StateSteps {
     let count = |number: usize| u32::try_from(number).unwrap_or(u32::MAX);
 
     StateSteps {
@@ -167,6 +182,7 @@ pub(crate) fn wire(steps: &Steps) -> StateSteps {
                 label: step.key.label().to_owned(),
                 state: status(step.state),
                 reason: step.reason.clone(),
+                checks: checks_of_step(step, notes),
             })
             .collect(),
     }

@@ -1,6 +1,7 @@
 //! A call is served in process only when every argv word is understood and it succeeds; otherwise the child runs, so
 //! error text stays the CLI's.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
@@ -32,6 +33,7 @@ pub struct InProcess {
     fallback: Box<dyn Exec>,
     env: Option<Env>,
     history: ServeHistory,
+    next_major: bool,
 }
 
 pub type ServeHistory = fn(&[String], &std::path::Path) -> ob_history_native::Served;
@@ -50,7 +52,44 @@ impl InProcess {
             fallback,
             env: Env::from_process(),
             history: from_files,
+            next_major: ob_proc::next_major(),
         }
+    }
+
+    #[must_use]
+    pub const fn with_next_major(mut self, next_major: bool) -> Self {
+        self.next_major = next_major;
+        self
+    }
+
+    /// Behind `next_major`, a `history` call that picks no rows of its own asks for the caller's
+    /// workspace: every workspace is too long a reply for an agent to read.
+    fn scoped<'a>(&self, argv: &'a [String]) -> Result<Cow<'a, [String]>, Ran> {
+        let picks = |word: &String| {
+            let flag = word.split_once('=').map_or(word.as_str(), |(flag, _)| flag);
+            matches!(flag, "--all" | "--by" | "--idle" | "--ws")
+        };
+        let history = argv.first().is_some_and(|word| word == "history");
+        let Some(env) = self.env.as_ref() else {
+            return Ok(Cow::Borrowed(argv));
+        };
+
+        if !self.next_major || !history || argv.iter().any(picks) {
+            return Ok(Cow::Borrowed(argv));
+        }
+
+        let Some(name) = env.name.clone() else {
+            return Err(Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: not in a workspace: pass all or by\n".to_owned(),
+            });
+        };
+        let mut scoped = argv.to_vec();
+
+        scoped.extend(["--ws".to_owned(), name]);
+
+        Ok(Cow::Owned(scoped))
     }
 
     #[must_use]
@@ -278,12 +317,19 @@ impl InProcess {
 
 impl Exec for InProcess {
     fn run(&self, argv: &[String]) -> Ran {
-        self.here(argv).unwrap_or_else(|| self.fallback.run(argv))
+        match self.scoped(argv) {
+            Ok(argv) => self.here(&argv).unwrap_or_else(|| self.fallback.run(&argv)),
+            Err(refused) => refused,
+        }
     }
 
     fn run_until(&self, argv: &[String], stop: &AtomicBool) -> Ran {
-        self.here(argv)
-            .unwrap_or_else(|| self.fallback.run_until(argv, stop))
+        match self.scoped(argv) {
+            Ok(argv) => self
+                .here(&argv)
+                .unwrap_or_else(|| self.fallback.run_until(&argv, stop)),
+            Err(refused) => refused,
+        }
     }
 
     fn delivered(&self, receipt: &str) {
@@ -380,6 +426,57 @@ mod tests {
                 stdout: String::new(),
                 stderr: format!("overbridge: {message}\n")
             }
+        );
+    }
+
+    #[rstest]
+    #[case::own_workspace(true, "history --json", &["alpha"])]
+    #[case::own_workspace_in_a_window(true, "history --json --hours 9000000", &["alpha"])]
+    #[case::all(true, "history --all --json", &["alpha", "beta-2", "gamma"])]
+    #[case::another_workspace(true, "history --ws=gamma --json", &["gamma"])]
+    #[case::before_next_major(false, "history --json", &["alpha", "beta-2", "gamma"])]
+    #[case::all_before_next_major(false, "history --all --json", &["alpha", "beta-2", "gamma"])]
+    fn a_history_call_is_scoped_to_its_workspace_behind_next_major(
+        #[case] next_major: bool,
+        #[case] argv: &str,
+        #[case] expected: &[&str],
+    ) {
+        let (_dir, env) = root_with("");
+        let env = env.map(|env| Env {
+            name: Some("alpha".to_owned()),
+            ..env
+        });
+
+        let ran = native("history")
+            .with_env(env)
+            .with_next_major(next_major)
+            .run(&words(argv));
+
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&ran.stdout).unwrap();
+        let listed: Vec<&str> = rows.iter().filter_map(|row| row["ws"].as_str()).collect();
+        assert_eq!(listed, expected);
+    }
+
+    #[test]
+    fn a_grouped_history_call_is_not_scoped() {
+        let (_dir, env) = root_with("");
+        let exec = native("history").with_env(env).with_next_major(true);
+
+        assert_eq!(
+            exec.run(&words("history --by hooks")).stdout,
+            golden("hooks.txt")
+        );
+    }
+
+    #[test]
+    fn a_history_call_outside_a_workspace_names_the_flags_to_pass() {
+        let (_dir, env) = root_with("");
+        let env = env.map(|env| Env { name: None, ..env });
+        let exec = native("history").with_env(env).with_next_major(true);
+
+        assert_eq!(
+            exec.run(&words("history --json")).stderr,
+            "overbridge: not in a workspace: pass all or by\n"
         );
     }
 

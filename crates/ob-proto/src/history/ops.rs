@@ -17,6 +17,19 @@ open_enum! {
 }
 
 open_enum! {
+    /// Why a failed check failed. A category only, never output text.
+    FailReason {
+        Compile => "compile",
+        Test => "test",
+        Lint => "lint",
+        Budget => "budget",
+        Environment => "environment",
+        Empty => "empty",
+        Unknown => "unknown",
+    }
+}
+
+open_enum! {
     /// An audited privileged command.
     AuditAction {
         RepoUnlock => "repo-unlock",
@@ -135,6 +148,12 @@ pub struct CheckRecord {
     pub peak_bytes: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_ms: Option<Number>,
+    /// Set on a run that failed; absent on a pass and on records from before reasons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<FailReason>,
+    /// How many tests failed, when the output said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_tests: Option<Number>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<CheckRunMode>,
     /// Run by a holder after the asking call gave up waiting.
