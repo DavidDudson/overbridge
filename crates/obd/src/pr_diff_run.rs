@@ -50,6 +50,7 @@ fn view_of(repo: &str, read: Result<Option<String>, GhError>) -> DiffView {
             diff,
             base: None,
             notes,
+            index: None,
             error,
         }],
         ..DiffView::default()
