@@ -11,6 +11,9 @@ pub enum FetchError {
     /// Connected and asked, but no answer within the limit.
     #[error("Server is slow: no answer to {0} yet")]
     Slow(String),
+    /// The server answered with more than the client reads.
+    #[error("Reply refused: {path} is over the {mib} MiB limit")]
+    TooLarge { path: String, mib: u64 },
     /// A status other than 200; `message` is its `error` text.
     #[error("Server answered {status}: {message}")]
     Status {

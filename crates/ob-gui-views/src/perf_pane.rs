@@ -675,8 +675,8 @@ impl PerfPane {
             PerfView::Errors => perf.errors.len(),
             PerfView::Usage => perf.usage.len(),
             PerfView::Sessions if self.by == SessionsBy::Repo => perf.repos.len(),
+            PerfView::Sessions => perf.workspaces.len(),
             PerfView::Dashboard
-            | PerfView::Sessions
             | PerfView::Machine
             | PerfView::Procs
             | PerfView::Checks
@@ -1162,13 +1162,15 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn a_list_the_server_cut_says_so() {
+    #[rstest::rstest]
+    #[case::denials("denials", PerfView::Denials)]
+    #[case::workspaces("workspaces", PerfView::Sessions)]
+    fn a_list_the_server_cut_says_so(#[case] list: &str, #[case] view: PerfView) {
         let mut perf: serde_json::Value = serde_json::from_str(PERF).expect("json");
-        let denial = perf["denials"][0].clone();
-        perf["denials"] = vec![denial; 500].into();
+        let row = perf[list][0].clone();
+        perf[list] = vec![row; 500].into();
         let mut pane = PerfPane::default();
-        pane.show(PerfView::Denials);
+        pane.show(view);
         pane.refresh(&Canned(perf.to_string()), &ViewKey::Perf(pane.window()));
 
         let notes: Vec<String> = pane.notes().into_iter().map(|line| line.text()).collect();
