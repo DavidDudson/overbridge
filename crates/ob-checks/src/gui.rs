@@ -249,6 +249,7 @@ fn target_row(row: &TargetRow, columns: &[Column<TargetRow>], now: i64) -> Check
         ms: row.mean_ms.to_u64(),
         chars: None,
         series: Some(row.series.clone()),
+        outcome: None,
     }
 }
 
