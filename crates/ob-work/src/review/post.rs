@@ -5,13 +5,12 @@
 //! `overbridge: <message>`, exit 1. Both are refused under an agent.
 
 use std::convert::Infallible;
-use std::io::Write as _;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_cli::Env;
 use ob_cli::worklist_board::js_trim;
 use ob_fs::{LockPolicy, SystemPace, update_json};
+use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
 use serde_json::{Value, json};
 
 use super::{fail, hold, print, review_value, target, usage};
@@ -31,60 +30,19 @@ pub(super) struct Sent {
 /// `gh` with arguments and, when given, what to feed it on stdin.
 pub(super) type Gh<'run> = &'run dyn Fn(&[&str], Option<&str>) -> Sent;
 
-fn drain<Pipe: std::io::Read + Send + 'static>(
-    pipe: Option<Pipe>,
-) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-
-        if let Some(mut pipe) = pipe {
-            drop(pipe.read_to_end(&mut buf));
-        }
-        String::from_utf8_lossy(&buf).into_owned()
-    })
-}
-
 /// The real `gh`, stopped after thirty seconds so a hung network cannot freeze the pane that posts.
 pub(super) fn process(args: &[&str], input: Option<&str>) -> Sent {
-    let none = |why: &str| Sent {
-        ok: false,
-        stdout: String::new(),
-        stderr: why.to_owned(),
-    };
-    let stdin = if input.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    };
-    let Ok(mut child) = Command::new("gh")
-        .args(args)
-        .stdin(stdin)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    else {
-        return none("gh could not start");
-    };
-    let feed = input.zip(child.stdin.take()).map(|(text, mut pipe)| {
-        let bytes = text.as_bytes().to_vec();
+    let sent = |ok: bool, stdout: String, stderr: String| Sent { ok, stdout, stderr };
+    let call = GhCall::new(args, GH_LIMIT).with_input(input);
 
-        std::thread::spawn(move || drop(pipe.write_all(&bytes)))
-    });
-    let out = drain(child.stdout.take());
-    let err = drain(child.stderr.take());
-    let status = ob_spawn::wait_within(&mut child, GH_LIMIT);
-
-    if let Some(feeding) = feed {
-        drop(feeding.join());
+    match GhProcess::default().run(&call) {
+        Ok(out) => sent(true, out.stdout, out.stderr),
+        Err(CliError::Spawn(_)) => sent(false, String::new(), "gh could not start".to_owned()),
+        Err(fault @ CliError::TimedOut(_)) => sent(false, String::new(), fault.to_string()),
+        Err(CliError::NoPullRequest(exit) | CliError::Failed(exit)) => {
+            sent(false, exit.stdout, exit.stderr)
+        }
     }
-
-    let sent = Sent {
-        ok: status.is_some_and(|done| done.success()),
-        stdout: out.join().unwrap_or_default(),
-        stderr: err.join().unwrap_or_default(),
-    };
-    ob_meter::gh::ran(args, (!sent.ok).then_some(sent.stderr.as_str()));
-    sent
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

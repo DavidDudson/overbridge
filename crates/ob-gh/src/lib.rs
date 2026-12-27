@@ -9,6 +9,7 @@ mod api;
 mod bulk;
 mod checks;
 mod ci_logs;
+mod cli;
 mod client;
 mod cmd;
 mod context;
@@ -57,6 +58,7 @@ pub use ci_logs::{
     Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, gh_run,
     gh_run_within, render_hinted,
 };
+pub use cli::{CliError, GhCall, GhExit, GhOutput, GhProcess, GhRunner};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GhDeps, gh_command};
 pub use context::{

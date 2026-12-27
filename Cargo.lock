@@ -5700,6 +5700,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-gh",
  "ob-history",
  "ob-ids",
  "ob-meter",
@@ -5798,6 +5799,7 @@ dependencies = [
  "ob-config",
  "ob-devshell",
  "ob-fs",
+ "ob-gh",
  "ob-meter",
  "ob-proc",
  "ob-proto",

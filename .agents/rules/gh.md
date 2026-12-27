@@ -20,7 +20,8 @@ paths:
   - "crates/obd/src/watch_run.rs"
 ---
 
-- Report every new `gh` spawn to `ob_meter::gh::ran` (or `spawned`): it charges the spend `history --by gh` shows and shares a rate limit with obd.
+- Spawn `gh` through `ob_gh::GhProcess`, never `Command::new("gh")`: it meters and time-limits each call. A generic runner that is passed `gh` as a program name reports it to `ob_meter::gh::spawned`.
+- Match `ob_gh::CliError` variants, never `gh`'s message text; add a variant in `ob-gh` for a new kind of failure.
 - Call `POST /gh/invalidate` after any `gh` write or push (`crates/ob-hook/src/gh.rs`, `crates/ob-work/src/pr_act.rs`). Tell a write with `ob_guard::gh_write`; never add a second matcher.
 
 - Route a new GitHub read through `GhClient`, never a `gh` spawn. inside `GhClient`, `connect` is the only `gh` spawn (`gh auth token`).

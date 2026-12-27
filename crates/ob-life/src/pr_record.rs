@@ -6,12 +6,11 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use ob_gh::strip_listen_hint;
+use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _, strip_listen_hint};
 use ob_stacks::{Stack, containing, cover, current_branch, local_stacks, worktree_path};
 use ob_ws::{Hook, HookContext, Sinks, Site};
 
@@ -105,17 +104,52 @@ fn unknown(option: &str) -> Failure {
     ))
 }
 
+/// A lookup that found no answer.
+struct Unread {
+    why: String,
+    timed_out: bool,
+}
+
+impl From<CliError> for Unread {
+    fn from(fault: CliError) -> Self {
+        let why = fault.exit().map_or_else(
+            || fault.to_string(),
+            |exit| {
+                let line = exit.stderr.lines().next().unwrap_or_default().trim();
+
+                if line.is_empty() { "gh failed" } else { line }.to_owned()
+            },
+        );
+
+        Self {
+            why,
+            timed_out: matches!(fault, CliError::TimedOut(_)),
+        }
+    }
+}
+
+/// The listing's answer for a lookup that failed; a timeout would only repeat on it.
+fn relisted(
+    timed_out: bool,
+    list: impl FnOnce() -> Result<Option<u64>, CliError>,
+) -> Result<Option<u64>, ()> {
+    (!timed_out).then(list).and_then(Result::ok).ok_or(())
+}
+
 fn viewed(
     var: &dyn Fn(&str) -> Option<String>,
     tree: &Path,
     branch: &str,
-) -> Result<Option<u64>, String> {
+) -> Result<Option<u64>, Unread> {
     match asked(var, tree, &["pr", "view", branch, "--json", "number"]) {
         Ok(text) => serde_json::from_str::<Value>(&text)
             .map(|parsed| parsed.get("number").and_then(Value::as_u64))
-            .map_err(|bad| bad.to_string()),
-        Err(why) if why.starts_with("no pull requests found") => Ok(None),
-        Err(why) => Err(why),
+            .map_err(|bad| Unread {
+                why: bad.to_string(),
+                timed_out: false,
+            }),
+        Err(CliError::NoPullRequest(_)) => Ok(None),
+        Err(fault) => Err(fault.into()),
     }
 }
 
@@ -123,7 +157,7 @@ fn listed(
     var: &dyn Fn(&str) -> Option<String>,
     tree: &Path,
     branch: &str,
-) -> Result<Option<u64>, String> {
+) -> Result<Option<u64>, CliError> {
     let head = format!("head={{owner}}:{branch}");
     let args = [
         "api",
@@ -145,27 +179,13 @@ fn asked(
     var: &dyn Fn(&str) -> Option<String>,
     tree: &Path,
     args: &[&str],
-) -> Result<String, String> {
-    let mut gh = Command::new("gh");
-    gh.args(args).current_dir(tree);
+) -> Result<String, CliError> {
+    let path = var("PATH");
+    let call = GhCall::new(args, GH_LIMIT)
+        .in_dir(tree)
+        .with_path(path.as_deref());
 
-    if let Some(path) = var("PATH") {
-        gh.env("PATH", path);
-    }
-    let done = ob_spawn::capture(&mut gh, GH_LIMIT)
-        .inspect(|done| ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str())))
-        .map_err(|failed| failed.to_string())?;
-
-    if done.success {
-        return Ok(done.stdout);
-    }
-    let why = done.stderr.lines().next().unwrap_or_default().trim();
-
-    Err(if why.is_empty() {
-        "gh failed".to_owned()
-    } else {
-        why.to_owned()
-    })
+    GhProcess::default().run(&call).map(|out| out.stdout)
 }
 
 /// A claim's branch: none for a missing, null or empty one.
@@ -271,17 +291,11 @@ fn follow(
     };
     let pr = match viewed(ctx.var, &tree, &branch) {
         Ok(number) => number,
-        Err(why) => {
-            let fallback = if why.contains("timed out") {
-                Err(why.clone())
-            } else {
-                listed(ctx.var, &tree, &branch)
-            };
-
-            match fallback {
+        Err(Unread { why, timed_out }) => {
+            match relisted(timed_out, || listed(ctx.var, &tree, &branch)) {
                 Ok(Some(number)) => Some(number),
                 Ok(None) if claim_pr(claim)?.is_none() => None,
-                Ok(None) | Err(_) => {
+                Ok(None) | Err(()) => {
                     return Ok(Err(format!(
                         "could not look up the PR of {repo} {branch}, so its record is unchanged: {why}"
                     )));
@@ -412,21 +426,9 @@ fn post_pr(ctx: &mut Ctx<'_>, name: &str, found: &[Found]) {
 
 /// A bounded `gh api` call on the PR's own endpoint in `tree`; its output when it succeeds.
 fn gh_body(var: &dyn Fn(&str) -> Option<String>, tree: &Path, args: &[&str]) -> Option<String> {
-    let mut gh = Command::new("gh");
-    gh.arg("api").args(args).current_dir(tree);
+    let words: Vec<&str> = std::iter::once("api").chain(args.iter().copied()).collect();
 
-    if let Some(path) = var("PATH") {
-        gh.env("PATH", path);
-    }
-
-    ob_spawn::capture(&mut gh, GH_LIMIT)
-        .inspect(|done| {
-            let words: Vec<&str> = std::iter::once("api").chain(args.iter().copied()).collect();
-            ob_meter::gh::ran(&words, (!done.success).then_some(done.stderr.as_str()));
-        })
-        .ok()
-        .filter(|done| done.success)
-        .map(|done| done.stdout)
+    asked(var, tree, &words).ok()
 }
 
 /// Take `gh`'s agent hint out of each recorded PR's body. A review workspace posts nothing to GitHub.
@@ -492,5 +494,42 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         Ok(())
     } else {
         Err(Failure::say(failed.join("; ")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use ob_gh::GhExit;
+
+    use super::*;
+
+    fn failed() -> CliError {
+        CliError::Failed(Box::new(GhExit {
+            code: Some(1),
+            stdout: String::new(),
+            stderr: "gh timed out\nmore".to_owned(),
+        }))
+    }
+
+    #[rstest]
+    #[case::timeout(CliError::TimedOut(GH_LIMIT), "gh timed out after 120s", true)]
+    #[case::failure_worded_like_one(failed(), "gh timed out", false)]
+    fn only_a_real_timeout_skips_the_listing(
+        #[case] fault: CliError,
+        #[case] why: &str,
+        #[case] skipped: bool,
+    ) {
+        let unread = Unread::from(fault);
+
+        assert_eq!(
+            (
+                unread.why.as_str(),
+                relisted(unread.timed_out, || Ok(Some(9))).is_err()
+            ),
+            (why, skipped)
+        );
     }
 }
