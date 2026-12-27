@@ -42,7 +42,7 @@ pub(crate) enum Event {
     ChecksStale {
         queue: bool,
     },
-    /// Whether the server is an older build than this window, asked each time the stream opens.
+    /// Whether the server is an older build than this window, asked each time the list's stream opens.
     ServerOlder(bool),
     /// For the pane's message row.
     Note(String),
@@ -225,6 +225,15 @@ impl Worker {
             .all(|key| self.read(key))
     }
 
+    /// Only the list's thread asks, and a hello that cannot be read keeps the last answer. False once the window is gone.
+    fn tell_server_age(&self) -> bool {
+        self.ws.is_some()
+            || self
+                .daemon
+                .older_than(&own_build())
+                .is_none_or(|older| self.tell(Event::ServerOlder(older)))
+    }
+
     /// For the status bar; false once the window is gone.
     fn signal(&self, signal: Signal) -> bool {
         self.ws.is_some() || self.tell(Event::Stream(signal))
@@ -323,8 +332,7 @@ impl Worker {
             &mut || {
                 opened.set(true);
                 let read = self.ws.is_some() || self.read(ViewKey::Components);
-                let told = self.tell(Event::ServerOlder(self.daemon.older_than(&own_build())));
-                if !self.signal(Signal::Opened) || !read || !told {
+                if !self.signal(Signal::Opened) || !read || !self.tell_server_age() {
                     gone.set(true);
                 }
             },

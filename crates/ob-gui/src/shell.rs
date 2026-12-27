@@ -3367,6 +3367,9 @@ impl Shell {
         if signal == Signal::Opened {
             self.components = None;
         }
+        if signal == Signal::Closed {
+            lines_view::set_server_older(false);
+        }
         if self.link.apply(signal, SystemTime::now()) {
             self.sync_down();
             cx.notify();

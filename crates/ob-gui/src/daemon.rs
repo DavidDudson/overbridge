@@ -266,12 +266,12 @@ impl Daemon {
         }
     }
 
-    /// Whether the server's hello names a build `own` would replace. False when it cannot be told.
-    pub(crate) fn older_than(&self, own: &BuildId) -> bool {
+    /// Whether the server's hello names a build `own` would replace. None when it cannot be told.
+    pub(crate) fn older_than(&self, own: &BuildId) -> Option<bool> {
         self.get("/v1/hello")
             .ok()
             .and_then(|body| serde_json::from_str::<HelloBody>(&body).ok())
-            .is_some_and(|hello| {
+            .map(|hello| {
                 let server = BuildId {
                     version: hello.version,
                     build_time: hello.build_time,
@@ -505,9 +505,9 @@ mod tests {
             build_time: Some(7.0),
         };
 
-        let older: Vec<bool> = (0..4).map(|_| daemon.older_than(&own)).collect();
+        let older: Vec<Option<bool>> = (0..4).map(|_| daemon.older_than(&own)).collect();
 
-        assert_eq!(older, [true, false, false, false]);
+        assert_eq!(older, [Some(true), Some(false), Some(false), None]);
         server.join().expect("server");
         std::fs::remove_dir_all(&dir).expect("removes");
     }
