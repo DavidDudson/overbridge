@@ -13,6 +13,7 @@ use crate::bulk::{
 };
 use crate::client::{ClientConfig, GhClient};
 use crate::item::GhItem;
+use crate::light::{build_light_queries, light_repository};
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
@@ -24,6 +25,7 @@ pub(crate) const MAX_NUMBERS: usize = 200;
 pub(crate) const MAX_LIST: usize = 100;
 const MAX_HEADS: usize = 50;
 const MAX_QUERY_CHARS: usize = 1000;
+const MAX_BRANCH_CHARS: usize = 255;
 
 /// The GitHub states a `--state` flag names, as `pullRequests(states:)` takes them.
 fn pr_states(state: &str) -> Option<&'static [&'static str]> {
@@ -66,6 +68,17 @@ pub enum GhRequest {
         state: String,
         /// Items per branch, at most.
         limit: usize,
+        /// Read live.
+        fresh: bool,
+    },
+    /// The light read pollers ask: state, head, mergeability and checks by number, and the PRs of a branch.
+    Light {
+        /// `owner/name`.
+        repo: String,
+        /// Issue or PR numbers.
+        numbers: Vec<u64>,
+        /// Branch names whose PRs are wanted.
+        branches: Vec<String>,
         /// Read live.
         fresh: bool,
     },
@@ -118,6 +131,14 @@ impl GhRequest {
                 fresh,
             } => json!({
                 "op": "heads", "repo": repo, "heads": heads, "state": state, "limit": limit, "fresh": fresh,
+            }),
+            Self::Light {
+                repo,
+                numbers,
+                branches,
+                fresh,
+            } => json!({
+                "op": "light", "repo": repo, "numbers": numbers, "branches": branches, "fresh": fresh,
             }),
             Self::Search {
                 query,
@@ -174,6 +195,9 @@ pub struct GhReply {
     /// A search read: matches GitHub counted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
+    /// A light read: the `repository` of the replies, by alias.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light: Option<Value>,
     /// A list read: 0 when live.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u64>,
@@ -225,6 +249,25 @@ pub fn request_problem(request: &GhRequest) -> Option<String> {
             pr_states(state)
                 .is_none()
                 .then(|| "state must be open, closed, merged or all".into())
+        }
+        GhRequest::Light {
+            repo,
+            numbers,
+            branches,
+            ..
+        } => {
+            if !is_slug(repo) {
+                return Some("repo must be owner/name".into());
+            }
+            let asked = numbers.len().saturating_add(branches.len());
+            if asked == 0 || numbers.len() > MAX_NUMBERS || numbers.contains(&0) {
+                return Some(format!(
+                    "numbers must be 1 to {MAX_NUMBERS} positive integers"
+                ));
+            }
+            let long = |branch: &String| branch.is_empty() || branch.len() > MAX_BRANCH_CHARS;
+            (branches.len() > MAX_NUMBERS || branches.iter().any(long))
+                .then(|| format!("branches must be at most {MAX_NUMBERS} branch names"))
         }
         GhRequest::Search { query, .. } => (query.trim().is_empty()
             || query.chars().count() > MAX_QUERY_CHARS)
@@ -302,6 +345,26 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
             limit: limit(&value),
             fresh: flag(&value, "fresh"),
         }),
+        Some("light") => Ok(GhRequest::Light {
+            repo: str_field(&value, "repo").ok_or_else(bad)?,
+            numbers: value
+                .get("numbers")
+                .and_then(Value::as_array)
+                .ok_or_else(bad)?
+                .iter()
+                .map(Value::as_u64)
+                .collect::<Option<Vec<u64>>>()
+                .ok_or_else(bad)?,
+            branches: value
+                .get("branches")
+                .and_then(Value::as_array)
+                .ok_or_else(bad)?
+                .iter()
+                .map(|branch| branch.as_str().map(str::to_owned))
+                .collect::<Option<Vec<String>>>()
+                .ok_or_else(bad)?,
+            fresh: flag(&value, "fresh"),
+        }),
         Some("search") => Ok(GhRequest::Search {
             query: str_field(&value, "query").ok_or_else(bad)?,
             limit: limit(&value),
@@ -309,6 +372,45 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
         }),
         _ => Err(bad()),
     }
+}
+
+async fn read_heads<Transport: GraphQl>(
+    bulk: &GhBulk<Transport>,
+    repo: &str,
+    heads: &[String],
+    (state, limit): (&str, usize),
+    fresh: bool,
+) -> Result<GhReply, String> {
+    let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
+    let states = pr_states(state).unwrap_or(&[]);
+    let key = format!("heads:{repo}:{state}:{limit}:{}", heads.join(","));
+    let got = bulk
+        .list(&key, fresh, || async {
+            let query = build_heads_query(heads, states, limit.min(20))?;
+            let vars = json!({ "owner": owner, "name": name });
+            let parsed = bulk
+                .query(&query, &vars, fresh, |value| {
+                    parse_heads(value, repo, heads)
+                })
+                .await?;
+            Ok(ListValue::Heads(parsed.value))
+        })
+        .await?;
+    let ListValue::Heads(by_head) = got.value else {
+        return Err("list read returned another kind".into());
+    };
+    Ok(GhReply {
+        list: Some(
+            by_head
+                .iter()
+                .flat_map(|(_, pulls)| pulls.clone())
+                .collect(),
+        ),
+        by_head: Some(heads_object(&by_head)),
+        age_ms: Some(got.age_ms),
+        error: got.error,
+        ..GhReply::default()
+    })
 }
 
 /// Run one request against the server's shared store or the CLI's throwaway one, so both answer the same.
@@ -352,38 +454,13 @@ pub async fn run_gh_request<Transport: GraphQl>(
             state,
             limit,
             fresh,
-        } => {
-            let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
-            let states = pr_states(state).unwrap_or(&[]);
-            let key = format!("heads:{repo}:{state}:{limit}:{}", heads.join(","));
-            let got = bulk
-                .list(&key, *fresh, || async {
-                    let query = build_heads_query(heads, states, (*limit).min(20))?;
-                    let vars = json!({ "owner": owner, "name": name });
-                    let parsed = bulk
-                        .query(&query, &vars, *fresh, |value| {
-                            parse_heads(value, repo, heads)
-                        })
-                        .await?;
-                    Ok(ListValue::Heads(parsed.value))
-                })
-                .await?;
-            let ListValue::Heads(by_head) = got.value else {
-                return Err("list read returned another kind".into());
-            };
-            Ok(GhReply {
-                list: Some(
-                    by_head
-                        .iter()
-                        .flat_map(|(_, pulls)| pulls.clone())
-                        .collect(),
-                ),
-                by_head: Some(heads_object(&by_head)),
-                age_ms: Some(got.age_ms),
-                error: got.error,
-                ..GhReply::default()
-            })
-        }
+        } => read_heads(bulk, repo, heads, (state, *limit), *fresh).await,
+        GhRequest::Light {
+            repo,
+            numbers,
+            branches,
+            fresh,
+        } => read_light(bulk, repo, (numbers, branches), *fresh).await,
         GhRequest::Search {
             query,
             limit,
@@ -413,6 +490,45 @@ pub async fn run_gh_request<Transport: GraphQl>(
             })
         }
     }
+}
+
+/// A light read, one cached list per query it takes.
+async fn read_light<Transport: GraphQl>(
+    bulk: &GhBulk<Transport>,
+    repo: &str,
+    (numbers, branches): (&[u64], &[String]),
+    fresh: bool,
+) -> Result<GhReply, String> {
+    let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
+    let vars = json!({ "owner": owner, "name": name });
+    let mut found = Map::new();
+    let mut age_ms = 0;
+    let mut error = None;
+
+    // a live read sets what the pollers compare against: no batch read before it may answer them
+    if fresh {
+        bulk.outdate_light(repo);
+    }
+    for query in build_light_queries(numbers, branches) {
+        let key = format!("light:{repo}:{query}");
+        let got = bulk
+            .raw(&key, (&query, &vars), fresh, |reply| {
+                light_repository(reply).map(drop)
+            })
+            .await?;
+        let ListValue::Raw(reply) = got.value else {
+            return Err("list read returned another kind".into());
+        };
+        found.extend(light_repository(&reply)?);
+        age_ms = got.age_ms.max(age_ms);
+        error = got.error.or(error);
+    }
+    Ok(GhReply {
+        light: Some(Value::Object(found)),
+        age_ms: Some(age_ms),
+        error,
+        ..GhReply::default()
+    })
 }
 
 /// `POST /gh/read`: the status and JSON body to answer with.

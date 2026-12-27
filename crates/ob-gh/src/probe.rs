@@ -3,6 +3,8 @@
 
 use serde_json::{Value, json};
 
+use ob_prlist::Listed;
+
 use crate::bulk::GraphQl;
 use crate::reply_error::ReplyError;
 
@@ -16,7 +18,7 @@ pub(crate) const PAGE_HEADROOM: usize = 5;
 pub const REVIEW_PAGE_SIZE: usize = 50;
 
 /// The probe query: one GraphQL point.
-pub const PROBE_QUERY: &str = "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+pub const PROBE_QUERY: &str = "query($q:String!){rateLimit{cost remaining resetAt} search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
 /// What one probe saw.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +27,8 @@ pub struct Probe {
     pub signature: String,
     /// PRs the search found.
     pub count: usize,
+    /// The PRs found, in search order.
+    pub found: Vec<Listed>,
 }
 
 /// The page size for a full read of a list the probe counted `count` PRs in.
@@ -72,7 +76,7 @@ pub fn parse_probe(reply: &Value) -> Result<Probe, ReplyError> {
     else {
         return Err(ReplyError::first_or(reply, ReplyError::NoSearch));
     };
-    let mut lines: Vec<String> = nodes
+    let found: Vec<Listed> = nodes
         .iter()
         .filter(|node| node.is_object())
         .filter_map(|node| {
@@ -82,13 +86,23 @@ pub fn parse_probe(reply: &Value) -> Result<Probe, ReplyError> {
                 .pointer("/commits/nodes/0/commit/statusCheckRollup/state")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            Some(format!("{url} {updated} {rollup}"))
+            Some(Listed {
+                id: node
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                url: url.to_owned(),
+                line: format!("{url} {updated} {rollup}"),
+            })
         })
         .collect();
-    lines.sort();
+    let mut lines: Vec<&str> = found.iter().map(|pull| pull.line.as_str()).collect();
+    lines.sort_unstable();
     Ok(Probe {
         count: lines.len(),
         signature: lines.join("\n"),
+        found,
     })
 }
 

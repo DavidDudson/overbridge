@@ -240,6 +240,8 @@ impl Tabs {
             | ViewKey::DiffPanel(_)
             | ViewKey::Procs
             | ViewKey::Thread => true,
+            // the open popover asks for these itself
+            ViewKey::Tasks(_) | ViewKey::Inbox(_) => false,
         }
     }
 
@@ -309,6 +311,8 @@ impl Tabs {
             | ViewKey::Proposals
             | ViewKey::Diff(_)
             | ViewKey::DiffPanel(_)
+            | ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
             | ViewKey::Thread => false,
         }
     }

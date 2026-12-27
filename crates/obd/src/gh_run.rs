@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
 use ob_gh::{
-    GhBulk, GhBulkPolicy, GhRequest, GraphQl, Need, ReadOptions, handle_invalidate_with,
-    parse_invalidation, parse_request, request_problem, run_gh_request,
+    GhBulk, GhBulkPolicy, GhRequest, GraphQl, ListRead, ListValue, Need, ReadOptions,
+    handle_invalidate_with, parse_invalidation, parse_request, request_problem, run_gh_request,
 };
 use serde_json::{Value, json};
 
@@ -41,6 +41,7 @@ const FORWARD_LIMIT: Duration = Duration::from_millis(800);
 const COUNT_LIMIT: Duration = Duration::from_secs(5);
 
 type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
+type Replying = Pin<Box<dyn Future<Output = String> + Send>>;
 type Counting = Pin<Box<dyn Future<Output = Option<u64>> + Send>>;
 
 /// What `gh-bulk` of the root config says: whether the store is on, and how long it holds things.
@@ -106,6 +107,7 @@ pub struct GhHandle {
     read: Arc<dyn Fn(String) -> Answering + Send + Sync>,
     invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
     comments: Arc<dyn Fn(String, u64) -> Counting + Send + Sync>,
+    raw: Arc<dyn Fn(String) -> Replying + Send + Sync>,
 }
 
 /// What else a write drops, by repo and numbers: the PR context bundles. How many it touched.
@@ -167,6 +169,17 @@ fn live(request: GhRequest) -> GhRequest {
             heads,
             state,
             limit,
+            fresh: true,
+        },
+        GhRequest::Light {
+            repo,
+            numbers,
+            branches,
+            ..
+        } => GhRequest::Light {
+            repo,
+            numbers,
+            branches,
             fresh: true,
         },
         GhRequest::Search { query, limit, .. } => GhRequest::Search {
@@ -271,6 +284,9 @@ impl GhHandle {
                     !settings.enabled,
                 ))
             });
+        let raw_store = Arc::clone(&store_of);
+        let raw: Arc<dyn Fn(String) -> Replying + Send + Sync> =
+            Arc::new(move |query| Box::pin(raw_reply(raw_store(), query, !settings.enabled)));
         let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
             let store = store_of();
             Box::pin(async move { read_body(&store, &body, !settings.enabled).await })
@@ -281,11 +297,41 @@ impl GhHandle {
             read,
             invalidate,
             comments,
+            raw,
         }
+    }
+
+    /// The whole reply to a query of the daemon's own, cached and single-flight; empty when it could not be read.
+    pub(crate) async fn raw(&self, query: String) -> String {
+        (self.raw)(query).await
     }
 
     pub(crate) async fn review_comments(&self, repo: String, number: u64) -> Option<u64> {
         (self.comments)(repo, number).await
+    }
+}
+
+async fn raw_reply<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    query: String,
+    live_read: bool,
+) -> String {
+    let key = format!("raw::{query}");
+    let has_data = |reply: &Value| {
+        let data = reply.get("data").filter(|data| data.is_object());
+        data.map(drop)
+            .ok_or_else(|| "the reply holds no data".to_owned())
+    };
+    match bulk
+        .raw(&key, (&query, &json!({})), live_read, has_data)
+        .await
+    {
+        Ok(ListRead {
+            value: ListValue::Raw(reply),
+            error: None,
+            ..
+        }) => reply.to_string(),
+        _ => String::new(),
     }
 }
 
@@ -373,4 +419,59 @@ pub(crate) async fn answer_read(handle: &GhHandle, body: &[u8]) -> Reply {
 /// Answer one `POST /gh/invalidate`; `query` is the raw query string.
 pub(crate) async fn answer_invalidate(handle: &GhHandle, query: Option<&str>) -> Reply {
     (handle.invalidate)(query.map(str::to_owned)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use ob_gh::{GhError, RateGate};
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    struct Scripted(Arc<AtomicUsize>, Option<Value>);
+
+    impl GraphQl for Scripted {
+        fn query(
+            &self,
+            _: &str,
+            _: &Value,
+            _: bool,
+        ) -> impl Future<Output = Result<Value, GhError>> + Send {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            std::future::ready(
+                self.1
+                    .clone()
+                    .ok_or_else(|| GhError::Transport("down".into())),
+            )
+        }
+    }
+
+    #[rstest]
+    #[case::read(Some(json!({"data": {"r0": null}})), r#"{"data":{"r0":null}}"#, 1)]
+    #[case::failed(None, "", 2)]
+    #[tokio::test]
+    async fn the_daemons_own_query_is_answered_whole_and_a_good_one_kept(
+        #[case] reply: Option<Value>,
+        #[case] want: &str,
+        #[case] queries: usize,
+    ) {
+        let count = Arc::new(AtomicUsize::new(0));
+        let clock: ob_gh::Clock = Arc::new(|| 0);
+        let bulk = GhBulk::new(
+            Scripted(Arc::clone(&count), reply),
+            Arc::new(RateGate::new(Arc::clone(&clock))),
+            clock,
+            GhBulkPolicy::default(),
+            BULK_WINDOW,
+        );
+
+        let first = raw_reply(bulk.clone(), "query{}".into(), false).await;
+        let second = raw_reply(bulk, "query{}".into(), false).await;
+
+        assert_eq!((first.as_str(), second.as_str()), (want, want));
+        assert_eq!(count.load(Ordering::SeqCst), queries);
+    }
 }

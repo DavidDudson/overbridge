@@ -116,7 +116,8 @@ pub(crate) fn ground(armada: &Armada, item: &Item, limits: Limits<'_>) -> Ground
         if blocker.status.landed() {
             continue;
         }
-        if !stacks || blocker.status != Status::PrOpen {
+        // a merged branch is nothing to build on
+        if !stacks || blocker.status != Status::PrOpen || blocker.merged_into.is_some() {
             return Ground::Blocked;
         }
         // another repo's PR unblocks but can never be a base

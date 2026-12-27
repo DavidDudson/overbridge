@@ -91,6 +91,18 @@ pub struct TaskTally {
     pub total: u64,
 }
 
+/// What the inbox and task list still hold, all zero when the server says nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tallies {
+    /// Unread events delivery gave up on.
+    pub inbox_stuck: u64,
+    pub left: u64,
+    pub blocked: u64,
+    pub acs_open: u64,
+    /// Met or skipped.
+    pub acs_settled: u64,
+}
+
 /// Each part is absent when the server does not know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Face {
@@ -112,6 +124,7 @@ pub struct Face {
     pub inbox: u64,
     /// None with no task to count.
     pub task_tally: Option<TaskTally>,
+    pub tallies: Tallies,
     /// Newest first, one line each.
     pub tools: Vec<String>,
 }
@@ -383,6 +396,35 @@ impl Workspaces {
         if let Some(name) = self.focus.clone() {
             self.point_at(&name);
         }
+    }
+
+    /// Fleet's pick, opened: the first of `wanted` that is one of your own and not iceboxed, else the focused own one,
+    /// else the one focused last, else the first in list order that is not iceboxed. `passed_over`, a tab just closed,
+    /// is picked only with nothing else. None with none of those.
+    pub fn open_own<'a>(
+        &mut self,
+        wanted: impl IntoIterator<Item = &'a str>,
+        passed_over: Option<&str>,
+    ) -> Option<&str> {
+        let own = |ws: &str| self.card(ws).is_some_and(|card| Listing::Own.admits(card));
+        let awake = |card: &&Card| Listing::Own.admits(card) && !card.iceboxed;
+        let other = |ws: &str| Some(ws) != passed_over;
+        let name = wanted
+            .into_iter()
+            .find(|ws| other(ws) && self.card(ws).as_ref().is_some_and(awake))
+            .or_else(|| self.focused().filter(|ws| own(ws)))
+            .map(str::to_owned)
+            .or_else(|| self.last_visited(Listing::Own))
+            .or_else(|| {
+                self.cards
+                    .iter()
+                    .filter(awake)
+                    .find(|card| other(&card.ws))
+                    .map(|card| card.ws.clone())
+            })
+            .or_else(|| passed_over.filter(|ws| own(ws)).map(str::to_owned))?;
+
+        self.open(&name)
     }
 
     fn last_visited(&self, listing: Listing) -> Option<String> {
@@ -1162,6 +1204,63 @@ mod tests {
         }
         let mut quiet = Workspaces::new(vec![card("a")]);
         assert_eq!(quiet.open_next_waiting(), None);
+    }
+
+    /// Opened tabs, wanted, a tab just closed, the pick.
+    type Pick<'a> = (&'a [&'a str], &'a [&'a str], Option<&'a str>, &'a str);
+
+    #[test]
+    fn your_own_pick_is_the_wanted_then_the_shown_then_the_last_visited_then_the_first() {
+        let cards = || {
+            vec![
+                Card {
+                    iceboxed: true,
+                    ..card("ice")
+                },
+                Card {
+                    review: true,
+                    ..card("theirs")
+                },
+                card("a"),
+                card("b"),
+                card("c"),
+            ]
+        };
+        let table: [Pick<'_>; 7] = [
+            (&[], &[], None, "a"),
+            (&[], &["b"], None, "b"),
+            (&["b"], &["c"], None, "c"),
+            (&["b"], &["theirs", "gone", "ice", "c"], None, "c"),
+            (&["b", "theirs"], &[], None, "b"),
+            (&[], &[], Some("a"), "b"),
+            (&[], &["b"], Some("b"), "a"),
+        ];
+        for (opened, wanted, closed, expect) in table {
+            let mut list = Workspaces::new(cards());
+            for ws in opened {
+                list.open(ws);
+            }
+            let picked = list.open_own(wanted.iter().copied(), closed);
+
+            assert_eq!(picked, Some(expect), "{opened:?} {wanted:?}");
+        }
+    }
+
+    #[test]
+    fn your_own_pick_opens_nothing_when_there_are_only_reviews_or_frozen() {
+        let mut list = Workspaces::new(vec![
+            Card {
+                iceboxed: true,
+                ..card("ice")
+            },
+            Card {
+                review: true,
+                ..card("theirs")
+            },
+        ]);
+
+        assert_eq!(list.open_own([], None), None);
+        assert_eq!(list.tabs(), Vec::<String>::new());
     }
 
     #[test]

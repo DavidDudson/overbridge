@@ -9,7 +9,7 @@ use std::time::Duration;
 use ob_cli::Env;
 use ob_cli::prlist_refresh::{Done, Gh, Held, Kind, run_with};
 use ob_cli::prlist_rows::{
-    detail_command, probe_command, review_command, review_search, rows_from_reviews,
+    detail_command, probe_command, review_detail_command, review_search, rows_from_reviews,
     search_command, search_query,
 };
 use ob_cli::refresh::Exit;
@@ -245,8 +245,7 @@ fn the_commands_are_the_ones_typescript_sends() {
         "searchQuery": search_query(&org(&["Acme"])),
         "details": detail_command(&org(&["I1", "I2"])),
         "probe": probe_command("is:pr x"),
-        "review": review_command("me", Some("Acme"), 3),
-        "reviewNoOrg": review_command("me", None, 50),
+        "reviewDetail": review_detail_command(&org(&["I1", "I2"])),
         "reviewSearch": review_search("me", Some("Acme")),
     });
 
@@ -509,9 +508,13 @@ impl Gh for Linking {
         });
         let reply = if line.contains("review-requested:") {
             json!({ "data": { "search": { "nodes": [{
+                "id": "PR_1", "url": "a", "updatedAt": "2026-01-01T00:00:00Z"
+            }] } } })
+        } else if line.contains("ids[]=PR_1") {
+            json!({ "data": { "nodes": [{
                 "number": 1, "title": "t", "url": "a", "updatedAt": "2026-01-01T00:00:00Z",
                 "isDraft": false, "body": "Closes #2", "repository": { "nameWithOwner": "acme/api" }
-            }] } } })
+            }] } })
         } else if line.contains("timelineItems") {
             json!({ "data": { "i0": { "issueOrPullRequest": {
                 "timelineItems": { "nodes": [{ "source": pr }] }
@@ -547,13 +550,87 @@ fn a_refreshed_review_row_carries_the_prs_of_its_item_with_their_ci() -> Fallibl
     Ok(())
 }
 
+/// Three review requests; the probe's update time of #12 is `moved`, and each detail read's ids are kept.
+struct Moving {
+    script: Script,
+    moved: &'static str,
+    read: std::sync::Mutex<Vec<String>>,
+}
+
+impl Gh for Moving {
+    fn var(&self, key: &str) -> Option<String> {
+        self.script.var(key)
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+
+    fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
+        let ids: Vec<&str> = cmd
+            .iter()
+            .filter_map(|arg| arg.strip_prefix("ids[]="))
+            .collect();
+
+        let mut done = self.script.run(cmd, limit)?;
+
+        if !ids.is_empty() {
+            self.read.lock().ok()?.push(ids.join(","));
+            let mut reply: Value = serde_json::from_str(&done.stdout).ok()?;
+
+            reply
+                .pointer_mut("/data/nodes")?
+                .as_array_mut()?
+                .retain(|node| ids.contains(&format!("PR_{}", node["number"]).as_str()));
+            done.stdout = reply.to_string();
+        }
+
+        if cmd.iter().any(|arg| arg.contains("review-requested:")) {
+            done.stdout = done.stdout.replace("2026-01-04T00:00:00Z", self.moved);
+        }
+
+        Some(done)
+    }
+}
+
+#[test]
+fn a_second_refresh_reads_only_the_review_prs_that_moved() -> Fallible {
+    let (_dir, env) = root()?;
+    let gh = |moved| Moving {
+        script: Script::new(""),
+        moved,
+        read: std::sync::Mutex::default(),
+    };
+    let vars = [("GH_TOKEN", "t")];
+    let first = gh("2026-01-04T00:00:00Z");
+    let second = gh("2026-01-05T00:00:00Z");
+
+    run(&env, &first, &vars, Kind::Reviews, &[]);
+    let (exit, _) = run(&env, &second, &vars, Kind::Reviews, &[]);
+    let cache: Value = serde_json::from_str(&std::fs::read_to_string(
+        env.meta().join("prlist-reviews.json"),
+    )?)?;
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(
+        *first.read.lock().map_err(|why| why.to_string())?,
+        ["PR_11,PR_12,PR_13"]
+    );
+    assert_eq!(
+        *second.read.lock().map_err(|why| why.to_string())?,
+        ["PR_12"]
+    );
+    assert_eq!(cache["rows"].as_array().map(Vec::len), Some(3));
+    Ok(())
+}
+
 #[test]
 fn a_cli_review_row_carries_the_items_and_dependencies_its_body_names() -> Fallible {
-    let reply = json!({ "data": { "search": { "nodes": [{
+    let reply = json!({ "data": { "nodes": [{
         "number": 2, "title": "t", "url": "u", "updatedAt": "2026-01-01T00:00:00Z", "isDraft": false,
         "repository": { "nameWithOwner": "acme/web" },
         "body": "Closes #1\nDepends on acme/api#7"
-    }] } } });
+    }] } });
 
     let rows = rows_from_reviews(&reply.to_string(), "me").map_err(|err| format!("{err:?}"))?;
     let row = rows.first().ok_or("a row")?;

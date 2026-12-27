@@ -12,6 +12,7 @@ mod lists;
 mod notif;
 mod refs;
 mod reply;
+mod reuse;
 
 pub use ci::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
 pub use coderabbit::{
@@ -28,3 +29,4 @@ pub use notif::{
 };
 pub use refs::insert_refs;
 pub use reply::RestReply;
+pub use reuse::{Listed, Reuse, split_reuse};

@@ -11,6 +11,7 @@ mod facts;
 pub mod find;
 pub mod finished;
 pub mod held;
+pub mod inbox;
 mod ordered;
 mod progress;
 pub mod proposals;

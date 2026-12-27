@@ -70,11 +70,8 @@ fn both(model: String, effort: Option<String>) -> String {
     }
 }
 
-pub(crate) fn picker(settings: &AgentSettings, repo: Option<&str>) -> Picker {
-    let (model, effort) = (&settings.model, &settings.effort);
-    let own = [model, effort]
-        .iter()
-        .any(|setting| setting.source == SettingSource::Workspace);
+/// The model and effort under the workspace's or orchestrator's own choice.
+fn base_words(settings: &AgentSettings) -> String {
     let below = |setting: &ob_proto::gui::Setting| {
         if setting.source == SettingSource::Workspace {
             setting.base.clone()
@@ -82,10 +79,56 @@ pub(crate) fn picker(settings: &AgentSettings, repo: Option<&str>) -> Picker {
             setting.value.clone()
         }
     };
-    let base = both(
-        below(model).map_or_else(|| UNSET.to_owned(), |value| model_name(&value)),
-        below(effort).map(|value| effort_name(&value)),
-    );
+
+    both(
+        below(&settings.model).map_or_else(|| UNSET.to_owned(), |value| model_name(&value)),
+        below(&settings.effort).map(|value| effort_name(&value)),
+    )
+}
+
+/// [`picker`] in the orchestrator's words.
+pub(crate) fn orchestrator(settings: &AgentSettings) -> Picker {
+    let shown = picker(settings, None);
+    let configured = [settings.model.source, settings.effort.source].contains(&SettingSource::Role);
+    let from = if shown.own {
+        format!(
+            "Chosen here. The configured orchestrator uses {}.",
+            base_words(settings)
+        )
+    } else if configured {
+        "The configured orchestrator uses this.".to_owned()
+    } else {
+        "Claude picks its own default.".to_owned()
+    };
+
+    Picker { from, ..shown }
+}
+
+/// What the orchestrator would run on after `call`, in words.
+pub(crate) fn after(settings: &AgentSettings, call: &ActionCall) -> String {
+    let next = |setting: &ob_proto::gui::Setting, field: Field| match call
+        .args
+        .get(field.arg())
+        .and_then(Value::as_str)
+    {
+        Some(CLEAR) if setting.source == SettingSource::Workspace => setting.base.clone(),
+        Some(CLEAR) | None => setting.value.clone(),
+        Some(value) => Some(value.to_owned()),
+    };
+
+    both(
+        next(&settings.model, Field::Model)
+            .map_or_else(|| UNSET.to_owned(), |value| model_name(&value)),
+        next(&settings.effort, Field::Effort).map(|value| effort_name(&value)),
+    )
+}
+
+pub(crate) fn picker(settings: &AgentSettings, repo: Option<&str>) -> Picker {
+    let (model, effort) = (&settings.model, &settings.effort);
+    let own = [model, effort]
+        .iter()
+        .any(|setting| setting.source == SettingSource::Workspace);
+    let base = base_words(settings);
     let used = |source: SettingSource, what: &str| match source {
         SettingSource::Config => format!("Every Claude agent uses {what}."),
         SettingSource::Role => {
@@ -207,7 +250,34 @@ mod tests {
             model,
             effort,
             pending: false,
+            error: None,
         }
+    }
+
+    #[test]
+    fn the_orchestrator_picker_names_its_own_source_and_what_a_change_gives() {
+        use SettingSource::{Role, Workspace};
+        let chosen = settings(
+            setting(Some("haiku"), Workspace, Some("opus")),
+            setting(Some("high"), Role, None),
+        );
+
+        let shown = orchestrator(&chosen);
+
+        assert_eq!(
+            (shown.from.as_str(), shown.back.as_deref()),
+            (
+                "Chosen here. The configured orchestrator uses Opus, High.",
+                Some("Go back to Opus, High")
+            )
+        );
+        assert_eq!(
+            [
+                after(&chosen, &go_back("@root")),
+                after(&chosen, &call("@root", &[("effort", "max")])),
+            ],
+            ["Opus, High", "Haiku, Max"]
+        );
     }
 
     #[test]

@@ -18,6 +18,7 @@ use ob_ws::{
 };
 use serde_json::{Value, json};
 
+use crate::chosen::{Chosen, chosen_orchestrator};
 use crate::failure::Failure;
 use crate::site::{
     Site, SiteFiles, agent_dir, can_resume, claude_config, current_launch, on_path, own_command,
@@ -160,13 +161,20 @@ fn orchestrator_settings(env: &ob_cli::Env) -> Result<AgentSettings, Failure> {
     let parsed = load_root_layers(&env.root.join("config.yml"))
         .map_err(|fault| Failure::say(fault.to_string()))?;
 
-    Ok(orchestrator_layers(parsed.to_json()))
+    Ok(orchestrator_layers(
+        parsed.to_json(),
+        chosen_orchestrator(&env.meta()),
+    ))
 }
 
-fn orchestrator_layers(root: &Value) -> AgentSettings {
+fn orchestrator_layers(root: &Value, chosen: Chosen) -> AgentSettings {
     let role = role_of(root, "orchestrator");
+    let settings = resolve_settings(&chosen.own(), None, role.as_ref());
 
-    resolve_settings(&role_launch(None, None), None, role.as_ref())
+    AgentSettings {
+        error: chosen.error,
+        ..settings
+    }
 }
 
 /// The tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
@@ -511,11 +519,30 @@ mod tests {
             },
         });
 
-        let settings = orchestrator_layers(&root);
+        let settings = orchestrator_layers(&root, Chosen::default());
 
         assert_eq!(
             (settings.model.value, settings.effort.value),
             (Some("o".to_owned()), None)
+        );
+    }
+
+    #[test]
+    fn the_users_choice_for_the_orchestrator_wins_over_its_role() {
+        let root = json!({"agentRoles": {"orchestrator": {"model": "o"}}});
+        let chosen = Chosen::default().replaced_by(Some(ob_ws::launch_of(
+            BTreeMap::new(),
+            vec!["--model".to_owned(), "haiku".to_owned()],
+        )));
+
+        let settings = orchestrator_layers(&root, chosen);
+
+        assert_eq!(
+            (
+                settings.model.value.as_deref(),
+                settings.model.base.as_deref()
+            ),
+            (Some("haiku"), Some("o"))
         );
     }
 

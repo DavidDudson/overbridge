@@ -186,9 +186,14 @@ impl Source for Machine {
 }
 
 impl Refresher for Machine {
-    fn begin_refresh(&mut self, _force: bool) {
+    fn begin_refresh(&mut self, force: bool) {
+        let words: &[&str] = if force {
+            &["worklist", "refresh", "--force"]
+        } else {
+            &["worklist", "refresh"]
+        };
         self.refresh = self
-            .command(&["worklist", "refresh"])
+            .command(words)
             .and_then(|mut command| {
                 command
                     .stdin(Stdio::null())

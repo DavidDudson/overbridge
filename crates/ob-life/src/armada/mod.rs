@@ -17,6 +17,7 @@ use crate::failure::Failure;
 use crate::new::valid_name;
 
 mod blocked;
+mod landing;
 mod read;
 mod store;
 pub(crate) mod tick;
@@ -396,6 +397,7 @@ fn retry(ctx: &mut Ctx<'_>, name: &str, word: &str) -> Result<(), Failure> {
                 item.branch = None;
                 item.tip = None;
                 item.base = None;
+                item.merged_into = None;
                 item.held = false;
                 item.frozen = false;
                 item.linked = Linked::Untried;

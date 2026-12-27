@@ -1,18 +1,19 @@
 //! Who holds each work row and where its pull request stands, read after the boards. A row that cannot be read keeps
 //! what the board said.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use ob_prlist::{CheckFact, CheckOutcome, ci_ignoring_rabbit};
 use ob_proto::gui::{ReviewerState, WorkChecks, WorkComment, WorkPr, WorkPrState, WorkReviewer};
 use serde_json::{Value, json};
 
 use crate::worklist_board::Ctx;
+use crate::worklist_detail::{self, Pick};
 use crate::worklist_merged;
 use crate::worklist_waits::{BLOCKING, Walk};
 
 /// Issues asked for in one query.
-const BATCH: usize = 25;
+pub(crate) const BATCH: usize = 25;
 
 /// Most characters kept of a review comment.
 const BODY_CHARS: usize = 300;
@@ -25,7 +26,8 @@ const SEARCH_BATCH: usize = 10;
 
 const BAD_SHAPE: &str = "unexpected reply shape";
 
-pub(crate) const LIGHT_FIELDS: &str = "number state updatedAt title headRefName isCrossRepository";
+pub(crate) const LIGHT_FIELDS: &str =
+    "number url state updatedAt title headRefName isCrossRepository";
 
 const PR_FIELDS: &str = "number url title state isDraft updatedAt mergeable headRefName isCrossRepository author{login} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}} reviewRequests(first:20){nodes{requestedReviewer{__typename ...on User{login} ...on Team{name}}}} latestOpinionatedReviews(first:20){nodes{author{__typename login} state submittedAt}} latestReviews(first:20){nodes{author{__typename login} state submittedAt}} reviewThreads(last:20){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}";
 
@@ -42,6 +44,7 @@ pub(crate) fn add_issue_facts(
     walk: &mut Walk,
 ) -> Result<(), String> {
     let mut failure = None;
+    let mut picks: HashMap<u64, Pick> = HashMap::new();
 
     for batch in rows.chunks_mut(BATCH) {
         let asked: String = batch
@@ -59,7 +62,7 @@ pub(crate) fn add_issue_facts(
             slug,
             "PRs",
             &format!(
-                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} {BLOCKING} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{PR_FIELDS}}}}}}}"
+                "query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{asked}}}}} fragment I on Issue{{assignees(first:1){{nodes{{login}}}} blockedBy(first:20){{nodes{{number state}}}} {BLOCKING} closedByPullRequestsReferences(first:5,includeClosedPrs:true){{nodes{{{LIGHT_FIELDS} repository{{nameWithOwner}}}}}}}}"
             ),
         );
         let repository = match read {
@@ -71,21 +74,37 @@ pub(crate) fn add_issue_facts(
         };
 
         for row in batch {
-            let Some(issue) =
-                number_of(row).and_then(|number| repository.get(format!("i{number}")))
-            else {
+            let Some(number) = number_of(row) else {
+                continue;
+            };
+            let Some(issue) = repository.get(format!("i{number}")) else {
                 continue;
             };
             let owner = text(issue, "/assignees/nodes/0/login");
-            let pr = pick(nodes(issue, "/closedByPullRequestsReferences/nodes"));
+            let closing = nodes(issue, "/closedByPullRequestsReferences/nodes");
 
-            set(row, owner, pr);
+            if let Some(pr) = best_of(closing, |pr| pr) {
+                let of = text(pr, "/repository/nameWithOwner").unwrap_or_else(|| slug.to_owned());
+
+                picks.insert(number, (of, pr.clone()));
+            }
+            set(row, owner, None);
             set_blockers(row, issue);
             walk.take(&text(row, "/url").unwrap_or_default(), issue);
         }
     }
+    let (details, unread) = worklist_detail::read(ctx, picks.values())?;
 
-    failure.map_or(Ok(()), Err)
+    for row in rows {
+        let pr = number_of(row)
+            .and_then(|number| worklist_detail::id_of(picks.get(&number)?))
+            .and_then(|id| details.get(&id))
+            .and_then(pr_of);
+
+        set(row, None, pr);
+    }
+
+    unread.or(failure).map_or(Ok(()), Err)
 }
 
 /// Sets `pr` on Jira rows from the pull requests of `slugs` that name the ticket in their branch or title.
@@ -139,36 +158,16 @@ pub(crate) fn add_key_facts(
         }
         failure = Some(why);
     }
-    let picks: Vec<Option<(String, u64)>> = rows
+    let picks: Vec<Option<Pick>> = rows
         .iter()
         .map(|row| picked(&found, row.get("id")?.as_str()?))
         .collect();
-    let mut details = HashMap::new();
-
-    for slug in slugs {
-        let numbers: BTreeSet<u64> = picks
-            .iter()
-            .flatten()
-            .filter(|(of, _)| of == slug)
-            .map(|(_, number)| *number)
-            .collect();
-
-        for batch in numbers.into_iter().collect::<Vec<_>>().chunks(BATCH) {
-            match read_pulls(ctx, slug, batch) {
-                Ok(pulls) => details.extend(
-                    pulls
-                        .into_iter()
-                        .map(|(number, pr)| ((slug.clone(), number), pr)),
-                ),
-                Err(why) if rate_limited(&why) => return Err(why),
-                Err(why) => failure = Some(why),
-            }
-        }
-    }
+    let (details, unread) = worklist_detail::read(ctx, picks.iter().flatten())?;
+    failure = unread.or(failure);
 
     for (row, pick) in rows.iter_mut().zip(picks) {
         let pr = pick
-            .and_then(|pick| details.get(&pick))
+            .and_then(|pick| details.get(&worklist_detail::id_of(&pick)?))
             .and_then(pr_of)
             .filter(|pr| !(repo_unread && pr.state == WorkPrState::Merged));
 
@@ -217,7 +216,7 @@ struct Found {
     pr: Value,
 }
 
-fn picked(found: &[Found], key: &str) -> Option<(String, u64)> {
+fn picked(found: &[Found], key: &str) -> Option<Pick> {
     // a fork's PR can name any ticket, so it is not the ticket's work
     let named = found.iter().filter(|found| {
         found.pr.get("isCrossRepository") != Some(&Value::Bool(true))
@@ -227,7 +226,7 @@ fn picked(found: &[Found], key: &str) -> Option<(String, u64)> {
     });
     let best = best_of(named, |found| &found.pr)?;
 
-    Some((best.slug.clone(), best.pr.get("number")?.as_u64()?))
+    Some((best.slug.clone(), best.pr.clone()))
 }
 
 fn list_pulls(ctx: &Ctx<'_>, slug: &str) -> Result<(Vec<Found>, Value), String> {
@@ -336,7 +335,11 @@ fn search_merged(ctx: &Ctx<'_>, slugs: &[&str], keys: &[&str]) -> (Vec<Found>, O
     (found, failure)
 }
 
-fn read_pulls(ctx: &Ctx<'_>, slug: &str, numbers: &[u64]) -> Result<Vec<(u64, Value)>, String> {
+pub(crate) fn read_pulls(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    numbers: &[u64],
+) -> Result<Vec<(u64, Value)>, String> {
     let asked = numbers
         .iter()
         .map(|number| format!("p{number}:pullRequest(number:{number}){{{PR_FIELDS}}} "))
@@ -357,7 +360,7 @@ fn read_pulls(ctx: &Ctx<'_>, slug: &str, numbers: &[u64]) -> Result<Vec<(u64, Va
         .collect())
 }
 
-fn rate_limited(why: &str) -> bool {
+pub(crate) fn rate_limited(why: &str) -> bool {
     let why = why.to_ascii_lowercase();
 
     ["rate limit", "rate_limited", "abuse detection"]
@@ -479,6 +482,7 @@ fn names(text: &str, key: &str) -> bool {
 }
 
 /// The pull request to show: an open one over a merged one, then the latest updated. A closed unmerged one is none.
+#[cfg(test)]
 fn pick<'a>(prs: impl Iterator<Item = &'a Value>) -> Option<WorkPr> {
     best_of(prs, |pr| pr).and_then(pr_of)
 }
@@ -495,13 +499,12 @@ fn best_of<T>(items: impl Iterator<Item = T>, pr: impl Fn(&T) -> &Value) -> Opti
 }
 
 fn pr_of(pr: &Value) -> Option<WorkPr> {
-    let open = text(pr, "/state").as_deref() == Some("OPEN");
-    let state = if !open {
-        WorkPrState::Merged
-    } else if pr.get("isDraft") == Some(&Value::Bool(true)) {
-        WorkPrState::Draft
-    } else {
-        WorkPrState::Open
+    // a detail read can find a PR closed since the light one picked it
+    let state = match text(pr, "/state").as_deref() {
+        Some("MERGED") => WorkPrState::Merged,
+        Some("OPEN") if pr.get("isDraft") == Some(&Value::Bool(true)) => WorkPrState::Draft,
+        Some("OPEN") => WorkPrState::Open,
+        _ => return None,
     };
 
     Some(WorkPr {
@@ -509,7 +512,8 @@ fn pr_of(pr: &Value) -> Option<WorkPr> {
         url: text(pr, "/url")?,
         state,
         checks: checks_of(pr),
-        conflict: open && text(pr, "/mergeable").as_deref() == Some("CONFLICTING"),
+        conflict: state != WorkPrState::Merged
+            && text(pr, "/mergeable").as_deref() == Some("CONFLICTING"),
         reviewers: reviewers_of(pr),
         unresolved: unresolved_of(pr),
     })

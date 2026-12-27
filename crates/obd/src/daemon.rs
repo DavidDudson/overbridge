@@ -178,8 +178,10 @@ impl Daemon {
         let tops = core.tops().clone();
         let lists = core.prlists().clone();
         lists.open(&meta_dir(&cfg.root));
+        let core = Arc::new(core);
+        let watch_core = Arc::clone(&core);
         Ok(Some(Self {
-            core: Arc::new(core),
+            core,
             listener,
             sock,
             pid_file,
@@ -195,6 +197,7 @@ impl Daemon {
                         machine,
                         lists,
                         tops,
+                        core: Some(watch_core),
                     },
                 ))
             }),

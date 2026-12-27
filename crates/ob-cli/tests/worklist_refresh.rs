@@ -129,6 +129,7 @@ mod parity {
                 },
                 now: &|| 1_800_000_000_000,
                 ready: &|| Ok(()),
+                forced: false,
                 hand: &|body| {
                     let batch = &body["reads"];
                     let reads = serde_json::from_value(batch.clone()).unwrap();
@@ -200,6 +201,7 @@ mod parity {
                 vars: &|key| (key == "GH_CONFIG_DIR").then(|| config.to_str().unwrap().to_owned()),
                 now: &|| 1_800_000_000_000,
                 ready: &|| Ok(()),
+                forced: false,
                 hand: &|_| Err("the server answered HTTP 500".to_owned()),
             },
         );
@@ -232,6 +234,7 @@ mod parity {
                 vars: &|_| None,
                 now: &|| 1_800_000_000_000,
                 ready: &|| Err("no server".to_owned()),
+                forced: false,
                 hand: &|_| Ok(0),
             },
         );

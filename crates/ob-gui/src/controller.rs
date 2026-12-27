@@ -304,6 +304,15 @@ impl Controller {
         }
     }
 
+    /// See [`Workspaces::open_own`].
+    pub(crate) fn open_own<'a>(
+        &mut self,
+        wanted: impl IntoIterator<Item = &'a str>,
+        passed_over: Option<&str>,
+    ) {
+        self.workspaces.open_own(wanted, passed_over);
+    }
+
     /// The rail has no place for the prompt, which would go on taking every key.
     fn leave_list(&mut self) {
         self.release();
@@ -317,7 +326,11 @@ impl Controller {
         self.awaiting_button
     }
 
+    /// The Orchestrator draws its strip in the sidebar's place, so a toggle there would only collapse Fleet unseen.
     pub(crate) fn toggle_sidebar(&mut self) {
+        if matches!(self.screen, Screen::Orchestrator) {
+            return;
+        }
         self.leave_list();
         self.set_column(match self.column_shown() {
             Column::List => Column::Rail,
@@ -711,10 +724,9 @@ impl Controller {
     fn expand_for(&mut self, action: Action) -> bool {
         let hidden = self.collapsed() && !matches!(action, Action::New | Action::Quit);
         if hidden {
-            self.toggle_sidebar();
-        } else {
-            self.set_column(Column::List);
+            self.leave_list();
         }
+        self.set_column(Column::List);
         hidden
     }
 
@@ -1271,6 +1283,7 @@ mod tests {
             (Screen::Checks, true, false),
             (Screen::Fleet, false, true),
             (Screen::Orchestrator, false, true),
+            (Screen::Orchestrator, true, true),
         ];
 
         for (step, (screen, toggle, expect)) in steps.into_iter().enumerate() {

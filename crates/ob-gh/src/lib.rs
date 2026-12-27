@@ -19,6 +19,7 @@ mod files;
 mod gates;
 mod interdiff;
 mod item;
+mod light;
 mod listen_hint;
 mod mention;
 mod notif;
@@ -70,6 +71,7 @@ pub use context_store::{
 };
 pub use gates::{MAX_FAILING, carry_seen_at, failing_checks, gate_rows};
 pub use item::{ClosedBy, GhItem, ItemComment, ItemKind, ItemRef, age_text};
+pub use light::{build_light_queries, light_items, light_repository};
 pub use listen_hint::strip_listen_hint;
 pub use mention::{
     is_github_item, mention_query, mentions_user, parse_mention_reply, scan_mentions,
@@ -103,7 +105,7 @@ pub use query::{
 };
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
 pub use reply_error::ReplyError;
-pub use review_rows::{read_reviews, review_query};
+pub use review_rows::{ReviewRead, read_reviews, review_detail_query};
 pub use reviewers::{
     Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,
 };

@@ -177,6 +177,11 @@ iceboxed workspace; with `watch.nudge-thaw: true` the nudge goes to the iceboxed
   branch fires no trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the
   default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
+**One reader.** `worklist refresh`, `prs refresh` and `reviews refresh` ask the server to refresh and read GitHub themselves
+only when it serves no such refresh; a server that is off or does not answer fails the command. `worklist refresh --force` skips
+the server's cache. A work row reads its pull request's checks, reviews and threads only while the PR is open, and holds them
+for 5 minutes unless the PR is updated, so CI on a row can lag by that long. A merged PR's row shows its number and link.
+
 **Cheaper polling.** The @prs refresh asks GitHub's notification feed first (`GET /notifications` with `If-None-Match` and
 `If-Modified-Since`, REST budget; a 304 costs no points) instead of the one-point GraphQL probe. While the feed is quiet (it honours
 `X-Poll-Interval`) and a real probe ran within `watch.reconcile-minutes` (5), cached rows stand and nothing is probed. A notification
@@ -428,6 +433,7 @@ An armada runs an epic or a set of tickets: a list of items and what each waits 
 - `overbridge armada create <name> --file <json> [--mode merge|pr]`, `ls`, `status`, `add`, `drop`, `dep`, `retry`, `pause`, `resume`, `rm`, `tick`. A workspace's agent reports a block with `armada blocked --on <item> --why <text>`: the workspace is iceboxed and thawed when it can go on.
 - `merge` mode: an item starts once its blockers merge, and every PR targets the default branch.
 - `pr` mode: an item starts once its blocker's PR is up, on top of that branch. `stack.style: gh-stack` also links the PRs with `gh stack link`; `branch` only bases them; `none` follows merge rules. A stack is linear and at most `stack.max-depth` deep.
+- An item is merged only once its change is on the default branch. A PR merged into its blocker's branch waits for that branch to land, and is stalled and reported when it never will.
 - The watch runs it (`watch.enabled`). Root `config.yml` holds `armada.mode` and `armada.max-parallel`.
 
 ## How many workspaces
@@ -2158,8 +2164,9 @@ Each runs `overbridge prs act <action> <owner/repo#n>` in a child, so the pane k
 
 On a PR in a stack:
 
-- `ready`, `auto`, `no-auto` and `merge` act on every layer, bottom first, and stop at the first layer that fails.
-- `merge` turns auto-merge on for each layer, so GitHub merges them in order, and the one result line names the failing layer.
+- `ready` and `no-auto` act on every layer, bottom first, and stop at the first layer that fails.
+- `merge` and `auto` act on the bottom layer only: a layer above merged early would land in its parent's branch and never reach the default one.
+- A PR whose base branch has already merged is not merged there. When that branch's one merged PR went to the default branch and the branch has not moved since, `merge` and `auto` move the PR to the default branch: refresh, then run the action again. Otherwise they change nothing and say why.
 - Only the layer you pressed is pinned to the commit the row showed; the others use the head read when the stack was looked up.
 - A PR from a fork never joins a stack, and a lookup that fails or fills a page of 200 open PRs acts on nothing.
 

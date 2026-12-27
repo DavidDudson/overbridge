@@ -20,10 +20,12 @@ ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
 ob-spawn = { path = "../ob-spawn" }
 ob-ws = { path = "../ob-ws" }
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true
 

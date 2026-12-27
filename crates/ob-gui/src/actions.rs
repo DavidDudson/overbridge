@@ -104,6 +104,11 @@ impl Actions {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) const fn sent(&self) -> u64 {
+        self.sent
+    }
+
     /// None when this user cannot read obd's token.
     fn human_token(&self) -> Option<String> {
         let text = std::fs::read_to_string(self.root.join(META).join(HUMAN_TOKEN_FILE)).ok()?;

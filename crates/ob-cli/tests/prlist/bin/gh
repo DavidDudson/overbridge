@@ -9,15 +9,19 @@ case "$1 $2" in
 "api graphql")
   kind=reviews
   probe=
+  review=
   q=
   for a in "$@"; do
     case "$a" in
       ids\[\]=*) kind=details ;;
       m=*) kind=search ;;
+      query=*closingIssuesReferences*) review=1 ;;
       q=*) q="${a#q=}" ;;
-      query=*"first:100){nodes{...on PullRequest{url updatedAt"*) probe=1 ;;
+      query=*"first:100){nodes{...on PullRequest{id url updatedAt"*) probe=1 ;;
     esac
   done
+  # the reviews read its details by id too, and asks for more of each PR
+  [ -n "$review" ] && kind=reviews
   if [ -n "$probe" ]; then
     case "$q" in
       *review-requested*) kind=reviews-probe ;;
@@ -37,7 +41,7 @@ case "$1 $2" in
     search) cat "$replies/prs-search.json" ;;
     prs-probe) cat "$replies/prs-probe.json" ;;
     reviews-probe) cat "$replies/reviews-probe.json" ;;
-    reviews) cat "$replies/reviews-search.json" ;;
+    reviews) cat "$replies/reviews-details.json" ;;
   esac
   ;;
 *)

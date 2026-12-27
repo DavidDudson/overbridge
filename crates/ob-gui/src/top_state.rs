@@ -1,6 +1,7 @@
 use gpui::{ScrollHandle, Task};
 use ob_gui_views::TopView;
 
+use crate::indicators::Watch;
 use crate::pr_log::PrLog;
 use crate::top_host::TopHost;
 use crate::turns_host::TurnsHost;
@@ -41,6 +42,7 @@ pub(crate) struct TopState {
     pub(crate) shown: Option<usize>,
     pub(crate) details_open: bool,
     pub(crate) over_details: bool,
+    pub(crate) indicators: Watch,
     pub(crate) log: Option<PrLog>,
     pub(crate) link: Option<Link>,
     pub(crate) _listen: Option<Task<()>>,

@@ -67,6 +67,39 @@ pub fn job_of(args: &[String]) -> Option<&'static str> {
     }
 }
 
+/// What obd said to a refresh, asked first so it reads once for every pane.
+pub(crate) enum Asked {
+    Done,
+    Failed(String),
+    /// obd has no refresher for this route, so the caller reads it.
+    NotServed,
+}
+
+pub(crate) fn ask(server: &Server<'_>, route: &str, force: bool) -> Asked {
+    let path = if force {
+        format!("{route}?force=1")
+    } else {
+        route.to_owned()
+    };
+    let error = |body: &str| {
+        serde_json::from_str::<Value>(body)
+            .ok()?
+            .get("error")?
+            .as_str()
+            .map(str::to_owned)
+    };
+
+    match (server.shared.post)(&path, "") {
+        Some((200, body)) => error(&body).map_or(Asked::Done, Asked::Failed),
+        Some((502, body)) => {
+            Asked::Failed(error(&body).unwrap_or_else(|| "read failed".to_owned()))
+        }
+        Some(_) => Asked::NotServed,
+        // obd is up and may still be reading: reading here too would pay twice
+        None => Asked::Failed("the server did not answer (timed out or stopped)".to_owned()),
+    }
+}
+
 /// Run `args` (the words after the program name); `log` receives each stderr line.
 pub fn run(
     env: &Env,
@@ -121,5 +154,84 @@ mod tests {
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
         assert_eq!(job_of(&args), job);
+    }
+
+    /// Runs `args` with obd up or down, answering `answer` to the refresh it is asked for; returns
+    /// the exit, what was posted and what was logged.
+    fn refreshed(
+        args: &[&str],
+        up: bool,
+        answer: Option<(u16, &str)>,
+    ) -> (Exit, Vec<String>, Vec<String>) {
+        let posted = std::cell::RefCell::new(Vec::new());
+        let server = Server {
+            fetch: &|| Some(serde_json::json!({"rows": [{}, {}], "notes": ["app: slow"]})),
+            ready: &|| up.then_some(()).ok_or_else(|| "no server".to_owned()),
+            hand: &|_| Err("read here".to_owned()),
+            list: &|_| Err("read here".to_owned()),
+            hand_list: &|_, _| Err("read here".to_owned()),
+            top: &|_| Ok(None),
+            hand_top: &|_, _| Ok(()),
+            shared: Shared {
+                get: &|_| None,
+                post: &|path, _| {
+                    posted.borrow_mut().push(path.to_owned());
+                    answer.map(|(status, body)| (status, body.to_owned()))
+                },
+            },
+        };
+        let env = Env {
+            root: std::path::PathBuf::from("/nonexistent"),
+            cwd: std::path::PathBuf::from("/nonexistent"),
+            name: None,
+        };
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        let mut logged = Vec::new();
+        let exit = run(&env, &crate::git::Cli, &args, &server, &mut |line| {
+            logged.push(line.to_owned());
+        });
+
+        (exit, posted.into_inner(), logged)
+    }
+
+    #[rstest]
+    #[case::worklist(&["worklist", "refresh"], Some((200, "{}")), 0, "/refresh/worklist", "worklist: 2 open item(s); app: slow")]
+    #[case::forced(&["worklist", "refresh", "--force"], Some((200, "{}")), 0, "/refresh/worklist?force=1", "worklist: 2 open item(s); app: slow")]
+    #[case::prs(&["prs", "refresh"], Some((200, "{}")), 0, "/refresh/prlist/prs", "prs: refreshed by the server")]
+    #[case::stale(&["reviews", "refresh"], Some((200, r#"{"error":"paused"}"#)), 1, "/refresh/prlist/reviews", "reviews: paused")]
+    #[case::failed(&["worklist", "refresh"], Some((502, r#"{"error":"boom"}"#)), 1, "/refresh/worklist", "worklist: boom")]
+    #[case::silent(&["prs", "refresh"], None, 1, "/refresh/prlist/prs", "prs: the server did not answer (timed out or stopped)")]
+    fn a_server_that_is_up_reads_for_the_command(
+        #[case] args: &[&str],
+        #[case] answer: Option<(u16, &str)>,
+        #[case] code: i32,
+        #[case] path: &str,
+        #[case] line: &str,
+    ) {
+        assert_eq!(
+            refreshed(args, true, answer),
+            (
+                Exit::Code(code),
+                vec![path.to_owned()],
+                vec![line.to_owned()]
+            )
+        );
+    }
+
+    #[rstest]
+    #[case::worklist(&["worklist", "refresh"], false, "worklist: not saved: no server")]
+    #[case::prs(&["prs", "refresh"], false, "prs: not saved: no server")]
+    #[case::not_served(&["prs", "refresh"], true, "prs: not saved: read here")]
+    fn a_server_that_is_down_or_serves_none_is_not_waited_on(
+        #[case] args: &[&str],
+        #[case] up: bool,
+        #[case] line: &str,
+    ) {
+        let (exit, posted, logged) = refreshed(args, up, Some((404, "")));
+
+        assert_eq!(
+            (exit, posted.len(), logged),
+            (Exit::Code(1), usize::from(up), vec![line.to_owned()])
+        );
     }
 }

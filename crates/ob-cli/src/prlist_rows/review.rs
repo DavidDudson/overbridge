@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 
 use super::{
     Author, Bad, Check, Comment, Obj, Request, Review, Thread, View, check_of, ci_of_checks,
-    count_threads, cut_short, exact, object, owned, pending_checks, reviewer_statuses, shape, text,
+    count_threads, cut_short, exact, first_error, object, owned, pending_checks, reviewer_statuses,
+    shape, text,
 };
 
 /// A string member of a review-search node: absent or null is fine, any other type is an error.
@@ -379,27 +380,27 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     Ok(Value::Object(row))
 }
 
-/// Rows from one review search's reply.
+/// Rows from one review detail reply.
 ///
 /// # Errors
 ///
-/// Returns [`Bad::Unsupported`] when the reply is not JSON or a node has an unexpected shape, and [`Bad::Error`] when a row cannot be built.
+/// Returns [`Bad::Unsupported`] when the reply is not JSON or a node has an unexpected shape, and [`Bad::Error`] when the reply has no pull requests or a row cannot be built.
 pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
     let Ok(body) = serde_json::from_str::<Value>(out) else {
         return Err(Bad::Unsupported);
     };
-    let list = match body
+    let Some(list) = body
         .get("data")
-        .and_then(|dir| dir.get("search"))
-        .and_then(|string| string.get("nodes"))
-    {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(arg)) => arg.iter().collect(),
-        Some(_) => return Err(shape()),
+        .and_then(|dir| dir.get("nodes"))
+        .and_then(Value::as_array)
+    else {
+        return Err(Bad::Error(
+            first_error(&body).unwrap_or_else(|| "GitHub reply had no PRs".to_owned()),
+        ));
     };
     let mut rows = Vec::new();
 
-    for name_n in list {
+    for name_n in list.iter().filter(|name_n| !name_n.is_null()) {
         let name_n = raw_object(name_n)?;
         let numbered = matches!(name_n.get("number"), Some(Value::Number(_)));
         let repository = name_n

@@ -104,7 +104,7 @@ fn a_dependent_starts_only_once_its_blocker_merged() -> Res<()> {
 
     github(
         &world,
-        r#"{"b0":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+        r#"{"h0":{"nodes":[{"number":9,"state":"MERGED","baseRefName":"main","mergeCommit":{"oid":"m9"},"headRefOid":"abc","isCrossRepository":false}]}}"#,
     )?;
     let ran = run(&world, &server, &["tick", "epic"])?;
 
@@ -139,7 +139,7 @@ fn a_blocked_workspace_is_frozen_until_its_blocker_merges() -> Res<()> {
 
     github(
         &world,
-        r#"{"b1":{"nodes":[{"number":9,"state":"MERGED","headRefOid":"abc","isCrossRepository":false}]}}"#,
+        r#"{"i6":{"__typename":"Issue","state":"CLOSED","stateReason":"COMPLETED"}}"#,
     )?;
     let ran = run(&world, &server, &["tick", "epic"])?;
 
@@ -216,13 +216,13 @@ fn pr_mode_stacks_on_an_open_blocker_then_retargets_once_it_merges() -> Res<()> 
     )?;
     tick()?;
 
-    answer(&format!(r#"{{"b0":{}}}"#, pr(9, "OPEN")))?;
+    answer(&format!(r#"{{"h0":{}}}"#, pr(9, "OPEN")))?;
     tick()?;
     assert_eq!(started(&world), "app 5\napp 6 on 5-work\n");
 
     let both = |first: &str| {
         format!(
-            r#"{{"p0":{{"number":9,"state":"{first}","headRefOid":"abc"}},"b1":{}}}"#,
+            r#"{{"i9":{{"number":9,"state":"{first}","headRefOid":"abc","baseRefName":"main","mergeCommit":{{"oid":"m9"}}}},"h0":{}}}"#,
             pr(10, "OPEN")
         )
     };
@@ -271,7 +271,7 @@ fn a_retry_starts_again_and_one_bad_issue_stops_nothing() -> Res<()> {
     let list = world.root.join("list.json").to_string_lossy().into_owned();
     run(&world, &server, &["create", "epic", "--file", &list])?;
     run(&world, &server, &["tick", "epic"])?;
-    let closed = r#"{"b0":{"nodes":[{"number":9,"state":"CLOSED","headRefOid":"abc","isCrossRepository":false}]},"s1":null}"#;
+    let closed = r#"{"h0":{"nodes":[{"number":9,"state":"CLOSED","headRefOid":"abc","isCrossRepository":false}]},"i6":null}"#;
     github(&world, closed)?;
     // gh exits 1 on a missing issue while still answering for the rest
     exe::write(
@@ -368,6 +368,112 @@ fn only_the_orchestration_tab_manages_without_a_workspace_name() -> Res<()> {
 
     let orchestrator = create("")?;
     assert_eq!(orchestrator.code, 0, "{}", orchestrator.err);
+
+    Ok(())
+}
+
+/// Make `gh` answer a read of the branch `parent` with `carriers`, and any other with `child`.
+fn github_stacked(world: &World, child: &str, carriers: &str) -> Res<()> {
+    for (name, repository) in [("child.json", child), ("carriers.json", carriers)] {
+        std::fs::write(
+            world.root.join(name),
+            format!(r#"{{"data":{{"repository":{repository}}}}}"#),
+        )?;
+    }
+    let root = world.root.display();
+    exe::write(
+        &world.root.join("bin/gh"),
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *'headRefName:\"parent\"'*) exec cat '{root}/carriers.json';; esac\nexec cat '{root}/child.json'\n"
+        ),
+    )?;
+
+    Ok(())
+}
+
+/// The child's PR merged into its blocker's branch: it counts as merged only when that branch landed with it.
+#[test]
+fn a_pr_merged_into_a_branch_is_merged_only_once_that_branch_landed_it() -> Res<()> {
+    for (carried, want) in [
+        ("kept", "merged"),
+        ("rebased", "merged"),
+        ("none", "stalled"),
+        ("unfetched", "pr-open"),
+    ] {
+        let server = Server::start("armada-stranded");
+        let world = fixture()?;
+        std::fs::write(
+            world.root.join("list.json"),
+            r#"{"repo":"app","items":[{"id":5}]}"#,
+        )?;
+        let list = world.root.join("list.json").to_string_lossy().into_owned();
+        run(&world, &server, &["create", "epic", "--file", &list])?;
+        run(&world, &server, &["tick", "epic"])?;
+        let bare = world.root.join(".bare/app.git");
+        let source = world.root.with_file_name("root.src");
+        // the child's commit, and the same patch again on a parent branch that was rebased
+        git(&source, &["switch", "-q", "-c", "child"])?;
+        std::fs::write(source.join("child.txt"), "change\n")?;
+        git(&source, &["add", "child.txt"])?;
+        git(&source, &["commit", "-q", "-m", "child"])?;
+        git(&source, &["switch", "-q", "-c", "rebased", "HEAD~1"])?;
+        git(&source, &["commit", "-q", "--allow-empty", "-m", "moved"])?;
+        git(&source, &["cherry-pick", "child"])?;
+        let from = source.to_string_lossy().into_owned();
+        git(&bare, &["fetch", "-q", &from, "child", "rebased"])?;
+        let oid = |name: &str| -> Res<String> {
+            let found = Command::new("git")
+                .arg("-C")
+                .arg(&source)
+                .args(["rev-parse", name])
+                .output()?;
+
+            Ok(String::from_utf8(found.stdout)?.trim().to_owned())
+        };
+        let (commit, moved) = (oid("child")?, oid("rebased")?);
+        let landed_as = if carried == "unfetched" {
+            "0000000000000000000000000000000000000001"
+        } else {
+            &commit
+        };
+        let head = if carried == "rebased" {
+            &moved
+        } else {
+            &commit
+        };
+        let child = format!(
+            r#"{{"h0":{{"nodes":[{{"number":9,"state":"MERGED","headRefOid":"abc","baseRefName":"parent","mergeCommit":{{"oid":"{landed_as}"}},"isCrossRepository":false}}]}}}}"#
+        );
+        let parent = format!(
+            r#"{{"h0":{{"nodes":[{{"number":8,"state":"MERGED","headRefOid":"{head}","baseRefName":"main","mergeCommit":{{"oid":"m8"}},"isCrossRepository":false}}]}}}}"#
+        );
+        github_stacked(
+            &world,
+            &child,
+            if carried == "none" {
+                r#"{"h0":{"nodes":[]}}"#
+            } else {
+                &parent
+            },
+        )?;
+
+        let ran = run(&world, &server, &["tick", "epic"])?;
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        assert_eq!(
+            ran.out.contains("cannot tell whether it landed"),
+            carried == "unfetched",
+            "{carried}: {}",
+            ran.out
+        );
+        let status = run(&world, &server, &["status", "epic", "--json"])?;
+        let armadas: serde_json::Value = serde_json::from_str(&status.out)?;
+
+        assert_eq!(
+            armadas[0]["items"][0]["status"], want,
+            "{carried}: {}",
+            status.out
+        );
+    }
 
     Ok(())
 }

@@ -86,6 +86,11 @@ impl SessionHandle {
         }
     }
 
+    /// A supervisor holds this session, also between two starts of its agent.
+    pub(crate) fn watched(&self, id: &str) -> bool {
+        self.supervised.lock().is_ok_and(|held| held.contains(id))
+    }
+
     /// Build a relaunched agent's argv and launch env again with `rebuild`.
     #[must_use]
     pub fn with_rebuild(mut self, rebuild: Rebuild) -> Self {
@@ -502,18 +507,138 @@ async fn apply_request(
     sup: &mut Supervise,
     request: &RelaunchRequest,
 ) {
-    if !refresh(handle, body, sup).await
-        && request.when_idle
+    if refresh(handle, body, sup).await {
+        return;
+    }
+    // the orchestrator goes back to the setting its old argv runs on
+    if sup.on_request {
+        undo(&sup.meta, UNBUILT).await;
+        return;
+    }
+    if request.when_idle
         && push(&sup.meta, &sup.ws, Notice::Info, NOT_APPLIED, &SystemPace).is_none()
     {
         tracing::warn!(session = %body.id, "could not tell the workspace its change was not applied");
     }
 }
 
+/// A restart that ends sooner than this did not work.
+const HOLDS_AFTER: Duration = Duration::from_secs(15);
+
+const UNDONE: &str =
+    "The orchestrator exited at once on the new model or effort, so the previous setting is back.";
+
+const UNBUILT: &str = "The orchestrator's launch could not be built on the new model or effort, so the previous setting is back.";
+
+/// Put back the orchestrator's setting from before the change; whether there was one.
+async fn undo(meta: &Path, why: &'static str) -> bool {
+    let meta = meta.to_path_buf();
+    // the state lock is waited for on a blocking thread
+    let undone = tokio::task::spawn_blocking(move || {
+        ob_launch::change_orchestrator(&meta, |held| held.reverted(why))
+            .inspect_err(
+                |err| tracing::warn!(error = %err, "could not undo the orchestrator's change"),
+            )
+            .unwrap_or(false)
+    });
+
+    undone.await.unwrap_or(false)
+}
+
+/// The start that resumes the conversation on the setting just put back.
+async fn undone(handle: &SessionHandle, body: &mut SpawnBody, sup: &mut Supervise) -> Restart {
+    refresh(handle, body, sup).await;
+
+    Restart {
+        extra: vec![ob_pty::policy::CONTINUE_FLAG.to_owned()],
+        streak: 0,
+        delay: Duration::ZERO,
+    }
+}
+
+/// How the agent that just ended got there.
+struct Exited {
+    facts: ExitFacts,
+    /// It ended by itself, for good.
+    stopped: bool,
+    /// The session that ended was started by a relaunch request.
+    relaunched: bool,
+}
+
+/// The start on the previous choice, when the one a change asked for did not hold.
+async fn undone_after(
+    handle: &SessionHandle,
+    body: &mut SpawnBody,
+    sup: &mut Supervise,
+    exited: &Exited,
+) -> Option<Restart> {
+    let failed = exited.relaunched && !exited.stopped && exited.facts.elapsed < HOLDS_AFTER;
+    if !(failed && undo(&sup.meta, UNDONE).await) {
+        return None;
+    }
+
+    Some(undone(handle, body, sup).await)
+}
+
+/// The start that follows, if any.
+async fn next_restart(
+    handle: &SessionHandle,
+    body: &mut SpawnBody,
+    sup: &mut Supervise,
+    request: Option<&RelaunchRequest>,
+    exited: &Exited,
+) -> Option<Restart> {
+    if sup.on_request && request.is_none() {
+        return undone_after(handle, body, sup, exited).await;
+    }
+
+    match next_step(request, &exited.facts, &sup.extra, true) {
+        Next::Start {
+            extra,
+            streak,
+            delay,
+        } => Some(Restart {
+            extra,
+            streak,
+            delay,
+        }),
+        Next::Stop => None,
+    }
+}
+
+fn log_restart(id: &str, restart: &Restart) {
+    let delay_ms = restart.delay.as_millis();
+    if restart.streak < LOOPING_STREAK {
+        tracing::info!(session = %id, delay_ms, "starting the agent again");
+    } else {
+        log_looping(id, restart.streak, delay_ms);
+    }
+}
+
+fn log_looping(id: &str, streak: u32, delay_ms: u128) {
+    tracing::warn!(session = %id, streak, delay_ms, "the agent keeps exiting at once; starting it again");
+}
+
+/// Whether the agent ended for good, and the relaunch request that still counts.
+fn taken(
+    sup: &Supervise,
+    facts: &ExitFacts,
+    ended_to_relaunch: bool,
+) -> (bool, Option<RelaunchRequest>) {
+    // a change that waits for rest never brings back an agent someone else ended
+    let stopped = matches!(after_agent_exit(facts), AfterExit::Stop);
+    let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms())
+        .filter(|found| !found.when_idle || ended_to_relaunch || !stopped)
+        .filter(|_| !sup.on_request || ended_to_relaunch);
+
+    (stopped, request)
+}
+
 async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervise) {
     let id = body.id.clone();
     let mut streak = 0_u32;
     let mut started = Instant::now();
+    let mut relaunched = false;
 
     loop {
         let Ok(session) = handle.host.get(&id) else {
@@ -533,33 +658,23 @@ async fn supervise(handle: SessionHandle, mut body: SpawnBody, mut sup: Supervis
             ended_for_good: ended_for_good(&sup.meta, &sup.ws),
             signal: session.exit().and_then(|err| err.signal),
         };
-        // a change that waits for rest never brings back an agent someone else ended
-        let stopped = matches!(after_agent_exit(&facts), AfterExit::Stop);
-        let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms())
-            .filter(|found| !found.when_idle || ended_to_relaunch || !stopped);
-        let Next::Start {
-            extra,
-            streak: next_streak,
-            delay,
-        } = next_step(request.as_ref(), &facts, &sup.extra, true)
-        else {
+        let (stopped, request) = taken(&sup, &facts, ended_to_relaunch);
+        let exited = Exited {
+            facts,
+            stopped,
+            relaunched,
+        };
+        let next = next_restart(&handle, &mut body, &mut sup, request.as_ref(), &exited).await;
+        let Some(restart) = next else {
             break;
         };
-        if next_streak < LOOPING_STREAK {
-            tracing::info!(session = %id, delay_ms = delay.as_millis(), "starting the agent again");
-        } else {
-            tracing::warn!(session = %id, streak = next_streak, delay_ms = delay.as_millis(), "the agent keeps exiting at once; starting it again");
-        }
+        relaunched = request.is_some();
+        log_restart(&id, &restart);
 
         if let Some(found) = &request {
             apply_request(&handle, &mut body, &mut sup, found).await;
         }
 
-        let restart = Restart {
-            extra,
-            streak: next_streak,
-            delay,
-        };
         let Some(again) = respawn(&handle, &body, &sup, restart).await else {
             return finish(&handle, &id);
         };
@@ -830,6 +945,121 @@ mod tests {
             "argv": ["sh", "-c", script],
         })
         .to_string()
+    }
+
+    fn on_request_body(script: &str, cwd: &Path, meta: &Path) -> String {
+        json!({
+            "id": "w",
+            "cwd": cwd,
+            "supervise": {
+                "ws": "@root", "meta": meta, "head": ["sh", "-c", script, "sh"], "onRequest": true,
+            },
+            "argv": ["sh", "-c", script, "sh"],
+        })
+        .to_string()
+    }
+
+    #[tokio::test]
+    async fn an_on_request_session_stays_down_when_the_agent_ends_by_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("runs");
+        let handle = SessionHandle::native();
+        let script = format!("echo run >> {}", out.display());
+        let body = on_request_body(&script, dir.path(), &dir.path().join("meta"));
+
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
+            .await
+            .unwrap();
+
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "run\n");
+    }
+
+    #[tokio::test]
+    async fn a_relaunch_that_exits_at_once_puts_the_orchestrators_setting_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        let model = |id: &str| {
+            ob_ws::launch_of(
+                std::collections::BTreeMap::new(),
+                vec!["--model".into(), id.into()],
+            )
+        };
+        ob_launch::change_orchestrator(&meta, |held| Some(held.replaced_by(Some(model("haiku")))))
+            .unwrap();
+        let handle = SessionHandle::native();
+        // the first start waits, the restart it is asked for exits at once, the one after the undo exits too
+        let script = format!(
+            "echo \"$@\" >> {0}; if [ $# -eq 0 ]; then exec sleep 30; fi",
+            out.display()
+        );
+        let body = on_request_body(&script, dir.path(), &meta);
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        wait_for_lines(&out, 1).await;
+
+        ob_pty::supervise::write_relaunch_request(
+            &meta,
+            "@root",
+            &RelaunchRequest {
+                session: SessionMode::Continue,
+                prompt: String::new(),
+                requested_at_ms: now_ms(),
+                when_idle: true,
+            },
+        )
+        .unwrap();
+        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(&out).unwrap(),
+            "\n--continue\n--continue\n"
+        );
+        let held = ob_launch::chosen_orchestrator(&meta);
+        assert_eq!((held.launch, held.error.as_deref()), (None, Some(UNDONE)));
+    }
+
+    #[tokio::test]
+    async fn a_launch_that_cannot_be_built_puts_the_orchestrators_setting_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        let launch = ob_ws::launch_of(
+            std::collections::BTreeMap::new(),
+            vec!["--model".into(), "haiku".into()],
+        );
+        ob_launch::change_orchestrator(&meta, |held| Some(held.replaced_by(Some(launch)))).unwrap();
+        let handle = SessionHandle::native()
+            .with_rebuild(Arc::new(|_| Err(ob_launch::Failure::say("no config"))));
+        let script = format!(
+            "echo run >> {0}; if [ $# -eq 0 ]; then exec sleep 30; fi",
+            out.display()
+        );
+        let body = on_request_body(&script, dir.path(), &meta);
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        wait_for_lines(&out, 1).await;
+
+        ob_pty::supervise::write_relaunch_request(
+            &meta,
+            "@root",
+            &RelaunchRequest {
+                session: SessionMode::Continue,
+                prompt: String::new(),
+                requested_at_ms: now_ms(),
+                when_idle: true,
+            },
+        )
+        .unwrap();
+        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
+            .await
+            .unwrap();
+
+        let held = ob_launch::chosen_orchestrator(&meta);
+        assert_eq!((held.launch, held.error.as_deref()), (None, Some(UNBUILT)));
     }
 
     async fn wait_idle(handle: &SessionHandle) {

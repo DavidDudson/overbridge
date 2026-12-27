@@ -87,6 +87,10 @@ pub enum ViewKey {
     /// The removed workspaces.
     Finished,
     FinishedSummary(String),
+    /// A workspace's task list, read while an indicator popover shows it.
+    Tasks(String),
+    /// A workspace's inbox, read while an indicator popover shows it.
+    Inbox(String),
 }
 
 /// Only one path segment of letters, digits, `.`, `_` and `-`, so a name cannot reach another view or change what the path
@@ -185,6 +189,8 @@ impl ViewKey {
             Self::Thread => "/view/thread".to_owned(),
             Self::Finished => "/view/finished".to_owned(),
             Self::FinishedSummary(ws) => format!("/view/finished/{ws}"),
+            Self::Tasks(ws) => format!("/view/tasks/{ws}"),
+            Self::Inbox(ws) => format!("/view/inbox/{ws}"),
         }
     }
 }
@@ -247,6 +253,8 @@ mod tests {
     #[case::finished(ViewKey::Finished, "/view/finished")]
     #[case::finished_summary(ViewKey::FinishedSummary("w1".to_owned()), "/view/finished/w1")]
     #[case::checks(ViewKey::CheckViews("runs/7d".to_owned()), "/view/checks/runs/7d")]
+    #[case::tasks(ViewKey::Tasks("w1".to_owned()), "/view/tasks/w1")]
+    #[case::inbox(ViewKey::Inbox("w1".to_owned()), "/view/inbox/w1")]
     fn a_view_has_the_path_the_server_serves(#[case] key: ViewKey, #[case] want: &str) {
         assert_eq!(key.path(), want);
     }

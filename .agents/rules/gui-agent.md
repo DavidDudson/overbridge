@@ -11,7 +11,7 @@ paths:
   - "crates/ob-gui/src/controller.rs"
 ---
 
-- Head the Orchestrator pane with the model, effort and context from `/view/agent/@root` (`Facts` in `orchestrator.rs`), shown only.
+- Head the Orchestrator pane with no title: only the context and the model and effort picker, from `/view/agent/@root` (`Facts` in `orchestrator.rs`). A pick restarts the orchestrator only after the dialog that says what it costs, and report the view's `settings.error`.
 - Show the `@root` terminal only on the Orchestrator screen, through obd's `/agent/ensure/@root`. It takes the keyboard while its screen is open, and opening a workspace leaves the screen.
 - With `gui-chat.enabled`, the Orchestrator screen draws the `@root` thread over that terminal once the session has events. A `> ` prompt under the thread sends to `@root` with the `send` action. Enter on a blank prompt or the screen's button returns to the terminal, and a thread arriving while the screen is open never takes the keyboard from it.
 - Add a fact to the agent pane heading in `agent_heading.rs`, from the focused card or the `procs` view. A `procs` read redraws only when the words shown change.

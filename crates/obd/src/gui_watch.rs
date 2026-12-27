@@ -68,6 +68,7 @@ fn root_keys(name: &str) -> Vec<String> {
             "review".to_owned(),
             "prs:reviews".to_owned(),
             "requests".to_owned(),
+            "agent:@root".to_owned(),
         ],
         "worklist-guesses.json" => vec!["worklist".to_owned()],
         "silenced.json" | "mentions.json" => vec![
@@ -517,7 +518,7 @@ mod tests {
     #[case(
         "",
         "state.json",
-        &["apps", "sidebar", "review", "prs:reviews", "requests"]
+        &["apps", "sidebar", "review", "prs:reviews", "requests", "agent:@root"]
     )]
     #[case("", "silenced.json", &["worklist", "prs:prs", "prs:reviews"])]
     #[case("", "mentions.json", &["worklist", "prs:prs", "prs:reviews"])]
@@ -635,6 +636,7 @@ mod tests {
         assert_eq!(
             scanner.scan(dir.path()),
             [
+                "agent:@root",
                 "agent:ws0",
                 "agent:ws1",
                 "apps",
@@ -650,6 +652,7 @@ mod tests {
         assert_eq!(
             scanner.scan(dir.path()),
             [
+                "agent:@root",
                 "agent:ws0",
                 "apps",
                 "prs:reviews",
