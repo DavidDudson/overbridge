@@ -4308,12 +4308,7 @@ impl Shell {
         )
     }
 
-    fn pick_in_review_diff(
-        &mut self,
-        pick: Pick,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn pick_in_review_diff(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(text) = self.review_diff.pick(pick) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
@@ -9533,7 +9528,10 @@ mod tests {
             .replace("\"resolved\": true", "\"resolved\": false");
 
         shell.update_in(cx, |shell, window, cx| {
-            let job = shell.review_diff.want(vec![target.clone()]).expect("a read");
+            let job = shell
+                .review_diff
+                .want(vec![target.clone()])
+                .expect("a read");
             let read = (
                 target,
                 serde_json::from_value(view).map_err(|error| error.to_string()),
@@ -9550,12 +9548,21 @@ mod tests {
             };
             shell.review_diff.key(&press("d", Modifiers::SHIFT));
             for _ in 0..20 {
-                if shell.review_diff.pane().is_some_and(|pane| pane.state().on_thread()) {
+                if shell
+                    .review_diff
+                    .pane()
+                    .is_some_and(|pane| pane.state().on_thread())
+                {
                     break;
                 }
                 shell.review_diff.key(&press("j", Modifiers::NONE));
             }
-            assert!(shell.review_diff.pane().is_some_and(|pane| pane.state().on_thread()));
+            assert!(
+                shell
+                    .review_diff
+                    .pane()
+                    .is_some_and(|pane| pane.state().on_thread())
+            );
             shell.pick_in_review_diff(
                 Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
                 window,
