@@ -551,31 +551,7 @@ fn top_args(
                 line.extend(["--head".to_owned(), head_sha(args, "head")?.to_owned()]);
             }
         }
-        Action::ProposalDecide => {
-            only(args, &["workspace", "id", "rev", "verdict", "note"])?;
-            line.push(count(args, "id")?);
-            line.push(count(args, "rev")?);
-            let verdict = word(args, "verdict")?;
-            if !matches!(verdict, "approve" | "deny" | "change" | "edit" | "rewrite") {
-                return Err(refused(
-                    400,
-                    "args.verdict must be approve, deny, change, edit or rewrite",
-                ));
-            }
-            line.push(verdict.to_owned());
-            let noted = args.contains_key("note");
-            let required = matches!(verdict, "change" | "rewrite");
-            if (required && !noted) || (verdict == "edit" && noted) {
-                return Err(refused(
-                    400,
-                    "args.note is needed with change and rewrite and never goes with edit",
-                ));
-            }
-            if args.contains_key("note") {
-                line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
-            }
-            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
-        }
+        Action::ProposalDecide => proposal_decide_args(args, line)?,
         Action::Start
         | Action::Rm
         | Action::RmBackup
@@ -618,6 +594,33 @@ fn top_args(
         | Action::LoopStart
         | Action::LoopStop => {}
     }
+    Ok(())
+}
+
+fn proposal_decide_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "id", "rev", "verdict", "note"])?;
+    line.push(count(args, "id")?);
+    line.push(count(args, "rev")?);
+    let verdict = word(args, "verdict")?;
+    if !matches!(verdict, "approve" | "deny" | "change" | "edit" | "rewrite") {
+        return Err(refused(
+            400,
+            "args.verdict must be approve, deny, change, edit or rewrite",
+        ));
+    }
+    line.push(verdict.to_owned());
+    let noted = args.contains_key("note");
+    let required = matches!(verdict, "change" | "rewrite");
+    if (required && !noted) || (verdict == "edit" && noted) {
+        return Err(refused(
+            400,
+            "args.note is needed with change and rewrite and never goes with edit",
+        ));
+    }
+    if args.contains_key("note") {
+        line.extend(["--note".to_owned(), free_text(args, "note")?.to_owned()]);
+    }
+    line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
     Ok(())
 }
 
