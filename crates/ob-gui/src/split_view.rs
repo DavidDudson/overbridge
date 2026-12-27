@@ -17,6 +17,7 @@ use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::overlays::context_menu::{Dropped, Entry, Item};
 use crate::sides::{Content, Side, Sides};
+use crate::top_state::TurnsKeys;
 
 #[derive(Default)]
 pub(super) struct SideMenu {
@@ -55,6 +56,32 @@ fn draws(shell: &Shell, ws: &str, content: Content) -> bool {
     drawn_sides(shell, ws)
         .into_iter()
         .any(|side| shell.diff_column.sides.of(side) == content)
+}
+
+/// Whether the turns are on screen: a side that shows them, or the single pane while they are asked for.
+pub(super) fn turns_drawn(shell: &Shell) -> bool {
+    let Some(top) = shell.top.as_ref() else {
+        return false;
+    };
+    let ws = top.host.ws();
+    shell.placement(ws) != Placement::Full
+        && match split_sides(shell) {
+            None => top.turns_keys == TurnsKeys::Held,
+            Some(_) => draws(shell, ws, Content::Turns) && !turns_covered(shell, ws),
+        }
+}
+
+fn turns_covered(shell: &Shell, ws: &str) -> bool {
+    let side = shell.diff_column.sides.side_of(Content::Turns);
+    side.is_some_and(|side| editor_covers(shell, ws, side))
+}
+
+/// Changes what the sides show, and keeps it.
+pub(super) fn set_sides(shell: &mut Shell, sides: Sides, cx: &Context<'_, Shell>) {
+    if sides != shell.diff_column.sides {
+        shell.diff_column.sides = sides;
+        shell.save_layout(cx);
+    }
 }
 
 /// Whether a running editor is drawn: the single pane, or the side that hosts it.
@@ -107,19 +134,13 @@ fn side_session(shell: &Shell, ws: &str, side: Side) -> Option<String> {
     match content {
         Content::Claude => Some(session_id(ws, shell.kind_of(ws))),
         Content::Shell => Some(session_id(ws, PaneKind::Shell)),
-        Content::Diff | Content::Browser | Content::Editor => None,
+        Content::Diff | Content::Browser | Content::Editor | Content::Turns => None,
     }
 }
 
 /// Whether a followed diff panel takes this side.
 fn peeks(shell: &Shell, ws: &str, side: Side) -> bool {
-    shell.over.peek.state.open(ws).is_some()
-        && side
-            == shell
-                .diff_column
-                .sides
-                .side_of(Content::Diff)
-                .unwrap_or(Side::Right)
+    shell.over.peek.state.open(ws).is_some() && side == shell.diff_column.sides.peek_side()
 }
 
 /// The sessions on screen, which keep repainting and are not evicted.
@@ -128,6 +149,9 @@ pub(super) fn sessions_shown(shell: &Shell, ws: &str) -> Vec<String> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
+        if turns_drawn(shell) {
+            return Vec::new();
+        }
         let editor = shell
             .editors
             .get(ws)
@@ -147,7 +171,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
         return Vec::new();
     }
     if split_sides(shell).is_none() {
-        return (!editor_runs(shell, ws))
+        return (!editor_runs(shell, ws) && !turns_drawn(shell))
             .then(|| shell.kind_of(ws))
             .into_iter()
             .collect();
@@ -158,7 +182,7 @@ pub(super) fn terminals_shown(shell: &Shell, ws: &str) -> Vec<PaneKind> {
         .filter_map(|side| match shell.diff_column.sides.of(side) {
             Content::Claude => Some(shell.kind_of(ws)),
             Content::Shell => Some(PaneKind::Shell),
-            Content::Diff | Content::Browser | Content::Editor => None,
+            Content::Diff | Content::Browser | Content::Editor | Content::Turns => None,
         })
         .collect()
 }
@@ -241,6 +265,7 @@ fn pick_content(
     shell.diff_column.sides = shell.diff_column.sides.picked(side, content);
     shell.diff_column.reveal(side);
     shell.diff_column.blur();
+    shell.focus_turns(false);
     shell.save_layout(cx);
     shell.focus_tab(window, cx);
     cx.notify();
@@ -294,13 +319,15 @@ pub(super) fn side_picker(shell: &Shell, side: Side, cx: &Context<'_, Shell>) ->
         )
         .on_click(press)
         .into_any_element(),
-        content @ (Content::Diff | Content::Browser | Content::Shell | Content::Editor) => {
-            Button::new(id, content.label(), &shell.theme)
-                .variant(Variant::Ghost)
-                .icon(Lucide::ChevronDown)
-                .on_click(press)
-                .into_any_element()
-        }
+        content @ (Content::Diff
+        | Content::Browser
+        | Content::Shell
+        | Content::Editor
+        | Content::Turns) => Button::new(id, content.label(), &shell.theme)
+            .variant(Variant::Ghost)
+            .icon(Lucide::ChevronDown)
+            .on_click(press)
+            .into_any_element(),
     };
     let pressed = cx.weak_entity();
     let open = shell
@@ -395,8 +422,12 @@ pub(super) fn side_pane(
         }
         (None, Content::Browser) => shell.unavailable("The browser pane is not built yet"),
         (None, Content::Editor) => no_editor(shell, ws, cx),
+        (None, Content::Turns) => shell.turns_content(ws, cx),
         (None, Content::Diff) => div().into_any_element(),
     };
+    if content == Content::Turns && !diff {
+        return turns_side(shell, ws, side, body, cx);
+    }
     if !diff {
         return shell.framed_pane(ws, Some((side, false)), body, cx);
     }
@@ -411,6 +442,28 @@ pub(super) fn side_pane(
             shell.focus_top(false);
             shell.focus_turns(false);
             shell.diff_column.focus(&ws);
+            window.focus(&shell.focus, cx);
+            cx.notify();
+        }))
+        .child(frame)
+        .into_any_element()
+}
+
+/// A click anywhere in the turns gives them the keyboard.
+fn turns_side(
+    shell: &mut Shell,
+    ws: &str,
+    side: Side,
+    body: AnyElement,
+    cx: &Context<'_, Shell>,
+) -> AnyElement {
+    let keyboard = shell.turns_focused();
+    let frame = shell.framed_pane(ws, Some((side, keyboard)), body, cx);
+    div()
+        .size_full()
+        .capture_any_mouse_down(cx.listener(|shell, _, window, cx| {
+            shell.focus_top(false);
+            shell.focus_turns(true);
             window.focus(&shell.focus, cx);
             cx.notify();
         }))

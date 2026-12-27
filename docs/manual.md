@@ -1370,7 +1370,7 @@ leader = "ctrl-space"     # "off" binds none; keep it off alt-space
 | --- | --- |
 | Alt+Space | next item that needs you |
 | `z`, `d` `d` | icebox or thaw, kill |
-| Alt-N | turns drawer (`a` all, space files, `enter` diff, `e` editor, `t` totals, `m`/`c` diff mode and context) |
+| Alt-N | turns beside the diff, again to close (`a` all, space files, `enter` diff, `e` editor, `t` totals, `m`/`c` diff mode and context) |
 | Alt-D, Alt-A, Alt-Z | toggle diff, Claude; maximize |
 
 The window has a minimum of 800×500. Layout is saved in `<meta>/gui-layout.json`. Widths, pane cap and cursor: [`gui-views`](config-sections-reference.md#gui-views). The [GUI guide](https://daviddudson.github.io/overbridge/docs/guides/gui/) covers the screens.

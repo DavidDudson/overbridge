@@ -341,7 +341,7 @@ const PANES: [(Place, &str, &[Row]); 18] = [
     (Place::Audit, "Audit", AUDIT),
     (Place::Armada, "Armada", ARMADA),
     (Place::Top, "Top pane", TOP),
-    (Place::Turns, "Turns drawer", TURNS),
+    (Place::Turns, "Turns", TURNS),
     (Place::Diff, "Diff", DIFF),
     (Place::LocalReview, "Local review", LOCAL_REVIEW),
     (Place::Chunks, "Local review · chunks", CHUNKS),
