@@ -60,6 +60,7 @@ pub fn start_failed(item: &mut Item, why: &str, now_ms: u64) {
     if !transient(why) {
         item.status = Status::Stalled;
         item.retry_at = None;
+        item.merged_into = None;
         item.why = Some(format!("start failed: {why}"));
 
         return;
@@ -112,7 +113,8 @@ pub fn stuck(armada: &mut Armada) -> Vec<Stuck> {
             let key = item.key();
             let waiting = waiting_on(armada, &key);
 
-            if waiting.is_empty() {
+            // a change that never landed is told of even when nothing waits on it
+            if waiting.is_empty() && item.merged_into.is_none() {
                 return None;
             }
             let (name, count) = (&armada.name, waiting.len());
@@ -122,10 +124,13 @@ pub fn stuck(armada: &mut Armada) -> Vec<Stuck> {
                 "It is still being retried.".to_owned()
             };
             let why = item.why.as_deref().unwrap_or("no reason recorded");
-            let body = format!(
-                "Armada {name}: {key} is stuck and {count} item(s) wait on it ({}). {why}. {next} Tell the user.",
-                waiting.join(", ")
-            );
+            let others = if waiting.is_empty() {
+                String::new()
+            } else {
+                format!(" and {count} item(s) wait on it ({})", waiting.join(", "))
+            };
+            let body =
+                format!("Armada {name}: {key} is stuck{others}. {why}. {next} Tell the user.");
 
             Some(Stuck { key, body })
         })

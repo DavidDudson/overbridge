@@ -120,7 +120,7 @@ impl Inner {
         let github = board.is_github();
         let started = now_ms();
         let read = crate::meter::blocking("view", "worklist".to_owned(), move || {
-            let values = Values::new(&env.meta());
+            let values = Values::new(&env.meta()).forced(force);
             let ctx = Ctx {
                 runner: &CommandRunner,
                 values: &values,

@@ -1,3 +1,4 @@
+use ob_prlist::Listed;
 use serde_json::json;
 
 use crate::prlist_rows::*;
@@ -27,7 +28,14 @@ fn a_probe_signature_sorts_its_lines_and_counts_the_prs() {
         parse_probe(reply),
         Ok(Probe {
             signature: "u1  \nu2 t PENDING".to_owned(),
-            count: 2
+            count: 2,
+            found: [("u2", "u2 t PENDING"), ("u1", "u1  ")]
+                .map(|(url, line)| Listed {
+                    id: String::new(),
+                    url: url.to_owned(),
+                    line: line.to_owned(),
+                })
+                .to_vec(),
         })
     );
 }
@@ -114,7 +122,7 @@ fn review_rows_are_deduplicated_by_url_and_ordered_newest_first() {
 
 #[test]
 fn a_team_review_names_the_team_and_a_direct_one_does_not() {
-    let reply = r#"{"data":{"search":{"nodes":[
+    let reply = r#"{"data":{"nodes":[
       {"number":1,"title":"t","url":"u","isDraft":false,"updatedAt":"2026-01-01T00:00:00Z","repository":{"nameWithOwner":"a/b"},"author":null,
        "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"core","organization":{"login":"Acme"}}}]},
        "reviewThreads":{"nodes":[
@@ -123,7 +131,7 @@ fn a_team_review_names_the_team_and_a_direct_one_does_not() {
          {"isResolved":true,"comments":{"nodes":[{"author":{"login":"sue","__typename":"User"}}]}}]},"commits":{"nodes":[]}},
       {"number":2,"title":"t","url":"v","isDraft":true,"updatedAt":"2026-01-01T00:00:00Z","repository":{"nameWithOwner":"a/b"},
        "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"User","login":"Me"}}]},"commits":null},
-      {"__typename":"Issue"}]}}}"#;
+      {"__typename":"Issue"},null]}}"#;
     let rows = rows_from_reviews(reply, "me").unwrap();
     assert_eq!(rows[0]["humanThreads"], json!(1));
     assert_eq!(rows[0]["botThreads"], json!(1));
@@ -144,9 +152,8 @@ fn a_team_review_names_the_team_and_a_direct_one_does_not() {
 
 #[test]
 fn a_reply_of_the_wrong_shape_is_a_failed_read_with_a_note() {
-    let odd =
-        r#"{"data":{"search":{"nodes":[{"number":1,"repository":{"nameWithOwner":"a/b"}}]}}}"#;
-    let wrong_type = r#"{"data":{"search":{"nodes":"x"}}}"#;
+    let odd = r#"{"data":{"nodes":[{"number":1,"repository":{"nameWithOwner":"a/b"}}]}}"#;
+    let wrong_type = r#"{"data":{"nodes":"x"}}"#;
 
     assert_eq!(
         rows_from_reviews(odd, "me"),
@@ -154,6 +161,6 @@ fn a_reply_of_the_wrong_shape_is_a_failed_read_with_a_note() {
     );
     assert_eq!(
         rows_from_reviews(wrong_type, "me"),
-        Err(Bad::Error("unexpected reply shape".to_owned()))
+        Err(Bad::Error("GitHub reply had no PRs".to_owned()))
     );
 }

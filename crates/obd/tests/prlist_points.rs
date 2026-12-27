@@ -14,11 +14,12 @@ fn the_cost_model_prices_the_recorded_queries() -> Result<(), points::Failure> {
         .iter()
         .map(|count| points::query_cost(detail, *count))
         .collect::<Result<Vec<u64>, _>>()?;
-    let reviews = text["reviewQueries"]
-        .as_array()
-        .ok_or("no reviewQueries")?
+    let review = text["reviewDetailQuery"]
+        .as_str()
+        .ok_or("no reviewDetailQuery")?;
+    let reviews = [1, 12, 50]
         .iter()
-        .map(|item| points::query_cost(item["expected"].as_str().ok_or("no expected query")?, 0))
+        .map(|count| points::query_cost(review, *count))
         .collect::<Result<Vec<u64>, _>>()?;
     assert_eq!(
         points::query_cost(ob_gh::PROBE_QUERY, 0)?,
@@ -26,7 +27,7 @@ fn the_cost_model_prices_the_recorded_queries() -> Result<(), points::Failure> {
         "the probe costs one point"
     );
     assert_eq!(sizes, [1, 4, 11, 27], "detail query points by id count");
-    assert_eq!(reviews, [1, 13, 54], "review query points");
+    assert_eq!(reviews, [1, 13, 54], "review detail points by id count");
     Ok(())
 }
 

@@ -70,7 +70,7 @@ pub fn main_red_query(slugs: &[String]) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ");
-    format!("query{{{repos}}}")
+    format!("query{{rateLimit{{cost remaining resetAt}} {repos}}}")
 }
 
 fn text(node: &Value, key: &str) -> Option<String> {
@@ -417,7 +417,7 @@ mod tests {
         assert_eq!(
             got,
             format!(
-                "query{{{} {}}}",
+                "query{{rateLimit{{cost remaining resetAt}} {} {}}}",
                 repo("r0", "o", "a"),
                 repo("r1", "o2", "b.c")
             )

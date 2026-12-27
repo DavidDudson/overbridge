@@ -128,7 +128,7 @@ fn reads_of(
         .into_iter()
         .filter_map(|(slug, numbers)| {
             let numbers: Vec<u64> = numbers.into_iter().collect();
-            let read = read_prs(ctx, &slug, &numbers)?;
+            let read = read_prs(ctx, &slug, &numbers, false)?;
 
             Some((slug, read.into_iter().collect()))
         })

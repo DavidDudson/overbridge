@@ -16,7 +16,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ob_config::{RootLayers, load_root_layers};
-use ob_prlist::{Lookup, NotifAnswer, NotifState, NotifVerdict, RestReply};
+use ob_prlist::{Lookup, NotifAnswer, NotifState, NotifVerdict, RestReply, Reuse, split_reuse};
 use regress::Regex;
 use serde_json::{Map, Value};
 
@@ -25,11 +25,11 @@ use crate::gh_facts;
 use crate::prlist_rows::{
     MAX_PAGE_SIZE, Probe, REVIEW_PAGE_SIZE, detail_command, filter_orgs, is_index, iso,
     linked_checks, linked_command, merge_rows, page_size_for, parse_probe, probe_command,
-    review_command, review_search, rows_from_details, rows_from_reviews, search_command,
+    review_detail_command, review_search, rows_from_details, rows_from_reviews, search_command,
     search_from_graphql, search_query,
 };
 use crate::prlist_status::Bad;
-use crate::refresh::{Exit, Server};
+use crate::refresh::{Asked, Exit, Server, ask};
 use crate::worklist_board::js_trim;
 use crate::worklist_values::Values;
 
@@ -315,18 +315,17 @@ fn review_orgs(orgs: &[String]) -> Vec<Option<&str>> {
     }
 }
 
-/// One search per owner.
+/// The rows `reuse` keeps and the details of those it does not, for every owner.
 fn read_reviews(
     gh: &dyn Gh,
     orgs: &[String],
-    page_sizes: &[usize],
     login: &str,
+    reuse: Reuse,
 ) -> Result<Vec<Value>, Bad> {
-    let mut lists = Vec::new();
+    let mut lists = vec![reuse.kept];
 
-    for (idx, org) in review_orgs(orgs).into_iter().enumerate() {
-        let size = page_sizes.get(idx).copied().unwrap_or(REVIEW_PAGE_SIZE);
-        let result = call(gh, &review_command(login, org, size), SYNC_LIMIT)?;
+    for ids in reuse.ids.chunks(REVIEW_PAGE_SIZE) {
+        let result = call(gh, &review_detail_command(ids), SYNC_LIMIT)?;
 
         if !result.ok {
             return Err(Bad::Error(format!(
@@ -955,38 +954,39 @@ fn refresh(env: &Env, gh: &dyn Gh, kind: Kind, force: bool, held: Held<'_>) -> R
             Kind::Reviews => Some(github_login(gh, &values, now)?),
             Kind::Prs => None,
         };
-        let probes = match &login {
-            None => vec![read_probe(gh, &search_query(&cfg.orgs))?],
-            Some(me) => review_orgs(&cfg.orgs)
-                .into_iter()
-                .map(|org| read_probe(gh, &review_search(me, org)))
-                .collect::<Result<Vec<_>, _>>()?,
-        };
+        let probes = read_probes(gh, &cfg.orgs, login.as_deref())?;
         let signature = probes
             .iter()
             .map(|pred| pred.signature.as_str())
             .collect::<Vec<_>>()
             .join("\n--\n");
 
-        if !force
+        // whether what was read last may be built on
+        let current = !force
             && !hinted
             && !changed
             && old.get("error").is_none()
-            && old.get("signature").and_then(Value::as_str) == Some(signature.as_str())
-            && is_young(full_at, now, FULL_MAX_AGE_MS)
-        {
+            && is_young(full_at, now, FULL_MAX_AGE_MS);
+        let old_signature = old.get("signature").and_then(Value::as_str);
+
+        if current && old_signature == Some(signature.as_str()) {
             return Ok(stamped(old.clone(), now, login.as_deref()));
         }
-        let rows = read_rows(gh, &cfg.orgs, login.as_deref(), &probes, now)?;
-        let mut cache = Obj::new();
-
-        cache.insert("at".into(), Value::from(now));
-        cache.insert(
-            "rows".into(),
-            Value::Array(carry_seen_at(rows, &old_rows, &now_iso)),
-        );
-        cache.insert("signature".into(), Value::String(signature));
-        cache.insert("fullAt".into(), Value::from(now));
+        let same_login =
+            login.is_some() && old.get("login").and_then(Value::as_str) == login.as_deref();
+        let held = old_signature.filter(|_| current && same_login);
+        let ask = ReadRows {
+            orgs: &cfg.orgs,
+            login: login.as_deref(),
+            probes: &probes,
+            old_rows: &old_rows,
+            signature: held,
+            now,
+        };
+        let rows = read_rows(gh, &ask)?;
+        let rows = carry_seen_at(rows, &old_rows, &now_iso);
+        // a partial read keeps the age of the last whole one, so every row is read again in time
+        let cache = read_cache(now, rows, signature, held.and(full_at).unwrap_or(now));
 
         Ok(stamped(cache, now, login.as_deref()))
     };
@@ -1011,34 +1011,60 @@ fn refresh(env: &Env, gh: &dyn Gh, kind: Kind, force: bool, held: Held<'_>) -> R
     store(env, &cfg, kind, stored, save)
 }
 
-/// The rows of a full read: the reviews of `login`, else the viewer's own PRs, each in pages sized from its probe.
-fn read_rows(
-    gh: &dyn Gh,
-    orgs: &[String],
-    login: Option<&str>,
-    probes: &[Probe],
-    now: i64,
-) -> Result<Vec<Value>, Bad> {
-    let cap = if login.is_some() {
-        REVIEW_PAGE_SIZE
-    } else {
-        MAX_PAGE_SIZE
-    };
-    let sizes: Vec<usize> = probes
-        .iter()
-        .map(|pred| cap.min(page_size_for(pred.count)))
-        .collect();
+/// One probe per search: each owner's review requests for `login`, else the viewer's own PRs.
+fn read_probes(gh: &dyn Gh, orgs: &[String], login: Option<&str>) -> Result<Vec<Probe>, Bad> {
+    match login {
+        None => Ok(vec![read_probe(gh, &search_query(orgs))?]),
+        Some(me) => review_orgs(orgs)
+            .into_iter()
+            .map(|org| read_probe(gh, &review_search(me, org)))
+            .collect(),
+    }
+}
 
-    login.map_or_else(
+/// The cache of one read.
+fn read_cache(now: i64, rows: Vec<Value>, signature: String, full_at: i64) -> Obj {
+    let mut cache = Obj::new();
+
+    cache.insert("at".into(), Value::from(now));
+    cache.insert("rows".into(), Value::Array(rows));
+    cache.insert("signature".into(), Value::String(signature));
+    cache.insert("fullAt".into(), Value::from(full_at));
+
+    cache
+}
+
+/// What one read of the rows is asked.
+struct ReadRows<'a> {
+    orgs: &'a [String],
+    /// The reviews list's login; none reads the viewer's own PRs.
+    login: Option<&'a str>,
+    probes: &'a [Probe],
+    old_rows: &'a [Value],
+    /// The signature `old_rows` were read under, to read only what moved since; none reads every row.
+    signature: Option<&'a str>,
+    now: i64,
+}
+
+/// The reviews of `login`, else the viewer's own PRs in a page sized from the probe.
+fn read_rows(gh: &dyn Gh, ask: &ReadRows<'_>) -> Result<Vec<Value>, Bad> {
+    ask.login.map_or_else(
         || {
-            read_my_prs(
-                gh,
-                orgs,
-                sizes.first().copied().unwrap_or(MAX_PAGE_SIZE),
-                now,
-            )
+            let size = ask.probes.first().map_or(MAX_PAGE_SIZE, |pred| {
+                MAX_PAGE_SIZE.min(page_size_for(pred.count))
+            });
+
+            read_my_prs(gh, ask.orgs, size, ask.now)
         },
-        |me| read_reviews(gh, orgs, &sizes, me),
+        |me| {
+            let listed = ask
+                .probes
+                .iter()
+                .flat_map(|pred| pred.found.iter().take(REVIEW_PAGE_SIZE));
+            let reuse = split_reuse(listed, ask.signature, ask.old_rows);
+
+            read_reviews(gh, ask.orgs, me, reuse)
+        },
     )
 }
 
@@ -1193,7 +1219,26 @@ pub fn run(
     server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    let old = match (server.ready)().and_then(|()| (server.list)(kind.name())) {
+    let ready = (server.ready)();
+
+    if ready.is_ok() && matches!(args, [] | ["--force"]) {
+        let route = format!("/refresh/prlist/{}", kind.name());
+
+        match ask(server, &route, !args.is_empty()) {
+            Asked::Done => {
+                log(&format!("{}: refreshed by the server", kind.name()));
+
+                return Exit::Code(0);
+            }
+            Asked::Failed(why) => {
+                log(&format!("{}: {why}", kind.name()));
+
+                return Exit::Code(1);
+            }
+            Asked::NotServed => {}
+        }
+    }
+    let old = match ready.and_then(|()| (server.list)(kind.name())) {
         Ok(old) => old,
         Err(why) => {
             log(&format!("{}: not saved: {why}", kind.name()));
