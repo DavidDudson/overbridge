@@ -95,12 +95,11 @@ impl DiffColumn {
     }
 
     pub(crate) fn shown(&self, ws: &str, width: Width) -> Placement {
-        if self.full.contains(ws) {
-            Placement::Full
-        } else if width == Width::Narrow || self.hidden.contains(ws) {
-            Placement::Hidden
-        } else {
-            Placement::Column
+        match width {
+            Width::Narrow if self.full.contains(ws) => Placement::Full,
+            Width::Narrow => Placement::Hidden,
+            Width::Wide if self.hidden.contains(ws) => Placement::Hidden,
+            Width::Wide => Placement::Column,
         }
     }
 
@@ -128,8 +127,11 @@ impl DiffColumn {
         }
     }
 
+    /// A narrow window's stand-in for the column, so a widened window shows the column with the keyboard.
     pub(crate) fn open_full(&mut self, ws: &str) {
+        self.hidden.remove(ws);
         self.full.insert(ws.to_owned());
+        self.focus(ws);
     }
 
     pub(crate) fn close_full(&mut self, ws: &str) {
@@ -228,11 +230,24 @@ mod tests {
     }
 
     #[test]
+    fn widening_a_narrow_window_brings_back_the_split_with_the_diff_in_hand() {
+        let mut column = DiffColumn::default();
+        column.toggle("a", Width::Wide);
+        column.toggle("a", Width::Wide);
+        column.toggle("a", Width::Narrow);
+
+        let seen = [Width::Wide, Width::Narrow]
+            .map(|width| (column.shown("a", width), column.has_keyboard("a", width)));
+
+        assert_eq!(seen, [(Placement::Column, true), (Placement::Full, true)]);
+    }
+
+    #[test]
     fn the_full_pane_returns_to_the_column_and_other_workspaces_keep_theirs() {
         let mut column = DiffColumn::default();
         column.focus("a");
         column.open_full("a");
-        column.toggle("a", Width::Wide);
+        column.toggle("a", Width::Narrow);
 
         let seen = ["a", "b"].map(|ws| {
             (

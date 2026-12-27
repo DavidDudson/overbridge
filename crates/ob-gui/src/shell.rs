@@ -3615,7 +3615,15 @@ impl Shell {
         }
         self.review_diff.mark(self.tabs.held().model());
         let width = f32::from(window.viewport_size().width);
-        let beside = review_list(width);
+        let sidebar = layout(
+            width,
+            f32::from(window.viewport_size().height),
+            self.section.list_width,
+            self.section.top_height,
+            self.controller.collapsed(),
+        )
+        .sidebar;
+        let beside = review_list(width, sidebar);
         let place = beside.and_then(|_| self.review_diff.place());
         self.tabs.held().look_at(place);
         let ask = self.ask_box(cx);
