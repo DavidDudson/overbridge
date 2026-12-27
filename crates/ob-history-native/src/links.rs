@@ -691,18 +691,18 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
             next.insert("labels".to_owned(), labels.clone());
         }
 
-        match items
-            .iter_mut()
-            .find(|events| events.get("id").and_then(Value::as_str) == Some(id))
-        {
-            Some(slot) => {
-                if next.get("url").is_none() {
-                    slot.remove("url");
-                }
-                slot.extend(next);
+        let held = items
+            .iter()
+            .position(|events| events.get("id").and_then(Value::as_str) == Some(id));
+        let mut slot = held.map(|at| items.remove(at)).unwrap_or_default();
+
+        for gone in ["url", "labels"] {
+            if !next.contains_key(gone) {
+                slot.remove(gone);
             }
-            None => items.push(next),
         }
+        slot.extend(next);
+        items.push(slot);
     }
     items
 }
@@ -876,6 +876,27 @@ mod tests {
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    #[test]
+    fn the_cache_reading_orders_the_items_and_drops_removed_labels() {
+        let old = serde_json::json!({ "items": [{ "id": "2", "labels": ["bug"] }] });
+        let cache =
+            serde_json::json!({ "links": [{ "item": { "id": "1" } }, { "item": { "id": "2" } }] });
+        let cache = cache.as_object().cloned().unwrap_or_default();
+
+        assert_eq!(
+            Value::from(
+                items_of(Some(&old), &cache)
+                    .into_iter()
+                    .map(Value::Object)
+                    .collect::<Vec<_>>()
+            ),
+            serde_json::json!([
+                { "id": "1", "provider": "github" },
+                { "id": "2", "provider": "github" }
+            ])
+        );
+    }
 
     #[rstest]
     #[case("ENG-123", "jira")]
