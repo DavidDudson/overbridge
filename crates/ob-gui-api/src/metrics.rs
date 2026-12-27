@@ -120,6 +120,11 @@ values! {
     SIDEBAR_MAX = 400,
     RAIL = 52,
     DIFF_PANEL = 432,
+    /// The least width of each side of the main split.
+    SPLIT_AGENT_MIN = 360,
+    SPLIT_DIFF_MIN = 320,
+    /// The width of the area that drags the split's divider.
+    SPLIT_HANDLE = 6,
     DETAIL_PANEL = 300,
     REVIEW_LIST = 560,
     TRACK = 5,

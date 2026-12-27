@@ -1,4 +1,5 @@
 use ob_gui_api::metrics::{running, size};
+use serde::{Deserialize, Serialize};
 
 /// At most.
 const TOP_SHARE: f32 = 0.45;
@@ -16,6 +17,47 @@ pub(crate) struct Layout {
 }
 
 const DIFF_FILES: f32 = 372.0;
+
+impl Layout {
+    /// The diff column at the user's split. A narrow window keeps none.
+    pub(crate) fn with_split(self, split: Split, width: f32) -> Self {
+        Self {
+            diff: self
+                .diff
+                .and_then(|_| split.diff_width(width - self.sidebar)),
+            ..self
+        }
+    }
+}
+
+/// The diff's share of the main area. `None` is the default width.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Split {
+    diff: Option<f32>,
+}
+
+impl Split {
+    /// The split after the divider is dragged `diff` pixels from the right of a `main` wide area.
+    pub(crate) fn dragged(diff: f32, main: f32) -> Self {
+        Self {
+            diff: within(diff, main).map(|width| width / main),
+        }
+    }
+
+    /// None when `main` cannot hold both minimum widths.
+    pub(crate) fn diff_width(self, main: f32) -> Option<f32> {
+        let default = || f32::from(size::DIFF_PANEL).min(main / 2.0);
+
+        within(self.diff.map_or_else(default, |share| share * main), main)
+    }
+}
+
+fn within(diff: f32, main: f32) -> Option<f32> {
+    let least = f32::from(size::SPLIT_DIFF_MIN);
+    let most = main - f32::from(size::SPLIT_AGENT_MIN);
+
+    (most >= least).then(|| diff.clamp(least, most))
+}
 
 pub(crate) fn diff_files(width: f32) -> f32 {
     DIFF_FILES.min(width * 0.35)
@@ -162,6 +204,30 @@ mod tests {
                 "{width}x{height}"
             );
         }
+    }
+
+    #[test]
+    fn a_dragged_split_keeps_both_minimum_widths() {
+        let cases = [
+            (500.0, 1000.0, Some(500.0)),
+            (100.0, 1000.0, Some(320.0)),
+            (900.0, 1000.0, Some(640.0)),
+            (400.0, 680.0, Some(320.0)),
+            (400.0, 679.0, None),
+        ];
+        for (dragged, main, want) in cases {
+            let width = Split::dragged(dragged, main).diff_width(main);
+            assert_eq!((dragged, main, width), (dragged, main, want));
+        }
+    }
+
+    #[test]
+    fn a_split_keeps_its_share_when_the_window_changes() {
+        let split = Split::dragged(500.0, 1000.0);
+
+        let widths = [1200.0, 800.0, 600.0].map(|main| split.diff_width(main));
+
+        assert_eq!(widths, [Some(600.0), Some(400.0), None]);
     }
 
     #[test]
