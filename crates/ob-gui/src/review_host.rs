@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Size, Token};
 use ob_gui_diff::{
-    Chunk, Effect, LineKind, Outbound, ReviewPane, ReviewView, SHIP_PROMPT, chunks_of,
+    Chunk, Effect, LineKind, Move, Outbound, ReviewPane, ReviewView, SHIP_PROMPT, chunks_of,
 };
 use ob_gui_views::{
     ActionCall, Fetch as _, FetchError, ViewKey, ViewLine, review_approve_call, send_call,
@@ -138,6 +138,15 @@ pub(crate) struct ReviewHost {
     actions: Arc<Mutex<Actions>>,
     daemon: Option<Daemon>,
     note: Option<String>,
+    /// Wheel pixels short of a whole line.
+    wheel: f32,
+}
+
+/// A chunk in the parts the window lays out: the head and foot stay put, the body scrolls.
+pub(crate) struct ChunkLines {
+    pub head: Vec<ViewLine>,
+    pub body: Vec<ViewLine>,
+    pub foot: Vec<ViewLine>,
 }
 
 impl ReviewHost {
@@ -150,7 +159,40 @@ impl ReviewHost {
             actions: Arc::new(Mutex::new(Actions::new(root, daemon.clone()))),
             daemon,
             note: None,
+            wheel: 0.0,
         }
+    }
+
+    /// Takes the window's height in text rows.
+    pub(crate) fn resize(&mut self, rows: u32) {
+        self.pane.resized(Size {
+            height: rows,
+            ..SIZE
+        });
+    }
+
+    /// Positive `pixels` go toward the top.
+    pub(crate) fn wheel(&mut self, pixels: f32, line: f32) {
+        let line = line.max(1.0);
+        self.wheel += pixels;
+        let whole = (self.wheel / line).trunc();
+        self.wheel = whole.mul_add(-line, self.wheel);
+        let rows = format!("{:.0}", whole.abs()).parse().unwrap_or(0);
+        self.pane.scroll(if whole > 0.0 {
+            Move::Up(rows)
+        } else {
+            Move::Down(rows)
+        });
+    }
+
+    /// `None` while the list is shown.
+    pub(crate) fn chunk(&mut self) -> Option<ChunkLines> {
+        let ReviewView::Chunk(chunk) = self.pane.view() else {
+            return None;
+        };
+        let mut parts = chunk_lines(&chunk);
+        parts.foot.extend(self.note.as_deref().map(ViewLine::fault));
+        Some(parts)
     }
 
     fn job(&self, effect: Effect) -> Job {
@@ -242,7 +284,10 @@ impl ReviewHost {
                 selected,
                 notice,
             } => list_lines(&lines, selected, &notice),
-            ReviewView::Chunk(chunk) => chunk_lines(&chunk),
+            ReviewView::Chunk(chunk) => {
+                let parts = chunk_lines(&chunk);
+                [parts.head, parts.body, parts.foot].concat()
+            }
         };
         if let Some(note) = &self.note {
             lines.push(ViewLine::fault(note));
@@ -278,39 +323,43 @@ fn list_lines(rows: &[ob_gui_diff::ListLine], selected: usize, notice: &str) -> 
     lines
 }
 
-fn chunk_lines(chunk: &ob_gui_diff::ChunkView) -> Vec<ViewLine> {
-    let mut lines = vec![
-        ViewLine::plain(
+fn chunk_lines(chunk: &ob_gui_diff::ChunkView) -> ChunkLines {
+    let top = [
+        Some(ViewLine::plain(
             format!("{} · {}", chunk.ws, chunk.summary),
             Token::InkBright,
-        ),
-        ViewLine::plain(chunk.counts.clone(), Token::InkMuted),
-        ViewLine::plain(chunk.place.clone(), Token::Focus),
+        )),
+        Some(ViewLine::plain(chunk.counts.clone(), Token::InkMuted)),
+        Some(ViewLine::plain(chunk.place.clone(), Token::Focus)),
+        chunk
+            .risk
+            .as_ref()
+            .map(|risk| ViewLine::plain(format!("risk: {risk}"), Token::StatusAttention)),
+        chunk
+            .note
+            .as_ref()
+            .map(|note| ViewLine::plain(format!("note: {note}"), Token::InkBright)),
     ];
-    if let Some(risk) = &chunk.risk {
-        lines.push(ViewLine::plain(
-            format!("risk: {risk}"),
-            Token::StatusAttention,
-        ));
-    }
-    if let Some(note) = &chunk.note {
-        lines.push(ViewLine::plain(format!("note: {note}"), Token::InkBright));
-    }
-    for line in &chunk.body {
+    let body = chunk.body.iter().map(|line| {
         let token = match line.kind {
             LineKind::Added => Token::StatusDone,
             LineKind::Removed => Token::StatusFailed,
             LineKind::Context => Token::Ink,
         };
-        lines.push(ViewLine::plain(line.text.clone(), token));
+        ViewLine::plain(line.text.clone(), token)
+    });
+    let typing = chunk
+        .editing
+        .as_ref()
+        .map(|typing| ViewLine::plain(format!("note> {typing}"), Token::InkBright));
+    let notice = (!chunk.notice.is_empty())
+        .then(|| ViewLine::plain(chunk.notice.clone(), Token::InkBright));
+
+    ChunkLines {
+        head: top.into_iter().flatten().collect(),
+        body: body.collect(),
+        foot: typing.into_iter().chain(notice).collect(),
     }
-    if let Some(typing) = &chunk.editing {
-        lines.push(ViewLine::plain(format!("note> {typing}"), Token::InkBright));
-    }
-    if !chunk.notice.is_empty() {
-        lines.push(ViewLine::plain(chunk.notice.clone(), Token::InkBright));
-    }
-    lines
 }
 
 #[cfg(test)]

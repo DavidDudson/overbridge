@@ -2655,6 +2655,43 @@ impl Shell {
         .detach();
     }
 
+    /// The head and the note stay in view; the body scrolls between them.
+    fn review_chunk_area(
+        &mut self,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        let line = f32::from(text::LABEL.line_height);
+        let height = u32::from(window.viewport_size().height);
+        let rows = height.checked_div(u32::from(text::LABEL.line_height));
+        self.review.resize(rows.unwrap_or(height));
+        let parts = self.review.chunk()?;
+        let wheel = cx.listener(move |shell, event: &gpui::ScrollEvent, _, cx| {
+            let pixels = f32::from(event.delta.pixel_delta(px(line)).y);
+            shell.review.wheel(pixels, line);
+            cx.notify();
+        });
+        let part = |rows: &[ViewLine]| lines_view::listed_wrapping(rows, &self.theme);
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(part(&parts.head))
+                .child(
+                    div()
+                        .id("review-chunk")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .on_scroll(wheel)
+                        .child(part(&parts.body)),
+                )
+                .child(part(&parts.foot))
+                .into_any_element(),
+        )
+    }
+
     fn reveal_review(&mut self) {
         let held = self.tabs.held().view();
         if let Some(at) = held.iter().position(|row| row.selected) {
@@ -4011,6 +4048,11 @@ impl Shell {
         }
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
+        }
+        if self.overlay == Overlay::Review
+            && let Some(area) = self.review_chunk_area(window, cx)
+        {
+            return Some(area);
         }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),

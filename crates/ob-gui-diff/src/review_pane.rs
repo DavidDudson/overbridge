@@ -405,11 +405,11 @@ impl ReviewPane {
         }
     }
 
-    fn scroll(&mut self, step: Move) {
-        let rows = self.body_rows.max(1);
+    /// Any line can reach the top: the renderer wraps lines, so how many show is its own.
+    pub fn scroll(&mut self, step: Move) {
         if let Some(open) = self.open.as_mut() {
             let lines = open.chunk().map_or(0, |chunk| chunk.lines.len());
-            open.top = crate::state::shifted(open.top, step, lines.saturating_sub(rows));
+            open.top = crate::state::shifted(open.top, step, lines.saturating_sub(1));
         }
     }
 

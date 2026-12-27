@@ -16,6 +16,7 @@ mod risks;
 mod state;
 mod threads;
 mod trail;
+mod wrap;
 
 pub use comments::{Comment, Comments, Side, Typed, locate, type_into};
 pub use findings::Findings;
@@ -34,3 +35,6 @@ pub use risks::Risks;
 pub use state::{DiffState, Move};
 pub use threads::{Thread, Threads};
 pub use trail::Trail;
+pub use wrap::{
+    Columns, TAB_COLUMNS, finding_text, line_breaks, line_count, risk_text, why_text,
+};

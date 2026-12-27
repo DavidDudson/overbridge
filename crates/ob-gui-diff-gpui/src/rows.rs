@@ -4,7 +4,10 @@ use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
-use ob_gui_diff::{DiffState, Findings, HeldMark, Tier, item_label, reasons, safe_to_skip};
+use ob_gui_diff::{
+    DiffState, Findings, HeldMark, Tier, finding_text, item_label, line_breaks, reasons, risk_text,
+    why_text,
+};
 use ob_proto::gui::ItemStatus;
 
 use crate::syntax::Syntax;
@@ -104,13 +107,8 @@ pub(crate) fn hidden_view(state: &DiffState, file: Option<usize>) -> Option<RowV
 }
 pub(crate) fn why_view(state: &DiffState, file: usize) -> Option<RowView> {
     let note = &state.focus().get(file)?.as_ref()?.note;
-    let text: Vec<&str> = reasons(note)
-        .into_iter()
-        .copied()
-        .filter_map(safe_to_skip)
-        .collect();
     Some(RowView::Why {
-        text: text.join(" "),
+        text: why_text(note),
     })
 }
 
@@ -157,13 +155,8 @@ pub(crate) fn named_hunk(state: &DiffState, id: HunkId, view: RowView) -> RowVie
 
 pub(crate) fn risk_view(state: &DiffState, index: usize) -> Option<RowView> {
     let risk = state.risks().get(index)?;
-    let lines = match risk.lines {
-        Some((from, to)) if from == to => format!("L{from} "),
-        Some((from, to)) => format!("L{from}\u{2013}{to} "),
-        None => String::new(),
-    };
     Some(RowView::Risk {
-        text: format!("\u{25b2} {lines}risk: {}", risk.why),
+        text: risk_text(risk),
     })
 }
 
@@ -380,24 +373,55 @@ fn file_header(file: &FileDiff) -> RowView {
 /// `place` says where it is when no file header above does.
 fn note(held: &HeldMark, place: &str) -> RowView {
     let flag = Flag::of(held);
-    let tier = match held.severity {
-        Tier::ChangeRequested => "change",
-        Tier::Nit => "nit",
-        Tier::Future => "later",
-    };
     RowView::Note {
         flag,
-        text: format!(
-            "{} {place}L{} {tier}: {}{}",
-            flag.glyph(),
-            held.line,
-            held.summary,
-            if held.stale {
-                " (the checkout moved since the review)"
-            } else {
-                ""
-            }
-        ),
+        text: format!("{} {}", flag.glyph(), finding_text(held, place)),
+    }
+}
+
+/// The visual lines of one cell, broken where the state counted them.
+#[must_use]
+pub(crate) fn wrap_segments(segments: &[Segment], columns: Option<usize>) -> Vec<Vec<Segment>> {
+    let Some(columns) = columns else {
+        return vec![segments.to_vec()];
+    };
+    let text: String = segments
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect();
+    let mut breaks = line_breaks(&text, columns).peekable();
+    let mut lines = vec![Vec::new()];
+    let mut at = 0_usize;
+    for segment in segments {
+        let mut rest = segment.text.as_str();
+        while !rest.is_empty() {
+            let cut = breaks
+                .peek()
+                .map(|next| next.saturating_sub(at))
+                .filter(|cut| *cut < rest.len());
+            let Some(cut) = cut else {
+                push(&mut lines, segment, rest);
+                at = at.saturating_add(rest.len());
+                break;
+            };
+            let (head, tail) = rest.split_at_checked(cut).unwrap_or((rest, ""));
+            push(&mut lines, segment, head);
+            lines.push(Vec::new());
+            breaks.next();
+            at = at.saturating_add(head.len());
+            rest = tail;
+        }
+    }
+    lines
+}
+
+fn push(lines: &mut [Vec<Segment>], like: &Segment, text: &str) {
+    if let Some(line) = lines.last_mut().filter(|_| !text.is_empty()) {
+        line.push(Segment {
+            text: text.to_owned(),
+            changed: like.changed,
+            token: like.token,
+        });
     }
 }
 
@@ -836,6 +860,24 @@ mod tests {
                     folded: false
                 })
             )
+        );
+    }
+
+    #[test]
+    fn a_cell_wraps_across_its_segments_and_keeps_their_style() {
+        let segment = |text: &str, changed| Segment {
+            text: text.to_owned(),
+            changed,
+            token: None,
+        };
+
+        assert_eq!(
+            wrap_segments(&[segment("abc", false), segment("defghi", true)], Some(4)),
+            vec![
+                vec![segment("abc", false), segment("d", true)],
+                vec![segment("efgh", true)],
+                vec![segment("i", true)],
+            ]
         );
     }
 }
