@@ -1477,8 +1477,8 @@ mod tests {
         assert_eq!(
             texts(&pane.lines()),
             [
-                "Can start  s1  1  first  No one  1",
                 "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
+                "Can start  s1  1  first  No one  1",
                 "lib: not readable"
             ]
         );
@@ -1557,6 +1557,40 @@ mod tests {
 
         assert_eq!(ids(&pane), want);
         assert_eq!(sorted_head(&pane), [head]);
+    }
+
+    #[test]
+    fn the_default_order_lists_tickets_in_progress_before_ready_ones() {
+        let row = |id: &str, status: &str, rank: Option<u32>| {
+            let mut row = json!({
+                "repo": "app", "id": id, "title": id, "url": "", "status": status,
+                "labels": [], "blockedBy": [], "updatedAt": "",
+            });
+            if let Some(rank) = rank {
+                row["rank"] = json!(rank);
+                row["ready"] = json!(status == "todo");
+                row["stream"] = json!(1);
+                row["reasons"] = json!([]);
+                row["silenced"] = json!(false);
+            }
+            row
+        };
+        let rows = [
+            row("ready", "todo", Some(1)),
+            row("blocked", "blocked", Some(4)),
+            row("later", "in-progress", Some(3)),
+            row("first", "in-progress", Some(2)),
+            row("unranked", "in-progress", None),
+        ];
+        let body = json!({"at": 0, "rows": rows, "notes": []}).to_string();
+        let mut pane = WorklistPane::new();
+
+        pane.refresh(&served(&body));
+
+        assert_eq!(
+            ids(&pane),
+            ["unranked", "first", "later", "ready", "blocked"]
+        );
     }
 
     #[test]
@@ -1795,7 +1829,7 @@ mod tests {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(WORKLIST));
 
-        pane.select_key("https://example.test/2");
+        pane.select_key("https://example.test/1");
         assert_eq!(pane.cursor(), 1);
 
         pane.set_filter("second");
@@ -1886,7 +1920,7 @@ mod tests {
 
         assert_eq!(
             pane.take_call(),
-            Some(silence_toggle_call("https://example.test/2"))
+            Some(silence_toggle_call("https://example.test/1"))
         );
         assert_eq!(pane.take_call(), None);
     }
@@ -1939,22 +1973,22 @@ mod tests {
         pane.posted(Ok(()));
         assert_eq!(
             texts(&pane.lines())[0],
-            "Can start  s1  1  first  No one  1"
+            "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open"
         );
     }
 
     #[test]
-    fn the_sort_key_reorders_by_priority_and_the_cursor_follows_its_ticket() {
+    fn the_sort_key_reorders_by_ticket_and_the_cursor_follows_its_ticket() {
         let mut pane = WorklistPane::new();
         pane.refresh(&served(WORKLIST));
 
-        press(&mut pane, &["s", "s"]);
+        press(&mut pane, &["s", "s", "s"]);
 
         assert_eq!(
             texts(&pane.lines())[..2],
             [
-                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open",
-                "Can start  s1  1  first  No one  1"
+                "Can start  s1  1  first  No one  1",
+                "Working  P0  s1  2  second  epic  dee  #12, conflict  You, re-approve · 1 open"
             ]
         );
         assert_eq!(selected(&pane.lines()), [1]);
