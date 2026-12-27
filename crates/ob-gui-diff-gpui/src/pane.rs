@@ -876,7 +876,7 @@ impl DiffPane {
 
     fn step_edit(&mut self, older: bool) {
         match self.trail.step(self.state.current_file(), older) {
-            Some(file) => self.goto_file(file),
+            Some(file) => self.goto_edit(file),
             None => self.refused = Some("No recent edit in this diff"),
         }
     }
@@ -886,8 +886,12 @@ impl DiffPane {
             return false;
         };
         self.listing = None;
-        self.goto_file(file);
+        self.goto_edit(file);
         true
+    }
+
+    fn goto_edit(&mut self, file: usize) {
+        self.state.goto_edit(file, self.rows);
     }
 
     #[must_use]
@@ -900,6 +904,16 @@ impl DiffPane {
         self.scope = scope;
         self.refused = None;
         self.refresh_in_place(files, focus);
+    }
+
+    /// Takes every change of the diff as new, such as another turn's.
+    pub fn restart_edits(&mut self) {
+        self.state.restart_edits();
+    }
+
+    /// For a diff that replaced the last one without an edit, such as another scope's.
+    pub fn forget_edits(&mut self) {
+        self.state.forget_edits();
     }
 
     #[must_use]
@@ -944,7 +958,7 @@ impl DiffPane {
         let changed = first_changed(self.state.source_files(), &files).filter(|_| follow);
         self.set_files(files, focus);
         if let Some(index) = changed {
-            self.state.goto_file(index, self.rows);
+            self.state.goto_edit(index, self.rows);
         }
         true
     }
@@ -2530,6 +2544,37 @@ Binary files a/i.png and b/i.png differ
                 pane.state().current_file()
             ],
             [Some(0), Some(2), Some(1), Some(0), Some(0), Some(1)]
+        );
+    }
+
+    #[test]
+    fn following_lands_on_the_edited_line() {
+        let before = vec![
+            file("a.rs", "x"),
+            numbered("b.rs", &["one", "two", "three"]),
+        ];
+        let after = vec![file("a.rs", "x"), numbered("b.rs", &["one", "two", "3"])];
+        let mut pane = DiffPane::new(before, Theme::darcula(), DiffConfig::default());
+        press(&mut pane, "f", ob_gui_api::Modifiers::NONE);
+
+        pane.refresh(after.clone(), Vec::new());
+        let unsignalled = stands_on(&pane).0;
+        press(&mut pane, "g", ob_gui_api::Modifiers::NONE);
+        pane.set_trail(Trail {
+            seq: Some(1),
+            latest: Some(1),
+            recent: vec![1],
+        });
+        let signalled = stands_on(&pane).0;
+        pane.show(Scope::Branch, after, Vec::new());
+        pane.forget_edits();
+        press(&mut pane, "g", ob_gui_api::Modifiers::NONE);
+        press(&mut pane, ",", ob_gui_api::Modifiers::NONE);
+        let another_scope = (pane.state().current_file(), stands_on(&pane).0 == "+3\n");
+
+        assert_eq!(
+            (unsignalled.as_str(), signalled.as_str(), another_scope),
+            ("+3\n", "+3\n", (Some(1), false))
         );
     }
 
