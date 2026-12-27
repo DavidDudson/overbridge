@@ -121,7 +121,7 @@ fn a_database_from_a_newer_build_is_refused() {
 
     assert_eq!(
         refused,
-        "analytics database is at version 99, this build knows 4"
+        "analytics database is at version 99, this build knows 5"
     );
 }
 

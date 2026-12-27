@@ -352,22 +352,33 @@ pub(crate) fn read_all(
     since: f64,
 ) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     let names = logs.workspaces(dir);
+    let parts = in_parts(&names, |part| {
+        part.iter()
+            .map(|ws| (ws.clone(), store::records_since(logs, dir, ws, since)))
+            .collect::<Vec<_>>()
+    })?;
+
+    Ok(parts.into_iter().flatten().collect())
+}
+
+/// `read` over contiguous parts of `names`, one thread each, answered in the order of the names.
+pub(crate) fn in_parts<T: Send>(
+    names: &[String],
+    read: impl Fn(&[String]) -> T + Sync,
+) -> Result<Vec<T>, HistoryError> {
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);
+    let reader = &read;
+
     std::thread::scope(|scope| {
         let mut handles = Vec::new();
         for part in names.chunks(chunk) {
-            handles.push(scope.spawn(move || {
-                part.iter()
-                    .map(|ws| (ws.clone(), store::records_since(logs, dir, ws, since)))
-                    .collect::<Vec<_>>()
-            }));
+            handles.push(scope.spawn(move || reader(part)));
         }
         handles
             .into_iter()
-            .map(|hours| hours.join().ok().ok_or(HistoryError::ReaderPanicked))
-            .collect::<Result<Vec<_>, HistoryError>>()
-            .map(|parts| parts.into_iter().flatten().collect())
+            .map(|handle| handle.join().ok().ok_or(HistoryError::ReaderPanicked))
+            .collect()
     })
 }
 
