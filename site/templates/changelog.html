@@ -3,7 +3,7 @@
 {% block nav_holonet %} aria-current="page"{% endblock %}
 {% block head %}<link rel="alternate" type="application/atom+xml" title="{{ config.title }} changelog" href="{{ get_url(path='changelog/atom.xml') }}">{% endblock %}
 {% block content %}<div class="page changelog"><h1>{{ section.title }}</h1>{{ section.content | safe }}
-<p><a href="{{ get_url(path='changelog/atom.xml') }}">Feed</a></p>
+<p><a href="{{ get_url(path='changelog/atom.xml') }}">Feed</a> · <a href="{{ get_url(path='posts/') }}">Feature posts</a> · <a href="{{ get_url(path='migrations/') }}">Upgrade guides</a></p>
 {% if not section.pages %}<p>No entries yet.</p>{% endif %}
 {% set releases = load_data(path="data/changelog.json") %}
 {% for v in releases %}

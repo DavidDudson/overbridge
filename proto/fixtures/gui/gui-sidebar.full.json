@@ -110,16 +110,16 @@
   },
   "mains": [
     {
-      "repo": "overbridge",
+      "repo": "webshop",
       "state": "passing",
       "at": 1759999000000
     },
     {
-      "repo": "nix-home",
+      "repo": "infra",
       "state": "failing",
       "branch": "main",
       "head": "4bc95f7afd2c",
-      "url": "https://github.com/acme/nix-home/commit/4bc95f7afd2c",
+      "url": "https://github.com/acme/infra/commit/4bc95f7afd2c",
       "at": 1759999000000,
       "checks": [
         {
@@ -128,7 +128,7 @@
           "result": "failed",
           "startedAt": 1759998000000,
           "completedAt": 1759998250000,
-          "url": "https://github.com/acme/nix-home/actions/runs/1"
+          "url": "https://github.com/acme/infra/actions/runs/1"
         },
         {
           "name": "lint",

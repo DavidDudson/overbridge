@@ -28,16 +28,19 @@
             name = "source";
           };
           common = { inherit src; strictDeps = true; cargoExtraArgs = "--locked --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui"; pname = "overbridge-rust"; inherit version; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
+          # crane swaps every source for an empty stub and strips `[lints]`, so Cargo reports each dependency as unused there.
+          # The builds that follow run the lint on the real sources.
+          buildDeps = args: craneLib.buildDepsOnly (args // { CARGO_BUILD_WARNINGS = "allow"; });
           # Packages build release dependencies; the test and clippy checks build the `ci` profile, as their `just` recipes do.
-          cargoArtifacts = craneLib.buildDepsOnly (common // { doCheck = false; });
+          cargoArtifacts = buildDeps (common // { doCheck = false; });
           # Tests read checked-in files all over the tree.
           checkCommon = common // {
             src = pkgs.lib.cleanSource ./.;
             CARGO_PROFILE = "ci";
           };
-          checkArtifacts = craneLib.buildDepsOnly checkCommon;
+          checkArtifacts = buildDeps checkCommon;
         in
-        { inherit pkgs craneLib common cargoArtifacts checkCommon checkArtifacts; };
+        { inherit pkgs craneLib buildDeps common cargoArtifacts checkCommon checkArtifacts; };
     in
     {
       packages = nixpkgs.lib.genAttrs systems (s:
@@ -55,7 +58,7 @@
             LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
           };
           gui = r.craneLib.buildPackage (guiCommon // {
-            cargoArtifacts = r.craneLib.buildDepsOnly guiCommon;
+            cargoArtifacts = r.buildDeps guiCommon;
             doCheck = false;
             nativeBuildInputs = guiCommon.nativeBuildInputs ++ [ pkgs.desktop-file-utils ];
             postInstall = ''
@@ -182,10 +185,10 @@
           guiNative = with pkgs; [ pkg-config cmake clang wayland libxkbcommon vulkan-loader fontconfig freetype libxcb libx11 ];
         in {
           # The docs site only: Zola and just, so its CI job skips the GUI libraries.
-          docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq ]; };
+          docs = pkgs.mkShell { packages = [ pkgs.just pkgs.zola pkgs.gawk pkgs.jq pkgs.curl ]; };
           default = pkgs.mkShell {
             packages = [ pkgs.nodejs pkgs.just pkgs.zola pkgs.gawk (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny pkgs.cargo-machete pkgs.cargo-nextest pkgs.taplo pkgs.cargo-watch ]
-              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (guiNative ++ [ pkgs.cage pkgs.grim pkgs.wlr-randr pkgs.wtype ]);
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (guiNative ++ [ pkgs.cage pkgs.grim pkgs.wlr-randr pkgs.wtype pkgs.wf-recorder pkgs.foot pkgs.ffmpeg-headless ]);
             # The GUI crate's native libraries are found at build time through pkg-config and loaded at run time from the library path.
             LD_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (pkgs.lib.makeLibraryPath guiNative);
             # The CPU Vulkan driver `just gui-shot` renders with, so a screenshot does not depend on the GPU.

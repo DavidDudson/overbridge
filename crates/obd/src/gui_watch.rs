@@ -261,6 +261,7 @@ impl KeyBatch {
     }
 
     /// How long until the held keys are due; none when nothing is held.
+    #[cfg(any(target_os = "linux", test))]
     #[must_use]
     fn wait(&self, now: Instant) -> Option<Duration> {
         self.due
@@ -413,6 +414,10 @@ mod scan {
     }
 
     #[cfg(not(target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the scan has no write event to wait on, on its own thread"
+    )]
     pub(super) fn run(
         meta: &Path,
         publish: &(dyn Fn(&str) + Send + Sync),

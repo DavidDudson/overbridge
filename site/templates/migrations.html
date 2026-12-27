@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }} · {{ config.title }}{% endblock %}
+{% block nav_upgrading %} aria-current="page"{% endblock %}
+{% block content %}<div class="page entries"><h1>{{ section.title }}</h1>{{ section.content | safe }}
+{% for p in section.pages %}<article><h2><a href="{{ p.permalink }}">{{ p.title }}</a></h2><p class="meta">{{ p.extra.release }}</p><p>{{ p.description }}</p></article>
+{% endfor %}</div>{% endblock %}

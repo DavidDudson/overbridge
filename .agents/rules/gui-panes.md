@@ -21,6 +21,7 @@ paths:
   - "crates/ob-gui-views/src/top*.rs"
   - "crates/ob-gui-views/src/table.rs"
   - "crates/ob-gui-views/src/lists.rs"
+  - "crates/ob-gui/src/header_host.rs"
 ---
 
 - The turns drawer shows context as a share of `Turns.contextWindow` (`ob-view` decides it from the context reading); without one it shows token counts. A cursor move queues `TurnsIntent::Follow`, which only repoints a diff already on screen and never takes the keyboard.

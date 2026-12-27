@@ -46,6 +46,7 @@ for lint in as-underscore format-push-string fn-params-excessive-bools too-many-
 done
 expect_fail doc 'unresolved link' env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --locked
 expect_fail deny 'openssl' cargo deny --locked --offline check bans
+expect_fail unused-deps 'unused dependency .openssl' cargo check --workspace --locked
 expect_fail machete 'openssl' cargo-machete --with-metadata
 
 exit "$status"
