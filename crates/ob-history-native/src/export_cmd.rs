@@ -5,11 +5,11 @@
 use std::collections::BTreeMap;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_history::export::{self, Input, Workspace};
 use ob_history::record::Record;
 use ob_history::{series, store};
@@ -64,12 +64,14 @@ fn parse(words: &[String]) -> Option<Args> {
 
 /// None when it failed or ran past [`GH_LIMIT`].
 fn run_gh(args: &[&str]) -> Option<String> {
-    let done = ob_spawn::capture(Command::new("gh").args(args), GH_LIMIT).ok()?;
-
-    ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str()));
-
-    // `gh api graphql` exits non-zero when any alias failed, with the others' data still printed
-    (done.success || args.get(1) == Some(&"graphql")).then_some(done.stdout)
+    match GhProcess::default().run(&GhCall::new(args, GH_LIMIT)) {
+        Ok(out) => Some(out.stdout),
+        // `gh api graphql` exits non-zero when any alias failed, with the others' data still printed
+        Err(fault) => fault
+            .exit()
+            .filter(|_| args.get(1) == Some(&"graphql"))
+            .map(|exit| exit.stdout.clone()),
+    }
 }
 
 /// By rename so a reader never sees half a file; 0600 in a 0700 folder.

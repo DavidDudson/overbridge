@@ -125,10 +125,6 @@ fn panel(handle: &DiffHandle, ws: &str, now_ms: i64) -> Result<DiffPanel, Failur
             (title, repos, note)
         }
     };
-    let repos = serde_json::to_value(repos)
-        .and_then(serde_json::from_value)
-        .map_err(|error| Failure::new(error.to_string()))?;
-
     Ok(DiffPanel {
         seq,
         open: true,

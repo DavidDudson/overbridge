@@ -141,6 +141,8 @@ cleanup-usage | - | cleanup extra
 cleanup-bad-option | - | cleanup --nope
 cleanupmerged-removes | - | cleanup --no-fetch
 cleanupmerged-json | - | cleanup --no-fetch --json
+cleanupleft-reviews | - | cleanup --no-fetch --explain w1
+cleanupleft-json | - | cleanup --no-fetch --json
 cleanupdirty-reviews | - | cleanup --no-fetch
 cleanupstray-reviews | - | cleanup --no-fetch --json
 cleanupbusy-reviews | - | cleanup --no-fetch

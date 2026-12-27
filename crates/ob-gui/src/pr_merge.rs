@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use ob_action::Action;
 use ob_gui_api::{Header, PrState};
 use ob_gui_views::ActionCall;
 use serde_json::Value;
@@ -19,7 +20,7 @@ pub(crate) struct Target {
 impl Target {
     pub(crate) fn call(&self) -> ActionCall {
         ActionCall {
-            action: "pr-merge",
+            action: Action::PrMerge,
             args: [("ref", &self.reference), ("head", &self.head)]
                 .into_iter()
                 .map(|(key, value)| (key.to_owned(), Value::from(value.clone())))
@@ -70,7 +71,11 @@ pub(crate) fn draft_call(header: &Header) -> Result<ActionCall, &'static str> {
         return Err("closed");
     }
     let reference = reference(&pr.url).ok_or("no PR")?;
-    let action = if pr.draft { "pr-ready" } else { "pr-draft" };
+    let action = if pr.draft {
+        Action::PrReady
+    } else {
+        Action::PrDraft
+    };
     let args = std::iter::once(("ref", reference))
         .chain(pr.head.clone().map(|head| ("head", head)))
         .map(|(key, value)| (key.to_owned(), Value::from(value)))
@@ -200,9 +205,9 @@ mod tests {
                     draft: true,
                     ..pr()
                 },
-                Ok("pr-ready"),
+                Ok(Action::PrReady),
             ),
-            (pr(), Ok("pr-draft")),
+            (pr(), Ok(Action::PrDraft)),
             (
                 HeaderPr {
                     claimed: false,
@@ -347,7 +352,7 @@ mod tests {
         assert_eq!(
             (call.action, Value::Object(call.args)),
             (
-                "pr-merge",
+                Action::PrMerge,
                 serde_json::json!({"ref": "acme/app#7", "head": "abc123"})
             )
         );

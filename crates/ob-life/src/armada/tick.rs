@@ -16,6 +16,7 @@ use ob_armada::{
 };
 use ob_fs::inbox::Once;
 use ob_fs::{LockError, LockPolicy, StateLock, SystemPace};
+use ob_gh::{GhCall, GhProcess, GhRunner as _};
 use ob_inbox::push_once;
 use ob_stack::{StackSection, Style};
 use ob_stacks::worktree_path;
@@ -97,24 +98,14 @@ pub(crate) fn warnings(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<String>, Fa
 
 /// Run `gh` with `args` under its time limit; its stdout, else why not.
 fn gh(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<String, String> {
-    let done = ran(ctx, dir, args)?;
+    let path = (ctx.var)("PATH");
+    let call = GhCall::new(args, root_limits(&ctx.env.root).gh)
+        .in_dir(dir)
+        .with_path(path.as_deref());
 
-    if done.success {
-        Ok(done.stdout)
-    } else {
-        Err(done.stderr)
-    }
-}
-
-fn ran(ctx: &Ctx<'_>, dir: &Path, args: &[&str]) -> Result<ob_spawn::Captured, String> {
-    let mut command = Command::new("gh");
-
-    command.args(args).current_dir(dir);
-    if let Some(path) = (ctx.var)("PATH") {
-        command.env("PATH", path);
-    }
-    ob_spawn::capture(&mut command, root_limits(&ctx.env.root).gh)
-        .inspect(|done| ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str())))
+    GhProcess::default()
+        .run(&call)
+        .map(|out| out.stdout)
         .map_err(|fault| fault.to_string())
 }
 

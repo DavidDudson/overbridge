@@ -1,6 +1,6 @@
 //! Where a long row breaks. The state counts its visual lines with the same breaks and texts the renderer draws.
 
-use ob_action::{HeldMark, Tier};
+use ob_action::{FindingSeverity, HeldMark};
 use ob_proto::gui::{FileNote, Risk};
 use unicode_width::UnicodeWidthChar as _;
 
@@ -48,9 +48,9 @@ pub fn line_count(text: &str, columns: usize) -> usize {
 #[must_use]
 pub fn finding_text(held: &HeldMark, place: &str) -> String {
     let tier = match held.severity {
-        Tier::ChangeRequested => "change",
-        Tier::Nit => "nit",
-        Tier::Future => "later",
+        FindingSeverity::ChangeRequested => "change",
+        FindingSeverity::Nit => "nit",
+        FindingSeverity::Future | FindingSeverity::Unknown => "later",
     };
     let stale = if held.stale {
         " (the checkout moved since the review)"

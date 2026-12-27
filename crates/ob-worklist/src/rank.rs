@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
+use ob_ids::is_jira_key;
 use ob_proto::gui::{Frees, WorkLinkKind, WorkRow, WorkStatus};
 use serde::Deserialize;
 
@@ -34,22 +35,6 @@ pub fn row_repos(row: &WorkRow) -> Vec<&str> {
         || vec![row.repo.as_str()],
         |repos| repos.iter().map(String::as_str).collect(),
     )
-}
-
-/// `^[A-Z][A-Z0-9_]*-\d+$`
-fn is_jira_key(id: &str) -> bool {
-    let Some((head, tail)) = id.rsplit_once('-') else {
-        return false;
-    };
-    let mut letters = head.chars();
-
-    letters
-        .next()
-        .is_some_and(|first| first.is_ascii_uppercase())
-        && letters
-            .all(|letter| letter.is_ascii_uppercase() || letter.is_ascii_digit() || letter == '_')
-        && !tail.is_empty()
-        && tail.chars().all(|digit| digit.is_ascii_digit())
 }
 
 /// A Jira key is unique on its own; a bare number needs its repo.

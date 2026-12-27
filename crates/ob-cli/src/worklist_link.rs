@@ -1,8 +1,8 @@
 //! Writes a confirmed blocker to the tracker that holds both items, as that tracker's own dependency: a Jira "Blocks"
 //! link or a GitHub "blocked by" issue dependency.
 
-use crate::worklist::is_jira_key;
 use crate::worklist_board::Runner;
+use ob_ids::is_jira_key;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinkError {

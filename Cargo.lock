@@ -5088,7 +5088,6 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-proto",
  "pretty_assertions",
- "rkyv",
  "rstest",
  "serde",
  "serde_json",
@@ -5346,6 +5345,17 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "ob-daemon-proto"
+version = "0.1.0-dev"
+dependencies = [
+ "ob-proto",
+ "rstest",
+ "rustix",
+ "serde_json",
+ "sha1",
 ]
 
 [[package]]
@@ -5684,6 +5694,7 @@ dependencies = [
  "indexmap",
  "num-traits",
  "ob-fs",
+ "ob-proto",
  "ob-shellview",
  "ob-table",
  "predicates",
@@ -5702,10 +5713,9 @@ version = "0.1.0-dev"
 dependencies = [
  "ob-config",
  "ob-fs",
+ "ob-gh",
  "ob-history",
  "ob-ids",
- "ob-meter",
- "ob-spawn",
  "pretty_assertions",
  "rstest",
  "serde",
@@ -5747,6 +5757,8 @@ name = "ob-ids"
 version = "0.1.0-dev"
 dependencies = [
  "ob-testkit",
+ "pretty_assertions",
+ "rstest",
  "thiserror 2.0.21",
 ]
 
@@ -5800,7 +5812,7 @@ dependencies = [
  "ob-config",
  "ob-devshell",
  "ob-fs",
- "ob-meter",
+ "ob-gh",
  "ob-proc",
  "ob-proto",
  "ob-pty",
@@ -6289,6 +6301,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-history",
+ "ob-ids",
  "ob-inbox",
  "ob-mux",
  "ob-pane",
@@ -6632,6 +6645,7 @@ name = "ob-worklist"
 version = "0.1.0-dev"
 dependencies = [
  "jiff 1.1.1",
+ "ob-ids",
  "ob-proto",
  "ob-table",
  "ob-termtext",
@@ -6720,6 +6734,7 @@ dependencies = [
  "ob-checks",
  "ob-cli",
  "ob-config",
+ "ob-daemon-proto",
  "ob-diff",
  "ob-findings",
  "ob-finish",
@@ -6766,7 +6781,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha1",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
@@ -6782,6 +6796,7 @@ name = "obd-client"
 version = "0.1.0-dev"
 dependencies = [
  "ob-action",
+ "ob-daemon-proto",
  "ob-fs",
  "ob-spawn",
  "obd",

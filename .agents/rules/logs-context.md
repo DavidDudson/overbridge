@@ -24,5 +24,5 @@ paths:
 - Pin each write-side provider command line in `write_tests.rs` over a recording `Cli`.
 - Skip a completed step in `item close` on rerun; on a stopped step print `{ok:false,step,done,error,next}` and exit 1.
 - Find a gap item by its `[overbridge-gap-of: <id>]` marker before filing a new one.
-- Take the item id from a branch name only through `ob_ws::item_id_of`.
+- Take the item id from a branch name only through `ob_config::item_id_of` (`ob_ws` re-exports it).
 - Keep a 60 s limit on every provider process.

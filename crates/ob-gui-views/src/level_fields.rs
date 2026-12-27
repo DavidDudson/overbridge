@@ -81,7 +81,7 @@ mod tests {
 
         let call = level_mapping_call(&mapping_of(&texts));
 
-        assert_eq!(call.action, "level-mapping");
+        assert_eq!(call.action, ob_action::Action::LevelMapping);
         assert_eq!(
             call.args["mapping"],
             json!(r#"{"jira":{"epic":["Feature"]}}"#)

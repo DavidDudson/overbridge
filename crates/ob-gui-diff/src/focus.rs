@@ -281,7 +281,7 @@ fn near(
 
 #[cfg(test)]
 mod tests {
-    use ob_action::{HeldMark, Tier};
+    use ob_action::{FindingSeverity, HeldMark};
     use ob_diff::parse_diff;
     use ob_diffview::{Mode, Row};
     use ob_proto::gui::BlockNote;
@@ -578,7 +578,7 @@ mod tests {
             repo: String::new(),
             file: "Cargo.lock".to_owned(),
             line: 1,
-            severity: Tier::Nit,
+            severity: FindingSeverity::Nit,
             keep: true,
             stale: false,
             summary: "s".to_owned(),

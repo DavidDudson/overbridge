@@ -16,9 +16,8 @@ name = "ob_history_native"
 ob-ids = { path = "../ob-ids" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
-ob-meter = { path = "../ob-meter" }
-ob-spawn = { path = "../ob-spawn" }
 serde.workspace = true
 # float_roundtrip: parse a float to the exact bits JavaScript does, as ob-history does
 serde_json = { workspace = true, features = ["float_roundtrip"] }

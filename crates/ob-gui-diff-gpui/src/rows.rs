@@ -5,8 +5,8 @@ use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
 use ob_gui_api::Colour;
 use ob_gui_api::Token;
 use ob_gui_diff::{
-    DiffState, Findings, HeldMark, HunkIndex, Tier, finding_text, item_label, line_breaks, reasons,
-    risk_text, why_text,
+    DiffState, FindingSeverity, Findings, HeldMark, HunkIndex, finding_text, item_label,
+    line_breaks, reasons, risk_text, why_text,
 };
 use ob_proto::gui::ItemStatus;
 
@@ -28,7 +28,7 @@ pub enum Tone {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flag {
-    pub tier: Tier,
+    pub tier: FindingSeverity,
     pub keep: bool,
 }
 
@@ -53,9 +53,9 @@ impl Flag {
             return Token::InkMuted;
         }
         match self.tier {
-            Tier::ChangeRequested => Token::StatusFailed,
-            Tier::Nit => Token::StatusAttention,
-            Tier::Future => Token::InkBright,
+            FindingSeverity::ChangeRequested => Token::StatusFailed,
+            FindingSeverity::Nit => Token::StatusAttention,
+            FindingSeverity::Future | FindingSeverity::Unknown => Token::InkBright,
         }
     }
 }
@@ -759,8 +759,8 @@ mod tests {
             summary: "s".to_owned(),
         };
         let findings = Findings::new(vec![
-            held(2, Tier::ChangeRequested, true),
-            held(20, Tier::Nit, false),
+            held(2, FindingSeverity::ChangeRequested, true),
+            held(20, FindingSeverity::Nit, false),
         ]);
         let layout = Layout::build_noted(
             &files,
@@ -836,8 +836,8 @@ mod tests {
                 Some((1, 1)),
                 vec!["\u{25c6} L2 change: s", "\u{25c7} L20 nit: s"],
                 vec![
-                    (2, flag(Tier::ChangeRequested, true), false),
-                    (20, flag(Tier::Nit, false), false)
+                    (2, flag(FindingSeverity::ChangeRequested, true), false),
+                    (20, flag(FindingSeverity::Nit, false), false)
                 ]
             )
         );
@@ -846,10 +846,25 @@ mod tests {
     #[test]
     fn a_finding_takes_its_tier_colour_until_it_is_toggled_off() {
         let cases = [
-            (Tier::ChangeRequested, true, "\u{25c6}", Token::StatusFailed),
-            (Tier::Nit, true, "\u{25c6}", Token::StatusAttention),
-            (Tier::Future, true, "\u{25c6}", Token::InkBright),
-            (Tier::ChangeRequested, false, "\u{25c7}", Token::InkMuted),
+            (
+                FindingSeverity::ChangeRequested,
+                true,
+                "\u{25c6}",
+                Token::StatusFailed,
+            ),
+            (
+                FindingSeverity::Nit,
+                true,
+                "\u{25c6}",
+                Token::StatusAttention,
+            ),
+            (FindingSeverity::Future, true, "\u{25c6}", Token::InkBright),
+            (
+                FindingSeverity::ChangeRequested,
+                false,
+                "\u{25c7}",
+                Token::InkMuted,
+            ),
         ];
         for (tier, keep, glyph, token) in cases {
             let flag = Flag { tier, keep };

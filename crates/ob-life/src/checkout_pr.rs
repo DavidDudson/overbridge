@@ -1,10 +1,9 @@
 //! What `checkout` asks GitHub: which PR a selector names, the stack it sits in, and `gh stack`'s pull of every layer.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
-use ob_spawn::{Captured, capture};
+use ob_gh::{CliError, GhCall, GhOutput, GhProcess, GhRunner as _};
 use ob_stacks::{Layer, Stack};
 use serde_json::Value;
 
@@ -69,6 +68,21 @@ pub(crate) fn parse_pr_ref(reference: &str) -> Option<String> {
     is_pull.then(|| reference.to_owned())
 }
 
+/// What a failed run said: its stderr, else its stdout, else why it did not run.
+fn detail(fault: &CliError) -> String {
+    fault.exit().map_or_else(
+        || fault.to_string(),
+        |exit| {
+            let said = [&exit.stderr, &exit.stdout];
+
+            said.into_iter()
+                .find(|text| !text.is_empty())
+                .cloned()
+                .unwrap_or_default()
+        },
+    )
+}
+
 /// `gh` (and its `stack` extension) run in one worktree, with the `PATH` the command was given.
 pub(crate) struct Gh<'gh> {
     pub(crate) var: &'gh dyn Fn(&str) -> Option<String>,
@@ -76,34 +90,25 @@ pub(crate) struct Gh<'gh> {
 }
 
 impl Gh<'_> {
-    /// What `gh` printed, or none when it could not run.
-    pub(crate) fn run(&self, args: &[&str]) -> std::io::Result<Captured> {
-        let mut gh = Command::new("gh");
-        gh.args(args).current_dir(self.dir);
+    /// What `gh` printed.
+    pub(crate) fn run(&self, args: &[&str]) -> Result<GhOutput, CliError> {
+        let path = (self.var)("PATH");
+        let call = GhCall::new(args, GH_LIMIT)
+            .in_dir(self.dir)
+            .with_path(path.as_deref());
 
-        if let Some(path) = (self.var)("PATH") {
-            gh.env("PATH", path);
-        }
-
-        capture(&mut gh, GH_LIMIT).inspect(|done| {
-            ob_meter::gh::ran(args, (!done.success).then_some(done.stderr.as_str()));
-        })
+        GhProcess::default().run(&call)
     }
 
     /// `gh`'s trimmed stdout, or the failure.
     fn must(&self, args: &[&str]) -> Result<String, Failure> {
-        let failed =
-            |detail: &str| Failure::say(format!("`gh {}` failed:\n{detail}", args.join(" ")));
-
-        match self.run(args) {
-            Ok(done) if done.success => Ok(done.stdout),
-            Ok(done) => Err(failed(if done.stderr.is_empty() {
-                &done.stdout
-            } else {
-                &done.stderr
-            })),
-            Err(why) => Err(failed(&why.to_string())),
-        }
+        self.run(args).map(|out| out.stdout).map_err(|fault| {
+            Failure::say(format!(
+                "`gh {}` failed:\n{}",
+                args.join(" "),
+                detail(&fault)
+            ))
+        })
     }
 
     /// The PR `selector` names.
@@ -135,10 +140,7 @@ impl Gh<'_> {
 
     /// The number of the open PR for `branch`.
     pub(crate) fn pr_for_branch(&self, branch: &str) -> Option<u64> {
-        let done = self
-            .run(&["pr", "view", branch, "--json", "number"])
-            .ok()
-            .filter(|done| done.success)?;
+        let done = self.run(&["pr", "view", branch, "--json", "number"]).ok()?;
 
         serde_json::from_str::<Value>(&done.stdout)
             .ok()?
@@ -166,8 +168,7 @@ impl Gh<'_> {
                 "-f",
                 &query,
             ])
-            .ok()
-            .filter(|done| done.success)?;
+            .ok()?;
         let reply: Value = serde_json::from_str(&done.stdout).ok()?;
         let stack = reply
             .pointer("/data/repository/pullRequest/stack")
@@ -200,8 +201,7 @@ impl Gh<'_> {
 
     /// Whether the `gh stack` extension is installed.
     pub(crate) fn has_stack(&self) -> bool {
-        self.run(&["stack", "--version"])
-            .is_ok_and(|done| done.success)
+        self.run(&["stack", "--version"]).is_ok()
     }
 
     /// `gh stack init <branches>`: a local stack of one layer per branch, adopting those that exist.

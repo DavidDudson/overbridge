@@ -223,6 +223,74 @@ fn contained_in_pr_head_is_ancestry() -> io::Result<()> {
     Ok(())
 }
 
+/// A PR of one commit, squashed away: `main` moves on, and the PR head is that commit rebased onto it.
+#[test]
+fn only_a_commit_the_pr_head_and_main_lack_is_left_over() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.git(&["remote", "set-head", "origin", "main"])?;
+    fixture.git(&["checkout", "--quiet", "-b", "feat"])?;
+    fixture.write("b.txt", "two\n")?;
+    let old = fixture.commit("feature")?;
+    fixture.git(&["checkout", "--quiet", "main"])?;
+    fixture.write("c.txt", "three\n")?;
+    fixture.commit("main moves")?;
+    fixture.git(&["push", "--quiet", "origin", "main"])?;
+    fixture.git(&["checkout", "--quiet", "-b", "rebased"])?;
+    fixture.git(&["cherry-pick", &old])?;
+    let pr_head = fixture.sha()?;
+
+    for (name, backend) in backends() {
+        fixture.git(&["checkout", "--quiet", "--detach", &old])?;
+        assert!(
+            backend.contained_in_pr_head(fixture.wt(), &pr_head),
+            "{name} a pre-rebase copy adds nothing"
+        );
+        fixture.git(&["merge", "--quiet", "--no-ff", "-m", "merge main", "main"])?;
+        assert!(
+            backend.contained_in_pr_head(fixture.wt(), &pr_head),
+            "{name} a clean merge of main adds nothing"
+        );
+        fixture.write("d.txt", "four\n")?;
+        fixture.commit("after the merge")?;
+        assert!(
+            !backend.contained_in_pr_head(fixture.wt(), &pr_head),
+            "{name} new work is left over"
+        );
+        let names: Vec<String> = backend
+            .leftover_commits(fixture.wt(), &pr_head)
+            .into_iter()
+            .flatten()
+            .filter_map(|line| line.split_once(' ').map(|(_, subject)| subject.to_owned()))
+            .collect();
+        assert_eq!(names, vec!["after the merge".to_owned()], "{name}");
+    }
+
+    fixture.git(&["checkout", "--quiet", "--detach", "main"])?;
+    fixture.write("e.txt", "five\n")?;
+    let elsewhere = fixture.commit("only main has it")?;
+    fixture.git(&["push", "--quiet", "origin", "HEAD:main"])?;
+    fixture.git(&["revert", "--no-edit", &elsewhere])?;
+    fixture.git(&["push", "--quiet", "origin", "HEAD:main"])?;
+    fixture.git(&["cherry-pick", &elsewhere])?;
+    assert!(
+        !CliGit::default().contained_in_pr_head(fixture.wt(), &pr_head),
+        "work main took and reverted is not saved there"
+    );
+
+    fixture.git(&["checkout", "--quiet", "--detach", &old])?;
+    fixture.git(&["merge", "--quiet", "--no-ff", "--no-commit", "main"])?;
+    fixture.write("c.txt", "edited in the merge\n")?;
+    fixture.commit("evil merge")?;
+    assert!(
+        !CliGit::default()
+            .leftover_commits(fixture.wt(), &pr_head)
+            .is_some_and(|left| left.is_empty()),
+        "a merge with a hand-made change is work"
+    );
+
+    Ok(())
+}
+
 #[test]
 fn a_missing_worktree_gets_neutral_answers() {
     let gone = Path::new("/nonexistent/ob-git-test");
@@ -302,6 +370,42 @@ fn gix_answers_without_falling_back_to_the_cli() -> io::Result<()> {
         gix.merge_base(fixture.wt(), "HEAD", "origin/main")
             .is_some(),
         true
+    );
+
+    Ok(())
+}
+
+#[test]
+fn whitespace_counts_and_a_bare_clone_names_the_default_branch() -> io::Result<()> {
+    let fixture = Fixture::new()?;
+    fixture.git(&["checkout", "--quiet", "-b", "spaced"])?;
+    fixture.write("w.txt", "hello world\n")?;
+    let pr_head = fixture.commit("spaced")?;
+    fixture.git(&["checkout", "--quiet", "-b", "joined", "main"])?;
+    fixture.write("w.txt", "helloworld\n")?;
+    fixture.commit("joined")?;
+    assert!(
+        !CliGit::default().contained_in_pr_head(fixture.wt(), &pr_head),
+        "a patch that differs in whitespace is other work"
+    );
+
+    fixture.git(&["checkout", "--quiet", "main"])?;
+    fixture.write("m.txt", "main\n")?;
+    fixture.commit("only the default branch has it")?;
+    let dir = tempfile::tempdir()?;
+    let (bare, tree) = (dir.path().join("bare.git"), dir.path().join("tree"));
+    let (bare_arg, tree_arg) = (bare.to_string_lossy(), tree.to_string_lossy());
+    fixture.git(&["clone", "--quiet", "--bare", ".", &bare_arg])?;
+    git(&bare, &["update-ref", "refs/remotes/origin/main", "main"])?;
+    git(
+        &bare,
+        &["worktree", "add", "--quiet", "--detach", &tree_arg, "main"],
+    )?;
+
+    assert_eq!(
+        CliGit::default().leftover_commits(&tree, &pr_head),
+        Some(Vec::new()),
+        "without origin/HEAD the bare clone's HEAD names the default branch"
     );
 
     Ok(())

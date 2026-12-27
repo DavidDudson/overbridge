@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use ob_action::{DiffView, HeldMark, Tier};
+use ob_action::{DiffView, HeldMark};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
@@ -148,11 +148,7 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
             repo: review.slug.clone(),
             file: found.file.clone(),
             line: usize::try_from(found.line).unwrap_or(0),
-            severity: match found.severity {
-                FindingSeverity::ChangeRequested => Tier::ChangeRequested,
-                FindingSeverity::Nit => Tier::Nit,
-                FindingSeverity::Future | FindingSeverity::Unknown => Tier::Future,
-            },
+            severity: found.severity,
             keep: found.send && !replaced(found.id),
             stale: review.new_commits == Some(true),
             summary: found.summary.clone(),
@@ -162,7 +158,7 @@ fn findings_of(review: Option<&HeldReview>, sections: &[(String, u64, usize)]) -
         repo: review.slug.clone(),
         file: draft.file.clone(),
         line: usize::try_from(draft.line).unwrap_or(0),
-        severity: Tier::Nit,
+        severity: FindingSeverity::Nit,
         keep: true,
         stale: draft.stale || draft.left || review.new_commits == Some(true),
         summary: format!("Your comment: {}", draft.body),

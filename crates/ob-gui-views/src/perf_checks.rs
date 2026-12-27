@@ -1,3 +1,4 @@
+use ob_action::Action;
 use ob_gui_api::{Key, KeyOutcome, Token, key_name};
 use ob_proto::gui::check_queue::{CheckQueue, QueuedCheck};
 use ob_proto::gui::perf::{PerfChip, PerfMarks};
@@ -10,9 +11,6 @@ use crate::lines::{ViewLine, error_line};
 use crate::perf_narrow::{NO_MATCH, Narrow, PROBLEM};
 use crate::slot::Slot;
 use crate::table::{Cell, Column, Kind, Row, Table, TableState, Value};
-
-const CHECK_MOVE: &str = "check-move";
-const CHECK_KILL: &str = "check-kill";
 
 const COLUMNS: [Column; 6] = [
     Column {
@@ -249,7 +247,7 @@ impl PerfChecks {
         self.failed = result.err();
     }
 
-    fn post(&mut self, action: &'static str, args: &[(&str, &str)]) {
+    fn post(&mut self, action: Action, args: &[(&str, &str)]) {
         self.failed = None;
         self.call = Some(ActionCall {
             action,
@@ -279,7 +277,7 @@ impl PerfChecks {
         if !self.in_queue_order() {
             self.failed = Some("Clear filters and sort by Order to move a check".to_owned());
         } else if self.find(&id).is_some_and(|check| !check.running) {
-            self.post(CHECK_MOVE, &[("id", &id), ("to", to)]);
+            self.post(Action::CheckMove, &[("id", &id), ("to", to)]);
         }
     }
 
@@ -289,7 +287,7 @@ impl PerfChecks {
             match name.as_str() {
                 "y" => {
                     self.asking = None;
-                    self.post(CHECK_KILL, &[("id", &id)]);
+                    self.post(Action::CheckKill, &[("id", &id)]);
                 }
                 "n" | "escape" => self.asking = None,
                 _ => {}
@@ -365,7 +363,7 @@ mod tests {
         checks.key(&key);
     }
 
-    fn sent(checks: &mut PerfChecks) -> Option<(&'static str, Json)> {
+    fn sent(checks: &mut PerfChecks) -> Option<(Action, Json)> {
         checks
             .take_call()
             .map(|call| (call.action, Json::Object(call.args)))
@@ -403,7 +401,7 @@ mod tests {
 
         assert_eq!(
             sent(&mut checks),
-            Some(("check-move", json!({"id": WAITING, "to": to})))
+            Some((Action::CheckMove, json!({"id": WAITING, "to": to})))
         );
     }
 
@@ -417,11 +415,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::confirmed("y", Some(("check-kill", json!({"id": WAITING}))))]
+    #[case::confirmed("y", Some((Action::CheckKill, json!({"id": WAITING}))))]
     #[case::kept("n", None)]
     fn a_kill_is_sent_only_after_it_is_confirmed(
         #[case] answer: &str,
-        #[case] want: Option<(&'static str, Json)>,
+        #[case] want: Option<(Action, Json)>,
     ) {
         let mut checks = picked(WAITING);
         press(&mut checks, "d");

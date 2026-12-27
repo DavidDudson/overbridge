@@ -1,6 +1,7 @@
 use crate::HoldFace;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::armada::ArmadaHead;
 use crate::ci::{ClaimJobs, HeaderJob};
 use crate::history::History;
 use crate::steps::StepList;
@@ -197,6 +198,13 @@ pub enum Step {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row<'a> {
+    /// The line over the armadas, and over what is outside them.
+    Label(&'static str),
+    Armada {
+        head: &'a ArmadaHead,
+        open: bool,
+        selected: bool,
+    },
     Head {
         block: &'a str,
         open: bool,
@@ -214,6 +222,24 @@ pub enum Row<'a> {
 enum Stop {
     Card(String),
     Fold(String),
+    Armada(String),
+}
+
+/// What a card is listed under: its armada, else its block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section<'a> {
+    Armada(&'a ArmadaHead),
+    Block(&'a str),
+}
+
+impl Section<'_> {
+    /// The stop on its head.
+    fn head(self) -> Stop {
+        match self {
+            Self::Armada(head) => Stop::Armada(head.name.clone()),
+            Self::Block(block) => Stop::Fold(block.to_owned()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,6 +318,10 @@ pub struct ServerFacts {
 pub struct Workspaces {
     /// In list order; the cards of a block are adjacent.
     cards: Vec<Card>,
+    /// In list order; their members' cards lead `cards`, in the same order.
+    armadas: Vec<ArmadaHead>,
+    /// The armadas the user folded or unfolded; the rest are open until finished.
+    armada_folds: BTreeMap<String, bool>,
     open: BTreeSet<String>,
     /// While `grouped`: all blocks shown but these.
     folded: BTreeSet<String>,
@@ -313,6 +343,8 @@ impl Workspaces {
     pub fn new(cards: Vec<Card>) -> Self {
         let mut list = Self {
             cards,
+            armadas: Vec::new(),
+            armada_folds: BTreeMap::new(),
             open: BTreeSet::new(),
             folded: BTreeSet::new(),
             grouped: false,
@@ -362,6 +394,56 @@ impl Workspaces {
         } else {
             self.open.contains(block)
         }
+    }
+
+    fn armadas_listed(&self) -> &[ArmadaHead] {
+        match self.listing {
+            Listing::All | Listing::Own => &self.armadas,
+            Listing::Reviews | Listing::Nothing => &[],
+        }
+    }
+
+    #[must_use]
+    pub fn armadas(&self) -> &[ArmadaHead] {
+        self.armadas_listed()
+    }
+
+    fn armada_of(&self, card: &Card) -> Option<&ArmadaHead> {
+        self.armadas_listed()
+            .iter()
+            .find(|head| head.members.contains(&card.ws))
+    }
+
+    #[must_use]
+    pub fn in_armada(&self, card: &Card) -> bool {
+        self.armada_of(card).is_some()
+    }
+
+    fn section_of<'a>(&'a self, card: &'a Card) -> Option<Section<'a>> {
+        self.armada_of(card)
+            .map(Section::Armada)
+            .or_else(|| card.block.as_deref().map(Section::Block))
+    }
+
+    fn armada_open(&self, head: &ArmadaHead) -> bool {
+        self.armada_folds
+            .get(&head.name)
+            .copied()
+            .unwrap_or_else(|| !head.finished())
+    }
+
+    fn section_open(&self, section: Section<'_>) -> bool {
+        match section {
+            Section::Armada(head) => self.armada_open(head),
+            Section::Block(block) => self.is_open(block),
+        }
+    }
+
+    /// Its cards that show, in list order.
+    fn crew<'a>(&'a self, head: &'a ArmadaHead) -> impl Iterator<Item = &'a Card> {
+        self.cards
+            .iter()
+            .filter(|card| head.members.contains(&card.ws) && self.shows(card))
     }
 
     fn shows(&self, card: &Card) -> bool {
@@ -495,12 +577,56 @@ impl Workspaces {
         })
     }
 
+    fn card_row<'a>(&'a self, card: &'a Card) -> Row<'a> {
+        Row::Card {
+            card,
+            selected: matches!(&self.selected, Some(Stop::Card(ws)) if *ws == card.ws),
+        }
+    }
+
     #[must_use]
     pub fn rows(&self) -> Vec<Row<'_>> {
         let mut rows = Vec::with_capacity(self.cards.len());
-        let mut last: Option<&str> = None;
 
-        for card in self.cards.iter().filter(|card| self.shows(card)) {
+        self.push_armadas(&mut rows);
+        self.push_rest(&mut rows);
+        rows
+    }
+
+    fn push_armadas<'a>(&'a self, rows: &mut Vec<Row<'a>>) {
+        let heads = self.armadas_listed();
+
+        if !heads.is_empty() {
+            rows.push(Row::Label("Armadas"));
+        }
+        for head in heads {
+            let open = self.armada_open(head);
+
+            rows.push(Row::Armada {
+                head,
+                open,
+                selected: matches!(&self.selected, Some(Stop::Armada(name)) if *name == head.name),
+            });
+            if open {
+                rows.extend(self.crew(head).map(|card| self.card_row(card)));
+            }
+        }
+    }
+
+    /// The workspaces outside every armada, under their block heads.
+    fn push_rest<'a>(&'a self, rows: &mut Vec<Row<'a>>) {
+        let mut last: Option<&str> = None;
+        let mut rest = self
+            .cards
+            .iter()
+            .filter(|card| self.shows(card) && !self.in_armada(card))
+            .peekable();
+
+        if !self.armadas_listed().is_empty() && rest.peek().is_some() {
+            rows.push(Row::Label("Not in an armada"));
+        }
+
+        for card in rest {
             let block = card.block.as_deref();
             let open = block.is_none_or(|block| self.is_open(block));
 
@@ -515,14 +641,9 @@ impl Workspaces {
             last = block;
 
             if open {
-                rows.push(Row::Card {
-                    card,
-                    selected: matches!(&self.selected, Some(Stop::Card(ws)) if *ws == card.ws),
-                });
+                rows.push(self.card_row(card));
             }
         }
-
-        rows
     }
 
     /// None while a folded block's head is selected.
@@ -530,13 +651,13 @@ impl Workspaces {
     pub fn selected(&self) -> Option<&Card> {
         match &self.selected {
             Some(Stop::Card(ws)) => self.card(ws).filter(|card| self.listing.admits(card)),
-            Some(Stop::Fold(_)) | None => None,
+            Some(Stop::Fold(_) | Stop::Armada(_)) | None => None,
         }
     }
 
     #[must_use]
     pub const fn on_fold(&self) -> bool {
-        matches!(self.selected, Some(Stop::Fold(_)))
+        matches!(self.selected, Some(Stop::Fold(_) | Stop::Armada(_)))
     }
 
     #[must_use]
@@ -579,6 +700,14 @@ impl Workspaces {
         self.swap(at, cards);
     }
 
+    /// `replace`, with the armada heads the cards are listed under.
+    pub fn replace_listed(&mut self, cards: Vec<Card>, armadas: Vec<ArmadaHead>) {
+        let at = self.position(&self.stops()).unwrap_or(0);
+
+        self.armadas = armadas;
+        self.swap(at, cards);
+    }
+
     fn swap(&mut self, at: usize, cards: Vec<Card>) {
         let review = self.is_review_focused();
         self.cards = cards;
@@ -599,36 +728,86 @@ impl Workspaces {
     }
 
     /// Decorator groups start open; state blocks keep their folds. The selection is placed as in `replace`, counted over the heads the list had.
-    pub fn regroup(&mut self, cards: Vec<Card>, grouped: bool) {
+    pub fn regroup(&mut self, cards: Vec<Card>, armadas: Vec<ArmadaHead>, grouped: bool) {
         let at = self.position(&self.stops()).unwrap_or(0);
 
+        self.armadas = armadas;
         self.grouped = grouped;
         self.folded.clear();
         self.swap(at, cards);
     }
 
-    pub fn toggle_fold(&mut self) {
-        let block = match &self.selected {
-            Some(Stop::Fold(block)) => Some(block.clone()),
-            Some(Stop::Card(_)) | None => self.selected().and_then(|card| card.block.clone()),
-        };
-
-        if let Some(block) = block {
-            self.toggle_block(&block);
-        }
+    /// Why the armada item of this workspace is stalled.
+    #[must_use]
+    pub fn stall_of(&self, ws: &str) -> Option<&str> {
+        self.armadas
+            .iter()
+            .find_map(|head| head.stalls.get(ws))
+            .map(String::as_str)
     }
 
     /// A selection inside moves to the head, and from the head to the first card.
+    pub fn toggle_fold(&mut self) {
+        let head = match &self.selected {
+            Some(Stop::Card(_)) | None => self
+                .selected()
+                .and_then(|card| self.section_of(card))
+                .map(Section::head),
+            Some(stop) => Some(stop.clone()),
+        };
+
+        self.toggle_head(head);
+    }
+
+    fn toggle_head(&mut self, head: Option<Stop>) {
+        match head {
+            Some(Stop::Armada(name)) => self.toggle_armada(&name),
+            Some(Stop::Fold(block)) => self.toggle_block(&block),
+            Some(Stop::Card(_)) | None => {}
+        }
+    }
+
+    /// As `toggle_block`, for an armada's head.
+    pub fn toggle_armada(&mut self, name: &str) {
+        let at = self.position(&self.stops()).unwrap_or(0);
+        let found = self
+            .armadas
+            .iter()
+            .find(|head| head.name == name)
+            .map(|head| {
+                let first = self.crew(head).next().map(|card| card.ws.clone());
+
+                (!self.armada_open(head), first)
+            });
+        let Some((opening, first)) = found else {
+            return;
+        };
+
+        self.armada_folds.insert(name.to_owned(), opening);
+        if opening {
+            self.step_into(&Stop::Armada(name.to_owned()), first);
+        }
+        self.settle(at);
+    }
+
+    /// A selection on the head just opened moves to its first card.
+    fn step_into(&mut self, head: &Stop, first: Option<String>) {
+        if self.selected.as_ref() == Some(head)
+            && let Some(first) = first
+        {
+            self.selected = Some(Stop::Card(first));
+        }
+    }
+
     /// Selects the card itself, opening its section when folded.
     pub fn reveal(&mut self, name: &str) {
         let folded = self
             .card(name)
-            .and_then(|card| card.block.clone())
-            .filter(|block| !self.is_open(block));
+            .and_then(|card| self.section_of(card))
+            .filter(|section| !self.section_open(*section))
+            .map(Section::head);
 
-        if let Some(block) = folded {
-            self.toggle_block(&block);
-        }
+        self.toggle_head(folded);
         self.point_at(name);
     }
 
@@ -674,31 +853,48 @@ impl Workspaces {
     }
 
     fn first_of(&self, block: &str) -> Option<&Card> {
-        self.cards
-            .iter()
-            .find(|card| card.block.as_deref() == Some(block) && self.shows(card))
+        self.cards.iter().find(|card| {
+            card.block.as_deref() == Some(block) && self.shows(card) && !self.in_armada(card)
+        })
     }
 
     fn count(&self, block: &str) -> usize {
         self.cards
             .iter()
-            .filter(|card| card.block.as_deref() == Some(block) && self.shows(card))
+            .filter(|card| {
+                card.block.as_deref() == Some(block) && self.shows(card) && !self.in_armada(card)
+            })
             .count()
     }
 
     fn stop_for(&self, card: &Card) -> Stop {
-        match &card.block {
-            Some(block) if !self.is_open(block) => Stop::Fold(block.clone()),
+        match self.section_of(card) {
+            Some(Section::Armada(head)) if !self.armada_open(head) => {
+                Stop::Armada(head.name.clone())
+            }
+            Some(Section::Block(block)) if !self.is_open(block) => Stop::Fold(block.to_owned()),
             Some(_) | None => Stop::Card(card.ws.clone()),
         }
     }
 
     fn stops(&self) -> Vec<Stop> {
-        let mut stops: Vec<Stop> = self
-            .cards
-            .iter()
-            .filter(|card| self.shows(card))
-            .map(|card| self.stop_for(card))
+        // An armada with no card to show stops on its head, folded or not.
+        let armadas = self.armadas_listed().iter().flat_map(|head| {
+            let crew: Vec<Stop> = self.crew(head).map(|card| self.stop_for(card)).collect();
+
+            if crew.is_empty() {
+                vec![Stop::Armada(head.name.clone())]
+            } else {
+                crew
+            }
+        });
+        let mut stops: Vec<Stop> = armadas
+            .chain(
+                self.cards
+                    .iter()
+                    .filter(|card| self.shows(card) && !self.in_armada(card))
+                    .map(|card| self.stop_for(card)),
+            )
             .collect();
 
         stops.dedup();
@@ -842,8 +1038,8 @@ impl Workspaces {
 
         match &self.selected {
             Some(Stop::Card(ws)) => index(ws).unwrap_or(0),
-            Some(Stop::Fold(block)) => {
-                let inside = |card: &Card| card.block.as_ref() == Some(block);
+            Some(stop @ (Stop::Fold(_) | Stop::Armada(_))) => {
+                let inside = |card: &Card| self.stop_for(card) == *stop;
 
                 self.focus
                     .as_deref()
@@ -891,7 +1087,7 @@ impl Workspaces {
 mod tests {
     use pretty_assertions::assert_eq;
 
-    use super::{Activity, Card, Ci, Face, Listing, Row, Step, Workspaces};
+    use super::{Activity, ArmadaHead, Card, Ci, Face, Listing, Row, Step, Workspaces};
 
     fn card(ws: &str) -> Card {
         Card {
@@ -933,6 +1129,16 @@ mod tests {
         list.rows()
             .into_iter()
             .map(|row| match row {
+                Row::Label(label) => format!("<{label}>"),
+                Row::Armada {
+                    head,
+                    open,
+                    selected,
+                } => {
+                    let sign = if open { "+" } else { "" };
+
+                    format!("{}{{{sign}{}}}", mark(selected), head.name)
+                }
                 Row::Head {
                     block,
                     open,
@@ -957,6 +1163,72 @@ mod tests {
     }
 
     const MIXED: [(&str, &str); 4] = [("a", "you"), ("b", "on"), ("c", "on"), ("z", "rest")];
+
+    fn head(name: &str, members: &[&str], landed: usize, total: usize) -> ArmadaHead {
+        ArmadaHead {
+            name: name.to_owned(),
+            members: members.iter().map(|&ws| ws.to_owned()).collect(),
+            landed,
+            total,
+            ..ArmadaHead::default()
+        }
+    }
+
+    fn led() -> Workspaces {
+        let mut list = Workspaces::new(Vec::new());
+
+        list.replace_listed(
+            blocks(&[("a", "on"), ("b", "on"), ("z", "rest")]),
+            vec![head("x", &["a", "b"], 0, 3), head("done", &[], 2, 2)],
+        );
+        list.toggle_block("on");
+        list.toggle_block("rest");
+        list
+    }
+
+    #[test]
+    fn armadas_head_their_workspaces_above_the_blocks_and_finished_ones_start_folded() {
+        let mut list = led();
+        list.select(Step::First);
+
+        assert_eq!(
+            drawn(&list),
+            "<Armadas> {+x} *a b {done} <Not in an armada> [+rest 1] z"
+        );
+
+        list.toggle_fold();
+        assert_eq!(
+            drawn(&list),
+            "<Armadas> *{x} {done} <Not in an armada> [+rest 1] z"
+        );
+
+        list.select(Step::Next);
+        list.toggle_fold();
+        assert_eq!(
+            drawn(&list),
+            "<Armadas> {x} *{+done} <Not in an armada> [+rest 1] z"
+        );
+    }
+
+    #[test]
+    fn numbers_count_down_the_drawn_list_with_folded_armadas_in_it() {
+        let mut list = led();
+        list.toggle_armada("x");
+
+        assert_eq!(list.open_at(1), Some("b"));
+        assert_eq!(list.open_at(2), Some("z"));
+
+        list.reveal("a");
+        assert_eq!(list.selected().map(|card| card.ws.as_str()), Some("a"));
+    }
+
+    #[test]
+    fn reviews_list_no_armada_head() {
+        let mut list = led();
+        list.set_listing(Listing::Reviews);
+
+        assert_eq!(drawn(&list), "");
+    }
 
     #[test]
     fn only_the_open_block_shows_cards_and_selection_stops_on_folded_heads() {
@@ -1064,7 +1336,7 @@ mod tests {
         let mut list = Workspaces::new(blocks(&MIXED)).with_open("you");
 
         list.select(Step::Last);
-        list.regroup(blocks(&[("a", "core"), ("b", "web")]), true);
+        list.regroup(blocks(&[("a", "core"), ("b", "web")]), Vec::new(), true);
         assert_eq!(drawn(&list), "[+core 1] a [+web 1] *b");
 
         list.select(Step::First);
@@ -1073,7 +1345,7 @@ mod tests {
         list.toggle_fold();
         assert_eq!(drawn(&list), "*[core 1] [+web 1] b");
 
-        list.regroup(blocks(&MIXED), false);
+        list.regroup(blocks(&MIXED), Vec::new(), false);
         assert_eq!(drawn(&list), "[+you 1] *a [on 2] [rest 1]");
     }
 

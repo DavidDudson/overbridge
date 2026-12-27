@@ -197,6 +197,35 @@ fn loop_item_is_the_only_item_entry_point() -> Result<(), String> {
     Ok(())
 }
 
+fn spawns_gh(dir: &Path, hits: &mut Vec<PathBuf>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.is_dir() {
+            spawns_gh(&path, hits)?;
+        } else if fs::read_to_string(&path)
+            .is_ok_and(|text| text.contains(concat!("Command::new(", "\"gh\")")))
+        {
+            hits.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// `ob_gh::GhProcess` meters and time-limits each call; a spawn beside it does neither.
+#[test]
+fn only_ob_gh_spawns_gh() -> Result<(), String> {
+    let mut hits = Vec::new();
+    for entry in fs::read_dir(repo().join("crates")).map_err(|error| error.to_string())? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.file_name().is_some_and(|name| name != "ob-gh") {
+            spawns_gh(&path.join("src"), &mut hits)?;
+        }
+    }
+
+    assert_eq!(hits, Vec::<PathBuf>::new());
+    Ok(())
+}
+
 struct OnePath(&'static str);
 
 impl InputsDeps for OnePath {

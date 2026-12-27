@@ -2,7 +2,7 @@
 //! interval (`sweep_run.rs`).
 //!
 //! Stale top caches refresh through obd first (`POST /refresh/top/<ws>`), in-process only for what obd cannot take.
-//! Then it decides every workspace with `ob_sweep::sweep_merged`, marks those held by unsaved work, thaws those
+//! Then it lifts the icebox of merged `check-wait` workspaces, decides every workspace with `ob_sweep::sweep_merged`, marks those held by unsaved work, thaws those
 //! whose blocker merged and starts removing those that may go.
 
 use crate::journal;
@@ -16,7 +16,8 @@ use ob_git::Git;
 use ob_proto::state::{CleanupCause, CleanupRecord, State, WorkspaceBlocker};
 use ob_sweep::{
     AgentFacts, AgentSource, BlockerFacts, BlockerVerdict, PortError, Refresh, SweepFacts, Verdict,
-    blocker_verdict, merged_prompt, record_blocks, record_marks, stale_candidates, sweep_merged,
+    blocker_verdict, merged_check_waits, merged_prompt, record_blocks, record_marks,
+    stale_candidates, sweep_merged,
 };
 use ob_ws::{agent_detail, at_rest};
 use serde_json::{Map, Value, json};
@@ -336,6 +337,85 @@ fn apply_marks(
     }
 }
 
+/// Clear each named icebox in this pass's copy only, so the pass can remove the workspace, and return the marks as
+/// judged. The stored mark stays, so a removal that does not start leaves the workspace iceboxed.
+fn set_aside_check_waits(
+    state: &mut State,
+    workspaces: &Record,
+    merged: &[String],
+) -> BTreeMap<String, Value> {
+    for ws in merged {
+        if let Some(workspace) = state.workspaces.get_mut(ws) {
+            workspace.iceboxed = None;
+        }
+    }
+
+    merged
+        .iter()
+        .filter_map(|ws| Some((ws.clone(), workspaces.get(ws)?.get("iceboxed")?.clone())))
+        .collect()
+}
+
+/// Drop the removal of a set-aside workspace whose stored mark changed since it was judged.
+fn keep_changed_iceboxes(
+    ctx: &mut Ctx<'_>,
+    removals: &mut Vec<ob_sweep::Removal>,
+    set_aside: &BTreeMap<String, Value>,
+) {
+    if set_aside.is_empty() {
+        return;
+    }
+    let root = read_state_value(ctx).unwrap_or_else(|fault| {
+        log(ctx, &format!("sweep: {fault}"));
+        None
+    });
+    let stored = root.as_ref().and_then(|root| workspaces_of(root).ok());
+
+    removals.retain(|removal| {
+        set_aside.get(&removal.ws).is_none_or(|mark| {
+            stored.and_then(|all| all.get(&removal.ws)?.get("iceboxed")) == Some(mark)
+        })
+    });
+}
+
+/// Journal each iceboxed workspace whose removal started, and drop the removal mark of the others.
+fn settle_check_waits(
+    ctx: &mut Ctx<'_>,
+    set_aside: &BTreeMap<String, Value>,
+    started: &BTreeSet<String>,
+) {
+    let (removing, kept): (Vec<&String>, Vec<&String>) =
+        set_aside.keys().partition(|ws| started.contains(*ws));
+
+    for ws in removing {
+        let note = Note::done(
+            ("sweep", "thaw"),
+            "every PR merged while it waited on a check",
+        );
+        journal(ctx).note(&note.ws(ws));
+    }
+    if kept.is_empty() {
+        return;
+    }
+    let written = update_state(&ctx.env.meta(), |root| {
+        for ws in &kept {
+            if let Some(record) = root
+                .get_mut("workspaces")
+                .and_then(|all| all.get_mut(ws.as_str()))
+                .and_then(Value::as_object_mut)
+            {
+                record.shift_remove("markedForRemoval");
+            }
+        }
+
+        Ok(())
+    });
+
+    if let Err(fault) = written {
+        log(ctx, &format!("sweep: {fault}"));
+    }
+}
+
 /// Record that `ws`'s blocker went without merging, once.
 fn mark_gone(ctx: &mut Ctx<'_>, ws: &str, why: &str) {
     let at = ob_time::iso_text(ctx.now_ms);
@@ -467,9 +547,9 @@ fn remove_all(
     session: &dyn Session,
     removals: &[ob_sweep::Removal],
     world: &World<'_>,
-) -> usize {
+) -> BTreeSet<String> {
     let spawn = worker_spawner(ctx.env, own_command(ctx));
-    let mut started = 0_usize;
+    let mut started = BTreeSet::new();
 
     for removal in removals {
         let why = if removal.cause == CleanupCause::Cleanup {
@@ -491,7 +571,7 @@ fn remove_all(
 
         match begin_removal(ctx.env, &removal.ws, &begin, &io) {
             Ok(()) => {
-                started = started.saturating_add(1);
+                started.insert(removal.ws.clone());
                 let note = Note::done(("sweep", "remove"), why);
                 journal(ctx).note(&note.ws(&removal.ws));
                 log(ctx, &format!("removing {}: {why}", removal.ws));
@@ -549,7 +629,7 @@ pub(crate) fn run(
     let Some(root) = read_state_value(ctx)? else {
         return Ok(0);
     };
-    let state: State = serde_json::from_value(root.clone())
+    let mut state: State = serde_json::from_value(root.clone())
         .map_err(|fault| Failure::say(format!("state.json: {fault}")))?;
     let workspaces = workspaces_of(&root)?;
     let (env, now_ms) = (ctx.env, ctx.now_ms);
@@ -571,7 +651,9 @@ pub(crate) fn run(
         obd: ctx.obd,
         fresh: &fresh,
     };
-    let outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
+    let lifted = merged_check_waits(&state, now_ms, &alive, &world, &mut refresher);
+    let set_aside = set_aside_check_waits(&mut state, workspaces, &lifted);
+    let mut outcome = sweep_merged(&state, now_ms, &alive, &world, &mut refresher);
 
     for fault in &outcome.faults {
         log(ctx, fault);
@@ -580,8 +662,10 @@ pub(crate) fn run(
     resolve_blocked(ctx);
     apply_marks(ctx, &state, workspaces, &outcome);
     cancel_merged(ctx, &state, workspaces);
+    keep_changed_iceboxes(ctx, &mut outcome.removals, &set_aside);
     let started = remove_all(ctx, session, &outcome.removals, &world);
-    record_scan(ctx, &outcome, started);
+    settle_check_waits(ctx, &set_aside, &started);
+    record_scan(ctx, &outcome, started.len());
     log(ctx, &summary(&outcome));
 
     Ok(0)

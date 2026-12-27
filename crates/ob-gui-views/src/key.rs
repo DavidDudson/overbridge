@@ -59,6 +59,7 @@ impl PerfWindow {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ViewKey {
     Sidebar,
+    Armadas,
     Apps,
     AppsUsage,
     Components,
@@ -135,6 +136,7 @@ impl ViewKey {
 
         match (head, arg) {
             ("sidebar", None) => Some(Self::Sidebar),
+            ("armadas", None) => Some(Self::Armadas),
             ("apps", None) => Some(Self::Apps),
             ("apps-usage", None) => Some(Self::AppsUsage),
             ("components", None) => Some(Self::Components),
@@ -165,6 +167,7 @@ impl ViewKey {
     pub fn path(&self) -> String {
         match self {
             Self::Sidebar => "/view/sidebar".to_owned(),
+            Self::Armadas => "/view/armadas".to_owned(),
             Self::Apps => "/view/apps".to_owned(),
             Self::AppsUsage => "/view/apps-usage".to_owned(),
             Self::Components => "/view/components".to_owned(),
@@ -243,6 +246,7 @@ mod tests {
 
     #[rstest]
     #[case::sidebar(ViewKey::Sidebar, "/view/sidebar")]
+    #[case::armadas(ViewKey::Armadas, "/view/armadas")]
     #[case::apps(ViewKey::Apps, "/view/apps")]
     #[case::apps_usage(ViewKey::AppsUsage, "/view/apps-usage")]
     #[case::top(ViewKey::Top("w1".to_owned()), "/view/top/w1")]

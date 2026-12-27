@@ -3,12 +3,12 @@
 //! Its message goes to stderr; success exits 0, failure 1. A non-integer run id or a `gh` that cannot start is
 //! a plain failure message.
 
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_cli::Env;
 use ob_cli::worklist_board::js_trim;
 use ob_cli::worklist_values::Values;
+use ob_gh::{CliError, GhCall, GhProcess, GhRunner as _};
 use serde_json::Value;
 
 use crate::pr_automerge::{self, Candidate, GitCheckout};
@@ -55,55 +55,22 @@ pub(crate) struct GhProc<'cwd> {
 
 impl Gh for GhProc<'_> {
     fn run(&self, args: &[String]) -> Reply {
-        let failed = |code: i32, why: String| Reply {
+        let reply = |code: i32, stdout: &str, stderr: &str| Reply {
             code,
-            stdout: String::new(),
-            stderr: why,
+            stdout: js_trim(stdout).to_owned(),
+            stderr: js_trim(stderr).to_owned(),
         };
-        let Ok(mut child) = Command::new("gh")
-            .args(args)
-            .current_dir(self.cwd)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        else {
-            return failed(127, "gh could not start".to_owned());
-        };
-        let out = drain(child.stdout.take());
-        let err = drain(child.stderr.take());
-        let status = ob_spawn::wait_within(&mut child, self.limit);
-        let (stdout, stderr) = (
-            out.join().unwrap_or_default(),
-            err.join().unwrap_or_default(),
-        );
+        let call = GhCall::new(args, self.limit).in_dir(self.cwd);
 
-        status.map_or_else(
-            || failed(124, format!("gh timed out after {}s", self.limit.as_secs())),
-            |done| {
-                ob_meter::gh::ran(args, (!done.success()).then_some(stderr.as_str()));
-                Reply {
-                    code: done.code().unwrap_or(1),
-                    stdout,
-                    stderr,
-                }
-            },
-        )
-    }
-}
-
-/// A reader thread for one pipe: its text, trimmed.
-fn drain<Output: std::io::Read + Send + 'static>(
-    pipe: Option<Output>,
-) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-
-        if let Some(mut pipe) = pipe {
-            drop(pipe.read_to_end(&mut buf));
+        match GhProcess::default().run(&call) {
+            Ok(out) => reply(0, &out.stdout, &out.stderr),
+            Err(fault @ CliError::TimedOut(_)) => reply(124, "", &fault.to_string()),
+            Err(CliError::Spawn(_)) => reply(127, "", "gh could not start"),
+            Err(CliError::NoPullRequest(exit) | CliError::Failed(exit)) => {
+                reply(exit.code.unwrap_or(1), &exit.stdout, &exit.stderr)
+            }
         }
-        js_trim(&String::from_utf8_lossy(&buf)).to_owned()
-    })
+    }
 }
 
 const fn ok(reply: &Reply) -> bool {

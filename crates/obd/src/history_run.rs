@@ -11,7 +11,7 @@ use crate::analytics_run::AnalyticsHandle;
 use crate::handler::Reply;
 use crate::top_store::TopStore;
 
-pub const ROUTE: &str = "/history";
+pub use ob_daemon_proto::wire::HISTORY_ROUTE as ROUTE;
 pub(crate) const BODY_MAX: usize = 64 * 1024;
 
 /// Different requests read at once; each may hold its whole window in memory.

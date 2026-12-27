@@ -559,7 +559,7 @@ mod tests {
     #[test]
     fn a_failed_edit_counts_as_applied_only_once_the_proposal_is_gone() {
         let call = ActionCall {
-            action: "proposal-decide",
+            action: ob_action::Action::ProposalDecide,
             args: [("workspace", Value::from("ws1")), ("id", Value::from(3))]
                 .into_iter()
                 .map(|(name, value)| (name.to_owned(), value))
