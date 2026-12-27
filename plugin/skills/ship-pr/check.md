@@ -33,6 +33,6 @@ Before committing, hold the change against the item's ACs, the plan's test condi
 - `feat`: the docs change, the changelog entry and the demo.
 - Breaking (`!` or `BREAKING CHANGE:`): the entry and a migration guide.
 
-Write what is missing. With nothing a user can see, or nothing a user has to do, state the repo's opt-out line in the PR body instead (`TEMPLATE.md`).
+Write what is missing; what you cannot produce is unmet, in the pre-push report. The opt-out line is never for a change a user can see. With nothing a user can see, or nothing a user has to do, state the repo's opt-out line in the PR body instead (`TEMPLATE.md`).
 
 **Pre-push report.** Before the first push (step 6), list in the chat each untested and unmet item. Give each untested case with the test that now covers it, and each unmet item with what finishing it takes. With anything unmet, stop and ask the user; push only once it is done, or they say to ship anyway. The report goes in the chat only, never in the PR body, a PR comment or a review reply. Never write "gap" in it.

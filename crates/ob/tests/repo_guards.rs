@@ -334,6 +334,8 @@ fn run_script(
 #[case::feat_opted_out("feat: x", "**Not user-facing:** internal wire type\r\n", &[], 0)]
 #[case::opt_out_without_reason("feat: x", "Not user-facing:\n", &[], 1)]
 #[case::opt_out_commented_out("feat: x", "<!--\nNot user-facing: <reason>\n-->\n", &[], 1)]
+#[case::feat_poster_is_no_demo("feat: x", "", &[DOCS, "A\tchangelog/poster.md"], 1)]
+#[case::stray_comment_opener("feat: x", "a <!-- mention\nNot user-facing: y", &[], 0)]
 #[case::bang_without_entry("fix(cli)!: x", "Migration: no action needed", &[], 1)]
 #[case::footer_without_entry("fix: x", "BREAKING CHANGE: y", &[], 1)]
 #[case::entry_not_marked_breaking("fix!: x", "Migration: no action needed", &[PLAIN_ENTRY], 1)]
@@ -371,10 +373,14 @@ const GUIDED_ENTRY: &str = "A\tchangelog/guided.md";
 fn entry_site() -> Result<tempfile::TempDir, String> {
     let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let files = [
-        ("site/demos/a.toml", "video = \"a-1.mp4\"\n"),
+        (
+            "site/demos/a.toml",
+            "video = \"a-1.mp4\"\nposter = \"a-1.png\"\n",
+        ),
         ("site/content/docs/guides/a.md", ""),
         ("changelog/demo.md", "media = \"demos/a-1.mp4\"\n"),
         ("changelog/plain.md", "media = \"demos/gone.mp4\"\n"),
+        ("changelog/poster.md", "media = \"demos/a-1.png\"\n"),
         ("changelog/breaking.md", "breaking = true\n"),
         (
             "changelog/guided.md",

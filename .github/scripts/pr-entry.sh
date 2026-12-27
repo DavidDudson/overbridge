@@ -8,7 +8,7 @@ set -euo pipefail
 root=${ENTRY_ROOT:-.}
 title=${PR_TITLE:-}
 # commented-out lines of the PR template state nothing
-body=$(printf '%s\n' "${PR_BODY:-}" | tr -d '\r' | sed 's/<!--.*-->//g; /<!--/,/-->/d')
+body=$(printf '%s\n' "${PR_BODY:-}" | tr -d '\r' | sed 's/<!--.*-->//g; /^[[:space:]]*<!--/,/-->/d')
 
 says() { grep -qE "^[*[:space:]-]*$1" <<<"$body"; }
 
@@ -23,7 +23,7 @@ while IFS=$'\t' read -r status path || [ -n "$status" ]; do
     changelog/*.md)
       [ "$status" = A ] || continue
       media=$(sed -n 's/^media = "demos\/\(.*\)"$/\1/p' "$root/$path")
-      if [ -n "$media" ] && grep -qsF "\"$media\"" "$root"/site/demos/*.toml; then demo=true; fi
+      if [ -n "$media" ] && grep -qsxF "video = \"$media\"" "$root"/site/demos/*.toml; then demo=true; fi
       if grep -q '^breaking = true' "$root/$path"; then
         marked=true
         page=$(sed -n 's/^docs = "\(.*\)"$/\1/p' "$root/$path")
