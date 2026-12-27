@@ -24,16 +24,41 @@ fn history(ws: usize, now: u64) -> Result<String, std::fmt::Error> {
     let tools = ["Bash", "Read", "Edit", "Grep", "mcp__overbridge__status"];
     let mut call: u64 = 0;
     while text.len() < BYTES_EACH {
-        let at = now.saturating_sub(SPAN_MS).saturating_add(call.saturating_mul(20_000) % SPAN_MS);
-        let tool = tools.iter().cycle().nth(usize::try_from(call % 97).unwrap_or_default()).unwrap_or(&"Read");
-        let head = format!(r#""kind":"claude","session":"{session}","tool":"{tool}","id":"toolu_01{ws:04}{call:018}""#);
-        let shell = if *tool == "Bash" { r#","cls":"git","label":"git status","pattern":"git status","segs":2,"pipes":1"# } else { "" };
+        let at = now
+            .saturating_sub(SPAN_MS)
+            .saturating_add(call.saturating_mul(20_000) % SPAN_MS);
+        let tool = tools
+            .iter()
+            .cycle()
+            .nth(usize::try_from(call % 97).unwrap_or_default())
+            .unwrap_or(&"Read");
+        let head = format!(
+            r#""kind":"claude","session":"{session}","tool":"{tool}","id":"toolu_01{ws:04}{call:018}""#
+        );
+        let shell = if *tool == "Bash" {
+            r#","cls":"git","label":"git status","pattern":"git status","segs":2,"pipes":1"#
+        } else {
+            ""
+        };
         writeln!(text, r#"{{"at":{at},"event":"PreToolUse",{head}{shell}}}"#)?;
-        writeln!(text, r#"{{"at":{},"event":"PostToolUse",{head},"out":4142,"err":0,"lines":82}}"#, at.saturating_add(900))?;
+        writeln!(
+            text,
+            r#"{{"at":{},"event":"PostToolUse",{head},"out":4142,"err":0,"lines":82}}"#,
+            at.saturating_add(900)
+        )?;
         if call.is_multiple_of(25) {
-            writeln!(text, r#"{{"at":{at},"kind":"claude","event":"UserPromptSubmit","session":"{session}","chars":400}}"#)?;
-            writeln!(text, r#"{{"at":{at},"kind":"check","repo":"overbridge","command":"cargo test -p ob-history","cls":"test","queued_ms":10,"run_ms":4000,"exit":0}}"#)?;
-            writeln!(text, r#"{{"at":{at},"kind":"usage","usage":{{"input":10,"output":900,"cache_read":90000,"calls":1,"models":{{"claude-sonnet-5-6":1}},"last_context":90000,"peak_context":90000,"session":"{session}"}}}}"#)?;
+            writeln!(
+                text,
+                r#"{{"at":{at},"kind":"claude","event":"UserPromptSubmit","session":"{session}","chars":400}}"#
+            )?;
+            writeln!(
+                text,
+                r#"{{"at":{at},"kind":"check","repo":"overbridge","command":"cargo test -p ob-history","cls":"test","queued_ms":10,"run_ms":4000,"exit":0}}"#
+            )?;
+            writeln!(
+                text,
+                r#"{{"at":{at},"kind":"usage","usage":{{"input":10,"output":900,"cache_read":90000,"calls":1,"models":{{"claude-sonnet-5-6":1}},"last_context":90000,"peak_context":90000,"session":"{session}"}}}}"#
+            )?;
         }
         call = call.saturating_add(1);
     }
@@ -78,7 +103,10 @@ fn generate(meta: &Path, now: u64) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-#[expect(clippy::disallowed_methods, reason = "a bench waits for the allocator's decay, which no event reports")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a bench waits for the allocator's decay, which no event reports"
+)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let meta = std::env::temp_dir().join(format!("perf-mem-bench-{}", std::process::id()));
@@ -86,7 +114,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start = resident_mb()?;
     let parts = Parts::default();
     let clock = Instant::now();
-    let views = fold_perf_held(&meta, &Stamped(Files(&meta)), &parts, ob_task::counts_of, &|_| None).map_err(|why| why.0)?;
+    let views = fold_perf_held(
+        &meta,
+        &Stamped(Files(&meta)),
+        &parts,
+        ob_task::counts_of,
+        &|_| None,
+    )
+    .map_err(|why| why.0)?;
     let took = clock.elapsed();
     let bytes = views.len();
     drop(views);
@@ -99,8 +134,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::remove_dir_all(&meta)?;
     let mut out = std::io::stdout();
     writeln!(out, "record {} bytes inline", size_of::<Record>())?;
-    writeln!(out, "views {bytes} bytes, first rebuild {} ms", took.as_millis())?;
-    writeln!(out, "resident {start} MB before, {held} MB holding the parts")?;
+    writeln!(
+        out,
+        "views {bytes} bytes, first rebuild {} ms",
+        took.as_millis()
+    )?;
+    writeln!(
+        out,
+        "resident {start} MB before, {held} MB holding the parts"
+    )?;
     drop(parts);
     Ok(())
 }
