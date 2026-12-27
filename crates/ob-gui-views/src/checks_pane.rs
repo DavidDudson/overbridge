@@ -12,7 +12,7 @@ use ob_table::{
 
 use crate::call::{ActionCall, check_kill_call, check_move_call};
 use crate::checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
-use crate::checks_trends::graphs;
+use crate::checks_trends::{SplitBy, graphs, legend};
 use crate::fetch::Fetch;
 use crate::key::{ViewKey, plain};
 use crate::lines::step;
@@ -124,6 +124,7 @@ pub struct ChecksPane {
     call: Option<ActionCall>,
     read: bool,
     hovered: Hovered,
+    split: SplitBy,
 }
 
 impl Default for ChecksPane {
@@ -142,6 +143,7 @@ impl Default for ChecksPane {
             call: None,
             read: false,
             hovered: None,
+            split: SplitBy::default(),
         }
     }
 }
@@ -398,6 +400,7 @@ impl ChecksPane {
             "r" => self.read = true,
             "v" => self.next_view(),
             "w" => self.next_window(),
+            "b" => self.split = self.split.next(),
             "/" | "t" if !queue => self.filter_key(key),
             _ if queue => return self.queue_key(key),
             _ => return false,
@@ -422,6 +425,11 @@ impl ChecksPane {
         if tab != self.tab() {
             self.show(tab);
         }
+    }
+
+    pub fn pick_split(&mut self, at: usize) {
+        self.cancel();
+        self.split = SplitBy::ALL.get(at).copied().unwrap_or(self.split);
     }
 
     pub fn pick_window(&mut self, at: usize) {
@@ -560,7 +568,13 @@ impl ChecksPane {
                 .map_or_else(Vec::new, |model| tiles(model, &rows)),
             graphs: model
                 .and_then(|model| model.trends.as_ref())
-                .map(|found| graphs(found, self.hovered)),
+                .map(|found| graphs(found, self.split, self.hovered)),
+            split: model
+                .and_then(|model| model.trends.as_ref())
+                .and_then(|_| SplitBy::ALL.iter().position(|by| *by == self.split)),
+            legend: model
+                .and_then(|model| model.trends.as_ref())
+                .map_or_else(Vec::new, |found| legend(found, self.split, self.hovered)),
             columns: model.map_or_else(Vec::new, |model| {
                 model
                     .columns
