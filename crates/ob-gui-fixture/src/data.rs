@@ -362,7 +362,8 @@ fn groups(views: &mut Views) {
     // one card with a long title and a stack over two repos
     let mut all = rows(&views.sidebar, "workspaces");
     if let Some(card) = all.get_mut(2) {
-        set(card, "title", json!(LONG_TEXT));        set(
+        set(card, "title", json!(LONG_TEXT));
+        set(
             card,
             "repos",
             json!([
