@@ -7443,6 +7443,15 @@ impl Shell {
     /// list to expand.
     fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
         let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
+        let shell = cx.entity().downgrade();
+        // The rail goes with the screen, so nothing would tell it the pointer left.
+        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.controller.release();
+                shell.go_to(ws, window, cx);
+                shell.controller.reveal(ws);
+            });
+        });
         // The leader chord's prompt needs no glyph.
         let note = self
             .notice
@@ -7471,7 +7480,7 @@ impl Shell {
             .child(div().flex_1().min_h_0().w_full().child(rail::plates(
                 self.controller.workspaces(),
                 &self.theme,
-                &pointer.open,
+                &pick,
                 &pointer,
                 rail::Marks {
                     restore: self.controller.restore(),
@@ -9594,19 +9603,21 @@ mod tests {
             cx.run_until_parked();
             let count = cx.debug_bounds("rail-iceboxed").expect("a count");
 
+            shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
             cx.simulate_click(count.center(), gpui::Modifiers::default());
             cx.run_until_parked();
 
             shell.update(cx, |shell, _| {
-                (
-                    shown_ws(shell),
-                    shell.open_tab(),
-                    shell.controller.collapsed(),
-                )
+                let selected = shell.controller.workspaces().selected();
+                let selected = selected.map(|card| card.ws.clone());
+                let held = shell.controller.hover("ws1", false);
+                let collapsed = shell.controller.collapsed();
+                (shown_ws(shell), selected, held, shell.open_tab(), collapsed)
             })
         });
 
-        let fleet = (Some("ws2".to_owned()), None, false);
+        let ws2 = || Some("ws2".to_owned());
+        let fleet = (ws2(), ws2(), false, None, false);
         assert_eq!((still_held, opened), (false, [fleet.clone(), fleet]));
     }
 

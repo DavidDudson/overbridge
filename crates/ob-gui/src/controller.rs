@@ -261,7 +261,7 @@ impl Controller {
     }
 
     /// Every other screen that draws the list starts it collapsed, each time it is entered. The
-    /// Orchestrator draws its own strip, so it keeps Fleet's choice.
+    /// Orchestrator always draws the rail, so it keeps Fleet's choice.
     pub(crate) fn enter_screen(&mut self, screen: Screen) {
         if screen == self.screen {
             return;
@@ -326,7 +326,7 @@ impl Controller {
         self.awaiting_button
     }
 
-    /// The Orchestrator draws its strip in the sidebar's place, so a toggle there would only collapse Fleet unseen.
+    /// The Orchestrator draws the rail whatever the column, so a toggle there would only collapse Fleet unseen.
     pub(crate) fn toggle_sidebar(&mut self) {
         if matches!(self.screen, Screen::Orchestrator) {
             return;
@@ -518,6 +518,10 @@ impl Controller {
                     .filter(|_| keyboard && self.peek == Peek::OnCursor)
             })
             .map(|card| card.ws.as_str())
+    }
+
+    pub(crate) fn reveal(&mut self, ws: &str) {
+        self.workspaces.reveal(ws);
     }
 
     pub(crate) fn toggle_block(&mut self, block: &str) {
