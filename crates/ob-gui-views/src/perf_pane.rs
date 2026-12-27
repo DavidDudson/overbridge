@@ -10,8 +10,9 @@ use ob_proto::gui::perf::{MAX_ROWS, Perf, PerfChip, PerfMarks};
 use crate::fetch::Fetch;
 use crate::key::{PerfWindow, ViewKey};
 use crate::lines::{ViewLine, error_line};
+use crate::perf_cards::Cards;
 use crate::perf_checks::PerfChecks;
-use crate::perf_dashboard::{Dashboard, dashboard};
+use crate::perf_dashboard::{Dashboard, Opens, dashboard};
 use crate::perf_history::History;
 use crate::perf_machine::{self, Hovered, MachinePanel};
 use crate::perf_narrow::{
@@ -32,10 +33,18 @@ pub enum PerfView {
     #[default]
     Dashboard,
     Sessions,
+    Stages,
+    Cycles,
+    Prs,
     Usage,
+    Tokens,
+    Skills,
+    Reclaimed,
+    Idle,
     Machine,
     Procs,
     Checks,
+    QueueHours,
     CheckRuns,
     Commands,
     Calls,
@@ -60,12 +69,19 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
         &[
             row(PerfView::Dashboard, "Dashboard"),
             row(PerfView::Sessions, "Sessions"),
+            row(PerfView::Stages, "Lifecycle stages"),
+            row(PerfView::Cycles, "Cycle time"),
+            row(PerfView::Prs, "PRs"),
         ],
     ),
     (
         "Resources",
         &[
             row(PerfView::Usage, "Usage"),
+            row(PerfView::Tokens, "Tokens"),
+            row(PerfView::Skills, "Skills"),
+            row(PerfView::Reclaimed, "Reclaimed"),
+            row(PerfView::Idle, "Idle claims"),
             row(PerfView::Machine, "Machine"),
             row(PerfView::Procs, "Procs"),
         ],
@@ -74,6 +90,7 @@ pub const GROUPS: [(&str, &[ViewRow]); 3] = [
         "Failures and latency",
         &[
             row(PerfView::Checks, "Checks"),
+            row(PerfView::QueueHours, "Queue by hour"),
             row(PerfView::CheckRuns, "Check runs"),
             row(PerfView::Commands, "Commands"),
             row(PerfView::Calls, "Bash, REPL and tool calls"),
@@ -235,6 +252,18 @@ impl PerfPane {
         self.hovered = None;
     }
 
+    /// Shows a card's table, sorted by the card's measure, largest first.
+    pub fn open(&mut self, opens: Opens) {
+        self.show(opens.view);
+        if opens.view == PerfView::Sessions {
+            self.group_sessions(SessionsBy::Workspace);
+        }
+        let columns = self.columns();
+        if let Some(at) = columns.iter().position(|found| found.title == opens.column) {
+            self.state().sort_descending(at);
+        }
+    }
+
     pub fn set_window(&mut self, window: PerfWindow) {
         if self.window != window {
             self.stale();
@@ -383,6 +412,14 @@ impl PerfPane {
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns
+            | PerfView::Stages
+            | PerfView::Cycles
+            | PerfView::Prs
+            | PerfView::Tokens
+            | PerfView::Skills
+            | PerfView::Reclaimed
+            | PerfView::Idle
+            | PerfView::QueueHours
             | PerfView::Findings => 0,
         }
     }
@@ -443,6 +480,9 @@ impl PerfPane {
     }
 
     fn columns(&self) -> Vec<Column> {
+        if let Some(list) = Cards::of(self.view) {
+            return self.with_problem(list.columns());
+        }
         let columns: &[Column] = History::of(self.view).map_or_else(
             || match self.view {
                 PerfView::Sessions => self.by.columns(),
@@ -455,6 +495,14 @@ impl PerfPane {
                 | PerfView::Calls
                 | PerfView::Denials
                 | PerfView::Errors
+                | PerfView::Stages
+                | PerfView::Cycles
+                | PerfView::Prs
+                | PerfView::Tokens
+                | PerfView::Skills
+                | PerfView::Reclaimed
+                | PerfView::Idle
+                | PerfView::QueueHours
                 | PerfView::Findings => &COLUMNS,
                 PerfView::CheckRuns => &perf_runs::COLUMNS,
             },
@@ -499,6 +547,16 @@ impl PerfPane {
             return Some(Sheet {
                 columns: &perf_runs::COLUMNS,
                 rows: perf_runs::rows(self.runs.model()?, self.slow),
+            });
+        }
+        if let Some(list) = Cards::of(self.view) {
+            return Some(Sheet {
+                columns: list.columns(),
+                rows: list
+                    .rows(self.perf.model()?)
+                    .into_iter()
+                    .map(|row| (row, PerfMarks::default()))
+                    .collect(),
             });
         }
         if let Some(list) = History::of(self.view) {
@@ -563,7 +621,7 @@ impl PerfPane {
                     .dashboard()
                     .and_then(|found| found.sections.get(at).and_then(|section| section.opens))
                 {
-                    self.show(view);
+                    self.open(view);
                 }
             }
             _ => return false,
@@ -675,13 +733,20 @@ impl PerfPane {
             PerfView::Errors => perf.errors.len(),
             PerfView::Usage => perf.usage.len(),
             PerfView::Sessions if self.by == SessionsBy::Repo => perf.repos.len(),
-            PerfView::Sessions => perf.workspaces.len(),
+            PerfView::Sessions | PerfView::Tokens => perf.workspaces.len(),
             PerfView::Dashboard
             | PerfView::Machine
             | PerfView::Procs
             | PerfView::Checks
             | PerfView::CheckRuns
             | PerfView::Calls
+            | PerfView::Stages
+            | PerfView::Cycles
+            | PerfView::Prs
+            | PerfView::Skills
+            | PerfView::Reclaimed
+            | PerfView::Idle
+            | PerfView::QueueHours
             | PerfView::Findings => 0,
         };
 
@@ -692,8 +757,11 @@ impl PerfPane {
         if self.narrow.is_on() && self.sheet().is_some_and(|sheet| !sheet.rows.is_empty()) {
             return self.table()?.rows.is_empty().then_some(NO_MATCH);
         }
-        if let Some(list) = History::of(self.view) {
-            return self.table()?.rows.is_empty().then(|| list.empty());
+        let listed = History::of(self.view)
+            .map(History::empty)
+            .or_else(|| Cards::of(self.view).map(Cards::empty));
+        if let Some(empty) = listed {
+            return self.table()?.rows.is_empty().then_some(empty);
         }
         if self.view == PerfView::Usage {
             let none = self.perf.model()?.usage.is_empty() && errors.is_empty();
@@ -1004,7 +1072,7 @@ mod tests {
         let mut pane = PerfPane::default();
         let mut seen = Vec::new();
 
-        for _ in 0..13 {
+        for _ in 0..21 {
             seen.push(pane.view_shown().label());
             press(&mut pane, "v");
         }
@@ -1014,10 +1082,18 @@ mod tests {
             [
                 "Dashboard",
                 "Sessions",
+                "Lifecycle stages",
+                "Cycle time",
+                "PRs",
                 "Usage",
+                "Tokens",
+                "Skills",
+                "Reclaimed",
+                "Idle claims",
                 "Machine",
                 "Procs",
                 "Checks",
+                "Queue by hour",
                 "Check runs",
                 "Commands",
                 "Bash, REPL and tool calls",
@@ -1129,7 +1205,7 @@ mod tests {
 
         assert_eq!(
             (first, pane.view_shown(), pane.section()),
-            (PerfView::Sessions, PerfView::Dashboard, 1)
+            (PerfView::Sessions, PerfView::Tokens, 0)
         );
     }
 
@@ -1657,5 +1733,27 @@ mod tests {
             .collect();
 
         assert_eq!(paths, ["/view/checks/runs/7d"]);
+    }
+
+    #[test]
+    fn every_card_opens_its_table_sorted_by_its_measure_largest_first() {
+        const FULL: &str = include_str!("../../../proto/fixtures/gui/gui-perf.full.json");
+        let perf = serde_json::from_str(FULL).expect("json");
+
+        for section in dashboard(&perf).sections {
+            let opens = section.opens.expect("every card has a table");
+            let mut pane = PerfPane::default();
+
+            pane.open(opens);
+
+            let columns = pane.columns();
+            let sorted = pane
+                .tables
+                .get(&pane.slot())
+                .and_then(TableState::sort)
+                .map(|sort| (columns[sort.column].title, sort.descending));
+            assert_eq!(pane.view_shown(), opens.view, "{}", section.title);
+            assert_eq!(sorted, Some((opens.column, true)), "{}", section.title);
+        }
     }
 }
