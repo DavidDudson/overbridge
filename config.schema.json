@@ -7,7 +7,7 @@
   "properties": {
     "version": { "const": 1 },
     "max-workspaces": {
-      "description": "How many workspaces may be active at once: ran a check or were created in the last 30 minutes, and not exited or iceboxed. dynamic (default): learned per repo from this machine's last 7 days of checks (see `overbridge history --by capacity`), 8 until there is enough history. Above the ideal a start warns and armadas hold; above the max an agent's start asks for permission. A number sets both; off turns it off. Root-only. Builds without this key reject it: remove it before downgrading.",
+      "description": "How many workspaces may be active at once: Claude or a subagent working, a check queued or running, or just created or thawed; idle and stuck ones do not count. dynamic (default): learned per repo from this machine's last 7 days of checks (see `overbridge history --by capacity`), 8 until there is enough history. Above the ideal a start warns and armadas hold; above the max an agent's start asks for permission. A number sets both; off turns it off. Root-only. Builds without this key reject it: remove it before downgrading.",
       "anyOf": [{ "enum": ["dynamic", "off"] }, { "type": "integer", "minimum": 1 }]
     },
     "agent": {

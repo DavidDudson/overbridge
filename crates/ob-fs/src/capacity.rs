@@ -9,7 +9,7 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{Map, Value};
 
-use crate::liveness::{agent_state, agent_state_path};
+use crate::liveness::{agent_detail, agent_state_path};
 
 /// The limit while nothing is measured.
 const COLD_START: u64 = 8;
@@ -186,7 +186,11 @@ pub fn active(root: &Path, meta: &Path, now_ms: u64) -> BTreeSet<String> {
                     .any(|key| set(record, key))
             });
             // a background shell alone is not work, so no pid is probed
-            let busy = || agent_state(meta, ws, now, &|_| false).as_deref() == Some("busy");
+            let busy = || {
+                agent_detail(meta, ws, now, &|_| false).is_some_and(|agent| {
+                    agent.state == "busy" || (agent.agents > 0 && agent.state != "end")
+                })
+            };
             let checking = || queued.contains(*ws) && recorded(meta, ws).as_deref() != Some("end");
 
             !skipped && (checking() || busy() || starting(root, meta, ws, cutoff))
@@ -243,7 +247,7 @@ mod tests {
             &meta,
             "state.json",
             &json!({ "workspaces": {
-                "busy": {}, "delegating": {}, "queued": {}, "asking": {}, "done": {}, "stale": {},
+                "busy": {}, "delegating": {}, "fanned": {}, "queued": {}, "asking": {}, "done": {}, "stale": {},
                 "gone": {}, "iced": { "iceboxed": true }, "admin": { "admin": true },
                 "review": { "review": {} }, "thawed": {}, "opened": {}, "left": {}, "unused": {},
             }})
@@ -255,6 +259,9 @@ mod tests {
         agent("delegating", "done", now - 1_000);
         put(&meta, "agent/delegating.sub/a", "");
         age("agent/delegating.sub/a", now - 1_000);
+        agent("fanned", "waiting", now - 1_000);
+        put(&meta, "agent/fanned.sub/a", "");
+        age("agent/fanned.sub/a", now - 1_000);
         agent("queued", "done", now - 1_000);
         agent("asking", "waiting", now - 1_000);
         agent("done", "done", now - 1_000);
@@ -285,7 +292,7 @@ mod tests {
             active(dir.path(), &meta, now)
                 .into_iter()
                 .collect::<Vec<_>>(),
-            ["busy", "delegating", "opened", "queued", "thawed"]
+            ["busy", "delegating", "fanned", "opened", "queued", "thawed"]
         );
     }
 
