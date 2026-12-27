@@ -82,6 +82,7 @@ fn root_keys(name: &str) -> Vec<String> {
         ],
         "limits.json" | "reclaim.json" => vec!["sidebar".to_owned()],
         "main-ci.json" => vec!["sidebar".to_owned(), "repos".to_owned()],
+        "releases.json" => vec!["releases".to_owned()],
         _ => Vec::new(),
     }
 }

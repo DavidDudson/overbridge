@@ -42,13 +42,15 @@ pub enum Scenario {
     ArmadaFinished,
     /// The Audit screen, open.
     Audit,
+    /// The Changelog screen, open.
+    Changelog,
     /// `many`, with each diff's file text, for `just gui-bench`.
     Bench,
 }
 
 impl Scenario {
     /// In palette order.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Full,
         Self::Empty,
         Self::Many,
@@ -71,6 +73,7 @@ impl Scenario {
         Self::ArmadaBlocked,
         Self::ArmadaFinished,
         Self::Audit,
+        Self::Changelog,
         Self::Bench,
     ];
 
@@ -100,6 +103,7 @@ impl Scenario {
             Self::ArmadaBlocked => "armada-blocked",
             Self::ArmadaFinished => "armada-finished",
             Self::Audit => "audit",
+            Self::Changelog => "changelog",
             Self::Bench => "bench",
         }
     }
@@ -113,6 +117,7 @@ impl Scenario {
             (Self::ArmadaRunning, "@armada"),
             (Self::ArmadaBlocked, "@armada"),
             (Self::ArmadaFinished, "@armada"),
+            (Self::Changelog, "@changelog"),
         ]
         .into_iter()
         .find_map(|(scenario, tab)| (scenario == self).then_some(tab))
@@ -146,7 +151,7 @@ mod tests {
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             Scenario::names(),
-            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, audit, bench"
+            "full, empty, many, long, unicode, waiting, ci-failing, action-fails, errors, old-server, offline, groups, requests, vacant, restoring, headers, orchestrator, finished, armada-running, armada-blocked, armada-finished, audit, changelog, bench"
         );
     }
 }

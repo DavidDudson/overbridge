@@ -14,7 +14,7 @@ use gpui::{
     ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
     IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
     ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    UniformListScrollHandle, WeakEntity, Window, canvas, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -33,11 +33,11 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
-use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, start_call, std_duration, thaw_call,
+    ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
+    TopView, TurnsIntent, ViewLine, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -77,7 +77,7 @@ use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
 use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
-use crate::layout_file::{self, Saved};
+use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu;
@@ -118,7 +118,7 @@ use crate::title_bar::TitleBar;
 use crate::top_host::Click;
 use crate::top_host::TopHost;
 use crate::top_keys::{self, Pressed};
-use crate::top_state::{Drawer, TopState};
+use crate::top_state::{TopState, TurnsKeys};
 use crate::top_view;
 use crate::turns_host::TurnsHost;
 use crate::worker::{self, Event, Link, Settings, Signal, open_link};
@@ -151,10 +151,29 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+/// Records the parent's drawn height and draws again when it changed.
+fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
+    let height = Rc::clone(height);
+    canvas(
+        move |bounds, window, _| {
+            let now = f32::from(bounds.size.height);
+            if height.replace(now).to_bits() != now.to_bits() {
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full()
+}
 #[path = "armada_host.rs"]
 mod armada_host;
+#[path = "changelog_host.rs"]
+mod changelog_host;
 #[path = "header_host.rs"]
 mod header_host;
+#[path = "layout_switch.rs"]
+mod layout_switch;
 #[path = "more_host.rs"]
 mod more_host;
 #[path = "panel_host.rs"]
@@ -379,14 +398,12 @@ struct SplitDrag;
 
 /// What a drag of the right drawer's divider carries.
 struct RightDrag;
-struct LeftDrag;
 struct BottomDrag;
 
 /// Which edge a divider sits on, and how far in from it.
 #[derive(Debug, Clone, Copy)]
 enum Divider {
     Right(f32),
-    Left(f32),
     Bottom(f32),
 }
 
@@ -404,8 +421,6 @@ struct Drawers {
     idle: bool,
     /// Whether the open right drawer was too narrow to draw last frame.
     unseen: bool,
-    /// The turns.
-    left: Edge,
     /// The top pane.
     bottom: Edge,
     drag: Drag,
@@ -492,6 +507,7 @@ pub(crate) struct Shell {
     root: PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
+    changelog: changelog_host::State,
     work: WorkHost,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
@@ -537,7 +553,6 @@ fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
     let drawers = Drawers {
         right: saved.right,
         idle: false,
-        left: saved.left,
         bottom: saved.bottom,
         drag: Drag::Idle,
         unseen: false,
@@ -567,6 +582,9 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
+        let entries = ChangelogPane::new(changelog_host::notes());
+        let keep = launch.stub.is_none() && !cfg!(test);
+        let changelog = changelog_host::State::load(&root, keep, &entries);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = views_section(&launch.settings);
         terminals.configure(&section, launch.settings.sock.as_deref());
@@ -622,7 +640,8 @@ impl Shell {
             drawers,
             root,
             daemon,
-            tabs: Tabs::default(),
+            tabs: Tabs::default().with_changelog(entries),
+            changelog,
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
@@ -1006,6 +1025,12 @@ impl Shell {
 
     fn typing_side(&self, window: &Window, cx: &App) -> Side {
         let sides = self.diff_column.sides;
+        if let Some(side) = sides
+            .side_of(Content::Turns)
+            .filter(|_| self.turns_focused())
+        {
+            return side;
+        }
         if self.diff_workspace().is_some() {
             return sides
                 .side_of(Content::Diff)
@@ -1307,6 +1332,7 @@ impl Shell {
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
+                Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
                 Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
             }
@@ -1585,11 +1611,7 @@ impl Shell {
         self.top = Some(TopState {
             host,
             turns: TurnsHost::new(&ws),
-            drawer: if self.drawers.left.open {
-                Drawer::Open
-            } else {
-                Drawer::Shut
-            },
+            turns_keys: TurnsKeys::Free,
             scroll: ScrollHandle::new(),
             turns_scroll: ScrollHandle::new(),
             turns_shown: None,
@@ -1633,7 +1655,8 @@ impl Shell {
     fn turns_focused(&self) -> bool {
         self.top
             .as_ref()
-            .is_some_and(|top| top.drawer == Drawer::Focused)
+            .is_some_and(|top| top.turns_keys == TurnsKeys::Held)
+            && split_view::turns_drawn(self)
     }
 
     fn focus_turns(&mut self, focused: bool) {
@@ -1641,32 +1664,66 @@ impl Shell {
             self.diff_column.blur();
         }
         if let Some(top) = self.top.as_mut() {
-            top.drawer = top.drawer.with_focus(focused);
+            top.turns_keys = if focused {
+                TurnsKeys::Held
+            } else {
+                TurnsKeys::Free
+            };
         }
     }
 
-    fn toggle_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.top.is_none() {
-            return;
+    fn sides_with_turns(&self, sides: Sides, ws: &str) -> Sides {
+        if split_view::editor_runs(self, ws) {
+            sides.with_turns_beside_editor()
+        } else {
+            sides.with_turns()
         }
-        self.leave_orchestrator();
-        self.focus_top(false);
-        let Some(next) = self.top.as_ref().map(|top| top.drawer.toggled()) else {
+    }
+
+    /// Takes the keyboard to the turns, showing them first; from there it closes them.
+    fn toggle_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ws) = self.top.as_ref().map(|top| top.host.ws().to_owned()) else {
             return;
         };
-        let shut = next == Drawer::Shut;
-        if !shut {
-            self.focus_turns(true);
-        }
-        if let Some(top) = self.top.as_mut() {
-            top.drawer = next;
-        }
-        if shut {
-            self.focus_pane(window, cx);
+        self.leave_orchestrator();
+        self.focus_top(false);
+        if self.turns_focused() {
+            self.close_turns(window, cx);
         } else {
+            self.overlay = Overlay::None;
+            if let Some(sides) = split_view::split_sides(self) {
+                split_view::set_sides(self, self.sides_with_turns(sides, &ws), cx);
+                self.reveal_content(Content::Turns);
+            } else {
+                self.diff_column.close_full(&ws);
+            }
+            self.focus_turns(true);
             window.focus(&self.focus, cx);
         }
         cx.notify();
+    }
+
+    fn close_turns(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.focus_turns(false);
+        if let Some(sides) = split_view::split_sides(self) {
+            split_view::set_sides(self, sides.without_turns(), cx);
+        }
+        self.focus_pane(window, cx);
+    }
+
+    /// The diff takes the side beside the turns, so asking for one never hides them.
+    fn room_for_turn_diff(&mut self, cx: &Context<'_, Self>) {
+        let Some(sides) = split_view::split_sides(self) else {
+            return;
+        };
+        split_view::set_sides(self, sides.diff_beside_turns(), cx);
+        self.reveal_content(Content::Diff);
+    }
+
+    fn reveal_content(&mut self, content: Content) {
+        if let Some(side) = self.diff_column.sides.side_of(content) {
+            self.diff_column.reveal(side);
+        }
     }
 
     fn click_turns(&mut self, line: usize, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -1710,11 +1767,13 @@ impl Shell {
             TurnsIntent::Diff(target) => {
                 let file = (target.repo.as_str(), target.path.as_str());
                 self.focus_turns(false);
+                self.room_for_turn_diff(cx);
                 self.show_turn_diff(&target.ws, target.turn_at, Some(file), cx);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Turn { ws, turn_at } => {
                 self.focus_turns(false);
+                self.room_for_turn_diff(cx);
                 self.show_turn_diff(&ws, turn_at, None, cx);
                 window.focus(&self.focus, cx);
             }
@@ -1751,12 +1810,7 @@ impl Shell {
                     self.change_diff(&ws, window, cx, DiffPane::toggle_relaxed);
                 }
             }
-            TurnsIntent::Close => {
-                if let Some(top) = self.top.as_mut() {
-                    top.drawer = Drawer::Shut;
-                }
-                self.focus_pane(window, cx);
-            }
+            TurnsIntent::Close => self.close_turns(window, cx),
         }
     }
 
@@ -1876,6 +1930,9 @@ impl Shell {
             self.take_panel_keyboard();
             Self::run_job(self.requests.reader(), cx);
         } else {
+            if tab == Tab::Changelog {
+                changelog_host::open(self);
+            }
             self.read_tab(tab, cx);
         }
     }
@@ -2180,6 +2237,7 @@ impl Shell {
         }
         let changed = self.tabs.apply(key, body)
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
+        changelog_host::read(self, key);
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
@@ -2464,6 +2522,7 @@ impl Shell {
             Overlay::Tab(Tab::Finished) => Place::Finished,
             Overlay::Tab(Tab::Audit) => Place::Audit,
             Overlay::Tab(Tab::Armada) => Place::Armada,
+            Overlay::Tab(Tab::Changelog) => Place::Changelog,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -3202,6 +3261,7 @@ impl Shell {
                 false
             }
             Event::Stale(ViewKey::Automation(_)) => self.reread_open(Tab::Audit, cx),
+            Event::Stale(ViewKey::Releases) => self.reread_open(Tab::Changelog, cx),
             Event::Stale(ViewKey::Repos) => self.reread_open(Tab::Repos, cx),
             Event::Stale(ViewKey::Finished) => self.reread_open(Tab::Finished, cx),
             Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
@@ -3432,9 +3492,16 @@ impl Shell {
                 apps: self.running_apps,
                 limits,
                 errors: self.errors.newest().cloned().collect(),
+                unseen: changelog_host::unseen(self),
             },
             &self.theme,
         )
+        .on_changelog({
+            let shell = cx.entity().downgrade();
+            move |window, cx| {
+                let _gone = shell.update(cx, |shell, cx| changelog_host::toggle(shell, window, cx));
+            }
+        })
         .on_open({
             let shell = cx.entity().downgrade();
             move |screen, window, cx| {
@@ -3997,6 +4064,7 @@ impl Shell {
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
+            Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => return Some(self.repos_area(cx)),
             Overlay::Tab(tab) => self.tabs.lines(tab),
             Overlay::None | Overlay::Composer | Overlay::Requests | Overlay::Proposals => {
@@ -4308,8 +4376,10 @@ impl Shell {
         narrow: bool,
         cx: &Context<'_, Self>,
     ) -> Option<(Div, AnyElement)> {
+        let chosen = self.picked_layout();
         let pane = self.diffs.get(workspace)?;
-        pane.fit_mode(narrow);
+        pane.fit_mode(narrow, chosen);
+        let mode = pane.state().mode();
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
@@ -4369,20 +4439,30 @@ impl Shell {
                         })
                         .unwrap_or_default();
                 });
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let layout_switch =
+            layout_switch::control("diff-layout", mode, &self.theme, move |pick, window, cx| {
+                shell
+                    .update(cx, |shell, cx| shell.pick_in_diff(&name, pick, window, cx))
+                    .unwrap_or_default();
+            });
         let context = context.map(|label| self.context_button(workspace, label, cx));
         let height = header_height(self.placement(workspace));
         let header = div()
             .flex()
             .flex_row()
             .flex_wrap()
-            .overflow_hidden()
             .flex_none()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .h(px(f32::from(height)))
+            .min_h(px(f32::from(height)))
+            .relative()
+            .child(measure_height(&self.diff_column.header_px))
             .px(px(f32::from(space::S8)))
             .child(switch)
             .child(view_switch)
+            .child(layout_switch)
             .children(context)
             .children(hint.map(|hint| {
                 div()
@@ -4596,7 +4676,11 @@ impl Shell {
         let placement = self.placement(&workspace);
         let Some(sides) = split_view::split_sides(self).filter(|_| placement != Placement::Full)
         else {
-            let content = self.tab_content(&workspace, cx);
+            let content = if split_view::turns_drawn(self) {
+                self.turns_content(&workspace, cx)
+            } else {
+                self.tab_content(&workspace, cx)
+            };
             return Some(self.framed_pane(&workspace, None, content, cx));
         };
         if self.overlay.is_panel() {
@@ -4768,18 +4852,6 @@ impl Shell {
             }))
     }
 
-    fn left_handle(&self, width: f32, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        self.divider("left-handle", Divider::Left(width))
-            .on_drag(LeftDrag, |_, _, _, cx| cx.new(|_| Empty))
-            .on_click(cx.listener(|shell, click: &ClickEvent, _, cx| {
-                if click.click_count() == 2 {
-                    shell.drawers.left = shell.drawers.left.reset();
-                    shell.save_layout(cx);
-                    cx.notify();
-                }
-            }))
-    }
-
     fn bottom_handle(&self, height: f32, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         self.divider("bottom-handle", Divider::Bottom(height))
             .on_drag(BottomDrag, |_, _, _, cx| cx.new(|_| Empty))
@@ -4814,10 +4886,6 @@ impl Shell {
                 handle.top_0().bottom_0().right(px(width - half)).w(thick),
                 line.left(px(half - 1.0)).h_full().w(px(2.0)),
             ),
-            Divider::Left(width) => (
-                handle.top_0().bottom_0().left(px(width - half)).w(thick),
-                line.left(px(half - 1.0)).h_full().w(px(2.0)),
-            ),
             Divider::Bottom(height) => (
                 handle.left_0().right_0().bottom(px(height - half)).h(thick),
                 line.top(px(half - 1.0)).w_full().h(px(2.0)),
@@ -4825,7 +4893,7 @@ impl Shell {
         };
         let handle = match side {
             Divider::Bottom(_) => handle.cursor_row_resize(),
-            Divider::Right(_) | Divider::Left(_) => handle.cursor_col_resize(),
+            Divider::Right(_) => handle.cursor_col_resize(),
         };
 
         handle.children(dragging.then_some(line))
@@ -4869,6 +4937,17 @@ impl Shell {
         }
     }
 
+    /// Every diff pane is fitted to it from the next draw.
+    fn keep_layout(&mut self, mode: Mode, cx: &Context<'_, Self>) {
+        self.diff_column.diff_layout = Some(mode.into());
+        self.save_layout(cx);
+    }
+
+    /// The picked layout of the diffs; none while their width picks it.
+    fn picked_layout(&self) -> Option<Mode> {
+        self.diff_column.diff_layout.map(DiffLayout::mode)
+    }
+
     /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
     fn save_layout(&mut self, cx: &Context<'_, Self>) {
         if self.stub.is_some() {
@@ -4878,8 +4957,8 @@ impl Shell {
             split: self.diff_column.split,
             sides: self.diff_column.sides,
             right: self.drawers.right,
-            left: self.drawers.left,
             bottom: self.drawers.bottom,
+            diff: self.diff_column.diff_layout,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -4917,12 +4996,9 @@ impl Shell {
             Overlay::Review | Overlay::Composer | Overlay::Tab(_) => self.drawers.right.shows,
         };
         let right = self.drawers.right.showing(shows);
-        let left = self.top.as_ref().map_or(self.drawers.left, |top| {
-            self.drawers.left.opened(top.drawer != Drawer::Shut)
-        });
         let bottom = self.drawers.bottom.opened(self.context.fold == Fold::Open);
-        if (right, left, bottom) != (self.drawers.right, self.drawers.left, self.drawers.bottom) {
-            (self.drawers.right, self.drawers.left, self.drawers.bottom) = (right, left, bottom);
+        if (right, bottom) != (self.drawers.right, self.drawers.bottom) {
+            (self.drawers.right, self.drawers.bottom) = (right, bottom);
             self.save_layout(cx);
         }
     }
@@ -6049,10 +6125,9 @@ impl Shell {
         );
         self.sync_top_filter(window, cx);
         let sizes = self.fit_top(sizes);
-        let above = self.beside_pane(sizes, f32::from(viewport.width), f32::from(viewport.height));
+        let above = self.beside_pane(sizes, f32::from(viewport.height));
         self.track_drawers(cx);
-        let left = self.left_fit(sizes, f32::from(viewport.width)).beside();
-        self.fit_split(sizes, f32::from(viewport.width) - left, window, cx);
+        self.fit_split(sizes, f32::from(viewport.width), window, cx);
         self.load_column(cx);
         if let Some(workspace) = self.diff_on_screen()
             && let shown = if self.full_diff() == Some(workspace.as_str()) {
@@ -6072,7 +6147,10 @@ impl Shell {
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
-                    .saturating_sub(u32::from(header_height(shown)))
+                    .saturating_sub(
+                        u32::from(header_height(shown))
+                            .max(u32::from(px(self.diff_column.header_px.get()))),
+                    )
                     .saturating_sub(u32::from(px(above))),
             });
         }
@@ -6104,47 +6182,6 @@ impl Shell {
             area - f32::from(size::SPLIT_AGENT_MIN),
             !self.panel_left(),
         )
-    }
-
-    /// The turns, in what the right drawer leaves.
-    fn left_fit(&self, sizes: Layout, width: f32) -> Fit {
-        let drawer = self.top.as_ref().map_or(Drawer::Shut, |top| top.drawer);
-        if drawer == Drawer::Shut || self.right_fit(sizes, width) == Fit::Over {
-            return Fit::Hidden;
-        }
-        let (taken, keep) = self.left_room(sizes, width);
-        let area = width - sizes.sidebar - taken;
-
-        fit(
-            self.drawers
-                .left
-                .size
-                .unwrap_or_else(|| f32::from(size::LEFT_DRAWER)),
-            f32::from(size::LEFT_DRAWER_MIN),
-            area - f32::from(keep),
-            drawer == Drawer::Focused,
-        )
-    }
-
-    /// What the turns share the main area with: the right drawer's width, and what stays for
-    /// the pane and, while it is shown, the diff column.
-    fn left_room(&self, sizes: Layout, width: f32) -> (f32, u16) {
-        let taken = self.right_fit(sizes, width).beside();
-        let drawn = !self.overlay.is_panel()
-            && self.controller.workspaces().focused().is_some_and(|ws| {
-                self.diff_column.split.shows != Shows::Left
-                    && (self.diff_column.width() == Width::Narrow
-                        || self.diff_column.shown(ws, Width::Wide) == Placement::Column)
-            });
-        let column = sizes
-            .with_split(self.diff_column.split, width - taken)
-            .diff
-            .filter(|_| drawn);
-        let keep = column.map_or(size::SPLIT_AGENT_MIN, |_| {
-            size::SPLIT_AGENT_MIN + size::SPLIT_DIFF_MIN
-        });
-
-        (taken, keep)
     }
 
     /// The top pane, under the pane, leaving the terminal its rows.
@@ -6192,13 +6229,14 @@ impl Shell {
     }
 
     /// What lies above and below the pane, which the diff's height goes without.
-    fn beside_pane(&self, sizes: Layout, width: f32, height: f32) -> f32 {
+    fn beside_pane(&self, sizes: Layout, height: f32) -> f32 {
         if self.top.is_none() || self.full_diff().is_some() {
             return 0.0;
         }
-        let summary = match self.left_fit(sizes, width) {
-            Fit::Beside(_) | Fit::Over => 0.0,
-            Fit::Hidden => summary_height(),
+        let summary = if split_view::turns_drawn(self) {
+            0.0
+        } else {
+            summary_height()
         };
 
         f32::from(pr_header::height(&header_host::header(self)))
@@ -6576,22 +6614,16 @@ impl Shell {
         );
         let sizes = self.fit_top(sizes);
         let width = f32::from(viewport.width);
-        let left = self.left_fit(sizes, width);
-        let room = self.left_room(sizes, width);
         let bottom = self.bottom_fit(sizes, f32::from(viewport.height));
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
         let right = self.right_fit(sizes, width);
         self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
-        if [left, bottom, right].contains(&Fit::Over) {
+        if [bottom, right].contains(&Fit::Over) {
             self.terminals.show(Vec::new());
         }
         let prepared = self.top.as_mut().map(TopState::prepare);
-        let turns = self.turns_element(left, cx);
-        let (strip, column) = match left {
-            Fit::Beside(_) | Fit::Over => (None, turns),
-            Fit::Hidden => (turns, None),
-        };
+        let strip = self.turns_strip(cx);
         let top = self.panel_body(prepared.as_ref(), cx);
         let (top, pane) = match bottom {
             Fit::Beside(height) => (
@@ -6600,10 +6632,6 @@ impl Shell {
             ),
             Fit::Over => (None, top),
             Fit::Hidden => (None, pane),
-        };
-        let (column, pane) = match left {
-            Fit::Over => (None, column),
-            Fit::Beside(_) | Fit::Hidden => (column, pane),
         };
         let main = div()
             .id("bottom-drawer")
@@ -6630,24 +6658,6 @@ impl Shell {
                 Fit::Beside(height) => Some(self.bottom_handle(height, cx)),
                 Fit::Over | Fit::Hidden => None,
             });
-        let beside = div()
-            .id("left-drawer")
-            .relative()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .on_drag_move(
-                cx.listener(move |shell, moved: &DragMoveEvent<LeftDrag>, _, cx| {
-                    shell.drag_left(moved, room, cx);
-                }),
-            )
-            .children(column)
-            .child(main)
-            .children(match left {
-                Fit::Beside(width) => Some(self.left_handle(width, cx)),
-                Fit::Over | Fit::Hidden => None,
-            });
         div()
             .flex_1()
             .min_h_0()
@@ -6660,7 +6670,7 @@ impl Shell {
                 }
                 Column::List | Column::Rail => Some(self.list_column(sizes.sidebar, window, cx)),
             })
-            .child(beside)
+            .child(main)
     }
 
     fn drag_bottom(
@@ -6684,69 +6694,64 @@ impl Shell {
         cx.notify();
     }
 
-    fn drag_left(
-        &mut self,
-        moved: &DragMoveEvent<LeftDrag>,
-        (taken, keep): (f32, u16),
-        cx: &mut Context<'_, Self>,
-    ) {
-        let width = f32::from(moved.event.position.x) - f32::from(moved.bounds.left());
-        self.drawers.left = self.drawers.left.dragged(
-            width,
-            size::LEFT_DRAWER_MIN,
-            f32::from(moved.bounds.size.width) - taken,
-            keep,
-        );
-        self.drawers.drag = Drag::Held;
-        cx.notify();
+    /// The summary row above the pane, while no side shows the turns.
+    fn turns_strip(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let top = self
+            .top
+            .as_ref()
+            .filter(|_| !split_view::turns_drawn(self))?;
+        let summary_hover = paint(&self.theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
+        let strip = turns_summary(&self.theme, &top.turns.summary(false))
+            .relative()
+            .w_full()
+            .flex_none()
+            .border_b_1()
+            .border_color(rgb(self.theme.color(edge_of(false)).hex()))
+            .child(
+                div()
+                    .id("turns-summary")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(summary_height()))
+                    .cursor_pointer()
+                    // It lies over the summary's text, so its fill lets that show through.
+                    .hover(move |style| style.bg(summary_hover))
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
+            );
+
+        Some(strip.into_any_element())
     }
 
-    /// The turns: the whole drawer when open, else its summary row.
-    fn turns_element(&mut self, fitted: Fit, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let edge = edge_of(self.turns_focused());
-        let open = fitted != Fit::Hidden;
-        let top = self.top.as_mut()?;
-        let summary = top.turns.summary(open);
-        let rows = open.then(|| top.turns.lines());
-        top.follow_turn(
-            rows.as_ref()
-                .and_then(|rows| rows.iter().position(|row| row.selected)),
-        );
-        let parts = DrawerParts {
-            summary,
-            rows,
-            scroll: top.turns_scroll.clone(),
+    /// The summary row and every turn, for whichever pane shows them.
+    fn turns_content(&mut self, ws: &str, cx: &Context<'_, Self>) -> AnyElement {
+        let Some(top) = self.top.as_mut().filter(|top| top.host.ws() == ws) else {
+            return self.unavailable("No turns here");
         };
+        let summary = top.turns.summary(true);
+        let rows = top.turns.lines();
+        let cursor = rows.iter().position(|row| row.selected);
+        top.follow_turn(cursor);
         let shell = cx.entity().downgrade();
         let theme = &self.theme;
-        let cursor = parts
-            .rows
-            .as_deref()
-            .and_then(|rows| rows.iter().position(|row| row.selected));
         let row = move |index: usize, line: Div| {
             let line = line.clickable_unless(cursor == Some(index), theme);
             turn_row(shell.clone(), index, line)
         };
-        let summary_hover = paint(theme, Some(Token::Hull)).opacity(SUMMARY_HOVER_OPACITY);
-        let drawer = turns_drawer(&self.theme, &parts, edge, &row).child(
-            div()
-                .id("turns-summary")
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(px(summary_height()))
-                .cursor_pointer()
-                // It lies over the summary's text, so its fill lets that show through.
-                .hover(move |style| style.bg(summary_hover))
-                .on_click(cx.listener(|this, _, window, cx| this.toggle_turns(window, cx))),
-        );
 
-        Some(match fitted {
-            Fit::Beside(width) => drawer.w(px(width)).h_full().flex_none().into_any_element(),
-            Fit::Over => drawer.size_full().into_any_element(),
-            Fit::Hidden => drawer.w_full().flex_none().into_any_element(),
-        })
+        turns_summary(theme, &summary)
+            .size_full()
+            .child(
+                div().flex_1().min_h_0().flex().flex_col().child(
+                    lines_view::grid(&rows, theme, &row)
+                        .h_full()
+                        .id("turns-rows")
+                        .overflow_y_scroll()
+                        .track_scroll(&top.turns_scroll),
+                ),
+            )
+            .into_any_element()
     }
 
     /// Drawn panes hand over their failures as they are built, so this comes after them.
@@ -6830,6 +6835,8 @@ struct PaneScrolls {
     checks: UniformListScrollHandle,
     finished: ScrollHandle,
     audit: ScrollHandle,
+    changelog_news: ScrollHandle,
+    changelog_technical: ScrollHandle,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -7054,44 +7061,16 @@ fn turn_row(shell: WeakEntity<Shell>, index: usize, line: Div) -> AnyElement {
         .into_any_element()
 }
 
-struct DrawerParts {
-    summary: ViewLine,
-    rows: Option<Vec<ViewLine>>,
-    scroll: ScrollHandle,
-}
-
-fn turns_drawer(
-    theme: &Theme,
-    parts: &DrawerParts,
-    edge: Token,
-    row: &dyn Fn(usize, Div) -> AnyElement,
-) -> Div {
-    let frame = div()
-        .relative()
+fn turns_summary(theme: &Theme, summary: &ViewLine) -> Div {
+    div()
         .flex()
         .flex_col()
         .overflow_hidden()
-        .border_color(rgb(theme.color(edge).hex()));
-    let frame = match parts.rows {
-        Some(_) => frame.border_r_1(),
-        None => frame.border_b_1(),
-    };
-
-    frame
         .child(lines_view::grid(
-            std::slice::from_ref(&parts.summary),
+            std::slice::from_ref(summary),
             theme,
             &|_, line| line.into_any_element(),
         ))
-        .children(parts.rows.as_deref().map(|rows| {
-            div().flex_1().min_h_0().flex().flex_col().child(
-                lines_view::grid(rows, theme, row)
-                    .h_full()
-                    .id("turns-rows")
-                    .overflow_y_scroll()
-                    .track_scroll(&parts.scroll),
-            )
-        }))
 }
 
 fn on_first_frame(options: Options, started: Instant, cx: &App) {

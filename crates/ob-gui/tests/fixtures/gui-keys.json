@@ -50,7 +50,7 @@
       ["Alt-1", "Workspace by number, 1 to 9"],
       ["Alt-X", "Close tab"],
       ["Alt-T", "Top pane"],
-      ["Alt-N", "Turns drawer"],
+      ["Alt-N", "Turns"],
       ["Alt-Escape", "Back to the list"],
       ["Alt-S", "Agent or shell"],
       ["Alt-D", "Diff"],
@@ -281,6 +281,14 @@
     ]
   },
   {
+    "title": "Changelog",
+    "rows": [
+      ["left", "Show what's new"],
+      ["right", "Show the release notes"],
+      ["q", "Close"]
+    ]
+  },
+  {
     "title": "Top pane",
     "rows": [
       ["j down", "Move down"],
@@ -296,7 +304,7 @@
     ]
   },
   {
-    "title": "Turns drawer",
+    "title": "Turns",
     "rows": [
       ["j down", "Move down"],
       ["k up", "Move up"],

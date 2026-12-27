@@ -251,6 +251,18 @@ fn switches(theme: &Theme) -> Vec<AnyElement> {
 
 fn segmented_controls(theme: &Theme) -> Vec<AnyElement> {
     vec![
+        SegmentedControl::icons(
+            "gallery-segments-icons",
+            [
+                (Lucide::Rows2, "Unified"),
+                (Lucide::Columns2, "Side by side"),
+                (Lucide::WholeWord, "Word diff"),
+            ],
+            0,
+            theme,
+        )
+        .in_bar()
+        .into_any_element(),
         SegmentedControl::new("gallery-segments", ["Unified", "Side by side"], 0, theme)
             .on_select(|_, _, _| {})
             .into_any_element(),
@@ -698,6 +710,7 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
         .into(),
         apps,
         errors: Vec::new(),
+        unseen: false,
         limits: ["5h", "7d"]
             .into_iter()
             .zip(percents)
@@ -768,6 +781,7 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
                     mains: Vec::new(),
                     apps: None,
                     errors: Vec::new(),
+                    unseen: false,
                     limits: Vec::new(),
                 },
                 theme,

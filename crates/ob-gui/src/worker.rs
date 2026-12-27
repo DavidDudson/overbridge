@@ -261,6 +261,7 @@ impl Worker {
                     && self.stale(ViewKey::Finished)
                     && self.stale(ViewKey::Repos)
                     && self.stale(ViewKey::Automation(String::new()))
+                    && self.stale(ViewKey::Releases)
                     && self.read_all()
                     && self.checks_stale(true)
                     && self.checks_stale(false)
@@ -277,6 +278,7 @@ impl Worker {
                             | ViewKey::Finished
                             | ViewKey::Repos
                             | ViewKey::Automation(_)
+                            | ViewKey::Releases
                             | ViewKey::FinishedSummary(_)
                     )
                 ) =>

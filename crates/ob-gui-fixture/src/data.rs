@@ -57,6 +57,7 @@ const INBOX: &str = include_str!("../../../proto/fixtures/gui/gui-inbox.full.jso
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
 const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
 const AUTOMATION: &str = include_str!("../../../proto/fixtures/gui/gui-automation.full.json");
+const RELEASES: &str = include_str!("../../../proto/fixtures/gui/gui-releases.full.json");
 const FINISHED_SUMMARY: &str =
     include_str!("../../../proto/fixtures/gui/gui-finished-summary.full.json");
 const PROCS: &str = r#"{"at":1,"groups":[{"name":"ws1","kind":"workspace","urgent":false,"procs":3,"cpuPct":15,"rssKb":3250586,"roots":[{"pid":4100,"comm":"claude","label":"claude","cpuPct":6,"rssKb":620000,"elapsedSeconds":11040,"children":[{"pid":4188,"comm":"cargo","label":"cargo test -p audit","cpuPct":8.4,"rssKb":2630586,"elapsedSeconds":64,"children":[]}]}],"series":[{"cpuPct":6,"rssKb":2100000},{"cpuPct":42,"rssKb":2500000},{"cpuPct":30,"rssKb":3100000},{"cpuPct":61,"rssKb":3400000},{"cpuPct":15,"rssKb":3250586}],"subagents":[{"id":"a1","kind":"explore"},{"id":"a2","kind":"review"}]}]}"#;
@@ -105,6 +106,7 @@ struct Views {
     procs: Value,
     finished: Value,
     automation: Value,
+    releases: Value,
     repos: Value,
 }
 
@@ -130,6 +132,7 @@ fn full() -> Views {
         procs: load(PROCS),
         finished: load(FINISHED),
         automation: load(AUTOMATION),
+        releases: load(RELEASES),
         repos: load(REPOS),
     }
 }
@@ -147,6 +150,7 @@ fn empty() -> Views {
         apps_usage: json!({ "rows": [] }),
         finished: json!({ "rows": [] }),
         automation: json!({ "rows": [], "workspaces": [], "actions": [] }),
+        releases: json!({ "releases": [] }),
         repos: json!({ "repos": [] }),
         ..full()
     }
@@ -531,6 +535,7 @@ fn serve(views: &Views) -> Table {
     for path in ["/view/automation", "/view/automation/24h~~~~"] {
         put(path.to_owned(), &views.automation);
     }
+    put("/view/releases".to_owned(), &views.releases);
     put("/view/finished".to_owned(), &views.finished);
     put("/view/repos".to_owned(), &views.repos);
     for row in rows(&views.finished, "rows") {
@@ -644,6 +649,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/pr-diff",
         "/view/pr-threads",
         "/view/stats",
+        "/view/releases",
         "/view/finished",
         "/view/automation",
         "/view/automation/24h~~~~",
@@ -681,7 +687,7 @@ fn failing(status: u16, message: &str) -> Table {
 pub(crate) fn table(scenario: Scenario) -> Table {
     let mut views = full();
     match scenario {
-        Scenario::Full | Scenario::Finished | Scenario::Audit => {}
+        Scenario::Full | Scenario::Finished | Scenario::Audit | Scenario::Changelog => {}
         Scenario::Bench => {
             many(&mut views);
             let mut served = serve(&views);
@@ -841,6 +847,7 @@ mod tests {
                 "/view/proposals",
                 "/view/prs/prs",
                 "/view/prs/reviews",
+                "/view/releases",
                 "/view/repos",
                 "/view/requests",
                 "/view/review",
@@ -937,8 +944,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 32]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 32]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 33]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 33]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

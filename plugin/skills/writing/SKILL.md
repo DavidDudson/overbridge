@@ -5,7 +5,7 @@ description: 'Write or tighten prose: tickets, spikes, design pages, PR text, co
 
 # Writing
 
-Say the same thing in fewer words. Apply these while drafting, not as a second pass.
+Say the same thing plainly, with nothing extra. A longer literal sentence beats a short packed one. Apply these while drafting, not as a second pass.
 
 ## Every text
 

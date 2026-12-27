@@ -18,12 +18,14 @@ mod figure;
 mod hide;
 mod item_status;
 pub mod perf;
+mod releases;
 mod severity;
 
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
+pub use releases::{Release, Releases};
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {
