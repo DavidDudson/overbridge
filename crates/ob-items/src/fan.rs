@@ -4,7 +4,7 @@ use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{panic, thread};
 
-/// The server shares the machine with agents and builds, so never every core.
+/// Caps one call's threads: the server shares the machine with agents and builds.
 const WIDTH: usize = 8;
 
 /// `work` of each index below `count`, in index order, on at most `WIDTH` threads.
