@@ -4940,8 +4940,8 @@ impl Shell {
         }
     }
 
-    /// A stub window never writes the real layout.
-    fn save_layout(&self, cx: &Context<'_, Self>) {
+    /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
+    fn save_layout(&mut self, cx: &Context<'_, Self>) {
         if self.stub.is_some() {
             return;
         }
@@ -4950,9 +4950,13 @@ impl Shell {
             sides: self.diff_column.sides,
         };
         let root = self.root.clone();
-        cx.background_executor()
-            .spawn(async move { layout_file::save(&root, saved) })
-            .detach();
+        let previous = self.diff_column.saving.take();
+        self.diff_column.saving = Some(cx.background_executor().spawn(async move {
+            if let Some(previous) = previous {
+                previous.await;
+            }
+            layout_file::save(&root, saved);
+        }));
     }
 
     fn unavailable(&self, what: &'static str) -> AnyElement {

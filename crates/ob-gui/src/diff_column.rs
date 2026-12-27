@@ -33,6 +33,8 @@ pub(crate) struct DiffColumn {
     full: HashSet<String>,
     hidden: HashSet<String>,
     focused: Option<String>,
+    /// The layout write in flight, which the next one waits for.
+    pub(crate) saving: Option<gpui::Task<()>>,
 }
 
 impl DiffColumn {
