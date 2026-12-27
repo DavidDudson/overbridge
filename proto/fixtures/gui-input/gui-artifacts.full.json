@@ -1,0 +1,22 @@
+{
+  "artifacts": [
+    {
+      "id": "1a2b3c4d",
+      "ws": "gh-app-12",
+      "kind": "plan",
+      "title": "Saved filters",
+      "source": "plan mode",
+      "path": "/root/gh-app-12/app/.overbridge-plans/saved-filters.md",
+      "at": 1790000000000,
+      "text": "# Saved filters\n\n\u001b[31mOne store\u001b[0m owns them.\r\n\tIndented."
+    },
+    {
+      "id": "check-1789999000000-9f1c",
+      "ws": "gh-app-12",
+      "kind": "check",
+      "title": "cargo test · passed",
+      "source": "check",
+      "at": 1789999000000
+    }
+  ]
+}

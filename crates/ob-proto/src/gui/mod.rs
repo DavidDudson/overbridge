@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::TurnSummary;
 
+mod artifacts;
 mod automation;
 pub mod check_queue;
 pub mod checks;
@@ -20,6 +21,7 @@ mod item_status;
 pub mod perf;
 mod severity;
 
+pub use artifacts::{ArtifactKind, ArtifactRow, Artifacts};
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
