@@ -18,13 +18,13 @@
  ],
  "expected": {
   "rust": {
-   "points": 798,
+   "points": 678,
    "calls": {
     "details": 25,
     "notifs-200": 2,
     "notifs-304": 238,
     "probe": 529,
-    "reviews": 48,
+    "reviews": 24,
     "search": 25,
     "user": 1
    }

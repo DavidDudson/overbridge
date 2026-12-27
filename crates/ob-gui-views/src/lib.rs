@@ -6,6 +6,8 @@
 mod bound;
 mod call;
 mod checks_pane;
+mod checks_screen;
+mod checks_trends;
 mod config;
 mod epic_graph;
 mod epics;
@@ -63,6 +65,7 @@ pub use call::{
     thaw_prompt_call,
 };
 pub use checks_pane::ChecksPane;
+pub use checks_screen::{CheckAct, CheckHead, CheckLine, CheckTile, ChecksScreen, RowActs};
 pub use config::{GuiViewsSection, std_duration};
 pub use epics::EpicHead;
 pub use fetch::{Fetch, FetchError, LoadError, load};

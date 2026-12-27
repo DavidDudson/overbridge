@@ -46,7 +46,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ],
     [
      "pr",
@@ -118,7 +118,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ],
     [
      "pr",
@@ -135,7 +135,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ],
     [
      "pr",
@@ -192,7 +192,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ]
    ]
   }
@@ -258,7 +258,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ],
     [
      "pr",
@@ -538,7 +538,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ],
     [
      "pr",
@@ -725,7 +725,7 @@
   }
  },
  {
-  "name": "stack-merge-arms-every-layer",
+  "name": "stack-merge-arms-only-the-bottom",
   "args": [
    "merge",
    "a/b#6",
@@ -740,17 +740,7 @@
    },
    {
     "code": 0,
-    "stdout": "{\"squashMergeAllowed\":true}",
-    "stderr": ""
-   },
-   {
-    "code": 0,
-    "stdout": "",
-    "stderr": ""
-   },
-   {
-    "code": 0,
-    "stdout": "",
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
     "stderr": ""
    },
    {
@@ -762,7 +752,7 @@
   "expected": {
    "exit": 0,
    "stdout": "",
-   "stderr": "3 PRs auto-merge on\n",
+   "stderr": "PR #5: auto-merge on. The 2 above it in the stack wait: merge each once it targets the default branch\n",
    "calls": [
     [
      "pr",
@@ -781,7 +771,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ],
     [
      "pr",
@@ -790,28 +780,6 @@
      "--squash",
      "--match-head-commit",
      "s5",
-     "--auto",
-     "-R",
-     "a/b"
-    ],
-    [
-     "pr",
-     "merge",
-     "6",
-     "--squash",
-     "--match-head-commit",
-     "h6",
-     "--auto",
-     "-R",
-     "a/b"
-    ],
-    [
-     "pr",
-     "merge",
-     "7",
-     "--squash",
-     "--match-head-commit",
-     "s7",
      "--auto",
      "-R",
      "a/b"
@@ -1096,7 +1064,7 @@
   }
  },
  {
-  "name": "stack-merge-stops-at-failure",
+  "name": "stack-merge-says-why-the-bottom-failed",
   "args": [
    "merge",
    "a/b#6",
@@ -1111,12 +1079,7 @@
    },
    {
     "code": 0,
-    "stdout": "{\"squashMergeAllowed\":true}",
-    "stderr": ""
-   },
-   {
-    "code": 0,
-    "stdout": "",
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
     "stderr": ""
    },
    {
@@ -1128,7 +1091,7 @@
   "expected": {
    "exit": 1,
    "stdout": "",
-   "stderr": "overbridge: PR #6: not mergeable (layer 2 of 3, 1 before it done)\n",
+   "stderr": "overbridge: PR #5: not mergeable\n",
    "calls": [
     [
      "pr",
@@ -1147,7 +1110,7 @@
      "view",
      "a/b",
      "--json",
-     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
     ],
     [
      "pr",
@@ -1159,14 +1122,312 @@
      "--auto",
      "-R",
      "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "merge-into-a-merged-parent-retargets-instead",
+  "args": [
+   "merge",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":7,\"baseRefName\":\"parent\",\"headRefName\":\"child\",\"headRefOid\":\"abc\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "[{\"baseRefName\":\"main\",\"headRefOid\":\"p1\",\"isCrossRepository\":false}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"object\":{\"sha\":\"p1\"}}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #7: its base `parent` already merged, so it now targets main. Refresh, then merge again\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
+    ],
+    [
+     "pr",
+     "list",
+     "--head",
+     "parent",
+     "--state",
+     "merged",
+     "--json",
+     "baseRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "10",
+     "-R",
+     "a/b"
+    ],
+    [
+     "api",
+     "repos/a/b/git/ref/heads/parent"
+    ],
+    [
+     "pr",
+     "edit",
+     "7",
+     "--base",
+     "main",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "auto-into-a-long-lived-branch-merges-there",
+  "args": [
+   "auto",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":7,\"baseRefName\":\"parent\",\"headRefName\":\"child\",\"headRefOid\":\"abc\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "[{\"isCrossRepository\":false},{\"isCrossRepository\":false},{\"isCrossRepository\":true}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #7: auto-merge on\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
+    ],
+    [
+     "pr",
+     "list",
+     "--head",
+     "parent",
+     "--state",
+     "merged",
+     "--json",
+     "baseRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "10",
+     "-R",
+     "a/b"
     ],
     [
      "pr",
      "merge",
-     "6",
+     "7",
      "--squash",
      "--match-head-commit",
-     "h6",
+     "abc",
+     "--auto",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "merge-into-a-moved-branch-writes-nothing",
+  "args": [
+   "merge",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":7,\"baseRefName\":\"parent\",\"headRefName\":\"child\",\"headRefOid\":\"abc\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "[{\"baseRefName\":\"main\",\"headRefOid\":\"p1\",\"isCrossRepository\":false}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"object\":{\"sha\":\"p2\"}}",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #7: a PR already merged from its base `parent`, so merging there may strand it. Change its base, or merge it on GitHub\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
+    ],
+    [
+     "pr",
+     "list",
+     "--head",
+     "parent",
+     "--state",
+     "merged",
+     "--json",
+     "baseRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "10",
+     "-R",
+     "a/b"
+    ],
+    [
+     "api",
+     "repos/a/b/git/ref/heads/parent"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "auto-beside-a-release-pr-arms-the-pressed-one",
+  "args": [
+   "auto",
+   "a/b#2",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"number\":1,\"baseRefName\":\"production\",\"headRefName\":\"main\",\"headRefOid\":\"m1\"},{\"number\":2,\"baseRefName\":\"main\",\"headRefName\":\"feature\",\"headRefOid\":\"abc\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true,\"defaultBranchRef\":{\"name\":\"main\"}}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #2: auto-merge on\n",
+   "calls": [
+    [
+     "pr",
+     "list",
+     "--state",
+     "open",
+     "--json",
+     "number,baseRefName,headRefName,headRefOid,isCrossRepository",
+     "--limit",
+     "200",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,defaultBranchRef"
+    ],
+    [
+     "pr",
+     "merge",
+     "2",
+     "--squash",
+     "--match-head-commit",
+     "abc",
      "--auto",
      "-R",
      "a/b"

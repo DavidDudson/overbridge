@@ -2,9 +2,9 @@
 //! unchanged.
 
 use ob_proto::gui::{
-    Agent, Apps, AppsUsage, Bindings, Changed, Diff, DiffNotes, HeldReview, Hello, LocalWork,
-    PrThreads, Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec, Stats,
-    TaskStatus, Top, TopMenu, Turns, Worklist,
+    Agent, Apps, AppsUsage, Bindings, Changed, Diff, DiffNotes, HeldReview, Hello, Inbox,
+    LocalWork, PrThreads, Proposals, Prs, Requests, Resync, Review, Sidebar, Snapshot, SpawnSpec,
+    Stats, TaskStatus, Top, TopMenu, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
@@ -63,6 +63,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-pr-threads" => round_trip::<PrThreads>(&json, &file),
             "gui-diff" => round_trip::<Diff>(&json, &file),
             "gui-tasks" => round_trip::<TaskStatus>(&json, &file),
+            "gui-inbox" => round_trip::<Inbox>(&json, &file),
             "gui-apps" => round_trip::<Apps>(&json, &file),
             "gui-apps-usage" => round_trip::<AppsUsage>(&json, &file),
             "gui-spawn" => round_trip::<SpawnSpec>(&json, &file),

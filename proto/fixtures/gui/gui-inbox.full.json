@@ -1,0 +1,33 @@
+{
+  "ws": "w",
+  "events": [
+    {
+      "category": "info",
+      "summary": "auth main is red",
+      "ageSecs": 300,
+      "read": false,
+      "stuck": true
+    },
+    {
+      "category": "ci-failure",
+      "summary": "auth-tests failed",
+      "ageSecs": 840,
+      "read": false,
+      "stuck": false
+    },
+    {
+      "category": "check-result",
+      "summary": "cargo test: 31 passed",
+      "ageSecs": 600,
+      "read": true,
+      "stuck": false
+    },
+    {
+      "category": "info",
+      "summary": "Read an hour ago",
+      "ageSecs": 900,
+      "read": true,
+      "stuck": false
+    }
+  ]
+}

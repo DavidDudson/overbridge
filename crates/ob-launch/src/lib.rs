@@ -2,6 +2,7 @@
 //!
 //! It sits below the daemon so `obd` builds a spec in its own process; `ob-life` runs the same code for the commands that start an agent.
 
+mod chosen;
 mod failure;
 mod invocation;
 mod locked;
@@ -11,6 +12,7 @@ mod spawn_spec;
 mod state;
 mod supervised;
 
+pub use chosen::{Chosen, change_orchestrator, chosen_orchestrator};
 pub use failure::Failure;
 pub use invocation::{
     AgentInvocation, InvocationError, Vars, agent_settings, first_launch_in, invoke, mcp_json,

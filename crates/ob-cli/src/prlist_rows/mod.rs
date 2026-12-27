@@ -3,7 +3,7 @@
 //! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]:
 //! the refresh writes nothing. A reply of the wrong shape is a failed read (`shape()`).
 
-use ob_prlist::is_rabbit_check;
+use ob_prlist::{Listed, is_rabbit_check};
 use serde_json::{Map, Value, json};
 
 use crate::prlist_status::{
@@ -42,7 +42,7 @@ reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1
 commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
 
 /// The search the probe runs.
-const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
+const PROBE_QUERY: &str = "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}";
 
 /// The fields read of each review request.
 const REVIEW_FIELDS: &str = "
@@ -150,16 +150,18 @@ pub fn probe_command(quote: &str) -> Vec<String> {
     gh_graphql(args)
 }
 
-/// One search of up to `page_size` review requests.
+/// The details of the review requests with `ids`.
 #[must_use]
-pub fn review_command(login: &str, org: Option<&str>, page_size: usize) -> Vec<String> {
-    let query = format!(
-        "query($q: String!) {{ search(query: $q, type: ISSUE, first: {page_size}) {{ nodes {{ ... on PullRequest {{{REVIEW_FIELDS} }} }} }} }}"
-    );
+pub fn review_detail_command(ids: &[String]) -> Vec<String> {
+    let query =
+        format!("query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{{REVIEW_FIELDS} }}}}}}");
     let mut args = Vec::new();
 
     args.extend(field("query", &query));
-    args.extend(field("q", &review_search(login, org)));
+
+    for id in ids {
+        args.extend(field("ids[]", id));
+    }
 
     gh_graphql(args)
 }
@@ -771,6 +773,8 @@ pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
 pub struct Probe {
     pub signature: String,
     pub count: usize,
+    /// The PRs found, in search order.
+    pub found: Vec<Listed>,
 }
 
 /// The head commit's rollup as the probe reads it.
@@ -801,24 +805,26 @@ pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
             "GitHub reply had no search results".to_owned()
         })));
     };
-    let lines: Vec<String> = list
+    let found: Vec<Listed> = list
         .iter()
         .filter_map(Value::as_object)
         .filter_map(|name_n| {
             let url = text(name_n, "url")?;
             let state = probe_rollup(name_n).unwrap_or_default();
 
-            Some(format!(
-                "{url} {} {state}",
-                text(name_n, "updatedAt").unwrap_or("")
-            ))
+            Some(Listed {
+                id: owned(name_n, "id").unwrap_or_default(),
+                url: url.to_owned(),
+                line: format!("{url} {} {state}", text(name_n, "updatedAt").unwrap_or("")),
+            })
         })
         .collect();
-    let count = lines.len();
+    let lines = found.iter().map(|pull| pull.line.clone()).collect();
 
     Ok(Probe {
         signature: sorted16(lines, false).join("\n"),
-        count,
+        count: found.len(),
+        found,
     })
 }
 

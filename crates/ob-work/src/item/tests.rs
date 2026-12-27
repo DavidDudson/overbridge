@@ -472,6 +472,7 @@ impl Facts for World {
             } => "items-meta",
             GhRequest::Items { .. } => "items-state",
             GhRequest::Heads { .. } => "heads",
+            GhRequest::Light { .. } => "light",
             GhRequest::Search { .. } => "search",
         };
 

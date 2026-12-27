@@ -1,0 +1,29 @@
+{
+  "ws": "w",
+  "nowMs": 1800000900000,
+  "events": [
+    {
+      "category": "info",
+      "summary": "Read an hour ago",
+      "atMs": 1800000000000,
+      "readAtMs": 1800000100000
+    },
+    {
+      "category": "ci-failure",
+      "summary": "auth-tests failed",
+      "atMs": 1800000060000
+    },
+    {
+      "category": "info",
+      "summary": "auth main is red",
+      "atMs": 1800000600000,
+      "gaveUpAtMs": 1800000700000
+    },
+    {
+      "category": "check-result",
+      "summary": "cargo test: 31 passed",
+      "atMs": 1800000300000,
+      "readAtMs": 1800000400000
+    }
+  ]
+}

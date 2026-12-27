@@ -2,13 +2,11 @@
 //! merges, or until a PR merges, fails CI or conflicts.
 //!
 //! A workspace block records the blocker's single claimed branch, whose PR the merged-PR sweep watches. A PR block
-//! reads the PR once by `gh api graphql` (`overbridge gh`'s items query, not the server cache) and records failed
+//! reads the PR once, live, by the light read (`light_read`) and records failed
 //! CI or conflict already on its head as seen, so only a change wakes. Hand-edited state is read with JavaScript
 //! truthiness; an unreadable block shape is refused in words.
 
-use std::process::Command;
-
-use ob_gh::{GhItem, build_items_query, parse_items};
+use ob_gh::{GhItem, light_items};
 use ob_proto::state::PrBlocker;
 use ob_watch::{WatchConfig, parse_pr_blocker, pr_blocked_next, seen_of};
 use serde_json::{Map, Value, json};
@@ -16,10 +14,10 @@ use serde_json::{Map, Value, json};
 use crate::Ctx;
 use crate::args::parse;
 use crate::caller::current_caller;
-use crate::cleanup::root_limits;
 use crate::failure::Failure;
 use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::layout::ORCHESTRATION;
+use crate::light_read;
 use crate::order::is_removing;
 use crate::state::{read_state_value, read_workspace, require_ws, workspaces_of};
 
@@ -277,41 +275,21 @@ enum Read {
     Item(Box<GhItem>),
 }
 
-/// Read the PRs `numbers` of `slug` in one `gh api graphql` call: `None` for a number GitHub has none of, and `None` overall when the read failed.
+/// Read the PRs `numbers` of `slug` in one light read: `None` for a number GitHub has none of, and `None` overall when the read failed.
 pub(crate) fn read_prs(
     ctx: &Ctx<'_>,
     slug: &str,
     numbers: &[u64],
+    fresh: bool,
 ) -> Option<Vec<(u64, Option<GhItem>)>> {
-    let (owner, name) = slug.split_once('/')?;
-    let mut gh = Command::new("gh");
+    let repository = light_read::read(ctx, slug, (numbers, &[]), fresh).ok()?;
 
-    gh.args(["api", "graphql", "-f"])
-        .arg(format!("query={}", build_items_query(numbers)))
-        .arg("-f")
-        .arg(format!("owner={owner}"))
-        .arg("-f")
-        .arg(format!("name={name}"))
-        .current_dir(&ctx.env.root);
-
-    if let Some(path) = (ctx.var)("PATH") {
-        gh.env("PATH", path);
-    }
-    let done = ob_spawn::capture(&mut gh, root_limits(&ctx.env.root).gh).ok()?;
-    ob_meter::gh::ran(
-        &["api", "graphql"],
-        (!done.success).then_some(done.stderr.as_str()),
-    );
-    let reply = serde_json::from_str::<Value>(&done.stdout).ok()?;
-
-    parse_items(&reply, slug, numbers)
-        .ok()
-        .map(|parsed| parsed.value)
+    Some(light_items(&repository, slug, numbers))
 }
 
-/// Read PR `number` of `slug` once, with `gh api graphql`.
+/// Read PR `number` of `slug` once and live: a person is waiting for the answer.
 fn read_pr(ctx: &Ctx<'_>, slug: &str, number: u64) -> Read {
-    match read_prs(ctx, slug, &[number])
+    match read_prs(ctx, slug, &[number], true)
         .and_then(|read| read.into_iter().find(|(asked, _item)| *asked == number))
     {
         Some((_asked, Some(item))) => Read::Item(Box::new(item)),

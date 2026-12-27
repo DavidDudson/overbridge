@@ -222,9 +222,9 @@ async fn a_named_write_rereads_a_list_but_keeps_it_for_a_failed_read() {
     let rig = rig_with(world(vec![], 4000), GhBulkPolicy::default());
     let held = async || Ok(ListValue::Heads(Vec::new()));
     let failed = async || Err("down".to_owned());
-    let first = rig.bulk.list("k", false, held).await.unwrap();
+    let first = rig.bulk.list("search:k", false, held).await.unwrap();
     let touched = rig.bulk.invalidate("o/r", &[5]);
-    let after = rig.bulk.list("k", false, failed).await.unwrap();
+    let after = rig.bulk.list("search:k", false, failed).await.unwrap();
     assert_eq!(
         (touched, first.error, after.error),
         (1, None, Some("down".to_owned()))
@@ -421,6 +421,123 @@ async fn list_reads_are_cached_and_fresh_ones_are_not() {
         (sources(&one), rig.fake.count()),
         (vec![(7, Source::Cache)], 2)
     );
+}
+
+fn heads_reply() -> Value {
+    json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2099-01-01T00:00:00Z" },
+        "repository": { "h0": { "nodes": [pr_node(7, "OPEN", "SUCCESS", SHA)] } } } })
+}
+
+fn heads_of(repo: &str) -> GhRequest {
+    GhRequest::Heads {
+        repo: repo.into(),
+        heads: vec!["b7".into()],
+        state: "open".into(),
+        limit: 30,
+        fresh: false,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn list_reads_started_together_share_one_query() {
+    let rig = rig_with(|_, _| Ok(heads_reply()), GhBulkPolicy::default());
+    let req = heads_of("o/r");
+
+    let (first, second) = tokio::join!(
+        run_gh_request(&rig.bulk, &req),
+        run_gh_request(&rig.bulk, &req)
+    );
+
+    assert_eq!(first.unwrap(), second.unwrap());
+    assert_eq!(rig.fake.count(), 1);
+}
+
+#[rstest]
+#[case::its_repo("o/r", 2)]
+#[case::its_repo_in_another_case("O/R", 2)]
+#[case::another_repo("o/other", 1)]
+#[tokio::test(start_paused = true)]
+async fn a_write_makes_the_lists_of_its_repo_read_again(#[case] wrote: &str, #[case] calls: usize) {
+    let rig = rig_with(|_, _| Ok(heads_reply()), GhBulkPolicy::default());
+    let req = heads_of("o/r");
+    run_gh_request(&rig.bulk, &req).await.unwrap();
+
+    let _touched: usize = rig.bulk.invalidate(wrote, &[7]);
+    run_gh_request(&rig.bulk, &req).await.unwrap();
+
+    assert_eq!(rig.fake.count(), calls);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_light_read_is_cached_and_never_answers_a_full_one() {
+    let rig = rig_with(
+        |_, _| {
+            Ok(
+                json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2099-01-01T00:00:00Z" },
+                "repository": { "i7": { "__typename": "PullRequest", "number": 7, "state": "OPEN" } } } }),
+            )
+        },
+        GhBulkPolicy::default(),
+    );
+    let body = r#"{"op":"light","repo":"o/r","numbers":[7],"branches":[],"fresh":false}"#;
+
+    let first = read(&rig, body).await;
+    let second = read(&rig, body).await;
+
+    assert_eq!(
+        (first.0, &second.1["light"]["i7"]["state"], rig.fake.count()),
+        (200, &json!("OPEN"), 1)
+    );
+    assert_eq!(rig.bulk.peek("o/r", 7), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_live_light_read_makes_older_batches_of_its_repo_read_again() {
+    let rig = rig_with(
+        |_, _| Ok(json!({ "data": { "repository": {} } })),
+        GhBulkPolicy::default(),
+    );
+    let batch = r#"{"op":"light","repo":"o/r","numbers":[4,5],"branches":[],"fresh":false}"#;
+    let live = r#"{"op":"light","repo":"O/R","numbers":[4],"branches":[],"fresh":true}"#;
+
+    for body in [batch, live, batch] {
+        read(&rig, body).await;
+    }
+
+    assert_eq!(rig.fake.count(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_write_to_any_repo_makes_the_daemons_own_query_read_again() {
+    let rig = rig_with(|_, _| Ok(json!({ "data": {} })), GhBulkPolicy::default());
+    let variables = json!({});
+    let own = || {
+        rig.bulk
+            .raw("raw::q", ("query{}", &variables), false, |_| Ok(()))
+    };
+    own().await.unwrap();
+
+    let _touched: usize = rig.bulk.invalidate("o/r", &[]);
+    own().await.unwrap();
+
+    assert_eq!(rig.fake.count(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_light_reply_with_a_failed_alias_is_not_kept() {
+    let rig = rig_with(
+        |_, _| {
+            Ok(json!({ "data": { "repository": { "i7": null } },
+                "errors": [{ "path": ["repository", "i7"], "message": "Something went wrong" }] }))
+        },
+        GhBulkPolicy::default(),
+    );
+    let body = r#"{"op":"light","repo":"o/r","numbers":[7],"branches":[],"fresh":false}"#;
+
+    let first = read(&rig, body).await;
+    let second = read(&rig, body).await;
+
+    assert_eq!((first.0, second.0, rig.fake.count()), (500, 500, 2));
 }
 
 #[tokio::test(start_paused = true)]

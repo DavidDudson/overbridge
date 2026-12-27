@@ -2,8 +2,8 @@
 
 use ob_gui_api::{
     Activity, Card, CheckResult, Ci, Claim, Command, ContextUse, Face, LastTurn, LimitRisk,
-    LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Target,
-    TaskTally,
+    LimitWindow, Listing, MainCheck, MainCi, MainState, Priority, Progress, ServerFacts, Tallies,
+    Target, TaskTally,
 };
 use ob_gui_views::step_list;
 use ob_proto::gui::{
@@ -591,7 +591,20 @@ fn face(row: &SidebarRow) -> Face {
         }),
         inbox: row.inbox_unread.unwrap_or(0),
         task_tally: task_tally(row),
+        tallies: tallies(row),
         tools: row.recent_tools.iter().map(tool_line).collect(),
+    }
+}
+
+fn tallies(row: &SidebarRow) -> Tallies {
+    let counts = row.tasks.unwrap_or_default();
+
+    Tallies {
+        inbox_stuck: row.inbox_stuck.unwrap_or(0),
+        left: counts.left,
+        blocked: counts.blocked,
+        acs_open: counts.acs_open,
+        acs_settled: counts.acs_met.saturating_add(counts.acs_skipped),
     }
 }
 
@@ -640,7 +653,9 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
 
 #[cfg(test)]
 mod tests {
-    use ob_gui_api::{Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress, TaskTally};
+    use ob_gui_api::{
+        Activity, Ci, ContextUse, Face, LastTurn, Priority, Progress, Tallies, TaskTally,
+    };
     use ob_gui_api::{Command, Listing, Target};
     use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
@@ -872,6 +887,11 @@ mod tests {
                 }),
                 inbox: 2,
                 task_tally: Some(TaskTally { done: 1, total: 2 }),
+                tallies: Tallies {
+                    left: 1,
+                    acs_open: 1,
+                    ..Tallies::default()
+                },
                 tools: vec!["run  cargo clippy".to_owned(), "edit".to_owned()],
                 ..Face::default()
             })

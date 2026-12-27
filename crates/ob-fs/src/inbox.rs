@@ -314,6 +314,18 @@ pub fn unread_count(meta: &Path, ws: &str) -> u64 {
     u64::try_from(unread).unwrap_or(u64::MAX)
 }
 
+/// How many unread events of `ws` delivery gave up on.
+#[must_use]
+pub fn stuck_count(meta: &Path, ws: &str) -> u64 {
+    let stuck = events(&path(meta, ws))
+        .iter()
+        .filter(|event| is_unread(event))
+        .filter(|event| event.get("gaveUpAtMs").and_then(Value::as_u64).is_some())
+        .count();
+
+    u64::try_from(stuck).unwrap_or(u64::MAX)
+}
+
 /// How long an unread event can still reopen a session.
 const WAKE_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
 

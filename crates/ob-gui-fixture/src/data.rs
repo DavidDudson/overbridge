@@ -51,6 +51,8 @@ const COMPONENTS: &str = include_str!("../../../proto/fixtures/gui/gui-component
 const CHECKS_QUEUE: &str = include_str!("../../../proto/fixtures/gui/gui-checks.queue.json");
 const CHECKS_RUNS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.runs.json");
 const CHECKS_CALLS: &str = include_str!("../../../proto/fixtures/gui/gui-checks.calls.json");
+const TASKS: &str = include_str!("../../../proto/fixtures/gui/gui-tasks.full.json");
+const INBOX: &str = include_str!("../../../proto/fixtures/gui/gui-inbox.full.json");
 const APPS_USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
 const FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-finished.full.json");
 const FINISHED_SUMMARY: &str =
@@ -154,6 +156,22 @@ fn set(value: &mut Value, key: &str, new: Value) {
     if let Some(map) = value.as_object_mut() {
         map.insert(key.to_owned(), new);
     }
+}
+
+fn queue_over(window: &str) -> Value {
+    let mut queue = load(CHECKS_QUEUE);
+    let span: Option<u64> = match window {
+        "1h" => Some(3_600_000),
+        "24h" => Some(86_400_000),
+        "7d" => Some(604_800_000),
+        _ => None,
+    };
+    if let Some((span, trends)) = span.zip(queue.get_mut("trends"))
+        && let Some(to) = trends.get("to").and_then(Value::as_u64)
+    {
+        set(trends, "from", json!(to.saturating_sub(span)));
+    }
+    queue
 }
 
 fn rows(value: &Value, key: &str) -> Vec<Value> {
@@ -413,12 +431,15 @@ fn serve(views: &Views) -> Table {
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
+    put("/view/tasks/ws1".to_owned(), &load(TASKS));
+    put("/view/inbox/ws1".to_owned(), &load(INBOX));
     put("/view/checks/queue".to_owned(), &load(CHECKS_QUEUE));
     put("/view/checks/runs".to_owned(), &load(CHECKS_RUNS));
     for window in ["1h", "24h", "7d", "all"] {
         let mut runs = load(CHECKS_RUNS);
         set(&mut runs, "window", json!(window));
         put(format!("/view/checks/runs/{window}"), &runs);
+        put(format!("/view/checks/queue/{window}"), &queue_over(window));
     }
     for view in ["bash", "repl", "tools"] {
         let mut calls = load(CHECKS_CALLS);
@@ -614,6 +635,19 @@ mod tests {
     }
 
     #[test]
+    fn a_queue_windows_graphs_span_that_window() {
+        let queue = body(&table(Scenario::Full), "/view/checks/queue/1h");
+        let at = |key: &str| {
+            queue
+                .pointer(key)
+                .and_then(Value::as_u64)
+                .unwrap_or_default()
+        };
+
+        assert_eq!(at("/trends/to") - at("/trends/from"), 3_600_000);
+    }
+
+    #[test]
     fn the_full_scenario_serves_every_view_and_each_workspace() {
         let table = table(Scenario::Full);
         let paths: Vec<&str> = table.keys().map(String::as_str).collect();
@@ -629,6 +663,10 @@ mod tests {
                 "/view/bindings",
                 "/view/checks/bash",
                 "/view/checks/queue",
+                "/view/checks/queue/1h",
+                "/view/checks/queue/24h",
+                "/view/checks/queue/7d",
+                "/view/checks/queue/all",
                 "/view/checks/repl",
                 "/view/checks/runs",
                 "/view/checks/runs/1h",
@@ -644,6 +682,7 @@ mod tests {
                 "/view/finished/w2",
                 "/view/finished/w3",
                 "/view/held/app-review-7",
+                "/view/inbox/ws1",
                 "/view/local/ws1",
                 "/view/local/ws2",
                 "/view/menu/ws1",
@@ -663,6 +702,7 @@ mod tests {
                 "/view/review",
                 "/view/sidebar",
                 "/view/stats",
+                "/view/tasks/ws1",
                 "/view/top/ws1",
                 "/view/top/ws2",
                 "/view/turns/ws1",

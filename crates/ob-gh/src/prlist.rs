@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
+use ob_prlist::Listed;
+
 use crate::notif::{NotifAnswer, NotifState, NotifVerdict, WatchKeys, is_quiet};
 use crate::probe::{
     MAX_PAGE_SIZE, Probe, REVIEW_PAGE_SIZE, combined_signature, page_size_for,
@@ -91,8 +93,12 @@ pub struct PrListCache {
 /// Whether a refresh may keep the cached rows: the probe matches what they were read after, and they are young and whole.
 #[must_use]
 pub fn keep_rows(old: &PrListCache, signature: &str, now: u64) -> bool {
+    old.signature.as_deref() == Some(signature) && is_current(old, now)
+}
+
+/// The last read succeeded, and the last read of every row is young enough to build on.
+fn is_current(old: &PrListCache, now: u64) -> bool {
     old.error.is_none()
-        && old.signature.as_deref() == Some(signature)
         && old.full_at.is_some_and(|at| {
             now < at.saturating_add(FULL_MAX_AGE_MS) && at <= now.saturating_add(FULL_MAX_AGE_MS)
         })
@@ -111,6 +117,10 @@ pub struct FullRead<'a> {
     pub login: Option<&'a str>,
     /// The rows held now, so the read can carry what the user already saw.
     pub old_rows: &'a [Value],
+    /// The PRs the probe listed (the reviews list).
+    pub listed: &'a [Listed],
+    /// The signature `old_rows` were read under, to read only what moved since; none reads every row.
+    pub signature: Option<&'a str>,
     /// Now, ms since the epoch.
     pub now: u64,
     /// The user's own refresh.
@@ -344,6 +354,13 @@ async fn attempt<Deps: PrListDeps>(
         }));
     }
     let page_sizes = page_sizes_of(kind, &probes);
+    let listed: Vec<Listed> = probes
+        .iter()
+        .flat_map(|probe| probe.found.iter().take(REVIEW_PAGE_SIZE).cloned())
+        .collect();
+    let held = old.signature.as_deref().filter(|_| {
+        kind == PrListKind::Reviews && !force && is_current(old, now) && old.login == login
+    });
     let rows = deps
         .read_full(&FullRead {
             kind,
@@ -351,6 +368,8 @@ async fn attempt<Deps: PrListDeps>(
             page_sizes: &page_sizes,
             login: login.as_deref(),
             old_rows: &old.rows,
+            listed: &listed,
+            signature: held,
             now,
             forced: force,
         })
@@ -360,7 +379,8 @@ async fn attempt<Deps: PrListDeps>(
         rows,
         error: None,
         signature: Some(signature),
-        full_at: Some(now),
+        // a partial read keeps the age of the last whole one, so every row is read again in time
+        full_at: held.and(old.full_at).or(Some(now)),
         login,
     }))
 }

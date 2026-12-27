@@ -127,7 +127,8 @@ fn compare(first: &Cell, second: &Cell) -> Ordering {
     }
 }
 
-const fn natural_desc<T>(column: &Column<T>) -> bool {
+#[must_use]
+pub const fn natural_desc<T>(column: &Column<T>) -> bool {
     matches!(column.kind, Kind::Number) && !column.starts_asc
 }
 

@@ -108,7 +108,13 @@ fn level(found: &Level, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn graph(at: usize, found: &Graph, theme: &Theme, on_hover: &OnHover) -> AnyElement {
+pub(crate) fn graph(
+    at: usize,
+    found: &Graph,
+    height: u16,
+    theme: &Theme,
+    on_hover: &OnHover,
+) -> AnyElement {
     let paint = |token: Token| rgb(theme.color(token).hex());
     let ink = paint(Token::Ink);
     let muted = paint(Token::InkMuted);
@@ -155,7 +161,7 @@ fn graph(at: usize, found: &Graph, theme: &Theme, on_hover: &OnHover) -> AnyElem
         .child(
             div()
                 .relative()
-                .h(px(f32::from(size::PERF_GRAPH)))
+                .h(px(f32::from(height)))
                 .border_b_1()
                 .border_l_1()
                 .border_color(paint(Token::Line))
@@ -212,7 +218,7 @@ pub(crate) fn machine(panel: &MachinePanel, theme: &Theme, on_hover: &OnHover) -
                         .gap(px(f32::from(space::S12)))
                         .children(row.iter().enumerate().map(|(column, found)| {
                             let at = row_at.saturating_mul(PER_ROW).saturating_add(column);
-                            graph(at, found, theme, on_hover)
+                            graph(at, found, size::PERF_GRAPH, theme, on_hover)
                         }))
                 }),
         )

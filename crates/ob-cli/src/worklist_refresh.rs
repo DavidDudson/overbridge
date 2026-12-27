@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::env::Env;
 use crate::git::Git;
-use crate::refresh::{Exit, Server};
+use crate::refresh::{Asked, Exit, Server, ask};
 use crate::worklist_board::{
     Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, add_hierarchy, github_login,
     github_rows, is_word_char, key_of, parse_project, project_rows, pull_rows,
@@ -1110,6 +1110,25 @@ fn summary(batch: &Batch, count: usize) -> String {
 
     notes.extend(batch.reads.iter().flat_map(|part| part.notes.clone()));
 
+    counted(count, &notes)
+}
+
+/// The summary of the list obd holds.
+fn held_summary(held: Option<&Value>) -> String {
+    let list = |key: &str| {
+        held.and_then(|held| held.get(key)?.as_array())
+            .into_iter()
+            .flatten()
+    };
+    let notes: Vec<String> = list("notes")
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+
+    counted(list("rows").count(), &notes)
+}
+
+fn counted(count: usize, notes: &[String]) -> String {
     format!(
         "worklist: {count} open item(s){}",
         if notes.is_empty() {
@@ -1148,6 +1167,8 @@ pub struct Ports<'a> {
     pub now: &'a dyn Fn() -> i64,
     pub ready: &'a dyn Fn() -> Result<(), String>,
     pub hand: &'a dyn Fn(&Value) -> Result<usize, String>,
+    /// The user asked for this run, so no held PR detail is served.
+    pub forced: bool,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -1166,12 +1187,13 @@ pub fn run_with(env: &Env, git: &dyn Git, ports: &Ports<'_>) -> (Exit, Option<St
         now,
         ready,
         hand,
+        forced,
     } = *ports;
 
     if let Err(why) = ready() {
         return unsaved(&why);
     }
-    let values = Values::new(&env.meta());
+    let values = Values::new(&env.meta()).forced(forced);
     let ctx = Ctx {
         runner,
         values: &values,
@@ -1193,20 +1215,41 @@ fn unsaved(why: &str) -> (Exit, Option<String>) {
     (Exit::Code(1), Some(format!("worklist: not saved: {why}")))
 }
 
-/// `overbridge worklist refresh`; the words after it are ignored.
+/// `overbridge worklist refresh [--force]`: obd reads the boards, this process only when it cannot.
 pub fn run(
     env: &Env,
     git: &dyn Git,
-    _args: &[&str],
+    args: &[&str],
     server: &Server<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
+    let forced = args.contains(&"--force");
+
+    if (server.ready)().is_ok() {
+        match ask(server, "/refresh/worklist", forced) {
+            Asked::Done => {
+                log(&(server.fetch)().map_or_else(
+                    || "worklist: refreshed, but the count could not be read".to_owned(),
+                    |held| held_summary(Some(&held)),
+                ));
+
+                return Exit::Code(0);
+            }
+            Asked::Failed(why) => {
+                log(&format!("worklist: {why}"));
+
+                return Exit::Code(1);
+            }
+            Asked::NotServed => {}
+        }
+    }
     let ports = Ports {
         runner: &CommandRunner,
         vars: &|key_k| std::env::var(key_k).ok(),
         now: &now_ms,
         ready: server.ready,
         hand: server.hand,
+        forced,
     };
     let (exit, line) = run_with(env, git, &ports);
 

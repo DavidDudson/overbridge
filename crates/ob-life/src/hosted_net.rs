@@ -15,6 +15,9 @@ use crate::hosted::{Reply, SessionApi};
 
 /// How long one call may take to be sent and answered.
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// `/gh/read` waits on GitHub. Giving up sooner would run `gh` beside a read the server is still making: the
+/// largest request the route takes is ten queries of at most 30 s each.
+const GH_READ_TIMEOUT: Duration = Duration::from_secs(330);
 
 /// The session host at a socket, calling with the identity headers of the caller (`obd_client::Client::headers`).
 #[derive(Clone)]
@@ -88,7 +91,12 @@ impl SocketApi {
 
 impl SessionApi for SocketApi {
     fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply> {
-        let (status, mut answer) = self.open(method, path, body, Some(CALL_TIMEOUT))?;
+        let limit = if path == "/gh/read" {
+            GH_READ_TIMEOUT
+        } else {
+            CALL_TIMEOUT
+        };
+        let (status, mut answer) = self.open(method, path, body, Some(limit))?;
         let mut bytes = Vec::new();
         answer.read_to_end(&mut bytes).ok()?;
 

@@ -235,6 +235,8 @@ impl Tabs {
             | ViewKey::DiffPanel(_)
             | ViewKey::Procs
             | ViewKey::Thread => true,
+            // the open popover asks for these itself
+            ViewKey::Tasks(_) | ViewKey::Inbox(_) => false,
         }
     }
 
@@ -253,8 +255,12 @@ impl Tabs {
         self.prs.url_of(repo, number)
     }
 
-    pub(crate) fn checks_parts(&self) -> (Vec<ViewLine>, Vec<ViewLine>) {
-        self.checks.parts()
+    pub(crate) const fn checks(&mut self) -> &mut ChecksPane {
+        &mut self.checks
+    }
+
+    pub(crate) const fn checks_shown(&self) -> &ChecksPane {
+        &self.checks
     }
 
     pub(crate) const fn checks_shows_queue(&self) -> bool {
@@ -300,6 +306,8 @@ impl Tabs {
             | ViewKey::Proposals
             | ViewKey::Diff(_)
             | ViewKey::DiffPanel(_)
+            | ViewKey::Tasks(_)
+            | ViewKey::Inbox(_)
             | ViewKey::Thread => false,
         }
     }
@@ -389,8 +397,9 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.perf.view(),
-            Tab::Checks => self.checks.view(),
-            Tab::Requests | Tab::Running | Tab::Finished | Tab::Orchestrator => Vec::new(),
+            Tab::Checks | Tab::Requests | Tab::Running | Tab::Finished | Tab::Orchestrator => {
+                Vec::new()
+            }
         }
     }
 }

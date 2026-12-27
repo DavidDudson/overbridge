@@ -18,8 +18,8 @@ use ob_stack::{StackSection, Style};
 use ob_stacks::worktree_path;
 use serde_json::Value;
 
-use super::read::{Wanted, facts, query};
-use super::{mode_word, section, store};
+use super::read::{Asked, Wanted, asked, facts};
+use super::{landing, mode_word, section, store};
 use crate::Ctx;
 use crate::add::get_repo;
 use crate::block::watch_enabled;
@@ -27,6 +27,7 @@ use crate::cleanup::root_limits;
 use crate::config::LifeSection;
 use crate::failure::Failure;
 use crate::layout::own_command;
+use crate::light_read;
 use crate::start::{read_pressure, repo_config};
 use crate::start_many::cap_for;
 use crate::state::{read_state_value, with_state, workspace};
@@ -124,7 +125,7 @@ fn slug_of(ctx: &Ctx<'_>, repo: &str) -> Result<String, Failure> {
 }
 
 /// What GitHub says of the items of `repo` that are not landed.
-fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, Fact)>, Failure> {
+fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<landing::Checked, Failure> {
     let wanted: Vec<Wanted> = armada
         .items
         .iter()
@@ -136,50 +137,34 @@ fn read_repo(ctx: &Ctx<'_>, armada: &Armada, repo: &str) -> Result<Vec<(String, 
             pr: item.pr,
         })
         .collect();
-    let Some(query) = query(&wanted) else {
-        return Ok(Vec::new());
-    };
-    let slug = slug_of(ctx, repo)?;
-    let (owner, name) = slug.split_once('/').unwrap_or((&slug, ""));
-    let done = ran(
-        ctx,
-        &ctx.env.root,
-        &[
-            "api",
-            "graphql",
-            "-f",
-            &format!("query={query}"),
-            "-f",
-            &format!("owner={owner}"),
-            "-f",
-            &format!("name={name}"),
-        ],
-    )
-    .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
-    // one missing issue fails the call but still answers for the rest
-    let reply = serde_json::from_str::<Value>(&done.stdout)
-        .ok()
-        .filter(|reply| {
-            done.success
-                || reply
-                    .pointer("/data/repository")
-                    .is_some_and(Value::is_object)
-        })
-        .ok_or_else(|| Failure::say(format!("could not read {slug}: {}", done.stderr.trim())))?;
+    let Asked { numbers, branches } = asked(&wanted);
 
-    Ok(facts(&wanted, &reply))
+    if numbers.is_empty() && branches.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let slug = slug_of(ctx, repo)?;
+    let repository = light_read::read(ctx, &slug, (&numbers, &branches), false)
+        .map_err(|why| Failure::say(format!("could not read {slug}: {why}")))?;
+
+    let found = facts(&wanted, &repository);
+
+    landing::check(ctx, (repo, &slug), &repository, found)
 }
 
 /// The PR and issue facts, then the workspaces that are gone.
-fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<(String, Fact)>, Failure> {
+fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<landing::Checked, Failure> {
     let mut repos: Vec<&str> = armada.items.iter().map(|item| item.repo.as_str()).collect();
 
     repos.sort_unstable();
     repos.dedup();
     let mut found = Vec::new();
+    let mut unread = Vec::new();
 
     for repo in repos {
-        found.extend(read_repo(ctx, armada, repo)?);
+        let (facts, notes) = read_repo(ctx, armada, repo)?;
+
+        found.extend(facts);
+        unread.extend(notes);
     }
     let state = read_state_value(ctx)?;
     let record = |ws: &str| {
@@ -204,7 +189,7 @@ fn gather(ctx: &Ctx<'_>, armada: &Armada) -> Result<Vec<(String, Fact)>, Failure
         }
     }
 
-    Ok(found)
+    Ok((found, unread))
 }
 
 /// How many workspaces may run now: the configured limit, less while the machine is loaded.
@@ -627,8 +612,11 @@ fn pass(
     if armada.done() {
         return Ok(Vec::new());
     }
-    let found = gather(ctx, &armada)?;
-    let mut lines = store::change(ctx, name, |armada| Ok(observe(armada, &found)))?;
+    let (found, mut lines) = gather(ctx, &armada)?;
+
+    lines.extend(store::change(ctx, name, |armada| {
+        Ok(observe(armada, &found))
+    })?);
     let armada = store::read(ctx, name)?;
 
     rebase_claims(ctx, &armada)?;

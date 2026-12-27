@@ -1,15 +1,16 @@
 //! The reviews list: one GraphQL search per owner, a row per result. Who a request names (me or my team) tells direct from team;
 //! rows carry Copilot, `CodeRabbit`, CI and merge state.
 
-use ob_prlist::{Lookup, insert_refs};
+use ob_prlist::{Lookup, Reuse, insert_refs};
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
 use crate::gates::{ci_of_checks, pending_checks};
-use crate::probe::{REVIEW_PAGE_SIZE, dropped_search_string, review_search_string};
+use crate::probe::{REVIEW_PAGE_SIZE, dropped_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
+use crate::reply_error::ReplyError;
 use crate::reviewers::{
     Author, Check, Comment, Request, Review, ReviewerView, Thread, count_bot_unresolved,
     count_human_unresolved, count_unresolved, reviewer_statuses,
@@ -41,11 +42,11 @@ pub(crate) const REVIEW_FIELDS: &str = r"
     } }
   } } } }";
 
-/// The search for up to `page_size` PRs: GitHub charges about a point per PR asked for (its review threads), so callers size it to the list.
+/// The details of review requests, by node id.
 #[must_use]
-pub fn review_query(page_size: usize) -> String {
+pub fn review_detail_query() -> String {
     format!(
-        "query($q: String!) {{ search(query: $q, type: ISSUE, first: {page_size}) {{ nodes {{ ... on PullRequest {{{REVIEW_FIELDS} }} }} }} }}"
+        "query($ids: [ID!]!) {{ rateLimit {{ cost remaining resetAt }} nodes(ids: $ids) {{ ... on PullRequest {{{REVIEW_FIELDS} }} }} }}"
     )
 }
 
@@ -290,20 +291,36 @@ fn reviews_of(node: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// Rows from one reply; a result that is not a PR with a number and a repository is skipped. A PR found by two searches is kept once by [`merge_rows`].
-#[must_use]
-pub(crate) fn rows_from_reviews(reply: &Value, me: &str) -> Vec<Value> {
-    reply
-        .pointer("/data/search/nodes")
-        .and_then(Value::as_array)
-        .map_or_default(|nodes| {
-            nodes
-                .iter()
-                .filter(|node| node.get("number").is_some_and(Value::is_number))
-                .filter(|node| node.get("repository").is_some_and(Value::is_object))
-                .map(|node| row_from_node(node, me))
-                .collect()
-        })
+/// Rows from one detail reply; a node that is not a PR with a number and a repository is skipped.
+fn rows_from_reviews(reply: &Value, me: &str) -> Result<Vec<Value>, ReplyError> {
+    let Some(nodes) = reply.pointer("/data/nodes").and_then(Value::as_array) else {
+        return Err(ReplyError::first_or(reply, ReplyError::NoPullRequests));
+    };
+    Ok(nodes
+        .iter()
+        .filter(|node| node.get("number").is_some_and(Value::is_number))
+        .filter(|node| node.get("repository").is_some_and(Value::is_object))
+        .map(|node| row_from_node(node, me))
+        .collect())
+}
+
+/// The rows of the PRs with `ids`, a page at a time.
+async fn read_details<Gql: GraphQl>(
+    gql: &Gql,
+    ids: &[String],
+    login: &str,
+    forced: bool,
+) -> Result<Vec<Value>, String> {
+    let query = review_detail_query();
+    let mut rows = Vec::with_capacity(ids.len());
+    for page in ids.chunks(REVIEW_PAGE_SIZE) {
+        let reply = gql
+            .query(&query, &serde_json::json!({ "ids": page }), forced)
+            .await
+            .map_err(|err| format!("gh api graphql failed: {err}"))?;
+        rows.extend(rows_from_reviews(&reply, login).map_err(|err| err.to_string())?);
+    }
+    Ok(rows)
 }
 
 /// Rows deduplicated by URL (a PR in two owners' searches), newest update first. A row with no readable time sorts last.
@@ -347,34 +364,47 @@ pub(crate) fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Vec<Value> {
         .collect()
 }
 
-/// My review requests: a GraphQL search per owner in `orgs` (none: one over all), sized by `page_sizes` in the same order.
+/// Whose review requests one read is for.
+#[derive(Debug, Clone, Copy)]
+pub struct ReviewRead<'a> {
+    /// The owners searched (none: every owner).
+    pub orgs: &'a [String],
+    /// The page size of each dismissed-approval search, in `orgs` order.
+    pub page_sizes: &'a [usize],
+    /// Your login.
+    pub login: &'a str,
+    /// Whether the read goes past a pause.
+    pub forced: bool,
+}
+
+/// My review requests: the rows `reuse` keeps, the details of those it does not, and my dismissed approvals,
+/// searched per owner in `orgs` (none: one search over all), sized by `page_sizes` in the same order.
 ///
 /// # Errors
-/// The failure of a search, as text.
+/// The failure of a read, as text.
 pub async fn read_reviews<Gql: GraphQl>(
     gql: &Gql,
-    orgs: &[String],
-    page_sizes: &[usize],
-    login: &str,
-    forced: bool,
+    ReviewRead {
+        orgs,
+        page_sizes,
+        login,
+        forced,
+    }: ReviewRead<'_>,
+    reuse: Reuse,
 ) -> Result<Vec<Value>, String> {
     let owners: Vec<Option<&str>> = if orgs.is_empty() {
         vec![None]
     } else {
         orgs.iter().map(|org| Some(org.as_str())).collect()
     };
-    let mut lists = Vec::with_capacity(owners.len());
+    let mut lists = Vec::with_capacity(owners.len().saturating_add(2));
     for (index, org) in owners.into_iter().enumerate() {
         let size = page_sizes.get(index).copied().unwrap_or(REVIEW_PAGE_SIZE);
-        let vars = serde_json::json!({ "q": review_search_string(login, org) });
-        let reply = gql
-            .query(&review_query(size), &vars, forced)
-            .await
-            .map_err(|err| format!("gh api graphql failed: {err}"))?;
-        lists.push(rows_from_reviews(&reply, login));
         let dropped = read_dropped(gql, login, org, size, forced).await;
-        lists.insert(0, dropped.unwrap_or_default());
+        lists.push(dropped.unwrap_or_default());
     }
+    lists.push(reuse.kept);
+    lists.push(read_details(gql, &reuse.ids, login, forced).await?);
     let mut rows = filter_orgs(merge_rows(lists), orgs);
     add_linked(gql, &mut rows, forced).await;
     Ok(rows)
@@ -406,11 +436,12 @@ async fn read_dropped<Gql: GraphQl>(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let query = format!(
-        "query($ids: [ID!]!) {{ nodes(ids: $ids) {{ ... on PullRequest {{{REVIEW_FIELDS} }} }} }}"
-    );
     let reply = gql
-        .query(&query, &serde_json::json!({ "ids": ids }), forced)
+        .query(
+            &review_detail_query(),
+            &serde_json::json!({ "ids": ids }),
+            forced,
+        )
         .await
         .map_err(failed)?;
     Ok(reply
@@ -489,20 +520,35 @@ mod tests {
             "repository": { "nameWithOwner": "acme/web" },
             "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "FAILURE" } } }] }
         });
-        let search = serde_json::json!({ "data": { "search": { "nodes": [{
+        let current = serde_json::json!({ "data": { "nodes": [{
             "number": 1, "url": "a", "body": "Closes #2",
             "repository": { "nameWithOwner": "acme/api" }
-        }] } } });
+        }] } });
         let found = serde_json::json!({ "data": { "i0": { "issueOrPullRequest": {
             "timelineItems": { "nodes": [{ "source": linked }] }
         } } } });
         let details = serde_json::json!({ "data": { "d0": { "issueOrPullRequest": linked } } });
-        let none = Value::Null;
-        let gql = Scripted(std::sync::Mutex::new(vec![details, found, none, search]));
+        let dropped = serde_json::json!({ "data": { "search": { "nodes": [] } } });
+        let gql = Scripted(std::sync::Mutex::new(vec![
+            details, found, current, dropped,
+        ]));
+        let reuse = Reuse {
+            kept: Vec::new(),
+            ids: vec!["a".to_owned()],
+        };
 
-        let rows = read_reviews(&gql, &[], &[], "me", false)
-            .await
-            .unwrap_or_default();
+        let rows = read_reviews(
+            &gql,
+            ReviewRead {
+                orgs: &[],
+                page_sizes: &[],
+                login: "me",
+                forced: false,
+            },
+            reuse,
+        )
+        .await
+        .unwrap_or_default();
 
         assert_eq!(rows[0]["linked"][0]["repo"], "acme/web");
         assert_eq!(rows[0]["linked"][0]["ci"], "failure");
@@ -533,7 +579,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_dropped_approval_is_listed_though_no_review_is_requested() {
-        let search = serde_json::json!({ "data": { "search": { "nodes": [] } } });
         let opinion = |state: &str| {
             serde_json::json!({ "nodes": [
                 { "viewerDidAuthor": true, "state": state, "commit": { "oid": "old" } }
@@ -548,11 +593,20 @@ mod tests {
             "headRefOid": "new",
             "opinions": opinion("DISMISSED")
         }] } });
-        let gql = Scripted(std::sync::Mutex::new(vec![details, reviewed, search]));
+        let gql = Scripted(std::sync::Mutex::new(vec![details, reviewed]));
 
-        let rows = read_reviews(&gql, &[], &[], "me", false)
-            .await
-            .unwrap_or_default();
+        let rows = read_reviews(
+            &gql,
+            ReviewRead {
+                orgs: &[],
+                page_sizes: &[],
+                login: "me",
+                forced: false,
+            },
+            Reuse::default(),
+        )
+        .await
+        .unwrap_or_default();
 
         assert_eq!(rows[0]["reviewRequested"], false);
         assert_eq!(rows[0]["reapproval"]["commit"], "old");

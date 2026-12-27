@@ -6,11 +6,13 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::checks_view::{self, ChecksPick};
 use gpui::{
     AnyElement, App, AppContext as _, AsyncApp, ClickEvent, ClipboardItem, Context, Deferred, Div,
     Entity, FocusHandle, FontFeatures, IntoElement, KeyDownEvent, ListAlignment, ListOffset,
     ListState as VirtualList, Render, ScrollHandle, ScrollStrategy, SharedString, Stateful,
-    Subscription, Task, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    Subscription, Task, UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px,
+    relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -33,7 +35,7 @@ use ob_gui_views::{
     ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
     TurnsIntent, ViewLine, WorklistScope, cleanup_call, start_call, std_duration,
 };
-use ob_proto::gui::{Components, LocalWork, TopMenu, WorkRow};
+use ob_proto::gui::{AgentSettings, Components, LocalWork, TopMenu, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::actions::{self, Actions, DOWN};
@@ -67,6 +69,8 @@ use crate::finished_view;
 use crate::fonts::Typeset as _;
 use crate::frame_stats::FrameStats;
 use crate::full_diff::{self, read_label};
+use crate::indicators;
+use crate::indicators_view;
 use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{
@@ -1202,6 +1206,7 @@ impl Shell {
             } else if self.top.is_some() {
                 self.focus_top(false);
                 self.focus_turns(false);
+                self.close_peek();
                 self.parked = self.top.take();
             }
             self.top_focused = false;
@@ -1230,6 +1235,7 @@ impl Shell {
             shown: None,
             details_open: false,
             over_details: false,
+            indicators: indicators::Watch::default(),
             log: None,
             link,
             _listen: listen,
@@ -1640,7 +1646,8 @@ impl Shell {
     }
 
     fn finish_read(&self, key: &ViewKey, cx: &Context<'_, Self>) {
-        if self.tabs.gates.finish(key) && self.tabs.wants(key, self.open_tab()) {
+        let peeked = self.peeked_view().as_ref() == Some(key);
+        if self.tabs.gates.finish(key) && (peeked || self.tabs.wants(key, self.open_tab())) {
             self.read_view(key.clone(), cx);
         }
     }
@@ -1758,6 +1765,12 @@ impl Shell {
         body: Result<String, FetchError>,
         cx: &mut Context<'_, Self>,
     ) {
+        if (self.top.as_mut()).is_some_and(|top| top.indicators.read(key, &body)) {
+            if let Err(why) = &body {
+                self.report(why.to_string());
+            }
+            cx.notify();
+        }
         if *key == ViewKey::Prs(PrKind::Reviews) {
             self.review_diff.stale();
             self.tabs.held().stale();
@@ -1828,6 +1841,9 @@ impl Shell {
         self.cover = Cover::None;
         self.over.full = None;
         self.controller.turn_to(screen.screen);
+        if screen.screen == Screen::Fleet {
+            self.pick_fleet(None);
+        }
         match screen.tab {
             Some(tab) if self.open_tab() != Some(tab) => self.toggle_tab(tab, window, cx),
             Some(tab) => {
@@ -2439,16 +2455,23 @@ impl Shell {
 
     fn follow_checks(&mut self, outcome: KeyOutcome, cx: &Context<'_, Self>) {
         self.reread_checks(cx);
-        if outcome != KeyOutcome::Ignored
-            && let Some(row) = self
-                .tabs
-                .checks_parts()
-                .1
-                .iter()
-                .position(|line| line.selected)
-        {
-            self.pane_scrolls.checks.scroll_to_item(row);
+        if outcome != KeyOutcome::Ignored {
+            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
         }
+    }
+
+    fn pick_checks(&mut self, pick: &ChecksPick, window: &mut Window, cx: &mut Context<'_, Self>) {
+        pick.apply(self.tabs.checks());
+        // The clicked control holds the focus, where the shell hears no key.
+        if pick.clicked() {
+            window.focus(&self.focus, cx);
+            checks_view::reveal(&self.pane_scrolls.checks, self.tabs.checks_shown().cursor());
+        }
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+        self.reread_checks(cx);
+        cx.notify();
     }
 
     fn tail_log(&self, cx: &Context<'_, Self>) {
@@ -2817,7 +2840,17 @@ impl Shell {
     }
 
     fn apply_orchestrator(&mut self, view: &str, cx: &mut Context<'_, Self>) {
+        let undone = |facts: &orchestrator::Facts| facts.settings()?.error.clone();
+        // an error already stored at the first read was reported when it happened
+        let first = self.thread.facts.settings().is_none();
+        let before = undone(&self.thread.facts);
         if self.thread.facts.apply(view) {
+            if !first
+                && let Some(why) = undone(&self.thread.facts)
+                && before.as_ref() != Some(&why)
+            {
+                self.report(why);
+            }
             cx.notify();
         }
     }
@@ -2862,6 +2895,7 @@ impl Shell {
             if failure.is_none() {
                 self.sync_top(cx);
                 self.revive_agent(cx);
+                self.reread_peek(cx);
             }
             self.set_list_state(failure.map_or(ListState::Ready, ListState::Failed), cx);
             self.suggest_when_empty(cx);
@@ -3132,10 +3166,31 @@ impl Shell {
             .map_err(|error| format!("bad workspace list: {error}"))?;
         if changed {
             self.forget_unlisted();
+            self.keep_picked(None);
             cx.notify();
         }
 
         Ok(())
+    }
+
+    /// Shows the workspace that needs you most, in the order of `needed.rs`; see [`Workspaces::open_own`] for none.
+    fn pick_fleet(&mut self, closed: Option<&str>) {
+        let needed = self.needed_items();
+        let wanted = needed
+            .iter()
+            .filter(|item| item.section != needed::Section::Reviews)
+            .filter_map(|item| match &item.target {
+                Spot::Workspace(ws) => Some(ws.as_str()),
+                Spot::Orchestrator | Spot::Url(_) => None,
+            });
+        self.controller.open_own(wanted, closed);
+    }
+
+    /// Picks only with nothing shown, so a list read never moves the selection, and never behind the Reviews screen.
+    fn keep_picked(&mut self, closed: Option<&str>) {
+        if self.controller.workspaces().focused().is_none() && self.open_tab() != Some(Tab::Prs) {
+            self.pick_fleet(closed);
+        }
     }
 
     /// Drops what is held for a workspace the list no longer names.
@@ -3561,17 +3616,19 @@ impl Shell {
             .into_any_element()
     }
 
-    fn checks_area(&self) -> AnyElement {
-        let (pinned, listed) = self.tabs.checks_parts();
-        let rows = lines_view::scrolled(&listed, &self.theme, &self.pane_scrolls.checks);
+    fn checks_area(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let shell = cx.entity().downgrade();
 
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(lines_view::pinned(&pinned, &self.theme))
-            .child(div().flex_1().min_h_0().child(rows))
-            .into_any_element()
+        checks_view::screen(
+            &self.tabs.checks_shown().screen(),
+            &self.theme,
+            &self.pane_scrolls.checks,
+            move |pick, window, cx| {
+                shell
+                    .update(cx, |shell, cx| shell.pick_checks(&pick, window, cx))
+                    .unwrap_or_default();
+            },
+        )
     }
 
     fn review_diff_area(
@@ -3678,7 +3735,7 @@ impl Shell {
             return Some(self.reviews_area(&rows, window, cx));
         }
         if self.overlay == Overlay::Tab(Tab::Checks) {
-            return Some(self.checks_area());
+            return Some(self.checks_area(cx));
         }
         if self.overlay != Overlay::Tab(Tab::Work) {
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
@@ -4176,7 +4233,29 @@ impl Shell {
             content
         };
 
-        orchestrator::screen(&self.theme, content, keyboard, &self.thread.facts)
+        let button = self.picker_button(ORCHESTRATOR, cx);
+        let panel = self.picker_panel(ORCHESTRATOR, cx);
+
+        let picker = button.map(|button| {
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .items_end()
+                .child(button)
+                .children(panel)
+                .into_any_element()
+        });
+
+        orchestrator::screen(&self.theme, content, keyboard, &self.thread.facts, picker)
+    }
+
+    fn settings_of(&self, ws: &str) -> Option<&AgentSettings> {
+        if ws == ORCHESTRATOR {
+            self.thread.facts.settings()
+        } else {
+            self.heading.settings(ws)
+        }
     }
 
     fn with_switch(&self, shown: bool, content: AnyElement, cx: &Context<'_, Self>) -> AnyElement {
@@ -4786,7 +4865,9 @@ impl Shell {
         if is_next_waiting(event) {
             self.controller.open_next_waiting();
         } else if is_close_tab(event) {
+            let closed = self.controller.workspaces().focused().map(str::to_owned);
             self.controller.close_tab();
+            self.keep_picked(closed.as_deref());
         } else if let Some(tab) = tab_move(plain_alt(event), &event.keystroke.key) {
             match tab {
                 TabMove::Cycle(forward) => self.controller.cycle_tab(forward),
@@ -5028,7 +5109,17 @@ impl Shell {
     }
 
     fn drop_hidden_picker(&mut self) {
-        if self.agent_pane_hidden() {
+        let orchestrators = self
+            .picker
+            .open
+            .as_ref()
+            .is_some_and(|(ws, _)| ws == ORCHESTRATOR);
+        let hidden = if orchestrators {
+            self.overlay != Overlay::Tab(Tab::Orchestrator) || self.cover != Cover::None
+        } else {
+            self.agent_pane_hidden()
+        };
+        if hidden {
             self.picker.open = None;
         }
     }
@@ -5166,9 +5257,15 @@ impl Shell {
         cx.notify();
     }
 
-    fn click_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn click_picker(&mut self, ws: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !std::mem::take(&mut self.picker.was_open) {
-            self.open_picker(window, cx);
+            if ws == ORCHESTRATOR {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                self.picker.open = Some((ws.to_owned(), focus));
+            } else {
+                self.open_picker(window, cx);
+            }
         }
         cx.notify();
     }
@@ -5185,8 +5282,7 @@ impl Shell {
         let ws = ws.clone();
         let call = match press {
             PickerPress::Choose(field, value) => self
-                .heading
-                .settings(&ws)
+                .settings_of(&ws)
                 .and_then(|settings| agent_picker::choose(&ws, settings, field, value)),
             PickerPress::GoBack => Some(agent_picker::go_back(&ws)),
             PickerPress::Close => {
@@ -5195,10 +5291,14 @@ impl Shell {
                 None
             }
         };
-        if let Some(call) = call
-            && let Err(message) = self.actions.post(&call)
-        {
-            self.report(message);
+        match call {
+            Some(call) if ws == ORCHESTRATOR => {
+                self.picker.open = None;
+                self.focus_overlay(window, cx);
+                self.ask_orchestrator_restart(call, window, cx);
+            }
+            Some(call) => self.send_model(&call),
+            None => {}
         }
         cx.notify();
     }
@@ -5218,15 +5318,56 @@ impl Shell {
         }
     }
 
-    fn picker_button(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let shown = agent_picker::picker(self.heading.settings(ws)?, None);
+    fn send_model(&mut self, call: &ActionCall) {
+        if let Err(message) = self.actions.post(call) {
+            self.report(message);
+        }
+    }
+
+    fn ask_orchestrator_restart(
+        &self,
+        call: ActionCall,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(words) = self
+            .thread
+            .facts
+            .settings()
+            .map(|settings| agent_picker::after(settings, &call))
+        else {
+            return;
+        };
         let shell = cx.entity().downgrade();
+        ConfirmDialog::new(
+            format!("Restart the orchestrator on {words}?"),
+            "It keeps this conversation and restarts once the current turn ends, so a pending question is answered first.",
+            "Restart",
+        )
+        .body(|| {
+            div()
+                .child("Running workspaces are not affected. The new setting re-reads the context without the prompt cache, so a long session costs more.")
+                .into_any_element()
+        })
+        .on_confirm(move |_, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.send_model(&call);
+                cx.notify();
+            });
+        })
+        .open(&self.theme, window, cx);
+    }
+
+    fn picker_button(&self, ws: &str, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let shown = agent_picker::picker(self.settings_of(ws)?, None);
+        let shell = cx.entity().downgrade();
+        let owner = ws.to_owned();
         let button = Button::new("agent-model", shown.words(), &self.theme)
             .in_bar()
             .variant(Variant::Ghost)
             .icon(Lucide::ChevronDown)
             .on_click(move |_, window, cx| {
-                let _gone = shell.update(cx, |shell, cx| shell.click_picker(window, cx));
+                let _gone = shell.update(cx, |shell, cx| shell.click_picker(&owner, window, cx));
             });
         let pressed = cx.weak_entity();
         let own = shown.own.then(|| {
@@ -5262,7 +5403,12 @@ impl Shell {
             .find(|card| card.ws == ws)
             .and_then(|card| card.claims.first())
             .map(|claim| claim.repo.clone());
-        let shown = agent_picker::picker(self.heading.settings(ws)?, repo.as_deref());
+        let settings = self.settings_of(ws)?;
+        let shown = if ws == ORCHESTRATOR {
+            agent_picker::orchestrator(settings)
+        } else {
+            agent_picker::picker(settings, repo.as_deref())
+        };
         let shell = cx.weak_entity();
         let on_press: agent_picker_view::OnPress = Rc::new(move |press, window, cx| {
             let _gone = shell.update(cx, |shell, cx| shell.picker_press(press, window, cx));
@@ -5538,6 +5684,7 @@ impl Shell {
             return;
         }
         let url = pr_header::lead(&header).map(|pr| pr.url.clone());
+        self.close_peek();
         if matches!(
             action,
             HeaderAction::Details | HeaderAction::Merge | HeaderAction::FailedLog
@@ -5782,8 +5929,53 @@ impl Shell {
             }
             Press::App(row) => self.press_app(&row, cx),
             Press::AppLog(row) => self.show_app_log(&row, cx),
+            Press::Indicator(act) => self.peek_indicator(act, cx),
         }
         cx.notify();
+    }
+
+    /// The view the open indicator popover lists.
+    fn peeked_view(&self) -> Option<ViewKey> {
+        self.top.as_ref()?.indicators.wanted()
+    }
+
+    /// True when a popover was showing.
+    fn close_peek(&mut self) -> bool {
+        let open = self.peeked_view().is_some();
+        if let Some(top) = self.top.as_mut() {
+            top.indicators = indicators::Watch::default();
+        }
+
+        open
+    }
+
+    fn reread_peek(&self, cx: &Context<'_, Self>) {
+        if let Some(key) = self.peeked_view() {
+            self.read_view(key, cx);
+        }
+    }
+
+    fn peek_indicator(&mut self, act: indicators_view::Act, cx: &Context<'_, Self>) {
+        let Some(top) = self.top.as_mut() else {
+            return;
+        };
+        let ws = top.host.ws().to_owned();
+        if matches!(act, indicators_view::Act::Press(_)) {
+            top.details_open = false;
+            top.log = None;
+            self.apps.close_from_outside();
+        }
+        let before = top.indicators.wanted();
+        top.indicators = std::mem::take(&mut top.indicators).changed(&ws, |peek| match act {
+            indicators_view::Act::Press(kind) => peek.pressed(kind),
+            indicators_view::Act::OverButton(kind, over) => peek.over_button(kind, over),
+            indicators_view::Act::OverPanel(over) => peek.over_panel(over),
+            indicators_view::Act::PressedOutside => peek.pressed_outside(),
+        });
+        let after = top.indicators.wanted();
+        if let Some(key) = after.filter(|key| before.as_ref() != Some(key)) {
+            self.read_view(key, cx);
+        }
     }
 
     fn header_bar(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -5809,7 +6001,17 @@ impl Shell {
         let menu = self.apps.menu(workspace);
         let uses = self.apps.uses(workspace);
         let fallback = top.host.headline().unwrap_or_else(|| workspace.to_owned());
+        let face = self
+            .controller
+            .workspaces()
+            .cards()
+            .iter()
+            .find(|card| card.ws == workspace)
+            .map_or_default(|card| card.face.clone());
+        let peek = top.indicators.shown(workspace);
         let bar = Bar {
+            indicators: indicators::indicators(&face),
+            peek: peek.as_ref().map(|(kind, body)| (*kind, body)),
             open: top.details_open,
             collapsed: self.context.fold == Fold::Folded,
             fallback: Some(&fallback),
@@ -5866,7 +6068,9 @@ impl Shell {
             && self.cover == Cover::None
             && self.full_diff().is_none()
             && key_of(&event.keystroke).name == "escape"
-            && (self.apps.close_for(self.controller.workspaces().focused()) || self.close_log())
+            && (self.close_peek()
+                || self.apps.close_for(self.controller.workspaces().focused())
+                || self.close_log())
     }
 
     fn work_filter_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
@@ -6870,7 +7074,7 @@ impl Shell {
 #[derive(Default)]
 struct PaneScrolls {
     reviews: ScrollHandle,
-    checks: ScrollHandle,
+    checks: UniformListScrollHandle,
     finished: ScrollHandle,
 }
 
@@ -7748,7 +7952,12 @@ mod tests {
             made = Some(shell.clone());
             gpui_component::Root::new(shell, window, cx)
         });
-        (made.expect("a shell"), cx)
+        let shell = made.expect("a shell");
+        // A shown workspace attaches its terminal, which must never reach this machine's sessions.
+        shell.update(cx, |shell, _| {
+            shell.terminals = Terminals::new(PathBuf::from("/dev/null/obg"), Theme::darcula());
+        });
+        (shell, cx)
     }
 
     #[gpui::test]
@@ -7909,6 +8118,95 @@ mod tests {
         assert_eq!(held, ([(true, true), (false, false)], true));
     }
 
+    /// Own workspaces in this order, each with its attention group.
+    fn listed(rows: &[(&str, &str)]) -> String {
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(ws, group)| {
+                serde_json::json!({"ws": ws, "agent": {"state": "idle"}, "repos": [], "iceboxed": false,
+                    "blocked": false, "group": group})
+            })
+            .collect();
+
+        serde_json::json!({ "workspaces": rows }).to_string()
+    }
+
+    fn shown_ws(shell: &Shell) -> Option<String> {
+        shell
+            .controller
+            .workspaces()
+            .focused_listed()
+            .map(str::to_owned)
+    }
+
+    #[gpui::test]
+    fn the_first_list_shows_the_waiting_workspace_and_a_later_one_keeps_it(
+        cx: &mut TestAppContext,
+    ) {
+        let (shell, cx) = bare_shell(cx);
+
+        let (first, later, expanded) = shell.update(cx, |shell, cx| {
+            let one = listed(&[("idle", "idle"), ("asks", "waiting-for-input")]);
+            shell.take_sidebar(&one, cx).expect("reads");
+            let first = shown_ws(shell);
+            let two = listed(&[("idle", "waiting-for-input"), ("asks", "idle")]);
+            shell.take_sidebar(&two, cx).expect("reads");
+
+            (first, shown_ws(shell), !shell.controller.collapsed())
+        });
+
+        assert_eq!(first.as_deref(), Some("asks"));
+        assert_eq!(later.as_deref(), Some("asks"));
+        assert!(expanded);
+    }
+
+    #[gpui::test]
+    fn losing_the_only_shown_workspace_shows_another(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+
+        let shown = shell.update(cx, |shell, cx| {
+            let one = listed(&[("a", "idle"), ("b", "idle")]);
+            shell.take_sidebar(&one, cx).expect("reads");
+            let two = listed(&[("b", "idle")]);
+            shell.take_sidebar(&two, cx).expect("reads");
+
+            shown_ws(shell)
+        });
+
+        assert_eq!(shown.as_deref(), Some("b"));
+    }
+
+    #[gpui::test]
+    fn the_fleet_tab_moves_to_what_needs_you_and_a_picked_workspace_stays(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let fleet = SCREENS
+            .iter()
+            .find(|row| row.screen == Screen::Fleet)
+            .expect("a row");
+
+        shell.update(cx, |shell, cx| {
+            let one = listed(&[("idle", "idle"), ("asks", "waiting-for-input")]);
+            shell.take_sidebar(&one, cx).expect("reads");
+        });
+        let picked = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.follow(Goto::Workspace("idle".to_owned()), window, cx);
+
+                shown_ws(shell)
+            })
+        });
+        let clicked = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.show_screen(fleet, window, cx);
+
+                shown_ws(shell)
+            })
+        });
+
+        assert_eq!(picked.as_deref(), Some("idle"));
+        assert_eq!(clicked.as_deref(), Some("asks"));
+    }
+
     #[gpui::test]
     fn the_tab_that_takes_over_from_a_removed_workspace_has_a_terminal(cx: &mut TestAppContext) {
         const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
@@ -7992,6 +8290,45 @@ mod tests {
         });
 
         assert!(!attached);
+    }
+
+    #[gpui::test]
+    fn the_orchestrators_model_is_sent_only_once_its_restart_is_confirmed(cx: &mut TestAppContext) {
+        const AGENT: &str = include_str!("../../../proto/fixtures/gui/gui-agent.waiting.json");
+        let mut view: serde_json::Value = serde_json::from_str(AGENT).expect("json");
+        let setting = serde_json::json!({"value": "opus", "source": "role"});
+        view["settings"] = serde_json::json!({"model": setting, "effort": setting});
+        let (shell, cx) = bare_shell(cx);
+        let sent = |cx: &mut VisualTestContext| shell.update(cx, |shell, _| shell.actions.sent());
+        let choose = |cx: &mut VisualTestContext| {
+            shell.update_in(cx, |shell, window, cx| {
+                shell.overlay = Overlay::Tab(Tab::Orchestrator);
+                shell.apply_orchestrator(&view.to_string(), cx);
+                shell.click_picker(ORCHESTRATOR, window, cx);
+                shell.picker_press(
+                    PickerPress::Choose(agent_picker::Field::Model, "haiku"),
+                    window,
+                    cx,
+                );
+            });
+            cx.run_until_parked();
+        };
+
+        choose(cx);
+        let asked = sent(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let cancelled = sent(cx);
+        choose(cx);
+        cx.simulate_keystrokes("enter");
+        // a focused button is pressed when the key comes up
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").expect("a key"),
+        });
+        cx.run_until_parked();
+        let confirmed = sent(cx);
+
+        assert_eq!((asked, cancelled, confirmed), (0, 0, 1));
     }
 
     #[gpui::test]
