@@ -216,6 +216,7 @@ fn the_checks_step_lists_each_recorded_command_the_failing_ones_first() -> Res {
         &json!({"v": 2, "checks": {
             "app\tcargo clippy -p a": {"okAt": 1},
             "app\tcargo test -p a": {"failAt": 2},
+            "app\tcargo clippy": {"failAt": 1},
             "web\tcargo test -p a": {"okAt": 1}
         }}),
     )?;

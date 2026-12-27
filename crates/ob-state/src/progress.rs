@@ -878,13 +878,14 @@ pub struct LocalCheck {
     pub passed: bool,
 }
 
-/// Every recorded command, the failing ones first. A command that fails in any repo is failed.
+/// Every recorded command, the failing ones first. A command that fails in any repo is failed. A failure a later run
+/// covers is left out, since that command itself never passed.
 pub(crate) fn recorded_checks(local: &LocalFacts) -> Vec<LocalCheck> {
     let failing: BTreeSet<&str> = failing_groups(local).into_iter().collect();
     let commands: BTreeMap<&str, bool> = local
         .checks
         .iter()
-        .filter(|(_, outcome)| outcome.ok_at.is_some() || outcome.fail_at.is_some())
+        .filter(|(key, outcome)| failing.contains(key.as_str()) || outcome.ok_at > outcome.fail_at)
         .fold(BTreeMap::new(), |mut commands, (key, _)| {
             let command = key.split_once('\t').map_or(key.as_str(), |(_, rest)| rest);
             let passed = commands.entry(command).or_insert(true);
