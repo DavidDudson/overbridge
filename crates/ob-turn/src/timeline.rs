@@ -276,7 +276,7 @@ fn entry_of(
 }
 
 /// 0 for negative or non-finite.
-fn whole(value: f64) -> u64 {
+pub(crate) fn whole(value: f64) -> u64 {
     if value.is_finite() && value > 0.0 {
         format!("{:.0}", value.floor()).parse().unwrap_or(0)
     } else {

@@ -26,6 +26,8 @@ impl StepMark {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepRow {
     pub label: String,
+    /// The CI step, which draws the workspace's CI mark.
+    pub ci: bool,
     pub mark: StepMark,
     /// One line on why, or what is left.
     pub detail: Option<String>,

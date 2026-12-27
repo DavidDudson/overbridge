@@ -11,6 +11,7 @@ use std::collections::HashSet;
 
 use crate::attempts;
 
+use crate::asked::Turns;
 use crate::num::{js_str, num, to_i64};
 use crate::pressure::{Span, wait_facts};
 use crate::prices::Prices;
@@ -348,17 +349,6 @@ struct Run<'a> {
     span: Span<'a>,
 }
 
-/// What the history says about a check run beyond its own record.
-#[derive(Debug, Clone, Copy)]
-struct Facts {
-    /// Queue depth and the wait split, when the run waited.
-    wait: Option<(f64, Option<f64>, Option<f64>)>,
-    /// It came after a failed run of the same command.
-    rerun: bool,
-    /// Its command both failed and passed on its tree.
-    flaky: bool,
-}
-
 /// CTRF's status for a check run: a killed run, or one the queue gave up on, is neither a pass nor a failure of the command.
 fn ctrf_status(row: &Check) -> &'static str {
     if row.killed == Some(true) || check_gave_up(row) {
@@ -367,6 +357,33 @@ fn ctrf_status(row: &Check) -> &'static str {
         "failed"
     } else {
         "passed"
+    }
+}
+
+/// What a report joins to its run from other records.
+#[derive(Clone, Copy)]
+struct Joined<'a> {
+    /// Queue depth, cap wait and gate wait, for a run that queued.
+    wait: Option<(f64, Option<f64>, Option<f64>)>,
+    turn_category: Option<&'a str>,
+    /// It came after a failed run of the same command.
+    rerun: bool,
+    /// Its command both failed and passed on its tree.
+    flaky: bool,
+}
+
+/// How the run was asked for, as far as it was recorded.
+fn insert_how_run(extra: &mut Map<String, Value>, row: &Check, turn_category: Option<&str>) {
+    if let Some(mode) = &row.mode {
+        extra.insert("run_mode".to_owned(), text(mode));
+        extra.insert(
+            "detached".to_owned(),
+            Value::Bool(row.detached == Some(true)),
+        );
+    }
+
+    if let Some(category) = turn_category {
+        extra.insert("turn_category".to_owned(), text(category));
     }
 }
 
@@ -384,7 +401,7 @@ fn insert_nx(extra: &mut Map<String, Value>, row: &Check) {
     }
 }
 
-fn ctrf_extra(row: &Check, full: bool, facts: &Facts) -> Map<String, Value> {
+fn ctrf_extra(row: &Check, full: bool, joined: &Joined<'_>) -> Map<String, Value> {
     let mut extra = Map::new();
     extra.insert("cls".to_owned(), text(&row.cls));
     let command = if full {
@@ -398,7 +415,8 @@ fn ctrf_extra(row: &Check, full: bool, facts: &Facts) -> Map<String, Value> {
     extra.insert("outcome".to_owned(), text(outcome.name()));
     extra.insert("queue_ms".to_owned(), num(row.queued_ms));
     extra.insert("killed".to_owned(), Value::Bool(row.killed == Some(true)));
-    if let Some((depth, cap, gate)) = facts.wait {
+    insert_how_run(&mut extra, row, joined.turn_category);
+    if let Some((depth, cap, gate)) = joined.wait {
         extra.insert("queue_depth".to_owned(), num(depth));
         if let Some(ch) = cap {
             extra.insert("cap_wait_ms".to_owned(), num(ch));
@@ -414,13 +432,13 @@ fn ctrf_extra(row: &Check, full: bool, facts: &Facts) -> Map<String, Value> {
         extra.insert("failed_tests".to_owned(), num(f64::from(count)));
     }
     insert_nx(&mut extra, row);
-    if facts.rerun {
+    if joined.rerun {
         extra.insert("rerun".to_owned(), Value::Bool(true));
     }
     extra
 }
 
-fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, facts: Facts) -> Value {
+fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, joined: Joined<'_>) -> Value {
     let status = ctrf_status(row);
     let start = row.at - row.run_ms;
     envelope(&Report {
@@ -434,8 +452,8 @@ fn ctrf_report(ws: &str, row: &Check, now: f64, full: bool, facts: Facts) -> Val
         repo: &row.repo,
         duration: row.run_ms,
         queued: row.queued_ms,
-        extra: ctrf_extra(row, full, &facts),
-        flaky: facts.flaky,
+        extra: ctrf_extra(row, full, &joined),
+        flaky: joined.flaky,
     })
 }
 
@@ -976,6 +994,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
                 .into_iter()
                 .map(std::ptr::from_ref)
                 .collect();
+        let turns = Turns::of(ws.all.iter());
         for rc in records {
             if let Record::CheckReuse(hit) = rc {
                 lines.push(reuse_report(ws.ws, hit, input.now, input.full_commands));
@@ -993,8 +1012,9 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
                 let (depth, waited, cap) = wait_facts(&spans, idx, run, input.max_parallel);
                 Some((depth, cap, cap.map(|ch| (waited - ch).max(0.0))))
             });
-            let facts = Facts {
+            let joined = Joined {
                 wait,
+                turn_category: (!turns.is_empty()).then(|| turns.category(ch)),
                 rerun: reruns.contains(&std::ptr::from_ref(&**ch)),
                 flaky: attempts::tree_key(ch).is_some_and(|key| flaky.contains(&key)),
             };
@@ -1003,7 +1023,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
                 ch,
                 input.now,
                 input.full_commands,
-                facts,
+                joined,
             ));
         }
         lines.extend(review_lines(ws.ws, records, prices));

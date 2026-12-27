@@ -28,7 +28,9 @@ pub(crate) fn start(root: &Path, rt: &Handle, core: &Arc<Core>) {
                 u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
             });
 
-        for written in ob_work::sync_tracker(&root, now_ms) {
+        let top = |ws: &str| core.tops().get(ws).map(|held| (*held).clone());
+
+        for written in ob_work::sync_tracker(&root, now_ms, &top) {
             if let Some(gh) = core.gh() {
                 let query = format!("repo={}&numbers={}", written.repo, written.number);
                 handle.block_on(crate::gh_run::answer_invalidate(gh, Some(&query)));

@@ -24,6 +24,10 @@ impl<Kind> Keyed<Kind> {
         self.0.entry(key.to_owned()).or_insert_with(make)
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// As a JSON object.
     pub(crate) fn to_json(&self, one: impl Fn(&Kind) -> Value) -> Value {
         Value::Object(

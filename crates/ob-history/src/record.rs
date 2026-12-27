@@ -263,6 +263,18 @@ pub struct Check {
     pub failed_tests: Option<u32>,
     pub tree: Option<String>,
     pub dir: Option<String>,
+    pub mode: Option<String>,
+    pub detached: Option<bool>,
+}
+
+/// The category of a turn that ended.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TurnCategory {
+    /// Epoch ms the turn ended.
+    pub at: f64,
+    #[serde(rename = "startedAt")]
+    pub started_at: f64,
+    pub category: String,
 }
 
 /// A check answered from the pass or failure store.
@@ -697,6 +709,8 @@ pub enum Record {
     Stage(Stage),
     #[serde(rename = "tasks")]
     Tasks(Tasks),
+    #[serde(rename = "turn")]
+    Turn(TurnCategory),
     #[serde(rename = "reclaim")]
     Reclaim(Box<Reclaim>),
     #[serde(rename = "denial")]
@@ -734,6 +748,7 @@ impl Record {
             Self::ReviewOutcome(row) => row.at,
             Self::Stage(row) => row.at,
             Self::Tasks(row) => row.at,
+            Self::Turn(row) => row.at,
             Self::Reclaim(row) => row.at,
             Self::Denial(row) => row.at,
             Self::Audit(row) | Self::Hook(row) => row.at,

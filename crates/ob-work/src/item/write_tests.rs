@@ -586,14 +586,14 @@ fn only_a_missing_issue_reads_as_not_found(#[case] stderr: &str, #[case] want: &
 #[rstest]
 #[case::free(
     r#"{"assignees":[{"login":"lee"}],"state":"OPEN"}"#,
-    Some("acme/app"),
+    true,
     &["gh issue view 12 -R acme/app --json assignees,state", "gh issue edit 12 -R acme/app --add-assignee @me"]
 )]
-#[case::already_held(r#"{"assignees":[{"login":"Kim"}],"state":"OPEN"}"#, None, &["gh issue view 12 -R acme/app --json assignees,state"])]
-#[case::closed(r#"{"assignees":[],"state":"CLOSED"}"#, None, &["gh issue view 12 -R acme/app --json assignees,state"])]
+#[case::already_held(r#"{"assignees":[{"login":"Kim"}],"state":"OPEN"}"#, false, &["gh issue view 12 -R acme/app --json assignees,state"])]
+#[case::closed(r#"{"assignees":[],"state":"CLOSED"}"#, false, &["gh issue view 12 -R acme/app --json assignees,state"])]
 fn assigning_adds_only_a_missing_user_to_an_open_issue(
     #[case] issue: &'static str,
-    #[case] wrote: Option<&str>,
+    #[case] wrote: bool,
     #[case] ran: &[&str],
 ) {
     let cli = Recorder {
@@ -606,6 +606,44 @@ fn assigning_adds_only_a_missing_user_to_an_open_issue(
 
     let added = provider.assign_issue("12", "kim").unwrap();
 
-    assert_eq!(added.as_deref(), wrote);
+    assert_eq!(added, wrote);
     assert_eq!(cli.calls.into_inner(), ran);
+}
+
+#[test]
+fn a_status_write_adds_the_issue_to_the_board_first() {
+    let board = r#"{"data":{"repository":{"issue":{"id":"I_1","projectItems":{"nodes":[]}}},"repositoryOwner":{"projectV2":{"id":"P_1","field":{"id":"F_1","options":[{"id":"O_1","name":"In Progress"}]}}}}}"#;
+    let cli = Recorder {
+        replies: vec![
+            ("gh api graphql -f query=query(", said(board)),
+            (
+                "gh api graphql -f query=mutation($project:ID!,$content",
+                said(r#"{"data":{"addProjectV2ItemById":{"item":{"id":"IT_1"}}}}"#),
+            ),
+            (
+                "gh api graphql -f query=mutation($project:ID!,$item",
+                said("{}"),
+            ),
+        ],
+        calls: RefCell::default(),
+    };
+    let settings =
+        super::Settings::from_json(&serde_json::json!({"name": "github", "project": "acme/app"}));
+    let provider = super::Provider::new(settings.unwrap(), &cli).unwrap();
+
+    super::pm::set_status(&provider, "12", "acme/3", "in progress").unwrap();
+
+    let sent: Vec<String> = cli
+        .calls
+        .into_inner()
+        .iter()
+        .filter_map(|line| {
+            line.split_once("}} -f ")
+                .map(|(_, fields)| fields.to_owned())
+        })
+        .collect();
+    assert_eq!(
+        sent.last().map(String::as_str),
+        Some("project=P_1 -f item=IT_1 -f field=F_1 -f option=O_1")
+    );
 }

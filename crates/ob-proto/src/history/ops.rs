@@ -124,6 +124,16 @@ pub struct CheckCounts {
     pub extra: Extra,
 }
 
+open_enum! {
+    /// What asked `overbridge check` to run its command.
+    CheckRunMode {
+        Single => "single",
+        Changed => "changed",
+        PreCommit => "pre-commit",
+        GraphBuild => "graph-build",
+    }
+}
+
 /// One `overbridge check` run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -179,6 +189,24 @@ pub struct CheckRecord {
     pub targets: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counts: Option<CheckCounts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<CheckRunMode>,
+    /// Run by a holder after the asking call gave up waiting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detached: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The category of a turn that ended. A later line with the same `startedAt` replaces an earlier one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnRecord {
+    /// Epoch ms when the agent stopped.
+    pub at: u64,
+    /// Epoch ms when the turn started.
+    pub started_at: u64,
+    pub category: String,
     #[serde(flatten)]
     pub extra: Extra,
 }
