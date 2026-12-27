@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "Release": {
+      "properties": {
+        "at": {
+          "description": "When it was published, as RFC 3339.",
+          "type": "string"
+        },
+        "body": {
+          "description": "The generated notes, in Markdown.",
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag",
+        "at",
+        "url",
+        "body"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The newest releases, newest first, as last read from GitHub.",
+  "properties": {
+    "readAt": {
+      "description": "Epoch ms of the last read that worked; absent before the first.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "releases": {
+      "items": {
+        "$ref": "#/$defs/Release"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "releases"
+  ],
+  "title": "Releases",
+  "type": "object"
+}

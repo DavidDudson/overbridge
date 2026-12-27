@@ -63,6 +63,13 @@
             "null"
           ]
         },
+        "prUrl": {
+          "description": "The PR's page, for a repo on GitHub.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "reason": {
           "description": "Why it is stalled, blocked or being retried.",
           "type": [
@@ -118,6 +125,21 @@
         "unknown"
       ],
       "type": "string"
+    },
+    "UnreadableArmada": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "error"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -126,6 +148,13 @@
     "armadas": {
       "items": {
         "$ref": "#/$defs/Armada"
+      },
+      "type": "array"
+    },
+    "unreadable": {
+      "description": "The armadas whose file the server could not read, which the list leaves out.",
+      "items": {
+        "$ref": "#/$defs/UnreadableArmada"
       },
       "type": "array"
     }

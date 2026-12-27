@@ -28,6 +28,8 @@ macro_rules! lucide {
 
 lucide! {
     Archive => "archive",
+    Columns2 => "columns-2",
+    Rows2 => "rows-2",
     ArrowUp => "arrow-up",
     Asterisk => "asterisk",
     Bell => "bell",
@@ -81,6 +83,7 @@ lucide! {
     Terminal => "terminal",
     TriangleAlert => "triangle-alert",
     Type => "type",
+    WholeWord => "whole-word",
     Undo2 => "undo-2",
     Trash2 => "trash-2",
     Users => "users",

@@ -20,7 +20,7 @@ paths:
 - Fold a GUI block only through `Workspaces::toggle_block` and `toggle_fold`: a folded block shows no card and stays folded when one arrives.
 - Colour a group only on its header (`group_tone`): red a failure, yellow other needs-you, blue Working, dim the rest. Write every card title in one colour, in the pane and in the GUI.
 - Paint a heavy check's icon purple, on the card, on the `@perf` tab badge and in the check queue.
-- Put a workspace in Working only while Claude or a subagent of it is working. A queued or running check, pending CI and a busy agent blocked on a `checking:` call are Waiting on checks. A background shell alone is not Working.
+- Put a workspace in Working only while Claude or a subagent of it is working. A queued or running local check and a busy agent blocked on a `checking:` call are Waiting on checks; pending CI with no local check is Waiting on CI. A background shell alone is not Working.
 - Keep open comment proposals ahead of a working agent: `pending` outranks the headline in `group_of`.
 - Keep nothing here that `obd`, `ob-gui*`, `ob-bindings` or `ob-work` needs: put it in a crate that stays. `a_data_path_builds_without_a_tui_crate` (`crates/ob/tests/repo_guards.rs`) holds the list of TUI crates.
 - Keep list rules pure. The sidebar does not read tmux or the clock directly. The `CardView` carries the clock.

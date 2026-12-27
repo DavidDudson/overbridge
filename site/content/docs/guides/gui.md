@@ -17,13 +17,19 @@ The default Nix package, Homebrew and the release archives do not include `ob-gu
 
 ## Screens
 
-The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (each repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step) and Perf (timings, resources and failures). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
+The title bar lists the screens, and a bare function key opens one: Orchestrator (the orchestrator's thread), Fleet (your workspaces), Reviews (your pull requests and reviews asked of you), Work (tickets, as a list grouped by repo, with blocked ones hidden until **Show blocked** is on, or as a graph), Repos (each repo and its default branch CI), Running (apps), Checks (the check queue and call history), Finished (removed workspaces and what became of each step), Perf (timings, resources and failures) and Armada (each armada's remaining work and dependency order). [GUI keys](@/docs/reference/gui-keys.md) lists their keys.
 
 `?` lists every key, with the current screen's first. `Ctrl-K` opens the command palette: the same actions, and a jump to a workspace. An entry that can't run says why.
 
 ## Panes
 
 Alt chords move between workspaces and tabs and show each side pane. [Panes and tabs](@/docs/reference/gui-keys.md#panes-and-tabs) lists them, and [Workspace list](@/docs/reference/gui-keys.md#workspace-list) has the list's own keys.
+
+## Diff layout
+
+The diff header has a button each for unified, side by side and word diff, and `m` steps through them. Until you pick one, a narrow diff shows unified and a wide one side by side. Your pick applies to every diff and is kept across restarts.
+
+{{<demo name="diff-layout" />}}
 
 ## Checks, Perf and Running
 

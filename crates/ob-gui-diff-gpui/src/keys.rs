@@ -7,6 +7,8 @@ use ob_gui_diff::{DiffState, Move, PatchAction, Side};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    /// Show this layout; `ToggleMode` cycles them.
+    Layout(Mode),
     Down,
     Up,
     PageDown,
@@ -82,6 +84,8 @@ pub enum Effect {
     /// The shell starts or stops reloading the diff.
     Follow,
     FullDiff,
+    /// The user picked this layout; the shell keeps it and fits every pane to it.
+    Layout(Mode),
     ThreadReply {
         thread: String,
         about: String,
@@ -203,6 +207,11 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
                 Mode::Words => Mode::Split,
             };
             state.set_mode(other, height);
+            return Effect::Layout(other);
+        }
+        Command::Layout(mode) => {
+            state.set_mode(mode, height);
+            return Effect::Layout(mode);
         }
         Command::ToggleEverything => state.toggle_everything(height),
         Command::OpenHidden => {

@@ -9,6 +9,7 @@ use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ob_ids::GithubRepo;
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::{
     BrowserCard, Component, Components, ContextUse, Figure, RequestRow, RequestScript,
@@ -24,7 +25,8 @@ use crate::hold::Holds;
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn, TopIn};
 use crate::{
     armadas, automation, caches, components, facts, find, finished, held, inbox, progress,
-    proposals, prs, reading, requests, script, state as card, steps, tasks, top, turns, worklist,
+    proposals, prs, reading, releases, requests, script, state as card, steps, tasks, top, turns,
+    worklist,
 };
 use ob_state::{Gauge, gauge_of};
 
@@ -360,6 +362,14 @@ fn context_of(meta: &Path, ws: &str, now_ms: u64) -> Option<Gauge> {
 
 /// Every armada file, by name. A missing folder is none; an unreadable or misshapen file is left out.
 fn stored_armadas(meta: &Path) -> Vec<armadas::Stored> {
+    armada_files(meta)
+        .into_iter()
+        .filter_map(|(_, read)| read.ok())
+        .collect()
+}
+
+/// Each armada file under its name: what it holds, or why it could not be read.
+fn armada_files(meta: &Path) -> Vec<(String, Result<armadas::Stored, String>)> {
     let mut files: Vec<PathBuf> = fs::read_dir(meta.join("armada"))
         .into_iter()
         .flatten()
@@ -370,8 +380,54 @@ fn stored_armadas(meta: &Path) -> Vec<armadas::Stored> {
     // by name: `night-2.json` sorts before `night.json` as a path
     files.sort_by(|left, right| left.file_stem().cmp(&right.file_stem()));
     files
-        .iter()
-        .filter_map(|path| serde_json::from_str(&fs::read_to_string(path).ok()?).ok())
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .file_stem()
+                .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+            let read = fs::read_to_string(&path)
+                .map_err(|err| err.to_string())
+                .and_then(|body| serde_json::from_str(&body).map_err(|err| err.to_string()))
+                .map_err(|why| format!("{}: {why}", path.display()));
+
+            (name, read)
+        })
+        .collect()
+}
+
+fn armadas_view(meta: &Path) -> armadas::Input {
+    let (read, unreadable): (Vec<_>, Vec<_>) = armada_files(meta)
+        .into_iter()
+        .partition(|(_, read)| read.is_ok());
+
+    armadas::Input {
+        armadas: read.into_iter().filter_map(|(_, read)| read.ok()).collect(),
+        slugs: meta.parent().map_or_else(BTreeMap::new, repo_slugs),
+        unreadable: unreadable
+            .into_iter()
+            .filter_map(|(name, read)| Some((name, read.err()?)))
+            .collect(),
+    }
+}
+
+/// By repo name, from the registry. A missing or misshapen one gives no PR links.
+fn repo_slugs(root: &Path) -> BTreeMap<String, String> {
+    let table: toml::Table = fs::read_to_string(root.join("repos.toml"))
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or_default();
+
+    table
+        .get("repos")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, entry)| {
+            let url = entry.get("url")?.as_str()?;
+            let slug = url.parse::<GithubRepo>().ok()?;
+
+            Some((name.clone(), slug.to_string()))
+        })
         .collect()
 }
 
@@ -384,6 +440,15 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
         }
         Err(err) => Err(ViewError::State(err.to_string())),
     }
+}
+
+fn releases_view(meta: &Path) -> Result<Value, ViewError> {
+    let held = fs::read_to_string(meta.join("releases.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+
+    model(&releases::releases(held))
 }
 
 /// An unreadable record is left out of the list, as any bad row is.
@@ -1277,6 +1342,7 @@ pub fn view_with(
         ("inbox", _) => inbox_view(meta, for_ws()?, probe.now_ms),
         ("held", _) => held_view(meta, for_ws()?, settings.lists.get("reviews")),
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("releases", None) => releases_view(meta),
         ("automation", arg) => {
             let query =
                 automation::query(arg.unwrap_or_default(), probe.now_ms).ok_or_else(no_view)?;
@@ -1286,9 +1352,7 @@ pub fn view_with(
         ("finished", None) => finished_list(meta),
         ("finished", Some(ws)) => finished_summary(meta, ws),
         ("find", Some(query)) => find_view(meta, query, probe.now_ms),
-        ("armadas", None) => model(&armadas::armadas(armadas::Input {
-            armadas: stored_armadas(meta),
-        })),
+        ("armadas", None) => model(&armadas::armadas(armadas_view(meta))),
         ("proposals", None) => proposals_view(meta),
         ("top", _) => {
             let ws = for_ws()?;

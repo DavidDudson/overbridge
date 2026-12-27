@@ -1,0 +1,7 @@
+description = "The overbridge window on sample data. The full diff opens side by side, then steps through word diff and unified while the header buttons follow."
+width = 1280
+height = 720
+video = "diff-layout-30c2bcc7.mp4"
+video_sha256 = "30c2bcc7a02f12cad979fd1dc0af69a0a1c2c76a81f38bb49def711924de5db0"
+poster = "diff-layout-df07e856.png"
+poster_sha256 = "df07e856a8cf0af4108a9ace19833f996c010016364f730e838008c0455fd2ae"

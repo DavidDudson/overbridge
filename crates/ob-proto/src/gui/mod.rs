@@ -18,12 +18,14 @@ mod figure;
 mod hide;
 mod item_status;
 pub mod perf;
+mod releases;
 mod severity;
 
 pub use automation::{Automation, AutomationOutcome, AutomationRow};
 pub use figure::Figure;
 pub use hide::{ArchivedHideReason, HideReason, HideReasonResolver};
 pub use item_status::{ArchivedItemStatus, ItemStatus, ItemStatusResolver};
+pub use releases::{Release, Releases};
 pub use severity::{ArchivedFindingSeverity, FindingSeverity, FindingSeverityResolver};
 
 wire_enum! {
@@ -2169,6 +2171,9 @@ pub struct ArmadaItem {
     pub workspace: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
+    /// The PR's page, for a repo on GitHub.
+    #[serde(rename = "prUrl", default, skip_serializing_if = "Option::is_none")]
+    pub pr_url: Option<String>,
 }
 
 /// One armada, its items in the order it lists them.
@@ -2187,6 +2192,15 @@ pub struct Armada {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Armadas {
     pub armadas: Vec<Armada>,
+    /// The armadas whose file the server could not read, which the list leaves out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreadable: Vec<UnreadableArmada>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UnreadableArmada {
+    pub name: String,
+    pub error: String,
 }
 
 /// The armada item a workspace works on.

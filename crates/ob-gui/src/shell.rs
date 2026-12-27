@@ -14,7 +14,7 @@ use gpui::{
     ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
     IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
     ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
-    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    UniformListScrollHandle, WeakEntity, Window, canvas, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -33,7 +33,7 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
-use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
@@ -77,7 +77,7 @@ use crate::indicators;
 use crate::key_groups::Place;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
 use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
-use crate::layout_file::{self, Saved};
+use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu;
@@ -151,8 +151,27 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+/// Records the parent's drawn height and draws again when it changed.
+fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
+    let height = Rc::clone(height);
+    canvas(
+        move |bounds, window, _| {
+            let now = f32::from(bounds.size.height);
+            if height.replace(now).to_bits() != now.to_bits() {
+                window.request_animation_frame();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full()
+}
+#[path = "armada_host.rs"]
+mod armada_host;
 #[path = "header_host.rs"]
 mod header_host;
+#[path = "layout_switch.rs"]
+mod layout_switch;
 #[path = "more_host.rs"]
 mod more_host;
 #[path = "panel_host.rs"]
@@ -1305,6 +1324,7 @@ impl Shell {
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
+                Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
                 Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
             }
@@ -2167,6 +2187,10 @@ impl Shell {
             (ViewKey::Worklist, Ok(text)) => self.controller.apply_worklist(text),
             _ => false,
         };
+        let heads = match (key, &body) {
+            (ViewKey::Armadas, Ok(text)) => self.controller.apply_armadas(text),
+            _ => false,
+        };
         let apps = self.apps_read(key, &body, cx);
         if *key == ViewKey::Apps {
             self.tail_log(cx);
@@ -2176,7 +2200,7 @@ impl Shell {
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
-        if changed || suggested || apps {
+        if changed || suggested || apps || heads {
             cx.notify();
         }
     }
@@ -2422,6 +2446,7 @@ impl Shell {
             Overlay::Tab(Tab::Repos) => Place::Repos,
             Overlay::Tab(Tab::Finished) => Place::Finished,
             Overlay::Tab(Tab::Audit) => Place::Audit,
+            Overlay::Tab(Tab::Armada) => Place::Armada,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -2483,6 +2508,7 @@ impl Shell {
             Screen::Work => self.tabs.work_total(),
             Screen::Running => self.running.model.count().unwrap_or_default(),
             Screen::Checks => self.tabs.check_total(),
+            Screen::Armada => self.tabs.armada_shown().needs_you(),
             Screen::Orchestrator
             | Screen::Repos
             | Screen::Perf
@@ -3102,7 +3128,8 @@ impl Shell {
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
             Event::Read(ViewKey::Armadas, body) => {
-                body.is_ok_and(|text| self.controller.apply_armadas(&text))
+                self.tab_read(&ViewKey::Armadas, body, cx);
+                false
             }
             Event::Read(ViewKey::Review, body) => self.reviews.pane.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
@@ -3539,6 +3566,14 @@ impl Shell {
                 self.go_to(&ws, window, cx);
             }
             Goto::Workspace(ws) => self.notice = Some(format!("Workspace {ws} is not listed")),
+            Goto::WorkspaceOr(ws, url) => {
+                let goto = if self.controller.open_workspace(&ws) {
+                    Goto::Workspace(ws)
+                } else {
+                    Goto::Url(url)
+                };
+                self.follow(goto, window, cx);
+            }
         }
     }
 
@@ -3946,6 +3981,7 @@ impl Shell {
             Overlay::Tab(Tab::Perf) => return Some(self.perf_area(cx)),
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
+            Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => {
                 let mains = &self.controller.workspaces().server().mains;
                 return Some(
@@ -4262,8 +4298,10 @@ impl Shell {
         narrow: bool,
         cx: &Context<'_, Self>,
     ) -> Option<(Div, AnyElement)> {
+        let chosen = self.picked_layout();
         let pane = self.diffs.get(workspace)?;
-        pane.fit_mode(narrow);
+        pane.fit_mode(narrow, chosen);
+        let mode = pane.state().mode();
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
@@ -4323,20 +4361,30 @@ impl Shell {
                         })
                         .unwrap_or_default();
                 });
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let layout_switch =
+            layout_switch::control("diff-layout", mode, &self.theme, move |pick, window, cx| {
+                shell
+                    .update(cx, |shell, cx| shell.pick_in_diff(&name, pick, window, cx))
+                    .unwrap_or_default();
+            });
         let context = context.map(|label| self.context_button(workspace, label, cx));
         let height = header_height(self.placement(workspace));
         let header = div()
             .flex()
             .flex_row()
             .flex_wrap()
-            .overflow_hidden()
             .flex_none()
             .items_center()
             .gap(px(f32::from(space::S8)))
-            .h(px(f32::from(height)))
+            .min_h(px(f32::from(height)))
+            .relative()
+            .child(measure_height(&self.diff_column.header_px))
             .px(px(f32::from(space::S8)))
             .child(switch)
             .child(view_switch)
+            .child(layout_switch)
             .children(context)
             .children(hint.map(|hint| {
                 div()
@@ -4823,6 +4871,17 @@ impl Shell {
         }
     }
 
+    /// Every diff pane is fitted to it from the next draw.
+    fn keep_layout(&mut self, mode: Mode, cx: &Context<'_, Self>) {
+        self.diff_column.diff_layout = Some(mode.into());
+        self.save_layout(cx);
+    }
+
+    /// The picked layout of the diffs; none while their width picks it.
+    fn picked_layout(&self) -> Option<Mode> {
+        self.diff_column.diff_layout.map(DiffLayout::mode)
+    }
+
     /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
     fn save_layout(&mut self, cx: &Context<'_, Self>) {
         if self.stub.is_some() {
@@ -4834,6 +4893,7 @@ impl Shell {
             right: self.drawers.right,
             left: self.drawers.left,
             bottom: self.drawers.bottom,
+            diff: self.diff_column.diff_layout,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -6026,7 +6086,10 @@ impl Shell {
                 height: u32::from(window.viewport_size().height)
                     .saturating_sub(u32::from(size::TITLE_BAR))
                     .saturating_sub(u32::from(size::PANE_HEADER))
-                    .saturating_sub(u32::from(header_height(shown)))
+                    .saturating_sub(
+                        u32::from(header_height(shown))
+                            .max(u32::from(px(self.diff_column.header_px.get()))),
+                    )
                     .saturating_sub(u32::from(px(above))),
             });
         }
@@ -6965,10 +7028,9 @@ fn list_pointer(
         toggle_armada: {
             let armada = clicked.clone();
 
-            Rc::new(move |name, _, cx| {
+            Rc::new(move |name, window, cx| {
                 let _gone = armada.update(cx, |shell, cx| {
-                    shell.controller.toggle_armada(name);
-                    cx.notify();
+                    armada_host::pick(shell, name, window, cx);
                 });
             })
         },

@@ -155,6 +155,9 @@ impl Actions {
                 | Action::ReviewDismiss
                 | Action::ThreadReply
                 | Action::ThreadResolve
+                | Action::ArmadaPause
+                | Action::ArmadaResume
+                | Action::ArmadaRetry
         );
         let key = if action.needs_human() && repeats {
             decision_key(call)
@@ -392,6 +395,37 @@ mod tests {
         assert_ne!(sent[0]["idempotencyKey"], sent[1]["idempotencyKey"]);
         assert_ne!(sent[2]["idempotencyKey"], sent[3]["idempotencyKey"]);
         assert!(sent.iter().all(|body| body["humanToken"] == "s3cret"));
+    }
+
+    #[test]
+    fn each_armada_press_has_its_own_key() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-act-armada-{}", std::process::id()));
+        let (daemon, posted) = fake_obd(&dir, OK);
+        std::fs::create_dir_all(dir.join(META)).expect("meta");
+        std::fs::write(dir.join(META).join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let call = |action| ActionCall {
+            action,
+            args: std::iter::once(("name".to_owned(), Value::from("night"))).collect(),
+        };
+        let presses = [
+            Action::ArmadaPause,
+            Action::ArmadaResume,
+            Action::ArmadaPause,
+            Action::ArmadaRetry,
+        ]
+        .map(call);
+
+        let mut gui = window(&dir, &daemon);
+        let results = presses.map(|press| gui.post(&press));
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(results, [Ok(()), Ok(()), Ok(()), Ok(())]);
+        let keys: std::collections::BTreeSet<String> = sent
+            .iter()
+            .map(|body| body["idempotencyKey"].to_string())
+            .collect();
+        assert_eq!(keys.len(), 4);
     }
 
     #[test]

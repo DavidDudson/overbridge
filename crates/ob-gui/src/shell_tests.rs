@@ -1,5 +1,6 @@
 use gpui::{MouseButton, MouseUpEvent, TestAppContext, VisualTestContext};
 use ob_gui_api::Workspaces;
+use ob_gui_diff_gpui::Command;
 use pretty_assertions::assert_eq;
 
 use super::*;
@@ -358,6 +359,42 @@ fn escape_closes_only_the_diff_panel_and_a_followed_diff_holds_under_it(cx: &mut
 }
 
 #[gpui::test]
+fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
+    let dir = std::env::temp_dir().join(format!("obg-layout-{}", std::process::id()));
+    let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+    let root = tempfile::tempdir().expect("a root");
+    std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+    let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+    cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+    cx.run_until_parked();
+    let shown = |shell: &mut Shell| shell.diffs.get("work").map(|pane| pane.state().mode());
+    let automatic = shell.update(cx, |shell, _| {
+        shell.root = root.path().to_path_buf();
+        shown(shell)
+    });
+
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let pick = Pick::Command(Command::Layout(Mode::Split));
+            shell.pick_in_diff("work", pick, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let picked = shell.update(cx, |shell, _| shown(shell));
+    let saved = layout_file::load(root.path()).diff;
+
+    let _removed = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        (automatic, picked, saved),
+        (
+            Some(Mode::Inline),
+            Some(Mode::Split),
+            Some(DiffLayout::Split)
+        )
+    );
+}
+
+#[gpui::test]
 fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("obg-open-{}", std::process::id()));
     let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
@@ -707,12 +744,7 @@ fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
                 .pane()
                 .is_some_and(|pane| pane.state().on_thread())
         );
-        reviews_host::pick_in_review_diff(
-            shell,
-            Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
-            window,
-            cx,
-        );
+        reviews_host::pick_in_review_diff(shell, Pick::Command(Command::ResolveThread), window, cx);
     });
     cx.run_until_parked();
 
@@ -1764,6 +1796,12 @@ fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut Tes
         cx.run_until_parked();
     };
 
+    click(cx, "armada-night");
+    let shown = shell.update(cx, |shell, _| {
+        let selected = shell.tabs.armada_shown().selected().map(str::to_owned);
+        (shell.open_tab(), selected)
+    });
+    assert_eq!(shown, (Some(Tab::Armada), Some("night".to_owned())));
     click(cx, "armada-night");
     let folded = cx.debug_bounds("card-one").is_none();
     click(cx, "armada-night");

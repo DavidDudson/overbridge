@@ -1,4 +1,5 @@
 {
+  "slugs": { "overbridge": "DavidDudson/overbridge" },
   "armadas": [
     {
       "name": "night",
