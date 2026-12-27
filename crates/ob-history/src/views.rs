@@ -136,6 +136,7 @@ pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
     }
     Ok(Plan {
         criteria: Criteria {
+            outcome: None,
             slower_than_ms: slower.flatten(),
             failed: opts.flags.failed,
             retried: opts.flags.retried,

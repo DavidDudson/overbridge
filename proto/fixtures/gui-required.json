@@ -15,6 +15,7 @@
   "BrowserCard": ["pid", "repo", "startedAtMs"],
   "CategoryTotal": ["category", "ms", "output", "tokens", "turns"],
   "Changed": ["key"],
+  "CheckOutcome": [],
   "CheckQueue": ["checks"],
   "Checks": ["columns", "rows", "view"],
   "ClaimJobs": ["done", "running", "total"],

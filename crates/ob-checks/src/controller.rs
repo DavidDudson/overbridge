@@ -264,7 +264,8 @@ impl Controller {
         } else if let Some(next) = self.filter.next_threshold() {
             self.filter = next;
         } else {
-            "t sets the threshold of the slow and large filters".clone_into(&mut self.message);
+            "t sets the threshold of the slow, large and outcome filters"
+                .clone_into(&mut self.message);
         }
         self.top();
         self.apply();

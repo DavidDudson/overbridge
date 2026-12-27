@@ -158,32 +158,6 @@ pub fn kill_grace_ms(env_value: Option<&str>) -> u64 {
         .unwrap_or(10_000)
 }
 
-/// How a check run ended, from its exit code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    Passed,
-    Failed,
-    TimedOut,
-    Stalled,
-    GaveUp,
-    Killed,
-}
-
-#[must_use]
-pub const fn outcome_of(exit_code: i32, killed: bool) -> Outcome {
-    if killed {
-        Outcome::Killed
-    } else {
-        match exit_code {
-            0 => Outcome::Passed,
-            exit::GAVE_UP => Outcome::GaveUp,
-            exit::TIMED_OUT => Outcome::TimedOut,
-            exit::STALLED => Outcome::Stalled,
-            _ => Outcome::Failed,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,17 +231,6 @@ mod tests {
     #[case(600, 15_000)]
     fn sampling_interval(#[case] stall: u64, #[case] expected: i64) {
         assert_eq!(sample_interval_ms(stall), expected);
-    }
-
-    #[rstest]
-    #[case(0, false, Outcome::Passed)]
-    #[case(1, false, Outcome::Failed)]
-    #[case(75, false, Outcome::GaveUp)]
-    #[case(124, false, Outcome::TimedOut)]
-    #[case(137, false, Outcome::Stalled)]
-    #[case(137, true, Outcome::Killed)]
-    fn outcomes(#[case] code: i32, #[case] killed: bool, #[case] expected: Outcome) {
-        assert_eq!(outcome_of(code, killed), expected);
     }
 
     #[rstest]
