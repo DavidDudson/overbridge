@@ -304,6 +304,10 @@ fn plain(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
 }
 
+fn inseparable(_: index::Inseparable) -> Failure {
+    Failure::new("a nearby staged or unstaged change cannot be separated from this hunk")
+}
+
 fn fingerprint(view: &DiffView) -> u64 {
     let mut hasher = DefaultHasher::new();
     for repo in &view.repos {
@@ -628,6 +632,7 @@ impl<G: Git> DiffHost<G> {
             PatchKind::Stage => {
                 let part = self.raw_diff(&dir, &["--unified=3", "--", &literal])?;
                 let part = index::within(&part, &args.patch, Side::New)
+                    .map_err(inseparable)?
                     .ok_or_else(|| Failure::new("this hunk is already staged"))?;
                 apply(&["--cached"], &part)
             }
@@ -648,7 +653,7 @@ impl<G: Git> DiffHost<G> {
     /// The staged hunks of one file within `patch`, as a patch.
     fn staged_part(&self, dir: &Path, file: &str, patch: &str) -> Result<Option<String>, Failure> {
         let part = self.raw_diff(dir, &["--cached", "--unified=3", "--", file])?;
-        Ok(index::within(&part, patch, Side::Old))
+        index::within(&part, patch, Side::Old).map_err(inseparable)
     }
 
     /// The files of `dir` with staged changes; `None` when git could not say.
