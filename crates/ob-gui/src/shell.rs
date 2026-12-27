@@ -9514,6 +9514,59 @@ mod tests {
         assert_eq!(pane.right(), window_width);
     }
 
+    #[gpui::test]
+    fn a_thread_resolved_by_mouse_asks_first(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        let target = ob_gui_views::ReviewTarget {
+            repo: "acme/api".to_owned(),
+            number: 1,
+            order: Some(1),
+            ci: None,
+            updated: String::new(),
+            since: None,
+        };
+        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
+        let view = serde_json::json!({ "repos": [{ "repo": "acme/api", "diff": diff }] });
+        let said = include_str!("../../../proto/fixtures/gui/gui-pr-threads.full.json")
+            .replace("src/app.ts", "a.rs")
+            .replace("\"line\": 12", "\"line\": 1")
+            .replace("\"resolved\": true", "\"resolved\": false");
+
+        shell.update_in(cx, |shell, window, cx| {
+            let job = shell.review_diff.want(vec![target.clone()]).expect("a read");
+            let read = (
+                target,
+                serde_json::from_value(view).map_err(|error| error.to_string()),
+                Ok(serde_json::from_str(&said).expect("fixture")),
+            );
+            let loaded = ReadDiffs {
+                ticket: job.ticket,
+                reads: vec![read],
+            };
+            assert!(shell.review_diff.install(loaded, Theme::darcula()));
+            let press = |name: &str, modifiers| Key {
+                name: name.to_owned(),
+                modifiers,
+            };
+            shell.review_diff.key(&press("d", Modifiers::SHIFT));
+            for _ in 0..20 {
+                if shell.review_diff.pane().is_some_and(|pane| pane.state().on_thread()) {
+                    break;
+                }
+                shell.review_diff.key(&press("j", Modifiers::NONE));
+            }
+            assert!(shell.review_diff.pane().is_some_and(|pane| pane.state().on_thread()));
+            shell.pick_in_review_diff(
+                Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
+                window,
+                cx,
+            );
+        });
+        cx.run_until_parked();
+
+        assert!(cx.update(Window::has_active_dialog));
+    }
+
     fn bare_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));

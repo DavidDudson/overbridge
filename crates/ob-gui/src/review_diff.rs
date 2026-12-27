@@ -29,14 +29,14 @@ type Read = (
 );
 
 pub(crate) struct DiffJob {
-    ticket: u64,
+    pub(crate) ticket: u64,
     targets: Vec<ReviewTarget>,
     span: Span,
 }
 
 pub(crate) struct ReadDiffs {
-    ticket: u64,
-    reads: Vec<Read>,
+    pub(crate) ticket: u64,
+    pub(crate) reads: Vec<Read>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
