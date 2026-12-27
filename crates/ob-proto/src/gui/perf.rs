@@ -547,6 +547,10 @@ pub struct PerfUsage {
     pub last_mem_kb: Figure,
     pub last_cpu: Figure,
     pub last_procs: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<PerfStat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_gpu: Option<Figure>,
     #[serde(default, skip_serializing_if = "PerfMarks::is_empty")]
     pub marks: PerfMarks,
 }
@@ -718,6 +722,8 @@ pub struct PerfProc {
     pub rss_kb: Figure,
     #[serde(default)]
     pub elapsed_seconds: Figure,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_pct: Option<Figure>,
     pub children: Vec<Self>,
 }
 
@@ -741,6 +747,8 @@ pub struct PerfProcGroup {
     pub procs: i64,
     pub cpu_pct: Figure,
     pub rss_kb: Figure,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_pct: Option<Figure>,
     pub roots: Vec<PerfProc>,
     pub subagents: Vec<PerfSubagent>,
     /// A workspace's recent samples, oldest first, ending with this one.
@@ -754,6 +762,8 @@ pub struct PerfProcGroup {
 pub struct PerfProcPoint {
     pub cpu_pct: Figure,
     pub rss_kb: Figure,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_pct: Option<Figure>,
 }
 
 /// `GET /view/procs`: the latest process sample, taken `at`; absent before the first.

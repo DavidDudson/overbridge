@@ -10,6 +10,14 @@ use crate::perf_narrow::{Narrow, PROBLEM, problem_cell};
 use crate::slot::Slot;
 use crate::table::{Cell, Column, Kind, Row, Table, TableState};
 
+/// Added only when a sample read a GPU.
+const GPU: Column = Column {
+    title: "GPU",
+    kind: Kind::Resource(Resource::Gpu),
+};
+/// Where [`GPU`] goes, after memory.
+const GPU_AT: usize = 4;
+
 const COLUMNS: [Column; 5] = [
     Column {
         title: "Process",
@@ -49,6 +57,10 @@ impl ProcTree {
         before != (self.table(), self.notes(), self.footer())
     }
 
+    fn reads_gpu(&self) -> bool {
+        self.groups().iter().any(|group| group.gpu_pct.is_some())
+    }
+
     fn groups(&self) -> &[PerfProcGroup] {
         self.procs.model().map_or(&[], |procs| &procs.groups)
     }
@@ -63,7 +75,14 @@ impl ProcTree {
                 push_members(group, &mut rows);
             }
         }
-        let columns: Vec<Column> = COLUMNS.into_iter().chain([PROBLEM]).collect();
+        let mut columns: Vec<Column> = COLUMNS.into_iter().chain([PROBLEM]).collect();
+        if self.reads_gpu() {
+            columns.insert(GPU_AT, GPU);
+        } else {
+            for row in &mut rows {
+                row.cells.remove(GPU_AT);
+            }
+        }
 
         self.state.table(&columns, rows)
     }
@@ -128,10 +147,18 @@ impl ProcTree {
         let procs: i64 = groups.iter().map(|group| group.procs).sum();
         let cpu: f64 = groups.iter().map(|group| group.cpu_pct.get()).sum();
         let kb: f64 = groups.iter().map(|group| group.rss_kb.get()).sum();
+        let gpu = groups
+            .iter()
+            .filter_map(|group| group.gpu_pct)
+            .map(ob_proto::gui::Figure::get)
+            .reduce(|sum, share| sum + share)
+            .map_or_else(String::new, |share| {
+                format!(" \u{b7} gpu {}", cpu_text(share))
+            });
 
         vec![ViewLine::plain(
             format!(
-                "total {} \u{b7} cpu {} \u{b7} {}",
+                "total {} \u{b7} cpu {} \u{b7} {}{gpu}",
                 count_text(procs),
                 cpu_text(cpu),
                 memory_text(kb)
@@ -250,6 +277,7 @@ fn group_row(group: &PerfProcGroup, open: bool) -> Row {
             cell(count_text(group.procs), Token::InkMuted),
             cell(cpu_text(group.cpu_pct.get()), Token::Ink),
             cell(memory_text(group.rss_kb.get()), Token::Ink),
+            gpu_cell(group.gpu_pct),
             cell(oldest.map_or_default(age_text), Token::InkMuted),
             problem_cell(group.note.as_deref()),
         ],
@@ -289,6 +317,7 @@ fn push_proc(group: &str, node: &PerfProc, depth: usize, into: &mut Vec<Row>) {
             cell(node.pid.to_string(), Token::InkMuted),
             cell(cpu_text(node.cpu_pct.get()), Token::Ink),
             cell(memory_text(node.rss_kb.get()), Token::Ink),
+            gpu_cell(node.gpu_pct),
             cell(age_text(node.elapsed_seconds.get()), Token::InkMuted),
             problem_cell(None),
         ],
@@ -314,9 +343,17 @@ fn subagent_row(group: &str, agent: &PerfSubagent) -> Row {
             blank(),
             blank(),
             blank(),
+            blank(),
             problem_cell(None),
         ],
     }
+}
+
+fn gpu_cell(share: Option<ob_proto::gui::Figure>) -> Cell {
+    cell(
+        share.map_or_else(String::new, |share| cpu_text(share.get())),
+        Token::Ink,
+    )
 }
 
 fn count_text(procs: i64) -> String {

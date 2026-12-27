@@ -50,6 +50,7 @@ impl UsageStore {
             series.push_back(PerfProcPoint {
                 cpu_pct: Figure::from(group.cpu_percent),
                 rss_kb: Figure::from(kb(group.rss_kb)),
+                gpu_pct: group.gpu_percent.map(Figure::from),
             });
             if series.len() > SERIES {
                 series.pop_front();

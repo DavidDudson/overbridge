@@ -88,7 +88,8 @@ const fn resource(title: &'static str, of: Resource) -> Column {
     }
 }
 
-const COLUMNS: [(Column, Read); 10] = [
+/// GPU is last so the other columns keep their place; it is drawn beside memory, where one is read.
+const COLUMNS: [(Column, Read); 11] = [
     (text("App"), |entry, _| words(&entry.app.label)),
     (text("Port"), |entry, _| {
         entry.app.port.map(|port| Value::Number(port.into()))
@@ -113,9 +114,14 @@ const COLUMNS: [(Column, Read); 10] = [
     }),
     (text("Status"), |entry, _| words(entry.app.state)),
     (text("Problem"), |entry, _| entry.problem.and_then(words)),
+    (resource("GPU", Resource::Gpu), |_, used| {
+        let gpu = used?.gpu_pct?.get();
+
+        Some(Value::Number(gpu.max(0.0).to_bits()))
+    }),
 ];
 
-fn columns() -> [Column; 10] {
+fn columns() -> [Column; 11] {
     COLUMNS.map(|(column, _)| column)
 }
 
@@ -124,7 +130,7 @@ pub(crate) fn resource_of(at: usize) -> Option<Resource> {
     COLUMNS.get(at)?.0.kind.resource()
 }
 
-pub(crate) fn headings(sort: &TableState) -> [(usize, String); 10] {
+pub(crate) fn headings(sort: &TableState) -> [(usize, String); 11] {
     let sorted = sort.table(&columns(), Vec::new()).sort;
 
     std::array::from_fn(|at| {

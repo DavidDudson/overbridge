@@ -1,8 +1,9 @@
 //! The machine's GPU use, from what a platform reports without root: amdgpu's `gpu_busy_percent`, `nvidia-smi`,
 //! and `ioreg` on macOS. A GPU nothing here can read is no reading, never a failure.
 
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::machine_darwin::Run;
 
@@ -10,53 +11,61 @@ const NVIDIA: &str = "0x10de";
 
 /// The busiest readable GPU's use on Linux, 0-100. `drm` is `/sys/class/drm`.
 pub(crate) fn linux(drm: &Path, run: Run<'_>) -> Option<f64> {
-    let devices: Vec<_> = fs::read_dir(drm)
-        .ok()?
-        .filter_map(Result::ok)
-        .filter(|entry| card(&entry.file_name().to_string_lossy()))
-        .map(|entry| entry.path().join("device"))
-        .collect();
-    let read = |device: &Path, file: &str| {
-        fs::read_to_string(device.join(file))
-            .ok()
-            .map(|text| text.trim().to_owned())
-    };
+    let devices: Vec<_> = cards(drm).collect();
     let sysfs = devices
         .iter()
         .filter_map(|device| read(device, "gpu_busy_percent")?.parse::<f64>().ok());
     let (asleep, awake): (Vec<_>, Vec<_>) = devices
         .iter()
-        .filter(|device| read(device, "vendor").as_deref() == Some(NVIDIA))
-        .partition(|device| read(device, "power/runtime_status").as_deref() == Some("suspended"));
-    let nvidia = match (awake.is_empty(), asleep.is_empty()) {
+        .filter(|device| nvidia(device))
+        .partition(|device| suspended(device));
+    let green = match (awake.is_empty(), asleep.is_empty()) {
         // `nvidia-smi` would wake a suspended GPU, which is idle anyway; beside another vendor's GPU that nothing
         // reads, its 0 would pass for the machine's use
         (true, false) => (asleep.len() == devices.len()).then_some(0.0),
         (true, true) => None,
         (false, _) => {
-            // naming the awake cards keeps the query off a suspended one
-            let ids: Vec<_> = awake
-                .iter()
-                .filter(|_| !asleep.is_empty())
-                .filter_map(|device| {
-                    read(device, "uevent")?
-                        .lines()
-                        .find_map(|line| line.strip_prefix("PCI_SLOT_NAME=").map(str::to_owned))
-                })
-                .collect();
-            let id = format!("--id={}", ids.join(","));
+            let id = naming(&awake, !asleep.is_empty());
             let mut args = vec![
                 "--query-gpu=utilization.gpu",
                 "--format=csv,noheader,nounits",
             ];
-            args.extend((!ids.is_empty()).then_some(id.as_str()));
+            args.extend(id.as_deref());
 
             run("nvidia-smi", &args)
                 .and_then(|text| busiest(text.lines().filter_map(|line| line.trim().parse().ok())))
         }
     };
 
-    busiest(sysfs.chain(nvidia))
+    busiest(sysfs.chain(green))
+}
+
+/// Each process's share of the NVIDIA GPUs on Linux, summed over them; none when they cannot say, so no process
+/// shows a GPU figure. No other driver reports processes without scanning every one.
+pub(crate) fn processes(drm: &Path, run: Run<'_>) -> Option<BTreeMap<u32, f64>> {
+    let (asleep, awake): (Vec<_>, Vec<_>) = cards(drm)
+        .filter(|device| nvidia(device))
+        .partition(|device| suspended(device));
+    let id = naming(&awake, !asleep.is_empty());
+    let mut args = vec!["pmon", "-c", "1", "-s", "u"];
+    args.extend(id.as_deref());
+    let text = (!awake.is_empty()).then(|| run("nvidia-smi", &args))??;
+
+    Some(
+        text.lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| {
+                let mut columns = line.split_whitespace().skip(1);
+                let pid: u32 = columns.next()?.parse().ok()?;
+                // `-` is no use in the interval
+                let percent = columns.nth(1)?.parse().unwrap_or(0.0);
+                Some((pid, percent))
+            })
+            .fold(BTreeMap::new(), |mut shares, (pid, percent)| {
+                *shares.entry(pid).or_insert(0.0) += percent;
+                shares
+            }),
+    )
 }
 
 /// The busiest accelerator's use on macOS.
@@ -71,6 +80,44 @@ pub(crate) fn darwin(run: Run<'_>) -> Option<f64> {
                 rest.get(..digits.unwrap_or(rest.len()))?.parse().ok()
             }),
     )
+}
+
+fn cards(drm: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(drm)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| card(&entry.file_name().to_string_lossy()))
+        .map(|entry| entry.path().join("device"))
+}
+
+fn read(device: &Path, file: &str) -> Option<String> {
+    fs::read_to_string(device.join(file))
+        .ok()
+        .map(|text| text.trim().to_owned())
+}
+
+fn nvidia(device: &Path) -> bool {
+    read(device, "vendor").as_deref() == Some(NVIDIA)
+}
+
+/// `nvidia-smi` would wake a suspended GPU.
+fn suspended(device: &Path) -> bool {
+    read(device, "power/runtime_status").as_deref() == Some("suspended")
+}
+
+/// Names the awake cards to `nvidia-smi` when another is suspended, which keeps the query off it.
+fn naming(awake: &[impl AsRef<Path>], any_asleep: bool) -> Option<String> {
+    let ids: Vec<_> = awake
+        .iter()
+        .filter(|_| any_asleep)
+        .filter_map(|device| {
+            read(device.as_ref(), "uevent")?
+                .lines()
+                .find_map(|line| line.strip_prefix("PCI_SLOT_NAME=").map(str::to_owned))
+        })
+        .collect();
+    (!ids.is_empty()).then(|| format!("--id={}", ids.join(",")))
 }
 
 /// `card0`, not a connector such as `card0-DP-1`.
@@ -159,6 +206,27 @@ mod tests {
         };
 
         assert_eq!(linux(dir.path(), &asked), Some(5.0));
+    }
+
+    #[test]
+    fn pmon_shares_add_up_per_process_and_a_dash_is_idle() {
+        let pmon = |_: &str, _: &[&str]| {
+            Some(
+                "# gpu  pid  type  sm  mem\n# Idx    #  C/G    %    %\n 0  7  G  5  4\n 1  7  G  6  1\n 0  9  C  -  -\n 0  -  -  -  -\n"
+                    .to_owned(),
+            )
+        };
+        let dir = drm(&[("card0", &[GREEN][..])]);
+
+        assert_eq!(
+            processes(dir.path(), &pmon),
+            Some(BTreeMap::from([(7, 11.0), (9, 0.0)]))
+        );
+        assert_eq!(processes(dir.path(), &missing), None);
+        assert_eq!(
+            processes(drm(&[("card0", &[INTEL][..])]).path(), &pmon),
+            None
+        );
     }
 
     #[test]

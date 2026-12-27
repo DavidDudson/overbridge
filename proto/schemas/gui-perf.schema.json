@@ -1619,12 +1619,28 @@
         "cpu": {
           "$ref": "#/$defs/PerfStat"
         },
+        "gpu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PerfStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "lastAt": {
           "format": "int64",
           "type": "integer"
         },
         "lastCpu": {
           "type": "number"
+        },
+        "lastGpu": {
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "lastMemKb": {
           "type": "number"

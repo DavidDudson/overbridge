@@ -4,6 +4,7 @@
 //! `<meta>/usage-history`, plus Claude's usage limits when the statusline wrote new ones. Off Linux
 //! the machine cannot be read, so nothing is recorded.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -176,6 +177,12 @@ pub fn sample_machine(now: f64) -> Option<MachineRaw> {
     Some(MachineRaw { gpu_percent, ..raw })
 }
 
+/// Each process's GPU share now, where the machine reports it.
+#[must_use]
+pub fn sample_processes() -> Option<BTreeMap<u32, f64>> {
+    gpu::processes(Path::new("/sys/class/drm"), &machine_darwin::run)
+}
+
 /// The one-minute load average.
 #[must_use]
 pub fn load1() -> Option<f64> {
@@ -261,6 +268,8 @@ pub struct UsageSampleRecord {
     #[serde(serialize_with = "js_number")]
     pub cpu: f64,
     pub procs: usize,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "opt_js")]
+    pub gpu: Option<f64>,
 }
 
 /// The whole machine at one moment.
@@ -371,6 +380,7 @@ pub fn workspace_records(snapshot: &usage::Snapshot) -> Vec<(String, UsageSample
                     rss_kb: guard.rss_kb,
                     cpu: round_to(guard.cpu_percent, 1),
                     procs: guard.procs,
+                    gpu: guard.gpu_percent.map(|item| round_to(item, 1)),
                 },
             )
         })
@@ -726,6 +736,7 @@ mod tests {
             name: name.to_owned(),
             kind,
             cpu_percent: 12.34,
+            gpu_percent: None,
             rss_kb: 2048,
             procs: 3,
             roots: vec![],
@@ -738,7 +749,7 @@ mod tests {
                 group("tab", GroupKind::Orchestration),
                 group("srv", GroupKind::Server),
             ],
-            cpu_seconds: std::collections::BTreeMap::new(),
+            cpu_seconds: BTreeMap::new(),
         }
     }
 
