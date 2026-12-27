@@ -16,12 +16,14 @@ use crate::focus::{
     FileFocus, Opened, hidden, hides_change, reason_in, reasons, safe_to_skip, shown, unpadded,
 };
 use crate::fold::{Own, pad, places};
+use crate::items::item_label;
 use crate::list::{ListRow, RepoSection, list_rows, repo_of};
 use crate::marks::{Mark, gutter, minimap};
 use crate::patch::{self, PatchRefusal};
 use crate::risks::Risks;
 use crate::threads::Thread;
 use crate::threads::{Placed, Threads, toggle_key};
+use crate::wrap::{Columns, finding_text, line_count, risk_text, why_text};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
@@ -101,6 +103,8 @@ pub struct DiffState {
     toggled_threads: HashSet<String>,
     threads_hidden: bool,
     risks: Risks,
+    /// `None` until the renderer has measured itself: no row wraps.
+    columns: Option<Columns>,
 }
 
 impl DiffState {
@@ -131,6 +135,7 @@ impl DiffState {
             toggled_threads: HashSet::new(),
             threads_hidden: false,
             risks: Risks::default(),
+            columns: None,
         }
     }
 
@@ -160,6 +165,7 @@ impl DiffState {
         next.repos = repos;
         next.threads.clone_from(&self.threads);
         next.threads_hidden = self.threads_hidden;
+        next.columns = self.columns;
         next.toggled_threads.clone_from(&self.toggled_threads);
         next.set_findings(self.findings.clone(), 1);
         next.set_risks(self.risks.clone(), 1);
@@ -917,19 +923,22 @@ impl DiffState {
     pub fn scroll(&mut self, step: Move, height: usize) {
         let height = height.max(1);
         self.top = shifted(self.top, step, self.max_top(height));
-        let bottom = self
-            .top
-            .saturating_add(height.saturating_sub(1))
-            .min(self.last_row());
+        let bottom = self.last_fitting(self.top, height);
         self.cursor = self.cursor.clamp(self.top, bottom);
     }
 
     /// One row of overlap.
     pub fn page(&mut self, step: Move, height: usize) {
-        let rows = height.saturating_sub(1).max(1);
         let paged = match step {
-            Move::Down(pages) => Move::Down(rows.saturating_mul(pages)),
-            Move::Up(pages) => Move::Up(rows.saturating_mul(pages)),
+            Move::Down(pages) => {
+                let rows = self.last_fitting(self.top, height).saturating_sub(self.top);
+                Move::Down(rows.max(1).saturating_mul(pages))
+            }
+            Move::Up(pages) => {
+                let first = self.first_fitting(self.cursor, height);
+                let rows = self.cursor.saturating_sub(first);
+                Move::Up(rows.max(1).saturating_mul(pages))
+            }
         };
         self.move_cursor(paged, height);
     }
@@ -1369,17 +1378,119 @@ impl DiffState {
         let height = height.max(1);
         if self.cursor < self.top {
             self.top = self.cursor;
-        } else if self.cursor >= self.top.saturating_add(height) {
-            self.top = self.cursor.saturating_add(1).saturating_sub(height);
+        } else {
+            self.top = self.top.max(self.first_fitting(self.cursor, height));
         }
+    }
+
+    /// The highest top row from which `end` is still drawn whole.
+    fn first_fitting(&self, end: usize, height: usize) -> usize {
+        let mut used = 0_usize;
+        (0..=end)
+            .rev()
+            .take(height)
+            .take_while(|&row| {
+                used = used.saturating_add(self.lines(row));
+                used <= height
+            })
+            .last()
+            .unwrap_or(end)
+    }
+
+    /// The lowest row drawn whole below `top`, or `top` itself.
+    fn last_fitting(&self, top: usize, height: usize) -> usize {
+        let mut used = 0_usize;
+        (top..self.layout.len())
+            .take(height)
+            .take_while(|&row| {
+                used = used.saturating_add(self.lines(row));
+                used <= height
+            })
+            .last()
+            .unwrap_or(top)
     }
 
     const fn last_row(&self) -> usize {
         self.layout.len().saturating_sub(1)
     }
 
-    const fn max_top(&self, height: usize) -> usize {
-        self.layout.len().saturating_sub(height)
+    fn max_top(&self, height: usize) -> usize {
+        self.first_fitting(self.last_row(), height)
+    }
+
+    pub fn set_columns(&mut self, columns: Option<Columns>, height: usize) {
+        if self.columns == columns {
+            return;
+        }
+        self.columns = columns;
+        let height = height.max(1);
+        self.top = self.top.min(self.max_top(height));
+        self.reveal(height);
+    }
+
+    #[must_use]
+    pub const fn columns(&self) -> Option<Columns> {
+        self.columns
+    }
+
+    /// The visual lines a row takes.
+    #[must_use]
+    pub fn lines(&self, row: usize) -> usize {
+        let Some((columns, row)) = self.columns.zip(self.layout.row(row)) else {
+            return 1;
+        };
+        let code = |id: HunkId, line: usize, width: usize| {
+            line_of(&self.files, id, line).map_or(1, |line| line_count(&line.text, width))
+        };
+        let note = |text: &str| line_count(text, columns.note);
+        // A glyph and a space lead a finding.
+        let finding = |text: &str| note(&format!("* {text}"));
+        match *row {
+            Row::Context { id, line, .. } => code(
+                id,
+                line,
+                match self.mode {
+                    Mode::Inline => columns.line,
+                    Mode::Split => columns.half,
+                },
+            ),
+            Row::Removed { id, line } | Row::Added { id, line } => code(id, line, columns.line),
+            Row::Pair { id, removed, added } => [removed, added]
+                .into_iter()
+                .flatten()
+                .map(|line| code(id, line, columns.half))
+                .max()
+                .unwrap_or(1),
+            Row::Thread { thread, part, .. } => self
+                .threads
+                .lines(thread, self.thread_open(thread))
+                .get(part)
+                .map_or(1, |text| note(text)),
+            Row::Note { note: at, .. } => self
+                .findings
+                .get(at)
+                .map_or(1, |held| finding(&finding_text(held, ""))),
+            Row::Loose { note: Some(at) } => self.findings.get(at).map_or(1, |held| {
+                finding(&finding_text(held, &format!("{} ", held.file)))
+            }),
+            Row::Risk { risk, .. } => self
+                .risks
+                .get(risk)
+                .map_or(1, |risk| note(&risk_text(risk))),
+            Row::Why { file } => self
+                .focus
+                .get(file)
+                .and_then(Option::as_ref)
+                .map_or(1, |focus| note(&why_text(&focus.note))),
+            Row::Item { file, item } => self
+                .item(file, item)
+                .map_or(1, |item| note(&item_label(item))),
+            Row::File { .. }
+            | Row::Hunk { .. }
+            | Row::Gap { .. }
+            | Row::Hidden { .. }
+            | Row::Loose { note: None } => 1,
+        }
     }
 }
 
@@ -1569,6 +1680,29 @@ diff --git a/b.rs b/b.rs
         assert_eq!((diff.top(), diff.cursor()), (9, 9));
         diff.scroll(Move::Up(99), 5);
         assert_eq!((diff.top(), diff.cursor()), (0, 4));
+    }
+
+    #[test]
+    fn a_wrapped_line_counts_every_visual_line_when_the_cursor_and_wheel_move() {
+        let long = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -0,0 +1,3 @@\n+abcdefghij\n+b\n+c\n";
+        let mut diff = DiffState::new(parse_diff(long).unwrap_or_default(), Mode::Inline);
+        diff.set_columns(
+            Some(Columns {
+                line: 4,
+                half: 4,
+                note: 4,
+            }),
+            4,
+        );
+        let mut seen = vec![(diff.lines(2), 0)];
+        diff.move_cursor(Move::Down(2), 4);
+        seen.push((diff.top(), diff.cursor()));
+        diff.move_cursor(Move::Down(2), 4);
+        seen.push((diff.top(), diff.cursor()));
+        diff.scroll(Move::Up(9), 4);
+        seen.push((diff.top(), diff.cursor()));
+
+        assert_eq!(seen, vec![(3, 0), (1, 2), (3, 4), (0, 1)]);
     }
 
     #[test]

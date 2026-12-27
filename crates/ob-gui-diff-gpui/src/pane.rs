@@ -1,10 +1,11 @@
 //! State and logic stay in `ob-gui-diff`; only this file of the crate names the toolkit.
 
+use std::cell::Cell as Shared;
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Div, FontFeatures, InteractiveElement as _, IntoElement as _, MouseButton,
-    ParentElement as _, SharedString, Styled as _, Window, div, px, rgb,
+    ParentElement as _, SharedString, Styled as _, Window, canvas, div, px, rgb,
 };
 use ob_action::{Scope, TurnSpan};
 use ob_diff::FileDiff;
@@ -12,20 +13,21 @@ use ob_diffview::{Mode, Row, SpanCache};
 use ob_gui_api::metrics::space;
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
 use ob_gui_diff::{
-    Comment, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark, PatchAction, RepoSection,
-    Risks, Side, Threads, Trail, Typed, head_parts, list_rows, repo_of, type_into,
+    Columns, Comment, DiffState, FileFocus, Findings, HunkIndex, ListRow, Mark, PatchAction,
+    RepoSection, Risks, Side, TAB_COLUMNS, Threads, Trail, Typed, head_parts, line_breaks,
+    list_rows, repo_of, type_into,
 };
 use ob_proto::gui::ItemStatus;
 
 use crate::keys::{Command, Effect, apply, command, next_scope};
 use crate::rows::{
-    Cell, HiddenFile, RowView, Tone, hidden_view, index_tag, item_view, named_hunk, risk_view,
-    row_view, thread_view, why_view,
+    Cell, HiddenFile, RowView, Segment, Tone, hidden_view, index_tag, item_view, named_hunk,
+    risk_view, row_view, thread_view, why_view, wrap_segments,
 };
 use crate::syntax::Syntax;
 
-const TAB_COLUMNS: usize = 4;
 const DRAFT_COLUMNS: usize = 48;
+const SIGN_COLUMNS: usize = 2;
 const COMMENT_LINES: usize = 3;
 const COMMENT_GLYPH: &str = "\u{25c6}";
 
@@ -66,6 +68,16 @@ impl Default for DiffConfig {
             follow_interval_ms: 2000,
         }
     }
+}
+
+fn lines_f32(lines: usize) -> f32 {
+    f32::from(u16::try_from(lines).unwrap_or(u16::MAX))
+}
+
+/// Whole cells of `advance` pixels in `pixels`, at least one.
+fn whole_columns(pixels: f32, advance: f32) -> usize {
+    let cells = (pixels / advance.max(1.0)).floor().max(1.0);
+    format!("{cells:.0}").parse().unwrap_or(1)
 }
 
 /// At least one.
@@ -242,11 +254,14 @@ pub struct DiffPane {
     rows: usize,
     /// Includes the bar's row.
     fit: usize,
+    /// The width of the rows and of one text cell, in pixels, as last laid out.
+    measured: Rc<Shared<Option<(f32, f32)>>>,
     listing: Option<usize>,
     effects: Vec<Effect>,
     follow: bool,
     trail: Trail,
     scope: Scope,
+    asked: Option<Scope>,
     refused: Option<&'static str>,
     turn: Option<TurnSpan>,
     note: Option<String>,
@@ -279,11 +294,13 @@ impl DiffPane {
             syntax,
             rows: 1,
             fit: 1,
+            measured: Rc::default(),
             listing: None,
             effects: Vec::new(),
             follow: false,
             trail: Trail::default(),
             scope: Scope::Branch,
+            asked: None,
             refused: None,
             turn: None,
             note: None,
@@ -529,7 +546,7 @@ impl DiffPane {
     fn asked_of_shell(&self, command: Command) -> Option<Effect> {
         let turn = self.turn.as_ref().filter(|_| self.scope == Scope::Turn);
         if command == Command::SwitchScope {
-            Some(Effect::Scope(next_scope(self.scope)))
+            Some(Effect::Scope(next_scope(self.asked.unwrap_or(self.scope))))
         } else if command == Command::OlderTurn {
             turn.and_then(|turn| turn.older).map(Effect::Turn)
         } else if command == Command::NewerTurn {
@@ -943,6 +960,11 @@ impl DiffPane {
         self.state.scroll(step, self.rows);
     }
 
+    /// The scope asked for and not yet shown, which the next switch steps from.
+    pub const fn expect_scope(&mut self, scope: Option<Scope>) {
+        self.asked = scope;
+    }
+
     /// Oldest first.
     pub fn take_effects(&mut self) -> Vec<Effect> {
         std::mem::take(&mut self.effects)
@@ -991,38 +1013,92 @@ impl DiffPane {
         self.clickable(column, Pick::Comment(gutter.index, side), on_pick)
     }
 
-    fn text(&self, cell: &Cell) -> Div {
-        let (ground, word) = grounds(cell.tone);
-        let segments: Vec<Div> = cell
-            .segments
-            .iter()
-            .map(|segment| {
-                let piece = div().child(display(&segment.text));
-                let piece = match text_token(cell.tone, segment.token) {
-                    Some(token) => piece.text_color(self.colour(token)),
-                    None => piece,
-                };
-                if segment.changed {
-                    piece.bg(self.colour(word))
-                } else {
-                    piece
-                }
-            })
-            .collect();
+    fn piece(&self, tone: Tone, segment: &Segment) -> Div {
+        let piece = div().child(display(&segment.text));
+        let piece = match text_token(tone, segment.token) {
+            Some(token) => piece.text_color(self.colour(token)),
+            None => piece,
+        };
+        if segment.changed {
+            piece.bg(self.colour(grounds(tone).1))
+        } else {
+            piece
+        }
+    }
+
+    /// The sign leads the first visual line; the rest are indented under it.
+    fn visual_line(&self, tone: Tone, at: usize, segments: &[Segment]) -> Div {
+        let lead = if at == 0 {
+            sign(tone)
+        } else {
+            sign(Tone::Context)
+        };
         div()
             .flex()
             .flex_row()
+            .h(px(f32::from(self.config.row_height)))
+            .child(
+                div()
+                    .text_color(self.colour(gutter_token(tone)))
+                    .child(lead),
+            )
+            .children(segments.iter().map(|segment| self.piece(tone, segment)))
+    }
+
+    fn text(&self, cell: &Cell, columns: Option<usize>) -> Div {
+        let lines = wrap_segments(&cell.segments, columns)
+            .into_iter()
+            .enumerate()
+            .map(|(at, segments)| self.visual_line(cell.tone, at, &segments));
+        div()
+            .flex()
+            .flex_col()
             .flex_1()
             .min_w(px(0.0))
             .overflow_hidden()
             .whitespace_nowrap()
-            .bg(self.colour(ground))
-            .child(
-                div()
-                    .text_color(self.colour(gutter_token(cell.tone)))
-                    .child(sign(cell.tone)),
-            )
-            .children(segments)
+            .bg(self.colour(grounds(cell.tone).0))
+            .children(lines)
+    }
+
+    /// Text that wraps where the state counted it.
+    fn wrapped(&self, text: &str, columns: Option<usize>) -> Vec<Div> {
+        let cuts: Vec<usize> = columns
+            .into_iter()
+            .flat_map(|columns| line_breaks(text, columns))
+            .chain([text.len()])
+            .collect();
+        cuts.iter()
+            .scan(0, |from, &to| {
+                let line = text.get(*from..to).unwrap_or_default();
+                *from = to;
+                Some(
+                    div()
+                        .h(px(f32::from(self.config.row_height)))
+                        .child(display(line)),
+                )
+            })
+            .collect()
+    }
+
+    fn note_columns(&self) -> Option<usize> {
+        self.state.columns().map(|columns| columns.note)
+    }
+
+    /// The text columns that fit `width` pixels of rows, in cells `advance` pixels wide.
+    fn columns_for(&self, (width, advance): (f32, f32)) -> Columns {
+        let inner = width - self.config.bar_width;
+        let fit = |pixels: f32| whole_columns(pixels, advance);
+        let code = |pixels: f32| {
+            fit(pixels - self.config.number_width)
+                .saturating_sub(SIGN_COLUMNS)
+                .max(1)
+        };
+        Columns {
+            line: code(inner),
+            half: code(inner / 2.0),
+            note: fit(inner - f32::from(space::S8)),
+        }
     }
 
     fn half(&self, cell: Option<&Cell>, marked: bool, at: (Side, Gutter<'_>)) -> Div {
@@ -1035,7 +1111,7 @@ impl DiffPane {
         match cell {
             Some(cell) => side
                 .child(self.number(cell, marked, at.0, at.1))
-                .child(self.text(cell)),
+                .child(self.text(cell, self.state.columns().map(|columns| columns.half))),
             None => side.bg(self.colour(Token::Deck)),
         }
     }
@@ -1094,11 +1170,7 @@ impl DiffPane {
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkBright))
                 .child(display("Findings outside this diff")),
-            RowView::Note { flag, text } => wide
-                .whitespace_nowrap()
-                .pl(px(f32::from(space::S8)))
-                .text_color(self.colour(flag.token()))
-                .child(display(text)),
+            RowView::Note { flag, text } => self.thread_row(wide, flag.token(), text),
             RowView::Thread {
                 head,
                 resolved,
@@ -1126,17 +1198,9 @@ impl DiffPane {
                         why.unwrap_or_default()
                     )))
             }
-            RowView::Why { text } => wide
-                .whitespace_nowrap()
-                .pl(px(f32::from(space::S8)))
-                .text_color(self.colour(Token::InkMuted))
-                .child(display(text)),
+            RowView::Why { text } => self.thread_row(wide, Token::InkMuted, text),
             RowView::Item { status, text } => self.item_row(wide, *status, text),
-            RowView::Risk { text } => wide
-                .whitespace_nowrap()
-                .pl(px(f32::from(space::S8)))
-                .text_color(self.colour(Token::StatusAttention))
-                .child(display(text)),
+            RowView::Risk { text } => self.thread_row(wide, Token::StatusAttention, text),
             RowView::Hidden { file: None } => wide
                 .pl(px(f32::from(space::S8)))
                 .text_color(self.colour(Token::InkBright))
@@ -1144,7 +1208,7 @@ impl DiffPane {
             RowView::Hidden { file: Some(file) } => self.hidden_row(wide, file),
             RowView::Line { cell, .. } => wide
                 .child(self.number(cell, marked, Side::New, gutter))
-                .child(self.text(cell)),
+                .child(self.text(cell, self.state.columns().map(|columns| columns.line))),
             RowView::Split { left, right } => wide
                 .child(self.half(left.as_ref(), marked, (Side::Old, gutter)))
                 .child(self.half(right.as_ref(), marked, (Side::New, gutter))),
@@ -1152,10 +1216,11 @@ impl DiffPane {
     }
 
     fn thread_row(&self, wide: Div, token: Token, text: &str) -> Div {
-        wide.whitespace_nowrap()
+        wide.flex_col()
+            .whitespace_nowrap()
             .pl(px(f32::from(space::S8)))
             .text_color(self.colour(token))
-            .child(display(text))
+            .children(self.wrapped(text, self.note_columns()))
     }
 
     fn item_row(&self, wide: Div, status: ItemStatus, text: &str) -> Div {
@@ -1205,7 +1270,9 @@ impl DiffPane {
             .flex_row()
             .flex_none()
             .w_full()
-            .h(px(f32::from(self.config.row_height)))
+            .h(px(
+                f32::from(self.config.row_height) * lines_f32(self.state.lines(index))
+            ))
             .child(
                 div()
                     .w(px(self.config.bar_width))
@@ -1222,6 +1289,28 @@ impl DiffPane {
         } else {
             row
         }
+    }
+
+    /// Reads the rows' width and the font's cell width, and draws again when either changed.
+    fn measure(&self) -> impl gpui::IntoElement + use<> {
+        let measured = Rc::clone(&self.measured);
+        let font = gpui::font(self.config.font_family.clone());
+        let size = px(self.config.font_size);
+        canvas(
+            move |bounds, window, _| {
+                let text = window.text_system();
+                let Ok(cell) = text.advance(text.resolve_font(&font), size, 'm') else {
+                    return;
+                };
+                let now = Some((f32::from(bounds.size.width), f32::from(cell.width)));
+                if measured.replace(now) != now {
+                    window.request_animation_frame();
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_full()
     }
 
     fn minimap(&self) -> Div {
@@ -1504,13 +1593,17 @@ impl DiffPane {
                     .min_w(px(0.0))
                     .h_full()
                     .overflow_hidden()
-                    .children(rows),
+                    .relative()
+                    .children(rows)
+                    .child(self.measure()),
             )
             .child(self.minimap())
     }
 
     fn draw(&mut self, on_pick: Option<&OnPick>) -> AnyElement {
         self.fit_rows();
+        let columns = self.measured.get().map(|size| self.columns_for(size));
+        self.state.set_columns(columns, self.rows);
         self.drop_stale_column();
         let strip: Vec<Div> = self
             .strip()
@@ -2187,6 +2280,15 @@ Binary files a/i.png and b/i.png differ
         );
     }
 
+    #[test]
+    fn a_scope_switch_steps_on_from_one_still_being_read() {
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.expect_scope(Some(Scope::Uncommitted));
+        key(&mut pane, "t");
+
+        assert_eq!(pane.take_effects(), vec![Effect::Scope(Scope::Turn)]);
+    }
+
     fn key(pane: &mut DiffPane, name: &str) -> KeyOutcome {
         pane.key(&Key {
             name: name.to_owned(),
@@ -2332,6 +2434,20 @@ Binary files a/i.png and b/i.png differ
                 ),
                 ("No files".to_owned(), None)
             ]
+        );
+    }
+
+    #[test]
+    fn the_text_columns_leave_room_for_the_bar_number_and_sign() {
+        let pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+
+        assert_eq!(
+            pane.columns_for((800.0, 8.0)),
+            Columns {
+                line: 92,
+                half: 42,
+                note: 98,
+            }
         );
     }
 

@@ -32,6 +32,7 @@ use ob_gui_api::{
     Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
+use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuessLine, GuiViewsSection, PerfWindow, TableSort, TopView,
@@ -65,7 +66,7 @@ use crate::controls::paint;
 use crate::controls::segmented_control::SegmentedControl;
 use crate::daemon::{self, Daemon};
 use crate::diff_column::{DiffColumn, HeaderRoom, Placement, Width};
-use crate::diffs::{Diffs, Loaded, Loader};
+use crate::diffs::{Diffs, Loaded, Loader, Patched};
 use crate::disconnected_banner::{Banner, banner};
 use crate::empty_state;
 use crate::error_log::ErrorLog;
@@ -396,6 +397,8 @@ struct Drawers {
     right: Right,
     /// The right drawer was reopened at start and has not been given the keyboard.
     idle: bool,
+    /// Whether the open right drawer was too narrow to draw last frame.
+    unseen: bool,
     /// The turns.
     left: Edge,
     /// The top pane.
@@ -537,6 +540,7 @@ fn kept_layout(stub: bool, root: &Path) -> (Drawers, Saved) {
         left: saved.left,
         bottom: saved.bottom,
         drag: Drag::Idle,
+        unseen: false,
     };
 
     (drawers, saved)
@@ -1272,21 +1276,12 @@ impl Shell {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
                 Effect::Patch { action, patch } => {
-                    self.switch_error = None;
-                    self.diff_column.cancel_load();
-                    self.diff_error = self
-                        .diffs
-                        .apply(workspace, action, &patch)
-                        .err()
-                        .map(|message| (workspace.to_owned(), message));
+                    self.apply_patch(workspace, action, &patch, cx);
                 }
-                Effect::Scope(scope) => self.switch_scope(workspace, scope),
+                Effect::Scope(scope) => self.switch_scope(workspace, scope, cx),
                 Effect::Turn(at) => {
-                    self.switch_error = self
-                        .diffs
-                        .switch(workspace, Scope::Turn, Some(at))
-                        .err()
-                        .map(|message| (workspace.to_owned(), message));
+                    let loader = self.diffs.switch_loader(workspace, Scope::Turn, Some(at));
+                    self.start_switch(workspace.to_owned(), loader, None, cx);
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
@@ -1325,12 +1320,87 @@ impl Shell {
         }
     }
 
-    fn switch_scope(&mut self, workspace: &str, scope: Scope) {
-        self.switch_error = self
-            .diffs
-            .switch(workspace, scope, None)
-            .err()
-            .map(|message| (workspace.to_owned(), message));
+    fn switch_scope(&mut self, workspace: &str, scope: Scope, cx: &Context<'_, Self>) {
+        let loader = self.diffs.switch_loader(workspace, scope, None);
+        self.start_switch(workspace.to_owned(), loader, None, cx);
+    }
+
+    /// Reads off the UI thread and then shows it. A newer switch of the workspace drops this one.
+    fn start_switch(
+        &mut self,
+        ws: String,
+        loader: Loader,
+        file: Option<(String, String)>,
+        cx: &Context<'_, Self>,
+    ) {
+        if let Some(pane) = self.diffs.get(&ws) {
+            pane.expect_scope(Some(loader.scope()));
+        }
+        let (read, name, at) = (loader.clone(), ws.clone(), file.clone());
+        let task = cx.spawn(async move |this, cx| {
+            let read = load_task(Some(read), cx).await;
+            this.update(cx, |shell, cx| {
+                shell.switched(name, at.as_ref(), read, cx);
+            })
+            .unwrap_or_default();
+        });
+        let switch = Switch {
+            loader,
+            file,
+            _task: task,
+        };
+        self.over.switches.insert(ws, switch);
+    }
+
+    fn apply_patch(
+        &mut self,
+        workspace: &str,
+        action: PatchAction,
+        patch: &str,
+        cx: &Context<'_, Self>,
+    ) {
+        self.switch_error = None;
+        self.diff_error = None;
+        let job = match self.diffs.prepare_patch(workspace, action, patch) {
+            Ok(job) => job,
+            Err(message) => return self.report(format!("{workspace}: {message}")),
+        };
+        let ws = workspace.to_owned();
+        // Detached: dropping the task could cancel the post.
+        cx.spawn(async move |this, cx| {
+            let patched = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            this.update(cx, |shell, cx| shell.patch_done(ws, patched, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// A refusal is reported, so no later read clears it. A read in flight may predate the patch, so it is asked for
+    /// again.
+    fn patch_done(&mut self, ws: String, patched: Patched, cx: &mut Context<'_, Self>) {
+        let left = self.diffs.left_scope(&ws, &patched);
+        if let Err(message) = self.diffs.patched(&ws, patched) {
+            self.report(format!("{ws}: {message}"));
+        }
+        let pending = self.drop_switch(&ws);
+        let stale = self.diff_column.loading(&ws) || (left && pending.is_none());
+        if let Some(switch) = pending {
+            self.start_switch(ws.clone(), switch.loader, switch.file, cx);
+        }
+        if stale {
+            self.reload_diff(ws, cx);
+        }
+        cx.notify();
+    }
+
+    fn drop_switch(&mut self, ws: &str) -> Option<Switch> {
+        if let Some(pane) = self.diffs.get(ws) {
+            pane.expect_scope(None);
+        }
+        self.over.switches.remove(ws)
     }
 
     /// Redraws only on a change.
@@ -1606,12 +1676,12 @@ impl Shell {
             TurnsIntent::Diff(target) => {
                 let file = (target.repo.as_str(), target.path.as_str());
                 self.focus_turns(false);
-                self.show_turn_diff(&target.ws, target.turn_at, Some(file));
+                self.show_turn_diff(&target.ws, target.turn_at, Some(file), cx);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Turn { ws, turn_at } => {
                 self.focus_turns(false);
-                self.show_turn_diff(&ws, turn_at, None);
+                self.show_turn_diff(&ws, turn_at, None, cx);
                 window.focus(&self.focus, cx);
             }
             TurnsIntent::Follow { ws, turn_at, file } => {
@@ -1665,7 +1735,7 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
-        self.over.turn_follow = None;
+        self.drop_switch(ws);
         if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
             return;
         }
@@ -1678,38 +1748,38 @@ impl Shell {
             }
             return;
         };
-        let ws = ws.to_owned();
         let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
-        self.over.turn_follow = Some(cx.spawn(async move |this, cx| {
-            let read = load_task(Some(loader), cx).await;
-            this.update(cx, |shell, cx| {
-                shell.turn_followed(ws, file.as_ref(), read, cx);
-            })
-            .unwrap_or_default();
-        }));
+        self.start_switch(ws.to_owned(), loader, file, cx);
     }
 
-    fn turn_followed(
+    fn switched(
         &mut self,
         ws: String,
         file: Option<&(String, String)>,
         read: Option<Result<Loaded, String>>,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(read) = read else {
+        self.drop_switch(&ws);
+        let Some(read) = read.filter(|_| self.diffs.has(&ws)) else {
             return;
         };
         let file = file.map(|(repo, path)| (repo.as_str(), path.as_str()));
-        self.switch_error = read
-            .and_then(|loaded| self.diffs.show_followed(&ws, loaded, file))
-            .err()
-            .map(|message| (ws, message));
+        match read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file)) {
+            Ok(()) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
+            Err(message) => self.switch_error = Some((ws, message)),
+        }
         cx.notify();
     }
 
     /// Only when the focused tab is that workspace's.
-    fn show_turn_diff(&mut self, ws: &str, turn_at: u64, file: Option<(&str, &str)>) {
-        self.over.turn_follow = None;
+    fn show_turn_diff(
+        &mut self,
+        ws: &str,
+        turn_at: u64,
+        file: Option<(&str, &str)>,
+        cx: &Context<'_, Self>,
+    ) {
+        self.drop_switch(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
@@ -1725,11 +1795,9 @@ impl Shell {
         if self.diff_on_screen().as_deref() == Some(ws) {
             self.diff_column.focus(ws);
             self.diffs.ensure(ws);
-            self.switch_error = self
-                .diffs
-                .show_turn(ws, turn_at, file)
-                .err()
-                .map(|message| (ws.to_owned(), message));
+            let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
+            let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
+            self.start_switch(ws.to_owned(), loader, file, cx);
         }
     }
 
@@ -2420,7 +2488,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let unseen = self.drawers.unseen && self.overlay == overlay;
         self.focus_turns(false);
+        if unseen {
+            self.take_panel_keyboard();
+            window.focus(&self.focus, cx);
+            return;
+        }
         match overlay {
             Overlay::Composer => self.toggle_composer(window, cx),
             Overlay::Review => self.toggle_review(window, cx),
@@ -2472,6 +2546,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
+        self.measure_review();
         let (outcome, jobs) = self.review.key(key, text);
         for job in jobs {
             Self::run_review_job(job, cx);
@@ -2716,6 +2791,58 @@ impl Shell {
             .unwrap_or_default();
         })
         .detach();
+    }
+
+    /// The head and the note stay in view; the body scrolls between them.
+    /// Tells the pane how much of the chunk the last frame drew whole.
+    fn measure_review(&mut self) {
+        let (clip, body) = &self.review.drawn;
+        let end = clip.bounds().bottom();
+        let shown = (0..)
+            .map_while(|line| body.bounds_for_item(line))
+            .take_while(|line| line.bottom() <= end)
+            .count();
+        if body.bounds_for_item(0).is_some() {
+            self.review.shown(shown.max(1));
+        }
+    }
+
+    fn review_chunk_area(&mut self, window: &Window, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let line = f32::from(text::LABEL.line_height);
+        let height = u32::from(window.viewport_size().height);
+        let rows = height.checked_div(u32::from(text::LABEL.line_height));
+        self.review.resize(rows.unwrap_or(height));
+        let parts = self.review.chunk()?;
+        let wheel = cx.listener(move |shell, event: &gpui::ScrollEvent, _, cx| {
+            let pixels = f32::from(event.delta.pixel_delta(px(line)).y);
+            shell.measure_review();
+            shell.review.wheel(pixels, line);
+            cx.notify();
+        });
+        let part = |rows: &[ViewLine]| lines_view::listed_wrapping(rows, &self.theme);
+        Some(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(part(&parts.head))
+                .child(
+                    div()
+                        .id("review-chunk")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .track_scroll(&self.review.drawn.0)
+                        .on_scroll(wheel)
+                        .child(
+                            part(&parts.body)
+                                .id("review-body")
+                                .track_scroll(&self.review.drawn.1),
+                        ),
+                )
+                .child(part(&parts.foot))
+                .into_any_element(),
+        )
     }
 
     fn reveal_review(&mut self) {
@@ -3514,6 +3641,7 @@ impl Shell {
         self.shells.retain(|workspace| listed(workspace));
         self.editors.retain(|workspace, _| listed(workspace));
         self.follows.retain(|workspace, _| listed(workspace));
+        self.over.switches.retain(|workspace, _| listed(workspace));
         self.over.back.retain(|workspace, _| listed(workspace));
     }
 
@@ -4074,6 +4202,11 @@ impl Shell {
         }
         if self.overlay == Overlay::Tab(Tab::Orchestrator) {
             return Some(self.orchestrator_area(window, cx));
+        }
+        if self.overlay == Overlay::Review
+            && let Some(area) = self.review_chunk_area(window, cx)
+        {
+            return Some(area);
         }
         let rows = match self.overlay {
             Overlay::Review => self.review.lines(),
@@ -4710,7 +4843,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.switch_scope(workspace, scope);
+        self.switch_scope(workspace, scope, cx);
         self.focus_top(false);
         self.focus_turns(false);
         window.focus(&self.focus, cx);
@@ -7458,7 +7591,9 @@ impl Shell {
         let taken = self.right_fit(sizes, width).beside();
         let drawn = !self.overlay.is_panel()
             && self.controller.workspaces().focused().is_some_and(|ws| {
-                self.diff_column.shown(ws, Width::Wide) == Placement::Column
+                self.diff_column.split.shows != Shows::Left
+                    && (self.diff_column.width() == Width::Narrow
+                        || self.diff_column.shown(ws, Width::Wide) == Placement::Column)
             });
         let column = sizes
             .with_split(self.diff_column.split, width - taken)
@@ -7493,7 +7628,26 @@ impl Shell {
     fn around_bottom(&self) -> f32 {
         let chrome = size::TITLE_BAR + size::STATUS_BAR + size::PANE_HEADER + size::MIN_TERMINAL;
 
-        f32::from(chrome) + f32::from(pr_header::height(&self.header())) + summary_height()
+        f32::from(chrome)
+            + f32::from(pr_header::height(&self.header()))
+            + summary_height()
+            + self.banner_height()
+    }
+
+    /// One row of the hold banner, above the pane of a held workspace.
+    fn banner_height(&self) -> f32 {
+        let held = self.controller.panel_workspace().is_some_and(|ws| {
+            let cards = self.controller.workspaces().cards();
+            cards
+                .iter()
+                .any(|card| card.ws == ws && card.face.hold.is_some())
+        });
+
+        if held {
+            2.0_f32.mul_add(f32::from(space::S8), f32::from(size::TOOL_ROW))
+        } else {
+            0.0
+        }
     }
 
     /// What lies above and below the pane, which the diff's height goes without.
@@ -7508,6 +7662,7 @@ impl Shell {
 
         f32::from(pr_header::height(&self.header()))
             + summary
+            + self.banner_height()
             + self.bottom_fit(sizes, height).beside()
     }
 
@@ -7699,14 +7854,24 @@ impl Shell {
         })
     }
 
-    /// A glyph stands for the note the full sidebar spells out.
-    fn rail_column(&self, cx: &Context<'_, Self>) -> Div {
+    /// A glyph stands for the note the full sidebar spells out. The Orchestrator spells it out beside the pane and has no
+    /// list to expand.
+    fn rail_column(&self, orchestrating: bool, cx: &Context<'_, Self>) -> Div {
         let pointer = list_pointer(cx, self.listed_pull_requests(), self.link.state());
+        let shell = cx.entity().downgrade();
+        // The rail goes with the screen, so nothing would tell it the pointer left.
+        let pick: rail::Pick = Rc::new(move |ws, window, cx| {
+            let _gone = shell.update(cx, |shell, cx| {
+                shell.controller.release();
+                shell.go_to(ws, window, cx);
+                shell.controller.reveal(ws);
+            });
+        });
         // The leader chord's prompt needs no glyph.
         let note = self
             .notice
             .as_ref()
-            .filter(|_| !self.controller.awaiting_button());
+            .filter(|_| !orchestrating && !self.controller.awaiting_button());
         let problem = note.map(|message| {
             let glyph = div().child(
                 Icon::new(Lucide::MessageSquare)
@@ -7730,45 +7895,20 @@ impl Shell {
             .child(div().flex_1().min_h_0().w_full().child(rail::plates(
                 self.controller.workspaces(),
                 &self.theme,
-                &pointer.open,
+                &pick,
                 &pointer,
                 rail::Marks {
                     restore: self.controller.restore(),
                     leaving: &self.removals.leaving,
                 },
             )))
-            .child(self.sidebar_toggle(cx))
+            .children((!orchestrating).then(|| self.sidebar_toggle(cx)))
     }
 
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(row) = SCREENS.iter().find(|row| row.screen == screen) {
             self.show_screen(row, window, cx);
         }
-    }
-
-    fn fleet_column(&self, cx: &Context<'_, Self>) -> Div {
-        let shell = cx.entity().downgrade();
-        let open: rail::Open = Rc::new(move |window, cx| {
-            let _gone = shell.update(cx, |shell, cx| {
-                shell.show(Screen::Fleet, window, cx);
-                cx.notify();
-            });
-        });
-
-        div()
-            .w(px(f32::from(size::RAIL)))
-            .h_full()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .items_center()
-            .border_r_1()
-            .border_color(rgb(self.theme.color(Token::Line).hex()))
-            .child(div().flex_1().min_h_0().w_full().child(rail::strip(
-                self.controller.workspaces().cards(),
-                &self.theme,
-                &open,
-            )))
     }
 
     fn list_column(&self, width: f32, window: &Window, cx: &Context<'_, Self>) -> Div {
@@ -7891,6 +8031,11 @@ impl Shell {
         let bottom = self.bottom_fit(sizes, f32::from(viewport.height));
         let keyboard = self.focus.is_focused(window) && !self.top_focused && !self.turns_focused();
         let pane = self.pane_area(window, sizes, keyboard, cx);
+        let right = self.right_fit(sizes, width);
+        self.drawers.unseen = self.overlay.is_panel() && right == Fit::Hidden;
+        if [left, bottom, right].contains(&Fit::Over) {
+            self.terminals.show(Vec::new());
+        }
         let prepared = self.top.as_mut().map(TopState::prepare);
         let turns = self.turns_element(left, cx);
         let (strip, column) = match left {
@@ -7954,10 +8099,8 @@ impl Shell {
             .min_h_0()
             .w_full()
             .flex()
-            .child(if orchestrating {
-                self.fleet_column(cx)
-            } else if self.controller.collapsed() {
-                self.rail_column(cx)
+            .child(if orchestrating || self.controller.collapsed() {
+                self.rail_column(orchestrating, cx)
             } else {
                 self.list_column(sizes.sidebar, window, cx)
             })
@@ -7973,7 +8116,8 @@ impl Shell {
         let height = f32::from(moved.bounds.bottom()) - f32::from(moved.event.position.y);
         let area = f32::from(moved.bounds.size.height)
             - f32::from(pr_header::height(&self.header()))
-            - summary_height();
+            - summary_height()
+            - self.banner_height();
         self.drawers.bottom = self.drawers.bottom.dragged(
             height,
             size::BOTTOM_DRAWER_MIN,
@@ -8166,8 +8310,14 @@ struct DiffOver {
     /// The diff comes back, reloaded, when the editor exits.
     back: HashMap<String, DiffReturn>,
     peek: Panel,
-    /// The diff read for the drawer's selection.
-    turn_follow: Option<Task<()>>,
+    /// The scope and turn reads in flight, by workspace.
+    switches: HashMap<String, Switch>,
+}
+
+struct Switch {
+    loader: Loader,
+    file: Option<(String, String)>,
+    _task: Task<()>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -9594,7 +9744,7 @@ mod tests {
         let seen = shell.update_in(cx, |shell, window, cx| {
             shell.leader_shell(window, cx);
             let flagged = shell.shells.contains("ws1");
-            shell.show_turn_diff("ws1", 1, None);
+            shell.show_turn_diff("ws1", 1, None, cx);
             (flagged, shell.full_diff().map(str::to_owned))
         });
 
@@ -9918,7 +10068,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_count_on_the_orchestrator_screen_opens_the_fleet(cx: &mut TestAppContext) {
+    fn a_rail_count_opens_the_fleet_on_its_first_workspace(cx: &mut TestAppContext) {
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut made = None;
@@ -9952,13 +10102,29 @@ mod tests {
         cx.simulate_keystrokes("f1");
         cx.run_until_parked();
         let still_held = shell.update(cx, |shell, _| shell.controller.hover("ws1", false));
-        let count = cx.debug_bounds("fleet-iceboxed").expect("a count");
+        // The Orchestrator, then Work: each draws the rail and each count leads to Fleet.
+        let opened = ["f1", "f4"].map(|screen| {
+            shell.update(cx, |shell, _| shell.controller.open_workspace("ws1"));
+            cx.simulate_keystrokes(screen);
+            cx.run_until_parked();
+            let count = cx.debug_bounds("rail-iceboxed").expect("a count");
 
-        cx.simulate_click(count.center(), gpui::Modifiers::default());
-        cx.run_until_parked();
+            shell.update(cx, |shell, _| shell.controller.hover("ws1", true));
+            cx.simulate_click(count.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
 
-        let open = shell.update(cx, |shell, _| shell.open_tab());
-        assert_eq!((still_held, open), (false, None));
+            shell.update(cx, |shell, _| {
+                let selected = shell.controller.workspaces().selected();
+                let selected = selected.map(|card| card.ws.clone());
+                let held = shell.controller.hover("ws1", false);
+                let collapsed = shell.controller.collapsed();
+                (shown_ws(shell), selected, held, shell.open_tab(), collapsed)
+            })
+        });
+
+        let ws2 = || Some("ws2".to_owned());
+        let fleet = (ws2(), ws2(), false, None, false);
+        assert_eq!((still_held, opened), (false, [fleet.clone(), fleet]));
     }
 
     #[gpui::test]
@@ -10253,7 +10419,16 @@ mod tests {
         cx.simulate_keystrokes("alt-n alt-n");
         cx.run_until_parked();
         let shut = layout_file::load(root.path()).left;
+        cx.simulate_resize(gpui::size(px(850.0), px(900.0)));
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-n");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("alt-r");
+        cx.run_until_parked();
+        let asked_again = shell.read_with(cx, |shell, _| (shell.overlay, shell.turns_focused()));
 
+        assert!(asked_again == (Overlay::Requests, false));
         assert!(kept.left.open && kept.bottom.open);
         assert_eq!(
             (kept.left.size, kept.bottom.size.is_some()),
@@ -10381,10 +10556,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_workspace_tab_loads_its_column_and_a_new_agent_view_reloads_it(cx: &mut TestAppContext) {
+    fn a_workspace_tab_loads_its_column_and_reads_again_off_the_ui_thread(cx: &mut TestAppContext) {
         const DIFF: &str = r#"{"repos":[{"repo":"repo","diff":"diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n"}]}"#;
         let dir = PathBuf::from("/tmp").join(format!("obg-column-{}", std::process::id()));
-        let (daemon, _) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
+        let (daemon, posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF);
         let theme = Theme::darcula();
         cx.update(|cx| kit::init(&theme, cx));
         let mut controller = Controller::new(Workspaces::new(Vec::new()), Vec::new(), false);
@@ -10437,9 +10612,45 @@ mod tests {
         });
         cx.run_until_parked();
         let reloaded = shell.update(cx, |shell, _| files(shell));
+
+        let scope = |shell: &mut Shell| shell.diffs.scope(&ws);
+        let asked = shell.update(cx, |shell, cx| {
+            shell.switch_scope(&ws, Scope::Uncommitted, cx);
+            scope(shell)
+        });
+        cx.run_until_parked();
+        let switched = shell.update(cx, |shell, _| scope(shell));
+
+        let kept = shell.update(cx, |shell, cx| {
+            shell.switch_error = Some(("other".to_owned(), "failed".to_owned()));
+            shell.switch_scope(&ws, Scope::Uncommitted, cx);
+            cx.notify();
+            shell.switch_error.clone()
+        });
+        cx.run_until_parked();
+        let still = shell.update(cx, |shell, _| shell.switch_error.take());
+
+        let turn_asked = shell.update(cx, |shell, cx| {
+            shell.show_turn_diff(&ws, 1, None, cx);
+            scope(shell)
+        });
+        cx.run_until_parked();
+        let turn_shown = shell.update(cx, |shell, _| scope(shell));
+
+        let posts = || posted.lock().expect("lock").len();
+        let posting = shell.update(cx, |shell, cx| {
+            shell.apply_patch(&ws, PatchAction::Stage, "patch", cx);
+            posts()
+        });
+        cx.run_until_parked();
+        let landed = posts();
         std::fs::remove_dir_all(&dir).unwrap_or_default();
 
         assert_eq!((loaded, reloaded), (Some(1), Some(1)));
+        assert_eq!((asked, switched), (Scope::Branch, Scope::Uncommitted));
+        assert_eq!((turn_asked, turn_shown), (Scope::Uncommitted, Scope::Turn));
+        assert_eq!((posting, landed), (0, 1));
+        assert_eq!(still, kept);
     }
 
     #[gpui::test]

@@ -144,6 +144,7 @@ pub struct ReviewPane {
     pending: Option<Pending>,
     effects: Vec<Effect>,
     body_rows: usize,
+    shown: Option<usize>,
 }
 
 /// Control characters in agent-written text become spaces, so they cannot move the cursor or recolour the pane.
@@ -405,11 +406,24 @@ impl ReviewPane {
         }
     }
 
-    fn scroll(&mut self, step: Move) {
-        let rows = self.body_rows.max(1);
+    /// How many lines from the top one the renderer last drew whole: it wraps them, so only it knows.
+    pub const fn set_shown(&mut self, lines: usize) {
+        self.shown = Some(lines);
+    }
+
+    /// Stops going down once the last line shows.
+    pub fn scroll(&mut self, step: Move) {
         if let Some(open) = self.open.as_mut() {
             let lines = open.chunk().map_or(0, |chunk| chunk.lines.len());
-            open.top = crate::state::shifted(open.top, step, lines.saturating_sub(rows));
+            let end_shows = self
+                .shown
+                .is_some_and(|shown| open.top.saturating_add(shown) >= lines);
+            let max = if end_shows {
+                open.top
+            } else {
+                lines.saturating_sub(1)
+            };
+            open.top = crate::state::shifted(open.top, step, max);
         }
     }
 
@@ -470,7 +484,11 @@ impl ReviewPane {
             return;
         }
         self.notice.clear();
-        let page = self.body_rows.saturating_sub(1).max(1);
+        let page = self
+            .shown
+            .unwrap_or(self.body_rows)
+            .saturating_sub(1)
+            .max(1);
         let at = self.open.as_ref().map_or(0, |open| open.at);
         match name {
             "]" => self.go_to(at.saturating_add(1)),
@@ -722,6 +740,28 @@ mod tests {
             ReviewView::Chunk(chunk) => chunk.counts,
             ReviewView::List { .. } => "list".to_owned(),
         }
+    }
+
+    #[test]
+    fn paging_moves_by_the_lines_shown_and_stops_once_the_last_one_shows() {
+        let mut pane = opened(vec![row("w1", "t1", false, Vec::new())]);
+        press(&mut pane, &["enter"]);
+        let files = parse_diff(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -0,0 +1,5 @@\n+1\n+2\n+3\n+4\n+5\n",
+        )
+        .expect("parses");
+        pane.loaded("w1", Ok(chunks_of("app", &files)));
+        pane.set_shown(3);
+
+        press(&mut pane, &["pgdn", "pgdn"]);
+
+        let ReviewView::Chunk(chunk) = pane.view() else {
+            panic!("a chunk is open");
+        };
+        assert_eq!(
+            chunk.body.first().map(|line| line.text.as_str()),
+            Some("+3")
+        );
     }
 
     #[test]
