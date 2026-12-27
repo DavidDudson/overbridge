@@ -91,13 +91,17 @@ pub fn automation_log(root: &Path, meta: &Path) -> Log {
     Log::new(meta, section(root))
 }
 
-/// The defaults when the root config is missing or broken: other commands report the break.
+/// The defaults with no root config. A broken one drops nothing, so a typo cannot prune history the user asked to keep;
+/// other commands report the break.
 fn section(root: &Path) -> AutomationSection {
-    std::fs::read_to_string(root.join("config.yml"))
-        .ok()
-        .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
-        .and_then(|top| AutomationSection::load(&top).ok())
-        .unwrap_or_default()
+    match std::fs::read_to_string(root.join("config.yml")) {
+        Ok(text) => ob_config::parse_yaml(&text, "config.yml")
+            .ok()
+            .and_then(|top| AutomationSection::load(&top).ok())
+            .unwrap_or_else(AutomationSection::keep_all),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => AutomationSection::default(),
+        Err(_) => AutomationSection::keep_all(),
+    }
 }
 
 /// `--since 2h` and `--until 1h` are ages before `now`.
