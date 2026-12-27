@@ -278,8 +278,6 @@ pub struct DiffPane {
     sending: Vec<Comment>,
     /// The next diff's repo sections, until it is taken.
     next_repos: Option<Vec<RepoSection>>,
-    /// The user picked the layout, so the host's width no longer does.
-    mode_chosen: bool,
     wheel: f32,
     column_wheel: f32,
     /// The file column's first row once wheeled, for the file that was current then.
@@ -316,7 +314,6 @@ impl DiffPane {
             unposted: None,
             sending: Vec::new(),
             next_repos: None,
-            mode_chosen: false,
             wheel: 0.0,
             column_wheel: 0.0,
             column_top: None,
@@ -350,12 +347,10 @@ impl DiffPane {
         self.next_repos = Some(repos.to_vec());
     }
 
-    /// Unified in a narrow host and split in a wide one, until the user picks.
-    pub fn fit_mode(&mut self, narrow: bool) {
-        if !self.mode_chosen {
-            let mode = if narrow { Mode::Inline } else { Mode::Split };
-            self.state.set_mode(mode, self.rows);
-        }
+    /// The picked layout, else unified in a narrow host and split in a wide one.
+    pub fn fit_mode(&mut self, narrow: bool, picked: Option<Mode>) {
+        let by_width = if narrow { Mode::Inline } else { Mode::Split };
+        self.state.set_mode(picked.unwrap_or(by_width), self.rows);
     }
 
     #[must_use]
@@ -1474,10 +1469,6 @@ impl DiffPane {
                 on_pick,
             )
         };
-        let layout = match self.state.mode() {
-            Mode::Split => "unified view",
-            Mode::Inline => "split view",
-        };
         let follow = if self.follow {
             "stop following"
         } else {
@@ -1499,7 +1490,6 @@ impl DiffPane {
                     on_pick,
                 )
             }))
-            .child(toggle(layout, Command::ToggleMode))
             .children((!self.read_only).then(|| toggle(follow, Command::Follow)));
         Some(self.clickable(row, Pick::List, on_pick))
     }
@@ -1794,7 +1784,6 @@ impl DiffPane {
             self.keep_in_view();
             return KeyOutcome::Consumed;
         }
-        self.mode_chosen |= command == Command::ToggleMode;
         let effect = apply(&mut self.state, command, self.rows);
         self.keep_in_view();
         if effect == Effect::Follow {
@@ -2852,20 +2841,37 @@ Binary files a/i.png and b/i.png differ
     }
 
     #[test]
-    fn a_narrow_host_draws_unified_until_the_user_picks_a_layout() {
+    fn a_narrow_host_draws_unified_until_a_layout_is_picked() {
         let files = vec![file("a.rs", "x")];
         let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
-        let fit = |pane: &mut DiffPane, narrow| {
-            pane.fit_mode(narrow);
+        let mut fit = |narrow, picked| {
+            pane.fit_mode(narrow, picked);
             pane.state().mode()
         };
-        let by_width = [fit(&mut pane, true), fit(&mut pane, false)];
-        key(&mut pane, "m");
-        let chosen = [fit(&mut pane, false), fit(&mut pane, true)];
+
+        let by_width = [fit(true, None), fit(false, None)];
+        let picked = [fit(false, Some(Mode::Inline)), fit(true, Some(Mode::Split))];
 
         assert_eq!(
-            (by_width, chosen),
-            ([Mode::Inline, Mode::Split], [Mode::Inline, Mode::Inline])
+            (by_width, picked),
+            ([Mode::Inline, Mode::Split], [Mode::Inline, Mode::Split])
+        );
+    }
+
+    #[test]
+    fn switching_the_layout_reports_the_one_now_shown() {
+        let files = vec![file("a.rs", "x")];
+        let mut pane = DiffPane::new(files, Theme::darcula(), DiffConfig::default());
+
+        let by_key = press(&mut pane, "m", ob_gui_api::Modifiers::NONE);
+        pane.pick(Pick::Command(Command::ToggleMode));
+
+        assert_eq!(
+            (by_key, pane.take_effects()),
+            (
+                vec![Effect::Layout(Mode::Inline)],
+                vec![Effect::Layout(Mode::Split)]
+            )
         );
     }
 

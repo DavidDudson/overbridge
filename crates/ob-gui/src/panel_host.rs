@@ -6,10 +6,10 @@ use gpui::{InteractiveElement as _, IntoElement as _, ParentElement as _, Styled
 use ob_action::Action;
 use ob_gui_api::metrics::{space, text};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Token};
-use ob_gui_diff_gpui::{DiffPane, Effect, OnPick};
+use ob_gui_diff_gpui::{Command, DiffPane, Effect, Mode, OnPick, Pick};
 use ob_proto::gui::DiffPanel;
 
-use super::{Overlay, Shell};
+use super::{Overlay, Shell, layout_switch};
 use crate::context_ring::ContextRing;
 use crate::controls::button::{Button, Variant};
 use crate::fonts::Typeset as _;
@@ -164,7 +164,9 @@ pub(super) fn panel_key(shell: &mut Shell, key: &Key, cx: &Context<'_, Shell>) -
         return false;
     };
     let used = pane.key(key) == KeyOutcome::Consumed;
-    copy_from(pane, cx);
+    if let Some(mode) = copy_from(pane, cx) {
+        shell.keep_layout(mode, cx);
+    }
     if used {
         shell.over.peek.state.touch(Instant::now());
     }
@@ -188,10 +190,12 @@ pub(super) fn panel_area(
     let open = shell.over.peek.state.open(ws)?.clone();
     let on_pick = panel_pick(cx);
     let narrow = panel_in_column(shell, ws);
+    let picked = shell.picked_layout();
     let pane = shell.over.peek.pane.as_mut()?;
-    pane.fit_mode(narrow);
+    pane.fit_mode(narrow, picked);
+    let mode = pane.state().mode();
     let body = pane.view_picking(&on_pick);
-    let header = panel_header(shell, &open, cx);
+    let header = panel_header(shell, &open, mode, cx);
     let muted = rgb(shell.theme.color(Token::InkMuted).hex());
     let note = open.note.map(|note| {
         div()
@@ -219,12 +223,27 @@ pub(super) fn panel_area(
     )
 }
 
-fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) {
-    for effect in pane.take_effects() {
-        if let Effect::Copy(text) = effect {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-        }
-    }
+/// The layout picked in the pane, for the shell to keep.
+fn copy_from(pane: &mut DiffPane, cx: &Context<'_, Shell>) -> Option<Mode> {
+    pane.take_effects()
+        .into_iter()
+        .fold(None, |picked, effect| {
+            match effect {
+                Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                Effect::Layout(mode) => return Some(mode),
+                Effect::None
+                | Effect::Patch { .. }
+                | Effect::Scope(_)
+                | Effect::Send(_)
+                | Effect::Turn(_)
+                | Effect::Follow
+                | Effect::FullDiff
+                | Effect::ThreadReply { .. }
+                | Effect::ThreadResolve { .. }
+                | Effect::Edit { .. } => {}
+            }
+            picked
+        })
 }
 
 fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
@@ -232,9 +251,12 @@ fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
     Rc::new(move |pick, _, cx| {
         picker
             .update(cx, |shell, cx| {
-                if let Some(pane) = shell.over.peek.pane.as_mut() {
+                let chosen = shell.over.peek.pane.as_mut().and_then(|pane| {
                     pane.pick(pick);
-                    copy_from(pane, cx);
+                    copy_from(pane, cx)
+                });
+                if let Some(mode) = chosen {
+                    shell.keep_layout(mode, cx);
                 }
                 shell.over.peek.state.touch(Instant::now());
                 cx.notify();
@@ -243,7 +265,10 @@ fn panel_pick(cx: &Context<'_, Shell>) -> OnPick {
     })
 }
 
-fn panel_header(shell: &Shell, open: &Open, cx: &Context<'_, Shell>) -> Div {
+fn panel_header(shell: &Shell, open: &Open, mode: Mode, cx: &Context<'_, Shell>) -> Div {
+    let picker = panel_pick(cx);
+    let layout = layout_switch::control("diff-panel-layout", mode, &shell.theme)
+        .on_select(move |_, window, cx| picker(Pick::Command(Command::ToggleMode), window, cx));
     let left = shell.over.peek.state.left(Instant::now());
     let seconds = (left * IDLE.as_secs_f32()).ceil();
     let weak = cx.weak_entity();
@@ -274,6 +299,7 @@ fn panel_header(shell: &Shell, open: &Open, cx: &Context<'_, Shell>) -> Div {
                 .child(format!("+{} \u{2212}{}", open.added, open.removed)),
         )
         .child(div().flex_1())
+        .child(layout)
         .child(ContextRing::share(&shell.theme, left, Token::Focus))
         .child(
             div()

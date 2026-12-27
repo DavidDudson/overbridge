@@ -21,12 +21,12 @@ use gpui::{
 };
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{Key, KeyOutcome, Pane as _, Size, Token};
-use ob_gui_diff_gpui::{OnPick, Pick};
+use ob_gui_diff_gpui::{Command, OnPick, Pick};
 use ob_gui_views::{ActionCall, ViewLine};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell};
+use super::{ASK_BENEATH, BENEATH, Overlay, REMOVAL_LIMIT, Shell, layout_switch};
 
 /// What the reviews keep in the window.
 pub(super) struct ReviewsHost {
@@ -343,6 +343,7 @@ fn review_diff_area(
     let asking = this.tabs.asking();
     let viewport = window.viewport_size();
     let width = f32::from(viewport.width);
+    let chosen = this.picked_layout();
     let Some(pane) = this.reviews.diff.pane() else {
         return div()
             .p(px(f32::from(space::S8)))
@@ -366,7 +367,8 @@ fn review_diff_area(
         width: u32::from(viewport.width),
         height: height.saturating_sub(under.saturating_add(ask)),
     });
-    pane.fit_mode(beside);
+    pane.fit_mode(beside, chosen);
+    let mode = pane.state().mode();
     let count = read_label(
         pane.state().files().len(),
         pane.hidden().0,
@@ -383,6 +385,17 @@ fn review_diff_area(
                 cx.notify();
             }))
     });
+    let picker = cx.weak_entity();
+    let layout_switch = layout_switch::control("review-diff-layout", mode, &this.theme).on_select(
+        move |_, window, cx| {
+            let pick = Pick::Command(Command::ToggleMode);
+            picker
+                .update(cx, |shell, cx| {
+                    pick_in_review_diff(shell, pick, window, cx);
+                })
+                .unwrap_or_default();
+        },
+    );
     let full = Button::new("review-diff-full", hint, &this.theme)
         .in_bar()
         .variant(Variant::Ghost)
@@ -398,6 +411,7 @@ fn review_diff_area(
             .flex()
             .gap(px(f32::from(space::S8)))
             .children(scope)
+            .child(layout_switch)
             .child(full),
         full_diff::Column {
             width: diff_files(width),
@@ -440,7 +454,11 @@ fn show_review_diff(this: &mut Shell, loaded: ReadDiffs, cx: &mut Context<'_, Sh
     }
 }
 
+/// Carries out what a key or click in the review diff left for the shell.
 pub(super) fn ask_thread_write(this: &mut Shell, window: &mut Window, cx: &mut Context<'_, Shell>) {
+    if let Some(mode) = this.reviews.diff.take_layout() {
+        this.keep_layout(mode, cx);
+    }
     let Some(ask) = this.reviews.diff.take_ask() else {
         return;
     };

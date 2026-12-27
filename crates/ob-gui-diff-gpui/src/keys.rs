@@ -82,6 +82,8 @@ pub enum Effect {
     /// The shell starts or stops reloading the diff.
     Follow,
     FullDiff,
+    /// The user picked this layout; the shell keeps it and fits every pane to it.
+    Layout(Mode),
     ThreadReply {
         thread: String,
         about: String,
@@ -202,6 +204,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
                 Mode::Inline => Mode::Split,
             };
             state.set_mode(other, height);
+            return Effect::Layout(other);
         }
         Command::ToggleEverything => state.toggle_everything(height),
         Command::OpenHidden => {

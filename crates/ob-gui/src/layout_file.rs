@@ -2,10 +2,37 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_gui_diff_gpui::Mode;
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{Edge, Right, Split};
 use crate::sides::Sides;
+
+/// The diff layout the user picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum DiffLayout {
+    Unified,
+    Split,
+}
+
+impl DiffLayout {
+    pub(crate) const fn mode(self) -> Mode {
+        match self {
+            Self::Unified => Mode::Inline,
+            Self::Split => Mode::Split,
+        }
+    }
+}
+
+impl From<Mode> for DiffLayout {
+    fn from(mode: Mode) -> Self {
+        match mode {
+            Mode::Inline => Self::Unified,
+            Mode::Split => Self::Split,
+        }
+    }
+}
 
 /// What the window keeps. An older file lacks keys, which take defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -22,6 +49,9 @@ pub(crate) struct Saved {
     /// The top pane.
     #[serde(default = "Edge::bottom", rename = "bottom-drawer")]
     pub(crate) bottom: Edge,
+    /// None while the width of each diff picks it.
+    #[serde(default, rename = "diff-layout")]
+    pub(crate) diff: Option<DiffLayout>,
 }
 
 impl Default for Saved {
@@ -32,6 +62,7 @@ impl Default for Saved {
             right: Right::default(),
             left: Edge::default(),
             bottom: Edge::bottom(),
+            diff: None,
         }
     }
 }
@@ -76,6 +107,7 @@ mod tests {
                 .showing(Some(RightPanel::Proposals)),
             left: Edge::default().opened(true),
             bottom: Edge::default().dragged(200.0, 96, 800.0, 120),
+            diff: Some(DiffLayout::Unified),
         };
 
         let missing = load(root.path());
@@ -104,6 +136,7 @@ mod tests {
                 right: Right::default(),
                 left: Edge::default(),
                 bottom: Edge::bottom(),
+                diff: None,
             }
         );
     }

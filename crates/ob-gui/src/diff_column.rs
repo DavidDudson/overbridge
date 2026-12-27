@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::layout::{Shows, Split};
-use crate::layout_file::Saved;
+use crate::layout_file::{DiffLayout, Saved};
 use crate::sides::{Content, Side, Sides};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,8 @@ pub(crate) struct DiffColumn {
     saved: Split,
     pub(crate) header: HeaderRoom,
     pub(crate) sides: Sides,
+    /// The layout picked for every diff pane.
+    pub(crate) diff_layout: Option<DiffLayout>,
     /// The divider is being dragged.
     pub(crate) dragging: bool,
     pub(crate) read: Option<String>,
@@ -52,6 +54,7 @@ impl DiffColumn {
             split: saved.split,
             saved: saved.split,
             sides: saved.sides,
+            diff_layout: saved.diff,
             ..Self::default()
         }
     }

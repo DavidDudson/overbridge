@@ -4,7 +4,7 @@ use ob_action::{DiffView, HeldMark};
 use ob_diff::parse_diff;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Pane as _, Theme};
 use ob_gui_diff::{Findings, PrHead, RepoSection, Thread, Threads};
-use ob_gui_diff_gpui::{DiffPane, Effect, Pick};
+use ob_gui_diff_gpui::{DiffPane, Effect, Mode, Pick};
 use ob_gui_views::{Fetch as _, HeldPane, ReviewTarget, Spot};
 use ob_proto::gui::{DiffNotes, FindingSeverity, HeldReview, PrThreads};
 use serde::de::DeserializeOwned;
@@ -107,6 +107,7 @@ enum Shown {
 #[derive(Default)]
 pub(crate) struct ReviewDiff {
     ask: Option<Ask>,
+    layout: Option<Mode>,
     targets: Vec<ReviewTarget>,
     /// The PRs the pane shows, which the ones asked for run ahead of.
     installed: Vec<ReviewTarget>,
@@ -593,6 +594,11 @@ impl ReviewDiff {
         self.take_copy()
     }
 
+    /// The layout picked in the pane since the last call, for the shell to keep.
+    pub(crate) const fn take_layout(&mut self) -> Option<Mode> {
+        self.layout.take()
+    }
+
     fn take_copy(&mut self) -> Option<String> {
         let effects = self.pane.as_mut()?.take_effects();
         effects
@@ -601,6 +607,10 @@ impl ReviewDiff {
                 Effect::Copy(text) => Some(text),
                 Effect::FullDiff => {
                     self.toggle_full();
+                    copied
+                }
+                Effect::Layout(mode) => {
+                    self.layout = Some(mode);
                     copied
                 }
                 Effect::None

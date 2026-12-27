@@ -33,7 +33,7 @@ use ob_gui_api::{
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
-use ob_gui_diff_gpui::{DiffPane, Effect, OnPick, Pick, SCOPES, scope_label};
+use ob_gui_diff_gpui::{Command, DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
     ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
@@ -82,7 +82,7 @@ use crate::key_groups::Place;
 use crate::launch;
 use crate::layout::{Column, Layout, diff_files, layout, running_panel};
 use crate::layout::{Edge, Fit, Right, RightPanel, Shows, Split, fit, summary_height};
-use crate::layout_file::{self, Saved};
+use crate::layout_file::{self, DiffLayout, Saved};
 use crate::lines_view;
 use crate::lucide::Lucide;
 use crate::more_menu::{self, Facts, More, Row as MoreRow, item_url};
@@ -160,6 +160,8 @@ const fn header_height(placement: Placement) -> u16 {
         Placement::Full | Placement::Hidden => DIFF_HEADER,
     }
 }
+#[path = "layout_switch.rs"]
+mod layout_switch;
 #[path = "panel_host.rs"]
 mod panel_host;
 #[path = "reviews_host.rs"]
@@ -1316,6 +1318,7 @@ impl Shell {
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
+                Effect::Layout(mode) => self.keep_layout(mode, cx),
                 Effect::Send(text) => self.send_comments(workspace, &text, cx),
                 Effect::ThreadReply { .. } | Effect::ThreadResolve { .. } | Effect::None => {}
             }
@@ -4271,8 +4274,10 @@ impl Shell {
         narrow: bool,
         cx: &Context<'_, Self>,
     ) -> Option<(Div, AnyElement)> {
+        let chosen = self.picked_layout();
         let pane = self.diffs.get(workspace)?;
-        pane.fit_mode(narrow);
+        pane.fit_mode(narrow, chosen);
+        let mode = pane.state().mode();
         let selected = SCOPES
             .iter()
             .position(|listed| *listed == pane.scope())
@@ -4332,6 +4337,16 @@ impl Shell {
                         })
                         .unwrap_or_default();
                 });
+        let shell = cx.weak_entity();
+        let name = workspace.to_owned();
+        let layout_switch = layout_switch::control("diff-layout", mode, &self.theme).on_select(
+            move |_, window, cx| {
+                let pick = Pick::Command(Command::ToggleMode);
+                shell
+                    .update(cx, |shell, cx| shell.pick_in_diff(&name, pick, window, cx))
+                    .unwrap_or_default();
+            },
+        );
         let context = context.map(|label| self.context_button(workspace, label, cx));
         let height = header_height(self.placement(workspace));
         let header = div()
@@ -4346,6 +4361,7 @@ impl Shell {
             .px(px(f32::from(space::S8)))
             .child(switch)
             .child(view_switch)
+            .child(layout_switch)
             .children(context)
             .children(hint.map(|hint| {
                 div()
@@ -4832,6 +4848,17 @@ impl Shell {
         }
     }
 
+    /// Every diff pane is fitted to it from the next draw.
+    fn keep_layout(&mut self, mode: Mode, cx: &Context<'_, Self>) {
+        self.diff_column.diff_layout = Some(mode.into());
+        self.save_layout(cx);
+    }
+
+    /// The picked layout of the diffs; none while their width picks it.
+    fn picked_layout(&self) -> Option<Mode> {
+        self.diff_column.diff_layout.map(DiffLayout::mode)
+    }
+
     /// A stub window never writes the real layout. Each save waits for the one before it, so the newest wins.
     fn save_layout(&mut self, cx: &Context<'_, Self>) {
         if self.stub.is_some() {
@@ -4843,6 +4870,7 @@ impl Shell {
             right: self.drawers.right,
             left: self.drawers.left,
             bottom: self.drawers.bottom,
+            diff: self.diff_column.diff_layout,
         };
         let root = self.root.clone();
         let previous = self.diff_column.saving.take();
@@ -8417,6 +8445,42 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_picked_diff_layout_is_saved_and_beats_the_width(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("obg-layout-{}", std::process::id()));
+        let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+        let root = tempfile::tempdir().expect("a root");
+        std::fs::create_dir_all(root.path().join(".overbridge")).expect("meta");
+        let (shell, cx) = work_shell(cx, Some(dir.join("obd.sock")));
+        cx.simulate_resize(gpui::size(px(1600.0), px(900.0)));
+        cx.run_until_parked();
+        let shown = |shell: &mut Shell| shell.diffs.get("work").map(|pane| pane.state().mode());
+        let automatic = shell.update(cx, |shell, _| {
+            shell.root = root.path().to_path_buf();
+            shown(shell)
+        });
+
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                let pick = Pick::Command(Command::ToggleMode);
+                shell.pick_in_diff("work", pick, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        let picked = shell.update(cx, |shell, _| shown(shell));
+        let saved = layout_file::load(root.path()).diff;
+
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            (automatic, picked, saved),
+            (
+                Some(Mode::Inline),
+                Some(Mode::Split),
+                Some(DiffLayout::Split)
+            )
+        );
+    }
+
+    #[gpui::test]
     fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(
         cx: &mut TestAppContext,
     ) {
@@ -8774,7 +8838,7 @@ mod tests {
             );
             reviews_host::pick_in_review_diff(
                 shell,
-                Pick::Command(ob_gui_diff_gpui::Command::ResolveThread),
+                Pick::Command(Command::ResolveThread),
                 window,
                 cx,
             );
