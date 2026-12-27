@@ -22,7 +22,7 @@ paths:
 - Write `export` by tmp and rename, mode 0600 (folder 0700). Never write the perf views to disk. `ob-history perf` takes its prices, links, working hours and claims from the `--deps` file; keep `tests/perf_golden.rs` green.
 - Keep `tests/native_golden.rs` replaying every `ob-history` golden through `serve_with`.
 
-- Build the worktree tree object through a throwaway `GIT_INDEX_FILE`; never touch the repo's own index. Put every git call under a 10 s limit and the repos under a 15 s budget.
+- Build the worktree tree object through a throwaway `GIT_INDEX_FILE`; never touch the repo's own index. Put every git call under a 10 s limit and the repos at the turn's start under a 15 s budget. The turn's end waits on `close_turn`, so all of its git calls share one 5 s deadline.
 - `Seed::Index` copies the worktree index, keeping its mtime so git re-reads files written since. It must fall back to `Seed::Head` when the copy or `add -A` fails, or when the index holds an assume-unchanged, skip-worktree or fsmonitor-valid entry. Both seeds must write the same tree; keep the test that asserts it.
 - Keep the ring file, diff cache (same sha1 file names and `focused_diff_args`), usage and context parsers compatible with the files an earlier release wrote.
 - Keep `prompt_title` cutting on UTF-16 units and dropping a surrogate pair the cut would split.
