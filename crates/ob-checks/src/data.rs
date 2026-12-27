@@ -166,7 +166,8 @@ impl WsHistory {
                         reuse: None,
                     }),
                     HistoryRecord::CheckReuse(hit) => Some(RecentCheck::reused(&self.ws, *hit)),
-                    HistoryRecord::Claude(_)
+                    HistoryRecord::Turn(_)
+                    | HistoryRecord::Claude(_)
                     | HistoryRecord::Usage(_)
                     | HistoryRecord::Context(_)
                     | HistoryRecord::Subagent(_)
@@ -182,7 +183,6 @@ impl WsHistory {
                     | HistoryRecord::Job(_)
                     | HistoryRecord::Call(_)
                     | HistoryRecord::EngineError(_)
-                    | HistoryRecord::Turn(_)
                     | HistoryRecord::UsageSample(_)
                     | HistoryRecord::MachineSample(_)
                     | HistoryRecord::LimitSample(_)
