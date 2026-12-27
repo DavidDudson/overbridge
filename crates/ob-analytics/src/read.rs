@@ -45,21 +45,12 @@ pub(crate) fn lines(
 }
 
 /// The last row before the window whose event is one of `events`: a turn's gap is measured from it.
-/// Activity ends in these rows, so only the newest are searched and a log without one costs no scan.
 macro_rules! last_before {
     ($events:literal) => {
         concat!(
-            "UNION ALL SELECT rowid FROM (
-                SELECT rowid FROM (
-                    SELECT rowid, ts, kind, line FROM record
-                    WHERE dir = ?1 AND ws = ?2 AND ts < CAST(?3 / 1000 AS INTEGER)
-                    ORDER BY ts DESC, rowid DESC LIMIT 1000
-                )
-                WHERE kind = 'claude'
-                    AND CASE WHEN json_valid(line) THEN json_extract(line, '$.event') END IN (",
+            "UNION ALL SELECT id FROM (SELECT id FROM tail WHERE event IN (",
             $events,
-            ") ORDER BY ts DESC, rowid DESC LIMIT 1
-            ) "
+            ") ORDER BY ts DESC, id DESC LIMIT 1) "
         )
     };
 }
@@ -81,7 +72,8 @@ pub(crate) fn skill_starts(
     )
 }
 
-/// Each arm walks the `(dir, ws, ts)` index.
+/// Each arm walks the `(dir, ws, ts)` index, the stages their own. Activity ends in the turn and
+/// session boundaries, so `tail` searches only the newest older rows, once for all three.
 pub(crate) fn window(
     db: &Connection,
     dir: &str,
@@ -91,7 +83,14 @@ pub(crate) fn window(
     joined(
         db,
         concat!(
-            "SELECT line FROM record WHERE rowid IN (
+            "WITH tail AS MATERIALIZED (
+                SELECT rowid AS id, ts,
+                    CASE WHEN kind = 'claude' AND json_valid(line)
+                        THEN json_extract(line, '$.event') END AS event
+                FROM record WHERE dir = ?1 AND ws = ?2 AND ts < CAST(?3 / 1000 AS INTEGER)
+                ORDER BY ts DESC, rowid DESC LIMIT 1000
+            )
+            SELECT line FROM record WHERE rowid IN (
             SELECT rowid FROM record WHERE dir = ?1 AND ws = ?2 AND ts >= CAST(?3 / 1000 AS INTEGER)
             UNION ALL
             SELECT rowid FROM record

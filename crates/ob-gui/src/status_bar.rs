@@ -15,10 +15,12 @@ use gpui_component::{Icon, Sizable as _};
 use jiff::tz::TimeZone;
 use ob_gui_api::metrics::{size, space, text};
 use ob_gui_api::{CheckResult, LimitRisk, MainCheck, MainCi, MainState, ServerFacts, Theme, Token};
+use ob_gui_views::CheckIcon;
 use ob_proto::gui::{Apps, Components, RunStatus};
 use ob_proto::identity::BuildId;
 use ob_units::{Duration as Span, Millis};
 
+use crate::check_icon;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::paint;
 use crate::error_log::{self, Fault};
@@ -149,13 +151,25 @@ fn event_tip(age: Option<Duration>) -> String {
 /// The most check lines a tooltip lists; the rest are counted.
 const TIP_CHECKS: usize = 30;
 
-const fn result_words(result: CheckResult) -> (&'static str, &'static str) {
+/// The word says the result too, so it is not told by colour alone.
+const fn result_look(result: CheckResult) -> (Token, &'static str) {
     match result {
-        CheckResult::Failed => ("\u{2717}", "failed"),
-        CheckResult::Running => ("\u{25cc}", "running"),
-        CheckResult::Passed => ("\u{2713}", "passed"),
-        CheckResult::Skipped => ("\u{2013}", "skipped"),
+        CheckResult::Failed => (Token::StatusFailed, "failed"),
+        CheckResult::Running => (Token::StatusRunning, "running"),
+        CheckResult::Passed => (Token::StatusDone, "passed"),
+        CheckResult::Skipped => (Token::InkMuted, "skipped"),
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TipLine {
+    Title(String),
+    Note(String),
+    Check {
+        icon: CheckIcon,
+        token: Token,
+        text: String,
+    },
 }
 
 pub(crate) fn since(at: u64, now: u64) -> String {
@@ -165,8 +179,8 @@ pub(crate) fn since(at: u64, now: u64) -> String {
     }
 }
 
-fn check_line(check: &MainCheck, now: u64) -> String {
-    let (mark, word) = result_words(check.result);
+fn check_line(check: &MainCheck, now: u64) -> TipLine {
+    let (token, word) = result_look(check.result);
     let started = check.started_at.map(|at| since(at, now));
     let took = check
         .started_at
@@ -177,11 +191,15 @@ fn check_line(check: &MainCheck, now: u64) -> String {
         .flatten()
         .collect();
 
-    format!("  {mark} {}: {}", check.name, facts.join(" \u{b7} "))
+    TipLine::Check {
+        icon: CheckIcon::of_job(&check.name),
+        token,
+        text: format!("{}: {}", check.name, facts.join(" \u{b7} ")),
+    }
 }
 
 /// Checks by workflow, the worst first; commit statuses and other loose checks go under `Other`.
-fn check_lines(checks: &[MainCheck], unread: u64, now: u64) -> Vec<String> {
+fn check_lines(checks: &[MainCheck], unread: u64, now: u64) -> Vec<TipLine> {
     let mut shown: Vec<&MainCheck> = checks.iter().collect();
     shown.sort_by_key(|check| (check.result, check.name.as_str()));
     shown.truncate(TIP_CHECKS);
@@ -199,10 +217,10 @@ fn check_lines(checks: &[MainCheck], unread: u64, now: u64) -> Vec<String> {
     groups
         .into_iter()
         .flat_map(|(workflow, checks)| {
-            std::iter::once(workflow.to_owned())
+            std::iter::once(TipLine::Title(workflow.to_owned()))
                 .chain(checks.into_iter().map(move |check| check_line(check, now)))
         })
-        .chain((hidden > 0).then(|| format!("+ {hidden} more")))
+        .chain((hidden > 0).then(|| TipLine::Note(format!("+ {hidden} more"))))
         .collect()
 }
 
@@ -223,7 +241,7 @@ pub(crate) fn main_url(main: &MainCi) -> Option<&str> {
         .or(main.url.as_deref())
 }
 
-fn main_tip(main: &MainCi, now: u64) -> String {
+fn main_tip(main: &MainCi, now: u64) -> Vec<TipLine> {
     let branch = main.branch.as_deref().unwrap_or("main");
     let head = main
         .head
@@ -231,17 +249,35 @@ fn main_tip(main: &MainCi, now: u64) -> String {
         .map_or_default(|head| format!(" @ {}", head.chars().take(7).collect::<String>()));
     let read = main.at.map(|at| format!("Read {}", since(at, now)));
     let checks = if main.checks.is_empty() {
-        vec!["No checks listed".to_owned()]
+        vec![TipLine::Note("No checks listed".to_owned())]
     } else {
         check_lines(&main.checks, main.unread, now)
     };
 
-    [Some(format!("{} \u{b7} {branch}{head}", main.repo)), read]
-        .into_iter()
-        .flatten()
+    let title = TipLine::Title(format!("{} \u{b7} {branch}{head}", main.repo));
+
+    std::iter::once(title)
+        .chain(read.map(TipLine::Note))
         .chain(checks)
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect()
+}
+
+fn tip_body(lines: &[TipLine], theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(f32::from(space::S4)))
+        .children(lines.iter().map(|line| {
+            match line {
+                TipLine::Title(text) => div().child(SharedString::from(text.clone())),
+                TipLine::Note(text) => div()
+                    .text_color(paint(theme, Some(Token::InkMuted)))
+                    .child(SharedString::from(text.clone())),
+                TipLine::Check { icon, token, text } => row(space::S6)
+                    .child(check_icon::drawn(*icon, *token, theme))
+                    .child(SharedString::from(text.clone())),
+            }
+        }))
 }
 
 fn limit_tip(name: &str, percent: u8, resets_at: u64, projected: Option<u64>, now: u64) -> String {
@@ -316,6 +352,23 @@ impl Draw {
     fn tipped(&self, item: Stateful<Div>, text: impl Fn() -> String + 'static) -> Stateful<Div> {
         let theme = self.theme.clone();
         item.tooltip(move |window, cx| tooltip::hovered(text().into(), theme.clone(), window, cx))
+    }
+
+    fn tipped_lines(
+        &self,
+        item: Stateful<Div>,
+        lines: impl Fn() -> Vec<TipLine> + 'static,
+    ) -> Stateful<Div> {
+        let theme = self.theme.clone();
+        item.tooltip(move |window, cx| {
+            let lines = lines();
+            tooltip::hovered_element(
+                move |theme| tip_body(&lines, theme),
+                theme.clone(),
+                window,
+                cx,
+            )
+        })
     }
 
     fn colour(&self, token: Token) -> gpui::Hsla {
@@ -421,7 +474,7 @@ impl RenderOnce for StatusBar {
                     .item(id, Some(Screen::Repos))
                     .child(draw.mark(main.state))
                     .child(SharedString::from(main.repo.clone()));
-                draw.tipped(item, move || main_tip(&main, epoch_ms()))
+                draw.tipped_lines(item, move || main_tip(&main, epoch_ms()))
             }))
         });
         let apps = facts.apps.and_then(apps_label);
@@ -550,9 +603,30 @@ mod tests {
             check("test", Some("ci"), CheckResult::Failed),
         ]);
 
+        let line = |name: &str, token, text: &str| TipLine::Check {
+            icon: CheckIcon::of_job(name),
+            token,
+            text: text.to_owned(),
+        };
         assert_eq!(
             main_tip(&main, 780_000),
-            "app \u{b7} main @ 4bc95f7\nRead 3m ago\nci\n  \u{2717} test: failed \u{b7} 12m ago \u{b7} 4m\n  \u{2713} lint: passed \u{b7} 12m ago \u{b7} 4m\nOther\n  \u{25cc} ext: running \u{b7} 12m ago"
+            [
+                TipLine::Title("app \u{b7} main @ 4bc95f7".to_owned()),
+                TipLine::Note("Read 3m ago".to_owned()),
+                TipLine::Title("ci".to_owned()),
+                line(
+                    "test",
+                    Token::StatusFailed,
+                    "test: failed \u{b7} 12m ago \u{b7} 4m"
+                ),
+                line(
+                    "lint",
+                    Token::StatusDone,
+                    "lint: passed \u{b7} 12m ago \u{b7} 4m"
+                ),
+                TipLine::Title("Other".to_owned()),
+                line("ext", Token::StatusRunning, "ext: running \u{b7} 12m ago"),
+            ]
         );
     }
 
@@ -565,7 +639,7 @@ mod tests {
         let lines = check_lines(&checks, 0, 0);
 
         assert_eq!(lines.len(), 32);
-        assert_eq!(lines.last().map(String::as_str), Some("+ 2 more"));
+        assert_eq!(lines.last(), Some(&TipLine::Note("+ 2 more".to_owned())));
     }
 
     #[test]
@@ -577,8 +651,8 @@ mod tests {
 
         let lines = check_lines(&checks, 5, 0);
 
-        assert_eq!(lines.first().map(String::as_str), Some("z"));
-        assert_eq!(lines.last().map(String::as_str), Some("+ 7 more"));
+        assert_eq!(lines.first(), Some(&TipLine::Title("z".to_owned())));
+        assert_eq!(lines.last(), Some(&TipLine::Note("+ 7 more".to_owned())));
     }
 
     #[test]

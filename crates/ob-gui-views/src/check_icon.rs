@@ -228,6 +228,17 @@ impl CheckIcon {
         }
     }
 
+    /// A CI job's name says its kind, and nothing about how much it covers.
+    #[must_use]
+    pub fn of_job(name: &str) -> Self {
+        let spaced = name.to_ascii_lowercase().replace(['/', '(', ')'], " ");
+
+        Self {
+            scope: CheckScope::Unknown,
+            ..Self::of(&spaced)
+        }
+    }
+
     /// For the tooltip.
     #[must_use]
     pub fn words(self) -> String {
@@ -259,6 +270,24 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn a_ci_job_name_is_read_as_a_kind_with_no_scope() {
+        let cases = [
+            ("rust / test", CheckKind::Test),
+            ("Lint", CheckKind::Lint),
+            ("rust/clippy", CheckKind::Lint),
+            ("rust (clippy)", CheckKind::Lint),
+            ("tsc", CheckKind::Typecheck),
+            ("build (ubuntu-latest)", CheckKind::Build),
+            ("ci-ok", CheckKind::Other),
+        ];
+
+        for (name, kind) in cases {
+            let scope = CheckScope::Unknown;
+            assert_eq!(CheckIcon::of_job(name), CheckIcon { kind, scope }, "{name}");
+        }
+    }
 
     #[test]
     fn a_command_is_read_as_its_kind_and_scope() {
