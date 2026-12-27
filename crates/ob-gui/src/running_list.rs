@@ -11,15 +11,18 @@ pub(crate) enum Chip {
     FromMain,
     StartedByYou,
     StartedByClaude,
+    /// The only chip that lists stopped apps with nothing left over.
+    Stopped,
 }
 
 impl Chip {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Problems,
         Self::FromWorkspaces,
         Self::FromMain,
         Self::StartedByYou,
         Self::StartedByClaude,
+        Self::Stopped,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -29,6 +32,7 @@ impl Chip {
             Self::FromMain => "From main",
             Self::StartedByYou => "Started by you",
             Self::StartedByClaude => "Started by Claude",
+            Self::Stopped => "Stopped",
         }
     }
 
@@ -39,17 +43,21 @@ impl Chip {
             Self::FromMain => "3",
             Self::StartedByYou => "4",
             Self::StartedByClaude => "5",
+            Self::Stopped => "6",
         }
     }
 
     pub(crate) fn matches(self, entry: &Entry) -> bool {
-        match self {
+        let asked = match self {
             Self::Problems => entry.problem.is_some(),
             Self::FromWorkspaces => !entry.from_main,
             Self::FromMain => entry.from_main,
             Self::StartedByYou => entry.started_by == Some(AppStarter::User),
             Self::StartedByClaude => entry.started_by == Some(AppStarter::Agent),
-        }
+            Self::Stopped => true,
+        };
+
+        asked && entry.stopped == (self == Self::Stopped)
     }
 }
 
@@ -80,7 +88,7 @@ const fn resource(title: &'static str, of: Resource) -> Column {
     }
 }
 
-const COLUMNS: [(Column, Read); 9] = [
+const COLUMNS: [(Column, Read); 10] = [
     (text("App"), |entry, _| words(&entry.app.label)),
     (text("Port"), |entry, _| {
         entry.app.port.map(|port| Value::Number(port.into()))
@@ -88,6 +96,9 @@ const COLUMNS: [(Column, Read); 9] = [
     (text("Owner"), |entry, _| words(&entry.owner)),
     (text("Started by"), |entry, _| {
         crate::running::starter_name(entry.started_by).and_then(words)
+    }),
+    (number("Started at"), |entry, _| {
+        entry.started_at_ms.map(Value::Number)
     }),
     (resource("CPU", Resource::Cpu), |_, used| {
         let cpu = used?.cpu_pct?.get();
@@ -104,7 +115,7 @@ const COLUMNS: [(Column, Read); 9] = [
     (text("Problem"), |entry, _| entry.problem.and_then(words)),
 ];
 
-fn columns() -> [Column; 9] {
+fn columns() -> [Column; 10] {
     COLUMNS.map(|(column, _)| column)
 }
 
@@ -113,7 +124,7 @@ pub(crate) fn resource_of(at: usize) -> Option<Resource> {
     COLUMNS.get(at)?.0.kind.resource()
 }
 
-pub(crate) fn headings(sort: &TableState) -> [(usize, String); 9] {
+pub(crate) fn headings(sort: &TableState) -> [(usize, String); 10] {
     let sorted = sort.table(&columns(), Vec::new()).sort;
 
     std::array::from_fn(|at| {

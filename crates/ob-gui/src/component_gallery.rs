@@ -25,7 +25,7 @@ use ob_terminal_gpui::{Palette, PaneKind, TerminalView};
 use crate::agent_card::{Agent, AgentCard};
 use crate::agent_status::{AgentState, AgentStatus};
 use crate::context_gauge::ContextGauge;
-use crate::controls::button::{Button, Variant};
+use crate::controls::button::{Bell, Button, Variant};
 use crate::controls::checkbox::Checkbox;
 use crate::controls::clickable::Clickable as _;
 use crate::controls::icon_button::IconButton;
@@ -157,6 +157,18 @@ fn buttons(theme: &Theme) -> Vec<AnyElement> {
         .chain([Button::new("gallery-bar", "In a bar", theme)
             .in_bar()
             .into_any_element()])
+        .chain(
+            [(Bell::Quiet, "0"), (Bell::Lit, "3"), (Bell::Flash, "4")].map(|(bell, count)| {
+                Button::new(
+                    SharedString::from(format!("gallery-bell-{count}")),
+                    count,
+                    theme,
+                )
+                .icon(Lucide::Bell)
+                .variant(Variant::Bell(bell))
+                .into_any_element()
+            }),
+        )
         .collect()
 }
 
