@@ -22,6 +22,7 @@ paths:
 - Paint a heavy check's icon purple, on the card, on the `@perf` tab badge and in the check queue.
 - Put a workspace in Working only while Claude or a subagent of it is working. A queued or running check, pending CI and a busy agent blocked on a `checking:` call are Waiting on checks. A background shell alone is not Working.
 - Keep open comment proposals ahead of a working agent: `pending` outranks the headline in `group_of`.
+- Keep nothing here that `obd`, `ob-gui*`, `ob-bindings` or `ob-work` needs: put it in a crate that stays. `a_data_path_builds_without_a_tui_crate` (`crates/ob/tests/repo_guards.rs`) holds the list of TUI crates.
 - Keep list rules pure. The sidebar does not read tmux or the clock directly. The `CardView` carries the clock.
 
 - Add a new progress stage to `Stage`, `GROUP_OF`, `STAGE_LABEL` and `SECTION_STEP` in `crates/ob-sidebar/src/text.rs` and to `ob_state::Stage` (its `ALL` table and `progress_of`).

@@ -1,6 +1,6 @@
 //! A one-line text prompt: each pane draws it in its own footer.
 
-use ob_pane::Input;
+use ob_termtext::Input;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prompt {

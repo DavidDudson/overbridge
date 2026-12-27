@@ -2,7 +2,9 @@
 
 use serde_json::{Value, json};
 
-use crate::topcache::{FileText, describe};
+use ob_view::cache_shape::describe;
+
+use crate::topcache::FileText;
 
 /// The state file's name, which the faults lead with.
 const STATE_FILE: &str = "state.json";

@@ -15,6 +15,7 @@ use crate::{Exit, Io};
 #[cfg(test)]
 mod tests;
 
+use ob_apps::EXPLORE_TAB;
 pub(crate) use ob_apps::System;
 use ob_apps::{
     Found, Host, Ready, Record, Spec, Starter, Status, StopError, apps_dir, describe,
@@ -22,8 +23,6 @@ use ob_apps::{
     with_port, write_record,
 };
 
-/// The workspace that holds the explore tab's apps too, besides every workspace in the state.
-const EXPLORE_TAB: &str = "@explore";
 const READY_TIMEOUT_MS: u64 = 60_000;
 const POLL_MS: u64 = 250;
 

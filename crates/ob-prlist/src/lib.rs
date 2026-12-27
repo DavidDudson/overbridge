@@ -15,6 +15,7 @@ mod parent;
 mod refs;
 mod reply;
 mod reuse;
+mod stage;
 
 pub use ci::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
 pub use coderabbit::{
@@ -34,3 +35,4 @@ pub use parent::merged_parent;
 pub use refs::insert_refs;
 pub use reply::RestReply;
 pub use reuse::{Listed, Reuse, split_reuse};
+pub use stage::{Stage, StageFacts, stage_of};

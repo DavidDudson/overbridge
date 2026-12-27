@@ -2,7 +2,7 @@
 //! [`Controller::finish`] when it ends.
 
 use ob_config::key_owner;
-use ob_pane::Input;
+use ob_termtext::Input;
 
 use crate::prompt::{Prompt, PromptStep, prompt_chunk, prompt_line};
 use crate::types::{BindingPane, KeyBinding, binding_for, is_binding_key};
