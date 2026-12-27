@@ -20,6 +20,7 @@ struct Args<'a> {
     finding: Option<&'a str>,
     body: Option<&'a str>,
     at: Option<&'a str>,
+    head: Option<&'a str>,
     left: bool,
     discard: bool,
     write: bool,
@@ -37,6 +38,7 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
             "--finding" => found.finding = Some(rest.next()?),
             "--body" => found.body = Some(rest.next()?),
             "--at" => found.at = Some(rest.next()?),
+            "--head" => found.head = Some(rest.next()?),
             "--left" => found.left = true,
             "--discard" => found.discard = true,
             "--write" => found.write = true,
@@ -141,7 +143,7 @@ fn from_finding(env: &Env, ws: &str, id: &str, at: Option<&str>) -> Result<Draft
 
 fn new_draft(env: &Env, ws: &str, found: &Args<'_>) -> Option<Result<Draft, String>> {
     match (found.finding, found.file, found.line) {
-        (Some(id), None, None) if !found.left => Some(from_finding(env, ws, id, found.at)),
+        (Some(id), None, None) if !found.left && found.head.is_none() => Some(from_finding(env, ws, id, found.at)),
         (None, Some(file), Some(line)) if found.at.is_none() => {
             let line = line.parse::<i64>().ok().filter(|line| *line > 0)?;
 
@@ -150,7 +152,7 @@ fn new_draft(env: &Env, ws: &str, found: &Args<'_>) -> Option<Result<Draft, Stri
                 file: file.to_owned(),
                 line,
                 left: found.left,
-                head: head_of(env, ws),
+                head: found.head.map_or_else(|| head_of(env, ws), str::to_owned),
                 body: String::new(),
                 replaces: None,
             }))
@@ -167,8 +169,10 @@ fn with_comment(drafts: Drafts, ws: &str, draft: Draft, body: String) -> Result<
         .find(|found| draft.replaces.is_some() && found.replaces == draft.replaces)
         .map(|found| found.id);
     if let Some(id) = earlier {
+        let moved = Draft { id, body, ..draft };
+
         return drafts
-            .edited(id, &body)
+            .replaced(moved)
             .map(|next| (next, format!("edited comment {id}")))
             .ok_or_else(|| format!("no comment {id} is drafted for {ws}"));
     }
@@ -292,6 +296,7 @@ pub(super) fn summary(
             && !found.left
             && !found.discard
             && found.at.is_none()
+            && found.head.is_none()
             && found.write != found.body.is_some()
     }) else {
         return usage(io);
@@ -443,6 +448,25 @@ mod tests {
 
         assert_eq!((drafted("a", "t1"), drafted("b", "t2"), drafted("\tc", "t2")), (1, 0, 0));
         assert_eq!(bodies_of(root.path()), ["c"]);
+    }
+
+    #[test]
+    fn a_comment_counts_the_lines_of_the_diff_it_was_written_on() {
+        let root = held_root();
+        let code = run_as_caller(
+            root.path(),
+            &["draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--head", "def", "--body", "x"],
+            false,
+        )
+        .0;
+        let heads: Vec<_> = read(&root.path().join(".overbridge"), WS, "acme/app", 7)
+            .expect("drafts")
+            .drafts
+            .into_iter()
+            .map(|draft| draft.head)
+            .collect();
+
+        assert_eq!((code, heads), (0, vec!["def".to_owned()]));
     }
 
     #[test]

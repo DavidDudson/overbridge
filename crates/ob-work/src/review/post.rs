@@ -253,7 +253,7 @@ fn listed(summary: &str, notes: Vec<Note>) -> String {
             "- `{}:{}`{side} {}",
             note.file,
             note.line,
-            note.body.replace("\n\n", "\n  ")
+            note.body.replace("\n\n", "\n").replace('\n', "\n  ")
         )
     });
 

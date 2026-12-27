@@ -96,6 +96,15 @@ impl Drafts {
         Some(self)
     }
 
+    /// With the draft of `draft`'s id swapped for it; `None` when no draft has that id.
+    #[must_use]
+    pub fn replaced(mut self, draft: Draft) -> Option<Self> {
+        let id = draft.id;
+        *self.drafts.iter_mut().find(|found| found.id == id)? = draft;
+
+        Some(self)
+    }
+
     /// `None` when no draft has `id`.
     #[must_use]
     pub fn discarded(mut self, id: u64) -> Option<Self> {
