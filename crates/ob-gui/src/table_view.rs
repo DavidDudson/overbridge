@@ -131,7 +131,13 @@ pub(crate) fn table(
                                 .gap(px(f32::from(space::S6)))
                                 .text_color(paint(Token::Ink))
                                 .child(check_icon(&value.text, value.token, &theme))
-                                .child(value.text.clone()),
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .child(value.text.clone()),
+                                ),
                             Kind::Text | Kind::Number => base
                                 .text_color(paint(value.token))
                                 .child(value.text.clone()),

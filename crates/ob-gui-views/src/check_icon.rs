@@ -66,13 +66,13 @@ const MODES: &[(&str, CheckKind)] = &[
 ];
 
 /// Flags whose next word names one package or project.
-const NAMES_ONE: &[&str] = &["-p", "--package", "--project"];
+const NAMES_ONE: &[&str] = &["-p", "--package", "--project", "--projects"];
 
 /// Words that keep a run to what changed.
-const NARROWS: &[&str] = &["--changed", "--related", "--since", "affected"];
+const NARROWS: &[&str] = &["--changed", "--related", "--since", "--base", "affected"];
 
 /// Flags that widen a run to everything.
-const WIDENS: &[&str] = &["--workspace", "--all", "run-many"];
+const WIDENS: &[&str] = &["--workspace", "--all"];
 
 /// Programs that run the whole repo when nothing narrows them.
 const WHOLE_BY_DEFAULT: &[&str] = &["cargo", "tsc", "vitest", "jest", "pytest", "oxlint", "knip"];
@@ -89,6 +89,13 @@ fn is_file(word: &str) -> bool {
                 "rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "nix"
             )
     })
+}
+
+/// The file a word names, without the test picked inside it.
+fn file_of(word: &str) -> Option<&str> {
+    let path = word.split_once("::").map_or(word, |(path, _)| path);
+
+    (!path.starts_with('-') && !path.contains('*') && is_file(path)).then_some(path)
 }
 
 /// The command's words, past any leading `NAME=value`.
@@ -130,7 +137,34 @@ fn kind_of(words: &[&str]) -> Option<CheckKind> {
     }
 
     verbs(words)
-        .find_map(|word| named(word).or_else(|| word.split([':', '-', '_']).find_map(named)))
+        .find_map(|word| named(word).or_else(|| word.split([':', '-', '_', ',']).find_map(named)))
+}
+
+/// What each flag that names a package or project was given.
+fn named_parts<'a>(words: &'a [&str]) -> impl Iterator<Item = &'a str> {
+    words
+        .iter()
+        .enumerate()
+        .filter(|(_, word)| NAMES_ONE.contains(&flag(word)))
+        .map(|(at, word)| match word.split_once('=') {
+            Some((_, value)) => value,
+            None => words.get(at.saturating_add(1)).copied().unwrap_or_default(),
+        })
+}
+
+/// The scope of an `nx` run that names its project as a word.
+fn nx_scope(words: &[&str]) -> Option<CheckScope> {
+    match words {
+        ["nx", "run-many", ..] => Some(CheckScope::Full),
+        ["nx", "run", ..] => Some(CheckScope::Single),
+        ["nx", _, project, ..]
+            if !project.starts_with('-')
+                && (project.starts_with('@') || !project.contains(['/', '*'])) =>
+        {
+            Some(CheckScope::Single)
+        }
+        _ => None,
+    }
 }
 
 fn scope_of(words: &[&str]) -> CheckScope {
@@ -144,19 +178,33 @@ fn scope_of(words: &[&str]) -> CheckScope {
     if words.iter().any(|word| WIDENS.contains(word)) {
         return CheckScope::Full;
     }
-    let packages = words
+    let several = |part: &str| part.contains([',', '*']) || part.starts_with("tag:");
+    if named_parts(words).any(several) {
+        return CheckScope::Partial;
+    }
+    let packages = named_parts(words).count();
+    let files = words
         .iter()
-        .filter(|word| NAMES_ONE.contains(&flag(word)))
+        .skip(1)
+        .filter_map(|word| file_of(word))
         .count();
-    let files = words.iter().filter(|word| is_file(word)).count();
     match (packages, files) {
         (1, _) | (0, 1) => return CheckScope::Single,
         (0, 0) => {}
         _ => return CheckScope::Partial,
     }
+    if let Some(scope) = nx_scope(words) {
+        return scope;
+    }
+    // A directory or a glob keeps the run to part of the repo, but not to a part it names.
+    if words
+        .iter()
+        .skip(1)
+        .any(|word| !word.starts_with('-') && word.contains(['/', '*']))
+    {
+        return CheckScope::Unknown;
+    }
     match words {
-        ["nx", "run", ..] | ["nx", _, _, ..] => CheckScope::Single,
-        ["just", "test" | "rs-test", ..] => CheckScope::Full,
         [program, ..] if WHOLE_BY_DEFAULT.contains(program) => CheckScope::Full,
         _ => CheckScope::Unknown,
     }
@@ -229,7 +277,16 @@ mod tests {
             ("nx affected -t test --base=origin/main", Test, Partial),
             ("nx test web", Test, Single),
             ("nx run web:lint", Lint, Single),
-            ("just rs-test", Test, Full),
+            ("just rs-test", Test, Unknown),
+            ("nx run-many -t test", Test, Full),
+            ("nx run-many -t test,lint -p web", Test, Single),
+            ("nx run-many -t test --projects=apps/*", Test, Partial),
+            ("nx test @acme/web", Test, Single),
+            ("cargo test -p ob --features a,b", Test, Single),
+            ("nx format:check --base=origin/main", Format, Partial),
+            ("nx run-many -t test -p web,api", Test, Partial),
+            ("pytest tests/test_x.py::test_retry", Test, Single),
+            ("vitest run src/retry", Test, Unknown),
             ("just gui-test", Test, Unknown),
             (
                 "cargo clippy -p ob --all-targets -- -D warnings",
