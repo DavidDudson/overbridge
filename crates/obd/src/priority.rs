@@ -440,10 +440,13 @@ pub fn plan(input: &PlanInput<'_>) -> Plan {
         .iter()
         .flat_map(|item| item.to_renice.iter().copied())
         .chain(infrastructure(input.procs, input.extra_protected, &owners))
-        .fold(BTreeMap::<i32, Vec<u32>>::new(), |mut by_nice, (nice, pid)| {
-            by_nice.entry(nice).or_default().push(pid);
-            by_nice
-        });
+        .fold(
+            BTreeMap::<i32, Vec<u32>>::new(),
+            |mut by_nice, (nice, pid)| {
+                by_nice.entry(nice).or_default().push(pid);
+                by_nice
+            },
+        );
 
     Plan {
         renice: renice.into_iter().collect(),
