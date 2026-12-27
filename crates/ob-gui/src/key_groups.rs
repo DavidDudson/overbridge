@@ -89,6 +89,7 @@ const REVIEWS: &[Row] = &[
     row(&["D"], "Full diff of the review"),
     row(&["b"], "Since your review or the whole diff"),
     row(&["h"], "Show or hide the PR's review threads"),
+    row(&["/"], "Ask the agent about the change"),
     row(&["f"], "Move to or from the findings"),
     row(
         &["F"],

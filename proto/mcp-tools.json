@@ -3037,6 +3037,31 @@
     {
       "positionals": [
         {
+          "name": "id",
+          "description": "The question's number, from the inbox message",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "body",
+          "description": "The answer, in a few plain sentences",
+          "type": "string",
+          "example": "The server names how long to wait."
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "review_answer",
+      "cli": [
+        "review",
+        "answer"
+      ],
+      "description": "Answer the user's question about the change under review."
+    },
+    {
+      "positionals": [
+        {
           "name": "numbers",
           "description": "Issue or PR numbers: [12, 34], 12 or \"12,34\"; #12 and owner/name#12 work too",
           "required": true,

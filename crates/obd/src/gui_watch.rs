@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The folders watched, relative to the meta dir (`""` is the meta dir itself).
-const WATCHED_DIRS: [&str; 17] = [
+const WATCHED_DIRS: [&str; 18] = [
     "",
     "agent",
     "holders",
@@ -26,6 +26,7 @@ const WATCHED_DIRS: [&str; 17] = [
     "progress",
     "propose",
     "requests",
+    "review-asks",
     "review-held",
     "review-progress",
     "turn",
@@ -156,7 +157,7 @@ fn view_keys(dir: &str, name: &str) -> Vec<String> {
                 .chain(held)
                 .collect()
         }),
-        "review-progress" => keys_for_change("review-held", name),
+        "review-progress" | "review-asks" => keys_for_change("review-held", name),
         "diff-panel" => name
             .strip_suffix(".json")
             .filter(|ws| !ws.is_empty() && !ws.starts_with('.'))
@@ -527,6 +528,7 @@ mod tests {
     #[case("", "main-ci.json", &["sidebar"])]
     #[case("review-held", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("review-held", "ws1.json.tmp", &[])]
+    #[case("review-asks", "ws1.json", &["prs:reviews", "held:ws1"])]
     #[case("", "other.json", &[])]
     #[case("agent", "ws1.json", &["agent:ws1", "sidebar"])]
     #[case("agent", "ws1.turn.json", &["agent:ws1", "sidebar"])]

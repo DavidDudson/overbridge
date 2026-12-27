@@ -7,6 +7,7 @@ mod aggregate_out;
 mod aggregate_run;
 #[cfg(test)]
 mod aggregate_tests;
+mod ask;
 mod coderabbit;
 mod coderabbit_run;
 #[cfg(test)]
@@ -64,6 +65,8 @@ const USAGE: &str = "usage: overbridge review plan [--base <ref>] [--out <dir>] 
        overbridge review mark
        overbridge review hold <dir> [--summary <text>]
        overbridge review show [--ws <name>]
+       overbridge review ask [--ws <name>] [--file <path>] [--line <n>] -- <question>
+       overbridge review answer <id> --body <text>
        overbridge review toggle <id>...|all [--keep | --drop] [--at <held at>] [--ws <name>]
        overbridge review post [--request-changes] [--dry-run] [--force] [--at <held at>] [--ws <name>]
        overbridge review approve [--with-comments] [--dry-run] [--force] [--at <held at>] [--ws <name>]";
@@ -151,6 +154,19 @@ fn review_of(env: &Env, ws: &str) -> Option<(String, i64)> {
         review.get("slug")?.as_str()?.to_owned(),
         review.get("pr")?.as_i64()?,
     ))
+}
+
+fn asleep(env: &Env, ws: &str) -> bool {
+    !ob_proc::tree::runs_agent(ws)
+        && std::fs::read_to_string(env.meta().join("state.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .is_some_and(|state| {
+                ["workspaces", ws, "iceboxed"]
+                    .iter()
+                    .try_fold(&state, |node, key| node.get(key))
+                    .is_some()
+            })
 }
 
 /// The review environment a command acts on: `--ws`, else the workspace it runs in.
@@ -310,10 +326,12 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
         ["aggregate", rest @ ..] => aggregate_run::run(env, rest, io),
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
-        ["toggle" | "post" | "approve", ..] if under_agent() => fail(
+        ["answer", rest @ ..] => ask::answer(env, rest, io),
+        ["toggle" | "post" | "approve" | "ask", ..] if under_agent() => fail(
             io,
             "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude",
         ),
+        ["ask", rest @ ..] => ask::ask(env, rest, io, &|ws| asleep(env, ws)),
         ["mark", rest @ ..] => mark::run(env, rest, io, &mark::process()),
         ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),
         ["approve", rest @ ..] => post::run(env, true, rest, io, &post::process),

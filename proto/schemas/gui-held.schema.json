@@ -130,6 +130,36 @@
       ],
       "type": "object"
     },
+    "ReviewAsk": {
+      "description": "A question the user asked about the PR under review, and the agent's answer.",
+      "properties": {
+        "about": {
+          "description": "The PR and the file and line in view when it was asked.",
+          "type": "string"
+        },
+        "answer": {
+          "description": "Absent until the agent answers.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "question": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "about",
+        "question"
+      ],
+      "type": "object"
+    },
     "ReviewProgress": {
       "properties": {
         "done": {
@@ -153,6 +183,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "`GET /view/held/<ws>`: a review workspace's PR and what is held for it.",
   "properties": {
+    "asks": {
+      "description": "Oldest first, for this PR only.",
+      "items": {
+        "$ref": "#/$defs/ReviewAsk"
+      },
+      "type": "array"
+    },
     "base": {
       "description": "The PR's base branch, when the reviews list names it.",
       "type": [

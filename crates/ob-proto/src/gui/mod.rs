@@ -1993,6 +1993,18 @@ pub struct ReviewProgress {
     pub total: u64,
 }
 
+/// A question the user asked about the PR under review, and the agent's answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewAsk {
+    pub id: u64,
+    /// The PR and the file and line in view when it was asked.
+    pub about: String,
+    pub question: String,
+    /// Absent until the agent answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+}
+
 /// `GET /view/held/<ws>`: a review workspace's PR and what is held for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -2016,6 +2028,9 @@ pub struct HeldReview {
     /// Whether the PR moved past the held head; absent when that is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_commits: Option<bool>,
+    /// Oldest first, for this PR only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<ReviewAsk>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

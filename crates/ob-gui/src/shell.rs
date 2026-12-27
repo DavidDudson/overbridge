@@ -1918,6 +1918,27 @@ impl Shell {
             && self.review_diff.writing()
     }
 
+    fn writing_question(&self) -> bool {
+        self.open_tab() == Some(Tab::Prs)
+            && self.cover == Cover::None
+            && self.controller.prompt().is_none()
+            && self.tabs.asking()
+    }
+
+    fn write_question(&mut self, key: &Key, text: Option<&str>, cx: &Context<'_, Self>) -> bool {
+        let chord =
+            key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
+        if chord || !self.writing_question() {
+            return false;
+        }
+        self.tabs.held().write(&key.name, text);
+        if let Some((from, call)) = self.tabs.take_call() {
+            self.post_tab_call(from, call, cx);
+        }
+
+        true
+    }
+
     fn write_comment(&mut self, key: &Key, text: Option<&str>) -> bool {
         let chord =
             key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::CTRL);
@@ -1946,7 +1967,9 @@ impl Shell {
             (self.requests.writing(), Field::Denial),
             (filtering, Field::Filter),
             (
-                self.comment_workspace().is_some() || self.writing_reply(),
+                self.comment_workspace().is_some()
+                    || self.writing_reply()
+                    || self.writing_question(),
                 Field::Comment,
             ),
         ]
@@ -3584,9 +3607,12 @@ impl Shell {
             self.read_view(view, cx);
         }
         self.review_diff.mark(self.tabs.held().model());
-        let held = self.tabs.held().view();
         let width = f32::from(window.viewport_size().width);
         let beside = review_list(width);
+        let place = beside.and_then(|_| self.review_diff.place());
+        self.tabs.held().look_at(place);
+        let ask = self.ask_box(cx);
+        let held = self.tabs.held().view();
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close", cx);
         }
@@ -3605,6 +3631,7 @@ impl Shell {
                 .flex_col()
                 .child(div().flex_1().min_h_0().child(lines()))
                 .children(findings)
+                .children(ask)
                 .into_any_element();
         };
         let lines = div()
@@ -3612,8 +3639,11 @@ impl Shell {
             .w(px(list))
             .flex_none()
             .h_full()
+            .flex()
+            .flex_col()
             .overflow_hidden()
-            .child(lines())
+            .child(div().flex_1().min_h_0().child(lines()))
+            .children(ask)
             .into_any_element();
         let diff = div()
             .flex_1()
@@ -3630,6 +3660,35 @@ impl Shell {
             .child(lines)
             .child(diff)
             .into_any_element()
+    }
+
+    /// The box under the review list that asks the agent about the change in view.
+    fn ask_box(&mut self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let asking = self.tabs.asking();
+        let line = self.tabs.held().ask_line()?;
+        let place = self.tabs.held().ask_place();
+        let lines: Vec<ViewLine> = place
+            .map(|place| ViewLine::plain(place, Token::InkMuted))
+            .into_iter()
+            .chain([line])
+            .collect();
+
+        Some(
+            lines_view::listed_wrapping(&lines, &self.theme)
+                .id("review-ask")
+                .flex_none()
+                .border_1()
+                .border_color(paint(
+                    &self.theme,
+                    Some(if asking { Token::Focus } else { Token::Line }),
+                ))
+                .clickable(&self.theme)
+                .on_click(cx.listener(|shell, _: &ClickEvent, _, cx| {
+                    shell.tabs.held().ask();
+                    cx.notify();
+                }))
+                .into_any_element(),
+        )
     }
 
     fn checks_area(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -6293,6 +6352,10 @@ impl Shell {
         }
         let keystroke = &event.keystroke;
         let key = key_of(keystroke);
+        if self.write_question(&key, keystroke.key_char.as_deref(), cx) {
+            cx.notify();
+            return;
+        }
         if self.write_comment(&key, keystroke.key_char.as_deref()) {
             self.ask_thread_write(window, cx);
             cx.notify();

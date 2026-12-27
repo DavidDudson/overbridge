@@ -86,6 +86,10 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
             "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop".to_owned(),
         ),
         (
+            r"\b(?:overbridge|ob|ws)\s+review\s+ask\b".to_owned(),
+            "asking about a change is the user's, from the Reviews screen: answer a question with `overbridge review answer`".to_owned(),
+        ),
+        (
             // unanchored, so `env X=1 ...`, `nohup`, `setsid` and `sh -c '...'` do not hide it; `ob` is the binary itself
             r"\b(?:overbridge|ob|ws)\s+guard\s+(?:apply|reject)\b".to_owned(),
             format!("applying or rejecting a rule change is the user's: propose it with {PROPOSE_CALL} and the user decides"),

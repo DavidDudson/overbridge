@@ -825,8 +825,12 @@ fn held_view(meta: &Path, ws: String, reviews: Option<&Value>) -> Result<Value, 
         .and_then(|raw| serde_json::from_value(raw).ok());
     let listed = listed_review(reviews, &env);
     let progress = reading::progress(meta, &ws);
+    let asks = json_file(&meta.join("review-asks").join(format!("{ws}.json")))
+        .and_then(|raw| raw.get("asks")?.as_array().cloned())
+        .unwrap_or_default();
 
     model(&held::held(held::Input {
+        asks,
         progress,
         ws,
         env,

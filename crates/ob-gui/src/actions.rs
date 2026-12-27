@@ -147,6 +147,7 @@ impl Actions {
                 | Action::BindingRun
                 | Action::CheckMove
                 | Action::CheckKill
+                | Action::ReviewAsk
                 | Action::ReviewToggle
                 | Action::ReviewSend
                 | Action::ReviewDismiss

@@ -1,0 +1,20 @@
+{
+  "name": "bash-overbridge-review-ask",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge review ask why"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "asking about a change is the user's, from the Reviews screen: answer a question with `overbridge review answer`"
+  }
+}

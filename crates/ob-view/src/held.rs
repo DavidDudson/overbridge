@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ob_history::time::parse_iso;
 use ob_proto::gui::{
-    FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewProgress,
+    FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk, ReviewProgress,
 };
 use ob_proto::state::EnvStatus;
 use serde::Deserialize;
@@ -61,6 +61,9 @@ pub struct Input {
     pub listed: Option<Listed>,
     #[serde(default)]
     pub progress: Option<ReviewProgress>,
+    /// The rows of `<meta>/review-asks/<ws>.json`.
+    #[serde(default)]
+    pub asks: Vec<Value>,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +78,29 @@ struct FindingIn {
     suggestion: String,
     #[serde(default)]
     keep: bool,
+}
+
+#[derive(Deserialize)]
+struct AskIn {
+    id: u64,
+    slug: String,
+    pr: u64,
+    about: String,
+    question: String,
+    #[serde(default)]
+    answer: Option<String>,
+}
+
+/// A question asked about another PR, from a workspace of the same name, is left out.
+fn ask_of(row: Value, env: &Env) -> Option<ReviewAsk> {
+    let ask: AskIn = serde_json::from_value(row).ok()?;
+
+    (ask.pr == env.pr && ask.slug.eq_ignore_ascii_case(&env.slug)).then_some(ReviewAsk {
+        id: ask.id,
+        about: ask.about,
+        question: ask.question,
+        answer: ask.answer,
+    })
 }
 
 /// Unreadable or unknown-tier findings are left out, as posting does.
@@ -139,7 +165,12 @@ pub fn held(input: Input) -> HeldReview {
         held,
         listed,
         progress,
+        asks,
     } = input;
+    let asks = asks
+        .into_iter()
+        .filter_map(|row| ask_of(row, &env))
+        .collect();
     let held = held
         .filter(|file| file.pr == env.pr && file.slug.eq_ignore_ascii_case(&env.slug))
         .map(|file| HeldFindings {
@@ -178,6 +209,7 @@ pub fn held(input: Input) -> HeldReview {
         progress: progress
             .filter(|_| !matches!(env.status, EnvStatus::Approved | EnvStatus::Posted)),
         new_commits,
+        asks,
     }
 }
 
@@ -214,6 +246,7 @@ mod tests {
             held: None,
             listed: None,
             progress: Some(ReviewProgress { done: 1, total: 2 }),
+            asks: Vec::new(),
         });
 
         assert_eq!(view.progress.is_some(), shown);

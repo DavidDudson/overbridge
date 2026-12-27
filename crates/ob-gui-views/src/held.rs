@@ -1,14 +1,26 @@
 use std::collections::BTreeMap;
 
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Token};
-use ob_proto::gui::{EnvStatus, FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview};
+use ob_proto::gui::{
+    EnvStatus, FindingSeverity, HeldCheck, HeldFinding, HeldFindings, HeldReview, ReviewAsk,
+};
 
-use crate::call::{ActionCall, review_toggle_call};
+use crate::call::{ActionCall, review_ask_call, review_toggle_call};
 use crate::fetch::Fetch;
 use crate::finish::{Finish, Sending};
 use crate::key::ViewKey;
 use crate::lines::ViewLine;
 use crate::slot::Slot;
+
+/// The call in flight, if any.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Sent {
+    #[default]
+    Nothing,
+    Other,
+    /// Its success clears the ask box.
+    Question,
+}
 
 #[derive(Debug, Default)]
 pub struct HeldPane {
@@ -18,9 +30,12 @@ pub struct HeldPane {
     focused: bool,
     stale: bool,
     call: Option<ActionCall>,
-    sent: bool,
+    sent: Sent,
     refused: Option<String>,
     finish: Option<Finish>,
+    /// The question being typed.
+    draft: Option<String>,
+    place: Option<(String, Option<u64>)>,
     in_flight: BTreeMap<String, Sending>,
 }
 
@@ -71,7 +86,11 @@ impl HeldPane {
     }
 
     pub fn posted(&mut self, result: &Result<String, String>) {
-        if std::mem::take(&mut self.sent) {
+        let sent = std::mem::take(&mut self.sent);
+        if sent != Sent::Nothing {
+            if sent == Sent::Question && result.is_ok() {
+                self.draft = None;
+            }
             self.refused = result.as_ref().err().cloned();
             self.stale = true;
         }
@@ -96,7 +115,7 @@ impl HeldPane {
     }
 
     fn toggle(&mut self, all: bool) {
-        if self.sent {
+        if self.sent != Sent::Nothing {
             return;
         }
         let (Some(ws), Some(held)) = (&self.ws, self.held()) else {
@@ -111,13 +130,101 @@ impl HeldPane {
             return;
         };
         self.call = Some(review_toggle_call(ws, &id, keep, &held.at));
-        self.sent = true;
+        self.sent = Sent::Other;
         self.refused = None;
     }
 
+    /// The file and line of the diff in view, which a question is asked about.
+    pub fn look_at(&mut self, place: Option<(String, Option<u64>)>) {
+        self.place = place;
+    }
+
+    /// Whether the ask box has the keyboard.
+    #[must_use]
+    pub const fn asking(&self) -> bool {
+        self.draft.is_some()
+    }
+
+    /// Opens the ask box. Returns false with no review to ask about.
+    pub fn ask(&mut self) -> bool {
+        let open = self.finish.is_none() && self.review.model().is_some();
+        if open {
+            self.draft.get_or_insert_default();
+        }
+
+        open
+    }
+
+    /// A key while the ask box has the keyboard; `typed` is the character it types.
+    pub fn write(&mut self, name: &str, typed: Option<&str>) {
+        let Some(draft) = &mut self.draft else {
+            return;
+        };
+        if self.sent != Sent::Nothing && name != "escape" {
+            return;
+        }
+        match name {
+            "escape" => self.draft = None,
+            "backspace" => {
+                draft.pop();
+            }
+            "enter" => {
+                let question = draft.trim();
+                if let Some(ws) = &self.ws
+                    && !question.is_empty()
+                {
+                    let place = self
+                        .place
+                        .as_ref()
+                        .map(|(file, line)| (file.as_str(), *line));
+                    self.call = Some(review_ask_call(ws, question, place));
+                    self.sent = Sent::Question;
+                    self.refused = None;
+                }
+            }
+            _other => draft.extend(
+                typed
+                    .into_iter()
+                    .flat_map(str::chars)
+                    .filter(|ch| !ch.is_control()),
+            ),
+        }
+    }
+
+    /// The ask box; none with no review to ask about.
+    #[must_use]
+    pub fn ask_line(&self) -> Option<ViewLine> {
+        self.review.model()?;
+        let Some(draft) = &self.draft else {
+            return Some(ViewLine::plain("Ask about this change", Token::InkMuted));
+        };
+
+        Some(ViewLine::plain(
+            format!("> {draft}\u{2588}"),
+            Token::InkBright,
+        ))
+    }
+
+    /// What the question will be about, while it is typed.
+    #[must_use]
+    pub fn ask_place(&self) -> Option<String> {
+        self.draft.as_ref()?;
+        let (file, line) = self.place.as_ref()?;
+        let at = line.map_or_else(String::new, |line| format!(":{line}"));
+
+        Some(clean(&format!("About {file}{at}")))
+    }
+
     pub fn key(&mut self, key: &Key) -> KeyOutcome {
+        if key.modifiers == Modifiers::NONE && key.name == "/" && self.ask() {
+            return KeyOutcome::Consumed;
+        }
         let opens = key.modifiers == Modifiers::SHIFT && key.name == "f";
-        if opens && self.finish.is_none() && !self.sent && self.review.model().is_some() {
+        if opens
+            && self.finish.is_none()
+            && self.sent == Sent::Nothing
+            && self.review.model().is_some()
+        {
             let busy = self.ws.as_ref().and_then(|ws| self.in_flight.get(ws));
             self.finish =
                 Some(busy.map_or_else(Finish::default, |sending| Finish::waiting(*sending)));
@@ -204,6 +311,7 @@ impl HeldPane {
                 Token::InkBright,
             ));
         }
+        ask_lines(&review.asks, lines);
         match &review.held {
             Some(held) => self.held_lines(held, review.new_commits == Some(true), lines),
             None if !reading => {
@@ -259,6 +367,32 @@ impl HeldPane {
                 lines.extend(notes(found));
             }
         }
+    }
+}
+
+/// The newest first, so the latest answer is on top.
+fn ask_lines(asks: &[ReviewAsk], lines: &mut Vec<ViewLine>) {
+    if asks.is_empty() {
+        return;
+    }
+    lines.push(ViewLine::plain("Your questions", Token::InkBright));
+    for ask in asks.iter().rev() {
+        lines.push(ViewLine::plain(
+            clean(&format!("{} ({})", ask.question, ask.about)),
+            Token::Ink,
+        ));
+        let Some(answer) = &ask.answer else {
+            lines.push(ViewLine::plain(
+                "    Waiting for the agent\u{2026}",
+                Token::InkMuted,
+            ));
+            continue;
+        };
+        lines.extend(
+            answer
+                .lines()
+                .map(|line| ViewLine::plain(format!("    {}", clean(line)), Token::InkBright)),
+        );
     }
 }
 
@@ -360,6 +494,59 @@ mod tests {
 
     fn text(pane: &HeldPane) -> Vec<String> {
         pane.view().iter().map(ViewLine::text).collect()
+    }
+
+    #[test]
+    fn a_typed_question_is_sent_with_the_line_in_view_and_kept_until_it_is_accepted() {
+        let mut pane = shown(HELD);
+        pane.look_at(Some(("src/a.ts".to_owned(), Some(3))));
+
+        press(&mut pane, "/");
+        for typed in ["w", "h", "y", "x"] {
+            pane.write(typed, Some(typed));
+        }
+        pane.write("backspace", None);
+        pane.write("enter", None);
+        let call = pane.take_call();
+        pane.write("z", Some("z"));
+        pane.posted(&Err("iceboxed".to_owned()));
+        let kept = pane.asking();
+        pane.write("enter", None);
+        assert_eq!(pane.take_call(), call, "typing waits for the reply");
+        pane.posted(&Ok(String::new()));
+
+        assert_eq!(
+            (call, kept, pane.asking()),
+            (
+                Some(review_ask_call(
+                    "app-review-7",
+                    "why",
+                    Some(("src/a.ts", Some(3)))
+                )),
+                true,
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn the_newest_question_and_its_answer_come_first() {
+        let pane = shown(HELD);
+
+        let lines = text(&pane);
+        let at = lines
+            .iter()
+            .position(|line| line == "Your questions")
+            .expect("asked");
+
+        assert_eq!(
+            lines[at + 1..at + 4],
+            [
+                "Is the last row read? (acme/app#7 src/a.ts:3)",
+                "    Waiting for the agent\u{2026}",
+                "Why a delay? (acme/app#7)",
+            ]
+        );
     }
 
     #[rstest]

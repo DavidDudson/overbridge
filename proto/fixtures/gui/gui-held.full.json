@@ -48,5 +48,18 @@
       }
     ]
   },
-  "newCommits": true
+  "newCommits": true,
+  "asks": [
+    {
+      "id": 1,
+      "about": "acme/app#7",
+      "question": "Why a delay?",
+      "answer": "The server names how long to wait."
+    },
+    {
+      "id": 2,
+      "about": "acme/app#7 src/a.ts:3",
+      "question": "Is the last row read?"
+    }
+  ]
 }
