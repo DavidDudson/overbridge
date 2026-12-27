@@ -83,6 +83,8 @@ fn whole_file(pane: &mut DiffPane) -> Result<f64, Box<dyn std::error::Error>> {
     };
     let times = (0..RUNS)
         .map(|_| {
+            // An unchanged text keeps its parse, so each run drops it first.
+            pane.set_files(Vec::new(), Vec::new());
             pane.set_files(files.clone(), vec![Some(focus.clone())]);
             let start = Instant::now();
             std::hint::black_box(pane.view());

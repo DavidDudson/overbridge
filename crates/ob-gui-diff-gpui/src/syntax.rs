@@ -188,7 +188,6 @@ impl Engine {
 
 /// A whole file to parse, away from the UI thread: it takes a frame's worth of time.
 pub(crate) struct Job {
-    file: usize,
     path: String,
     text: Arc<[String]>,
     max_bytes: usize,
@@ -198,15 +197,15 @@ impl Job {
     pub(crate) fn run(self) -> Parsed {
         let lines: Vec<&str> = self.text.iter().map(String::as_str).collect();
         Parsed {
-            file: self.file,
             colours: Engine::new(self.max_bytes).lines(&self.path, &lines),
+            path: self.path,
             text: self.text,
         }
     }
 }
 
 pub(crate) struct Parsed {
-    file: usize,
+    path: String,
     text: Arc<[String]>,
     colours: Vec<Vec<Colour>>,
 }
@@ -287,13 +286,20 @@ impl Syntax {
                 })
             })
             .collect();
-        let texts = &self.texts;
-        self.whole.retain(|file, whole| {
-            texts
-                .get(*file)
-                .and_then(Option::as_ref)
-                .is_some_and(|text| Arc::ptr_eq(text, &whole.text))
-        });
+        // A file added or removed ahead moves the others.
+        let mut parsed: Vec<Whole> = self.whole.drain().map(|(_, whole)| whole).collect();
+        self.whole = self
+            .texts
+            .iter()
+            .enumerate()
+            .filter_map(|(file, text)| {
+                let text = text.as_ref()?;
+                let at = parsed
+                    .iter()
+                    .position(|whole| Arc::ptr_eq(&whole.text, text))?;
+                Some((file, parsed.swap_remove(at)))
+            })
+            .collect();
         self.hunks.clear();
     }
 
@@ -365,7 +371,6 @@ impl Syntax {
             },
         );
         self.mail.0.borrow_mut().queued.push(Job {
-            file,
             path: path.to_owned(),
             text: Arc::clone(text),
             max_bytes: self.engine.max_bytes,
@@ -376,12 +381,12 @@ impl Syntax {
     fn receive(&mut self) {
         let landed = std::mem::take(&mut self.mail.0.borrow_mut().landed);
         for parsed in landed {
-            if let Some(whole) = self
+            for whole in self
                 .whole
-                .get_mut(&parsed.file)
-                .filter(|whole| Arc::ptr_eq(&whole.text, &parsed.text))
+                .values_mut()
+                .filter(|whole| whole.path == parsed.path && Arc::ptr_eq(&whole.text, &parsed.text))
             {
-                whole.colours = Some(parsed.colours);
+                whole.colours = Some(parsed.colours.clone());
             }
         }
     }
@@ -690,6 +695,21 @@ mod tests {
             (before, asked, after, kept, replaced, stale),
             (false, 1, true, (true, 0), false, false)
         );
+    }
+
+    #[test]
+    fn a_file_that_moves_in_the_diff_keeps_its_parse_done_or_pending() {
+        let text = || Some(vec!["fn one() {}".to_owned()]);
+        let mut syntax = Syntax::new(10_000);
+        syntax.reset(vec![text()]);
+        syntax.whole(0, "a.rs", 0);
+        syntax.reset(vec![None, text()]);
+        let asked = settle(&syntax);
+        let landed = !syntax.whole(1, "a.rs", 0).is_empty();
+        syntax.reset(vec![text()]);
+        let moved = !syntax.whole(0, "a.rs", 0).is_empty();
+
+        assert_eq!((asked, landed, moved, settle(&syntax)), (1, true, true, 0));
     }
 
     #[test]
