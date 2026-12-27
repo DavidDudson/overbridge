@@ -1,8 +1,11 @@
 //! The cron jobs and wake-ups an agent sets for itself, written to the automation log. A prompt is never copied out.
 
+use std::fs::File;
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 
 use ob_automation::{AutomationSection, Log, Note, Query};
+use ob_turn::usage::MAX_READ_BYTES;
 use serde_json::Value;
 
 use crate::util::str_field;
@@ -71,23 +74,30 @@ fn created(log: &Log, ws: &str, id: &str) -> Option<String> {
         ..Query::default()
     };
 
-    log.page(&query)
-        .entries
-        .into_iter()
-        .find(|entry| entry.target.as_deref() == Some(id))
-        .map(|entry| entry.reason)
+    std::iter::successors(Some(log.page(&query)), |page| {
+        let cursor = Some(page.next.clone()?);
+
+        Some(log.page(&Query {
+            cursor,
+            ..query.clone()
+        }))
+    })
+    .flat_map(|page| page.entries)
+    .find(|entry| entry.target.as_deref() == Some(id))
+    .map(|entry| entry.reason)
 }
 
-/// The action of each scheduled prompt in these transcript lines. A firing reaches the hooks as an ordinary
+/// The action for the turn `prompt_id` when a scheduled prompt started it. A firing reaches the hooks as an ordinary
 /// `UserPromptSubmit`; only the transcript marks it, with `turnOrigin: "scheduled"`.
-pub(crate) fn firings(transcript: &str) -> Vec<&'static str> {
+fn firing(transcript: &str, prompt_id: &str) -> Option<&'static str> {
     transcript
         .lines()
-        .filter(|line| line.contains("\"turnOrigin\""))
-        .filter_map(|line| {
+        .filter(|line| line.contains(prompt_id) && line.contains("\"turnOrigin\""))
+        .find_map(|line| {
             let record: Value = serde_json::from_str(line).ok()?;
 
             if str_field(&record, "type") != Some("user")
+                || str_field(&record, "promptId") != Some(prompt_id)
                 || str_field(&record, "turnOrigin") != Some("scheduled")
             {
                 return None;
@@ -100,19 +110,36 @@ pub(crate) fn firings(transcript: &str) -> Vec<&'static str> {
                 _ => None,
             }
         })
-        .collect()
 }
 
-/// Log the firings of the turn that just ended.
-pub(crate) fn record_firings(root: &Path, meta: &Path, ws: &str, actions: &[&'static str]) {
-    if actions.is_empty() {
-        return;
-    }
-    let log = log(root, meta);
+/// The end of the transcript, where the turn that just ended is.
+fn tail(transcript: &str) -> std::io::Result<String> {
+    let mut file = File::open(transcript)?;
+    let from = file.metadata()?.len().saturating_sub(MAX_READ_BYTES);
+    let mut bytes = Vec::new();
 
-    for &action in actions {
-        log.note(&Note::done((TRIGGER, action), "scheduled prompt fired").ws(ws));
-    }
+    file.seek(SeekFrom::Start(from))?;
+    file.take(MAX_READ_BYTES).read_to_end(&mut bytes)?;
+
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Log the turn that just ended or was interrupted, when a scheduled prompt started it.
+pub(crate) fn record_firing(root: &Path, meta: &Path, ws: &str, input: &Value) {
+    let (Some(transcript), Some(prompt_id)) = (
+        str_field(input, "transcript_path"),
+        str_field(input, "prompt_id").filter(|id| !id.is_empty()),
+    ) else {
+        return;
+    };
+    let Some(action) = tail(transcript)
+        .ok()
+        .and_then(|text| firing(&text, prompt_id))
+    else {
+        return;
+    };
+
+    log(root, meta).note(&Note::done((TRIGGER, action), "scheduled prompt fired").ws(ws));
 }
 
 #[cfg(test)]
@@ -205,11 +232,26 @@ mod tests {
     }
 
     #[rstest]
-    #[case::wakeup(r#"{"type":"user","turnOrigin":"scheduled","wakeupSource":"loop_wakeup"}"#, &["wakeup-fire"])]
-    #[case::cron(r#"{"type":"user","turnOrigin":"scheduled","wakeupSource":"schedule_wakeup"}"#, &["cron-fire"])]
-    #[case::typed(r#"{"type":"user","message":{"content":"\"turnOrigin\""}}"#, &[])]
-    #[case::not_the_prompt(r#"{"type":"assistant","turnOrigin":"scheduled","wakeupSource":"loop_wakeup"}"#, &[])]
-    fn only_a_scheduled_prompt_is_a_firing(#[case] line: &str, #[case] want: &[&str]) {
-        assert_eq!(firings(line), want);
+    #[case::wakeup("p1", "scheduled", "loop_wakeup", &["wakeup-fire"])]
+    #[case::cron("p1", "scheduled", "schedule_wakeup", &["cron-fire"])]
+    #[case::typed("p1", "human", "loop_wakeup", &[])]
+    #[case::an_earlier_turn("p0", "scheduled", "loop_wakeup", &[])]
+    fn a_turn_is_logged_as_fired_only_when_scheduled(
+        #[case] turn: &str,
+        #[case] origin: &str,
+        #[case] source: &str,
+        #[case] want: &[&str],
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("t.jsonl");
+        let line = json!({"type": "user", "promptId": turn, "turnOrigin": origin, "wakeupSource": source});
+        std::fs::write(&path, format!("{line}\n")).unwrap();
+        let input = json!({"transcript_path": path, "prompt_id": "p1"});
+
+        record_firing(root.path(), root.path(), "w", &input);
+
+        let found = entries(root.path());
+        let actions: Vec<_> = found.iter().map(|entry| entry.action.as_str()).collect();
+        assert_eq!(actions, want);
     }
 }

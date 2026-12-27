@@ -2547,7 +2547,7 @@ The Perf tab's **errors** view (`v`) lists one row per fingerprint (component, c
 
 ### Automation log (`overbridge automation`)
 
-What overbridge does on its own goes to one log for all workspaces, under `<meta>/automation/`, which removing a workspace leaves alone. Each entry has the time, the trigger, the action, the workspace, repo and target when there is one, the outcome (`done`, `failed`, `skipped`, `no-op`) and a short reason. What an agent schedules for itself is logged too, with trigger `agent`: `cron-create` and `cron-delete` (the job id and its schedule), `wakeup-schedule` (the delay), `wakeup-stop`, and `cron-fire` and `wakeup-fire`, which are written when the turn the firing started ends. No prompt is stored. Identical no-op scans collapse into one entry with a count, listed where the run began.
+What overbridge does on its own goes to one log for all workspaces, under `<meta>/automation/`, which removing a workspace leaves alone. Each entry has the time, the trigger, the action, the workspace, repo and target when there is one, the outcome (`done`, `failed`, `skipped`, `no-op`) and a short reason. What an agent schedules for itself is logged too, with trigger `agent`: `cron-create` and `cron-delete` (the job id and its schedule), `wakeup-schedule` (the delay), `wakeup-stop`, and `cron-fire` and `wakeup-fire`, which are written when the turn the firing started ends or is interrupted. No prompt is stored. Identical no-op scans collapse into one entry with a count, listed where the run began.
 
 ```sh
 overbridge automation [--since 1d] [--until 1h] [--ws w] [--action a] [--outcome failed] [--limit 50] [--cursor c] [--json]

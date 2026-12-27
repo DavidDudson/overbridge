@@ -177,17 +177,18 @@ fn history(call: &Hook<'_>) {
         && let Some(transcript) =
             str_field(input, "transcript_path").filter(|transcript| !transcript.is_empty())
     {
-        let appended = transcript_records(meta, ws, transcript, now, env.home.to_str());
-
-        for record in appended.records {
+        for record in transcript_records(meta, ws, transcript, now, env.home.to_str()) {
             drop(append_trim(
                 &store_file(meta, "history", ws),
                 &record,
                 MAX_FILE_BYTES,
             ));
         }
+    }
 
-        schedule::record_firings(&env.root, meta, ws, &appended.fired);
+    // a blocked `Stop` never gets here, so each turn is read once
+    if matches!(event, "Stop" | "Interrupt") {
+        schedule::record_firing(&env.root, meta, ws, input);
     }
 
     if event == "SubagentStop"
