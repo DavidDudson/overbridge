@@ -4884,20 +4884,17 @@ impl Shell {
         cx.notify();
     }
 
-    /// Escape in a level field cancels the edit.
+    /// Escape cancels an open edit, also after a failed save left no field focused.
     fn leave_levels(
         &mut self,
         keystroke: &gpui::Keystroke,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let typing = self.overlay == Overlay::Tab(Tab::Work)
-            && self
-                .levels_fields
-                .iter()
-                .flatten()
-                .any(|field| field.focus_handle(cx).is_focused(window));
-        if !typing || keystroke.key != "escape" {
+        let editing = self.overlay == Overlay::Tab(Tab::Work)
+            && self.levels_fields.is_some()
+            && self.tabs.work().matches().is_some();
+        if !editing || keystroke.key != "escape" {
             return false;
         }
         self.press_levels(LevelsPress::Cancel, window, cx);
@@ -11011,16 +11008,21 @@ mod tests {
         press(cx, LevelsPress::Change);
         press(cx, LevelsPress::Save);
         let refused = editing(cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let left = editing(cx);
+        press(cx, LevelsPress::Change);
         shell.update(cx, |shell, cx| shell.reread_mapped(true, cx));
         let saved = editing(cx);
         std::fs::remove_file(&sock).unwrap_or_default();
 
         assert_eq!(
-            (opened, escaped, refused, saved),
+            (opened, escaped, refused, left, saved),
             (
                 Some("Feature".to_owned()),
                 None,
                 Some("Feature".to_owned()),
+                None,
                 None
             )
         );
