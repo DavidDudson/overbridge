@@ -7,9 +7,10 @@ use ob_fs::{read_json, write_atomic};
 use serde_json::{Value, json};
 
 const EVERY_MS: u64 = 6 * 3_600_000;
+const RETRY_MS: u64 = 10 * 60_000;
 
 /// The repo these binaries are released from. Prereleases (nightlies) are left out.
-const QUERY: &str = r#"query { repository(owner: "DavidDudson", name: "overbridge") { releases(first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { tagName publishedAt url description isDraft isPrerelease } } } }"#;
+const QUERY: &str = r#"query { repository(owner: "DavidDudson", name: "overbridge") { releases(first: 50, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { tagName publishedAt url description isDraft isPrerelease } } } rateLimit { cost remaining resetAt } }"#;
 
 const KEPT: usize = 30;
 
@@ -41,7 +42,13 @@ pub(crate) fn refresh(meta: &Path, now: u64, run: impl FnOnce(&str) -> String) -
     let stored = read_json::<Value>(&path).ok().flatten();
     let number = |key: &str| stored.as_ref()?.get(key)?.as_u64();
 
-    if number("tried").is_some_and(|tried| now.saturating_sub(tried) < EVERY_MS) {
+    // a failed read leaves `at` behind `tried`
+    let wait = if number("at") == number("tried") {
+        EVERY_MS
+    } else {
+        RETRY_MS
+    };
+    if number("tried").is_some_and(|tried| now.saturating_sub(tried) < wait) {
         return None;
     }
 
@@ -114,5 +121,9 @@ mod tests {
         let kept = stored(meta.path());
         assert_eq!(kept["at"], json!(EVERY_MS));
         assert_eq!(kept["releases"][0]["tag"], json!("v2"));
+        assert_eq!(
+            refresh(meta.path(), 3 * EVERY_MS + RETRY_MS, |_| REPLY.to_owned()),
+            Some(true)
+        );
     }
 }

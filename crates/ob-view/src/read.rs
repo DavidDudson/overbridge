@@ -387,7 +387,6 @@ fn state(meta: &Path) -> Result<Value, ViewError> {
     }
 }
 
-/// An unreadable record is left out of the list, as any bad row is.
 fn releases_view(meta: &Path) -> Result<Value, ViewError> {
     let held = fs::read_to_string(meta.join("releases.json"))
         .ok()
@@ -397,6 +396,7 @@ fn releases_view(meta: &Path) -> Result<Value, ViewError> {
     model(&releases::releases(held))
 }
 
+/// An unreadable record is left out of the list, as any bad row is.
 fn automation_view(
     meta: &Path,
     limits: ob_automation::AutomationSection,

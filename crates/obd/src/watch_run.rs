@@ -785,6 +785,8 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
             return Beat::Skipped;
         }
     }
+    // above the gates below: the window shows release notes with the watch off too
+    port.refresh_releases();
     if !port.facts.in_session {
         port.record(&Note::idle(("watch", "scan"), "no multiplexer session"));
         tracing::warn!(
@@ -802,7 +804,6 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         run.machine
             .keep_watch(status_of(&port.state(), &report, epoch_ms()));
         port.refresh_main_ci();
-        port.refresh_releases();
         report
     });
     port.soft("blockers", "the PR blocker pass");
