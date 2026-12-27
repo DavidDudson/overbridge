@@ -87,7 +87,8 @@ fn update(
 ) -> Result<String, String> {
     let meta = env.meta();
     let ws = &review.ws;
-    let _held = hold::lock(&meta).ok_or_else(|| format!("the comments for {ws} are busy: try again"))?;
+    let _held =
+        hold::lock(&meta).ok_or_else(|| format!("the comments for {ws} are busy: try again"))?;
     let drafts = read(&meta, ws, &review.slug, review.pr)
         .ok_or_else(|| format!("the comments for {ws} cannot be read"))?;
     let (next, said) = change(drafts)?;
@@ -122,7 +123,9 @@ fn from_finding(env: &Env, ws: &str, id: &str, at: Option<&str>) -> Result<Draft
         return Err(gone());
     };
     if at.is_some_and(|at| at != held.at) {
-        return Err(format!("the feedback for {ws} was held again: read it before commenting"));
+        return Err(format!(
+            "the feedback for {ws} was held again: read it before commenting"
+        ));
     }
     let found = id
         .parse::<i64>()
@@ -143,7 +146,9 @@ fn from_finding(env: &Env, ws: &str, id: &str, at: Option<&str>) -> Result<Draft
 
 fn new_draft(env: &Env, ws: &str, found: &Args<'_>) -> Option<Result<Draft, String>> {
     match (found.finding, found.file, found.line) {
-        (Some(id), None, None) if !found.left && found.head.is_none() => Some(from_finding(env, ws, id, found.at)),
+        (Some(id), None, None) if !found.left && found.head.is_none() => {
+            Some(from_finding(env, ws, id, found.at))
+        }
         (None, Some(file), Some(line)) if found.at.is_none() => {
             let line = line.parse::<i64>().ok().filter(|line| *line > 0)?;
 
@@ -162,7 +167,12 @@ fn new_draft(env: &Env, ws: &str, found: &Args<'_>) -> Option<Result<Draft, Stri
 }
 
 /// A new comment, or the one already made from the same finding with its text replaced.
-fn with_comment(drafts: Drafts, ws: &str, draft: Draft, body: String) -> Result<(Drafts, String), String> {
+fn with_comment(
+    drafts: Drafts,
+    ws: &str,
+    draft: Draft,
+    body: String,
+) -> Result<(Drafts, String), String> {
     let earlier = drafts
         .drafts
         .iter()
@@ -189,7 +199,11 @@ pub(super) fn draft(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some(review) = reviewed(env, found.ws) else {
         return fail(io, NAME_ONE);
     };
-    let Ok(body) = found.body.map(|body| clean(body).ok_or_else(too_long)).transpose() else {
+    let Ok(body) = found
+        .body
+        .map(|body| clean(body).ok_or_else(too_long))
+        .transpose()
+    else {
         return fail(io, &too_long());
     };
     let body = body.filter(|body| !body.is_empty());
@@ -200,7 +214,9 @@ pub(super) fn draft(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 return usage(io);
             };
             let outcome = made.and_then(|draft| {
-                update(env, &review, |drafts| with_comment(drafts, &review.ws, draft, body))
+                update(env, &review, |drafts| {
+                    with_comment(drafts, &review.ws, draft, body)
+                })
             });
 
             said(io, outcome)
@@ -241,7 +257,14 @@ fn prompt(env: &Env, review: &Review, drafts: &Drafts) -> String {
             .findings
             .iter()
             .filter(|found| found.keep && !drafts.replaces(found))
-            .map(|found| format!("- {}:{} {}", flat(&found.file), found.line, flat(&found.summary)))
+            .map(|found| {
+                format!(
+                    "- {}:{} {}",
+                    flat(&found.file),
+                    found.line,
+                    flat(&found.summary)
+                )
+            })
             .collect(),
         Read::NotHeld | Read::Declined => Vec::new(),
     };
@@ -267,11 +290,23 @@ fn request(env: &Env, review: &Review, asleep: &dyn Fn(&str) -> bool) -> Result<
     update(env, review, |drafts| {
         text = prompt(env, review, &drafts);
 
-        Ok((Drafts { asked: true, ..drafts }, String::new()))
+        Ok((
+            Drafts {
+                asked: true,
+                ..drafts
+            },
+            String::new(),
+        ))
     })?;
     if !ob_inbox::push(&env.meta(), ws, Notice::Message, &text, &SystemPace) {
         let _best_effort = update(env, review, |drafts| {
-            Ok((Drafts { asked: false, ..drafts }, String::new()))
+            Ok((
+                Drafts {
+                    asked: false,
+                    ..drafts
+                },
+                String::new(),
+            ))
         });
 
         return Err(format!("could not write {ws}'s inbox"));
@@ -307,24 +342,22 @@ pub(super) fn summary(
     let outcome = match found.body {
         None if agent => Err(super::USERS.to_owned()),
         None => request(env, &review, asleep),
-        Some(body) => {
-            update(env, &review, |drafts| {
-                let body = clean(body).ok_or_else(too_long)?;
-                if agent && (!drafts.asked || body.is_empty()) {
-                    return Err("the overall comment was not asked for, or is empty".to_owned());
-                }
-                let summary = (!body.is_empty()).then(|| body.clone());
+        Some(body) => update(env, &review, |drafts| {
+            let body = clean(body).ok_or_else(too_long)?;
+            if agent && (!drafts.asked || body.is_empty()) {
+                return Err("the overall comment was not asked for, or is empty".to_owned());
+            }
+            let summary = (!body.is_empty()).then(|| body.clone());
 
-                Ok((
-                    Drafts {
-                        summary,
-                        asked: false,
-                        ..drafts
-                    },
-                    "saved the overall comment".to_owned(),
-                ))
-            })
-        }
+            Ok((
+                Drafts {
+                    summary,
+                    asked: false,
+                    ..drafts
+                },
+                "saved the overall comment".to_owned(),
+            ))
+        }),
     };
 
     said(io, outcome)
@@ -339,7 +372,8 @@ mod tests {
     use super::*;
 
     const WS: &str = "app-review-7";
-    const STATE: &str = r#"{"workspaces":{"app-review-7":{"review":{"slug":"acme/app","pr":7,"head":"abc"}}}}"#;
+    const STATE: &str =
+        r#"{"workspaces":{"app-review-7":{"review":{"slug":"acme/app","pr":7,"head":"abc"}}}}"#;
 
     fn review_root() -> tempfile::TempDir {
         let root = tempfile::tempdir().expect("root");
@@ -387,7 +421,9 @@ mod tests {
         };
 
         assert_eq!(
-            drafted(&["draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--body", "why"]),
+            drafted(&[
+                "draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--body", "why"
+            ]),
             0
         );
         assert_eq!(drafted(&["draft", "1", "--ws", WS, "--body", "why?"]), 0);
@@ -440,13 +476,26 @@ mod tests {
         let drafted = |body: &str, at: &str| {
             run_as_caller(
                 root.path(),
-                &["draft", "--ws", WS, "--finding", "2", "--at", at, "--body", body],
+                &[
+                    "draft",
+                    "--ws",
+                    WS,
+                    "--finding",
+                    "2",
+                    "--at",
+                    at,
+                    "--body",
+                    body,
+                ],
                 false,
             )
             .0
         };
 
-        assert_eq!((drafted("a", "t1"), drafted("b", "t2"), drafted("\tc", "t2")), (1, 0, 0));
+        assert_eq!(
+            (drafted("a", "t1"), drafted("b", "t2"), drafted("\tc", "t2")),
+            (1, 0, 0)
+        );
         assert_eq!(bodies_of(root.path()), ["c"]);
     }
 
@@ -455,7 +504,10 @@ mod tests {
         let root = held_root();
         let code = run_as_caller(
             root.path(),
-            &["draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--head", "def", "--body", "x"],
+            &[
+                "draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--head", "def", "--body",
+                "x",
+            ],
             false,
         )
         .0;
@@ -476,7 +528,9 @@ mod tests {
         let drafted = |body: &str| {
             run_as_caller(
                 root.path(),
-                &["draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--body", body],
+                &[
+                    "draft", "--ws", WS, "--file", "a.rs", "--line", "3", "--body", body,
+                ],
                 false,
             )
             .0
@@ -489,7 +543,9 @@ mod tests {
     #[test]
     fn the_agent_answers_an_asked_summary_once() {
         let root = review_root();
-        let answer = |body: &str| run_as_caller(root.path(), &["summary", "--ws", WS, "--body", body], true).0;
+        let answer = |body: &str| {
+            run_as_caller(root.path(), &["summary", "--ws", WS, "--body", body], true).0
+        };
         assert_eq!(
             run_as_caller(root.path(), &["summary", "--ws", WS, "--write"], false).0,
             0

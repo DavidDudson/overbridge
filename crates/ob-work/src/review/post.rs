@@ -321,10 +321,7 @@ fn sendable(env: &Env, opts: &Opts<'_>, gh: Gh<'_>) -> Result<(String, Held, Dra
     }
     let drafts = drafts::read(&env.meta(), &ws, &held.slug, held.pr)
         .ok_or_else(|| format!("the comments drafted for {ws} cannot be read"))?;
-    if opts
-        .rev
-        .is_some_and(|rev| rev.parse() != Ok(drafts.rev))
-    {
+    if opts.rev.is_some_and(|rev| rev.parse() != Ok(drafts.rev)) {
         return Err(format!(
             "your comments for {ws} changed since you read them. Read them again"
         ));

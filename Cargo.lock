@@ -5294,7 +5294,6 @@ dependencies = [
  "ob-prlist",
  "ob-proc",
  "ob-proto",
- "ob-section",
  "ob-spawn",
  "ob-stacks",
  "ob-state",
