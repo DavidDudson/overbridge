@@ -694,7 +694,7 @@ fn items_of(old: Option<&Value>, cache: &Obj) -> Vec<Obj> {
         let held = items
             .iter()
             .position(|events| events.get("id").and_then(Value::as_str) == Some(id));
-        let mut slot = held.map(|at| items.remove(at)).unwrap_or_default();
+        let mut slot = held.map_or_else(Obj::new, |at| items.remove(at));
 
         for gone in ["url", "labels"] {
             if !next.contains_key(gone) {
