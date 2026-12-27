@@ -18,6 +18,8 @@ use crate::priority_run::pid_file;
 use crate::reap::{
     self, REAPED_KEEP_MS, TERM_GRACE_MS, TmpFile, dead_tmp_files, log_lines, reap, tmp_pid,
 };
+use ob_automation::{Log, Note};
+
 use crate::reclaim_run::iso;
 use crate::usage_pass::server_pid;
 
@@ -339,6 +341,28 @@ pub fn format_report(report: &reap::Report, dry_run: bool, reaped: &str) -> Stri
     }
 }
 
+/// The pass, as automation log entries.
+fn journal(log: &Log, report: &reap::Report) {
+    for orphan in &report.orphans {
+        let why = format!(
+            "{} process{} of a gone workspace",
+            orphan.pids.len(),
+            plural(orphan.pids.len())
+        );
+        log.note(&Note::done(("reap", "kill"), &why).ws(&orphan.ws));
+    }
+    for ws in &report.husks {
+        let why = "its workspace is gone and the folder held none";
+        log.note(&Note::done(("reap", "move-folder"), why).ws(ws));
+    }
+    for failed in &report.failed {
+        log.note(&Note::idle(("reap", "move-folder"), &failed.error).ws(&failed.ws));
+    }
+    if report.orphans.is_empty() && report.husks.is_empty() && report.failed.is_empty() {
+        log.note(&Note::idle(("reap", "scan"), "nothing to reap"));
+    }
+}
+
 /// One reap over `procs` whether or not the root config leaves the pass on: kill, move aside, log
 /// and sweep. A dry run stops nothing and writes nothing.
 #[must_use]
@@ -370,6 +394,7 @@ pub fn run_reported(
             meta,
             &log_lines(&report, &reaped_dir(meta).to_string_lossy()),
         );
+        journal(&ob_cli::automation_log(root, meta), &report);
         // a hook killed at its timeout between write and rename leaves its temp file behind
         sweep_dead_tmp(
             &meta.join("agent"),
@@ -392,6 +417,43 @@ mod tests {
             .enable_time()
             .build()
             .unwrap()
+    }
+
+    #[test]
+    fn a_pass_logs_each_action_and_an_empty_one_logs_its_scan() {
+        let root = tempfile::tempdir().unwrap();
+        let log = ob_cli::automation_log(root.path(), root.path());
+        let empty = reap::Report {
+            orphans: Vec::new(),
+            husks: Vec::new(),
+            failed: Vec::new(),
+        };
+        journal(&log, &empty);
+        journal(
+            &log,
+            &reap::Report {
+                husks: vec!["w1".to_owned()],
+                ..empty
+            },
+        );
+
+        let found: Vec<_> = log
+            .page(&ob_automation::Query::default())
+            .entries
+            .into_iter()
+            .map(|entry| (entry.reason, entry.workspace))
+            .collect();
+
+        assert_eq!(
+            found,
+            [
+                (
+                    "its workspace is gone and the folder held none".to_owned(),
+                    Some("w1".to_owned())
+                ),
+                ("nothing to reap".to_owned(), None),
+            ]
+        );
     }
 
     #[test]

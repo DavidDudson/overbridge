@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use ob_automation::Note;
 use ob_lsp::config::{LspSection, ServerEntry};
-use ob_lsp::host::{Doc, Event, Host, Request, Server, Spawner};
+use ob_lsp::host::{Doc, Event, EventKind, Host, Request, Server, Spawner};
 use ob_lsp::policy::{Folder, Key, over_budget};
 use ob_lsp::watch::{Scan, Stamp, Watch};
 use ob_lsp::{Client, ClientError, file_uri};
@@ -187,7 +188,12 @@ impl LspHandle {
         let now = self.epoch.elapsed();
         let state = read_state(&self.meta);
         let events = self.lock().sweep(now);
-        self.stop_unserved(state.as_ref());
+        let stopped = self.record_stops(&events);
+        let unserved = self.stop_unserved(state.as_ref());
+        if stopped == 0 && unserved == 0 {
+            let note = Note::idle(("lsp", "scan"), "no server to stop");
+            self.journal().note(&note);
+        }
         self.delete_gone_folders(state.as_ref());
         self.reconcile_markers(state.as_ref());
         self.sync_heads();
@@ -214,16 +220,48 @@ impl LspHandle {
 
     /// Stop the servers whose workspace is removed, iceboxed, admin, review or unknown. A state that cannot be read stops
     /// nothing here (queries are refused meanwhile).
-    fn stop_unserved(&self, state: Option<&State>) {
+    fn stop_unserved(&self, state: Option<&State>) -> usize {
         if state.is_none() {
-            return;
+            return 0;
         }
         let stopped = self
             .lock()
             .stop_where(|key| is_unserved(&self.root, key, state));
-        for key in stopped {
+        for key in &stopped {
+            self.record_stop("stop-unserved", key, "its workspace is no longer served");
             tracing::info!(lang = %key.lang, root = %key.root.display(), "lsp server stopped with its workspace");
         }
+
+        stopped.len()
+    }
+
+    fn journal(&self) -> ob_automation::Log {
+        ob_cli::automation_log(&self.root, &self.meta)
+    }
+
+    fn record_stop(&self, action: &'static str, key: &Key, why: &str) {
+        let found = locate(&self.root, &key.root);
+        let note = Note::done(("lsp", action), why).target(&key.lang);
+        let note = found.as_ref().map_or(note, |found| note.ws(&found.ws));
+
+        self.journal().note(&note);
+    }
+
+    /// Logs the idle and oversize stops among `events`; returns how many.
+    fn record_stops(&self, events: &[Event]) -> usize {
+        events
+            .iter()
+            .filter_map(|event| {
+                let (action, why) = match event.kind {
+                    EventKind::Idle => ("stop-idle", "no query within the idle timeout"),
+                    EventKind::OverMemory => ("stop-oversize", "it grew past lsp.max-rss"),
+                    EventKind::Crashed | EventKind::Evicted => return None,
+                };
+
+                self.record_stop(action, &event.key, why);
+                Some(())
+            })
+            .count()
     }
 
     /// Make `<meta>/lsp-optin` list exactly the workspaces that may be served, so the hook's stat agrees with the state. An

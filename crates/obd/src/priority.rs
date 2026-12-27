@@ -210,8 +210,20 @@ pub struct Report {
     pub workspaces: BTreeMap<String, Workspace>,
 }
 
+/// One workspace a pass changes something for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moved {
+    pub ws: String,
+    /// Processes reniced or moved in or out of background.
+    pub count: usize,
+    pub reniced: usize,
+    pub class_name: String,
+    pub nice: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
+    pub moved: Vec<Moved>,
     pub renice: Vec<(i32, Vec<u32>)>,
     pub to_background: Vec<u32>,
     pub to_foreground: Vec<u32>,
@@ -440,12 +452,35 @@ pub fn plan(input: &PlanInput<'_>) -> Plan {
         .iter()
         .flat_map(|item| item.to_renice.iter().copied())
         .chain(infrastructure(input.procs, input.extra_protected, &owners))
-        .fold(BTreeMap::<i32, Vec<u32>>::new(), |mut by_nice, (nice, pid)| {
-            by_nice.entry(nice).or_default().push(pid);
-            by_nice
-        });
+        .fold(
+            BTreeMap::<i32, Vec<u32>>::new(),
+            |mut by_nice, (nice, pid)| {
+                by_nice.entry(nice).or_default().push(pid);
+                by_nice
+            },
+        );
+
+    let moved = per_ws
+        .iter()
+        .filter_map(|item| {
+            let count = item
+                .to_renice
+                .len()
+                .saturating_add(item.to_background.len())
+                .saturating_add(item.to_foreground.len());
+
+            (count > 0).then(|| Moved {
+                ws: item.ws.to_owned(),
+                count,
+                reniced: item.to_renice.len(),
+                class_name: item.entry.class_name.clone(),
+                nice: item.entry.nice,
+            })
+        })
+        .collect();
 
     Plan {
+        moved,
         renice: renice.into_iter().collect(),
         to_background: per_ws
             .iter()
@@ -491,6 +526,8 @@ pub trait Effects {
     /// `taskpolicy -b -p pid` (`true`) or `taskpolicy -B -p pid` (`false`).
     fn background(&mut self, pid: u32, on: bool);
     fn write(&mut self, report: &Report);
+    /// What a pass is about to change, for the record.
+    fn noted(&mut self, _plan: &Plan) {}
 }
 
 /// Anything with the three parts, so a test can fake the effects.
@@ -552,6 +589,7 @@ pub fn apply(deps: &mut dyn ApplyDeps) -> Option<Report> {
         policy: deps.policy(),
         now: deps.now(),
     });
+    deps.noted(&plan);
     // a process that exits mid-pass makes these fail for that pid only; the next pass sees the rest
     for (nice, pids) in &plan.renice {
         deps.renice(*nice, pids);

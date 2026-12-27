@@ -11,6 +11,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ob_automation::Note;
 use ob_proc::model::{EnvProc, ProcInfo};
 use ob_proc::{ProcCache, Procs};
 use ob_spawn::wait_within;
@@ -320,6 +321,36 @@ impl priority::Effects for SystemPriority<'_> {
             "taskpolicy",
             &[flag.to_owned(), "-p".to_owned(), pid.to_string()],
         );
+    }
+
+    fn noted(&mut self, plan: &priority::Plan) {
+        let log = ob_cli::automation_log(self.meta.parent().unwrap_or(&self.meta), &self.meta);
+        let what = ("priority", "renice");
+
+        for moved in &plan.moved {
+            let why = format!(
+                "{} process{} moved to class {} (nice {})",
+                moved.count,
+                if moved.count == 1 { "" } else { "es" },
+                moved.class_name,
+                moved.nice
+            );
+            log.note(&Note::done(what, &why).ws(&moved.ws));
+        }
+        let reniced: usize = plan.renice.iter().map(|(_, pids)| pids.len()).sum();
+        let own: usize = plan.moved.iter().map(|moved| moved.reniced).sum();
+
+        if reniced > own {
+            log.note(&Note::done(
+                what,
+                "overbridge's own processes moved to their tier",
+            ));
+        } else if plan.moved.is_empty() {
+            log.note(&Note::idle(
+                ("priority", "scan"),
+                "every process is at its class",
+            ));
+        }
     }
 
     fn write(&mut self, report: &priority::Report) {

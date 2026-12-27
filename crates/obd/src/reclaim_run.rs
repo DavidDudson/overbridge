@@ -3,7 +3,7 @@
 
 use crate::pass;
 use crate::top_store::TopStore;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -11,6 +11,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use ob_automation::Note;
 use ob_fs::SystemPace;
 use ob_fs::inbox::{Notice, push};
 use ob_proc::Procs;
@@ -100,6 +101,45 @@ impl Os for SystemOs {
 pub struct SystemEffects<'a> {
     pub meta: &'a Path,
     pub now_ms: f64,
+    /// Whether the pass did anything to a process.
+    pub acted: Cell<bool>,
+}
+
+impl<'a> SystemEffects<'a> {
+    #[must_use]
+    pub const fn new(meta: &'a Path, now_ms: f64) -> Self {
+        Self {
+            meta,
+            now_ms,
+            acted: Cell::new(false),
+        }
+    }
+
+    /// The pass's own entry when it touched no process.
+    fn note_idle(&self, dry_run: bool) {
+        if !dry_run && !self.acted.get() {
+            let note = Note::idle(("reclaim", "scan"), "no process to act on");
+            self.journal().note(&note);
+        }
+    }
+
+    fn journal(&self) -> ob_automation::Log {
+        automation_log(self.meta)
+    }
+}
+
+fn automation_log(meta: &Path) -> ob_automation::Log {
+    ob_cli::automation_log(meta.parent().unwrap_or(meta), meta)
+}
+
+/// The log's name for what a history record did; an unnamed one ended a workspace's heavy trees.
+fn action_of(record: &ReclaimRecord) -> &'static str {
+    match record.action.as_deref() {
+        Some("resume") => "resume",
+        Some("deprioritise") => "renice",
+        Some("sleep") => "stop",
+        _ => "kill",
+    }
 }
 
 impl Effects for SystemEffects<'_> {
@@ -108,11 +148,21 @@ impl Effects for SystemEffects<'_> {
     }
 
     fn record(&self, ws: &str, record: &ReclaimRecord) {
+        let why = format!("{}: {}", record.reason, record.killed.join(", "));
+        let note = Note::done(("reclaim", action_of(record)), &why);
+        self.journal().note(&note.ws(ws));
+        self.acted.set(true);
         let rec = HistoryRecord::Reclaim(Box::new(record.clone()));
         // history is best effort
         if let Err(err) = append(&self.meta.join("history"), ws, &rec, HISTORY_MAX_BYTES) {
             tracing::debug!(error = %err, "could not append a reclaim record");
         }
+    }
+
+    fn released(&self, ws: &str, why: &'static str) {
+        let note = Note::done(("reclaim", "resume"), why);
+        self.journal().note(&note.ws(ws));
+        self.acted.set(true);
     }
 
     fn log(&self, line: &str) {
@@ -337,7 +387,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
     });
     let (snapshot, cpu_measured) = (&ticket.snapshot, ticket.measured);
     let os = SystemOs { rt: rt.clone() };
-    let fx = SystemEffects { meta, now_ms: now };
+    let fx = SystemEffects::new(meta, now);
     let raw = read_machine(now);
     let machine = Machine {
         cores: cores(),
@@ -401,6 +451,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
         dry_run,
         &store_pressure,
     );
+    fx.note_idle(dry_run);
     let calm = matches!(outcome, PressureOutcome::NoMachine).then(PressureState::default);
     let machine = kept_pressure(outcome, dry_run, &store_pressure);
     Ok(RunReport {
@@ -435,5 +486,12 @@ fn kept_pressure(
 #[must_use]
 pub fn resume_sleepers(meta: &Path, rt: &Handle) -> Vec<String> {
     let os = SystemOs { rt: rt.clone() };
-    crate::pressure_state::resume_all(meta, &|pid| os.signal(pid, Sig::Cont)).unwrap_or_default()
+    let resumed = crate::pressure_state::resume_all(meta, &|pid| os.signal(pid, Sig::Cont))
+        .unwrap_or_default();
+    for ws in &resumed {
+        let note = Note::done(("reclaim", "resume"), "nothing may stay stopped now");
+        automation_log(meta).note(&note.ws(ws));
+    }
+
+    resumed
 }
