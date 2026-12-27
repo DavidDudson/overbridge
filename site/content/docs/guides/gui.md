@@ -25,6 +25,12 @@ The title bar lists the screens, and a bare function key opens one: Orchestrator
 
 Alt chords move between workspaces and tabs and show each side pane. [Panes and tabs](@/docs/reference/gui-keys.md#panes-and-tabs) lists them, and [Workspace list](@/docs/reference/gui-keys.md#workspace-list) has the list's own keys.
 
+## Diff layout
+
+The diff header has a button each for unified, side by side and word diff, and `m` steps through them. Until you pick one, a narrow diff shows unified and a wide one side by side. Your pick applies to every diff and is kept across restarts.
+
+{{<demo name="diff-layout" />}}
+
 ## Checks, Perf and Running
 
 - **Checks** has Queue, Check runs, Bash calls, REPL calls and Tool calls views. `v` changes view and `w` the time window. In the queue, sorted by queue order, `K`, `J`, `T` and `B` move a waiting check and `d` then `y` kills one.
