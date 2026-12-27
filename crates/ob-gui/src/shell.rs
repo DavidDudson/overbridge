@@ -10,11 +10,11 @@ use crate::checks_view::{self, ChecksPick};
 use crate::hold_banner;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, AsyncApp, AsyncWindowContext, ClickEvent, ClipboardItem,
-    Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures, IntoElement,
-    KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render, ScrollHandle,
-    ScrollStrategy, SharedString, Stateful, Subscription, Task, UniformListScrollHandle,
-    WeakEntity, Window, deferred, div, list, px, relative, rgb,
+    AnyElement, AnyWindowHandle, App, AppContext as _, AsyncApp, AsyncWindowContext, ClickEvent,
+    ClipboardItem, Context, Deferred, Div, DragMoveEvent, Empty, Entity, FocusHandle, FontFeatures,
+    IntoElement, KeyDownEvent, ListAlignment, ListOffset, ListState as VirtualList, Render,
+    ScrollHandle, ScrollStrategy, SharedString, Stateful, Subscription, Task,
+    UniformListScrollHandle, WeakEntity, Window, deferred, div, list, px, relative, rgb,
 };
 use gpui::{
     Focusable as _, InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _,
@@ -447,6 +447,8 @@ pub(crate) struct Shell {
     /// Newest first.
     recents: Vec<SharedString>,
     focus: FocusHandle,
+    /// For a finished read that moves the keyboard.
+    window: AnyWindowHandle,
     reported: bool,
     stats: FrameStats,
     bench: Option<Task<()>>,
@@ -636,6 +638,7 @@ impl Shell {
             top_menu: None,
             cleanup_armed: None,
             over: DiffOver::default(),
+            window: window.window_handle(),
             edit_request: None,
             diff_error: None,
             switch_error: None,
@@ -803,14 +806,51 @@ impl Shell {
     fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.diff_error = None;
         self.switch_error = None;
-        match self.diffs.open(workspace) {
-            Ok(_) => {
-                self.diff_column.open_full(workspace);
-                window.focus(&self.focus, cx);
+        self.start_open(workspace.to_owned(), Opening::Editor, cx);
+        self.diff_column.open_full(workspace);
+        window.focus(&self.focus, cx);
+    }
+
+    /// Shows the pane at once and reads its files off the UI thread.
+    fn start_open(&mut self, ws: String, from: Opening, cx: &Context<'_, Self>) {
+        self.diffs.ensure(&ws);
+        let loader = self.diffs.loader(&ws);
+        let then = Then {
+            file: None,
+            opening: Some(from),
+        };
+        self.start_switch(ws, loader, then, cx);
+    }
+
+    /// Undoes what opening did ahead of the read, unless the user has since moved on.
+    fn open_failed(
+        &mut self,
+        from: Opening,
+        (ws, message): (String, String),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let focused = self.controller.workspaces().focused() == Some(ws.as_str());
+        let keyboard = focused && self.focus.is_focused(window);
+        match from {
+            Opening::Toggle => self.diff_error = Some((ws, message)),
+            Opening::Cover => {
+                if self.over.full.take_if(|full| *full == ws).is_some() && keyboard {
+                    self.focus_pane(window, cx);
+                }
+                self.report(format!("{ws}: {message}"));
             }
-            Err(message) => {
-                self.diff_error = Some((workspace.to_owned(), message));
-                self.focus_tab(window, cx);
+            Opening::Editor => {
+                if focused {
+                    self.diff_column.close_full(&ws);
+                }
+                if self.over.full.take_if(|full| *full == ws).is_some() {
+                    self.report(format!("{ws}: {message}"));
+                }
+                self.diff_error = Some((ws, message));
+                if keyboard {
+                    self.focus_tab(window, cx);
+                }
             }
         }
     }
@@ -888,7 +928,7 @@ impl Shell {
         if editing || split_view::diff_chord_on_sides(self, window, cx) {
             return;
         }
-        self.flip_diff();
+        self.flip_diff(cx);
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
         } else {
@@ -1031,7 +1071,7 @@ impl Shell {
     }
 
     /// A failed load stays as the pane's message.
-    fn flip_diff(&mut self) {
+    fn flip_diff(&mut self, cx: &Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
@@ -1049,13 +1089,7 @@ impl Shell {
             .toggle(&workspace, self.diff_column.width());
         let after = self.placement(&workspace);
         if before != after && after == Placement::Full {
-            self.open_diff(&workspace);
-        }
-    }
-
-    fn open_diff(&mut self, workspace: &str) {
-        if let Err(message) = self.diffs.open(workspace) {
-            self.diff_error = Some((workspace.to_owned(), message));
+            self.start_open(workspace, Opening::Toggle, cx);
         }
     }
 
@@ -1100,21 +1134,18 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        if self.cover_with_diff(workspace) {
+        if self.cover_with_diff(workspace, cx) {
             window.focus(&self.focus, cx);
         }
     }
 
     /// False when the full diff did not open.
-    fn cover_with_diff(&mut self, workspace: String) -> bool {
+    fn cover_with_diff(&mut self, workspace: String, cx: &Context<'_, Self>) -> bool {
         if self.over.back.contains_key(&workspace) {
             return false;
         }
-        if self.placement(&workspace) == Placement::Hidden
-            && let Err(message) = self.diffs.open(&workspace)
-        {
-            self.report(format!("{workspace}: {message}"));
-            return false;
+        if self.placement(&workspace) == Placement::Hidden {
+            self.start_open(workspace.clone(), Opening::Cover, cx);
         }
         self.switch_error = None;
         self.diff_error = None;
@@ -1281,7 +1312,7 @@ impl Shell {
                 Effect::Scope(scope) => self.switch_scope(workspace, scope, cx),
                 Effect::Turn(at) => {
                     let loader = self.diffs.switch_loader(workspace, Scope::Turn, Some(at));
-                    self.start_switch(workspace.to_owned(), loader, None, cx);
+                    self.start_switch(workspace.to_owned(), loader, Then::default(), cx);
                 }
                 Effect::Follow => self.set_follow(workspace, cx),
                 Effect::FullDiff => full = true,
@@ -1322,31 +1353,29 @@ impl Shell {
 
     fn switch_scope(&mut self, workspace: &str, scope: Scope, cx: &Context<'_, Self>) {
         let loader = self.diffs.switch_loader(workspace, scope, None);
-        self.start_switch(workspace.to_owned(), loader, None, cx);
+        self.start_switch(workspace.to_owned(), loader, Then::default(), cx);
     }
 
     /// Reads off the UI thread and then shows it. A newer switch of the workspace drops this one.
-    fn start_switch(
-        &mut self,
-        ws: String,
-        loader: Loader,
-        file: Option<(String, String)>,
-        cx: &Context<'_, Self>,
-    ) {
+    fn start_switch(&mut self, ws: String, loader: Loader, then: Then, cx: &Context<'_, Self>) {
+        let then = Then {
+            opening: then
+                .opening
+                .or_else(|| self.over.switches.get(&ws)?.then.opening),
+            ..then
+        };
         if let Some(pane) = self.diffs.get(&ws) {
             pane.expect_scope(Some(loader.scope()));
         }
-        let (read, name, at) = (loader.clone(), ws.clone(), file.clone());
+        let (read, name) = (loader.clone(), ws.clone());
+        let window = self.window;
         let task = cx.spawn(async move |this, cx| {
             let read = load_task(Some(read), cx).await;
-            this.update(cx, |shell, cx| {
-                shell.switched(name, at.as_ref(), read, cx);
-            })
-            .unwrap_or_default();
+            land(window, &this, (name, read), cx);
         });
         let switch = Switch {
             loader,
-            file,
+            then,
             _task: task,
         };
         self.over.switches.insert(ws, switch);
@@ -1388,7 +1417,7 @@ impl Shell {
         let pending = self.drop_switch(&ws);
         let stale = self.diff_column.loading(&ws) || (left && pending.is_none());
         if let Some(switch) = pending {
-            self.start_switch(ws.clone(), switch.loader, switch.file, cx);
+            self.start_switch(ws.clone(), switch.loader, switch.then, cx);
         }
         if stale {
             self.reload_diff(ws, cx);
@@ -1749,24 +1778,37 @@ impl Shell {
             return;
         };
         let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
-        self.start_switch(ws.to_owned(), loader, file, cx);
+        let then = Then {
+            file,
+            ..Then::default()
+        };
+        self.start_switch(ws.to_owned(), loader, then, cx);
     }
 
     fn switched(
         &mut self,
         ws: String,
-        file: Option<&(String, String)>,
         read: Option<Result<Loaded, String>>,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.drop_switch(&ws);
+        let then = self
+            .drop_switch(&ws)
+            .map_or_else(Then::default, |switch| switch.then);
+        let opening = then.opening;
         let Some(read) = read.filter(|_| self.diffs.has(&ws)) else {
             return;
         };
-        let file = file.map(|(repo, path)| (repo.as_str(), path.as_str()));
-        match read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file)) {
-            Ok(()) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
-            Err(message) => self.switch_error = Some((ws, message)),
+        let file = then
+            .file
+            .as_ref()
+            .map(|(repo, path)| (repo.as_str(), path.as_str()));
+        let shown =
+            read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file, opening.is_some()));
+        match (shown, opening) {
+            (Ok(()), _) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
+            (Err(message), Some(from)) => self.open_failed(from, (ws, message), window, cx),
+            (Err(message), None) => self.switch_error = Some((ws, message)),
         }
         cx.notify();
     }
@@ -1787,9 +1829,9 @@ impl Shell {
             let beside = split_view::split_sides(self);
             match self.controller.workspaces().focused().map(str::to_owned) {
                 Some(focused) if beside.is_some_and(|sides| !sides.shows(Content::Diff)) => {
-                    self.cover_with_diff(focused);
+                    self.cover_with_diff(focused, cx);
                 }
-                Some(_) | None => self.flip_diff(),
+                Some(_) | None => self.flip_diff(cx),
             }
         }
         if self.diff_on_screen().as_deref() == Some(ws) {
@@ -1797,7 +1839,11 @@ impl Shell {
             self.diffs.ensure(ws);
             let loader = self.diffs.switch_loader(ws, Scope::Turn, Some(turn_at));
             let file = file.map(|(repo, path)| (repo.to_owned(), path.to_owned()));
-            self.start_switch(ws.to_owned(), loader, file, cx);
+            let then = Then {
+                file,
+                ..Then::default()
+            };
+            self.start_switch(ws.to_owned(), loader, then, cx);
         }
     }
 
@@ -8316,8 +8362,40 @@ struct DiffOver {
 
 struct Switch {
     loader: Loader,
-    file: Option<(String, String)>,
+    then: Then,
     _task: Task<()>,
+}
+
+/// What a switch does once its read lands.
+#[derive(Default)]
+struct Then {
+    file: Option<(String, String)>,
+    /// Set until the read that opens the pane lands, whichever switch carries it.
+    opening: Option<Opening>,
+}
+
+/// What opened the diff, which says what a failed read undoes.
+#[derive(Debug, Clone, Copy)]
+enum Opening {
+    Toggle,
+    Cover,
+    Editor,
+}
+
+/// Hands a finished read to the shell, which may move the keyboard.
+fn land(
+    window: AnyWindowHandle,
+    shell: &WeakEntity<Shell>,
+    (ws, read): (String, Option<Result<Loaded, String>>),
+    cx: &mut AsyncApp,
+) {
+    window
+        .update(cx, |_, window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.switched(ws, read, window, cx))
+                .unwrap_or_default();
+        })
+        .unwrap_or_default();
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -8948,6 +9026,84 @@ mod tests {
             (held, after, closes),
             ((true, false, true), (false, true, true), 1)
         );
+    }
+
+    #[gpui::test]
+    fn an_opening_diff_is_read_off_the_ui_thread_and_a_failed_read_is_undone(
+        cx: &mut TestAppContext,
+    ) {
+        let theme = Theme::darcula();
+        cx.update(|cx| kit::init(&theme, cx));
+        let dir = std::env::temp_dir().join(format!("obg-open-{}", std::process::id()));
+        let (_, _posted) = crate::test_obd::fake_obd(&dir, "{}", DIFF_REPLY);
+        let mut made = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let launch = Launch {
+                started: Instant::now(),
+                options: Options {
+                    exit_after_first_frame: false,
+                    report_first_frame: false,
+                    idle_seconds: None,
+                    visit_rounds: 0,
+                    watch_theme: false,
+                },
+                theme,
+                settings: Settings {
+                    sock: Some(dir.join("obd.sock")),
+                },
+                stub: None,
+                theme_changes: None,
+            };
+            let mut controller =
+                Controller::new(Workspaces::new(vec![work_card()]), Vec::new(), false);
+            controller.open_workspace("work");
+            let shell = cx.new(|cx| Shell::new(launch, controller, cx.focus_handle(), window, cx));
+            made = Some(shell.clone());
+            gpui_component::Root::new(shell, window, cx)
+        });
+        let shell = made.expect("a shell");
+        cx.run_until_parked();
+        let files = |shell: &mut Shell| {
+            shell
+                .diffs
+                .get("work")
+                .map(|pane| pane.state().files().len())
+        };
+        let open = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| {
+                    shell.diff_column.split.shows = Shows::Left;
+                    shell.open_full_diff(window, cx);
+                    // A new pane stays empty until the read lands.
+                    (shell.full_diff().is_some(), files(shell))
+                })
+            })
+        };
+
+        shell.update(cx, |shell, _| shell.diffs.retain(|_| false));
+        let asked = open(cx);
+        cx.run_until_parked();
+        let read = shell.update(cx, |shell, _| files(shell));
+        assert_eq!((asked, read), ((true, Some(0)), Some(1)));
+
+        shell.update(cx, |shell, _| {
+            shell.over.full = None;
+            shell.diffs = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+        });
+        let before = cx.update(|window, cx| window.focused(cx));
+        open(cx);
+        cx.run_until_parked();
+        let after = cx.update(|window, cx| window.focused(cx));
+        let covered = shell.update(cx, |shell, _| shell.full_diff().is_some());
+        let said = shell.update(cx, |shell, _| {
+            shell
+                .errors
+                .newest()
+                .any(|fault| fault.message == "work: No server: cannot load the diff")
+        });
+        let _removed = std::fs::remove_dir_all(&dir);
+        assert_eq!((covered, after == before), (false, true));
+        assert!(said);
     }
 
     #[gpui::test]
