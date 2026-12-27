@@ -54,7 +54,7 @@ Give each recommendation its evidence (counts, two or three quoted finding summa
 3. **Guard and rule changes**: a convention to state where the reviewers read it, an aggregate filter (`STYLE_PERSONAS`, the Copilot window) or a bot setting.
 4. **Duplicated coverage**: which of two sources to keep and why (cost, speed, uniqueness).
 
-Say what the data cannot support: a reviewer under 10 decided findings, a window with mostly open findings, one repo dominating. Propose nothing to change from fewer than 10 decided findings except to collect more.
+Say what the data cannot support: a reviewer under 10 decided findings, a window with mostly open findings, one repo dominating. Trim or retune no reviewer on fewer than 10 decided findings; collect more. Section 4 has its own threshold.
 
 ## 4. Prevent
 
@@ -62,8 +62,8 @@ The sections above ask which findings were wasted. This one asks how the real on
 
 Take every `actioned` and `deferred-followup` finding in the window, from all sources: the panel (`code-review` and the personas), CodeRabbit and Copilot. The list is large, so filter the file the tool saves with `jq` instead of printing it.
 
-1. **Cluster by mistake, not by reviewer.** Group on what the author got wrong ("a doc comment detached by an inserted item", "a failed read treated as empty"). Start from `category` and the folder of `file`, then read summaries and recommendations: bot findings carry no category, and one category holds unrelated mistakes. Count a finding once when two reviewers raised it.
-2. **Keep a cluster** with 3 or more findings from 2 or more branches. Rank by change-requested count, then total. List a single severe one (data loss, security) apart.
+1. **Cluster by mistake, not by reviewer.** Group on what the author got wrong ("a doc comment detached by an inserted item", "a failed read treated as empty"). Cluster within one `repo`, and mark coverage unchecked for a repo not checked out here. Start from `category` and the folder of `file`, then read summaries and recommendations: a bot's category is empty or only a badge, and one category holds unrelated mistakes. Count a finding once when two reviewers raised it.
+2. **Keep a cluster** with 3 or more findings from 2 or more PRs or workspaces (`ws`; bot findings have no `branch`). Rank by total, then change-requested count: an `unrated` severity is unknown, not low. List a single severe one (data loss, security) apart.
 3. **Check what already covers it** in CLAUDE.md/AGENTS.md, rule files, lint config, CI and the existing tests. A written rule that keeps being broken needs a stronger rung, or a `paths` scope that loads it where the mistake happens, not a second copy.
 4. **Pick the highest rung that fits**, for one change per cluster:
 
@@ -72,7 +72,7 @@ Take every `actioned` and `deferred-followup` finding in the window, from all so
 | 1 | Make it impossible: a type, a shared helper every caller goes through, generated code |
 | 2 | Fail a check: a compiler or lint setting, a repo guard test, a CI script, a test harness case |
 | 3 | Tell the author before writing: a scoped rule file or one CLAUDE.md line |
-| 4 | Ask earlier: a step in the plan or implement skill, such as listing failure paths before coding |
+| 4 | Ask earlier: a step in the `plan` or `loop-item` skill, such as listing failure paths before coding |
 | 5 | Leave it to review: judgement a rule cannot state. Say so |
 
 ```
