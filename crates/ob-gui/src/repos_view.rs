@@ -276,7 +276,12 @@ fn table_row(row: &Repo, now: u64, theme: &Theme, on_pick: &OnPick) -> impl Into
         .flex_wrap()
         .child(mark(row, theme))
         .child(cell(Token::InkBright, row.repo.clone()).typeset(text::LABEL_STRONG))
-        .children(history(row, theme))
+        .child(
+            div()
+                .flex_none()
+                .w(px(f32::from(size::HISTORY)))
+                .children(history(row, theme)),
+        )
         .child(cell(Token::Ink, summary(row)))
         .child(cell(Token::InkMuted, facts.commit.unwrap_or_default()))
         .child(cell(Token::Ink, facts.subject.unwrap_or_default()).flex_grow_1())
@@ -436,7 +441,7 @@ mod tests {
         let said = |pr, author: Option<&str>, on_top| {
             let mut row = api.clone();
             if let Some(main) = &mut row.main {
-                main.broke = Some(ob_proto::gui::MainBroke {
+                main.broke = Some(ob_proto::gui::BreakingMerge {
                     pr,
                     author: author.map(str::to_owned),
                     on_top,

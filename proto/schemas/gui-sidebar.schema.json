@@ -13,6 +13,35 @@
       ],
       "type": "string"
     },
+    "BreakingMerge": {
+      "description": "The merge a red default branch broke on.",
+      "properties": {
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "onTop": {
+          "description": "Merges since, not counting the one that broke it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "onTop"
+      ],
+      "type": "object"
+    },
     "ClaimJobs": {
       "properties": {
         "cut": {
@@ -254,35 +283,6 @@
       ],
       "type": "object"
     },
-    "MainBroke": {
-      "description": "The merge a red default branch broke on.",
-      "properties": {
-        "author": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "onTop": {
-          "description": "Merges since, not counting the one that broke it.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "pr": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "onTop"
-      ],
-      "type": "object"
-    },
     "MainCheck": {
       "description": "One check on a default branch's head; times are epoch ms.",
       "properties": {
@@ -358,7 +358,7 @@
         "broke": {
           "anyOf": [
             {
-              "$ref": "#/$defs/MainBroke"
+              "$ref": "#/$defs/BreakingMerge"
             },
             {
               "type": "null"

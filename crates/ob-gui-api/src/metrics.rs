@@ -77,6 +77,8 @@ values! {
     CHECK_ICON_LARGE = 24,
     CHECK_ICON_SMALL = 16,
     CHECK_ICON_SMALLEST = 14,
+    /// Sixteen result dots, so a table's columns line up.
+    HISTORY = 192,
     ROW = 28,
     /// Per tree level.
     TREE_INDENT = 18,

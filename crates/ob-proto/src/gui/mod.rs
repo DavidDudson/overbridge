@@ -998,13 +998,13 @@ pub struct MainCi {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<MainCheckResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub broke: Option<MainBroke>,
+    pub broke: Option<BreakingMerge>,
 }
 
 /// The merge a red default branch broke on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct MainBroke {
+pub struct BreakingMerge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

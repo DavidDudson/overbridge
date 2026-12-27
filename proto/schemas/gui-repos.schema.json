@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "MainBroke": {
+    "BreakingMerge": {
       "description": "The merge a red default branch broke on.",
       "properties": {
         "author": {
@@ -104,7 +104,7 @@
         "broke": {
           "anyOf": [
             {
-              "$ref": "#/$defs/MainBroke"
+              "$ref": "#/$defs/BreakingMerge"
             },
             {
               "type": "null"

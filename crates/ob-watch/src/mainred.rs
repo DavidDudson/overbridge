@@ -18,7 +18,7 @@ const BEFORE_OWNER: &str = r#":repository(owner:""#;
 const BEFORE_NAME: &str = r#"",name:""#;
 const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid url messageHeadline associatedPullRequests(first:1){nodes{number}} statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ...on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}} ...on StatusContext{context state createdAt targetUrl}}}}"#;
 /// The newest commits of the branch, the head first, with only what tells how each ended.
-const HISTORY: &str = " history(first:16){nodes{associatedPullRequests(first:1){nodes{number author{login}}} statusCheckRollup{state contexts(first:50){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}";
+const HISTORY: &str = " history(first:16){nodes{oid parents(first:1){nodes{oid}} associatedPullRequests(first:1){nodes{number author{login}}} statusCheckRollup{state contexts(first:50){totalCount nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}";
 const AFTER_HISTORY: &str = "}}}}";
 
 /// Why a reply could not be read.
@@ -121,7 +121,7 @@ pub struct MainCheck {
 /// The merge a red branch broke on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct MainBroke {
+pub struct BreakingMerge {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -154,7 +154,7 @@ pub struct MainRead {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub history: Vec<CheckResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub broke: Option<MainBroke>,
+    pub broke: Option<BreakingMerge>,
 }
 
 #[expect(
@@ -253,24 +253,67 @@ struct Past {
     author: Option<String>,
 }
 
+/// A pass only when the list shows one, a failure only when a check failed rather than was cancelled.
+fn result_of_commit(rollup: &Value) -> CheckResult {
+    let nodes = nodes_of(rollup);
+    let contexts = contexts_of(&nodes);
+    let status = status_of(
+        text(rollup, "state").as_deref(),
+        &failing_checks(&contexts),
+        rabbit_failed(&contexts),
+    );
+    let cut = rollup
+        .pointer("/contexts/totalCount")
+        .and_then(Value::as_u64)
+        .is_some_and(|total| total > u64::try_from(nodes.len()).unwrap_or(u64::MAX));
+    let cancelled = |node: &&Value| text(node, "conclusion").as_deref() == Some("CANCELLED");
+    let only_cancelled = nodes.iter().any(cancelled)
+        && !nodes
+            .iter()
+            .any(|node| !cancelled(node) && result_of(node) == CheckResult::Failed);
+    let all_skipped = !nodes.is_empty()
+        && nodes
+            .iter()
+            .all(|node| result_of(node) == CheckResult::Skipped);
+
+    match status {
+        MainStatus::Running => CheckResult::Running,
+        MainStatus::Failing if only_cancelled => CheckResult::Skipped,
+        MainStatus::Failing => CheckResult::Failed,
+        MainStatus::Passing
+            if all_skipped
+                || (cut
+                    && matches!(text(rollup, "state").as_deref(), Some("FAILURE" | "ERROR"))) =>
+        {
+            CheckResult::Skipped
+        }
+        MainStatus::Passing => CheckResult::Passed,
+    }
+}
+
+/// The head and each first parent after it, so a merged branch's own commits are left out.
+fn first_parents<'reply>(
+    commits: impl Iterator<Item = &'reply Value>,
+) -> impl Iterator<Item = &'reply Value> {
+    commits
+        .scan(None::<String>, |next, commit| {
+            let on_line = next.is_none() || text(commit, "oid") == *next;
+            if on_line {
+                *next = commit
+                    .pointer("/parents/nodes/0/oid")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            Some(on_line.then_some(commit))
+        })
+        .flatten()
+}
+
 fn past_of(commit: &Value) -> Past {
     let result = commit
         .get("statusCheckRollup")
         .filter(|rollup| rollup.is_object())
-        .map_or(CheckResult::Skipped, |rollup| {
-            let contexts = contexts_of(&nodes_of(rollup));
-            let status = status_of(
-                text(rollup, "state").as_deref(),
-                &failing_checks(&contexts),
-                rabbit_failed(&contexts),
-            );
-
-            match status {
-                MainStatus::Passing => CheckResult::Passed,
-                MainStatus::Failing => CheckResult::Failed,
-                MainStatus::Running => CheckResult::Running,
-            }
-        });
+        .map_or(CheckResult::Skipped, result_of_commit);
     let pr = commit.pointer("/associatedPullRequests/nodes/0");
 
     Past {
@@ -281,7 +324,7 @@ fn past_of(commit: &Value) -> Past {
 }
 
 /// The oldest failure since the last pass. None without a pass to bound it, so a longer break blames no merge.
-fn broke(history: &[Past]) -> Option<MainBroke> {
+fn broke(history: &[Past]) -> Option<BreakingMerge> {
     let passed = history
         .iter()
         .position(|past| past.result == CheckResult::Passed)?;
@@ -297,7 +340,7 @@ fn broke(history: &[Past]) -> Option<MainBroke> {
         .collect();
     let direct = above().filter(|past| past.pr.is_none()).count();
 
-    Some(MainBroke {
+    Some(BreakingMerge {
         pr: breaking.pr,
         author: breaking.author.clone(),
         on_top: u64::try_from(merged.len().saturating_add(direct)).unwrap_or(u64::MAX),
@@ -325,13 +368,12 @@ fn rollups(out: &str, slugs: &[String]) -> Result<Vec<Rollup>, MainRedError> {
                 .filter(|reference| reference.is_object())?;
             let nodes = nodes_of(rollup);
             let contexts = contexts_of(&nodes);
-            let history: Vec<Past> = target
+            let commits = target
                 .pointer("/history/nodes")
                 .and_then(Value::as_array)
                 .into_iter()
-                .flatten()
-                .map(past_of)
-                .collect();
+                .flatten();
+            let history: Vec<Past> = first_parents(commits).map(past_of).collect();
             Some(Rollup {
                 slug: slug.clone(),
                 branch,
@@ -565,8 +607,8 @@ mod tests {
         })
     }
 
-    fn broken(pr: u64, on_top: u64) -> MainBroke {
-        MainBroke {
+    fn broken(pr: u64, on_top: u64) -> BreakingMerge {
+        BreakingMerge {
             pr: Some(pr),
             author: Some("sam".to_owned()),
             on_top,
@@ -599,6 +641,55 @@ mod tests {
 
         let want = want.map(|(pr, on_top)| broken(pr, on_top));
         assert_eq!(got, Some((commits.len(), want)));
+    }
+
+    fn run_of(state: &str, total: u64, checks: &[(&str, &str)]) -> Value {
+        let nodes: Vec<Value> = checks
+            .iter()
+            .map(|(name, conclusion)| json!({"name": name, "status": "COMPLETED", "conclusion": conclusion}))
+            .collect();
+
+        json!({"statusCheckRollup": {"state": state, "contexts": {"totalCount": total, "nodes": nodes}}})
+    }
+
+    fn history_of(nodes: &[Value]) -> Vec<CheckResult> {
+        let reply = json!({"data": {"r0": {"defaultBranchRef": {"name": "main", "target": {
+            "statusCheckRollup": {"state": "SUCCESS"},
+            "history": {"nodes": nodes},
+        }}}}});
+
+        read_main_status(&slugs(&["o/a"]), |_| reply.to_string())
+            .and_then(|mut read| read.remove("o/a"))
+            .map_or_default(|read| read.history)
+    }
+
+    #[rstest]
+    #[case::cancelled_only(run_of("FAILURE", 1, &[("test", "CANCELLED")]), CheckResult::Skipped)]
+    #[case::cancelled_and_failed(run_of("FAILURE", 2, &[("test", "CANCELLED"), ("lint", "FAILURE")]), CheckResult::Failed)]
+    #[case::all_skipped(run_of("SUCCESS", 1, &[("test", "SKIPPED")]), CheckResult::Skipped)]
+    #[case::muted_bot(run_of("FAILURE", 2, &[("test", "SUCCESS"), ("CodeRabbit", "FAILURE")]), CheckResult::Passed)]
+    #[case::muted_bot_cut_list(run_of("FAILURE", 90, &[("test", "SUCCESS"), ("CodeRabbit", "FAILURE")]), CheckResult::Skipped)]
+    fn a_commit_is_dotted_by_what_its_checks_show(
+        #[case] commit: Value,
+        #[case] want: CheckResult,
+    ) {
+        assert_eq!(history_of(&[commit]), [want]);
+    }
+
+    #[test]
+    fn a_merged_branchs_own_commits_are_left_out_of_the_history() {
+        let at = |oid: &str, parent: &str, state: &str| {
+            json!({"oid": oid, "parents": {"nodes": [{"oid": parent}]},
+                "statusCheckRollup": {"state": state}})
+        };
+
+        let got = history_of(&[
+            at("merge", "base", "FAILURE"),
+            at("branch-tip", "base", "PENDING"),
+            at("base", "root", "SUCCESS"),
+        ]);
+
+        assert_eq!(got, [CheckResult::Failed, CheckResult::Passed]);
     }
 
     #[test]
