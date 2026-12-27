@@ -258,6 +258,9 @@ pub struct Check {
     #[serde(rename = "limitS")]
     pub limit_s: Option<f64>,
     pub nx: Option<Nx>,
+    pub reason: Option<Box<str>>,
+    #[serde(rename = "failedTests")]
+    pub failed_tests: Option<u32>,
 }
 
 /// A check answered from the pass or failure store.
