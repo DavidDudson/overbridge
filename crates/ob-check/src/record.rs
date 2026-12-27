@@ -282,9 +282,21 @@ pub struct Run<'a> {
     pub exit: i64,
     /// What held the run back while it queued.
     pub waits_ms: &'a WaitsMs,
+    /// The queue-order part of `waits_ms`, by what held the head ticket.
+    pub head_ms: &'a WaitsMs,
     /// How it ended.
     pub ended: Ended,
     pub usage: Option<Usage>,
+}
+
+/// `waits` under its record keys; none when nothing waited.
+fn keyed(waits: &WaitsMs) -> Option<BTreeMap<String, Number>> {
+    (!waits.is_empty()).then(|| {
+        waits
+            .iter()
+            .map(|(ch, ms)| (ch.as_str().to_owned(), Number::from(*ms)))
+            .collect()
+    })
 }
 
 /// The `check` record of `run`.
@@ -318,12 +330,8 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         group: Some(command_group(&me.command)),
         cls: classify_command(&me.command),
         queued_ms: Number::from(queued_ms),
-        waits_ms: (!waits.is_empty()).then(|| {
-            waits
-                .iter()
-                .map(|(ch, ms)| (ch.as_str().to_owned(), Number::from(*ms)))
-                .collect()
-        }),
+        waits_ms: keyed(&waits),
+        head_ms: keyed(run.head_ms),
         heavy: me.is_heavy().then_some(true),
         run_ms: Number::from(
             run.ended_ms
@@ -339,7 +347,7 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
     }
 }
 
-const RECORD_ORDER: [&str; 17] = [
+const RECORD_ORDER: [&str; 18] = [
     "kind",
     "at",
     "repo",
@@ -354,6 +362,7 @@ const RECORD_ORDER: [&str; 17] = [
     "limitS",
     "killed",
     "waitsMs",
+    "headMs",
     "heavy",
     "peakBytes",
     "cpuMs",

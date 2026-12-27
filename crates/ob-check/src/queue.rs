@@ -14,7 +14,8 @@ use ob_checkq::gate::{
 };
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
-    Ticket, blockers_of, comparator_for, file_name, read_overrides, read_tickets, split_queue,
+    QueueOverrides, Ticket, blockers_of, comparator_for, file_name, read_overrides, read_tickets,
+    split_queue,
 };
 
 /// How long the wait sleeps between two looks at the queue.
@@ -298,6 +299,21 @@ pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<W
     }
 }
 
+/// What holds the first unstarted ticket ahead; none while it is about to start.
+#[must_use]
+pub fn head_cause(
+    ahead: &[&Ticket],
+    live: &[Ticket],
+    settings: &gate::Settings,
+    machine: &Machine,
+    overrides: &QueueOverrides,
+) -> Option<WaitCause> {
+    let head = ahead.iter().find(|task| !task.is_running())?;
+
+    wait_cause_of(decide(head, live, settings, machine, overrides), &[], false)
+        .filter(|cause| *cause != WaitCause::Queue)
+}
+
 /// How long to sleep before the next look.
 #[must_use]
 pub fn nap_ms(gate: Gate, cpu_sampled: bool, ahead: &[&Ticket]) -> u64 {
@@ -316,7 +332,32 @@ pub fn nap_ms(gate: Gate, cpu_sampled: bool, ahead: &[&Ticket]) -> u64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Open {
     pub cause: WaitCause,
+    /// What held the head ticket of a `Queue` wait.
+    pub head: Option<WaitCause>,
     pub at_ms: i64,
+}
+
+/// Ms waited so far: by cause, and the `Queue` part again by what held the head.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Waited {
+    pub waits_ms: WaitsMs,
+    pub head_ms: WaitsMs,
+}
+
+impl Waited {
+    /// With the gap from `open` to `now_ms` added.
+    #[must_use]
+    pub fn charged(&self, open: Open, now_ms: i64) -> Self {
+        let gap = now_ms.saturating_sub(open.at_ms);
+        let add = |sum: &WaitsMs, cause| add_waits(sum, &WaitsMs::from([(cause, gap)]));
+
+        Self {
+            waits_ms: add(&self.waits_ms, open.cause),
+            head_ms: open
+                .head
+                .map_or_else(|| self.head_ms.clone(), |head| add(&self.head_ms, head)),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,7 +365,7 @@ pub struct WaitOutcome {
     /// False when the deadline passed first.
     pub started: bool,
     /// The wait split by cause: each poll's gap goes to the cause seen at its start.
-    pub waits_ms: WaitsMs,
+    pub waited: Waited,
 }
 
 /// What the wait needs to know about the queue and its limits.
@@ -468,12 +509,12 @@ pub fn wait_for_start(
     cfg: &WaitConfig<'_>,
     env: &Env<'_>,
     log: &mut dyn FnMut(&str),
-    on_wait: &mut dyn FnMut(&WaitsMs, Option<Open>),
+    on_wait: &mut dyn FnMut(&Waited, Option<Open>),
 ) -> WaitOutcome {
     let cores = env.host.cores();
     let mut read_cpu = cpu_meter(cores, || env.host.cpu_times(), MIN_CPU_WINDOW_MS);
     let mut announced: Option<(Gate, Vec<String>)> = None;
-    let mut waits_ms = WaitsMs::new();
+    let mut waited = Waited::default();
     let mut last: Option<Open> = None;
     // a poll shorter than the CPU window has no new reading, so the one before it stands
     let mut last_cpu = None;
@@ -504,21 +545,27 @@ pub fn wait_for_start(
         let gate = decide(me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
-            let gap = WaitsMs::from([(open.cause, now.saturating_sub(open.at_ms))]);
-            waits_ms = add_waits(&waits_ms, &gap);
-            on_wait(&waits_ms, None);
+            waited = waited.charged(open, now);
+            on_wait(&waited, None);
         }
 
         let Some(cause) = wait_cause_of(gate, &ahead, slot_full) else {
             return WaitOutcome {
                 started: true,
-                waits_ms,
+                waited,
             };
         };
 
-        let open = Open { cause, at_ms: now };
+        let head = (cause == WaitCause::Queue)
+            .then(|| head_cause(&ahead, &live, cfg.settings, &machine, &overrides))
+            .flatten();
+        let open = Open {
+            cause,
+            head,
+            at_ms: now,
+        };
         last = Some(open);
-        on_wait(&waits_ms, Some(open));
+        on_wait(&waited, Some(open));
 
         let Reason {
             running_now,
@@ -540,7 +587,7 @@ pub fn wait_for_start(
 
             return WaitOutcome {
                 started: false,
-                waits_ms,
+                waited,
             };
         }
 
@@ -792,7 +839,7 @@ mod tests {
             (
                 WaitOutcome {
                     started: true,
-                    waits_ms: WaitsMs::new()
+                    waited: Waited::default()
                 },
                 Vec::<String>::new(),
                 0
@@ -822,7 +869,7 @@ mod tests {
             (
                 WaitOutcome {
                     started: true,
-                    waits_ms: waits(&[(WaitCause::Queue, 400)])
+                    waited: queued(400, &[])
                 },
                 vec![
                     "overbridge check: waiting behind 1 in the queue. Nothing running yet"
@@ -845,7 +892,11 @@ mod tests {
         host.still_reads = Cell::new(2);
         let result = run(&query, &settings, &host, 60, Box::new(|_| ()));
         assert_eq!(
-            (result.outcome.started, result.outcome.waits_ms, result.now),
+            (
+                result.outcome.started,
+                result.outcome.waited.waits_ms,
+                result.now
+            ),
             (true, waits(&[(WaitCause::Cpu, 550)]), 550)
         );
     }
@@ -873,7 +924,7 @@ mod tests {
             }),
         );
         assert_eq!(
-            (result.outcome.waits_ms, result.now),
+            (result.outcome.waited.waits_ms, result.now),
             (waits(&[(WaitCause::Parallel, 400)]), 400)
         );
     }
@@ -913,7 +964,10 @@ mod tests {
             (
                 WaitOutcome {
                     started: false,
-                    waits_ms: waits(&[(WaitCause::Parallel, 3_000)])
+                    waited: Waited {
+                        waits_ms: waits(&[(WaitCause::Parallel, 3_000)]),
+                        head_ms: WaitsMs::new(),
+                    }
                 },
                 vec![
                     "overbridge check: waiting behind 1 in the queue (max-parallel 1). Running: other/app: build".to_owned(),
@@ -1001,6 +1055,39 @@ mod tests {
                 vec!["overbridge check: the holder from ghost died. Killing what it left running: sleep 30".to_owned()],
                 false
             )
+        );
+    }
+
+    fn queued(ms: i64, head: &[(WaitCause, i64)]) -> Waited {
+        Waited {
+            waits_ms: waits(&[(WaitCause::Queue, ms)]),
+            head_ms: waits(head),
+        }
+    }
+
+    #[test]
+    fn a_queue_wait_records_what_holds_the_head() {
+        let running = ticket(50, 400, Some(0));
+        let head = ticket(60, 500, None);
+        let query = queue(&[&running, &head]);
+        me_in(&query);
+        let gone = query.dir.join(file_name(&head));
+        let result = run(
+            &query,
+            &settings(Some(1)),
+            &host(0.0, &[]),
+            60,
+            Box::new(move |num| {
+                if num == 2 {
+                    drop(fs::remove_file(&gone));
+                    drop(fs::remove_file(gone.with_file_name(file_name(&running))));
+                }
+            }),
+        );
+
+        assert_eq!(
+            result.outcome.waited,
+            queued(400, &[(WaitCause::Parallel, 400)])
         );
     }
 

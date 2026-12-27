@@ -249,6 +249,8 @@ pub struct Check {
     pub queued_ms: f64,
     #[serde(rename = "waitsMs")]
     pub waits_ms: Option<Waits>,
+    #[serde(rename = "headMs")]
+    pub head_ms: Option<Box<Waits>>,
     pub heavy: Option<bool>,
     #[serde(rename = "runMs")]
     pub run_ms: f64,
@@ -337,10 +339,15 @@ impl Claude {
         .flatten()
         .for_each(&mut share);
         if let Some(rare) = &mut self.rare {
-            [&mut rare.fail, &mut rare.ntype, &mut rare.source, &mut rare.trigger]
-                .into_iter()
-                .flatten()
-                .for_each(&mut share);
+            [
+                &mut rare.fail,
+                &mut rare.ntype,
+                &mut rare.source,
+                &mut rare.trigger,
+            ]
+            .into_iter()
+            .flatten()
+            .for_each(&mut share);
         }
         self
     }
