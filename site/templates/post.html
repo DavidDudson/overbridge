@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} · {{ config.title }}{% endblock %}
+{% block desc %}{{ page.description }}{% endblock %}
+{% block nav_posts %} aria-current="page"{% endblock %}
+{% block content %}<article class="page entries"><h1>{{ page.title }}</h1>
+<p class="meta">{{ page.date }}</p><p>{{ page.description }}</p>
+{% if page.extra.demo %}{{<demo name={page.extra.demo} />}}{% else %}<img class="entry-hero" src="{{ get_url(path=page.extra.hero) }}" alt="{{ page.extra.hero_alt }}">{% endif %}
+{{ page.content | safe }}
+<p><a href="{{ get_url(path='@/' ~ page.extra.docs) }}">Read the docs</a></p>
+<p><a href="{{ get_url(path='posts/') }}">All posts</a></p></article>{% endblock %}
