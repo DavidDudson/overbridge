@@ -112,7 +112,7 @@ const STATS: Pairs = &[
     ("q", "quit"),
     ("t", "tree (procs)"),
     ("w", "window"),
-    ("b", "group by"),
+    ("b", "group by (sessions)"),
 ];
 const EXPLORE: Pairs = &[
     ("j/k", "move"),
