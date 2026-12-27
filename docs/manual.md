@@ -990,13 +990,27 @@ items with the same Jira priority, a higher class comes first. The list opens in
 sort it by another column (see Sorting Perf tables and the Work list). An item takes the highest class any of its repos'
 rules give it. It has no branch until it starts, so `branch` rules never match it.
 
-**CPU priority.** The class also sets how much CPU a workspace gets. Every 20 seconds the server sets the nice value of
-each workspace's processes from its class. A class with `nice` set uses that value. Otherwise the first class gets 1,
-the second 5, the third 9, and so on up to 19. tmux and sidebars stay at 0, getting CPU before any workspace. On macOS a class with
-`background: true` also puts its processes in Darwin background, which runs them on the efficiency cores and slows
-their disk I/O. The built-in `low` class does this. A process belongs to a workspace when it started with
-`OVERBRIDGE_NAME` set to that workspace: its Claude, the shells and checks Claude starts, and its apps. Any process
-one of those starts belongs to the workspace too.
+**CPU priority.** Every 20 seconds the server sets nice values so that, on a busy CPU, the machine is shared in this
+order:
+
+| Tier | Processes | Nice |
+| --- | --- | --- |
+| Everything else | whatever overbridge does not run, such as a browser | 0, never changed |
+| Interface | the GUI, tmux, the sidebars and other `overbridge` panes | 1 |
+| Daemon | the server and its terminal holders | 2 |
+| Orchestrator | an agent outside every workspace, and what it starts | 3 |
+| Workspace agents | each workspace's agent | by class: 4, 8, 12, ... |
+| Workspace subprocesses | everything else in the workspace: checks, builds, language servers, apps, MCP servers, hooks | the agent's + 2 |
+
+The class sets how much CPU a workspace gets. A class with `nice` set gives its agent that value. Otherwise the
+first class gets 4, the second 8, the third 12, and so on up to 19. A higher class's subprocesses come before a lower
+class's agent. On macOS a class with `background: true` also puts its processes in Darwin background, which runs them
+on the efficiency cores and slows their disk I/O. The built-in `low` class does this. A process belongs to a workspace
+when it started with `OVERBRIDGE_NAME` set to that workspace: its agent, the shells and checks the agent starts, and
+its apps. Any process one of those starts belongs to the workspace too.
+
+On Linux, nice only orders processes in the same CPU cgroup. A desktop session and the user service manager usually
+sit in separate ones, which then share the CPU by their cgroup weights.
 
 Only root can lower a nice value. When a workspace's class goes up, its running processes keep the old nice, and the
 sidebar card says `priority raised · restart to apply`. Darwin background is different: the pass takes it
@@ -1009,8 +1023,8 @@ On Linux each thread has its own nice value, so the pass renices every thread of
 
 ```yaml
 priority-classes:
-  - { name: feature, icon: "󰑣", nice: 1 }
-  - { name: tech-debt, icon: "󰃢", nice: 10, background: true }
+  - { name: feature, icon: "󰑣", nice: 4 }
+  - { name: tech-debt, icon: "󰃢", nice: 13, background: true }
 ```
 
 While an older overbridge's queued check waits or runs, every process sorts by queue time alone, as the

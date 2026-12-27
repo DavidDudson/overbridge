@@ -21,17 +21,17 @@
    "targets": [
     {
      "name": "high",
-     "nice": 1,
+     "nice": 4,
      "background": false
     },
     {
      "name": "normal",
-     "nice": 5,
+     "nice": 8,
      "background": false
     },
     {
      "name": "low",
-     "nice": 9,
+     "nice": 12,
      "background": true
     }
    ],
@@ -40,7 +40,7 @@
      "name": "high",
      "target": {
       "name": "high",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     },
@@ -48,7 +48,7 @@
      "name": "normal",
      "target": {
       "name": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -56,7 +56,7 @@
      "name": "low",
      "target": {
       "name": "low",
-      "nice": 9,
+      "nice": 12,
       "background": true
      }
     },
@@ -64,7 +64,7 @@
      "name": "nope",
      "target": {
       "name": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -72,7 +72,7 @@
      "name": "",
      "target": {
       "name": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -80,7 +80,7 @@
      "name": "c",
      "target": {
       "name": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -88,7 +88,7 @@
      "name": "y",
      "target": {
       "name": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     }
@@ -126,7 +126,7 @@
     },
     {
      "name": "c",
-     "nice": 9,
+     "nice": 12,
      "background": false
     }
    ],
@@ -175,7 +175,7 @@
      "name": "c",
      "target": {
       "name": "c",
-      "nice": 9,
+      "nice": 12,
       "background": false
      }
     },
@@ -231,27 +231,27 @@
    "targets": [
     {
      "name": "c0",
-     "nice": 1,
+     "nice": 4,
      "background": false
     },
     {
      "name": "c1",
-     "nice": 5,
+     "nice": 8,
      "background": false
     },
     {
      "name": "c2",
-     "nice": 9,
+     "nice": 12,
      "background": false
     },
     {
      "name": "c3",
-     "nice": 13,
+     "nice": 16,
      "background": false
     },
     {
      "name": "c4",
-     "nice": 17,
+     "nice": 19,
      "background": false
     },
     {
@@ -270,7 +270,7 @@
      "name": "high",
      "target": {
       "name": "c4",
-      "nice": 17,
+      "nice": 19,
       "background": false
      }
     },
@@ -278,7 +278,7 @@
      "name": "normal",
      "target": {
       "name": "c4",
-      "nice": 17,
+      "nice": 19,
       "background": false
      }
     },
@@ -286,7 +286,7 @@
      "name": "low",
      "target": {
       "name": "c4",
-      "nice": 17,
+      "nice": 19,
       "background": false
      }
     },
@@ -294,7 +294,7 @@
      "name": "nope",
      "target": {
       "name": "c4",
-      "nice": 17,
+      "nice": 19,
       "background": false
      }
     },
@@ -302,7 +302,7 @@
      "name": "",
      "target": {
       "name": "c4",
-      "nice": 17,
+      "nice": 19,
       "background": false
      }
     },
@@ -310,7 +310,7 @@
      "name": "c",
      "target": {
       "name": "c4",
-      "nice": 17,
+      "nice": 19,
       "background": false
      }
     },
@@ -318,7 +318,7 @@
      "name": "y",
      "target": {
       "name": "c4",
-      "nice": 17,
+      "nice": 19,
       "background": false
      }
     }
@@ -333,7 +333,7 @@
      "name": "high",
      "target": {
       "name": "high",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     },
@@ -341,7 +341,7 @@
      "name": "normal",
      "target": {
       "name": "normal",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     },
@@ -349,7 +349,7 @@
      "name": "low",
      "target": {
       "name": "low",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     },
@@ -357,7 +357,7 @@
      "name": "nope",
      "target": {
       "name": "nope",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     },
@@ -365,7 +365,7 @@
      "name": "",
      "target": {
       "name": "",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     },
@@ -373,7 +373,7 @@
      "name": "c",
      "target": {
       "name": "c",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     },
@@ -381,7 +381,7 @@
      "name": "y",
      "target": {
       "name": "y",
-      "nice": 1,
+      "nice": 4,
       "background": false
      }
     }
@@ -403,12 +403,12 @@
    "targets": [
     {
      "name": "x",
-     "nice": 1,
+     "nice": 4,
      "background": false
     },
     {
      "name": "y",
-     "nice": 5,
+     "nice": 8,
      "background": false
     }
    ],
@@ -417,7 +417,7 @@
      "name": "high",
      "target": {
       "name": "y",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -425,7 +425,7 @@
      "name": "normal",
      "target": {
       "name": "y",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -433,7 +433,7 @@
      "name": "low",
      "target": {
       "name": "y",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -441,7 +441,7 @@
      "name": "nope",
      "target": {
       "name": "y",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -449,7 +449,7 @@
      "name": "",
      "target": {
       "name": "y",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -457,7 +457,7 @@
      "name": "c",
      "target": {
       "name": "y",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     },
@@ -465,7 +465,7 @@
      "name": "y",
      "target": {
       "name": "y",
-      "nice": 5,
+      "nice": 8,
       "background": false
      }
     }
@@ -742,7 +742,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -856,15 +856,15 @@
     "workspaces": {
      "a": {
       "class": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false,
       "procs": 7,
-      "stuck": 1,
+      "stuck": 0,
       "backgroundPids": []
      },
      "b": {
       "class": "low",
-      "nice": 9,
+      "nice": 12,
       "background": false,
       "procs": 2,
       "stuck": 0,
@@ -875,9 +875,20 @@
    "commands": [
     [
      "renice",
-     "5",
+     "1",
      "-p",
+     "2"
+    ],
+    [
+     "renice",
+     "8",
+     "-p",
+     "10"
+    ],
+    [
+     "renice",
      "10",
+     "-p",
      "11",
      "12",
      "30",
@@ -886,9 +897,14 @@
     ],
     [
      "renice",
-     "9",
+     "12",
      "-p",
-     "20",
+     "20"
+    ],
+    [
+     "renice",
+     "14",
+     "-p",
      "21"
     ]
    ],
@@ -898,15 +914,15 @@
      "workspaces": {
       "a": {
        "class": "normal",
-       "nice": 5,
+       "nice": 8,
        "background": false,
        "procs": 7,
-       "stuck": 1,
+       "stuck": 0,
        "backgroundPids": []
       },
       "b": {
        "class": "low",
-       "nice": 9,
+       "nice": 12,
        "background": false,
        "procs": 2,
        "stuck": 0,
@@ -972,7 +988,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -1086,7 +1102,7 @@
     "workspaces": {
      "a": {
       "class": "high",
-      "nice": 1,
+      "nice": 4,
       "background": false,
       "procs": 7,
       "stuck": 1,
@@ -1094,7 +1110,7 @@
      },
      "b": {
       "class": "low",
-      "nice": 9,
+      "nice": 12,
       "background": true,
       "procs": 2,
       "stuck": 0,
@@ -1110,17 +1126,34 @@
      "renice",
      "1",
      "-p",
-     "10",
+     "2"
+    ],
+    [
+     "renice",
+     "4",
+     "-p",
+     "10"
+    ],
+    [
+     "renice",
+     "6",
+     "-p",
      "11",
+     "12",
      "30",
      "50",
      "51"
     ],
     [
      "renice",
-     "9",
+     "12",
      "-p",
-     "20",
+     "20"
+    ],
+    [
+     "renice",
+     "14",
+     "-p",
      "21"
     ],
     [
@@ -1142,7 +1175,7 @@
      "workspaces": {
       "a": {
        "class": "high",
-       "nice": 1,
+       "nice": 4,
        "background": false,
        "procs": 7,
        "stuck": 1,
@@ -1150,7 +1183,7 @@
       },
       "b": {
        "class": "low",
-       "nice": 9,
+       "nice": 12,
        "background": true,
        "procs": 2,
        "stuck": 0,
@@ -1219,7 +1252,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -1341,7 +1374,7 @@
     "workspaces": {
      "a": {
       "class": "low",
-      "nice": 9,
+      "nice": 12,
       "background": true,
       "procs": 7,
       "stuck": 0,
@@ -1360,11 +1393,23 @@
    "commands": [
     [
      "renice",
-     "9",
+     "1",
      "-p",
-     "10",
+     "2"
+    ],
+    [
+     "renice",
+     "12",
+     "-p",
+     "10"
+    ],
+    [
+     "renice",
+     "14",
+     "-p",
      "11",
      "12",
+     "13",
      "30",
      "50",
      "51"
@@ -1406,7 +1451,7 @@
      "workspaces": {
       "a": {
        "class": "low",
-       "nice": 9,
+       "nice": 12,
        "background": true,
        "procs": 7,
        "stuck": 0,
@@ -1480,7 +1525,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -1604,10 +1649,10 @@
     "workspaces": {
      "a": {
       "class": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false,
       "procs": 7,
-      "stuck": 1,
+      "stuck": 0,
       "backgroundPids": []
      }
     }
@@ -1615,9 +1660,20 @@
    "commands": [
     [
      "renice",
-     "5",
+     "1",
      "-p",
+     "2"
+    ],
+    [
+     "renice",
+     "8",
+     "-p",
+     "10"
+    ],
+    [
+     "renice",
      "10",
+     "-p",
      "11",
      "12",
      "30",
@@ -1649,10 +1705,10 @@
      "workspaces": {
       "a": {
        "class": "normal",
-       "nice": 5,
+       "nice": 8,
        "background": false,
        "procs": 7,
-       "stuck": 1,
+       "stuck": 0,
        "backgroundPids": []
       }
      }
@@ -1715,7 +1771,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -1846,10 +1902,10 @@
     "workspaces": {
      "a": {
       "class": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false,
       "procs": 7,
-      "stuck": 1,
+      "stuck": 0,
       "backgroundPids": []
      }
     }
@@ -1857,9 +1913,20 @@
    "commands": [
     [
      "renice",
-     "5",
+     "1",
      "-p",
+     "2"
+    ],
+    [
+     "renice",
+     "8",
+     "-p",
+     "10"
+    ],
+    [
+     "renice",
      "10",
+     "-p",
      "11",
      "12",
      "30",
@@ -1885,10 +1952,10 @@
      "workspaces": {
       "a": {
        "class": "normal",
-       "nice": 5,
+       "nice": 8,
        "background": false,
        "procs": 7,
-       "stuck": 1,
+       "stuck": 0,
        "backgroundPids": []
       }
      }
@@ -1951,7 +2018,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -2076,7 +2143,7 @@
     "workspaces": {
      "a": {
       "class": "low",
-      "nice": 9,
+      "nice": 12,
       "background": false,
       "procs": 7,
       "stuck": 0,
@@ -2084,7 +2151,7 @@
      },
      "b": {
       "class": "low",
-      "nice": 9,
+      "nice": 12,
       "background": false,
       "procs": 2,
       "stuck": 0,
@@ -2095,15 +2162,27 @@
    "commands": [
     [
      "renice",
-     "9",
+     "1",
+     "-p",
+     "2"
+    ],
+    [
+     "renice",
+     "12",
      "-p",
      "10",
+     "20"
+    ],
+    [
+     "renice",
+     "14",
+     "-p",
      "11",
      "12",
+     "13",
      "30",
      "50",
      "51",
-     "20",
      "21"
     ]
    ],
@@ -2113,7 +2192,7 @@
      "workspaces": {
       "a": {
        "class": "low",
-       "nice": 9,
+       "nice": 12,
        "background": false,
        "procs": 7,
        "stuck": 0,
@@ -2121,7 +2200,7 @@
       },
       "b": {
        "class": "low",
-       "nice": 9,
+       "nice": 12,
        "background": false,
        "procs": 2,
        "stuck": 0,
@@ -2179,7 +2258,7 @@
       "ppid": 11,
       "comm": "vite",
       "state": "S",
-      "nice": 5,
+      "nice": 8,
       "env": "a"
      },
      {
@@ -2187,7 +2266,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -2301,7 +2380,7 @@
     "workspaces": {
      "a": {
       "class": "high",
-      "nice": 1,
+      "nice": 4,
       "background": false,
       "procs": 7,
       "stuck": 2,
@@ -2309,7 +2388,7 @@
      },
      "b": {
       "class": "normal",
-      "nice": 5,
+      "nice": 8,
       "background": false,
       "procs": 2,
       "stuck": 0,
@@ -2322,7 +2401,18 @@
      "renice",
      "1",
      "-p",
-     "10",
+     "2"
+    ],
+    [
+     "renice",
+     "4",
+     "-p",
+     "10"
+    ],
+    [
+     "renice",
+     "6",
+     "-p",
      "11",
      "30",
      "50",
@@ -2330,9 +2420,15 @@
     ],
     [
      "renice",
-     "5",
+     "8",
      "-p",
      "20"
+    ],
+    [
+     "renice",
+     "10",
+     "-p",
+     "21"
     ]
    ],
    "written": [
@@ -2341,7 +2437,7 @@
      "workspaces": {
       "a": {
        "class": "high",
-       "nice": 1,
+       "nice": 4,
        "background": false,
        "procs": 7,
        "stuck": 2,
@@ -2349,7 +2445,7 @@
       },
       "b": {
        "class": "normal",
-       "nice": 5,
+       "nice": 8,
        "background": false,
        "procs": 2,
        "stuck": 0,
@@ -2415,7 +2511,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -2527,7 +2623,7 @@
     "workspaces": {
      "a": {
       "class": "low",
-      "nice": 9,
+      "nice": 12,
       "background": false,
       "procs": 5,
       "stuck": 0,
@@ -2538,11 +2634,23 @@
    "commands": [
     [
      "renice",
-     "9",
+     "1",
      "-p",
-     "10",
+     "2"
+    ],
+    [
+     "renice",
+     "12",
+     "-p",
+     "10"
+    ],
+    [
+     "renice",
+     "14",
+     "-p",
      "11",
      "12",
+     "13",
      "30"
     ]
    ],
@@ -2552,7 +2660,7 @@
      "workspaces": {
       "a": {
        "class": "low",
-       "nice": 9,
+       "nice": 12,
        "background": false,
        "procs": 5,
        "stuck": 0,
@@ -2618,7 +2726,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -2722,7 +2830,14 @@
     "at": 1700000000000,
     "workspaces": {}
    },
-   "commands": [],
+   "commands": [
+    [
+     "renice",
+     "1",
+     "-p",
+     "2"
+    ]
+   ],
    "written": [
     {
      "at": 1700000000000,
@@ -2820,7 +2935,7 @@
       "ppid": 11,
       "comm": "worker",
       "state": "S",
-      "nice": 9,
+      "nice": 10,
       "env": "a"
      },
      {
@@ -2970,6 +3085,204 @@
     {
      "at": 1700000000000,
      "workspaces": {}
+    }
+   ]
+  },
+  {
+   "name": "tiers: interface, daemon, orchestrator, agents, then their subprocesses",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "systemd",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux: server",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "ob",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "obd",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 102,
+      "ppid": 101,
+      "comm": "obd",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 103,
+      "ppid": 102,
+      "comm": ".claude-wrapped",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 104,
+      "ppid": 103,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 105,
+      "ppid": 2,
+      "comm": "ob",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 106,
+      "ppid": 1,
+      "comm": ".ob-gui-wrapped",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 107,
+      "ppid": 2,
+      "comm": "hx",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 108,
+      "ppid": 1,
+      "comm": "vivaldi-bin",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 110,
+      "ppid": 102,
+      "comm": "zsh",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 111,
+      "ppid": 110,
+      "comm": ".claude-wrapped",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 112,
+      "ppid": 111,
+      "comm": "cargo",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "normal"
+     ]
+    ],
+    "extra": [
+     101
+    ],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "normal",
+      "nice": 8,
+      "background": false,
+      "procs": 3,
+      "stuck": 0,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "1",
+     "-p",
+     "2",
+     "105",
+     "106"
+    ],
+    [
+     "renice",
+     "2",
+     "-p",
+     "100",
+     "101",
+     "102"
+    ],
+    [
+     "renice",
+     "3",
+     "-p",
+     "103",
+     "104"
+    ],
+    [
+     "renice",
+     "8",
+     "-p",
+     "110",
+     "111"
+    ],
+    [
+     "renice",
+     "10",
+     "-p",
+     "112"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "normal",
+       "nice": 8,
+       "background": false,
+       "procs": 3,
+       "stuck": 0,
+       "backgroundPids": []
+      }
+     }
     }
    ]
   }

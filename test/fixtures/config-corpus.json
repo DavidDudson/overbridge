@@ -9831,7 +9831,7 @@
     "kind": "root",
     "yaml": "priority-classes:\n  - { name: a, icon: x, nice: 40, default: 1, background: 1 }\n  - { name: a, icon: y, default: true }\n  - { name: b, icon: z, default: true }\n  - x\n  - { icon: q }\n",
     "expect": {
-      "err": "config.yml:\n  priority-classes[0].default: expected true or false\n  priority-classes[0].background: expected true or false\n  priority-classes[0].nice: expected a whole number from 1 to 19 (0 belongs to the multiplexer and the sidebars), got 40\n  priority-classes[3]: expected a mapping with name and icon\n  priority-classes[4].name: required\n  priority-classes: \"a\" is listed twice\n  priority-classes: only one class can be the default"
+      "err": "config.yml:\n  priority-classes[0].default: expected true or false\n  priority-classes[0].background: expected true or false\n  priority-classes[0].nice: expected a whole number from 1 to 19 (0 belongs to processes overbridge does not run), got 40\n  priority-classes[3]: expected a mapping with name and icon\n  priority-classes[4].name: required\n  priority-classes: \"a\" is listed twice\n  priority-classes: only one class can be the default"
     }
   },
   {
