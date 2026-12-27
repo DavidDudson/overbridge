@@ -50,8 +50,16 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: extractions/setup-just@v4
       - run: just lint
+      - name: A breaking change has a user-facing entry
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: git diff --name-only --diff-filter=A HEAD^1 HEAD -- 'changelog/*.md' | bash .github/scripts/breaking-entry.sh
 
   docs-site:
     name: docs / site
