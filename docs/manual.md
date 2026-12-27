@@ -546,7 +546,7 @@ overbridge migrate [--dry-run]   # apply what is pending; --dry-run lists it
 
 It then updates Claude's plugin marketplace, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions. `migrate` runs each step once (recorded in `<meta>/migrations.json`); a failed one changes nothing, and under Claude only `--dry-run` runs.
 
-After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpacked archive), the first command you run, `overbridge serve` included, applies what is pending and reports it on stderr. Agent hooks, `guard` and commands run under an agent never do. A migration that fails changes nothing, is reported, and is tried again by the next command.
+After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpacked archive), the first command you run in a terminal, `overbridge serve` included, applies what is pending and reports it on stderr. Agent hooks, `guard`, commands run under an agent and runs with no terminal never do. A migration with a step for you stays pending, with a note to run `overbridge migrate`. A migration that fails changes nothing, is reported, and is tried again.
 
 ### Nix
 

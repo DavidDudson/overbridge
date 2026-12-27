@@ -1469,7 +1469,8 @@ fn migrate_pending() {
         },
         ob_migrate::MIGRATIONS,
         ob_proc::next_major(),
-        ob_proc::under_agent,
+        // a daemon's or a hook's child has no terminal, and may be acting for an agent
+        || !std::io::stderr().is_terminal() || ob_proc::under_agent(),
         &ob_migrate::Io {
             out: &say,
             err: &say,

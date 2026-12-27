@@ -101,13 +101,14 @@ pub fn run(
 
 /// What an ordinary command runs first, so an upgrade no command announced (`nix flake update`) still migrates.
 ///
-/// Says nothing when nothing is pending, and leaves it to a person's command under an agent; `under_agent` is only asked
-/// when something is pending, as it can read every process. A failure is rolled back, reported and tried again next time.
+/// Says nothing when nothing is pending. `unattended` (no person reads this run, or an agent made it) is only asked when
+/// something is, as it can read every process. A migration with a manual step waits for `migrate`, so the step is not
+/// recorded as done before anyone saw it. A failure is rolled back, reported and tried again next time.
 pub fn auto(
     paths: &Paths,
     migrations: &[Migration],
     next_major: bool,
-    under_agent: impl FnOnce() -> bool,
+    unattended: impl FnOnce() -> bool,
     io: &Io<'_>,
 ) {
     let done = MetaDir::open(&paths.root)
@@ -118,12 +119,12 @@ pub fn auto(
             if pending(migrations, next_major, &read(&file)?)
                 .next()
                 .is_none()
-                || under_agent()
+                || unattended()
             {
                 return Ok(());
             }
 
-            apply_pending(paths, migrations, next_major, &meta, io)
+            apply_pending(paths, migrations, next_major, Manual::Wait, io)
         });
 
     if let Err(fail) = done {
@@ -169,16 +170,25 @@ fn migrate(
         return Err(MigrateError::AgentRefused);
     }
 
-    apply_pending(paths, migrations, gates.next_major, &meta, io)
+    apply_pending(paths, migrations, gates.next_major, Manual::Print, io)
+}
+
+/// What to do with a migration that has a manual step.
+#[derive(Debug, Clone, Copy)]
+enum Manual {
+    Print,
+    /// Leave it, and everything after it, pending.
+    Wait,
 }
 
 fn apply_pending(
     paths: &Paths,
     migrations: &[Migration],
     next_major: bool,
-    meta: &MetaDir,
+    by_hand: Manual,
     io: &Io<'_>,
 ) -> Result<(), MigrateError> {
+    let meta = MetaDir::open(&paths.root)?;
     let file = meta.as_ref().join("migrations.json");
     let _lock = StateLock::acquire(&meta.state_lock(), LockPolicy::default(), &SystemPace)?;
     // Read again under the lock: another run may have applied some.
@@ -187,9 +197,19 @@ fn apply_pending(
         applied: found.applied.clone(),
     };
 
-    pending(migrations, next_major, &found).try_for_each(|one| {
+    for one in pending(migrations, next_major, &found) {
         let changes = (one.plan)(paths).map_err(|why| why.during(one))?;
+        let waits = changes
+            .iter()
+            .any(|change| matches!(change, Change::Manual { .. }));
 
+        if waits && matches!(by_hand, Manual::Wait) {
+            (io.out)(&format!(
+                "overbridge: migration {} has steps for you: run 'overbridge migrate'",
+                one.id
+            ));
+            break;
+        }
         record.applied.push(one.id.to_owned());
         apply::apply(&changes, || Ok(ob_fs::write_json(&file, &record)?))
             .map_err(|why| why.during(one))?;
@@ -199,9 +219,9 @@ fn apply_pending(
                 (io.out)(&manual(one, step));
             }
         }
+    }
 
-        Ok(())
-    })
+    Ok(())
 }
 
 fn preview(paths: &Paths, one: &Migration, io: &Io<'_>) -> Result<(), MigrateError> {

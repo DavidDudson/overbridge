@@ -347,6 +347,21 @@ fn an_automatic_failure_is_reported_and_retried() {
 }
 
 #[test]
+fn the_automatic_run_leaves_a_manual_step_for_migrate() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = [row("a", by_hand), row("b", first)];
+
+    let (said, _) = automatic(dir.path(), &list, false);
+
+    assert_eq!(
+        said,
+        "overbridge: migration a has steps for you: run 'overbridge migrate'\n"
+    );
+    assert_eq!(read(dir.path(), ".overbridge/migrations.json"), None);
+    assert_eq!(read(dir.path(), "log"), None);
+}
+
+#[test]
 fn concurrent_starts_apply_a_migration_once() {
     let dir = tempfile::tempdir().unwrap();
     let start = Barrier::new(4);
