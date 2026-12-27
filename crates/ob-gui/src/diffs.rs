@@ -120,6 +120,10 @@ fn no_daemon() -> String {
 }
 
 impl Loader {
+    pub(crate) const fn scope(&self) -> Scope {
+        self.scope
+    }
+
     /// Each file comes with the folder its path is relative to.
     pub(crate) fn load(&self) -> Result<Loaded, String> {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
@@ -452,6 +456,15 @@ impl Diffs {
         self.patching.remove(workspace);
         let reread = patched.read.map(|loaded| self.reread(workspace, loaded));
         patched.posted.and(reread)
+    }
+
+    /// Whether the pane left the scope that patch's read was for.
+    pub(crate) fn left_scope(&self, workspace: &str, patched: &Patched) -> bool {
+        let pinned = self.panes.get(workspace).and_then(DiffPane::pinned);
+        patched
+            .read
+            .as_ref()
+            .is_ok_and(|loaded| (loaded.scope, loaded.at) != (self.scope(workspace), pinned))
     }
 
     /// Dropped when the pane is gone or has left the scope the read was for.

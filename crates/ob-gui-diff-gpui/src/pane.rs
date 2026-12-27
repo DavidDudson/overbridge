@@ -247,6 +247,7 @@ pub struct DiffPane {
     follow: bool,
     trail: Trail,
     scope: Scope,
+    asked: Option<Scope>,
     refused: Option<&'static str>,
     turn: Option<TurnSpan>,
     note: Option<String>,
@@ -284,6 +285,7 @@ impl DiffPane {
             follow: false,
             trail: Trail::default(),
             scope: Scope::Branch,
+            asked: None,
             refused: None,
             turn: None,
             note: None,
@@ -529,7 +531,7 @@ impl DiffPane {
     fn asked_of_shell(&self, command: Command) -> Option<Effect> {
         let turn = self.turn.as_ref().filter(|_| self.scope == Scope::Turn);
         if command == Command::SwitchScope {
-            Some(Effect::Scope(next_scope(self.scope)))
+            Some(Effect::Scope(next_scope(self.asked.unwrap_or(self.scope))))
         } else if command == Command::OlderTurn {
             turn.and_then(|turn| turn.older).map(Effect::Turn)
         } else if command == Command::NewerTurn {
@@ -934,6 +936,11 @@ impl DiffPane {
             ob_gui_diff::Move::Down(by)
         };
         self.state.scroll(step, self.rows);
+    }
+
+    /// The scope asked for and not yet shown, which the next switch steps from.
+    pub const fn expect_scope(&mut self, scope: Option<Scope>) {
+        self.asked = scope;
     }
 
     /// Oldest first.
@@ -2121,6 +2128,15 @@ Binary files a/i.png and b/i.png differ
                 Some(2)
             )
         );
+    }
+
+    #[test]
+    fn a_scope_switch_steps_on_from_one_still_being_read() {
+        let mut pane = DiffPane::new(Vec::new(), Theme::darcula(), DiffConfig::default());
+        pane.expect_scope(Some(Scope::Uncommitted));
+        key(&mut pane, "t");
+
+        assert_eq!(pane.take_effects(), vec![Effect::Scope(Scope::Turn)]);
     }
 
     fn key(pane: &mut DiffPane, name: &str) -> KeyOutcome {

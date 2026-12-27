@@ -1272,6 +1272,9 @@ impl Shell {
         file: Option<(String, String)>,
         cx: &Context<'_, Self>,
     ) {
+        if let Some(pane) = self.diffs.get(&ws) {
+            pane.expect_scope(Some(loader.scope()));
+        }
         let (read, name, at) = (loader.clone(), ws.clone(), file.clone());
         let task = cx.spawn(async move |this, cx| {
             let read = load_task(Some(read), cx).await;
@@ -1299,10 +1302,7 @@ impl Shell {
         self.diff_error = None;
         let job = match self.diffs.prepare_patch(workspace, action, patch) {
             Ok(job) => job,
-            Err(message) => {
-                self.diff_error = Some((workspace.to_owned(), message));
-                return;
-            }
+            Err(message) => return self.report(format!("{workspace}: {message}")),
         };
         let ws = workspace.to_owned();
         // Detached: dropping the task could cancel the post.
@@ -1317,20 +1317,29 @@ impl Shell {
         .detach();
     }
 
-    /// A read in flight may predate the patch, so it is asked for again.
+    /// A refusal is reported, so no later read clears it. A read in flight may predate the patch, so it is asked for
+    /// again.
     fn patch_done(&mut self, ws: String, patched: Patched, cx: &mut Context<'_, Self>) {
-        self.diff_error = self
-            .diffs
-            .patched(&ws, patched)
-            .err()
-            .map(|message| (ws.clone(), message));
-        if let Some(switch) = self.over.switches.remove(&ws) {
+        let left = self.diffs.left_scope(&ws, &patched);
+        if let Err(message) = self.diffs.patched(&ws, patched) {
+            self.report(format!("{ws}: {message}"));
+        }
+        let pending = self.drop_switch(&ws);
+        let stale = self.diff_column.loading(&ws) || (left && pending.is_none());
+        if let Some(switch) = pending {
             self.start_switch(ws.clone(), switch.loader, switch.file, cx);
         }
-        if self.diff_column.loading(&ws) {
+        if stale {
             self.reload_diff(ws, cx);
         }
         cx.notify();
+    }
+
+    fn drop_switch(&mut self, ws: &str) -> Option<Switch> {
+        if let Some(pane) = self.diffs.get(ws) {
+            pane.expect_scope(None);
+        }
+        self.over.switches.remove(ws)
     }
 
     /// Redraws only on a change.
@@ -1661,7 +1670,7 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
-        self.over.switches.remove(ws);
+        self.drop_switch(ws);
         if self.overlay.is_panel() || self.diff_on_screen().as_deref() != Some(ws) {
             return;
         }
@@ -1685,15 +1694,15 @@ impl Shell {
         read: Option<Result<Loaded, String>>,
         cx: &mut Context<'_, Self>,
     ) {
-        self.over.switches.remove(&ws);
-        let Some(read) = read else {
+        self.drop_switch(&ws);
+        let Some(read) = read.filter(|_| self.diffs.has(&ws)) else {
             return;
         };
         let file = file.map(|(repo, path)| (repo.as_str(), path.as_str()));
-        self.switch_error = read
-            .and_then(|loaded| self.diffs.show_read(&ws, loaded, file))
-            .err()
-            .map(|message| (ws, message));
+        match read.and_then(|loaded| self.diffs.show_read(&ws, loaded, file)) {
+            Ok(()) => drop(self.switch_error.take_if(|(failed, _)| *failed == ws)),
+            Err(message) => self.switch_error = Some((ws, message)),
+        }
         cx.notify();
     }
 
@@ -1705,7 +1714,7 @@ impl Shell {
         file: Option<(&str, &str)>,
         cx: &Context<'_, Self>,
     ) {
-        self.over.switches.remove(ws);
+        self.drop_switch(ws);
         if self.overlay.is_panel() {
             self.overlay = Overlay::None;
         }
@@ -3507,6 +3516,7 @@ impl Shell {
         self.shells.retain(|workspace| listed(workspace));
         self.editors.retain(|workspace, _| listed(workspace));
         self.follows.retain(|workspace, _| listed(workspace));
+        self.over.switches.retain(|workspace, _| listed(workspace));
         self.over.back.retain(|workspace, _| listed(workspace));
     }
 
@@ -10027,6 +10037,15 @@ mod tests {
         cx.run_until_parked();
         let switched = shell.update(cx, |shell, _| scope(shell));
 
+        let kept = shell.update(cx, |shell, cx| {
+            shell.switch_error = Some(("other".to_owned(), "failed".to_owned()));
+            shell.switch_scope(&ws, Scope::Uncommitted, cx);
+            cx.notify();
+            shell.switch_error.clone()
+        });
+        cx.run_until_parked();
+        let still = shell.update(cx, |shell, _| shell.switch_error.take());
+
         let turn_asked = shell.update(cx, |shell, cx| {
             shell.show_turn_diff(&ws, 1, None, cx);
             scope(shell)
@@ -10047,6 +10066,7 @@ mod tests {
         assert_eq!((asked, switched), (Scope::Branch, Scope::Uncommitted));
         assert_eq!((turn_asked, turn_shown), (Scope::Uncommitted, Scope::Turn));
         assert_eq!((posting, landed), (0, 1));
+        assert_eq!(still, kept);
     }
 
     #[gpui::test]
