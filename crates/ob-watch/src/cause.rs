@@ -10,6 +10,7 @@ use crate::trigger::{Trigger, TriggerKind};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CauseKind {
+    Retarget,
     Conflict,
     Ci,
     Review,
@@ -29,6 +30,7 @@ pub fn causes_of_triggers(triggers: &[Trigger], repo: &str, pr: u64) -> Vec<Caus
         .iter()
         .map(|trigger| Cause {
             kind: match trigger.kind {
+                TriggerKind::Retarget => CauseKind::Retarget,
                 TriggerKind::Conflict => CauseKind::Conflict,
                 TriggerKind::Ci => CauseKind::Ci,
                 TriggerKind::Feedback => CauseKind::Review,

@@ -10,6 +10,8 @@ minify_html = true
 
 [search]
 index_format = "elasticlunr_javascript"
+# Changelog entries have no body; their text is the description.
+include_description = true
 
 [link_checker]
 internal_level = "error"

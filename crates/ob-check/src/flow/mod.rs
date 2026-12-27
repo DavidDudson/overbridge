@@ -41,6 +41,7 @@ use tokio::sync::oneshot;
 
 mod agent;
 pub(crate) use agent::WakeRun;
+mod defer;
 mod modes;
 mod nested;
 mod session;
@@ -53,6 +54,7 @@ use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_
 use crate::record::{self, ClaimContext, Class, Ended, Run, workspace_class};
 use nested::run_nested;
 use ob_proto::history::{CheckRunMode, ReuseOutcome};
+use ob_proto::state::Task;
 use ob_shellview::redact_command;
 use session::queued;
 use settle::{Content, Stored, joined, record_outcome, replay, report, stored_failure};
@@ -470,13 +472,10 @@ fn plan(
         log(&line);
     }
     let inv = inv.map_err(|string| stopped(log, string))?;
-    let command = argv
-        .iter()
-        .map(|lhs| shell_quote(lhs))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let command = quoted(&argv);
 
     scope_check(&target.config, &argv, &command, io, log)?;
+    defer_check(&env.meta(), &target, parsed, io).map_err(|why| refused(log, &why))?;
 
     let heavy = is_heavy(&argv);
     let meta = env.meta();
@@ -546,6 +545,37 @@ fn plan(
         class,
         target,
         checkq,
+    })
+}
+
+fn quoted(argv: &[String]) -> String {
+    argv.iter()
+        .map(|word| shell_quote(word))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Refuse a `check-defer` command while a step of the workspace's task list is still to start.
+fn defer_check(meta: &Path, target: &Target, parsed: &Parsed, io: Io<'_>) -> Result<(), String> {
+    let defer = strings(target.config.pointer("/checkDefer"));
+    let held = ob_checkq::hold::parse((io.vars)(HOLD_ENV).as_deref()).is_some();
+
+    if defer.is_empty() || parsed.force || io.from_changed || held {
+        return Ok(());
+    }
+    let tasks: Vec<Task> = read_state(meta)
+        .and_then(|state| {
+            let at = format!("/workspaces/{}/tasks", pointer_key(&target.ws));
+
+            serde_json::from_value(state.pointer(&at)?.clone()).ok()
+        })
+        .unwrap_or_default();
+
+    defer::deferred(&defer, &parsed.command, &tasks).map_or(Ok(()), |task| {
+        Err(format!(
+            "overbridge check refused: {}\nTask {} ({}) is not started, and `check-defer` holds this command until every step is. Run targeted tests now and this once the change is complete, or pass --force.",
+            quoted(&parsed.command), task.id, task.title
+        ))
     })
 }
 

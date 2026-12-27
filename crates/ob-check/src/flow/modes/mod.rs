@@ -258,6 +258,26 @@ fn graph(
     Exit::Code(graph_build(&build, &steps))
 }
 
+/// `check-changed.reach` as glob and packages.
+fn reach_of(config: &Value) -> Vec<(String, Vec<String>)> {
+    config
+        .pointer("/checkChanged/reach")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(glob, names)| {
+            let names = names.as_array().into_iter().flatten();
+
+            (
+                glob.clone(),
+                names
+                    .filter_map(|name| name.as_str().map(str::to_owned))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 /// The strings of the object at `pointer`, by name.
 fn string_map(config: &Value, pointer: &str) -> BTreeMap<String, String> {
     config
@@ -366,6 +386,7 @@ fn changed(env: &Env, args: &ModeRun, sources: Sources<'_>, log: &mut dyn FnMut(
         test_args: words("/checkChanged/testArgs"),
         cargo,
         changed,
+        reach: reach_of(&target.config),
     };
     let runner = Runner {
         env,

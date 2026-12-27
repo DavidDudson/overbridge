@@ -905,6 +905,12 @@
             "null"
           ]
         },
+        "retarget": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "threads": {
           "type": [
             "string",

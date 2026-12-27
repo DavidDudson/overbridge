@@ -71,6 +71,10 @@ const PRS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-prs.empty.
 const REQUESTS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-requests.empty.json");
 const PROPOSALS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-proposals.empty.json");
 const REVIEW_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-review.empty.json");
+const ARMADAS_EMPTY: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.empty.json");
+const ARMADA_RUNNING: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.full.json");
+const ARMADA_BLOCKED: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.blocked.json");
+const ARMADA_FINISHED: &str = include_str!("../../../proto/fixtures/gui/gui-armadas.finished.json");
 
 /// Breakable only at spaces.
 const LONG_TEXT: &str = "Reconcile the notification preferences migration with the legacy account settings export, \
@@ -84,6 +88,7 @@ const MANY: u32 = 80;
 /// One scenario before it is split into the served paths.
 struct Views {
     sidebar: Value,
+    armadas: Value,
     top: Value,
     turns: Value,
     worklist: Value,
@@ -106,6 +111,7 @@ fn load(text: &str) -> Value {
 fn full() -> Views {
     Views {
         sidebar: load(SIDEBAR),
+        armadas: load(ARMADAS_EMPTY),
         top: load(TOP),
         turns: load(TURNS),
         worklist: load(WORKLIST),
@@ -136,6 +142,56 @@ fn empty() -> Views {
         finished: json!({ "rows": [] }),
         ..full()
     }
+}
+
+/// Serve `fixture`, and tag the sidebar rows of its items' workspaces; a held item's card is frozen.
+fn armada(views: &mut Views, fixture: &str) {
+    views.armadas = load(fixture);
+    let members: Vec<(Value, Value, bool, Value, bool)> = rows(&views.armadas, "armadas")
+        .iter()
+        .flat_map(|armada| {
+            let items = rows(armada, "items");
+            let lost: Vec<Value> = items
+                .iter()
+                .filter(|item| {
+                    matches!(
+                        item.get("status").and_then(Value::as_str),
+                        Some("stalled" | "dropped")
+                    )
+                })
+                .filter_map(|item| item.get("key").cloned())
+                .collect();
+            items.into_iter().filter_map(move |item| {
+                let member = json!({"name": armada.get("name"), "item": item.get("key")});
+                let held = item.get("held") == Some(&Value::Bool(true));
+                let blocker = item.pointer("/after/0").cloned().unwrap_or_default();
+                let gone = lost.contains(&blocker);
+                Some((item.get("workspace")?.clone(), member, held, blocker, gone))
+            })
+        })
+        .collect();
+    let mut cards = rows(&views.sidebar, "workspaces");
+    for card in &mut cards {
+        let Some((_, member, held, blocker, gone)) =
+            members.iter().find(|(ws, ..)| card.get("ws") == Some(ws))
+        else {
+            continue;
+        };
+        set(card, "armada", member.clone());
+        set(card, "iceboxed", json!(held));
+        set(card, "blocked", json!(held));
+        if *held {
+            set(card, "group", json!("iceboxed"));
+            let why = json!({"reason": "blocked", "armada": member.get("name"), "item": blocker, "gone": gone});
+            set(card, "hold", why);
+        } else if let Some(fields) = card.as_object_mut() {
+            fields.remove("hold");
+            if fields.get("group") == Some(&json!("iceboxed")) {
+                fields.insert("group".to_owned(), json!("waiting-for-input"));
+            }
+        }
+    }
+    set(&mut views.sidebar, "workspaces", Value::Array(cards));
 }
 
 fn held_review() -> Value {
@@ -439,6 +495,7 @@ fn serve(views: &Views) -> Table {
     put("/view/perf/checks".to_owned(), &load(CHECK_QUEUE));
     put("/view/requests".to_owned(), &views.requests);
     put("/view/proposals".to_owned(), &views.proposals);
+    put("/view/armadas".to_owned(), &views.armadas);
     put("/view/review".to_owned(), &views.review);
     put("/view/apps-usage".to_owned(), &views.apps_usage);
     put("/view/procs".to_owned(), &views.procs);
@@ -581,6 +638,7 @@ fn failing(status: u16, message: &str) -> Table {
         "/view/perf/checks",
         "/view/requests",
         "/view/proposals",
+        "/view/armadas",
         "/view/review",
         "/view/apps",
         "/view/procs",
@@ -634,6 +692,9 @@ pub(crate) fn table(scenario: Scenario) -> Table {
         Scenario::OldServer => return failing(404, "not found"),
         Scenario::Offline => return Table::new(),
         Scenario::Groups => groups(&mut views),
+        Scenario::ArmadaRunning => armada(&mut views, ARMADA_RUNNING),
+        Scenario::ArmadaBlocked => armada(&mut views, ARMADA_BLOCKED),
+        Scenario::ArmadaFinished => armada(&mut views, ARMADA_FINISHED),
         Scenario::Requests => views.requests = load(REQUEST_KINDS),
         Scenario::Vacant => views.sidebar = load(SIDEBAR_EMPTY),
         Scenario::Restoring => restoring(&mut views),
@@ -717,6 +778,7 @@ mod tests {
                 "/view/agent/ws2",
                 "/view/apps",
                 "/view/apps-usage",
+                "/view/armadas",
                 "/view/bindings",
                 "/view/checks/bash",
                 "/view/checks/queue",
@@ -791,6 +853,25 @@ mod tests {
     }
 
     #[test]
+    fn each_armada_scenario_serves_it_and_tags_its_workspaces() {
+        for (scenario, second, frozen) in [
+            (Scenario::ArmadaRunning, "running", false),
+            (Scenario::ArmadaBlocked, "pending", true),
+            (Scenario::ArmadaFinished, "merged", false),
+        ] {
+            let table = table(scenario);
+            let armadas = body(&table, "/view/armadas");
+            let card = body(&table, "/view/sidebar")["workspaces"][1].clone();
+
+            assert_eq!(armadas["armadas"][0]["items"][1]["status"], second);
+            assert_eq!(card["armada"]["item"], "overbridge#9");
+            assert_eq!(card["blocked"] == true, frozen);
+            assert_eq!(card["group"] == "iceboxed", frozen);
+            assert_eq!(card["hold"]["gone"] == true, frozen);
+        }
+    }
+
+    #[test]
     fn many_has_eighty_workspaces_with_distinct_names() {
         let table = table(Scenario::Many);
         let sidebar = body(&table, "/view/sidebar");
@@ -836,8 +917,8 @@ mod tests {
         let statuses =
             |scenario| -> Vec<u16> { table(scenario).values().map(|reply| reply.status).collect() };
 
-        assert_eq!(statuses(Scenario::Errors), vec![500; 28]);
-        assert_eq!(statuses(Scenario::OldServer), vec![404; 28]);
+        assert_eq!(statuses(Scenario::Errors), vec![500; 29]);
+        assert_eq!(statuses(Scenario::OldServer), vec![404; 29]);
         assert_eq!(statuses(Scenario::Offline), Vec::<u16>::new());
     }
 

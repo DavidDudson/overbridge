@@ -54,6 +54,8 @@ pub(crate) struct ChangedPlan {
     pub(crate) cargo: BTreeMap<String, String>,
     /// Files changed since the merge base with `base`; `None` when `cargo` is empty or git could not say.
     pub(crate) changed: Option<Vec<String>>,
+    /// `check-changed.reach`: the packages a glob's files reach when they sit in none.
+    pub(crate) reach: Vec<(String, Vec<String>)>,
 }
 
 /// One queued check with its output captured.
@@ -435,7 +437,7 @@ fn cargo_reach(plan: &ChangedPlan, deps: &dyn Deps) -> cargo::Reach {
             let listed = deps.step(&cmd, StepKind::List);
 
             if listed.code == 0 {
-                cargo::reach(&listed.output, changed)
+                cargo::reach(&listed.output, changed, &plan.reach)
             } else {
                 cargo::Reach::All(format!("`cargo metadata` exited {}", listed.code))
             }

@@ -762,6 +762,9 @@ pub struct SidebarRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub waiting_since: Option<u64>,
+    /// The armada the workspace is an item of; absent outside one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armada: Option<RowArmada>,
     /// The work item's title with no id or conventional prefix; absent when none is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -2124,6 +2127,79 @@ pub struct ProposalRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Proposals {
     pub rows: Vec<ProposalRow>,
+}
+
+wire_enum! {
+    /// What unblocks an armada's item.
+    ArmadaMode {
+        Merge => "merge",
+        Pr => "pr",
+    }
+}
+
+wire_enum! {
+    /// Where an armada's item is.
+    ArmadaStatus {
+        Pending => "pending",
+        Running => "running",
+        PrOpen => "pr-open",
+        Merged => "merged",
+        Dropped => "dropped",
+        Stalled => "stalled",
+    }
+}
+
+/// One work item of an armada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArmadaItem {
+    /// `<repo>#<id>`, what `after` and `focus` name.
+    pub key: String,
+    pub repo: String,
+    pub id: String,
+    pub title: String,
+    /// The keys of the items this one waits on: the dependency edges.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
+    pub status: ArmadaStatus,
+    /// Blocked by its agent, with its workspace frozen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
+    /// Its workspace waits on the user or is iceboxed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
+    /// Why it is stalled, blocked or being retried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+}
+
+/// One armada, its items in the order it lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Armada {
+    pub name: String,
+    pub mode: ArmadaMode,
+    pub paused: bool,
+    /// The key of the item to finish first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+    pub items: Vec<ArmadaItem>,
+}
+
+/// `GET /view/armadas`: every armada, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Armadas {
+    pub armadas: Vec<Armada>,
+}
+
+/// The armada item a workspace works on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RowArmada {
+    pub name: String,
+    /// The item's key.
+    pub item: String,
 }
 
 /// A line range the agent flagged for the reviewer.

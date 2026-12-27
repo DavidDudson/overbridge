@@ -272,7 +272,7 @@ fn probe_node(count: &Value) -> Value {
     } else {
         Value::Null
     };
-    json!({ "url": at(count, "/url"), "updatedAt": at(count, "/updatedAt"), "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
+    json!({ "id": at(count, "/id"), "url": at(count, "/url"), "updatedAt": at(count, "/updatedAt"), "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
 }
 
 impl World {

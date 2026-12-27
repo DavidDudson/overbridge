@@ -1,0 +1,39 @@
+{
+  "armadas": [
+    {
+      "name": "night",
+      "mode": "pr",
+      "paused": false,
+      "items": [
+        {
+          "repo": "overbridge",
+          "id": "7",
+          "title": "Add the store",
+          "status": "merged",
+          "workspace": "ws1",
+          "pr": 12
+        },
+        {
+          "repo": "overbridge",
+          "id": "9",
+          "title": "Wire the panel",
+          "status": "merged",
+          "after": [
+            "overbridge#7"
+          ],
+          "workspace": "ws2",
+          "pr": 14
+        },
+        {
+          "repo": "overbridge",
+          "id": "11",
+          "title": "Show the progress",
+          "status": "dropped",
+          "after": [
+            "overbridge#9"
+          ]
+        }
+      ]
+    }
+  ]
+}

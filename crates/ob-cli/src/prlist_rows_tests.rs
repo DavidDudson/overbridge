@@ -21,15 +21,15 @@ fn the_clock_prints_as_to_iso_string_does() {
 #[test]
 fn a_probe_signature_sorts_its_lines_and_counts_the_prs() {
     let reply = r#"{"data":{"search":{"nodes":[
-        {"url":"u2","updatedAt":"t","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"PENDING"}}}]}},
+        {"url":"u2","updatedAt":"t","mergeable":"CONFLICTING","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"PENDING"}}}]}},
         {"url":"u1"},{"nope":1}]}}}"#;
 
     assert_eq!(
         parse_probe(reply),
         Ok(Probe {
-            signature: "u1  \nu2 t PENDING".to_owned(),
+            signature: "u1   \nu2 t PENDING CONFLICTING".to_owned(),
             count: 2,
-            found: [("u2", "u2 t PENDING"), ("u1", "u1  ")]
+            found: [("u2", "u2 t PENDING CONFLICTING"), ("u1", "u1   ")]
                 .map(|(url, line)| Listed {
                     id: String::new(),
                     url: url.to_owned(),

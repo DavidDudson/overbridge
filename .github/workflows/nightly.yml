@@ -31,7 +31,6 @@ jobs:
       - run: just rs-deny
       - run: just gui-deny
 
-  # No GH_TOKEN, so the changelog page is one link to the releases rather than every PR they name.
   docs-links:
     name: docs / external links
     runs-on: ubuntu-latest

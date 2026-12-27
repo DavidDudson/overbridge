@@ -542,13 +542,32 @@ overbridge migrate [--dry-run]   # apply what is pending; --dry-run lists it
 | --- | --- |
 | release archive | downloads, checks the `.sha256` and swaps the files (needs `curl` and `tar`) |
 | Homebrew | `brew upgrade overbridge` (latest only) |
-| Nix, source build | changes nothing; rebuild, then `overbridge migrate` |
+| Nix, source build | changes nothing; rebuild, and the next command migrates |
 
-It then updates Claude's plugin marketplace, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions. `migrate` runs each step once (recorded in `<meta>/migrations.json`); a failed one changes nothing, and under Claude only `--dry-run` runs.
+It then updates Claude's plugin marketplace, runs `migrate` and checks the root `config.yml`. Restart running Claude sessions. `migrate` runs each step once (recorded in `<meta>/migrations.json`); a failed one changes nothing, and under Claude only `--dry-run` runs. It also lists the [changelog](https://daviddudson.github.io/overbridge/changelog/) entries that are new since its last run.
+
+After an upgrade that no `upgrade` ran (a flake update, `brew upgrade`, an unpacked archive), the first command you run in a terminal, `overbridge serve` included, applies what is pending and reports it on stderr. Agent hooks, `guard`, commands run under an agent and runs with no terminal never do. A migration with a step for you stays pending, with a note to run `overbridge migrate`. A migration that fails changes nothing, is reported, and is tried again.
 
 ### Nix
 
 `packages.<system>.default` installs `ob`, `obd`, `ob-hook` and an `overbridge` wrapper.
+
+`homeManagerModules.default` installs it and runs `overbridge migrate` at each activation, so migrations happen at rebuild time:
+
+```nix
+{
+  imports = [ inputs.overbridge.homeManagerModules.default ];
+  programs.overbridge.enable = true;
+}
+```
+
+| Option | Default | |
+| --- | --- | --- |
+| `programs.overbridge.enable` | `false` | install overbridge and migrate at activation |
+| `programs.overbridge.package` | this flake's `default` package | the package to install |
+| `programs.overbridge.root` | `~/workspaces` | the workspaces root to migrate (`OVERBRIDGE_ROOT`) |
+
+A failed migration only warns; the rest of the activation runs.
 
 ### Releases
 
@@ -742,7 +761,8 @@ defaults:
 | `check [repo] --assertions [--base ref]` | fail tests with no assertion, lowered coverage thresholds and new snapshot files; warn on skipped or weakened tests. Also run first by `--changed` |
 | `check [repo] --pre-commit [--base ref] [--force]` | run the repo's replacement for its pre-commit hook over the branch |
 
-- `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`) and `cargo` (per-target command with `{packages}`, or `false`).
+- `check-changed` (in `overbridge.yml`): `split` (`true`), `test-args` (`["--changed", "{base}"]`), `cargo` (per-target command with `{packages}`, or `false`) and `reach` (by glob, the packages a file outside every package reaches; an unmatched one runs the whole suite).
+- `check-defer` (in `overbridge.yml`): command prefixes such as `cargo clippy` that `check` refuses while the task list has an implementation task not yet started. `--force` runs one anyway.
 - `check-assertions` (root only): `mode` (`warn` default, `fail`, `off`) and `helpers`.
 - **Pre-commit.** When `pre-commit.run` is set, or the hook only runs lint-staged (12.5.0+) or is a pre-commit framework hook, agent commits skip it and it runs once before each push. Other hooks always run; your own commits are unaffected. `pre-commit.skip: false` turns it off.
 

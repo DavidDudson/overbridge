@@ -8,6 +8,7 @@ on:
     # help.txt through manual.md are what generated pages are built from (site/scripts/gen-reference.sh).
     paths:
       - "site/**"
+      - "changelog/**"
       - "crates/ob-cli/tests/golden/help.txt"
       - "crates/ob-life/tests/fixtures/key-owners.json"
       - "crates/ob-gui/tests/fixtures/gui-keys.json"
@@ -43,9 +44,6 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - run: nix develop .#docs -c just docs
-        env:
-          # The changelog page reads the latest releases; without a token it falls back to a link.
-          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site/public
