@@ -846,7 +846,7 @@ defaults:
 | `ide.github` | `true` | add a GitHub permalink |
 | `reclaim` | on | root only; see [the server](#the-server): `enabled`, `cpu-percent` 80, `memory-percent` 80, `samples` 3, `grace-seconds` 5, and `machine` (`enabled`, `dry-run`, `cpu-limit` 90, `memory-percent` 92, `memory-critical` 97, `swap-rate` 500, `psi-memory` 25, `psi-cpu` 0, `samples` 3, `clear-samples` 4, `cooldown-seconds` 60, `sleep-max-seconds` 600, `pause` true, `pause-die-seconds` 3600, `min-share` 3, `protect`; `machine: false`) |
 
-In the GUI, **Change levels** (in **Levels and matches**) edits which Jira and GitHub issue types count as each level and which labels mean P0 to P3. A listed name wins over the built-in rule; an empty field keeps it. It is saved per machine in `level-mapping.json` under the meta folder.
+In the GUI, **Change levels** (in **Levels and matches**) edits which Jira and GitHub issue types count as each level and which labels mean P0 to P3. A listed name wins over the built-in rule; an empty field keeps it. A priority label applies only where the ticket has no priority of its own, on Jira and GitHub alike. It is saved per machine in `level-mapping.json` under the meta folder.
 
 GitHub items are read with `gh`, Jira with [jira-cli](https://github.com/ankitpokhrel/jira-cli), so no token goes in config. A branch names its item when it contains the id.
 

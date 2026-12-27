@@ -2834,9 +2834,11 @@ impl Shell {
         })
         .detach();
     }
-    /// The boards apply a saved level mapping only when they are read again.
+    /// A saved level mapping closes its fields; the boards apply it only when they are read again.
+    /// A failed save keeps what was typed.
     fn reread_mapped(&mut self, saved: bool, cx: &Context<'_, Self>) {
         if saved {
+            self.levels_fields = None;
             self.refresh_worklist(true, cx);
         }
     }
@@ -4862,8 +4864,7 @@ impl Shell {
             LevelsPress::Save => {
                 let texts: Vec<String> = self
                     .levels_fields
-                    .take()
-                    .into_iter()
+                    .iter()
                     .flatten()
                     .map(|field| field.read(cx).value().to_string())
                     .collect();
@@ -11009,12 +11010,19 @@ mod tests {
         let escaped = editing(cx);
         press(cx, LevelsPress::Change);
         press(cx, LevelsPress::Save);
+        let refused = editing(cx);
+        shell.update(cx, |shell, cx| shell.reread_mapped(true, cx));
         let saved = editing(cx);
         std::fs::remove_file(&sock).unwrap_or_default();
 
         assert_eq!(
-            (opened, escaped, saved),
-            (Some("Feature".to_owned()), None, None)
+            (opened, escaped, refused, saved),
+            (
+                Some("Feature".to_owned()),
+                None,
+                Some("Feature".to_owned()),
+                None
+            )
         );
     }
 
