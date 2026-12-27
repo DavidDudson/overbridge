@@ -222,6 +222,7 @@ impl Tabs {
                 _ => false,
             },
             ViewKey::Sidebar
+            | ViewKey::Armadas
             | ViewKey::Apps
             | ViewKey::Components
             | ViewKey::Agent(_)
@@ -300,6 +301,7 @@ impl Tabs {
             ViewKey::Held(ws) => self.held.apply(ws, &fetch),
             ViewKey::Finished | ViewKey::FinishedSummary(_) => self.finished.refresh(&fetch, key),
             ViewKey::Sidebar
+            | ViewKey::Armadas
             | ViewKey::Apps
             | ViewKey::AppsUsage
             | ViewKey::Components

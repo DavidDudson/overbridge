@@ -3256,6 +3256,9 @@ impl Shell {
     /// None when it took the read, else gives the event back.
     fn on_overlay_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
         let changed = match event {
+            Event::Read(ViewKey::Armadas, body) => {
+                body.is_ok_and(|text| self.controller.apply_armadas(&text))
+            }
             Event::Read(ViewKey::Review, body) => self.review.apply(body),
             Event::Read(ViewKey::Proposals, body) => self.proposals.apply(body),
             Event::Read(ViewKey::Requests, body) => self.requests.apply(body),
@@ -8961,6 +8964,16 @@ fn list_pointer(
                 shell.go_to(ws, window, cx);
             });
         }),
+        toggle_armada: {
+            let armada = clicked.clone();
+
+            Rc::new(move |name, _, cx| {
+                let _gone = armada.update(cx, |shell, cx| {
+                    shell.controller.toggle_armada(name);
+                    cx.notify();
+                });
+            })
+        },
         toggle: Rc::new(move |block, _, cx| {
             let _gone = clicked.update(cx, |shell, cx| {
                 shell.controller.toggle_block(block);
@@ -10901,6 +10914,43 @@ mod tests {
 
         // Half of the rail's width inside its border.
         assert_eq!(centres, [Some(px(25.5)); 3]);
+    }
+
+    #[gpui::test]
+    fn an_armada_head_folds_its_workspaces_and_its_rail_plate_opens_one(cx: &mut TestAppContext) {
+        let (shell, cx) = bare_shell(cx);
+        shell.update(cx, |shell, cx| {
+            let read = listed(&[("one", "idle"), ("two", "idle")]);
+            shell.take_sidebar(&read, cx).expect("reads");
+            let armadas = serde_json::json!({"armadas": [{"name": "night", "mode": "pr",
+                "paused": false, "items": [{"key": "app#1", "repo": "app", "id": "1",
+                    "title": "t", "status": "running", "workspace": "one"}]}]});
+            assert!(shell.controller.apply_armadas(&armadas.to_string()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let click = |cx: &mut VisualTestContext, part: &'static str| {
+            let at = cx.debug_bounds(part).expect("drawn").center();
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+        };
+
+        click(cx, "armada-night");
+        let folded = cx.debug_bounds("card-one").is_none();
+        click(cx, "armada-night");
+        click(cx, "card-one");
+        let opened = shell.update(cx, |shell, _| shown_ws(shell));
+        shell.update(cx, |shell, cx| {
+            shell.controller.open_workspace("two");
+            shell.controller.toggle_sidebar();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        click(cx, "rail-armada-night");
+        let from_rail = shell.update(cx, |shell, _| shown_ws(shell));
+
+        let one = Some("one".to_owned());
+        assert_eq!((folded, opened, from_rail), (true, one.clone(), one));
     }
 
     #[gpui::test]
