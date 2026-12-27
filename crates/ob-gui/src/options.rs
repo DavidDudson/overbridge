@@ -4,6 +4,8 @@ pub(crate) struct Options {
     pub(crate) report_first_frame: bool,
     /// Holds the window open this long after it settles, then prints the render counts on stderr and quits.
     pub(crate) idle_seconds: Option<u64>,
+    /// After the idle hold, opens every workspace in turn this many times and prints what each round cost.
+    pub(crate) visit_rounds: u32,
     /// Off by default: it keeps a thread looking at the file, which a window used for work does not need.
     pub(crate) watch_theme: bool,
 }
@@ -19,6 +21,9 @@ impl Options {
             exit_after_first_frame: is_on(value("OB_GUI_EXIT")),
             report_first_frame: is_on(value("OB_GUI_BENCH")),
             idle_seconds: value("OB_GUI_IDLE_SECONDS").and_then(|text| text.trim().parse().ok()),
+            visit_rounds: value("OB_GUI_VISIT_ROUNDS")
+                .and_then(|text| text.trim().parse().ok())
+                .unwrap_or(0),
             watch_theme: is_on(value("OB_GUI_THEME_WATCH")),
         }
     }
