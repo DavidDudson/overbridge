@@ -156,14 +156,38 @@ impl WsHistory {
             }
             if let Some(runs) = &mut self.runs
                 && line.contains("check")
-                && let Ok(HistoryRecord::Check(check)) = serde_json::from_str(line)
-                && check.at >= from
+                && let Ok(record) = serde_json::from_str::<HistoryRecord>(line)
             {
-                runs.push(RecentCheck {
-                    ws: self.ws.clone(),
-                    ctx: None,
-                    record: *check,
-                });
+                let run = match record {
+                    HistoryRecord::Check(check) => Some(RecentCheck {
+                        ws: self.ws.clone(),
+                        ctx: None,
+                        record: *check,
+                        reuse: None,
+                    }),
+                    HistoryRecord::CheckReuse(hit) => Some(RecentCheck::reused(&self.ws, *hit)),
+                    HistoryRecord::Claude(_)
+                    | HistoryRecord::Usage(_)
+                    | HistoryRecord::Context(_)
+                    | HistoryRecord::Subagent(_)
+                    | HistoryRecord::Review(_)
+                    | HistoryRecord::ReviewOutcome(_)
+                    | HistoryRecord::Stage(_)
+                    | HistoryRecord::Tasks(_)
+                    | HistoryRecord::Reclaim(_)
+                    | HistoryRecord::Denial(_)
+                    | HistoryRecord::Audit(_)
+                    | HistoryRecord::Request(_)
+                    | HistoryRecord::Hook(_)
+                    | HistoryRecord::Job(_)
+                    | HistoryRecord::Call(_)
+                    | HistoryRecord::EngineError(_)
+                    | HistoryRecord::UsageSample(_)
+                    | HistoryRecord::MachineSample(_)
+                    | HistoryRecord::LimitSample(_)
+                    | HistoryRecord::Unknown(_) => None,
+                };
+                runs.extend(run.filter(|run| run.record.at >= from));
             }
         }
         let Some(runs) = &mut self.runs else {

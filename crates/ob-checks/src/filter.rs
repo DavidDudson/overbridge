@@ -5,7 +5,7 @@ use ob_history::num::to_f64;
 use ob_table::{CallFilter, FilterKind};
 
 use crate::RecentCheck;
-use crate::recent::{command_of, millis, passed};
+use crate::recent::{command_of, millis};
 
 #[must_use]
 pub fn criteria(filter: CallFilter) -> Criteria {
@@ -14,6 +14,7 @@ pub fn criteria(filter: CallFilter) -> Criteria {
         failed: filter.kind == FilterKind::Failed,
         retried: filter.kind == FilterKind::Retried,
         larger_than_chars: (filter.kind == FilterKind::Large).then(|| to_f64(filter.large_chars)),
+        outcome: (filter.kind == FilterKind::Outcome).then_some(filter.outcome),
     }
 }
 
@@ -24,7 +25,8 @@ fn run_key(row: &RecentCheck) -> String {
 fn retried(rows: &[RecentCheck]) -> BTreeSet<String> {
     let mut groups: BTreeMap<&str, Vec<&RecentCheck>> = BTreeMap::new();
 
-    for row in rows {
+    // a store's answer is not a run, so it retries nothing
+    for row in rows.iter().filter(|row| row.reuse.is_none()) {
         groups.entry(row.ws.as_str()).or_default().push(row);
     }
     let start = |row: &RecentCheck| row.record.at.saturating_sub(millis(&row.record.run_ms));
@@ -61,7 +63,10 @@ pub fn filter_checks(rows: &[RecentCheck], criteria: &Criteria) -> Vec<RecentChe
             criteria
                 .slower_than_ms
                 .is_none_or(|ms| to_f64(millis(&row.record.run_ms)) > ms)
-                && (!criteria.failed || !passed(&row.record))
+                && (!criteria.failed || row.outcome().not_ok())
+                && criteria
+                    .outcome
+                    .is_none_or(|outcome| row.outcome() == outcome)
                 && again
                     .as_ref()
                     .is_none_or(|keys| keys.contains(&run_key(row)))
