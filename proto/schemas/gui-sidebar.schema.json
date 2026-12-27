@@ -667,7 +667,7 @@
               "type": "null"
             }
           ],
-          "description": "The last few tool calls, newest first.\nWhat the root config's decorators last said of it; absent when none gave a sort or a group."
+          "description": "What the root config's decorators last said of it; absent when none gave a sort or a group."
         },
         "group": {
           "description": "The sidebar group's key (`comment-proposals`, `burning-tokens`, ...); absent from a server that predates it.",

@@ -790,7 +790,6 @@ pub struct SidebarRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub inbox_stuck: Option<u64>,
-    /// The last few tool calls, newest first.
     /// What the root config's decorators last said of it; absent when none gave a sort or a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decor: Option<RowDecor>,
