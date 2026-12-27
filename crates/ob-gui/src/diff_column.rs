@@ -40,7 +40,13 @@ impl DiffColumn {
         }
     }
 
+    /// The diff follows a change of width only while it has the keyboard.
     pub(crate) fn fit(&mut self, column: Option<f32>) {
+        match (self.narrow, column) {
+            (true, Some(_)) => self.full.clear(),
+            (false, None) => self.full.extend(self.focused.clone()),
+            (true, None) | (false, Some(_)) => {}
+        }
         self.narrow = column.is_none();
         self.px = column.unwrap_or_default();
     }
@@ -95,11 +101,12 @@ impl DiffColumn {
     }
 
     pub(crate) fn shown(&self, ws: &str, width: Width) -> Placement {
-        match width {
-            Width::Narrow if self.full.contains(ws) => Placement::Full,
-            Width::Narrow => Placement::Hidden,
-            Width::Wide if self.hidden.contains(ws) => Placement::Hidden,
-            Width::Wide => Placement::Column,
+        if self.full.contains(ws) {
+            Placement::Full
+        } else if width == Width::Narrow || self.hidden.contains(ws) {
+            Placement::Hidden
+        } else {
+            Placement::Column
         }
     }
 
@@ -114,7 +121,7 @@ impl DiffColumn {
     pub(crate) fn toggle(&mut self, ws: &str, width: Width) {
         match self.shown(ws, width) {
             Placement::Full => self.close_full(ws),
-            Placement::Hidden if width == Width::Narrow => self.open_full(ws),
+            Placement::Hidden if width == Width::Narrow => self.fill(ws),
             Placement::Hidden => {
                 self.hidden.remove(ws);
                 self.focus(ws);
@@ -127,8 +134,17 @@ impl DiffColumn {
         }
     }
 
-    /// A narrow window's stand-in for the column, so a widened window shows the column with the keyboard.
+    /// A window widened since the full pane was left gets the column back instead.
     pub(crate) fn open_full(&mut self, ws: &str) {
+        if self.narrow {
+            self.fill(ws);
+        } else {
+            self.hidden.remove(ws);
+            self.focus(ws);
+        }
+    }
+
+    fn fill(&mut self, ws: &str) {
         self.hidden.remove(ws);
         self.full.insert(ws.to_owned());
         self.focus(ws);
@@ -230,22 +246,44 @@ mod tests {
     }
 
     #[test]
-    fn widening_a_narrow_window_brings_back_the_split_with_the_diff_in_hand() {
-        let mut column = DiffColumn::default();
-        column.toggle("a", Width::Wide);
-        column.toggle("a", Width::Wide);
-        column.toggle("a", Width::Narrow);
+    fn a_diff_follows_a_change_of_width_only_while_it_has_the_keyboard() {
+        use Placement::{Column, Full, Hidden};
 
-        let seen = [Width::Wide, Width::Narrow]
-            .map(|width| (column.shown("a", width), column.has_keyboard("a", width)));
+        type Step = fn(&mut DiffColumn);
+        type Seen = [(Placement, bool); 2];
+        let cases: [(&str, Step, Seen); 3] = [
+            ("kept", |_| {}, [(Column, true), (Full, true)]),
+            ("left", DiffColumn::blur, [(Column, false), (Hidden, false)]),
+            (
+                "hidden",
+                |column| column.toggle("a", Width::Wide),
+                [(Hidden, false), (Hidden, false)],
+            ),
+        ];
+        for (case, step, expected) in cases {
+            let mut column = DiffColumn::default();
+            column.fit(None);
+            column.toggle("a", Width::Narrow);
+            let seen = |column: &DiffColumn| {
+                (
+                    column.shown("a", column.width()),
+                    column.has_keyboard("a", column.width()),
+                )
+            };
 
-        assert_eq!(seen, [(Placement::Column, true), (Placement::Full, true)]);
+            column.fit(Some(400.0));
+            step(&mut column);
+            let wide = seen(&column);
+            column.fit(None);
+
+            assert_eq!((case, [wide, seen(&column)]), (case, expected));
+        }
     }
 
     #[test]
     fn the_full_pane_returns_to_the_column_and_other_workspaces_keep_theirs() {
         let mut column = DiffColumn::default();
-        column.focus("a");
+        column.fit(None);
         column.open_full("a");
         column.toggle("a", Width::Narrow);
 
