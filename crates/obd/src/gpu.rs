@@ -29,17 +29,31 @@ pub(crate) fn linux(drm: &Path, run: Run<'_>) -> Option<f64> {
         .filter(|device| read(device, "vendor").as_deref() == Some(NVIDIA))
         .partition(|device| read(device, "power/runtime_status").as_deref() == Some("suspended"));
     let nvidia = match (awake.is_empty(), asleep.is_empty()) {
-        // `nvidia-smi` would wake a suspended GPU, which is idle anyway
-        (true, false) => Some(0.0),
+        // `nvidia-smi` would wake a suspended GPU, which is idle anyway; beside another vendor's GPU that nothing
+        // reads, its 0 would pass for the machine's use
+        (true, false) => (asleep.len() == devices.len()).then_some(0.0),
         (true, true) => None,
-        (false, _) => run(
-            "nvidia-smi",
-            &[
+        (false, _) => {
+            // naming the awake cards keeps the query off a suspended one
+            let ids: Vec<_> = awake
+                .iter()
+                .filter(|_| !asleep.is_empty())
+                .filter_map(|device| {
+                    read(device, "uevent")?
+                        .lines()
+                        .find_map(|line| line.strip_prefix("PCI_SLOT_NAME=").map(str::to_owned))
+                })
+                .collect();
+            let id = format!("--id={}", ids.join(","));
+            let mut args = vec![
                 "--query-gpu=utilization.gpu",
                 "--format=csv,noheader,nounits",
-            ],
-        )
-        .and_then(|text| busiest(text.lines().filter_map(|line| line.trim().parse().ok()))),
+            ];
+            args.extend((!ids.is_empty()).then_some(id.as_str()));
+
+            run("nvidia-smi", &args)
+                .and_then(|text| busiest(text.lines().filter_map(|line| line.trim().parse().ok())))
+        }
     };
 
     busiest(sysfs.chain(nvidia))
@@ -112,8 +126,39 @@ mod tests {
         &[("card0", &[GREEN, ("power/runtime_status", "suspended\n")][..])],
         Some(0.0)
     )]
+    #[case::a_suspended_nvidia_beside_an_unread_gpu_is_no_reading(
+        &[
+            ("card0", &[INTEL][..]),
+            ("card1", &[GREEN, ("power/runtime_status", "suspended\n")][..]),
+        ],
+        None
+    )]
     fn linux_readings(#[case] cards: &[(&str, &[(&str, &str)])], #[case] want: Option<f64>) {
         assert_eq!(linux(drm(cards).path(), &smi), want);
+    }
+
+    #[test]
+    fn a_query_beside_a_suspended_nvidia_names_only_the_awake_one() {
+        let dir = drm(&[
+            (
+                "card0",
+                &[GREEN, ("uevent", "PCI_SLOT_NAME=0000:01:00.0\n")][..],
+            ),
+            (
+                "card1",
+                &[
+                    GREEN,
+                    ("uevent", "PCI_SLOT_NAME=0000:02:00.0\n"),
+                    ("power/runtime_status", "suspended\n"),
+                ][..],
+            ),
+        ]);
+        let asked = |_: &str, args: &[&str]| {
+            args.contains(&"--id=0000:01:00.0")
+                .then(|| "5\n".to_owned())
+        };
+
+        assert_eq!(linux(dir.path(), &asked), Some(5.0));
     }
 
     #[test]
