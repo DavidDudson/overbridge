@@ -10,6 +10,7 @@ pub(crate) enum Screen {
     Fleet,
     Reviews,
     Work,
+    Repos,
     Running,
     Checks,
     Finished,
@@ -26,7 +27,7 @@ pub(crate) struct Row {
     pub(crate) tab: Option<Tab>,
 }
 
-pub(crate) const SCREENS: [Row; 8] = [
+pub(crate) const SCREENS: [Row; 9] = [
     Row {
         screen: Screen::Orchestrator,
         label: "Orchestrator",
@@ -50,6 +51,12 @@ pub(crate) const SCREENS: [Row; 8] = [
         label: "Work",
         key: "f4",
         tab: Some(Tab::Work),
+    },
+    Row {
+        screen: Screen::Repos,
+        label: "Repos",
+        key: "f5",
+        tab: Some(Tab::Repos),
     },
     Row {
         screen: Screen::Running,
@@ -139,6 +146,7 @@ mod tests {
                 ("Fleet", "F2".to_owned()),
                 ("Reviews", "F3".to_owned()),
                 ("Work", "F4".to_owned()),
+                ("Repos", "F5".to_owned()),
                 ("Running", "F6".to_owned()),
                 ("Checks", "F7".to_owned()),
                 ("Finished", "F8".to_owned()),
@@ -157,7 +165,7 @@ mod tests {
             ("f7", Some(Screen::Checks)),
             ("f8", Some(Screen::Finished)),
             ("f1", Some(Screen::Orchestrator)),
-            ("f5", None),
+            ("f5", Some(Screen::Repos)),
             ("f6", Some(Screen::Running)),
             ("shift-f4", None),
             ("alt-f4", None),
@@ -180,12 +188,13 @@ mod tests {
             (None, true, 2),
             (Some(Tab::Prs), false, 2),
             (Some(Tab::Work), true, 3),
-            (Some(Tab::Running), false, 4),
+            (Some(Tab::Repos), false, 4),
+            (Some(Tab::Running), false, 5),
             (Some(Tab::Requests), false, 1),
             (Some(Tab::Requests), true, 2),
-            (Some(Tab::Checks), false, 5),
-            (Some(Tab::Finished), false, 6),
-            (Some(Tab::Perf), false, 7),
+            (Some(Tab::Checks), false, 6),
+            (Some(Tab::Finished), false, 7),
+            (Some(Tab::Perf), false, 8),
         ];
 
         for (open, review, expect) in cases {

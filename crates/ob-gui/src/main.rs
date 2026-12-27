@@ -71,6 +71,7 @@ mod rail;
 mod recent;
 mod removal;
 mod removal_view;
+mod repos_view;
 mod requests_host;
 mod requests_view;
 mod review_diff;

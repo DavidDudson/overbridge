@@ -25,6 +25,8 @@ pub(crate) enum Tab {
     /// `@requests`: what waits on the user's decision.
     Requests,
     Running,
+    /// Every repo's main CI.
+    Repos,
     /// `@perf`: the review statistics.
     Perf,
     Checks,
@@ -34,11 +36,12 @@ pub(crate) enum Tab {
 }
 
 impl Tab {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Work,
         Self::Prs,
         Self::Requests,
         Self::Running,
+        Self::Repos,
         Self::Perf,
         Self::Checks,
         Self::Finished,
@@ -52,6 +55,7 @@ impl Tab {
             Self::Prs => "@prs",
             Self::Requests => "@requests",
             Self::Running => "@running",
+            Self::Repos => "@repos",
             Self::Perf => "@perf",
             Self::Checks => "@checks",
             Self::Finished => "@finished",
@@ -65,6 +69,7 @@ impl Tab {
             Self::Prs => "PRs",
             Self::Requests => "Requests",
             Self::Running => "Running",
+            Self::Repos => "Repos",
             Self::Perf => "Perf",
             Self::Checks => "Checks",
             Self::Finished => "Finished",
@@ -83,7 +88,7 @@ impl Tab {
             Self::Requests => vec![ViewKey::Requests],
             Self::Finished => vec![ViewKey::Finished],
             Self::Running => vec![ViewKey::Apps, ViewKey::AppsUsage],
-            Self::Perf | Self::Orchestrator | Self::Checks => Vec::new(),
+            Self::Perf | Self::Orchestrator | Self::Checks | Self::Repos => Vec::new(),
         }
     }
 }
@@ -246,7 +251,7 @@ impl Tabs {
             Tab::Checks => vec![self.checks.view_key()],
             Tab::Finished => self.finished.view_keys(),
             Tab::Work => vec![self.work.view_key(), ViewKey::Bindings],
-            Tab::Prs | Tab::Requests | Tab::Running | Tab::Orchestrator => tab.views(),
+            Tab::Prs | Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => tab.views(),
         }
     }
 
@@ -369,7 +374,12 @@ impl Tabs {
             }
             Tab::Perf => self.perf.checks_mut().posted(result.map(drop)),
             Tab::Checks => self.checks.posted(result.map(drop)),
-            Tab::Work | Tab::Requests | Tab::Running | Tab::Finished | Tab::Orchestrator => {
+            Tab::Work
+            | Tab::Requests
+            | Tab::Running
+            | Tab::Repos
+            | Tab::Finished
+            | Tab::Orchestrator => {
                 self.work.posted(result.map(drop));
             }
         }
@@ -388,7 +398,7 @@ impl Tabs {
             Tab::Perf => self.perf.key(key),
             Tab::Checks => self.checks.key(key),
             Tab::Finished => self.finished.key(key),
-            Tab::Requests | Tab::Running | Tab::Orchestrator => KeyOutcome::Ignored,
+            Tab::Requests | Tab::Running | Tab::Repos | Tab::Orchestrator => KeyOutcome::Ignored,
         }
     }
 
@@ -397,9 +407,12 @@ impl Tabs {
             Tab::Work => self.work.view(),
             Tab::Prs => self.prs.view(),
             Tab::Perf => self.perf.view(),
-            Tab::Checks | Tab::Requests | Tab::Running | Tab::Finished | Tab::Orchestrator => {
-                Vec::new()
-            }
+            Tab::Checks
+            | Tab::Requests
+            | Tab::Running
+            | Tab::Repos
+            | Tab::Finished
+            | Tab::Orchestrator => Vec::new(),
         }
     }
 }
@@ -430,6 +443,7 @@ mod tests {
                 "Tab: @prs PRs",
                 "Tab: @requests Requests",
                 "Tab: @running Running",
+                "Tab: @repos Repos",
                 "Tab: @perf Perf",
                 "Tab: @checks Checks",
                 "Tab: @finished Finished",
