@@ -31,6 +31,7 @@ use crate::screens::Screen;
 use crate::versions;
 
 type OnOpen = Rc<dyn Fn(Screen, &mut Window, &mut App)>;
+type OnChangelog = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// So no state is told by colour alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +89,8 @@ pub(crate) struct StatusFacts {
     pub(crate) limits: Vec<Limit>,
     /// The newest first; empty leaves the icon out.
     pub(crate) errors: Vec<Fault>,
+    /// Changelog entries not yet seen, which marks the version.
+    pub(crate) unseen: bool,
 }
 
 pub(crate) fn running_apps(body: &str) -> Option<u32> {
@@ -309,6 +312,7 @@ pub(crate) struct StatusBar {
     facts: StatusFacts,
     theme: Theme,
     on_open: Option<OnOpen>,
+    on_changelog: Option<OnChangelog>,
 }
 
 impl StatusBar {
@@ -317,7 +321,17 @@ impl StatusBar {
             facts,
             theme: theme.clone(),
             on_open: None,
+            on_changelog: None,
         }
+    }
+
+    /// Without it the version is only words.
+    pub(crate) fn on_changelog(
+        mut self,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_changelog = Some(Rc::new(handler));
+        self
     }
 
     pub(crate) fn on_open(
@@ -345,6 +359,21 @@ impl Draw {
             .when_some(self.on_open.clone().zip(opens), |item, (open, screen)| {
                 item.clickable(&self.theme)
                     .on_click(move |_, window, cx| open(screen, window, cx))
+            })
+    }
+
+    fn version(&self, version: String, unseen: bool, open: Option<OnChangelog>) -> Stateful<Div> {
+        let unseen = unseen.then(|| {
+            shaped(Mark::Dot, Token::Signal, &self.theme)
+                .debug_selector(|| "status-unseen".to_owned())
+        });
+
+        self.item("status-version", None)
+            .child(version)
+            .children(unseen)
+            .when_some(open, |item, open| {
+                item.clickable(&self.theme)
+                    .on_click(move |_, window, cx| open(window, cx))
             })
     }
 
@@ -443,14 +472,18 @@ impl RenderOnce for StatusBar {
             on_open: self.on_open,
         };
         let facts = self.facts;
+        // shown while the server is away too, since the entries are built in
+        let version = versions::version(facts.components.as_deref())
+            .filter(|_| facts.server == Server::Connected)
+            .unwrap_or_else(|| facts.build.version.clone());
+        let version = draw.version(version, facts.unseen, self.on_changelog);
         let server = draw.item("status-server", None);
         let server = match facts.server {
             Server::Connecting => server.child(draw.shape(Mark::Ring, Token::StatusAttention)),
-            Server::Connected => server
-                .child(draw.shape(Mark::Dot, Token::StatusDone))
-                .children(versions::version(facts.components.as_deref())),
+            Server::Connected => server.child(draw.shape(Mark::Dot, Token::StatusDone)),
             Server::Disconnected => server.child(draw.shape(Mark::Square, Token::StatusFailed)),
-        };
+        }
+        .child(version);
         let said = said(facts.server);
         let heard = facts.heard;
         let shown = facts

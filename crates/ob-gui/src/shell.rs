@@ -36,8 +36,8 @@ use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffPane, Effect, Mode, OnPick, Pick, SCOPES, scope_label};
 use ob_gui_fixture::Scenario;
 use ob_gui_views::{
-    ActionCall, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort, TopView,
-    TurnsIntent, ViewLine, start_call, std_duration, thaw_call,
+    ActionCall, ChangelogPane, FetchError, Goto, GuiViewsSection, PerfView, PerfWindow, TableSort,
+    TopView, TurnsIntent, ViewLine, start_call, std_duration, thaw_call,
 };
 use ob_proto::gui::{AgentSettings, Components, LocalWork, WorkRow};
 use ob_terminal_gpui::{PaneKind, session_id};
@@ -168,6 +168,8 @@ fn measure_height(height: &Rc<Cell<f32>>) -> impl IntoElement + use<> {
 }
 #[path = "armada_host.rs"]
 mod armada_host;
+#[path = "changelog_host.rs"]
+mod changelog_host;
 #[path = "header_host.rs"]
 mod header_host;
 #[path = "layout_switch.rs"]
@@ -509,6 +511,7 @@ pub(crate) struct Shell {
     root: PathBuf,
     daemon: Option<Daemon>,
     tabs: Tabs,
+    changelog: changelog_host::State,
     work: WorkHost,
     context: ContextPanel,
     tab_actions: Arc<Mutex<Actions>>,
@@ -584,6 +587,9 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let (drawers, saved) = kept_layout(launch.stub.is_some(), &root);
+        let entries = ChangelogPane::new(changelog_host::notes());
+        let keep = launch.stub.is_none() && !cfg!(test);
+        let changelog = changelog_host::State::load(&root, keep, &entries);
         let mut terminals = Terminals::new(root.clone(), launch.theme.clone());
         let section = views_section(&launch.settings);
         terminals.configure(&section, launch.settings.sock.as_deref());
@@ -639,7 +645,8 @@ impl Shell {
             drawers,
             root,
             daemon,
-            tabs: Tabs::default(),
+            tabs: Tabs::default().with_changelog(entries),
+            changelog,
             tab_actions,
             more: MoreHost::default(),
             over: DiffOver::default(),
@@ -1894,6 +1901,9 @@ impl Shell {
             self.take_panel_keyboard();
             Self::run_job(self.requests.reader(), cx);
         } else {
+            if tab == Tab::Changelog {
+                changelog_host::open(self);
+            }
             self.read_tab(tab, cx);
         }
     }
@@ -2197,6 +2207,7 @@ impl Shell {
         }
         let changed = self.tabs.apply(key, body)
             && (*key != ViewKey::Procs || self.open_tab() == Some(Tab::Perf));
+        changelog_host::read(self, key);
         if *key == ViewKey::Finished {
             self.read_picked_summary(cx);
         }
@@ -2447,6 +2458,7 @@ impl Shell {
             Overlay::Tab(Tab::Finished) => Place::Finished,
             Overlay::Tab(Tab::Audit) => Place::Audit,
             Overlay::Tab(Tab::Armada) => Place::Armada,
+            Overlay::Tab(Tab::Changelog) => Place::Changelog,
             Overlay::Tab(Tab::Orchestrator) => Place::Window,
             Overlay::None if self.turns_focused() => Place::Turns,
             Overlay::None if self.top_focused => Place::Top,
@@ -3185,15 +3197,15 @@ impl Shell {
                 false
             }
             Event::Stale(ViewKey::Automation(_)) => {
-                if self.open_tab() == Some(Tab::Audit) {
-                    self.read_tab(Tab::Audit, cx);
-                }
+                self.reread_stale_tab(Tab::Audit, cx);
+                false
+            }
+            Event::Stale(ViewKey::Releases) => {
+                self.reread_stale_tab(Tab::Changelog, cx);
                 false
             }
             Event::Stale(ViewKey::Finished) => {
-                if self.open_tab() == Some(Tab::Finished) {
-                    self.read_tab(Tab::Finished, cx);
-                }
+                self.reread_stale_tab(Tab::Finished, cx);
                 false
             }
             Event::Stale(key @ ViewKey::FinishedSummary(_)) => {
@@ -3218,6 +3230,12 @@ impl Shell {
         }
 
         None
+    }
+
+    fn reread_stale_tab(&self, tab: Tab, cx: &Context<'_, Self>) {
+        if self.open_tab() == Some(tab) {
+            self.read_tab(tab, cx);
+        }
     }
 
     fn on_column_read(&mut self, event: Event, cx: &mut Context<'_, Self>) -> Option<Event> {
@@ -3424,9 +3442,16 @@ impl Shell {
                 apps: self.running_apps,
                 limits,
                 errors: self.errors.newest().cloned().collect(),
+                unseen: changelog_host::unseen(self),
             },
             &self.theme,
         )
+        .on_changelog({
+            let shell = cx.entity().downgrade();
+            move |window, cx| {
+                let _gone = shell.update(cx, |shell, cx| changelog_host::toggle(shell, window, cx));
+            }
+        })
         .on_open({
             let shell = cx.entity().downgrade();
             move |screen, window, cx| {
@@ -3982,6 +4007,7 @@ impl Shell {
             Overlay::Tab(Tab::Finished) => return Some(self.finished_area(cx)),
             Overlay::Tab(Tab::Audit) => return Some(self.audit_area(cx)),
             Overlay::Tab(Tab::Armada) => return Some(armada_host::area(self, cx)),
+            Overlay::Tab(Tab::Changelog) => return Some(changelog_host::area(self, cx)),
             Overlay::Tab(Tab::Repos) => {
                 let mains = &self.controller.workspaces().server().mains;
                 return Some(
@@ -6847,6 +6873,7 @@ struct PaneScrolls {
     checks: UniformListScrollHandle,
     finished: ScrollHandle,
     audit: ScrollHandle,
+    changelog: ScrollHandle,
 }
 
 #[derive(Debug, PartialEq, Eq)]

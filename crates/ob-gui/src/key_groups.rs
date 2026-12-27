@@ -29,6 +29,7 @@ pub(crate) enum Place {
     Finished,
     Audit,
     Armada,
+    Changelog,
     Top,
     Turns,
     Diff,
@@ -326,9 +327,14 @@ const FINISHED: &[Row] = &[DOWN, UP, CLOSE];
 const ARMADA: &[Row] = &[DOWN, UP, CLOSE];
 const REPOS: &[Row] = &[CLOSE];
 const AUDIT: &[Row] = &[CLOSE];
+const CHANGELOG: &[Row] = &[
+    row(&["left"], "Show what's new"),
+    row(&["right"], "Show the release notes"),
+    CLOSE,
+];
 
 /// Listed after the window's own groups.
-const PANES: [(Place, &str, &[Row]); 18] = [
+const PANES: [(Place, &str, &[Row]); 19] = [
     (Place::Work, "Work", WORK),
     (Place::Reviews, "Reviews", REVIEWS),
     (Place::Finish, "Finish review", FINISH),
@@ -340,6 +346,7 @@ const PANES: [(Place, &str, &[Row]); 18] = [
     (Place::Finished, "Finished", FINISHED),
     (Place::Audit, "Audit", AUDIT),
     (Place::Armada, "Armada", ARMADA),
+    (Place::Changelog, "Changelog", CHANGELOG),
     (Place::Top, "Top pane", TOP),
     (Place::Turns, "Turns drawer", TURNS),
     (Place::Diff, "Diff", DIFF),
@@ -542,8 +549,8 @@ mod tests {
     use ob_gui_diff::ReviewPane;
     use ob_gui_diff_gpui::command;
     use ob_gui_views::{
-        ArmadaPane, ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane, PerfView,
-        ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
+        ArmadaPane, ChangelogPane, ChecksPane, Fetch, FetchError, FinishedPane, HeldPane, PerfPane,
+        PerfView, ProposalsPane, PrsPane, RequestsPane, TopPane, TurnsPane, WorklistPane,
     };
     use pretty_assertions::assert_eq;
 
@@ -672,6 +679,12 @@ mod tests {
             ),
             (Place::Repos, taken(true, |_| false)),
             (Place::Audit, taken(true, |_| false)),
+            (
+                Place::Changelog,
+                taken(true, |key| {
+                    ChangelogPane::default().key(key) == KeyOutcome::Consumed
+                }),
+            ),
             (Place::Perf, perf_taken()),
             (
                 Place::Checks,
@@ -764,9 +777,9 @@ mod tests {
         let from_window = titles(Place::Window);
         let from_diff = titles(Place::Diff);
 
-        assert_eq!(from_window.len(), 21);
+        assert_eq!(from_window.len(), 22);
         assert_eq!(from_diff[..3], ["Diff", "Screens", "Panes and tabs"]);
-        assert_eq!(from_diff.len(), 21);
+        assert_eq!(from_diff.len(), 22);
     }
 
     #[test]

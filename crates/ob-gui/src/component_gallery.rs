@@ -710,6 +710,7 @@ fn status_bars(theme: &Theme) -> Vec<AnyElement> {
         .into(),
         apps,
         errors: Vec::new(),
+        unseen: false,
         limits: ["5h", "7d"]
             .into_iter()
             .zip(percents)
@@ -780,6 +781,7 @@ fn workbenches(theme: &Theme) -> Vec<AnyElement> {
                     mains: Vec::new(),
                     apps: None,
                     errors: Vec::new(),
+                    unseen: false,
                     limits: Vec::new(),
                 },
                 theme,

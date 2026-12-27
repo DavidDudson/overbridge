@@ -281,6 +281,14 @@
     ]
   },
   {
+    "title": "Changelog",
+    "rows": [
+      ["left", "Show what's new"],
+      ["right", "Show the release notes"],
+      ["q", "Close"]
+    ]
+  },
+  {
     "title": "Top pane",
     "rows": [
       ["j down", "Move down"],
