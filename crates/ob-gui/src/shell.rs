@@ -3607,12 +3607,12 @@ impl Shell {
             self.read_view(view, cx);
         }
         self.review_diff.mark(self.tabs.held().model());
-        let place = self.review_diff.place();
+        let width = f32::from(window.viewport_size().width);
+        let beside = review_list(width);
+        let place = beside.and_then(|_| self.review_diff.place());
         self.tabs.held().look_at(place);
         let ask = self.ask_box(cx);
         let held = self.tabs.held().view();
-        let width = f32::from(window.viewport_size().width);
-        let beside = review_list(width);
         if self.review_diff.full() {
             return self.review_diff_area(window, "Close", cx);
         }
