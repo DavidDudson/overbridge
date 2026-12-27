@@ -108,6 +108,8 @@ enum Shown {
 pub(crate) struct ReviewDiff {
     ask: Option<Ask>,
     targets: Vec<ReviewTarget>,
+    /// The PRs the pane shows, which the ones asked for run ahead of.
+    installed: Vec<ReviewTarget>,
     ticket: u64,
     pane: Option<DiffPane>,
     read: Vec<(String, Option<String>)>,
@@ -224,7 +226,7 @@ impl ReviewDiff {
             return None;
         }
         // A pane holds a typed reply and the folds, so only another review's diff drops it.
-        if !shares_pr(&self.targets, &targets) {
+        if !same && !shares_pr(&self.installed, &targets) {
             self.pane = None;
             self.good.clear();
             self.span = Span::default();
@@ -288,6 +290,7 @@ impl ReviewDiff {
             return false;
         }
         self.loading = false;
+        self.installed.clone_from(&self.targets);
         let mut files = Vec::new();
         let mut focus = Vec::new();
         let mut repos = Vec::new();
@@ -528,10 +531,14 @@ impl ReviewDiff {
         let listing = self.pane.as_ref().and_then(DiffPane::listing).is_some();
         let escape = key.modifiers == Modifiers::NONE && key.name == "escape";
         if covering && !listing && held.holds_keys() && held.key(key) == KeyOutcome::Consumed {
-            self.shown = if escape { Shown::Full } else { Shown::OverHeld };
+            self.shown = if escape && !held.holds_keys() {
+                Shown::Full
+            } else {
+                Shown::OverHeld
+            };
             return (true, None);
         }
-        if covering && !listing && escape && self.beneath() {
+        if covering && !listing && escape && self.beneath(held) {
             self.shown = Shown::Full;
             return (true, None);
         }
@@ -545,8 +552,10 @@ impl ReviewDiff {
         (true, None)
     }
 
-    pub(crate) fn beneath(&self) -> bool {
-        self.shown == Shown::OverHeld
+    /// Whether the held pane is drawn under the full diff. One that has the keys always is, so
+    /// that no key confirms a choice out of sight.
+    pub(crate) fn beneath(&self, held: &HeldPane) -> bool {
+        self.shown == Shown::OverHeld || self.full() && held.holds_keys()
     }
 
     pub(crate) fn writing(&self) -> bool {
@@ -1019,10 +1028,42 @@ mod tests {
 
         diff.route(&bare("/"), &mut held);
         held.write("escape", None);
-        let asked = diff.beneath();
+        let asked = diff.beneath(&held);
         diff.route(&bare("escape"), &mut held);
 
-        assert_eq!((asked, diff.beneath(), diff.full()), (true, false, true));
+        assert_eq!(
+            (asked, diff.beneath(&held), diff.full()),
+            (true, false, true)
+        );
+    }
+
+    #[test]
+    fn a_held_choice_is_never_out_of_sight_in_the_full_diff() {
+        let mut diff = ReviewDiff::default();
+        let mut held = held_review();
+        shown(&mut diff, vec![target("acme/api", 1, 1)]);
+        held.key(&shifted("f"));
+
+        diff.route(&shifted("d"), &mut held);
+
+        assert_eq!(
+            (held.holds_keys(), diff.full(), diff.beneath(&held)),
+            (true, true, true)
+        );
+    }
+
+    #[test]
+    fn a_reply_is_dropped_when_the_shown_prs_leave_before_the_next_read_lands() {
+        let mut diff = ReviewDiff::default();
+        let one = target("acme/api", 1, 1);
+        shown(&mut diff, vec![one.clone()]);
+        let other = target("acme/web", 3, 2);
+
+        diff.want(vec![one, other.clone()]);
+        let grown = diff.pane().is_some();
+        diff.want(vec![other]);
+
+        assert_eq!((grown, diff.pane().is_some()), (true, false));
     }
 
     #[test]

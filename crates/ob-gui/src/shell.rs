@@ -158,6 +158,7 @@ const SHEET_STEP: f32 = 60.0;
 const DIFF_HEADER: u16 = size::PANE_HEADER;
 const TOP_BORDER: f32 = 1.0;
 const BENEATH: f32 = 0.4;
+const ASK_BENEATH: u16 = 2 * size::PANE_HEADER;
 
 const fn header_height(placement: Placement) -> u16 {
     match placement {
@@ -3987,7 +3988,7 @@ impl Shell {
         if let Some((from, call)) = self.tabs.take_call() {
             self.post_tab_call(from, call, cx);
         }
-        if used && self.review_diff.beneath() {
+        if used && self.review_diff.beneath(self.tabs.held()) {
             self.reveal_review();
         }
         used
@@ -4035,7 +4036,7 @@ impl Shell {
                 .track_scroll(&self.held_scroll)
         });
         if full {
-            let beneath = self.review_diff.beneath();
+            let beneath = self.review_diff.beneath(self.tabs.held());
             let asking = self.tabs.asking();
             return div()
                 .size_full()
@@ -4047,7 +4048,17 @@ impl Shell {
                         .filter(|_| beneath)
                         .map(|findings| findings.min_h(relative(BENEATH))),
                 )
-                .children(ask.filter(|_| asking))
+                .children(ask.filter(|_| asking).map(|ask| {
+                    // the height the diff is sized around; a longer draft keeps its end in view
+                    div()
+                        .h(px(f32::from(ASK_BENEATH)))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .justify_end()
+                        .overflow_hidden()
+                        .child(ask)
+                }))
                 .into_any_element();
         }
         let lines = || lines_view::scrolled(rows, &self.theme, &self.pane_scrolls.reviews);
@@ -4148,7 +4159,7 @@ impl Shell {
         let status = self.review_diff.status();
         let scope = self.review_diff.scope();
         let beside = !self.review_diff.full();
-        let beneath = self.review_diff.beneath();
+        let beneath = self.review_diff.beneath(self.tabs.held());
         let asking = self.tabs.asking();
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
@@ -4162,7 +4173,7 @@ impl Shell {
             .saturating_sub(u32::from(size::TITLE_BAR))
             .saturating_sub(u32::from(size::PANE_HEADER));
         let ask = if !beside && asking {
-            2 * u32::from(size::PANE_HEADER)
+            u32::from(ASK_BENEATH)
         } else {
             0
         };
