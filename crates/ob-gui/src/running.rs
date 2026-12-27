@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use jiff::tz::TimeZone;
 use ob_gui_api::{Key, KeyOutcome, Modifiers, key_name};
 use ob_gui_views::{FetchError, TableState};
 use ob_proto::gui::{AppRow, AppStarter, AppUsage, Apps, AppsUsage, LeftOver, RunStatus};
@@ -8,10 +9,12 @@ use ob_proto::gui::{AppRow, AppStarter, AppUsage, Apps, AppsUsage, LeftOver, Run
 use crate::apps_menu::{self, Row};
 use crate::fleet;
 use crate::pr_log::State;
+use crate::requests_host::wall_time;
 use crate::running_list::{self, Chip};
 use crate::status_bar;
 
 pub(crate) const NO_APPS: &str = "No repo has apps to run";
+pub(crate) const NONE_RUNNING: &str = "No app is running";
 pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
 
 /// Where a row's "Go to" leads.
@@ -31,8 +34,10 @@ pub(crate) struct Entry {
     pub(crate) problem: Option<&'static str>,
     pub(crate) left_over: bool,
     pub(crate) from_main: bool,
+    /// Stopped with nothing left over: listed only by its chip.
+    pub(crate) stopped: bool,
     pub(crate) started_by: Option<AppStarter>,
-    started_at_ms: Option<u64>,
+    pub(crate) started_at_ms: Option<u64>,
     preferred_port: Option<u16>,
 }
 
@@ -114,6 +119,11 @@ impl Entry {
             || self.app.label.clone(),
             |port| format!("{} on :{port}", self.app.label),
         )
+    }
+
+    pub(crate) fn started_at(&self, now_ms: u64, zone: &TimeZone) -> String {
+        self.started_at_ms
+            .map_or_else(String::new, |at| wall_time(at, now_ms, zone))
     }
 
     fn started(&self, now_ms: u64) -> Option<String> {
@@ -199,6 +209,7 @@ fn entry(app: &AppRow, rows: &[AppRow]) -> Entry {
         problem: problem(app),
         left_over: app.left_over.is_some(),
         from_main: main,
+        stopped: app.status == RunStatus::Stopped && app.left_over.is_none(),
         started_by: app.started_by,
         started_at_ms: app.started_at_ms,
         preferred_port: app.preferred_port,
@@ -284,9 +295,7 @@ impl Running {
 
     pub(crate) fn entries(&self) -> Vec<Entry> {
         let mut entries = self.all();
-        if let Some(chip) = self.chip {
-            entries.retain(|entry| chip.matches(entry));
-        }
+        entries.retain(|entry| self.chip.map_or(!entry.stopped, |chip| chip.matches(entry)));
 
         running_list::sorted(&self.sort, entries, |entry| self.used(&entry.app))
     }
@@ -323,7 +332,7 @@ impl Running {
         entries
     }
 
-    pub(crate) fn chips(&self) -> [(Chip, usize, bool); 5] {
+    pub(crate) fn chips(&self) -> [(Chip, usize, bool); 6] {
         let entries = self.all();
 
         Chip::ALL.map(|chip| {
@@ -333,7 +342,7 @@ impl Running {
         })
     }
 
-    pub(crate) fn headings(&self) -> [(usize, String); 9] {
+    pub(crate) fn headings(&self) -> [(usize, String); 10] {
         running_list::headings(&self.sort)
     }
 
@@ -386,7 +395,10 @@ impl Running {
             _ if self.unreadable => Some(apps_menu::UNREADABLE),
             None => Some(apps_menu::READING),
             Some(apps) if apps.rows.is_empty() => Some(NO_APPS),
-            Some(_) => self.entries().is_empty().then_some(NOTHING_MATCHES),
+            Some(_) => self.entries().is_empty().then_some(match self.chip {
+                None => NONE_RUNNING,
+                Some(_) => NOTHING_MATCHES,
+            }),
         }
     }
 
@@ -579,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn running_apps_come_first_and_each_goes_to_its_workspace_or_repo() {
+    fn only_apps_that_are_not_stopped_are_listed_running_ones_first() {
         let shown: Vec<_> = loaded()
             .entries()
             .into_iter()
@@ -609,13 +621,6 @@ mod tests {
                     Some(("workspace", "review-7"))
                 ),
                 ("w1", "worker", "exited", Some(("workspace", "w1"))),
-                (
-                    "w1",
-                    "Preview",
-                    "needs a feature branch",
-                    Some(("workspace", "w1"))
-                ),
-                ("main · web", "Site", "stopped", Some(("repo", "web"))),
             ]
         );
         assert_eq!(loaded().count(), Some(2));
@@ -688,9 +693,7 @@ mod tests {
         };
         assert_eq!(row.call().action, "app-stop");
 
-        for _ in 0..4 {
-            press(&mut running, "j");
-        }
+        press(&mut running, "6");
         assert_eq!(under_cursor(&running).1, "Preview");
         assert_eq!(press(&mut running, "s"), None);
         assert_eq!(press(&mut running, "enter"), None);
@@ -877,7 +880,7 @@ mod tests {
         assert!(running.apply(&down));
 
         assert_eq!(running.note(), Some("Cannot read apps"));
-        assert_eq!(running.entries().len(), 6);
+        assert_eq!(running.entries().len(), 4);
     }
 
     fn shown(running: &Running) -> Vec<String> {
@@ -893,18 +896,8 @@ mod tests {
         let mut running = loaded();
         let cases: [(&str, &[&str]); 3] = [
             ("1", &["w1 Site", "w1 Docs", "w1 worker"]),
-            ("3", &["main · web Site"]),
-            (
-                "3",
-                &[
-                    "w1 Site",
-                    "w1 Docs",
-                    "review-7 Docs",
-                    "w1 worker",
-                    "w1 Preview",
-                    "main · web Site",
-                ],
-            ),
+            ("6", &["w1 Preview", "main · web Site"]),
+            ("6", &["w1 Site", "w1 Docs", "review-7 Docs", "w1 worker"]),
         ];
 
         for (key, want) in cases {
@@ -912,8 +905,8 @@ mod tests {
 
             assert_eq!(shown(&running), want, "{key}");
             assert_eq!(
-                running.chips().map(|(_, count, _)| count)[..3],
-                [3, 5, 1],
+                running.chips().map(|(_, count, _)| count),
+                [3, 4, 0, 1, 0, 2],
                 "{key}"
             );
         }
@@ -940,16 +933,9 @@ mod tests {
 
         assert_eq!(
             shown(&running),
-            [
-                "w1 Docs",
-                "review-7 Docs",
-                "w1 Preview",
-                "w1 Site",
-                "main · web Site",
-                "w1 worker",
-            ]
+            ["w1 Docs", "review-7 Docs", "w1 Site", "w1 worker"]
         );
-        assert_eq!(running.cursor(), Some(3));
+        assert_eq!(running.cursor(), Some(2));
         assert_eq!(running.headings()[0].1, "App ↑");
 
         running.key(&Key {
@@ -967,7 +953,7 @@ mod tests {
         let mut running = loaded();
         running.apply_usage(&Ok(USAGE.to_owned()));
 
-        running.sort_by(5);
+        running.sort_by(6);
 
         assert_eq!(
             shown(&running)[..3],
@@ -979,13 +965,37 @@ mod tests {
     fn a_usage_sample_that_reorders_the_rows_leaves_the_cursor_on_its_app() {
         const USAGE: &str = include_str!("../../../proto/fixtures/gui/gui-apps-usage.full.json");
         let mut running = loaded();
-        running.sort_by(5);
+        running.sort_by(6);
         running.selected = None;
 
         running.apply_usage(&Ok(USAGE.to_owned()));
 
         assert_eq!(shown(&running)[0], "w1 Docs");
         assert_eq!(under_cursor(&running).1, "Site");
+    }
+
+    #[test]
+    fn a_list_with_every_app_stopped_says_none_is_running() {
+        let mut running = Running::default();
+        let stopped = APPS
+            .replace("\"running\"", "\"stopped\"")
+            .replace("\"starting\"", "\"stopped\"")
+            .replace("\"exited\"", "\"stopped\"")
+            .replace("\"finished\"", "null");
+        running.apply(&Ok(stopped));
+
+        assert_eq!(running.note(), Some("No app is running"));
+        assert_eq!(running.chips().map(|(_, count, _)| count)[5], 6);
+    }
+
+    #[test]
+    fn a_row_says_when_its_app_started() {
+        let mut entry = loaded().selected().expect("a selection");
+        entry.started_at_ms = Some(1_000);
+
+        assert_eq!(entry.started_at(301_000, &TimeZone::UTC), "00:00");
+        entry.started_at_ms = None;
+        assert_eq!(entry.started_at(301_000, &TimeZone::UTC), "");
     }
 
     #[test]
