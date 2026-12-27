@@ -53,15 +53,6 @@
       },
       "tasksDone": 1,
       "inboxUnread": 2,
-      "recentTools": [
-        {
-          "tool": "Bash",
-          "label": "cargo clippy"
-        },
-        {
-          "tool": "Edit"
-        }
-      ],
       "decor": {
         "sort": {
           "rank": 2.5

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use ob_gui_api::{Key, KeyOutcome, Token, key_name};
+use ob_gui_api::{Key, KeyOutcome, Resource, Token, key_name};
 use ob_proto::gui::perf::{PerfProc, PerfProcGroup, PerfSubagent, Procs};
 
 use crate::fetch::Fetch;
@@ -21,11 +21,11 @@ const COLUMNS: [Column; 5] = [
     },
     Column {
         title: "CPU",
-        kind: Kind::Number,
+        kind: Kind::Resource(Resource::Cpu),
     },
     Column {
         title: "Memory",
-        kind: Kind::Number,
+        kind: Kind::Resource(Resource::Memory),
     },
     Column {
         title: "Running for",

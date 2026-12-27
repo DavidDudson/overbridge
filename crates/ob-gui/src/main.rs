@@ -83,6 +83,7 @@ mod removal_view;
 mod repos_view;
 mod requests_host;
 mod requests_view;
+mod resource_icon;
 mod review_diff;
 mod review_host;
 mod running;

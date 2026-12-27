@@ -42,6 +42,7 @@ lucide! {
     CircleX => "circle-x",
     Copy => "copy",
     Cpu => "cpu",
+    Gpu => "gpu",
     Ellipsis => "ellipsis",
     Equal => "equal",
     FileDiff => "file-diff",

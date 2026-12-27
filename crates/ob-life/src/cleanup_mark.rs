@@ -42,7 +42,7 @@ pub(crate) fn set_mark(
         }
     }
 
-    if heads.is_empty() {
+    if heads.is_empty() && !repo_names(record)?.is_empty() {
         return Err(Failure::say(format!(
             "{name} has no readable worktree to mark"
         )));

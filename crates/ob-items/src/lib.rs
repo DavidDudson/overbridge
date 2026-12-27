@@ -2,6 +2,7 @@
 //! Pure: the caller reads the files. Not for the hook: it links the grammars.
 
 mod changes;
+mod fan;
 mod language;
 mod parse;
 
@@ -9,7 +10,7 @@ use std::ops::RangeInclusive;
 
 use ob_units::Bytes;
 
-pub use changes::{Change, Edit, FileText, Located, Status, changes};
+pub use changes::{Change, Edit, FileItems, FileText, Located, Status, changes};
 pub use language::Language;
 
 /// A side over this size yields no items.
@@ -41,13 +42,6 @@ pub struct Item {
     pub lines: RangeInclusive<usize>,
     /// The line that names the item.
     pub header: usize,
-}
-
-/// The items of one file in source order, or `None` when it is over `limit` or does not parse cleanly.
-#[must_use]
-pub fn outline(language: Language, source: &str, limit: Bytes) -> Option<Vec<Item>> {
-    let parsed = parse::parse(language, source, limit)?;
-    Some(parsed.into_iter().map(|node| node.item).collect())
 }
 
 /// The innermost item holding the 1-based `line`.

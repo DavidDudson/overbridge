@@ -19,7 +19,7 @@ pub fn mark_live<Hasher: std::hash::BuildHasher>(
     heads: &BTreeMap<String, String>,
     repos: &std::collections::HashMap<String, MarkRepo, Hasher>,
 ) -> bool {
-    !heads.is_empty()
+    (!heads.is_empty() || repos.is_empty())
         && heads.iter().all(|(repo, sha)| {
             repos
                 .get(repo)

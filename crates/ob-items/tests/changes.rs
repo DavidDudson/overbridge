@@ -1,6 +1,4 @@
-use ob_items::{
-    Change, Edit, FileText, Kind, Language, Status, changes, default_limit, enclosing, outline,
-};
+use ob_items::{Change, Edit, FileText, Item, Kind, Status, changes, default_limit, enclosing};
 use ob_units::Bytes;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -40,7 +38,7 @@ fn one(path: &str, old: &str, new: &str) -> Vec<String> {
     };
     changes(&[file], default_limit())
         .into_iter()
-        .flat_map(Option::unwrap_or_default)
+        .flat_map(|found| found.unwrap_or_default().changes)
         .map(|change| show(&change))
         .collect()
 }
@@ -159,7 +157,7 @@ fn moves_across_files(#[case] new: &str, #[case] expected: &[&str]) {
     ];
     let shown: Vec<String> = changes(&files, default_limit())
         .into_iter()
-        .flat_map(Option::unwrap_or_default)
+        .flat_map(|found| found.unwrap_or_default().changes)
         .map(|change| show(&change))
         .collect();
     assert_eq!(shown, expected);
@@ -180,7 +178,14 @@ fn a_renamed_file_keeps_its_items_in_place() {
         old: Some("fn a() {}"),
         new: Some("fn a() {}"),
     };
-    assert_eq!(changes(&[file], default_limit()), [Some(Vec::new())]);
+    let found = changes(&[file], default_limit());
+    assert_eq!(
+        found
+            .first()
+            .and_then(Option::as_ref)
+            .map(|file| { (file.changes.len(), names(&file.old), names(&file.new),) }),
+        Some((0, vec!["a"], vec!["a"]))
+    );
 }
 
 #[rstest]
@@ -209,16 +214,36 @@ fn a_file_that_cannot_be_read_has_no_list(
     let result = changes(&files, default_limit());
     assert_eq!(result.first(), Some(&None));
     assert_eq!(
-        result.get(1).and_then(|list| list.as_ref().map(Vec::len)),
+        result
+            .get(1)
+            .and_then(|found| found.as_ref().map(|file| file.changes.len())),
         Some(1)
     );
 }
 
+fn names(items: &[Item]) -> Vec<&str> {
+    items.iter().map(|item| item.name.as_str()).collect()
+}
+
+/// The items of one new file, or `None` when it cannot be read.
+fn outline(path: &str, source: &str, limit: Bytes) -> Option<Vec<Item>> {
+    let file = FileText {
+        old_path: path,
+        new_path: path,
+        old: None,
+        new: Some(source),
+    };
+    changes(&[file], limit)
+        .pop()
+        .flatten()
+        .map(|found| found.new)
+}
+
 #[test]
 fn a_side_over_the_limit_has_no_items() {
-    assert_eq!(outline(Language::Rust, "fn a() {}", Bytes::from(8)), None);
+    assert_eq!(outline("x.rs", "fn a() {}", Bytes::from(8)), None);
     assert_eq!(
-        outline(Language::Rust, "fn a() {}", Bytes::from(9)).map(|items| items.len()),
+        outline("x.rs", "fn a() {}", Bytes::from(9)).map(|items| items.len()),
         Some(1)
     );
 }
@@ -226,7 +251,7 @@ fn a_side_over_the_limit_has_no_items() {
 #[test]
 fn the_innermost_item_encloses_a_line() {
     let source = "export class C {\n  @log()\n  run() {\n    return 1;\n  }\n}\nconst x = 1;\n";
-    let items = outline(Language::Tsx, source, default_limit()).unwrap_or_default();
+    let items = outline("x.tsx", source, default_limit()).unwrap_or_default();
     let at =
         |line| enclosing(&items, line).map(|item| (item.kind, item.name.as_str(), item.header));
     assert_eq!(at(2), Some((Kind::Method, "run", 3)));
@@ -246,18 +271,13 @@ fn status_of_an_added_item() {
     let change = lists
         .first()
         .and_then(Option::as_ref)
-        .and_then(|list| list.first());
+        .and_then(|file| file.changes.first());
     assert_eq!(change.map(|change| change.status), Some(Status::Added));
 }
 
 #[test]
 fn a_method_sharing_its_line_with_the_class_is_innermost() {
-    let items = outline(
-        Language::TypeScript,
-        "class C { run() {} }",
-        default_limit(),
-    )
-    .unwrap_or_default();
+    let items = outline("x.ts", "class C { run() {} }", default_limit()).unwrap_or_default();
     assert_eq!(
         enclosing(&items, 1).map(|item| item.name.as_str()),
         Some("run")

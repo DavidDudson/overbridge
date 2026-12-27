@@ -9,12 +9,6 @@ use sha2::{Digest as _, Sha256};
 
 use crate::{AnalyticsError, Source};
 
-struct Cursor {
-    offset: u64,
-    len: u64,
-    hash: Vec<u8>,
-}
-
 struct Fresh {
     bytes: Vec<u8>,
     start: u64,
@@ -24,13 +18,80 @@ fn hash(line: &[u8]) -> Vec<u8> {
     Sha256::digest(line).to_vec()
 }
 
-fn read_cursor(db: &Connection, source: &Source) -> Result<Option<Cursor>, AnalyticsError> {
+/// Where a log was read up to: the end of its last whole line, and that line's length and hash, so a
+/// trimmed or rewritten log is told from an appended one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resume {
+    offset: u64,
+    len: u64,
+    hash: Vec<u8>,
+}
+
+impl Resume {
+    /// The whole lines of `log` and where they end; a missing log holds none.
+    #[must_use]
+    pub fn read(log: &Path) -> (Vec<u8>, Self) {
+        whole(std::fs::read(log).unwrap_or_default(), 0)
+    }
+
+    /// The whole lines appended to `log` since, and where they end; none when the line this stopped
+    /// after is no longer in its place, so the log must be read again.
+    #[must_use]
+    pub fn appended(&self, log: &Path) -> Option<(Vec<u8>, Self)> {
+        let mut file = File::open(log).ok()?;
+        let bytes = self.after(&mut file).ok()??;
+
+        Some(match whole(bytes, self.offset) {
+            (bytes, _) if bytes.is_empty() => (bytes, self.clone()),
+            next => next,
+        })
+    }
+
+    fn after(&self, file: &mut File) -> std::io::Result<Option<Vec<u8>>> {
+        let Some(from) = self.offset.checked_sub(self.len) else {
+            return Ok(None);
+        };
+        let mut bytes = read_from(file, from)?;
+        let len = usize::try_from(self.len).unwrap_or(usize::MAX);
+        if bytes.get(..len).is_none_or(|line| hash(line) != self.hash) {
+            return Ok(None);
+        }
+        bytes.drain(..len);
+
+        Ok(Some(bytes))
+    }
+}
+
+/// `bytes`, read from `start`, cut after their last newline.
+fn whole(mut bytes: Vec<u8>, start: u64) -> (Vec<u8>, Resume) {
+    let end = bytes
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |at| at.saturating_add(1));
+    bytes.truncate(end);
+    let line = bytes
+        .split_inclusive(|byte| *byte == b'\n')
+        .next_back()
+        .unwrap_or_default();
+    let resume = Resume {
+        offset: start.saturating_add(u64::try_from(end).unwrap_or(u64::MAX)),
+        len: u64::try_from(line.len()).unwrap_or_default(),
+        hash: hash(line),
+    };
+
+    (bytes, resume)
+}
+
+pub(crate) fn read_cursor(
+    db: &Connection,
+    source: &Source,
+) -> Result<Option<Resume>, AnalyticsError> {
     let found = db
         .query_row(
             "SELECT offset, len, hash FROM cursor WHERE source = ?1",
             [source.key()],
             |row| {
-                Ok(Cursor {
+                Ok(Resume {
                     offset: row.get::<_, i64>(0)?.unsigned_abs(),
                     len: row.get::<_, i64>(1)?.unsigned_abs(),
                     hash: row.get(2)?,
@@ -48,26 +109,18 @@ fn read_from(file: &mut File, offset: u64) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn fresh(file: &mut File, cursor: Option<&Cursor>) -> std::io::Result<Fresh> {
+fn fresh(file: &mut File, cursor: Option<&Resume>) -> std::io::Result<Fresh> {
     let Some(cursor) = cursor else {
         return Ok(Fresh {
             bytes: read_from(file, 0)?,
             start: 0,
         });
     };
-    if let Some(from) = cursor.offset.checked_sub(cursor.len) {
-        let mut bytes = read_from(file, from)?;
-        let len = usize::try_from(cursor.len).unwrap_or(usize::MAX);
-        if bytes
-            .get(..len)
-            .is_some_and(|line| hash(line) == cursor.hash)
-        {
-            bytes.drain(..len);
-            return Ok(Fresh {
-                bytes,
-                start: cursor.offset,
-            });
-        }
+    if let Some(bytes) = cursor.after(file)? {
+        return Ok(Fresh {
+            bytes,
+            start: cursor.offset,
+        });
     }
     let mut bytes = read_from(file, 0)?;
     let mut end = 0_usize;
