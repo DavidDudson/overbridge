@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui::{AnyElement, Context, Window};
-use ob_gui_views::{ChangelogNote, ChangelogPane, ChangelogSeen, ViewKey};
+use gpui::{AnyElement, Context, ScrollHandle, Window};
+use ob_gui_views::{ChangelogNote, ChangelogPane, ChangelogSeen, ChangelogSide, ViewKey};
 
 use super::Shell;
 use crate::changelog_view::{self, OnSide};
@@ -15,6 +15,8 @@ use crate::tabs::Tab;
 pub(super) fn open(shell: &mut Shell) {
     let pane = shell.tabs.changelog_pane();
     pane.open(&shell.changelog.seen);
+    shell.pane_scrolls.changelog_news = ScrollHandle::new();
+    shell.pane_scrolls.changelog_technical = ScrollHandle::new();
     see(shell);
 }
 
@@ -49,7 +51,10 @@ pub(super) fn area(shell: &Shell, cx: &Context<'_, Shell>) -> AnyElement {
 
     changelog_view::screen(
         shell.tabs.changelog_shown(),
-        &shell.pane_scrolls.changelog,
+        match shell.tabs.changelog_shown().side() {
+            ChangelogSide::News => &shell.pane_scrolls.changelog_news,
+            ChangelogSide::Technical => &shell.pane_scrolls.changelog_technical,
+        },
         &shell.theme,
         &on_side,
     )

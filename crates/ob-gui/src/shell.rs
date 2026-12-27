@@ -6873,7 +6873,8 @@ struct PaneScrolls {
     checks: UniformListScrollHandle,
     finished: ScrollHandle,
     audit: ScrollHandle,
-    changelog: ScrollHandle,
+    changelog_news: ScrollHandle,
+    changelog_technical: ScrollHandle,
 }
 
 #[derive(Debug, PartialEq, Eq)]
