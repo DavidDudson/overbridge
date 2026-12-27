@@ -28,8 +28,8 @@ use ob_action::Scope;
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::metrics::{motion, size, space, text};
 use ob_gui_api::{
-    Activity, Card, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size, Target,
-    Theme, Token, key_name,
+    Activity, Card, CiMark, Header, HoldWait, Key, KeyOutcome, Modifiers, Pane as _, Row, Size,
+    Target, Theme, Token, key_name,
 };
 use ob_gui_chat::ChatSection;
 use ob_gui_diff::PatchAction;
@@ -8298,6 +8298,9 @@ impl Shell {
     ) -> Option<AnyElement> {
         let (view, note, scroll) = prepared.filter(|_| self.context.fold == Fold::Open)?;
         let steps = self.header().card.and_then(|card| card.steps);
+        let ci = self
+            .panel_card()
+            .and_then(|card| CiMark::of_claims(&card.claims));
         let clicked = cx.weak_entity();
         let on_click: top_view::OnClick = Rc::new(move |click, window, cx| {
             clicked
@@ -8306,6 +8309,7 @@ impl Shell {
         });
         let around = top_view::Around {
             steps: steps.as_ref(),
+            ci,
             note: note.as_deref(),
             filter: &self.context.filter,
             down: self.link.down(),
@@ -8315,14 +8319,19 @@ impl Shell {
         Some(top_view::top(view, around, scroll, &self.theme).into_any_element())
     }
 
-    fn hold_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    /// The list card of the workspace whose panels show.
+    fn panel_card(&self) -> Option<&Card> {
         let ws = self.controller.panel_workspace()?;
-        let card = self
-            .controller
+        self.controller
             .workspaces()
             .cards()
             .iter()
-            .find(|card| card.ws == ws)?;
+            .find(|card| card.ws == ws)
+    }
+
+    fn hold_banner(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let ws = self.controller.panel_workspace()?;
+        let card = self.panel_card()?;
         let hold = card.face.hold.as_ref()?;
         let link = |wait: &HoldWait| {
             (wait.url.is_some() || wait.ws.is_some() || wait.checks)

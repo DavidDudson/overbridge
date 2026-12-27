@@ -32,6 +32,7 @@ paths:
 
 - Never store prompt text, Bash text or secrets in history. Store tool names and a command class. Only `overbridge check` records keep a command line, redacted by `crates/ob-shellview/src/redact.rs`.
 - Put a new history field in `ClaudeRecord` and the hook's enrichment.
+- Read a turn's category from its `turn` record (`ob-history/src/asked.rs`); never classify in a reader, since history holds no prompt. A check joins the turn open when it was queued, and a later `turn` line with the same `startedAt` wins. Its `at` is when the turn ended, so a window keeps it like any record.
 - Keep `bash_pattern.rs` storing the shape of a call, never its words.
 - Keep `docs/stats-export.md` and its sample in step with `DenialRecord` and the export lines.
 - Add a Work sort key to `Keyset.worklist` so the legend, help panel and bindings clash check follow.

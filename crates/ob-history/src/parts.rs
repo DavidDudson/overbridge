@@ -65,6 +65,7 @@ fn windowed(mut rec: Record) -> Option<Record> {
             | Record::Usage(_)
             | Record::Subagent(_)
             | Record::Check(_)
+            | Record::Turn(_)
             | Record::Denial(_)
             | Record::Reclaim(_)
     )

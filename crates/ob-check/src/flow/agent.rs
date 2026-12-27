@@ -364,6 +364,7 @@ pub(super) fn detach(
         let stamped = Stamped {
             queued_at_ms: cause.started_ms,
             hold,
+            mode: Some(cause.parsed.mode.as_str().to_owned()),
         };
 
         if let Err(why) = spawn_holder(plan, cause.parsed, &stamped, vars) {

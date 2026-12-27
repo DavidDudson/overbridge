@@ -58,7 +58,20 @@
           "additionalProperties": false,
           "description": "GitHub only: what overbridge writes to the tracker for the items workspaces claim. Off unless set.",
           "properties": {
-            "assign": { "type": "boolean", "description": "Assign a claimed open issue to you." }
+            "assign": { "type": "boolean", "description": "Assign a claimed open issue to you." },
+            "status": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["project"],
+              "description": "The Projects board whose Status follows the workspace. A stage with no option named is not written.",
+              "properties": {
+                "project": { "type": "string", "description": "The board, <owner>/<number>." },
+                "todo": { "type": "string", "description": "Released with no PR." },
+                "in-progress": { "type": "string", "description": "Claimed, with no PR or only draft PRs." },
+                "in-review": { "type": "string", "description": "A PR is ready for review." },
+                "done": { "type": "string", "description": "Every PR merged." }
+              }
+            }
           }
         },
         "worklist-join": {

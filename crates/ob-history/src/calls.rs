@@ -187,6 +187,7 @@ impl CallFold {
             Record::Claude(row) => self.event(ws, tool, row),
             Record::Stage(_)
             | Record::Tasks(_)
+            | Record::Turn(_)
             | Record::Reclaim(_)
             | Record::Denial(_)
             | Record::Subagent(_)

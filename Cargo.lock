@@ -6487,6 +6487,7 @@ dependencies = [
  "ob-fs",
  "ob-units",
  "pretty_assertions",
+ "rstest",
  "serde_json",
  "sha1",
  "tempfile",
