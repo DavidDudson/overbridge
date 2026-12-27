@@ -1,15 +1,14 @@
+use std::io;
+use std::path::{Path, PathBuf};
+
 use serde_json::Value;
 
 use crate::{Change, MigrateError, Paths};
 
 const TIMEOUTS: [&str; 4] = ["pass-seconds", "job-seconds", "gh-seconds", "query-seconds"];
 
-#[expect(clippy::unnecessary_wraps, reason = "the signature of a plan")]
 pub(crate) fn plan(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
-    let config: Value = std::fs::read_to_string(paths.root.join("config.yml"))
-        .ok()
-        .and_then(|text| serde_saphyr::from_str(&text).ok())
-        .unwrap_or_default();
+    let config = read(&paths.root.join("config.yml"))?;
     let logs = config.get("logs").map(|_| "logs".to_owned());
     let timeouts = TIMEOUTS
         .iter()
@@ -20,13 +19,60 @@ pub(crate) fn plan(paths: &Paths) -> Result<Vec<Change>, MigrateError> {
                 .is_some()
         })
         .map(|key| format!("timeouts.{key}"));
-    let found = logs.into_iter().chain(timeouts).chain(browser(&config));
+    let root = logs
+        .into_iter()
+        .chain(timeouts)
+        .chain(browser(&config))
+        .map(|key| step(&key, "config.yml"));
+    let repos = repo_files(&paths.root)
+        .into_iter()
+        .map(|file| {
+            let name = file.strip_prefix(&paths.root).unwrap_or(&file);
+            let found = browser(&read(&file)?);
 
-    Ok(found
-        .map(|key| Change::Manual {
-            step: format!("remove `{key}` from config.yml and any overbridge.yml that sets it"),
+            Ok(found
+                .iter()
+                .map(|key| step(key, &name.display().to_string()))
+                .collect::<Vec<_>>())
         })
-        .collect())
+        .collect::<Result<Vec<_>, MigrateError>>()?;
+
+    Ok(root.chain(repos.into_iter().flatten()).collect())
+}
+
+fn step(key: &str, file: &str) -> Change {
+    Change::Manual {
+        step: format!("remove `{key}` from {file}"),
+    }
+}
+
+fn read(path: &Path) -> Result<Value, MigrateError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_saphyr::from_str(&text)
+            .map_err(|why| MigrateError::Plan(format!("{}: {why}", path.display()))),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(Value::Null),
+        Err(why) => Err(MigrateError::io(path)(why)),
+    }
+}
+
+/// The `overbridge.yml` of each checked-out repo, `<root>/<workspace>/<repo>`.
+fn repo_files(root: &Path) -> Vec<PathBuf> {
+    let dirs = |path: &Path| {
+        std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .collect::<Vec<_>>()
+    };
+    let mut files: Vec<PathBuf> = dirs(root)
+        .iter()
+        .flat_map(|workspace| dirs(workspace))
+        .map(|repo| repo.join("overbridge.yml"))
+        .filter(|file| file.is_file())
+        .collect();
+    files.sort();
+
+    files
 }
 
 fn browser(value: &Value) -> Vec<String> {
