@@ -2111,7 +2111,7 @@ When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also st
 - Orchestration tabs stay pinned above the groups and review environments below them. The focused view hides the active block.
 - `c` folds the selected workspace's group to its first card (its header then reads `Working (3) ▸`) or opens it again. The choice is kept in `<meta>/sidebar-groups.json`, and a group that gains a card opens again. The GUI folds with `c` too, for the session.
 - The order changes only when a workspace's state does, so a refresh never moves the selected workspace, which both sidebars track by name.
-- The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`. The GUI lists iceboxed workspaces last under Iceboxed.
+- The server's `GET /view/sidebar` rows carry each workspace's `group` and `waitingSince`. The GUI lists iceboxed workspaces last under Iceboxed. A row of an iceboxed or pressure-stopped workspace carries `hold`: the GUI draws its reason on the card and hover card, and above the workspace's pane with links to what it waits on and, unless the processes are only stopped, a Thaw button.
 
 Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state and sidebar files never share a name with a workspace's.
 
